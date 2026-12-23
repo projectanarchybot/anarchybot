@@ -99,13 +99,16 @@ pub(crate) fn begin(
         (Some(asker), _) => asker,
         (None, Some(parent)) => now(connection, parent)?,
         (None, None) => {
-            // What nobody had read yet, when others said it, is read by this one too.
+            // What nobody had read yet, when others said it, is read by this one too. In a
+            // meeting what was said since it began goes on being told.
             let sql = format!(
                 "SELECT CASE WHEN EXISTS (SELECT 1 FROM messages m
                         WHERE m.conversation_id = ?2 AND m.agent_id IS NULL AND NOT m.heard
                             AND m.seq <= ?3 AND {AUTHOR} <> t.asker
-                            AND m.seq > (SELECT ifnull(max(seen), 0) FROM turns
-                                WHERE conversation_id = ?2 AND id <> ?1))
+                            AND m.seq > ifnull(
+                                (SELECT first_message FROM meetings WHERE id = t.meeting),
+                                (SELECT ifnull(max(seen), 0) FROM turns
+                                    WHERE conversation_id = ?2 AND id <> ?1)))
                     THEN ?4 ELSE t.asker END
                 FROM turns t WHERE t.id = ?1"
             );

@@ -68,6 +68,7 @@
   }
   const quickNote = lazy(() => import('./things/QuickNote.svelte'))
 
+  const meetingPage = lazy(() => import('./meetings/PlanPage.svelte'))
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
   const callBar = lazy(() => import('./calls/CallBar.svelte'))
 
@@ -263,6 +264,10 @@
         {#await tablePage() then { default: TablePage }}<TablePage {id} />{/await}
       {:else if app.route.page === 'pins' && app.current}
         {#await pinsPage() then { default: PinsPage }}<PinsPage conversation={app.current} />{/await}
+      {:else if app.route.page === 'meeting' && app.current}
+        {#await meetingPage() then { default: PlanPage }}
+          {#key app.current}<PlanPage conversation={app.current} />{/key}
+        {/await}
       {:else if app.route.page === 'call' && app.call && app.current}
         {const call = $derived(app.call!)}
         {#await callScreen() then { default: CallScreen }}<CallScreen conversation={app.current} {call} />{/await}

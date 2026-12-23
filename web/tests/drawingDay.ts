@@ -9,3 +9,6 @@ export async function atDrawingHour(page: Page): Promise<void> {
 /** The minute after the latest thing the drawings of the care of the server and of the inside of
  * a conversation show, on a device that saw all of it. */
 export const atCareHour = (page: Page) => page.clock.setFixedTime(new Date('2026-12-22T14:32:00-03:00'))
+
+/** The Monday morning of the drawings of the meeting. */
+export const atMeetingDay = (page: Page) => page.clock.setFixedTime(new Date('2026-12-21T09:41:00-03:00'))

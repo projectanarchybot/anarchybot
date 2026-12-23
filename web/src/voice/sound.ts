@@ -26,7 +26,11 @@ export async function capture(): Promise<Capture> {
   const recorder = new MediaRecorder(stream)
   const chunks: Blob[] = []
   recorder.ondataavailable = ({ data }) => chunks.push(data)
-  recorder.start()
+  await new Promise((resolve, reject) => {
+    recorder.onstart = resolve
+    recorder.onerror = reject
+    recorder.start()
+  })
   const samples = new Float32Array(analyser.fftSize)
   const end = () => {
     for (const track of stream.getTracks()) track.stop()

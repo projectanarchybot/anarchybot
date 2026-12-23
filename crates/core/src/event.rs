@@ -1,7 +1,7 @@
 use anarchy_store::{
     Adjustment, AgentId, AgentTurn, Approval, Arrangement, Attachment, BrowserId, Call, Chosen,
-    ConversationId, Failure, FailureKind, Message, MessageId, ModelChange, PersonId, Reaction,
-    Step, StepKind, Trip, TurnState,
+    ConversationId, Failure, FailureKind, Meeting, Message, MessageId, ModelChange, PersonId,
+    Reaction, Step, StepKind, Trip, TurnState,
 };
 
 use crate::{Changes, Offer};
@@ -74,6 +74,11 @@ pub enum Event {
     },
     /// The conversation was deleted, with everything in it.
     Removed { conversation_id: ConversationId },
+    /// The meetings of a conversation, when one of them changed.
+    Meetings {
+        conversation_id: ConversationId,
+        meetings: Vec<Meeting>,
+    },
     /// The message is whole. One that ended without text, steps or requests no longer exists.
     Closed {
         conversation_id: ConversationId,

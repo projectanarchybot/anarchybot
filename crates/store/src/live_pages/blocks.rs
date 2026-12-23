@@ -146,7 +146,7 @@ impl Body {
         }
     }
 
-    fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), String> {
         match self {
             Self::Text { title, text } => {
                 optional(title.as_deref())?;

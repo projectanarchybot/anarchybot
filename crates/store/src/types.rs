@@ -7,7 +7,8 @@ use rusqlite::{
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
 use crate::{
-    Adjustment, KeptBriefing, News, Over, Picked, Quote, Reaction, Recalled, StepBrief, Via,
+    Adjustment, KeptBriefing, MeetingBrief, News, Over, Picked, Quote, Reaction, Recalled,
+    StepBrief, Via,
 };
 
 const LONGEST_ID: usize = 64;
@@ -111,7 +112,8 @@ text_ids!(
     CalendarId,
     MailAccountId,
     MailDraftId,
-    WaitId
+    WaitId,
+    MeetingId
 );
 
 impl PersonId {
@@ -311,6 +313,31 @@ text_enums! {
         Done = "done",
         Stopped = "stopped",
         Failed = "failed",
+    }
+    MeetingState {
+        Planned = "planned",
+        Going = "going",
+        Ended = "ended",
+    }
+    /// What a turn of a meeting is for.
+    MeetingPart {
+        /// Gathering what it is going to say, before the hour.
+        Prepare = "prepare",
+        Speak = "speak",
+        /// The last one, which writes the record.
+        Close = "close",
+    }
+    PointKind {
+        Decided = "decided",
+        Task = "task",
+        /// Something only the person can decide.
+        Open = "open",
+    }
+    /// How often a meeting comes back.
+    Every {
+        Once = "once",
+        Week = "week",
+        Day = "day",
     }
     TurnState {
         Queued = "queued",
@@ -1034,6 +1061,8 @@ pub struct StartedTurn {
     pub errand: Option<Errand>,
     /// Present when the turn is a step of a flow.
     pub step: Option<StepBrief>,
+    /// Present when this is a turn of a meeting.
+    pub meeting: Option<MeetingBrief>,
     /// What a return or a wait that opened it says.
     pub wake: Option<String>,
     /// A routine that says nothing when there is no news.

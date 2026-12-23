@@ -409,8 +409,9 @@ impl Turn<'_> {
             }
             .run();
         }
-        // The step of a flow does its own task. `recite` repeats all the step was told.
-        if let Some(task) = step_task(self.prompt) {
+        // The step of a flow does its own task, and a turn of a meeting what its topic says.
+        // `recite` repeats all it was told.
+        if let Some(task) = step_task(self.prompt).or_else(|| meeting_task(self.prompt)) {
             // What an automation asked to be so: in a test of one, "never" never is.
             if self.prompt.contains("Only if this is so: never\n") {
                 (self.say)("SKIP");
@@ -741,6 +742,11 @@ fn step_task(prompt: &str) -> Option<&str> {
     let (_, rest) = prompt.rsplit_once("\nYou are on one step of the flow ")?;
     let (_, task) = rest.split_once("person asked:\n")?;
     task.split("\n\n").next()
+}
+
+fn meeting_task(prompt: &str) -> Option<&str> {
+    let (_, task) = prompt.rsplit_once("\nYour turn is about:\n")?;
+    task.lines().next()
 }
 
 /// The paths of the files listed in a prompt.

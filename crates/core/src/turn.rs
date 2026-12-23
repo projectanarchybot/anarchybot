@@ -11,8 +11,9 @@ use anarchy_engine::{
 };
 use anarchy_store::{
     Autonomy, Barred, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard,
-    Interrupted, KeptBriefing, Message, MessageId, Next, StartedTurn, Step, StepKind, StepStatus,
-    StoreError, SwitchWhy, Switched, Times, TurnEnd, TurnResult, Usage, Via, is_not_so, model_of,
+    Interrupted, KeptBriefing, MeetingPart, Message, MessageId, Next, StartedTurn, Step, StepKind,
+    StepStatus, StoreError, SwitchWhy, Switched, Times, TurnEnd, TurnResult, Usage, Via, is_not_so,
+    model_of,
 };
 use tokio::{
     task::JoinSet,
@@ -26,6 +27,7 @@ use crate::{
     engines::{Answer, Told},
     limits::{AtLimit, reset_of},
     log,
+    meetings::{self, PREPARED_AHEAD},
     next_ask::NextAsk,
     notices::{Happened, news_words},
     now, prices,
@@ -276,6 +278,7 @@ impl Inner {
                 Some(Next::OverLimit(conversation_id)) => {
                     drop(order);
                     self.turns_ended();
+                    self.tell_meetings(&conversation_id).await;
                     self.tell_activities(&conversation_id, None).await;
                     self.tell(Event::Workspace);
                 }
@@ -293,6 +296,7 @@ impl Inner {
         } = barred;
         self.turns_ended();
         self.after_step(&conversation_id).await;
+        self.tell_meetings(&conversation_id).await;
         self.tell_activities(&conversation_id, None).await;
         if let Some(name) = path {
             for event in [Event::Routines, Event::Automations, Event::Flows] {
@@ -313,7 +317,9 @@ impl Inner {
             let expiry = self.store.next_expiry().await?;
             let resume = self.store.next_resume(now()).await?;
             let resting = self.next_resting().await?;
-            Ok::<_, StoreError>(expiry.into_iter().chain(resume).chain(resting).min())
+            let preparing = self.store.next_preparing(now(), PREPARED_AHEAD).await?;
+            let due = expiry.into_iter().chain(resume).chain(resting);
+            Ok::<_, StoreError>(due.chain(preparing).min())
         };
         match next.await {
             Ok(at) => {
@@ -332,6 +338,11 @@ impl Inner {
         self.expire().await;
         self.end_pauses().await;
         self.rest();
+        match self.store.prepare_meetings(now(), PREPARED_AHEAD).await {
+            Ok(true) => self.wake.notify_one(),
+            Ok(false) => {}
+            Err(error) => log("could not prepare a meeting", &error),
+        }
         match self.store.resume_due(now()).await {
             Ok(resumed) => {
                 for conversation_id in resumed {
@@ -357,6 +368,16 @@ impl Inner {
             let most = match guard {
                 Guard::Test => Autonomy::Read,
                 Guard::All | Guard::Leaving => Autonomy::Ask,
+            };
+            turn.agent.profile.autonomy = turn.agent.profile.autonomy.min(most);
+        }
+        // Preparing for a meeting only reads, and in one with nobody there nothing is done that
+        // would need a yes.
+        if let Some(meeting) = &turn.meeting {
+            let most = match meeting.part {
+                MeetingPart::Prepare => Autonomy::Read,
+                _ if meeting.alone => Autonomy::Ask,
+                _ => turn.agent.profile.autonomy,
             };
             turn.agent.profile.autonomy = turn.agent.profile.autonomy.min(most);
         }
@@ -539,7 +560,13 @@ impl Inner {
                 .as_ref()
                 .is_some_and(|step| step.condition.is_some())
                 && is_not_so(&end.text);
-        let worth = ends && !between && !unseen && switch_to.is_none() && turn.errand.is_none();
+        // A meeting tells of itself, at its end.
+        let worth = ends
+            && !between
+            && !unseen
+            && switch_to.is_none()
+            && turn.errand.is_none()
+            && turn.meeting.is_none();
         let headline = self.watched(&turn, &end).await;
         let ended = worth.then(|| Happened::Ended {
             conversation_id: conversation_id.clone(),
@@ -555,14 +582,13 @@ impl Inner {
         if quiet.is_some() {
             end.session = None;
         }
-        if end.result == TurnResult::Done && turn.errand.is_none() && turn.step.is_none() {
+        // A turn a person asked: not a teammate's, a step or part of a meeting.
+        let own = turn.errand.is_none() && turn.step.is_none() && turn.meeting.is_none();
+        if end.result == TurnResult::Done && own {
             self.check(&turn, &end.text, used, at);
         }
         // Of what a person asked and got an answer to.
-        let answers_person = end.result == TurnResult::Done
-            && turn.errand.is_none()
-            && turn.step.is_none()
-            && !turn.routine;
+        let answers_person = end.result == TurnResult::Done && own && !turn.routine;
         let next = next.filter(|_| answers_person);
         if let Some(next) = &next
             && let Err(error) = self
@@ -616,6 +642,9 @@ impl Inner {
         }
         if turn.step.is_some() {
             self.after_step(conversation_id).await;
+        }
+        if let Some(happened) = self.after_meeting_turn(&turn).await {
+            self.notices.happened(happened);
         }
         if guard.is_some() {
             self.tell(Event::Automations);
@@ -855,6 +884,7 @@ impl Inner {
         let interrupted = turn.interrupted.as_ref();
         let told = match (&turn.step, &turn.errand, &turn.wake) {
             _ if let Some(together) = &draft.together => together.prompt(turn),
+            _ if let Some(meeting) = &turn.meeting => meetings::prompt(meeting),
             (Some(step), ..) => prompt::step(step),
             (None, Some(errand), _) if errand.outside => {
                 prompt::app_asks(&errand.from, &errand.task)
@@ -884,7 +914,10 @@ impl Inner {
         };
         let told = with_answers(told, &turn.answered);
         let call = self.calls.note(&turn.conversation_id, &turn.agent.id);
-        let in_call = call.is_some();
+        // What is only prepared is made at low cost, as what is said in a call.
+        let preparing = turn.meeting.as_ref();
+        let preparing = preparing.is_some_and(|meeting| meeting.part == MeetingPart::Prepare);
+        let in_call = call.is_some() || preparing;
         let call = call.unwrap_or_default();
         let news = with_interruption(told, interrupted, &turn.unfinished)
             + &self.files.told(&turn.conversation_id, &turn.files, false)

@@ -5,12 +5,13 @@
   import Bot from '../ui/Bot.svelte'
   import type { CallSession } from './session.svelte'
 
-  type Props = { agent: Agent; call: CallSession }
-  let { agent, call }: Props = $props()
+  /** `width` where other things share the screen with it, as in a meeting. */
+  type Props = { agent: Agent; call: CallSession; width?: number }
+  let { agent, call, width }: Props = $props()
 
   const still = new MediaQuery('(prefers-reduced-motion: reduce)')
   const speaking = $derived(call.state === 'speaking')
-  const size = $derived(narrow.current ? 320 : 440)
+  const size = $derived(width ?? (narrow.current ? 320 : 440))
   /** The echoes of the shape, each with its share of the face and how strong it is. */
   const echoes = $derived(
     speaking

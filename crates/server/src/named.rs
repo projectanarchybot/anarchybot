@@ -10,7 +10,7 @@ use anarchy_store::{
 use crate::{
     inside::InsideCommand,
     team_care::TeamCareCommand,
-    wire::{CareCommand, Command, GeneralCommand},
+    wire::{CareCommand, Command, GeneralCommand, MeetingCommand},
 };
 
 pub(crate) enum Thing<'a> {
@@ -104,6 +104,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::CallStart {
             conversation_id, ..
         }
+        | Command::Meeting(MeetingCommand::Plan {
+            conversation_id, ..
+        })
         | Command::Typing {
             conversation_id, ..
         }
@@ -327,6 +330,14 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::CallBack { .. }
         | Command::CallHangUp { .. }
         | Command::CallPlayed { .. }
+        | Command::Meeting(
+            MeetingCommand::Save { .. }
+            | MeetingCommand::Start { .. }
+            | MeetingCommand::Pass { .. }
+            | MeetingCommand::End { .. }
+            | MeetingCommand::Keep { .. }
+            | MeetingCommand::Confirm { .. },
+        )
         | Command::CancelWait { .. }
         | Command::ChangeList { .. }
         | Command::CloseTerminal { .. }
@@ -647,6 +658,13 @@ mod tests {
         "callBack",
         "callHangUp",
         "callPlayed",
+        // Of a meeting, whose conversation is asked for who asks.
+        "meetingSave",
+        "meetingStart",
+        "meetingPass",
+        "meetingEnd",
+        "meetingKeep",
+        "meetingConfirm",
         // Of everybody.
         "project",
         "skill",
