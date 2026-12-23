@@ -928,25 +928,12 @@ async fn existing_folder(folder: &str) -> Result<String, CoreError> {
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{Autonomy, Care, Color, Shape, Teamwork, Tools};
-
     use super::*;
 
     fn profile(name: &str, model: &str, folder: Option<&str>) -> Profile {
         Profile {
-            name: name.to_owned(),
-            role: String::new(),
-            instructions: String::new(),
-            engine: Engine::Claude,
-            model: model.to_owned(),
             folder: folder.map(str::to_owned),
-            shape: Shape::Arch,
-            color: Color::Orange,
-            autonomy: Autonomy::Ask,
-            tools: Tools::default(),
-            limit_usd: None,
-            team: Teamwork::default(),
-            care: Care::default(),
+            ..Profile::new(name, Engine::Claude, model)
         }
     }
 
