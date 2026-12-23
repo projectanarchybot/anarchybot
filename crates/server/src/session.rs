@@ -169,19 +169,18 @@ impl Session {
         {
             return self.tab.send(refused(request, Reason::Role, NOT_YOURS));
         }
-        match self.beyond_member(&command).await {
+        // What it names is then held to what the person sees.
+        let barred = match self.beyond_member(&command).await {
+            Ok(false) => self.hold(&mut command).await,
+            answer => answer,
+        };
+        match barred {
             Ok(false) => {}
             Ok(true) => return self.tab.send(refused(request, Reason::Role, NOT_YOURS)),
             Err(error) => return self.tab.send(reply(request, Err(error))),
         }
         let app = Arc::clone(&self.app);
         let core = &app.core;
-        // And what it names is held to what the person sees.
-        match self.hold(&mut command).await {
-            Ok(false) => {}
-            Ok(true) => return self.tab.send(refused(request, Reason::Role, NOT_YOURS)),
-            Err(error) => return self.tab.send(reply(request, Err(error))),
-        }
         let done = match command {
             // Only comes first, and the connection sees to it.
             Command::Start { .. } => return,

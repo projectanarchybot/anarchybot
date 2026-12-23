@@ -193,16 +193,16 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetBotPeople { .. }
         | Command::SetShare { .. } => Role::Member,
         // The people and how the bots work for everybody, without seeing what is private.
-        Command::People
+        Command::AddBot { .. }
         | Command::Invite { .. }
         | Command::InviteLink { .. }
-        | Command::RemoveInvite { .. }
-        | Command::SetRole { .. }
+        | Command::People
         | Command::PutRole { .. }
-        | Command::RemoveRole { .. }
+        | Command::RemoveInvite { .. }
         | Command::RemovePerson { .. }
+        | Command::RemoveRole { .. }
         | Command::Rename { .. }
-        | Command::AddBot { .. }
+        | Command::SetRole { .. }
         | Command::General(
             GeneralCommand::SetPace { .. }
             | GeneralCommand::SetBotDefault { .. }

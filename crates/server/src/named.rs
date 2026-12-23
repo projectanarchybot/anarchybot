@@ -232,183 +232,184 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         Command::General(GeneralCommand::SetBotDefault { agents, .. }) => vec![Bots(agents)],
         // What these name is theirs who asks by the query that does them, is everybody's, or is
         // made anew.
-        Command::Start { .. }
-        | Command::LivePages
-        | Command::LivePage { .. }
-        | Command::TickPage { .. }
-        | Command::KeepPage { .. }
-        | Command::SharePage { .. }
-        | Command::RestorePage { .. }
-        | Command::RemovePage { .. }
-        | Command::LinkPage { .. }
-        | Command::UnlinkPage { .. }
-        | Command::PrivateConversations
-        | Command::Answered
-        | Command::Home
-        | Command::SetLimit { .. }
-        | Command::SetDayLimit { .. }
-        | Command::SetKeptPercent { .. }
-        | Command::SetSpare { .. }
+        // By name, so that a new one finds its place.
+        Command::AcceptFlow { .. }
         | Command::AccountLimits
-        | Command::Voice
-        | Command::VoiceInstall { .. }
-        | Command::VoiceCancel
+        | Command::AddBot { .. }
+        | Command::AddCalendar { .. }
+        | Command::AddMailAccount { .. }
+        | Command::AddProject { .. }
+        | Command::AddRule { .. }
+        | Command::Agenda { .. }
+        | Command::AnswerFinding { .. }
+        | Command::AnswerImports { .. }
+        | Command::AnswerProposal { .. }
+        | Command::Answered
+        | Command::Arrange { .. }
+        | Command::Assemble { .. }
+        | Command::Automations
+        | Command::BackUp
+        | Command::Calendars
         | Command::CallBack { .. }
         | Command::CallHangUp { .. }
         | Command::CallPlayed { .. }
-        | Command::VoiceRemove
-        | Command::CreateAgent { .. }
-        | Command::SetMode { .. }
-        | Command::Persona
-        | Command::SetPersona { .. }
-        | Command::ReadyBots
-        | Command::AddBot { .. }
-        | Command::Handoffs { .. }
-        | Command::Assemble { .. }
-        | Command::StopAssembly
-        | Command::Project { .. }
-        | Command::Folders { .. }
-        | Command::AddProject { .. }
-        | Command::Search { .. }
-        | Command::Usage { .. }
-        | Command::Settings
-        | Command::SetKey { .. }
-        | Command::Connect { .. }
-        | Command::PutAccount { .. }
-        | Command::UseAccount { .. }
-        | Command::RemoveAccount { .. }
-        | Command::Tools { .. }
-        | Command::InstallTool { .. }
-        | Command::UpdateTool { .. }
-        | Command::StopInstalling
-        | Command::RemoveTool { .. }
-        | Command::TryTool { .. }
-        | Command::SaveTool { .. }
-        | Command::SetNewBot { .. }
-        | Command::SetAccountChoices { .. }
-        | Command::PutProvider { .. }
-        | Command::RemoveProvider { .. }
-        | Command::TestProvider { .. }
-        | Command::RemoveSecret { .. }
-        | Command::PutConnector { .. }
-        | Command::RemoveConnector { .. }
-        | Command::SignIn { .. }
-        | Command::FinishSignIn { .. }
-        | Command::SignOut { .. }
-        | Command::BackUp
-        | Command::ExportPlan
-        | Command::Export { .. }
-        | Command::EndSession { .. }
-        | Command::NewCode
-        | Command::Places
-        | Command::SetPrivate { .. }
-        | Command::Pair
-        | Command::Subscribe { .. }
-        | Command::Unsubscribe
-        | Command::SetNotices { .. }
-        | Command::SetNoticeText { .. }
-        | Command::ConnectTelegram { .. }
-        | Command::NewTelegramCode
-        | Command::DisconnectTelegram
-        | Command::ConnectWhatsapp { .. }
-        | Command::NewWhatsappCode
-        | Command::DisconnectWhatsapp
-        | Command::UntieChat { .. }
-        | Command::MoveItem { .. }
-        | Command::StartItem { .. }
-        | Command::SaveItem { .. }
-        | Command::FinishItem { .. }
-        | Command::Money { .. }
-        | Command::ItemLists
-        | Command::ItemChanges { .. }
-        | Command::ChangeList { .. }
-        | Command::RemoveItem { .. }
-        | Command::UndoItem { .. }
-        | Command::ItemHistory { .. }
-        | Command::Rules
-        | Command::AddRule { .. }
-        | Command::RemoveRule { .. }
-        | Command::UndoDeed { .. }
-        | Command::WriteFrom { .. }
-        | Command::UndoAdjustment { .. }
-        | Command::SetDevice { .. }
-        | Command::Arrange { .. }
-        | Command::StartMenu { .. }
-        | Command::RevealItemField { .. }
-        | Command::Quiet { .. }
-        | Command::Routines
-        | Command::Terminals
-        | Command::OpenTerminal { .. }
-        | Command::ResizeTerminal { .. }
-        | Command::CloseTerminal { .. }
-        | Command::SetTerminal { .. }
-        | Command::PreviewPorts
-        | Command::OpenPreview { .. }
-        | Command::RemoveGroup { .. }
-        | Command::Flows
-        | Command::AcceptFlow { .. }
-        | Command::RemoveFlow { .. }
-        | Command::Calendars
-        | Command::AddCalendar { .. }
-        | Command::RemoveCalendar { .. }
-        | Command::RefreshCalendars
-        | Command::PutEvent { .. }
-        | Command::MailAccounts
-        | Command::AddMailAccount { .. }
-        | Command::RemoveMailAccount { .. }
-        | Command::RefreshMail
-        | Command::MailList { .. }
-        | Command::MailMessage { .. }
-        | Command::MailDrafts
-        | Command::PutMailDraft { .. }
-        | Command::RemoveMailDraft { .. }
-        | Command::SendMailDraft { .. }
-        | Command::SortMail { .. }
-        | Command::UndoMailSort
-        | Command::UnsubscribeMail { .. }
-        | Command::MailAwaited
-        | Command::StopAwaitingMail { .. }
-        | Command::Agenda { .. }
-        | Command::NewCalendarFeed
-        | Command::EndCalendarFeed
-        | Command::Waits
         | Command::CancelWait { .. }
-        | Command::KeepRoutines { .. }
-        | Command::Automations
-        | Command::SetAutomation { .. }
-        | Command::RemoveAutomation { .. }
-        | Command::Memory
-        | Command::SearchMemory { .. }
-        | Command::RemoveMemoryNote { .. }
-        | Command::AnswerProposal { .. }
-        | Command::Facts { .. }
-        | Command::CorrectFact { .. }
-        | Command::RestoreFact { .. }
-        | Command::PinFact { .. }
+        | Command::ChangeList { .. }
+        | Command::CloseTerminal { .. }
         | Command::ConfirmFact { .. }
-        | Command::FactHistory { .. }
-        | Command::ImportMemory { .. }
-        | Command::AnswerImports { .. }
-        | Command::MemoryFindings
-        | Command::AnswerFinding { .. }
-        | Command::SetTidying { .. }
+        | Command::Connect { .. }
+        | Command::ConnectTelegram { .. }
+        | Command::ConnectWhatsapp { .. }
+        | Command::CorrectFact { .. }
+        | Command::CreateAgent { .. }
+        | Command::DisconnectTelegram
+        | Command::DisconnectWhatsapp
         | Command::DocumentFiles
-        | Command::Skills
-        | Command::Skill { .. }
-        | Command::RemoveSkill { .. }
-        | Command::SkillVersions { .. }
-        | Command::RestoreSkillVersion { .. }
-        | Command::SkillFolder { .. }
-        | Command::People
+        | Command::EndCalendarFeed
+        | Command::EndSession { .. }
+        | Command::Export { .. }
+        | Command::ExportPlan
+        | Command::FactHistory { .. }
+        | Command::Facts { .. }
+        | Command::FinishItem { .. }
+        | Command::FinishSignIn { .. }
+        | Command::Flows
+        | Command::Folders { .. }
+        | Command::Handoffs { .. }
+        | Command::Home
+        | Command::ImportMemory { .. }
+        | Command::InstallTool { .. }
         | Command::Invite { .. }
         | Command::InviteLink { .. }
+        | Command::ItemChanges { .. }
+        | Command::ItemHistory { .. }
+        | Command::ItemLists
+        | Command::KeepPage { .. }
+        | Command::KeepRoutines { .. }
+        | Command::LinkPage { .. }
+        | Command::LivePage { .. }
+        | Command::LivePages
+        | Command::MailAccounts
+        | Command::MailAwaited
+        | Command::MailDrafts
+        | Command::MailList { .. }
+        | Command::MailMessage { .. }
+        | Command::Memory
+        | Command::MemoryFindings
+        | Command::Money { .. }
+        | Command::MoveItem { .. }
+        | Command::NewCalendarFeed
+        | Command::NewCode
+        | Command::NewTelegramCode
+        | Command::NewWhatsappCode
+        | Command::OpenPreview { .. }
+        | Command::OpenTerminal { .. }
+        | Command::Pair
+        | Command::People
+        | Command::Persona
+        | Command::PinFact { .. }
+        | Command::Places
+        | Command::PreviewPorts
+        | Command::PrivateConversations
+        | Command::Project { .. }
+        | Command::PutAccount { .. }
+        | Command::PutConnector { .. }
+        | Command::PutEvent { .. }
+        | Command::PutMailDraft { .. }
+        | Command::PutProvider { .. }
+        | Command::Quiet { .. }
+        | Command::ReadyBots
+        | Command::RefreshCalendars
+        | Command::RefreshMail
+        | Command::RemoveAccount { .. }
+        | Command::RemoveAutomation { .. }
+        | Command::RemoveCalendar { .. }
+        | Command::RemoveConnector { .. }
+        | Command::RemoveFlow { .. }
+        | Command::RemoveGroup { .. }
         | Command::RemoveInvite { .. }
-        | Command::SetRole { .. }
+        | Command::RemoveItem { .. }
+        | Command::RemoveMailAccount { .. }
+        | Command::RemoveMailDraft { .. }
+        | Command::RemoveMemoryNote { .. }
+        | Command::RemovePage { .. }
         | Command::RemovePerson { .. }
+        | Command::RemoveProvider { .. }
         | Command::RemoveRole { .. }
-        | Command::Shares
-        | Command::SetShare { .. }
+        | Command::RemoveRule { .. }
+        | Command::RemoveSecret { .. }
+        | Command::RemoveSkill { .. }
+        | Command::RemoveTool { .. }
         | Command::Rename { .. }
+        | Command::ResizeTerminal { .. }
+        | Command::RestoreFact { .. }
+        | Command::RestorePage { .. }
+        | Command::RestoreSkillVersion { .. }
+        | Command::RevealItemField { .. }
+        | Command::Routines
+        | Command::Rules
+        | Command::SaveItem { .. }
+        | Command::SaveTool { .. }
+        | Command::Search { .. }
+        | Command::SearchMemory { .. }
+        | Command::SendMailDraft { .. }
+        | Command::SetAccountChoices { .. }
+        | Command::SetAutomation { .. }
+        | Command::SetDayLimit { .. }
+        | Command::SetDevice { .. }
+        | Command::SetKeptPercent { .. }
+        | Command::SetKey { .. }
+        | Command::SetLimit { .. }
+        | Command::SetMode { .. }
+        | Command::SetNewBot { .. }
+        | Command::SetNoticeText { .. }
+        | Command::SetNotices { .. }
+        | Command::SetPersona { .. }
+        | Command::SetPrivate { .. }
+        | Command::SetRole { .. }
+        | Command::SetShare { .. }
+        | Command::SetSpare { .. }
+        | Command::SetTerminal { .. }
+        | Command::SetTidying { .. }
+        | Command::Settings
+        | Command::SharePage { .. }
+        | Command::Shares
+        | Command::SignIn { .. }
+        | Command::SignOut { .. }
+        | Command::Skill { .. }
+        | Command::SkillFolder { .. }
+        | Command::SkillVersions { .. }
+        | Command::Skills
+        | Command::SortMail { .. }
+        | Command::Start { .. }
+        | Command::StartItem { .. }
+        | Command::StartMenu { .. }
+        | Command::StopAssembly
+        | Command::StopAwaitingMail { .. }
+        | Command::StopInstalling
+        | Command::Subscribe { .. }
+        | Command::Terminals
+        | Command::TestProvider { .. }
+        | Command::TickPage { .. }
+        | Command::Tools { .. }
+        | Command::TryTool { .. }
+        | Command::UndoAdjustment { .. }
+        | Command::UndoDeed { .. }
+        | Command::UndoItem { .. }
+        | Command::UndoMailSort
+        | Command::UnlinkPage { .. }
+        | Command::Unsubscribe
+        | Command::UnsubscribeMail { .. }
+        | Command::UntieChat { .. }
+        | Command::UpdateTool { .. }
+        | Command::Usage { .. }
+        | Command::UseAccount { .. }
+        | Command::Voice
+        | Command::VoiceCancel
+        | Command::VoiceInstall { .. }
+        | Command::VoiceRemove
+        | Command::Waits
+        | Command::WriteFrom { .. }
         | Command::General(
             GeneralCommand::Read
             | GeneralCommand::SetPace { .. }

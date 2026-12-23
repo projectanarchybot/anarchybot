@@ -294,15 +294,7 @@ pub(crate) fn write_page(
             owner
         FROM memory_pages WHERE id = ?1";
     let current: Option<(ProjectId, u32, bool, bool, Option<PersonId>)> = connection
-        .query_row(sql, params![id, folder, title, text], |row| {
-            Ok((
-                row.get(0)?,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-                row.get(4)?,
-            ))
-        })
+        .query_row(sql, params![id, folder, title, text], |row| row.try_into())
         .optional()?;
     // A page stays whose it was; a new one is of whom the conversation it came from is.
     let owner = match &current {
