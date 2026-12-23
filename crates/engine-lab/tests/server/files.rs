@@ -361,6 +361,7 @@ async fn changes_reach_the_screen_and_open_whole() -> Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
 const PIECES: usize = 8 * 1024 * 1024;
 
 impl Running {
