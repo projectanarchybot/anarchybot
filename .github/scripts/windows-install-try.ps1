@@ -74,7 +74,8 @@ Check (-not (Get-Process anarchy-bot -ErrorAction SilentlyContinue)) 'no process
 Check ($LASTEXITCODE -eq 2) 'there was nothing left to stop'
 
 $clock.Restart()
-& "$app\anarchy-botw.exe" start | Out-Null
+# As Windows itself starts it: handed a pipe, the server would keep it open and the script waiting.
+Start-Process "$app\anarchy-botw.exe" -ArgumentList 'start'
 for ($i = 0; $i -lt 300 -and -not (Healthy); $i++) { Start-Sleep -Milliseconds 100 }
 Check (Healthy) 'the start with no window works'
 Write-Host "from start to healthy, with data: $($clock.ElapsedMilliseconds) ms"
