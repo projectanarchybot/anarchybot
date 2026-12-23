@@ -123,7 +123,10 @@
         {#if open}
           {#if row.more}<p class="pt-2 text-13 text-muted [overflow-wrap:anywhere]">{row.more}</p>{/if}
           <code class="command mt-2 max-h-50">{row.line}</code>
-          <Button look="quiet" class="mt-1 h-11 self-start px-4" {inert} onclick={() => reply('always', [row.id])}>{t.authorizeAlways}</Button>
+          <div class="mt-1 flex flex-wrap gap-1 self-start">
+            <Button look="quiet" class="h-11 px-4" {inert} onclick={() => reply('turn', [row.id])}>{t.authorizeTurn}</Button>
+            <Button look="quiet" class="h-11 px-4" {inert} onclick={() => reply('always', [row.id])}>{t.authorizeAlways}</Button>
+          </div>
         {/if}
       </li>
     {/each}

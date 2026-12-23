@@ -6,7 +6,7 @@ use std::{
     future::pending,
     mem::take,
     pin::pin,
-    sync::{MutexGuard, PoisonError, atomic::Ordering},
+    sync::{Arc, MutexGuard, PoisonError, atomic::Ordering},
     time::Duration,
 };
 
@@ -15,7 +15,8 @@ use anarchy_engine::{
     ToolReply, TurnOutcome, TurnStatus,
 };
 use anarchy_store::{
-    Answer, Approval, ApprovalId, Ask, Autonomy, Exact, Guard, StepKind, StepStatus, Tools, Via,
+    Answer, Approval, ApprovalId, Ask, Autonomy, Cause, Exact, Guard, PersonId, StepKind,
+    StepStatus, StoreError, Tools, Trust, Via,
 };
 use serde_json::Value;
 use tokio::{
@@ -27,11 +28,13 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
     Inner, Patience, log, now,
-    policy::{self, TOOL_OFF, Verdict, judge},
+    policy::{
+        self, Doing, Ground, NEVER, TOOL_OFF, Verdict, is_never, judge, kept_to, trusted_by_all,
+    },
     reports::CEILING,
     steps::{command_of, cut, kind_of, target_of},
     together::APART,
-    toolbox::{self, Use},
+    toolbox::{Toolbox, Use},
     turn::Draft,
 };
 
@@ -101,13 +104,27 @@ struct Wanted {
     call: String,
     /// The yes of the person it goes ahead by, marked as started until it is seen to end.
     approved: Option<ApprovalId>,
+    /// What is kept of it once done, when it reaches outside and nothing else keeps it.
+    deed: Option<(&'static str, String)>,
+}
+
+/// What came of one use of our tools.
+struct Used {
+    request: String,
+    reply: ToolReply,
+    approved: Option<ApprovalId>,
+    /// Whether what it answered may be cut for being long.
+    long: bool,
+    deed: Option<(&'static str, String)>,
+    /// Why it went ahead.
+    cause: Cause,
 }
 
 /// Our tools being used right now.
-#[derive(Default)]
 struct Running {
-    /// With each, whether what it answered may be cut for being long.
-    tasks: JoinSet<(String, ToolReply, Option<ApprovalId>, bool)>,
+    tasks: JoinSet<Used>,
+    /// Why a use goes ahead when the person was not asked.
+    unasked: Cause,
     requests: Vec<String>,
     /// The yes each use the engine does itself goes ahead by, by the id of its step.
     allowed: HashMap<String, ApprovalId>,
@@ -127,6 +144,7 @@ impl Running {
             run,
             call,
             approved,
+            deed,
         } = wanted;
         match (run, decision) {
             (None, decision) => {
@@ -140,7 +158,18 @@ impl Running {
             (Some(run), Decision::Allow) => {
                 self.requests.push(request.clone());
                 let long = !run.is_instructions();
-                let used = async move { (request, run.run().await, approved, long) };
+                let cause = approved.as_ref().map_or(self.unasked, |_| Cause::Yes);
+                let used = async move {
+                    let reply = run.run(cause).await;
+                    Used {
+                        request,
+                        reply,
+                        approved,
+                        long,
+                        deed,
+                        cause,
+                    }
+                };
                 self.tasks.spawn(self.tracker.track_future(used));
                 Ok(())
             }
@@ -211,7 +240,7 @@ enum Next {
     Said,
     GaveNoSign,
     Heard(Option<Answer>),
-    Used(String, ToolReply, Option<ApprovalId>, bool),
+    Used(Box<Used>),
     Event(Result<EngineEvent, EngineError>),
 }
 
@@ -228,9 +257,17 @@ pub(crate) async fn converse(
     let said = draft.signals.said.clone();
     let mut deadline = None;
     let mut queue: VecDeque<(Wanted, ToolCall)> = VecDeque::new();
+    let of_a_routine = draft.turn.routine || draft.turn.step.is_some();
     let mut running = Running {
+        tasks: JoinSet::new(),
+        unasked: if of_a_routine {
+            Cause::Routine
+        } else {
+            Cause::Alone
+        },
+        requests: Vec::new(),
+        allowed: HashMap::new(),
         tracker: inner.tasks.clone(),
-        ..Running::default()
     };
     let mut open: Option<Open<'_>> = None;
     let mut quiet = Quiet {
@@ -249,7 +286,7 @@ pub(crate) async fn converse(
         while open.is_none()
             && let Some((wanted, call)) = queue.pop_front()
         {
-            match draft.decide(wanted, call).await {
+            match draft.decide(wanted, call, stop).await {
                 Decided::Now(wanted, decision) => {
                     running.settle(conversation, wanted, decision).await?;
                 }
@@ -274,7 +311,7 @@ pub(crate) async fn converse(
             }
             answer = hear(open.as_mut()) => Next::Heard(answer),
             Some(used) = running.tasks.join_next() => match used {
-                Ok((request, reply, approved, long)) => Next::Used(request, reply, approved, long),
+                Ok(used) => Next::Used(Box::new(used)),
                 // It was given up.
                 Err(_) => continue,
             },
@@ -343,7 +380,7 @@ pub(crate) async fn converse(
                 };
                 quiet.heard();
                 let decision = match answer {
-                    Some(Answer::Once | Answer::Always) => Decision::Allow,
+                    Some(Answer::Once | Answer::Always | Answer::Turn) => Decision::Allow,
                     Some(Answer::Refuse) => Decision::Deny(REFUSED.to_owned()),
                     Some(Answer::Expired) | None => {
                         draft.gave_up = true;
@@ -363,8 +400,23 @@ pub(crate) async fn converse(
                     .await;
                 running.settle(conversation, wanted, decision).await?;
             }
-            Next::Used(request, mut reply, approved, long) => {
+            Next::Used(used) => {
+                let Used {
+                    request,
+                    mut reply,
+                    approved,
+                    long,
+                    deed,
+                    cause,
+                } = *used;
                 quiet.heard();
+                if reply.ok
+                    && let Some((kind, title)) = deed
+                {
+                    let agent = draft.turn.agent.id.clone();
+                    let turn = Some(draft.turn.id);
+                    inner.keep_deed(turn, agent, kind, title, cause, None).await;
+                }
                 if let Some(approved) = approved {
                     inner.store.action_ended(approved);
                 }
@@ -413,6 +465,7 @@ pub(crate) async fn converse(
                         run: None,
                         call: call.id.clone(),
                         approved: None,
+                        deed: None,
                     };
                     queue.push_back((wanted, call));
                 }
@@ -427,6 +480,7 @@ pub(crate) async fn converse(
                             run: Some(run),
                             call: call.id.clone(),
                             approved: None,
+                            deed: None,
                         };
                         queue.push_back((wanted, call));
                     }
@@ -457,13 +511,7 @@ pub(crate) async fn converse(
 
 /// What the run of an automation adds to what its bot may do: a test changes nothing, and one that
 /// always asks does so before any change.
-fn guarded(guard: Option<Guard>, call: &ToolCall, verdict: Verdict) -> Verdict {
-    let changes = match &call.action {
-        Action::Read { .. } | Action::Search { .. } | Action::WebSearch { .. } => false,
-        Action::Own { .. } => !toolbox::only_reads(&call.tool),
-        Action::Browser { deed, .. } => deed.changes(),
-        _ => true,
-    };
+fn guarded(guard: Option<Guard>, changes: bool, verdict: Verdict) -> Verdict {
     match guard {
         Some(Guard::Test) if changes => Verdict::Refuse(TESTING),
         Some(Guard::All) if changes && verdict == Verdict::Allow => Verdict::Ask,
@@ -507,6 +555,7 @@ impl Wanted {
             run: self.run.take(),
             call: take(&mut self.call),
             approved: self.approved.take(),
+            deed: self.deed.take(),
         }
     }
 }
@@ -536,19 +585,30 @@ impl<'a> Draft<'a> {
             ) != Verdict::Allow
     }
 
-    async fn decide(&mut self, mut wanted: Wanted, call: ToolCall) -> Decided<'a> {
-        let attached = self.inner.files.of(&self.turn.conversation_id);
-        let verdict = match self.may().await {
-            None => Verdict::Refuse(TOOL_OFF),
-            Some((autonomy, tools)) => {
-                if self.toolbox.withdrawn(&call.tool, &tools).await {
-                    Verdict::Refuse(TOOL_OFF)
-                } else {
-                    judge(autonomy, &tools, self.folder(), &attached, &call.action)
-                }
-            }
+    async fn decide(
+        &mut self,
+        mut wanted: Wanted,
+        call: ToolCall,
+        stop: &CancellationToken,
+    ) -> Decided<'a> {
+        let toolbox = Arc::clone(&self.toolbox);
+        let watched = wanted
+            .run
+            .as_ref()
+            .and_then(Use::watched)
+            .map(str::to_owned);
+        let doing = Doing {
+            tool: &call.tool,
+            action: &call.action,
+            app: toolbox.app_of(&call.tool),
+            folder: self.folder(),
+            watched: watched.as_deref(),
         };
-        let verdict = match self.toolbox.researcher() {
+        let (verdict, sites) = self.judged(&toolbox, &doing).await;
+        if let Some(Use::Browse(browse)) = &mut wanted.run {
+            browse.using.sites = sites;
+        }
+        let verdict = match toolbox.researcher() {
             Some(researcher)
                 if !matches!(verdict, Verdict::Refuse(_)) && !researcher.allows(&call.action) =>
             {
@@ -556,15 +616,21 @@ impl<'a> Draft<'a> {
             }
             _ => verdict,
         };
+        wanted.deed = doing.deed();
+        let changes = doing.changes();
         let guard = self.turn.step.as_ref().and_then(|step| step.guard);
         let verdict = match &mut self.together {
-            Some(together) if guarded(Some(Guard::Test), &call, verdict) != Verdict::Allow => {
+            Some(together) if guarded(Some(Guard::Test), changes, verdict) != Verdict::Allow => {
                 together.apart = true;
                 Verdict::Refuse(APART)
             }
             _ => verdict,
         };
-        let refusal = match guarded(guard, &call, verdict) {
+        let verdict = match guarded(guard, changes, verdict) {
+            Verdict::Allow if doing.risky() && self.second_look(&call, stop).await => Verdict::Ask,
+            verdict => verdict,
+        };
+        let refusal = match verdict {
             Verdict::Allow => return Decided::Now(wanted, Decision::Allow),
             Verdict::Refuse(why) => why,
             Verdict::Ask => {
@@ -573,6 +639,8 @@ impl<'a> Draft<'a> {
                     tool: call.tool.clone(),
                     input: what_is_allowed(&call),
                 };
+                let each_time = matches!(call.action, Action::Outside { .. } | Action::Site { .. })
+                    || doing.pays();
                 let allowed = async {
                     // What is written in a form is written each time: no yes stands for it.
                     if matches!(
@@ -590,7 +658,8 @@ impl<'a> Draft<'a> {
                             self.turn.conversation_id.clone(),
                             self.turn.agent.id.clone(),
                             exact.clone(),
-                            matches!(call.action, Action::Outside { .. } | Action::Site { .. }),
+                            each_time,
+                            Some(self.turn.id),
                         )
                         .await
                 };
@@ -624,14 +693,76 @@ impl<'a> Draft<'a> {
         Decided::Now(wanted, Decision::Deny(refusal.to_owned()))
     }
 
-    /// What the agent may do at this very moment. `None` when it cannot be read, and then
-    /// nothing is done.
-    async fn may(&self) -> Option<(Autonomy, Tools)> {
+    /// The verdict of the level of the bot and of what was chosen of it, both as they are at this
+    /// very moment, and the sites it is kept to.
+    async fn judged(&self, toolbox: &Toolbox, doing: &Doing<'_>) -> (Verdict, Option<Vec<String>>) {
+        let Some((autonomy, tools, trusts)) = self.may().await else {
+            return (Verdict::Refuse(TOOL_OFF), None);
+        };
+        let attached = self.inner.files.of(&self.turn.conversation_id);
+        let ground = Ground {
+            folder: self.folder(),
+            attached: &attached,
+            kept: &self.inner.data,
+        };
+        let app_tool = doing.app.map(|(.., tool)| tool);
+        let verdict = if is_never(&ground, doing.action, app_tool) {
+            Verdict::Refuse(NEVER)
+        } else if toolbox.withdrawn(doing.tool, &tools).await {
+            Verdict::Refuse(TOOL_OFF)
+        } else {
+            let verdict = judge(autonomy, &tools, self.folder(), &attached, doing.action);
+            trusted_by_all(verdict, autonomy, &trusts, doing)
+        };
+        (verdict, kept_to(&trusts))
+    }
+
+    /// Whether a cheap model, or the lack of its answer, says to ask the person after all.
+    async fn second_look(&self, call: &ToolCall, stop: &CancellationToken) -> bool {
+        let store = &self.inner.store;
+        let rules = async {
+            let person = store.turn_asker(self.turn.id).await?;
+            let person = person.unwrap_or_else(PersonId::owner);
+            let rules = store.rules(person.clone()).await?;
+            Ok::<_, StoreError>((person, rules))
+        };
+        let (person, rules) = match rules.await {
+            Ok(found) => found,
+            Err(error) => {
+                log("could not read the rules of the person", &error);
+                return true;
+            }
+        };
+        let folder = self.folder();
+        let what = command_of(call, folder).unwrap_or_else(|| call.input.to_string());
+        let action = format!("{}: {}\n{}", call.tool, target_of(call, folder), cut(&what));
+        self.inner.second_look(&person, &rules, &action, stop).await
+    }
+
+    /// What the agent may do at this very moment, and what was chosen of it and of every bot
+    /// that asked it for this. `None` when it cannot be read, and then nothing is done.
+    async fn may(&self) -> Option<(Autonomy, Tools, Vec<Trust>)> {
         let profile = &self.turn.agent.profile;
-        match self.inner.store.agent(self.turn.agent.id.clone()).await {
-            Ok(agent) => {
+        let id = &self.turn.agent.id;
+        let store = &self.inner.store;
+        let askers = self
+            .turn
+            .errand
+            .iter()
+            .flat_map(|errand| &errand.ceiling.chain);
+        let read = async {
+            let agent = store.agent(id.clone()).await?;
+            let mut trusts = vec![store.trust(id.clone()).await?];
+            for asker in askers {
+                trusts.push(store.trust(asker.clone()).await?);
+            }
+            Ok::<_, StoreError>((agent, trusts))
+        };
+        match read.await {
+            Ok((agent, trusts)) => {
                 let now = (agent.profile.autonomy, &agent.profile.tools);
-                Some(policy::still(profile.autonomy, &profile.tools, now))
+                let (autonomy, tools) = policy::still(profile.autonomy, &profile.tools, now);
+                Some((autonomy, tools, trusts))
             }
             Err(error) => {
                 log("could not read what the agent may do", &error);

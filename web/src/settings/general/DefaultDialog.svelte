@@ -15,7 +15,7 @@
   let { general, defaults, workspace, way, onclose }: Props = $props()
 
   /** From the least to the most. Acting without asking is chosen for one bot at a time. */
-  const RANK: FileUse[] = ['none', 'read', 'ask', 'act']
+  const RANK: FileUse[] = ['none', 'read', 'careful', 'ask', 'act']
   const fileOptions = (['ask', 'read', 'none'] as const).map((value) => ({ value, label: t.general.fileUses[value] }))
   const webOptions = [
     { value: 'yes', label: t.general.yes },
@@ -28,7 +28,8 @@
   let engine = $state(current.account.engine)
   let model = $state(current.account.model)
   let web = $state(current.web ? 'yes' : 'no')
-  let files = $state<FileUse>(current.files === 'act' ? 'ask' : current.files)
+  // What is chosen for one bot at a time shows as asking, which gives no bot more on its own.
+  let files = $state<FileUse>(current.files === 'act' || current.files === 'careful' ? 'ask' : current.files)
   const marked = new SvelteSet<string>()
 
   const picked = $derived<BotWay>(

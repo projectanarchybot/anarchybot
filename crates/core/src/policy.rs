@@ -3,14 +3,19 @@
 //!
 //! It changes nothing; it reads the file system only to follow links.
 
+mod apps;
+mod never;
 #[cfg_attr(unix, path = "policy/unix.rs")]
 #[cfg_attr(windows, path = "policy/windows.rs")]
 mod system;
+mod trust;
 
 use std::path::{Component, Path, PathBuf};
 
+pub(crate) use never::{Ground, NEVER, is_never};
 #[cfg(all(test, windows))]
 pub(crate) use system::junction;
+pub(crate) use trust::{Doing, kept_to, trusted_by_all};
 
 use anarchy_engine::{Action, Deed, Needs, SiteAsk};
 use anarchy_store::{Autonomy, Tools};

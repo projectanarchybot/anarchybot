@@ -1,6 +1,7 @@
 //! How paths and shell lines are read on Unix.
 
 use std::{
+    borrow::Cow,
     fs,
     io::ErrorKind,
     path::{Component, Path, PathBuf},
@@ -15,6 +16,11 @@ pub(super) const PLAIN: &str = " ._/@:=,+-";
 /// Whether a pattern names a place by a way only this system has.
 pub(super) fn names_another_place(_pattern: &str) -> bool {
     false
+}
+
+/// Every path that begins at a root says where it is.
+pub(super) fn on_drive<'a>(_from: &Path, path: &'a str) -> Cow<'a, str> {
+    path.into()
 }
 
 /// Where `full`, the folder and the `_asked` path together, really leads.

@@ -12,6 +12,7 @@ mod page;
 mod pool;
 mod process;
 mod read;
+mod sites;
 #[cfg(test)]
 mod tests;
 mod tools;
@@ -25,6 +26,7 @@ pub use anarchy_platform::program::browser as find;
 pub use fill::{Details, Fill, Filled, Survey, Unfilled, Want, site_of_address};
 pub use page::{Frame, Input, MouseButton, MouseKind, Place, Size};
 pub use pool::{AT_ONCE, Browsers, IDLE, Setup};
+pub use sites::{allows_site, site_named};
 pub use tools::{Direction, Request, browser_tools};
 pub use use_of::Use;
 pub use viewer::Viewer;

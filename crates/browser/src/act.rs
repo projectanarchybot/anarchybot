@@ -13,6 +13,7 @@ use crate::{
     dom::{Dom, Element},
     page::Page,
     read,
+    sites::after_scheme,
     tools::{Direction, Request},
 };
 
@@ -104,11 +105,7 @@ fn backend_of(mark: &str) -> Option<i64> {
 
 /// The host and port of a web address, which is what is allowed once for a conversation.
 pub(crate) fn site_of(url: &str) -> Option<String> {
-    let (scheme, rest) = url.split_once("://")?;
-    if !matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") {
-        return None;
-    }
-    let authority = rest.split(['/', '?', '#']).next()?;
+    let authority = after_scheme(url)?.split(['/', '?', '#']).next()?;
     let host = authority
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);

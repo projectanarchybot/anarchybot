@@ -111,8 +111,8 @@ impl Store {
     }
 
     /// The yes by which the person already allowed exactly this, now marked as started. A
-    /// "yes, once" is spent by asking, and with `once` an "always" is no more than that: what
-    /// leaves is asked each time. So is what was started and not seen to end, until they say yes
+    /// "yes, once" is spent by asking, and with `once` an "always" is no more than that, and one
+    /// for the request of `turn` counts for nothing: what leaves is asked each time. So is what was started and not seen to end, until they say yes
     /// again.
     ///
     /// # Errors
@@ -124,12 +124,14 @@ impl Store {
         agent_id: AgentId,
         exact: Exact,
         once: bool,
+        turn: Option<TurnId>,
     ) -> Result<Option<ApprovalId>, StoreError> {
         let change = move |connection: &Connection| {
             let sql = "SELECT id, answer FROM approvals a
                 WHERE conversation_id = ?1 AND agent_id = ?2 AND tool = ?4 AND folder = ?3
                     AND input = ?5 AND (answer = 'always' AND NOT ?6
-                        OR answer IN ('once', 'always') AND used = 0)
+                        OR answer IN ('once', 'always') AND used = 0
+                        OR answer = 'turn' AND turn = ?7 AND used = 0 AND NOT ?6)
                     AND NOT EXISTS (SELECT 1 FROM approvals x
                         WHERE x.conversation_id = ?1 AND x.agent_id = ?2 AND x.tool = ?4
                             AND x.folder = ?3 AND x.input = ?5 AND x.unfinished NOT IN (0, 1)
@@ -144,7 +146,8 @@ impl Store {
                         exact.folder,
                         exact.tool,
                         exact.input,
-                        once
+                        once,
+                        turn.map(|turn| turn.0)
                     ],
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
@@ -203,8 +206,8 @@ impl Store {
         at: i64,
     ) -> Result<Settled, StoreError> {
         let change = move |connection: &Connection| {
-            if matches!(answer, Answer::Once | Answer::Always) && flows::undecided(connection, &id)?
-            {
+            let allows = matches!(answer, Answer::Once | Answer::Always | Answer::Turn);
+            if allows && flows::undecided(connection, &id)? {
                 return Err(StoreError::Refused("choose which way to go".to_owned()));
             }
             // One whose time had passed was answered by nobody.
@@ -222,12 +225,18 @@ impl Store {
                     // It hears the answer now, and what it may do it does now.
                     let sql = "UPDATE approvals SET told = 1 WHERE id = ?1";
                     connection.prepare_cached(sql)?.execute([&id])?;
-                    spend(connection, &id)?;
-                    if matches!(answer, Answer::Once | Answer::Always) {
+                    // What holds for the rest of the request is not used up by this one.
+                    if answer != Answer::Turn {
+                        spend(connection, &id)?;
+                    }
+                    if allows {
                         start(connection, &id)?;
                     }
                 } else {
                     release(connection, &asked, at)?;
+                    if answer == Answer::Turn {
+                        move_to_next_turn(connection, &id)?;
+                    }
                 }
                 board::settle(connection, at)?;
             }
@@ -376,7 +385,7 @@ pub(crate) fn tell(
 ) -> rusqlite::Result<Vec<Answered>> {
     let sql = "SELECT tool, ifnull(command, target), answer <> 'refuse' FROM approvals
         WHERE conversation_id = ?1 AND agent_id = ?2 AND told = 0
-            AND answer IN ('once', 'always', 'refuse') AND kind <> 'step'
+            AND answer IN ('once', 'always', 'turn', 'refuse') AND kind <> 'step'
         ORDER BY answered_at";
     let answered = connection
         .prepare_cached(sql)?
@@ -409,6 +418,23 @@ pub(crate) fn forget_unused(
     connection
         .prepare_cached(sql)?
         .execute(params![conversation_id, agent_id])?;
+    Ok(())
+}
+
+/// What was allowed for one request holds in the turn that goes on with it.
+fn move_to_next_turn(connection: &Connection, id: &ApprovalId) -> rusqlite::Result<()> {
+    let sql = "UPDATE approvals SET turn = ifnull((SELECT max(t.id) FROM turns t
+            WHERE t.conversation_id = approvals.conversation_id AND t.agent_id = approvals.agent_id
+                AND t.state = 'queued'), turn)
+        WHERE id = ?1";
+    connection.prepare_cached(sql)?.execute([id])?;
+    Ok(())
+}
+
+/// A yes for one request ends with the turn that answers it, whatever way it ends.
+pub(crate) fn end_request(connection: &Connection, turn: TurnId) -> rusqlite::Result<()> {
+    let sql = "UPDATE approvals SET used = 1 WHERE turn = ?1 AND answer = 'turn'";
+    connection.prepare_cached(sql)?.execute([turn.0])?;
     Ok(())
 }
 

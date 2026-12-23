@@ -470,6 +470,12 @@ impl Store {
                 "UPDATE steps SET status = 'failed' WHERE status = 'running'",
                 [],
             )?;
+            // A yes for one request does not outlive the turn that was cut.
+            connection.execute(
+                "UPDATE approvals SET used = 1 WHERE answer = 'turn'
+                    AND turn IN (SELECT id FROM turns WHERE state = 'running')",
+                [],
+            )?;
             // Those answered together go on each by itself.
             connection.execute("UPDATE turns SET joined = NULL WHERE state = 'running'", [])?;
             // What waits for the person still waits.
@@ -1074,6 +1080,9 @@ fn finish(
     let sql = "UPDATE steps SET status = 'failed' WHERE message = ?1 AND status = 'running'";
     connection.prepare_cached(sql)?.execute([answer])?;
     approvals::forget_unused(connection, &conversation_id, &agent_id)?;
+    if state != TurnState::Waiting {
+        approvals::end_request(connection, turn)?;
+    }
     approvals::cut_short(connection, &conversation_id, &agent_id)?;
     // Before what was said to it is forgotten.
     let asker = asker::now(connection, turn)?;
