@@ -1,0 +1,83 @@
+# Installs what was built on this runner, as a person would, and says whether it starts, answers,
+# updates, stops and leaves the data when removed.
+param([Parameter(Mandatory)][string]$Setup)
+$ErrorActionPreference = 'Stop'
+
+$app = "$env:LOCALAPPDATA\Programs\anarchy-bot"
+$data = "$env:LOCALAPPDATA\anarchy-bot"
+$program = "$app\anarchy-bot.exe"
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$shortcuts = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\anarchy-bot"
+
+function Check([bool]$good, [string]$what) {
+    if (-not $good) { throw "not so: $what" }
+    Write-Host "ok: $what"
+}
+
+# Waits for the program alone, not for what it leaves running, which `-Wait` would.
+function Quietly([string]$file, [string[]]$arguments) {
+    $process = Start-Process $file -ArgumentList $arguments -PassThru
+    $null = $process.Handle
+    Check ($process.WaitForExit(120000)) "$file ended"
+    $process.ExitCode
+}
+
+function Install([string[]]$more) {
+    $quiet = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') + $more
+    Check ((Quietly $Setup $quiet) -eq 0) "installed $more"
+}
+
+function Healthy {
+    & $program health 2>$null
+    $LASTEXITCODE -eq 0
+}
+
+function AutoStarts { [bool](Get-ItemProperty $run -Name anarchy-bot -ErrorAction SilentlyContinue) }
+
+Install @('/TASKS=autostart')
+Check (Test-Path $program) 'the program is in the folder of the person'
+Check (Test-Path "$shortcuts\anarchy-bot.lnk") 'there is a shortcut'
+Check (AutoStarts) 'it starts with Windows, as asked'
+
+$clock = [Diagnostics.Stopwatch]::StartNew()
+& $program start
+Check ($LASTEXITCODE -eq 0) 'it started'
+Write-Host "from start to healthy, the first time: $($clock.ElapsedMilliseconds) ms"
+Check (Healthy) 'it is well'
+$page = curl.exe --fail --silent http://127.0.0.1:4317/
+Check ("$page" -match '<title>') 'the screen is inside the program'
+$link = & $program link --data $data
+$entered = curl.exe --silent --output NUL --write-out '%{http_code}' $link
+Check ($entered -eq '303') 'a link enters once'
+Check (Test-Path "$data\anarchy.db") 'the data is in the folder of the person'
+Check (Test-Path "$env:USERPROFILE\anarchy-bot") 'the agents have a folder of their own'
+Set-Content "$data\kept" 'mine'
+
+Install @()
+for ($i = 0; $i -lt 100 -and -not (Healthy); $i++) { Start-Sleep -Milliseconds 200 }
+Check (Healthy) 'an update starts again what was running'
+Check (AutoStarts) 'an update keeps the start with Windows'
+Check ((Get-Content "$data\kept") -eq 'mine') 'an update keeps the data'
+
+& $program stop
+Check ($LASTEXITCODE -eq 0) 'it stopped'
+Check (-not (Healthy)) 'nothing answers'
+Check (-not (Get-Process anarchy-bot -ErrorAction SilentlyContinue)) 'no process is left'
+& $program stop
+Check ($LASTEXITCODE -eq 2) 'there was nothing left to stop'
+
+$clock.Restart()
+& "$app\anarchy-botw.exe" start | Out-Null
+for ($i = 0; $i -lt 300 -and -not (Healthy); $i++) { Start-Sleep -Milliseconds 100 }
+Check (Healthy) 'the start with no window works'
+Write-Host "from start to healthy, with data: $($clock.ElapsedMilliseconds) ms"
+
+# A server left running is ended by the removal.
+$removed = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait -PassThru
+Check ($removed.ExitCode -eq 0) 'removed'
+Check (-not (Test-Path $program)) 'the program is gone'
+Check (-not (Test-Path $shortcuts)) 'the shortcuts are gone'
+Check (-not (AutoStarts)) 'it no longer starts with Windows'
+Check (-not (Healthy)) 'nothing is left running'
+Check ((Get-Content "$data\kept") -eq 'mine') 'the data stays'
+Check (Test-Path "$data\anarchy.db") 'the database stays'

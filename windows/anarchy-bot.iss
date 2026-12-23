@@ -1,0 +1,95 @@
+; The installer of Windows, for whoever runs it alone: nothing asks to be administrator. Built by
+; the package workflow with `iscc /DVersion=… /DBuild=…`, `Build` being the folder of the programs.
+
+[Setup]
+AppId={{C30866E4-B454-4019-A0BC-5657584BAA41}
+AppName=anarchy-bot
+AppVersion={#Version}
+DefaultDirName={localappdata}\Programs\anarchy-bot
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+UninstallDisplayIcon={app}\anarchy-bot.exe
+WizardStyle=modern
+Compression=lzma2
+SolidCompression=yes
+OutputBaseFilename=anarchy-bot-setup-x64
+OutputDir={#Build}
+
+[Languages]
+Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[CustomMessages]
+pt.AutoStart=Iniciar o anarchy-bot junto com o Windows
+en.AutoStart=Start anarchy-bot with Windows
+pt.StopIt=Parar o anarchy-bot
+en.StopIt=Stop anarchy-bot
+pt.OpenNow=Abrir o anarchy-bot agora
+en.OpenNow=Open anarchy-bot now
+pt.DeleteData=Apagar também as conversas, os backups e as chaves guardadas em %1? Não há como desfazer.
+en.DeleteData=Also delete the conversations, backups and keys kept in %1? This cannot be undone.
+
+[Tasks]
+; Off unless the person asks. What was chosen is kept by an update.
+Name: "autostart"; Description: "{cm:AutoStart}"; Flags: unchecked
+
+[Files]
+Source: "{#Build}\anarchy-bot.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Build}\anarchy-botw.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Build}\anarchy-voice.exe"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\anarchy-bot"; Filename: "{app}\anarchy-botw.exe"; Parameters: "open"; IconFilename: "{app}\anarchy-bot.exe"
+Name: "{group}\{cm:StopIt}"; Filename: "{app}\anarchy-botw.exe"; Parameters: "stop"; IconFilename: "{app}\anarchy-bot.exe"
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "anarchy-bot"; ValueData: """{app}\anarchy-botw.exe"" start"; Tasks: autostart; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "anarchy-bot"; Tasks: not autostart; Flags: deletevalue
+
+[Run]
+; An update leaves running what was running.
+Filename: "{app}\anarchy-botw.exe"; Parameters: "start"; Flags: nowait; Check: WasRunning
+Filename: "{app}\anarchy-botw.exe"; Parameters: "open"; Description: "{cm:OpenNow}"; Flags: postinstall nowait skipifsilent
+
+[Code]
+var
+  Running: Boolean;
+
+{ Stops the server that is installed. True when one was running. }
+function Stop(): Boolean;
+var
+  Code: Integer;
+begin
+  Result := Exec(ExpandConstant('{app}\anarchy-bot.exe'), 'stop', '', SW_HIDE,
+    ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+function WasRunning(): Boolean;
+begin
+  Result := Running;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Running := Stop();
+  Result := '';
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+var
+  Data: String;
+begin
+  if Step = usUninstall then
+    Stop();
+  if Step = usPostUninstall then
+  begin
+    { The data stays, unless the person says otherwise: a silent removal keeps it. }
+    Data := ExpandConstant('{localappdata}\anarchy-bot');
+    if DirExists(Data) and (SuppressibleMsgBox(FmtMessage(CustomMessage('DeleteData'), [Data]),
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES) then
+      DelTree(Data, True, True, True);
+  end;
+end;

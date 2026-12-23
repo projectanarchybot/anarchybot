@@ -8,6 +8,7 @@ use std::{
     ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 const PROGRAMS: [&str; 2] = ["exe", "cmd"];
@@ -117,6 +118,19 @@ pub fn browser(asked: Option<&Path>) -> Option<PathBuf> {
         let program = Path::new(&env::var_os(folder)?).join(program);
         Some(program).filter(|program| program.is_file())
     })
+}
+
+/// Opens an address in the browser of the person. No shell reads it.
+///
+/// # Errors
+///
+/// Fails when it cannot be asked.
+pub fn open_in_browser(address: &str) -> io::Result<()> {
+    let system = env::var_os("SystemRoot").ok_or(io::ErrorKind::NotFound)?;
+    Command::new(Path::new(&system).join(r"System32\rundll32.exe"))
+        .args(["url.dll,FileProtocolHandler", address])
+        .spawn()
+        .map(drop)
 }
 
 /// PowerShell, the newer one when installed.

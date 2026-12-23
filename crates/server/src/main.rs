@@ -1,5 +1,7 @@
 //! `anarchy-bot`: starts the server and prints the link to open.
 
+mod desktop;
+
 use std::{
     env,
     ffi::{OsStr, OsString},
@@ -40,6 +42,10 @@ async fn main() -> ExitCode {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .init();
+    let args: Vec<OsString> = env::args_os().skip(1).collect();
+    if let Some(done) = desktop::run(&args).await {
+        return done;
+    }
     match run().await {
         Ok(()) => ExitCode::SUCCESS,
         // The whole chain of causes, in the one line a person reads.
@@ -85,14 +91,17 @@ async fn run() -> Result<()> {
     program::leave_start_folder();
     let chosen =
         Some(config.data.clone()).filter(|data| program::default_data().as_ref() != Some(data));
+    // Before it starts, so that it can be asked to end from the moment it answers.
+    let mut stop = signals::Stop::listen(&config.data)?;
     let server = Server::start(config).await?;
     if let Some(data) = chosen {
         warn_of_readers(&data);
     }
     println!("Open {}", server.link());
     println!("or enter the code {}", server.code());
-    signals::stop_asked().await?;
+    stop.asked().await?;
     server.shutdown().await;
+    stop.keep_until_exit();
     Ok(())
 }
 

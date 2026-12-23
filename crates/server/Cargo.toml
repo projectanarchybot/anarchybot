@@ -6,9 +6,18 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# The program that starts the other with no window, which only Windows needs.
+windowless = []
+
 [[bin]]
 name = "anarchy-bot"
 path = "src/main.rs"
+
+[[bin]]
+name = "anarchy-botw"
+path = "src/bin/anarchy-botw.rs"
+required-features = ["windowless"]
 
 [dependencies]
 anarchy-browser.workspace = true
@@ -28,7 +37,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tar.workspace = true
-tokio = { workspace = true, features = ["net", "signal"] }
+tokio = { workspace = true, features = ["macros", "net", "process", "rt", "signal"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true

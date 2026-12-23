@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-tokio = { workspace = true, features = ["fs", "process", "signal", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "signal", "time"] }
 
 [target.'cfg(unix)'.dependencies]
 nix = { workspace = true, features = ["fs"] }
@@ -24,6 +24,7 @@ process-wrap = { version = "11", default-features = false, features = ["creation
 
 [dev-dependencies]
 anyhow.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
 tempfile.workspace = true
 
 [lints]

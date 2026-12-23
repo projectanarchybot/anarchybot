@@ -1,7 +1,14 @@
 //! A program and everything it starts, ended together: here, a Job Object that kills what is in
 //! it when closed. The program is in the job before it runs, so nothing it starts escapes.
 
-use std::{io, process::ExitStatus};
+use std::{
+    ffi::OsString,
+    fs::File,
+    io,
+    os::windows::process::CommandExt,
+    path::Path,
+    process::{ExitStatus, Stdio},
+};
 
 use process_wrap::tokio::{ChildWrapper, CommandWrap, CreationFlags, JobObject, KillOnDrop};
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
@@ -9,6 +16,8 @@ use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
 /// A console of its own that nobody sees: what is typed into the window of the server, Ctrl+C
 /// included, does not reach it.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// Ctrl+Break of this console does not reach it.
+const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 
 /// Killed when dropped.
 #[derive(Debug)]
@@ -86,4 +95,24 @@ pub fn helper(command: Command) -> io::Result<(Helper, ChildStdin, ChildStdout)>
 /// Keeps a program from opening a window of its own, which it would when the server has none.
 pub fn without_window(command: &mut Command) {
     command.creation_flags(CREATE_NO_WINDOW);
+}
+
+/// Starts a program that goes on after this one: no window, no console of this one, nothing typed
+/// here reaching it. What it says goes wrong is written to `errors`.
+///
+/// # Errors
+///
+/// Fails when it cannot be started.
+pub fn start_apart(
+    program: &Path,
+    args: &[OsString],
+    errors: File,
+) -> io::Result<std::process::Child> {
+    std::process::Command::new(program)
+        .args(args)
+        .creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(errors)
+        .spawn()
 }
