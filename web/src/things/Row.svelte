@@ -22,7 +22,7 @@
   let { view, onopen, onmark, edge, end }: Props = $props()
 
   const lead = $derived(view.lead)
-  const check = $derived('check' in lead ? lead : undefined)
+  const check = $derived(lead && 'check' in lead ? lead : undefined)
   /** A line of a list, one line where there is room; the others are a box of their own. */
   const plain = $derived(check !== undefined)
   const under = $derived(plain && narrow.current ? [view.end, view.sub].filter(Boolean).join(', ') : plain ? undefined : view.sub)
@@ -46,9 +46,9 @@
     >
       {#if check.check}<Icon name="check" size={15} />{/if}
     </button>
-  {:else if 'letter' in lead}
+  {:else if lead && 'letter' in lead}
     <IconTile letter={lead.letter} tone={lead.tone} round />
-  {:else if 'icon' in lead}
+  {:else if lead && 'icon' in lead}
     <IconTile icon={lead.icon} tone={lead.tone} />
   {/if}
   <div class="flex min-w-0 flex-1 flex-col gap-1">

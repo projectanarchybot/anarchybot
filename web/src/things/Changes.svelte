@@ -21,13 +21,13 @@
 </script>
 
 <!-- What was done to the list and by whom, the latest first, with the way back. -->
-<section class="flex flex-col gap-3 rounded-[24px] surface p-5">
+<section class="flex flex-col gap-4 rounded-[24px] surface p-5 pt-6">
   <h2 class="text-16 font-semibold">{t.things.changed}</h2>
   {#if undoing.failure}<Alert>{undoing.failure}</Alert>{/if}
   {#if changes.length === 0}<p class="text-13 text-muted">{t.things.nothingChanged}</p>{/if}
   <ul class="flex flex-col">
     {#each changes.slice(0, 6) as change (`${change.id} ${change.at} ${change.what}`)}
-      <li class="flex min-h-13 items-center gap-2.5">
+      <li class="flex min-h-14 items-center gap-2.5">
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate font-medium">{sentence(change)}</span>
           <span class="text-13 text-muted">{ago(change.at, roughNow())}</span>

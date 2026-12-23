@@ -4,10 +4,10 @@ import { t } from '../lib/page-texts'
 import type { Item } from '../lib/protocol'
 import { READY_LIST } from '../lib/route'
 import { more } from '../ui/moreIcons'
-import { addDays, dayLabel, dayStart, daysUntil } from './dates'
+import { addDays, dayLabel, dayStart, daysUntil, today } from './dates'
 import { isKind, lookOf, type Tone } from './kinds'
 
-type Lead = { check: boolean } | { letter: string; tone: Tone } | { icon: ReturnType<typeof lookOf>['icon']; tone: Tone }
+type Lead = null | { check: boolean } | { letter: string; tone: Tone } | { icon: ReturnType<typeof lookOf>['icon']; tone: Tone }
 
 export type RowView = {
   lead: Lead
@@ -26,7 +26,7 @@ export const moneyOf = (item: Item): Money | undefined => item.data.amount as Mo
 export const written = (money: Money): string => amountIn(money.cents, money.currency)
 export const textOf = (item: Item, name: string): string => (typeof item.data[name] === 'string' ? (item.data[name] as string) : '')
 
-const LETTER_TONES: Tone[] = ['pink', 'green', 'blue', 'violet', 'orange', 'yellow']
+const LETTER_TONES: Tone[] = ['green', 'blue', 'pink', 'violet', 'orange']
 
 /** The days of this week, from Monday, on which a habit was done. */
 function doneThisWeek(item: Item, now: number): number {
@@ -72,11 +72,14 @@ function parcel(item: Item, now: number): RowView {
 function upkeep(item: Item, now: number): RowView {
   const km = item.data.km as number | undefined
   const when = item.day ? t.things.on(dayLabel(item.day, now)) : undefined
-  return { lead: lookOf('upkeep'), title: item.title, sub: sentences([km === undefined ? undefined : t.things.atKm(km), when]) }
+  const lead: Lead = textOf(item, 'of') === 'car' ? { icon: more.car, tone: 'orange' } : lookOf('upkeep')
+  return { lead, title: item.title, sub: sentences([km === undefined ? undefined : t.things.atKm(km), when]) }
 }
 
+export const doneToday = (item: Item): boolean => ((item.data.marks as string[] | undefined) ?? []).includes(today())
+
 const habit = (item: Item, now: number): RowView => ({
-  lead: lookOf('habit'),
+  lead: null,
   title: item.title,
   week: { done: doneThisWeek(item, now), of: (item.data.per_week as number | undefined) ?? 1 },
 })

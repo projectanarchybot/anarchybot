@@ -19,7 +19,7 @@
   import WindowedList from '../ui/WindowedList.svelte'
   import Changes from './Changes.svelte'
   import { ago } from './dates'
-  import { describe, textOf } from './describe'
+  import { describe, doneToday, textOf } from './describe'
   import ItemForm from './ItemForm.svelte'
   import type { KindName, ReadyKind } from './kinds'
   import { namesOf } from './me'
@@ -147,7 +147,12 @@
   })
 
   const title = $derived(ready ? t.things.ready[ready] : name)
-  const hrefOfRow = (item: Item) => (item.kind === 'task' ? () => (location.hash = taskHref(item.id)) : app.participates ? () => (opened = item) : undefined)
+  /** What touching the words of a line does: a habit is marked today, the others open their form. */
+  function touching(item: Item) {
+    if (item.kind === 'task') return () => (location.hash = taskHref(item.id))
+    if (!app.participates) return undefined
+    return item.kind === 'habit' ? () => mark(item, !doneToday(item)) : () => (opened = item)
+  }
 </script>
 
 {#snippet endOf(item: Item)}
@@ -161,13 +166,13 @@
   {:else if app.participates && item.kind === 'upkeep' && item.doneAt === undefined}
     <Button class="h-11 px-4" aria-label={t.things.doneNamed(item.title)} onclick={() => mark(item, true)}>{t.things.doneButton}</Button>
   {:else if app.participates && item.kind === 'habit'}
-    <Button class="h-11 px-4" aria-label={t.things.todayNamed(item.title)} onclick={() => mark(item, true)}>{t.things.todayButton}</Button>
+    <IconButton icon="ellipsis" label={t.things.changeNamed(item.title)} onclick={() => (opened = item)} />
   {/if}
 {/snippet}
 
 {#snippet row(line: Line)}
   {#if line.kind === 'title'}
-    <div class="flex h-9 items-center px-2.5 max-mid:px-1">
+    <div class={['flex h-9 items-center px-2.5 max-mid:px-1', line.clear && 'max-mid:h-12 max-mid:items-end']}>
       <h2 class="flex-1 text-13 font-medium text-muted">{line.title}</h2>
       {#if line.clear}<Button look="quiet" class="h-9 px-2.5 max-mid:h-11" onclick={() => (clearing = true)}>{t.things.clear}</Button>{/if}
     </div>
@@ -177,7 +182,7 @@
     <Row
       view={describe(item, roughNow(), names.mine, markedBy.get(item.id))}
       edge={narrow.current && checked ? line : undefined}
-      onopen={hrefOfRow(item)}
+      onopen={touching(item)}
       onmark={app.participates ? (value) => mark(item, value) : undefined}
     >
       {#snippet end()}{@render endOf(item)}{/snippet}
@@ -212,7 +217,7 @@
   <header class="flex flex-none items-center gap-3 px-6 pt-5.5 pb-3.5 max-mid:px-4 max-mid:pt-3">
     {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={LISTS} />{/if}
     <div class="min-w-0 flex-1">
-      <h1 class="truncate text-28 font-semibold mid:text-[26px] mid:leading-8">{title}</h1>
+      <h1 class="truncate text-22 font-semibold mid:text-[26px] mid:leading-8">{title}</h1>
       {#if subtitle && !narrow.current}<p class="truncate text-13 text-muted">{subtitle}</p>{/if}
     </div>
     {#if menu.length > 0}<RowMenu label={t.things.listMenu} size={44} items={menu} />{/if}
@@ -220,7 +225,7 @@
   <div class="flex min-h-0 flex-1 flex-col gap-2 px-3 max-mid:px-4">
     {#if items.failure ?? doing.failure}<Alert>{items.failure ?? doing.failure}</Alert>{/if}
     {#if subtitle && narrow.current}<p class="flex-none px-1 text-13 text-muted">{subtitle}</p>{/if}
-    {#if !narrow.current}<div class="flex-none px-3 pb-2.5">{@render composer()}</div>{/if}
+    {#if !narrow.current}<div class="flex-none px-3 pb-0.5">{@render composer()}</div>{/if}
     {#if cleared.length > 0}
       <p class="flex flex-none items-center gap-3 px-3" role="status">
         {t.things.clearedCount(cleared.length)}
@@ -228,7 +233,7 @@
       </p>
     {/if}
     {#if items.value && items.value.length === 0}<p class="px-3 py-4 text-muted">{t.things.emptyList}</p>{/if}
-    <WindowedList items={lines} label={title} gap={narrow.current ? 0 : 2} {row} />
+    <WindowedList items={lines} label={title} gap={ready ? 10 : narrow.current ? 0 : 2} {row} />
     {#if narrow.current}<div class="flex-none pt-2 pb-[max(12px,env(safe-area-inset-bottom))]">{@render composer()}</div>{/if}
   </div>
 </svelte:element>

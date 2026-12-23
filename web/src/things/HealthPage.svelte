@@ -16,7 +16,7 @@
   import Modal from '../ui/Modal.svelte'
   import { more } from '../ui/moreIcons'
   import { askHelper, helperOf } from './ask'
-  import { dayLabel, daysUntil } from './dates'
+  import { clockTime, dayLabel, daysUntil } from './dates'
   import { textOf } from './describe'
   import { dosesOf, heightOf, valueOf, weekOf, type Week } from './health'
   import type { Start } from './ItemForm.svelte'
@@ -93,18 +93,18 @@
     type="button"
     class={['flex h-11 items-center gap-2 rounded-full px-3.5 font-medium tabular-nums', dose.taken ? 'bg-green-soft text-green-ink' : 'border border-outline']}
     aria-pressed={dose.taken}
-    aria-label={t.things.doseNamed(medicine.title, dose.time)}
+    aria-label={t.things.doseNamed(medicine.title, clockTime(dose.time))}
     disabled={!app.participates}
     onclick={() => take(medicine, dose.time, !dose.taken)}
   >
-    {#if dose.taken}<Icon name="check" size={16} />{/if}{dose.time}
+    {#if dose.taken}<Icon name="check" size={16} />{/if}{clockTime(dose.time)}
   </button>
 {/snippet}
 
 {#snippet medicinesList()}
   <section class="flex flex-col gap-0.5">
     <h2 class="flex h-8 items-center text-16 font-semibold max-mid:text-13 max-mid:font-medium max-mid:text-muted">{t.things.todayMedicines}</h2>
-    <ul class="max-mid:rounded-[22px] max-mid:surface max-mid:px-4 max-mid:py-1">
+    <ul class="flex flex-col gap-0.5 max-mid:rounded-[22px] max-mid:surface max-mid:px-4 max-mid:py-1">
       {#each doses as { medicine, times } (medicine.id)}
         <li class="flex min-h-16 items-center gap-3.5 max-mid:gap-2.5">
           {#if !narrow.current}<IconTile icon={more.pill} tone="red" size={40} />{/if}
@@ -140,7 +140,7 @@
 {#snippet measure()}
   {#if week}
     {const of = $derived(week)}
-    <section class="flex flex-col gap-2">
+    <section class="flex flex-col gap-2 mid:gap-3">
       {#if narrow.current}
         <h2 class="text-13 font-medium text-muted">{t.things.measureName(of.measure)}</h2>
         <button type="button" class="flex min-h-18 items-center gap-3 rounded-[22px] surface px-4 text-left" onclick={() => (readings = true)}>
@@ -195,7 +195,7 @@
         </button>
       </section>
     {:else}
-      <section class="flex flex-none flex-col gap-3 rounded-[24px] surface p-5">
+      <section class="flex flex-none flex-col gap-3.5 rounded-[24px] surface p-5 pt-6">
         <h2 class="text-16 font-semibold">{t.things.nextVisit}</h2>
         <button type="button" class="self-start text-20 font-semibold" onclick={() => open(one)}>{one.title}</button>
         <p class="text-muted">{[when(one), textOf(one, 'where')].filter(Boolean).join('. ')}</p>
@@ -210,7 +210,7 @@
     {#if narrow.current}
       <Button class="h-12 w-full flex-none" onclick={() => askHelper(app, t.things.doctorRequest)}>{t.things.prepareForDoctor}</Button>
     {:else}
-      <section class="flex flex-none flex-col gap-3 rounded-[24px] surface p-5">
+      <section class="flex flex-none flex-col gap-4 rounded-[24px] surface p-5 pt-6">
         <h2 class="text-16 font-semibold">{t.things.forDoctor}</h2>
         <p>{t.things.forDoctorText}</p>
         <Button class="h-11 w-full" onclick={() => askHelper(app, t.things.doctorRequest)}>{t.things.prepare}</Button>
@@ -220,7 +220,7 @@
 {/snippet}
 
 <ThingsPage app="saude" add={t.things.note} onadd={() => add()} besideLabel={t.things.aside} {writing} onwritten={() => (writing = undefined)}>
-  <div class="flex flex-col gap-6.5 max-mid:gap-3">
+  <div class="flex flex-col gap-8 max-mid:gap-3 mid:pt-2.5">
     {#if medicines.failure ?? health.failure ?? doing.failure}<Alert>{medicines.failure ?? health.failure ?? doing.failure}</Alert>{/if}
     {#if nothing && app.participates && helper}
       <Examples

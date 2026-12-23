@@ -81,7 +81,8 @@
 
   const change = (total: number, before: number, currency: string) => {
     if (before === 0) return undefined
-    const amount = amountIn(Math.abs(total - before), currency)
+    // A round difference is said without cents.
+    const amount = amountIn(Math.abs(total - before), currency).replace(/[.,]00(?!\d)/, '')
     const previous = monthName(new Date(monthAt.getFullYear(), monthAt.getMonth() - 1).getTime())
     return total <= before ? { text: t.things.less(amount, previous), good: true } : { text: t.things.more(amount, previous), good: false }
   }
@@ -100,13 +101,14 @@
 {#snippet monthPicker()}
   <div class="flex items-center gap-0.5">
     <IconButton icon="chevronLeft" label={t.things.previousMonth} size={44} onclick={() => (back += 1)} />
-    <span class="font-semibold" aria-live="polite">{monthTitle(monthAt, roughNow())}</span>
+    <!-- On a phone the month is already said above the total. -->
+    <span class="font-semibold max-mid:sr-only" aria-live="polite">{monthTitle(monthAt, roughNow())}</span>
     <IconButton icon={more.chevronRight} label={t.things.nextMonth} size={44} disabled={back === 0} onclick={() => (back -= 1)} />
   </div>
 {/snippet}
 
 {#snippet total()}
-  <div class="flex items-end gap-3">
+  <div class="flex items-end gap-3 mid:pt-2">
     <div class="min-w-0 flex-1">
       {#if narrow.current}<p class="text-13 text-muted">{monthTitle(monthAt, roughNow())}</p>{/if}
       <p class="text-34 font-semibold tabular-nums mid:text-[40px] mid:leading-12">{written({ cents: main?.total ?? 0, currency: main?.currency ?? homeCurrency() })}</p>
@@ -121,7 +123,7 @@
 {/snippet}
 
 {#snippet categories()}
-  <ul class="flex flex-col gap-0.5">
+  <ul class="flex flex-col gap-0.5 max-mid:rounded-[22px] max-mid:surface max-mid:px-4 max-mid:py-1">
     {#each months as one (one.currency)}
       {#each narrow.current ? one.categories.slice(0, 4) : one.categories as [category, cents] (`${one.currency} ${category}`)}
         {const look = $derived(lookOfCategory(category))}
@@ -154,20 +156,20 @@
 
 {#snippet toPay()}
   {#if bills.value && bills.value.length > 0}
-    <section class="flex flex-none flex-col gap-3 rounded-[24px] surface p-5 max-mid:rounded-[22px]">
-      <h2 class="text-16 font-semibold">{t.things.toPay}</h2>
-      <ul>
+    <section class="flex flex-none flex-col gap-4 max-mid:gap-2 mid:rounded-[24px] mid:surface mid:p-5 mid:pt-6">
+      <h2 class="text-16 font-semibold max-mid:text-13 max-mid:font-medium max-mid:text-muted">{t.things.toPay}</h2>
+      <ul class="flex flex-col max-mid:rounded-[22px] max-mid:surface max-mid:px-4 max-mid:py-1 mid:gap-3">
         {#each everyBill || !narrow.current ? bills.value : bills.value.slice(0, 2) as bill (bill.id)}{@render billRow(bill)}{/each}
       </ul>
       {#if narrow.current && bills.value.length > 2 && !everyBill}<Button look="quiet" class="h-11 self-start px-1" onclick={() => (everyBill = true)}>{t.things.seeAll(bills.value.length)}</Button>{/if}
-      <p class="text-13 text-muted" role="status">{copied ? t.copied : helper ? t.things.neverPays(helper.name) : t.things.youPay}</p>
+      <p class={['text-13 text-muted', narrow.current && !copied && 'sr-only']} role="status">{copied ? t.copied : helper ? t.things.neverPays(helper.name) : t.things.youPay}</p>
     </section>
   {/if}
 {/snippet}
 
 {#snippet subscriptionsCard()}
   {#if subscriptions.value && subscriptions.value.length > 0}
-    <section class="flex flex-none flex-col gap-3 rounded-[24px] surface p-5 max-mid:rounded-[22px]">
+    <section class="flex flex-none flex-col gap-4 rounded-[24px] surface p-5 pt-6 max-mid:rounded-[22px]">
       <h2 class="text-16 font-semibold">{t.things.subscriptions}</h2>
       <p>
         {t.things.youPayMonthly(paid.map((one) => written({ cents: one.monthly, currency: one.currency })))}
@@ -239,7 +241,7 @@
     {#if narrow.current}{@render toPay()}{/if}
     {#if months.length > 0}
       <section class="flex flex-col gap-0.5">
-        <h2 class="flex h-8 items-center text-16 font-semibold">{t.things.whereTo}</h2>
+        <h2 class="flex h-8 items-center text-16 font-semibold max-mid:text-13 max-mid:font-medium max-mid:text-muted">{t.things.whereTo}</h2>
         {@render categories()}
       </section>
     {/if}

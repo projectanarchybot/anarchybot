@@ -23,7 +23,7 @@
   import SwitchLine from '../ui/SwitchLine.svelte'
   import { askHelper } from './ask'
   import { CATEGORIES } from './categories'
-  import { today } from './dates'
+  import { clockTime, today } from './dates'
   import { moneyOf } from './describe'
   import { SCREEN_KINDS, type FormField, type KindName, type ScreenKind } from './kinds'
   import { cents, homeCurrency, typedAmount } from './money'
@@ -153,7 +153,7 @@
 
 <Dialog
   title={opened ? words.change : words.add}
-  submitLabel={t.form.save}
+  submitLabel={t.things.keep}
   busy={saving.busy}
   {onclose}
   onsubmit={() => title.trim() !== '' && void save()}
@@ -176,8 +176,8 @@
       {#if field.type === 'times'}
         <div class="flex flex-wrap items-center gap-2" role="group" aria-label={t.things.fields.times}>
           {#each times as time (time)}
-            <button type="button" class="h-10 rounded-full bg-blue-soft px-2.5 text-12 font-medium text-blue-ink tabular-nums" aria-label={t.things.dropTime(time)} onclick={() => (times = times.filter((one) => one !== time))}>
-              {time}
+            <button type="button" class="h-10 rounded-full bg-blue-soft px-2.5 text-12 font-medium text-blue-ink tabular-nums" aria-label={t.things.dropTime(clockTime(time))} onclick={() => (times = times.filter((one) => one !== time))}>
+              {clockTime(time)}
             </button>
           {/each}
           <input type="time" class="control h-10 w-32 px-3 max-mid:text-16" aria-label={t.things.newTime} bind:value={another} onchange={addTime} />

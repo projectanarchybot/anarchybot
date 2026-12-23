@@ -93,7 +93,10 @@
 {#if changing}
   <ItemForm kinds={startOfChange.kinds} start={startOfChange.start} onclose={close} />
 {:else}
-  <Dialog title={t.things.note} submitLabel={t.form.save} busy={saving.busy} onclose={close} onsubmit={() => void save()}>
+  {#snippet camera()}
+    <IconButton icon={more.camera} label={t.things.usePhoto} size={48} look="field" onclick={photo} />
+  {/snippet}
+  <Dialog aside={narrow.current ? camera : undefined} title={t.things.note} submitLabel={t.things.keep} busy={saving.busy} onclose={close} onsubmit={() => void save()}>
     <div class="flex flex-col gap-3">
       {#if saving.failure}<Alert>{saving.failure}</Alert>{/if}
       <input class="control h-14 text-16" aria-label={t.things.note} autocomplete="off" data-autofocus bind:value={typed} />
@@ -110,10 +113,7 @@
           </button>
         {/if}
       </div>
-      <p class="text-13 text-muted">{t.things.noteHint}</p>
-      {#if narrow.current}
-        <div class="flex gap-2"><IconButton icon={more.camera} label={t.things.usePhoto} size={48} look="field" onclick={photo} /></div>
-      {/if}
+      {#if !narrow.current}<p class="text-13 text-muted">{t.things.noteHint}</p>{/if}
     </div>
   </Dialog>
 {/if}
