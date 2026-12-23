@@ -146,8 +146,9 @@
     <IconButton icon={more.arrowLeft} label={t.back} size={44} iconSize={20} href={conversationHref(conversation.id)} />
     <h1 class="min-w-0 flex-1 truncate text-18 font-semibold">{planned?.title}</h1>
     {#if app.participates && planned}
-      <Button look="strong" class="flex h-11 items-center gap-2 px-4.5" onclick={begin}>
-        <Icon name={more.phone} size={16} />{t.meetings.begin}
+      <!-- On a phone the icon alone leaves room for the name of the meeting. -->
+      <Button look="strong" class="flex h-11 items-center justify-center gap-2 px-4.5 max-mid:w-11 max-mid:px-0" onclick={begin}>
+        <Icon name={more.phone} size={16} /><span class="max-mid:sr-only">{t.meetings.begin}</span>
       </Button>
     {/if}
   </header>
