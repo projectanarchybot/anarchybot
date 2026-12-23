@@ -276,10 +276,11 @@ const OF_A_PAGE: [&str; 4] = [
 const OF_A_ROUTINE: [&str; 3] = ["removeRoutine", "runRoutine", "newCallAddress"];
 
 /// These make the thing whose id they carry, so another's is refused: no id can be taken.
-const MAKING: [&str; 6] = [
+const MAKING: [&str; 7] = [
     "create",
     "separate",
     "createAgent",
+    "acceptBots",
     "startAssistant",
     "runFlow",
     "testAutomation",
