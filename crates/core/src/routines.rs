@@ -380,8 +380,7 @@ impl Inner {
         Ok(())
     }
 
-    /// Keeps what the check of a routine saw, once it has been acted on.
-    /// Has the routines of a person follow their zone. One whose time has come still runs.
+    /// Has the routines of a person follow their zone.
     pub(crate) async fn move_routines(
         &self,
         person: PersonId,
@@ -395,18 +394,14 @@ impl Inner {
             if routine.plan.zone == name {
                 continue;
             }
-            let next = match routine.next {
-                Some(due) if due <= at => Some(due),
-                Some(_) => calendar::next(&routine.plan.when, &zone, at)
-                    .filter(|next| within(&routine.plan, &zone, *next)),
-                None => None,
-            };
+            let next = moved(&routine.plan, routine.next, &zone, at);
             let id = routine.plan.id;
             self.store.move_routine(id, name.to_owned(), next).await?;
         }
         Ok(())
     }
 
+    /// Keeps what the check of a routine saw, once it has been acted on.
     async fn checked(&self, routine: &Routine, seen: Option<String>) -> Result<(), CoreError> {
         if routine.plan.rules.check.is_some() {
             self.store.keep_check(routine.plan.id.clone(), seen).await?;
@@ -662,6 +657,16 @@ fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), CoreError> 
     }
 }
 
+/// When a routine that was to run at `due` runs in another zone. One whose time has come still
+/// runs.
+fn moved(plan: &RoutinePlan, due: Option<i64>, zone: &TimeZone, at: i64) -> Option<i64> {
+    match due {
+        Some(due) if due <= at => Some(due),
+        Some(_) => calendar::next(&plan.when, zone, at).filter(|next| within(plan, zone, *next)),
+        None => None,
+    }
+}
+
 /// Whether an instant is not past the last day of a routine.
 fn within(plan: &RoutinePlan, zone: &TimeZone, at: i64) -> bool {
     let Some(until) = plan
@@ -768,6 +773,29 @@ mod tests {
             let at = at.parse::<Timestamp>()?.as_millisecond();
             assert_eq!(within(&plan, &zone, at), inside, "{at}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_routine_that_is_due_still_runs_after_its_zone_changes() -> anyhow::Result<()> {
+        let plan = RoutinePlan {
+            id: RoutineId::random(),
+            name: "Avisos".to_owned(),
+            agent_id: AgentId::random(),
+            flow_id: None,
+            task: "echo oi".to_owned(),
+            on: true,
+            when: When::Every { minutes: 60 },
+            zone: "America/Sao_Paulo".to_owned(),
+            place: Place::Same,
+            rules: Rules::default(),
+        };
+        let zone = TimeZone::get("Asia/Tokyo")?;
+        let at = 1_000 * 60 * 60 * 1000;
+
+        assert_eq!(moved(&plan, Some(at - 1), &zone, at), Some(at - 1));
+        assert!(moved(&plan, Some(at + 1), &zone, at).is_some_and(|next| next > at));
+        assert_eq!(moved(&plan, None, &zone, at), None);
         Ok(())
     }
 }
