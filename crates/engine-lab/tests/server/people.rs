@@ -128,7 +128,7 @@ async fn a_viewer_only_looks_at_a_browser() -> Result<()> {
     owner.done(create(&conversation, &agent, "hello")).await?;
 
     let cookie = running.joined(&mut owner, "Bia", "viewer").await?;
-    let mut watching = Watching::open(&running.host, &conversation, &cookie).await?;
+    let mut watching = Watching::open(&running.host, &running.host, &conversation, &cookie).await?;
     let acts = [
         json!({"type": "take"}),
         json!({"type": "give"}),
@@ -150,7 +150,7 @@ async fn a_viewer_only_looks_at_a_browser() -> Result<()> {
 
     // Who takes part takes it over, which the viewer sees.
     let cookie = running.joined(&mut owner, "Caio", "member").await?;
-    let mut acting = Watching::open(&running.host, &conversation, &cookie).await?;
+    let mut acting = Watching::open(&running.host, &running.host, &conversation, &cookie).await?;
     acting.say(json!({"type": "take"})).await?;
     watching.state(|state| state["held"] == true).await?;
     running.server.shutdown().await;
