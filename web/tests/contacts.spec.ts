@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { botList, contacts, inOrder, itemOf, lineOf, moreOf, openMore, said } from './arranged'
+import { botList, contacts, inOrder, itemOf, lineOf, moreOf, openMore, said, touch } from './arranged'
 import { atDrawingHour } from './drawingDay'
 import { problemsOf } from './problems'
 
@@ -104,12 +104,7 @@ test.describe('with a finger', () => {
   test('holding a bot takes it to another folder', async ({ page }) => {
     const problems = problemsOf(page)
     const { casa, trabalho } = await open(page)
-    const box = (await lineOf(casa, 'Tobias').boundingBox())!
-    const session = await page.context().newCDPSession(page)
-    const touchPoints = [{ x: box.x + 80, y: box.y + box.height / 2 }]
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
-    await page.waitForTimeout(700)
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await touch(page, lineOf(casa, 'Tobias'))
     await itemOf(page, 'Guardar em pasta').tap()
     const moving = dialogOf(page, 'Guardar em')
     await moving.getByRole('radio', { name: 'Trabalho' }).check()

@@ -32,7 +32,9 @@ impl MuteSpan {
 }
 
 fn end_of_day(now: i64, zone: TimeZone) -> Option<i64> {
-    let here = Timestamp::from_millisecond(now).ok()?.to_zoned(zone);
+    let here = Timestamp::from_millisecond(now)
+        .ok()?
+        .to_zoned_datetime(zone);
     let midnight = here.tomorrow().ok()?.start_of_day().ok()?;
     Some(midnight.timestamp().as_millisecond())
 }

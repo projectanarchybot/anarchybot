@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { appBar, botList, groupList, inOrder, itemOf, lineOf, moreOf, openMore, said } from './arranged'
+import { appBar, botList, groupList, inOrder, itemOf, lineOf, moreOf, openMore, said, touch } from './arranged'
 import { problemsOf } from './problems'
 
 const AS_MADE = ['Lia', 'Rui', 'Ivo', 'Tobias', 'Nina', 'Dora']
@@ -160,24 +160,10 @@ test('the apps of the menu are moved, between home and the page of apps', async 
 test.describe('with a finger', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  /** A finger on the line of a bot, which moves `by` and stays long enough to be holding. */
-  async function touch(page: Page, name: string, by: number) {
-    const box = (await lineOf(botList(page), name).boundingBox())!
-    const session = await page.context().newCDPSession(page)
-    const at = (y: number) => [{ x: box.x + 80, y }]
-    const middle = box.y + box.height / 2
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(middle) })
-    for (let moved = 10; moved <= by; moved += 10) {
-      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(middle - moved) })
-    }
-    await page.waitForTimeout(700)
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  }
-
   test('holding a bot opens what can be done with it, and lifting does not open the bot', async ({ page }) => {
     const problems = problemsOf(page)
     const { bots } = await chats(page)
-    await touch(page, 'Tobias', 0)
+    await touch(page, lineOf(botList(page), 'Tobias'))
     await expect(itemOf(page, PIN)).toBeVisible()
     await expect(page).toHaveURL(/#\/conversas$/)
     await itemOf(page, PIN).tap()
@@ -188,7 +174,7 @@ test.describe('with a finger', () => {
   test('scrolling the list opens nothing', async ({ page }) => {
     const problems = problemsOf(page)
     await chats(page)
-    await touch(page, 'Nina', 120)
+    await touch(page, lineOf(botList(page), 'Nina'), 120)
     await expect(itemOf(page, PIN)).toHaveCount(0)
     await expect(page).toHaveURL(/#\/conversas$/)
     expect(problems).toEqual([])

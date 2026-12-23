@@ -54,14 +54,13 @@ async fn a_muted_bot_is_muted_until_its_time_for_that_person_alone() -> Result<(
 
 #[tokio::test]
 async fn a_bot_is_kept_in_a_folder_until_one_of_them_goes() -> Result<()> {
-    let fixture = Fixture::new().await?;
     let Fixture {
-        store,
-        nina,
-        ivo,
-        conversation,
-        ..
-    } = &fixture;
+        ref store,
+        ref nina,
+        ref ivo,
+        ref conversation,
+        folder: _kept,
+    } = Fixture::new().await?;
     let owner = PersonId::owner();
     let folder = ConversationFolder {
         id: FolderId::random(),

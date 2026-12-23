@@ -14,7 +14,7 @@
   import { narrow, touch, useApp } from '../lib/app.svelte'
   import { isMuted, shelvesOf } from '../lib/arranged'
   import { t } from '../lib/page-texts'
-  import type { Arrangeable, Move } from '../lib/protocol'
+  import type { Arrangeable } from '../lib/protocol'
   import { hangUnder } from '../ui/hang'
   import IconButton from '../ui/IconButton.svelte'
   import RowMenu from '../ui/RowMenu.svelte'

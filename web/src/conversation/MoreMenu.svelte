@@ -115,7 +115,7 @@
 {#if moving}
   {#await moveDialog() then { default: MoveDialog }}
     <MoveDialog
-      current={conversation.folderId}
+      current={app.workspace?.conversations.find((one) => one.id === conversation.id)?.folderId}
       {folders}
       onmove={(folderId) => app.moveConversation(conversation.id, folderId)}
       onclose={() => (moving = false)}
