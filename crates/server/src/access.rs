@@ -40,7 +40,9 @@ pub(crate) struct Access {
     encrypts: bool,
     /// The address of the private network, turned on and off from the screen.
     private: RwLock<Option<String>>,
-    /// Those of this computer. With the two above, the only ones the server answers to, which
+    /// The address in the network of the house, turned on and off from the screen.
+    house: RwLock<Option<String>>,
+    /// Those of this computer. With the three above, the only ones the server answers to, which
     /// stops pages that rebind a name to it.
     here: [String; 2],
 }
@@ -53,9 +55,14 @@ pub(crate) struct Place {
     pub(crate) here: bool,
 }
 
-/// Marks what came in by the HTTPS of the program itself.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Encrypted;
+/// Marks what did not come in by the port of the server itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Door {
+    /// The HTTPS of the program.
+    Encrypted,
+    /// The network of the house.
+    House,
+}
 
 struct Codes {
     /// What the printed link carries.
@@ -109,6 +116,7 @@ impl Access {
             given,
             encrypts,
             private: RwLock::default(),
+            house: RwLock::default(),
             here,
         })
     }
@@ -121,7 +129,8 @@ impl Access {
 
     /// The address others reach the server at, when there is one.
     pub(crate) fn outside(&self) -> Option<String> {
-        self.given.clone().or_else(|| self.private())
+        let given = self.given.clone().or_else(|| self.private());
+        given.or_else(|| self.house())
     }
 
     /// The address at the computer of the server, as people write it.
@@ -139,13 +148,19 @@ impl Access {
     }
 
     pub(crate) fn private(&self) -> Option<String> {
-        // What is kept under this lock is whole at every moment.
-        let private = self.private.read().unwrap_or_else(PoisonError::into_inner);
-        private.clone()
+        read(&self.private)
     }
 
     pub(crate) fn set_private(&self, origin: Option<String>) {
-        *self.private.write().unwrap_or_else(PoisonError::into_inner) = origin;
+        write(&self.private, origin);
+    }
+
+    fn house(&self) -> Option<String> {
+        read(&self.house)
+    }
+
+    pub(crate) fn set_house(&self, origin: Option<String>) {
+        write(&self.house, origin);
     }
 
     pub(crate) fn link(&self) -> String {
@@ -202,14 +217,22 @@ impl Access {
 
     /// Where a request arrived, when it asked for one of the addresses of the server by the port
     /// that answers to it.
-    pub(crate) fn place(&self, headers: &HeaderMap, encrypted: bool) -> Option<Place> {
+    pub(crate) fn place(&self, headers: &HeaderMap, door: Option<Door>) -> Option<Place> {
         let host = headers.get(header::HOST)?.to_str().ok()?;
         let asked = |origin: &&String| host_of(origin) == Some(host);
         let place = |origin: &String, here| Place {
             origin: origin.clone(),
             here,
         };
-        if encrypted {
+        let house = || {
+            let house = self.house().filter(|house| asked(&house))?;
+            Some(place(&house, false))
+        };
+        // Whoever comes by the house and says to be at the computer is not.
+        if door == Some(Door::House) {
+            return house();
+        }
+        if door == Some(Door::Encrypted) {
             let ours = self.given.as_ref().filter(|_| self.encrypts);
             return ours.filter(asked).map(|origin| place(origin, false));
         }
@@ -222,8 +245,8 @@ impl Access {
         if let Some(origin) = proxied.filter(asked) {
             return Some(place(origin, false));
         }
-        let private = self.private()?;
-        asked(&&private).then(|| place(&private, false))
+        let private = self.private().filter(|private| asked(&private));
+        private.map(|private| place(&private, false)).or_else(house)
     }
 
     /// Whether this is the query of the link. It is too long to be guessed, so it is not counted.
@@ -279,6 +302,15 @@ impl Access {
         // Nothing done under this lock can panic halfway.
         self.codes.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// What is kept under these locks is whole at every moment.
+fn read(lock: &RwLock<Option<String>>) -> Option<String> {
+    lock.read().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+fn write(lock: &RwLock<Option<String>>, value: Option<String>) {
+    *lock.write().unwrap_or_else(PoisonError::into_inner) = value;
 }
 
 /// The browser asking and whose it is, when it holds the token of one that may come in.
@@ -519,8 +551,12 @@ mod tests {
     }
 
     /// The origin and whether it is here.
-    fn at(access: &Access, host: &'static str, encrypted: bool) -> Option<(String, bool)> {
-        let place = access.place(&headers(host, false), encrypted)?;
+    fn at(
+        access: &Access,
+        host: &'static str,
+        door: impl Into<Option<Door>>,
+    ) -> Option<(String, bool)> {
+        let place = access.place(&headers(host, false), door)?;
         Some((place.origin, place.here))
     }
 
@@ -532,11 +568,11 @@ mod tests {
         let local = Some(("http://localhost:4317".to_owned(), true));
 
         assert!(access.link().starts_with("https://team.example.com/enter?"));
-        assert_eq!(at(&access, "team.example.com", false), team(false));
-        assert_eq!(at(&access, "localhost:4317", false), local);
-        assert_eq!(at(&access, "127.0.0.1:80", false), None);
-        assert_eq!(at(&access, "evil.example.com", false), None);
-        let passed = access.place(&headers("localhost:4317", true), false);
+        assert_eq!(at(&access, "team.example.com", None), team(false));
+        assert_eq!(at(&access, "localhost:4317", None), local);
+        assert_eq!(at(&access, "127.0.0.1:80", None), None);
+        assert_eq!(at(&access, "evil.example.com", None), None);
+        let passed = access.place(&headers("localhost:4317", true), None);
         assert!(passed.is_some_and(|place| !place.here));
         for wrong in ["team.example.com", "https://", "https://a/b", "ftp://a"] {
             assert!(address(wrong).is_err(), "{wrong}");
@@ -549,25 +585,51 @@ mod tests {
         let given = address("https://team.example.com")?;
         let access = Access::new(4317, Some(given), true, PathBuf::new())?;
         let private = "https://house.example.ts.net";
-        assert_eq!(at(&access, "house.example.ts.net", false), None);
+        assert_eq!(at(&access, "house.example.ts.net", None), None);
 
         access.set_private(Some(private.to_owned()));
 
-        assert!(at(&access, "team.example.com", true).is_some());
-        for (host, encrypted) in [
-            ("team.example.com", false),
-            ("localhost:4317", true),
-            ("house.example.ts.net", true),
-            ("other.example.com", false),
+        assert!(at(&access, "team.example.com", Some(Door::Encrypted)).is_some());
+        for (host, door) in [
+            ("team.example.com", None),
+            ("localhost:4317", Some(Door::Encrypted)),
+            ("house.example.ts.net", Some(Door::Encrypted)),
+            ("house.example.ts.net", Some(Door::House)),
+            ("other.example.com", None),
         ] {
-            assert_eq!(at(&access, host, encrypted), None, "{host}");
+            assert_eq!(at(&access, host, door), None, "{host}");
         }
         assert_eq!(
-            at(&access, "house.example.ts.net", false),
+            at(&access, "house.example.ts.net", None),
             Some((private.to_owned(), false))
         );
         access.set_private(None);
-        assert_eq!(at(&access, "house.example.ts.net", false), None);
+        assert_eq!(at(&access, "house.example.ts.net", None), None);
+        Ok(())
+    }
+
+    #[test]
+    fn who_comes_by_the_house_is_never_at_the_computer() -> Result<()> {
+        let access = Access::new(4317, None, false, PathBuf::new())?;
+        let house = "http://192.168.0.10:4317";
+        assert_eq!(at(&access, "192.168.0.10:4317", Some(Door::House)), None);
+        assert_eq!(access.outside(), None);
+
+        access.set_house(Some(house.to_owned()));
+
+        for door in [Some(Door::House), None] {
+            let found = at(&access, "192.168.0.10:4317", door);
+            assert_eq!(found, Some((house.to_owned(), false)));
+        }
+        assert_eq!(at(&access, "localhost:4317", Some(Door::House)), None);
+        assert_eq!(
+            at(&access, "192.168.0.10:4317", Some(Door::Encrypted)),
+            None
+        );
+        assert_eq!(access.outside().as_deref(), Some(house));
+        access.set_private(Some("https://house.example.ts.net".to_owned()));
+        let better = access.outside();
+        assert_eq!(better.as_deref(), Some("https://house.example.ts.net"));
         Ok(())
     }
 

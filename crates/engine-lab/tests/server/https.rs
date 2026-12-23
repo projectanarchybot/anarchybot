@@ -73,7 +73,7 @@ struct Leaf {
     key: String,
 }
 
-fn free_port() -> Result<u16> {
+pub(super) fn free_port() -> Result<u16> {
     Ok(StdListener::bind((Ipv4Addr::UNSPECIFIED, 0))?
         .local_addr()?
         .port())

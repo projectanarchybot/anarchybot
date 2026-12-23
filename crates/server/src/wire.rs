@@ -431,6 +431,12 @@ pub(crate) enum Command {
     NewCode,
     /// Where the server is reached from.
     Places,
+    /// Turns the address in the network of the house on or off.
+    SetNetwork {
+        on: bool,
+        /// The code in the window of the program.
+        code: Option<String>,
+    },
     /// Turns the address of the private network on or off.
     SetPrivate {
         on: bool,
