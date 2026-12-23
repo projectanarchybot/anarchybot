@@ -5,24 +5,30 @@
   type Props = {
     /** Light around the edge. Only for who is working right now. */
     lit?: boolean
-    lead: Snippet
-    title: string
-    detail: string
+    lead?: Snippet
+    title?: string
+    detail?: string
     end?: Snippet
+    /** In place of all the rest, for what is not about a bot, as a recording. */
+    children?: Snippet
   }
-  let { lit = false, lead, title, detail, end }: Props = $props()
+  let { lit = false, lead, title, detail, end, children }: Props = $props()
 </script>
 
 <div class={['edge', lit && 'lit']}>
   {#if lit}<Light />{/if}
   <div class="pill @container">
     <div class="flex h-16 items-center gap-3 px-3">
-      {@render lead()}
-      <div class="flex min-w-0 flex-1 flex-col">
-        <span class="truncate text-14 leading-5 font-semibold text-white">{title}</span>
-        {#if detail}<span class="truncate text-12 text-pill-muted">{detail}</span>{/if}
-      </div>
-      {@render end?.()}
+      {#if children}
+        {@render children()}
+      {:else}
+        {@render lead?.()}
+        <div class="flex min-w-0 flex-1 flex-col">
+          <span class="truncate text-14 leading-5 font-semibold text-white">{title}</span>
+          {#if detail}<span class="truncate text-12 text-pill-muted">{detail}</span>{/if}
+        </div>
+        {@render end?.()}
+      {/if}
     </div>
   </div>
 </div>

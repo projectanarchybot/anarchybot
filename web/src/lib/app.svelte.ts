@@ -24,6 +24,7 @@ import type {
   TerminalEvents,
   TerminalLine,
   Workspace,
+  Sound,
 } from './protocol'
 import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
 import { botState, type BotState } from './state'
@@ -34,6 +35,8 @@ const BACK_STAYS_MS = 4000
 const MARK_STAYS_MS = 2500
 /** The id of whoever enters with the code of the server. */
 const OWNER = 'owner'
+/** A recording written down, on its way to be the first message of a conversation. */
+type Spoken = { conversationId: string; messageId: string; text: string }
 /** When the person last looked at each bot, and when this device started to keep it. */
 const SEEN = 'anarchy.seen'
 /** The apps the person chose to keep in the bar, on this device. */
@@ -108,6 +111,8 @@ export class App {
   requestsWaiting = $derived(this.workspace?.requests.length ?? 0)
   /** What the role lets show. The server is what refuses. */
   participates = $derived(this.workspace?.me?.role !== 'viewer')
+  /** Absent where the server cannot hear and speak. */
+  voice = $derived(this.workspace?.voice)
   owns = $derived(this.workspace?.me === undefined)
   #mode = $derived(this.workspace?.modes?.find((one) => one.personId === (this.workspace?.me?.id ?? OWNER)))
   /** This person asked to see everything the program has. */
@@ -319,18 +324,23 @@ export class App {
   /** Begins a conversation with what was typed, if there is a request and someone to do it. */
   startConversation(
     agentIds: string[],
-    { projectId, files = [], folderId }: { projectId?: string; files?: File[]; folderId?: string } = {},
+    {
+      projectId,
+      files = [],
+      folderId,
+      spoken,
+    }: { projectId?: string; files?: File[]; folderId?: string; spoken?: Spoken } = {},
   ): boolean {
-    const text = this.newRequest.trim()
+    const text = spoken?.text ?? this.newRequest.trim()
     if (text === '' || agentIds.length === 0) return false
     // Sent before the conversation, so that it is created there. A refusal is already logged.
     if (projectId && projectId !== this.workspace?.project?.id) void this.ask({ type: 'project', projectId }).catch(() => {})
-    const id = newId()
-    const message = this.#written(text)
+    const id = spoken?.conversationId ?? newId()
+    const message = this.#written(text, spoken?.messageId)
     this.createRefused = undefined
     this.#conversations.set(id, new ConversationView(begin(id, agentIds, message)))
     this.#connection.create(id, agentIds, message, files, folderId)
-    this.newRequest = ''
+    if (!spoken) this.newRequest = ''
     // Over the dialog, so that going back does not open it again.
     if (this.composing) location.replace(conversationHref(id))
     else location.hash = conversationHref(id)
@@ -344,17 +354,40 @@ export class App {
   }
 
   /** `to` is who is answering now and is to be told at once; without it the message waits its turn. */
-  send(conversation: ConversationView, text: string, to?: string): void {
-    const message = this.#written(text)
+  send(conversation: ConversationView, text: string, to?: string, id?: string): void {
+    const message = this.#written(text, id)
     conversation.refused = undefined
     conversation.add(message)
     if (to === undefined) this.#connection.send(conversation.id, message)
     else this.#connection.steer(conversation.id, message, to)
   }
 
-  #written(text: string): Message {
+  #written(text: string, id = newId()): Message {
     const by = this.workspace?.me?.id
-    return { id: newId(), at: Date.now(), text, ...(by && { by }) }
+    return { id, at: Date.now(), text, ...(by && { by }) }
+  }
+
+  /** What was said, written down and not kept. */
+  async dictate(recording: File): Promise<string> {
+    return (await this.#connection.hear?.(recording)) ?? ''
+  }
+
+  /**
+   * Sends a recording as a message: kept, written down, and its words sent. `to` is the
+   * conversation, or the bot a new one is with. `false` when nothing was understood.
+   */
+  async say(recording: File, to: ConversationView | string, answering?: string): Promise<boolean> {
+    const conversationId = typeof to === 'string' ? newId() : to.id
+    const messageId = newId()
+    const text = (await this.#connection.hear?.(recording, { conversationId, messageId }))?.trim()
+    if (!text) return false
+    if (typeof to === 'string') this.startConversation([to], { spoken: { conversationId, messageId, text } })
+    else this.send(to, text, answering, messageId)
+    return true
+  }
+
+  sound(of: Sound, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    return this.#connection.sound!(of, signal)
   }
 
   reassign(conversation: ConversationView, message: MessageView, agentId: string): void {

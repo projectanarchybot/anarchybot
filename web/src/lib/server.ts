@@ -20,6 +20,8 @@ import {
   type TerminalEvents,
   type TerminalLine,
   type Upload,
+  type Keep,
+  type Sound,
 } from './protocol'
 import { remembered } from './storage'
 
@@ -67,6 +69,8 @@ export class LiveServer implements Connection {
   /** Conversations with files on the way, and what waits so that the agents find them there. */
   #held = new Map<string, { files: number; commands: Order[] }>()
   #run: string | undefined
+  /** With the voice on, an attached sound is written down as it is kept. */
+  #hearsAttached = false
   /** Said on each connection, and part of every workspace of it. */
   #me: Me | undefined
   /** The conversation on screen while the tab is visible, said again on every new connection. */
@@ -112,6 +116,24 @@ export class LiveServer implements Connection {
 
   removeAttachment(conversationId: string, id: string): void {
     this.#command({ type: 'removeAttachment', conversationId, id })
+  }
+
+  async hear(recording: File, keep?: Keep): Promise<string> {
+    const release = keep && this.#hold(keep.conversationId)
+    try {
+      const response = await fetch(hearAddress(recording.name, keep), { method: 'POST', body: recording })
+      if (!response.ok) throw new Refusal(REFUSED_WITH[response.status] ?? 'server', 'not heard')
+      return ((await response.json()) as { text: string }).text
+    } finally {
+      release?.()
+    }
+  }
+
+  async sound(of: Sound, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    const address = 'attachmentId' in of ? `/files/${of.attachmentId}` : `/speak/${of.messageId}?language=${of.language}`
+    const response = await fetch(address, { signal })
+    if (!response.ok || !response.body) throw new Refusal('server', 'no sound')
+    return response.body
   }
 
   wholeFile(conversationId: string, path: string): Promise<DiffLine[]> {
@@ -219,24 +241,53 @@ export class LiveServer implements Connection {
 
   /** The bytes are the one thing that does not go through the socket. */
   #upload(conversationId: string, file: File): void {
+    if (this.#hearsAttached && file.type.startsWith('audio/')) return void this.#uploadHeard(conversationId, file)
+    this.#post(conversationId, file, `/files?${new URLSearchParams({ conversation: conversationId, name: file.name })}`)
+  }
+
+  /** As the recordings of the screen go, so that what was said is written down beside it. */
+  async #uploadHeard(conversationId: string, file: File): Promise<void> {
+    const release = this.#hold(conversationId)
+    try {
+      const { wavPieces } = await import('../voice/sound')
+      for (const piece of await wavPieces(file, file.name.replace(/\.[^.]*$/, ''))) {
+        this.#post(conversationId, piece, hearAddress(piece.name, { conversationId }))
+      }
+    } catch {
+      // A sound this browser cannot read goes as any other file.
+      this.#post(conversationId, file, `/files?${new URLSearchParams({ conversation: conversationId, name: file.name })}`)
+    } finally {
+      release()
+    }
+  }
+
+  /** Keeps messages of the conversation waiting until what is given back is called. */
+  #hold(conversationId: string): () => void {
+    const held = this.#held.get(conversationId) ?? { files: 0, commands: [] }
+    this.#held.set(conversationId, held)
+    held.files++
+    return () => {
+      if (--held.files > 0) return
+      this.#held.delete(conversationId)
+      for (const command of held.commands) this.#command(command)
+    }
+  }
+
+  #post(conversationId: string, file: File, address: string): void {
     const upload: Upload = { id: ++this.#uploads, name: file.name, bytes: file.size, sent: 0 }
     const tell = (change: Partial<Upload>) => this.#emit({ type: 'upload', conversationId, upload: { ...upload, ...change } })
     if (file.size > LARGEST_FILE) return tell({ refusal: 'tooBig' })
     tell({})
-    const held = this.#held.get(conversationId) ?? { files: 0, commands: [] }
-    this.#held.set(conversationId, held)
-    held.files++
+    const release = this.#hold(conversationId)
 
     const request = new XMLHttpRequest()
-    request.open('POST', `/files?${new URLSearchParams({ conversation: conversationId, name: file.name })}`)
+    request.open('POST', address)
     request.upload.onprogress = ({ loaded }) => tell({ sent: loaded })
     // Comes however it ends.
     request.onloadend = () => {
-      if (request.status === 201) tell({ sent: file.size, done: true })
+      if (request.status === 201 || request.status === 200) tell({ sent: file.size, done: true })
       else tell({ refusal: REFUSED_WITH[request.status] ?? 'server' })
-      if (--held.files > 0) return
-      this.#held.delete(conversationId)
-      for (const command of held.commands) this.#command(command)
+      release()
     }
     request.send(file)
   }
@@ -272,7 +323,10 @@ export class LiveServer implements Connection {
       this.#settle(frame)
     } else {
       if (frame.type === 'conversation') this.#shown.set(frame.conversation.id, frame.seq)
-      else if (frame.type === 'workspace') this.#projectId = frame.workspace.project?.id
+      else if (frame.type === 'workspace') {
+        this.#projectId = frame.workspace.project?.id
+        this.#hearsAttached = frame.workspace.voice === 'on'
+      }
       else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
       else this.#shown.set(frame.conversationId, frame.seq)
       this.#emit(frame.type === 'workspace' && this.#me ? { ...frame, workspace: { ...frame.workspace, me: this.#me } } : frame)
@@ -313,6 +367,13 @@ export class LiveServer implements Connection {
     }
   }
 }
+
+const hearAddress = (name: string, keep?: Keep): string =>
+  `/hear?${new URLSearchParams({
+    name,
+    ...(keep && { conversation: keep.conversationId }),
+    ...(keep?.messageId && { message: keep.messageId }),
+  })}`
 
 /** A server that cannot be reached says nothing about it, and the connection is tried again. */
 async function lockedOut(): Promise<boolean> {

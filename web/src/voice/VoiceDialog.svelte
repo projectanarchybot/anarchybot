@@ -1,0 +1,119 @@
+<script lang="ts">
+  import { useApp } from '../lib/app.svelte'
+  import { t } from '../lib/page-texts'
+  import type { Question, VoiceStatus } from '../lib/protocol'
+  import Alert from '../ui/Alert.svelte'
+  import Bot from '../ui/Bot.svelte'
+  import Button from '../ui/Button.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import IconTile from '../ui/IconTile.svelte'
+  import Modal from '../ui/Modal.svelte'
+  import Spinner from '../ui/Spinner.svelte'
+  import { more } from '../ui/moreIcons'
+
+  let { onclose }: { onclose: () => void } = $props()
+
+  const app = useApp()
+  const id = $props.id()
+  const mine = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+  const face = { shape: 'petals', color: 'violet' } as const
+  const looks = {
+    hearing: { icon: 'mic', tone: 'blue', name: t.voice.hearing, by: t.voice.hearingBy },
+    speaking: { icon: more.volume, tone: 'violet', name: t.voice.speaking, by: t.voice.speakingBy },
+  } as const
+
+  let status = $state.raw<VoiceStatus>()
+  /** A download asked from here, which the server may not be saying yet. */
+  let started = $state(false)
+  let failed = $state(false)
+
+  async function ask(type: Extract<Question['type'], `voice${string}`>) {
+    try {
+      status = await app.ask({ type })
+      failed = false
+    } catch {
+      failed = true
+    }
+  }
+  void ask('voice')
+
+  // Asked again while there is a download to follow.
+  $effect(() => {
+    const now = status
+    if (!now || now.state === 'on' || now.state === 'unable') return
+    if (now.state === 'off' && (!started || now.failed)) return
+    const next = setTimeout(() => void ask('voice'), 1000)
+    return () => clearTimeout(next)
+  })
+</script>
+
+<Modal labelledby={id} {onclose} width={440} placement="search">
+  <header class="flex h-15 flex-none items-center gap-2 px-3">
+    <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} onclick={onclose} />
+    <h2 class="text-16 font-semibold" {id}>{t.voice.title}</h2>
+  </header>
+  <div class="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-4 pt-4 pb-7">
+    <div class="relative mx-auto size-[200px] flex-none" aria-hidden="true">
+      <span class="absolute inset-0 scale-115 opacity-15"><Bot agent={face} size={200} bare /></span>
+      <span class="absolute inset-0 scale-108 opacity-25"><Bot agent={face} size={200} bare /></span>
+      <span class="relative"><Bot agent={face} size={200} state="listening" /></span>
+    </div>
+    <div class="flex flex-col gap-1.5 text-center">
+      <p class="text-22 font-semibold">{t.voice.headline}</p>
+      <p class="text-15 text-muted">{t.voice.runs(mine)}</p>
+    </div>
+    {#if status}
+      <section class="card flex-none gap-3.5! p-4!" aria-label={t.voice.downloads}>
+        {#each status.parts as part (part.kind)}
+          {const look = $derived(looks[part.kind])}
+          <div class="flex items-center gap-3">
+            <IconTile icon={look.icon} tone={look.tone} size={40} />
+            <p class="min-w-0 flex-1">
+              <span class="block font-semibold">{look.name}</span>
+              <span class="block text-13 text-muted">{t.voice.size(part.bytes)}. {look.by}</span>
+            </p>
+          </div>
+        {/each}
+      </section>
+    {/if}
+    <div class="mt-auto flex flex-col gap-2">
+      {#if failed}<Alert>{t.voice.failed.broken}</Alert>{/if}
+      {#if !status}
+        {#if !failed}<span class="self-center"><Spinner label={t.settingsPage.loading} /></span>{/if}
+      {:else if status.state === 'on'}
+        <p class="text-center font-medium" role="status">{t.voice.on}</p>
+        {#if app.owns}<Button look="quiet" class="h-12" onclick={() => ask('voiceRemove')}>{t.voice.remove}</Button>{/if}
+      {:else if status.state === 'unable'}
+        <Alert>{t.voice.unable[status.why]}</Alert>
+      {:else if status.state === 'installing'}
+        <progress class="h-2 w-full accent-blue" max={status.total || 1} value={status.done} aria-label={t.voice.downloads}></progress>
+        <p class="text-center text-13 text-muted" role="status">{t.voice.getting(status.done, status.total)}</p>
+        {#if app.owns}
+          <Button
+            look="quiet"
+            class="h-12"
+            onclick={() => {
+              started = false
+              void ask('voiceCancel')
+            }}>{t.voice.cancel}</Button
+          >
+        {/if}
+      {:else}
+        {#if status.failed}<Alert>{t.voice.failed[status.failed]}</Alert>{/if}
+        {#if app.owns}
+          <Button
+            look="strong"
+            class="h-13 text-15"
+            onclick={() => {
+              started = true
+              void ask('voiceInstall')
+            }}>{t.voice.get}</Button
+          >
+          <Button look="quiet" class="h-12" onclick={onclose}>{t.voice.notNow}</Button>
+        {:else}
+          <p class="text-center text-muted">{t.voice.ownerOnly}</p>
+        {/if}
+      {/if}
+    </div>
+  </div>
+</Modal>

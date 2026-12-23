@@ -1,0 +1,47 @@
+import type { Question, VoiceStatus, Workspace } from '../protocol'
+
+const PARTS: VoiceStatus['parts'] = [
+  { kind: 'hearing', bytes: 671_607_391 },
+  { kind: 'speaking', bytes: 235_000_000 },
+]
+
+export const HEARD = 'Quero dar um presente para minha mãe até duzentos reais, ela gosta de planta.'
+
+export type VoiceStart = 'off' | 'on' | 'unable'
+
+/** Plays the part of the voice of the server: a download that ends by itself, and a quiet tone. */
+export class DemoVoice {
+  #status: VoiceStatus
+  #tell: (voice: Workspace['voice']) => void
+
+  constructor(start: VoiceStart, tell: (voice: Workspace['voice']) => void) {
+    this.#status = start === 'unable' ? { parts: PARTS, state: 'unable', why: 'memory' } : { parts: PARTS, state: start }
+    this.#tell = tell
+  }
+
+  ask(type: Extract<Question['type'], `voice${string}`>): VoiceStatus {
+    if (type === 'voiceInstall') {
+      this.#status = { parts: PARTS, state: 'installing', done: 310_000_000, total: 906_607_391 }
+      setTimeout(() => this.#status.state === 'installing' && this.#become('on'), 2500)
+    } else if (type === 'voiceCancel' || type === 'voiceRemove') this.#become('off')
+    return this.#status
+  }
+
+  #become(state: 'off' | 'on'): void {
+    this.#status = { parts: PARTS, state }
+    this.#tell(state)
+  }
+
+  /** Six seconds of a soft tone, as the server sends what it speaks. */
+  sound(): ReadableStream<Uint8Array> {
+    let sent = 0
+    return new ReadableStream({
+      pull(controller) {
+        const view = new DataView(new ArrayBuffer(9600))
+        for (let at = 0; at < 4800; at++) view.setInt16(at * 2, Math.sin(at / 9) * 600, true)
+        controller.enqueue(new Uint8Array(view.buffer))
+        if (++sent === 30) controller.close()
+      },
+    })
+  }
+}

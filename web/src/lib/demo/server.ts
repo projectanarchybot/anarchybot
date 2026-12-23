@@ -31,6 +31,8 @@ import {
   type Persona,
   type ReadyBot,
   type Wait,
+  type Keep,
+  type Sound,
 } from '../protocol'
 import {
   answeredBefore,
@@ -81,6 +83,7 @@ import { drawnConversations, drawnFlows, drawnMonthly, drawnRoutines, drawnWorks
 import { changeFlows, demoFlows, startedRun } from './flows'
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
+import { DemoVoice, HEARD, type VoiceStart } from './voice'
 
 const READY_BOTS: ReadyBot[] = [
   { key: 'agenda', shape: 'arch', color: 'orange' },
@@ -133,8 +136,14 @@ export class DemoServer implements Connection {
   /** Ends the wait for the coordinator, with nobody proposed. */
   #stopAssembly: (() => void) | undefined
 
-  constructor(scene: Scene) {
+  /** Absent without `voice=` in the address: a server that cannot hear and speak. */
+  #voice: DemoVoice | undefined
+  /** Recordings kept for conversations that do not exist yet. */
+  #kept = new Map<string, Attachment[]>()
+
+  constructor(scene: Scene, voice?: VoiceStart) {
     this.#scene = scene
+    if (voice) this.#voice = new DemoVoice(voice, (voice) => this.#setWorkspace({ voice }))
     const shownFirst = scene === 'states' ? states : scene === 'limits' ? limits : undefined
     const list = shownFirst
       ? [shownFirst, ...conversations.slice(1)]
@@ -184,6 +193,7 @@ export class DemoServer implements Connection {
 
   start(onEvent: (event: ServerEvent) => void): void {
     this.#emit = onEvent
+    if (this.#voice) this.#workspace = { ...this.#workspace, voice: this.#voice.ask('voice').state === 'on' ? 'on' : 'off' }
     onEvent({ type: 'workspace', workspace: this.#workspace })
     if (this.#scene === 'offline') onEvent({ type: 'link', link: { state: 'offline', retryAt: Date.now() + 3000 } })
   }
@@ -202,6 +212,11 @@ export class DemoServer implements Connection {
   /** What each question gets back. Refusals are thrown, in the words of the server. */
   #respond(question: Question): unknown {
     switch (question.type) {
+      case 'voice':
+      case 'voiceInstall':
+      case 'voiceCancel':
+      case 'voiceRemove':
+        return this.#voice?.ask(question.type)
       case 'older':
         return olderThan(question.before, question.until)
       case 'search':
@@ -594,7 +609,7 @@ export class DemoServer implements Connection {
   }
 
   create(id: string, agentIds: string[], message: Message, files: File[] = [], folderId?: string): void {
-    const conversation = begin(id, agentIds, message)
+    const conversation = { ...begin(id, agentIds, message), attachments: this.#kept.get(id) }
     this.#conversations.set(id, conversation)
     if (files.length > 0) this.attach(id, files)
     this.#setWorkspace({
@@ -688,6 +703,25 @@ export class DemoServer implements Connection {
     const attachments = change(conversation.attachments ?? [])
     this.#conversations.set(conversationId, { ...conversation, attachments })
     this.#emit({ type: 'attachments', conversationId, attachments })
+  }
+
+  async hear(recording: File, keep?: Keep): Promise<string> {
+    if (!keep) return HEARD
+    const kept: Attachment = {
+      id: this.#newId(),
+      name: recording.name,
+      bytes: recording.size,
+      kind: 'other',
+      heard: HEARD,
+      saidIn: keep.messageId,
+    }
+    if (this.#conversations.has(keep.conversationId)) this.#setAttachments(keep.conversationId, (all) => [...all, kept])
+    else this.#kept.set(keep.conversationId, [kept])
+    return HEARD
+  }
+
+  async sound(_: Sound): Promise<ReadableStream<Uint8Array>> {
+    return this.#voice!.sound()
   }
 
   async wholeFile(): Promise<DiffLine[]> {

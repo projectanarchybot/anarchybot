@@ -94,6 +94,7 @@ const en: Words = {
   allowedBy: (name) => `Authorized by ${name}`,
   live: 'Happening now',
   ask: 'Ask, note or wonder',
+  talk: 'Talk',
   attach: 'Attach a file',
   send: 'Send',
   emptyTitle: (project) => `What are we doing in ${project}?`,

@@ -219,6 +219,8 @@ export type Workspace = {
   models: Record<Engine, string[]> & { providers?: ProviderModels[] }
   /** The machine of the server has a browser to give to agents. */
   browser?: true
+  /** The server can hear and speak, once its voice is on. Absent where it cannot. */
+  voice?: 'off' | 'on'
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -466,7 +468,16 @@ export type Changes = {
   approvalMessageId?: string
 }
 
-export type Attachment = { id: string; name: string; bytes: number; kind: 'image' | 'text' | 'other' }
+export type Attachment = {
+  id: string
+  name: string
+  bytes: number
+  kind: 'image' | 'text' | 'other'
+  /** What was understood of a recording. */
+  heard?: string
+  /** The message that is this recording written down. */
+  saidIn?: string
+}
 
 /** What one file may weigh. The server holds to the same. */
 export const LARGEST_FILE = 25 * 1024 * 1024
@@ -487,6 +498,24 @@ export type Conversation = {
 }
 
 /** The messages right before the ones the screen has. */
+export type VoiceStatus = {
+  /** What is downloaded, and what each part weighs. */
+  parts: { kind: 'hearing' | 'speaking'; bytes: number }[]
+} & (
+  | { state: 'off'; failed?: VoiceFailure }
+  | { state: 'installing'; done: number; total: number }
+  | { state: 'on' }
+  | { state: 'unable'; why: 'platform' | 'processor' | 'memory' }
+)
+
+export type VoiceFailure = 'disk' | 'network' | 'checksum' | 'off' | 'broken'
+
+/** Where a recording is kept, and the message it is, once written down. Without it, it is only written down. */
+export type Keep = { conversationId: string; messageId?: string }
+
+/** What is played: a message spoken, or a recording kept. */
+export type Sound = { messageId: string; language: 'pt' | 'en' } | { attachmentId: string }
+
 export type Older = { messages: Message[]; hasOlder: boolean }
 
 /** `days`: 1 is Monday, 7 is Sunday. A `monthDay` past the end of a month is its last day. */
@@ -1384,6 +1413,7 @@ export type Order =
   | { type: 'removeAttachment'; conversationId: string; id: string }
   /** The person began to write: whoever is going to answer gets ready. */
   | { type: 'typing'; conversationId: string; text: string }
+  | { type: 'voice' | 'voiceInstall' | 'voiceCancel' | 'voiceRemove' }
 
 export type Command = Order | Question
 
@@ -1441,10 +1471,15 @@ type ReplyData = {
   people: People
   link: string
   exportPlan: MovePlan
+  voice: VoiceStatus
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
 export const ANSWERED_IN = {
+  voice: 'voice',
+  voiceInstall: 'voice',
+  voiceCancel: 'voice',
+  voiceRemove: 'voice',
   older: 'older',
   search: 'found',
   usage: 'usage',
@@ -1595,5 +1630,9 @@ export interface Connection {
   watching?(conversationId?: string): void
   attach?(conversationId: string, files: File[]): void
   removeAttachment?(conversationId: string, id: string): void
+  /** What was said in a recording, written down. */
+  hear?(recording: File, keep?: Keep): Promise<string>
+  /** The samples of something that can be listened to, as they arrive. */
+  sound?(of: Sound, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>
   wholeFile?(conversationId: string, path: string): Promise<DiffLine[]>
 }
