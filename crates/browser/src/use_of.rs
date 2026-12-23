@@ -10,6 +10,7 @@ use crate::{
     act::{self, Done, Intent, site_of},
     page::{Page, Size},
     pool::Browsers,
+    sites::allows_site,
     tools::Request,
     window::{Shown, Window},
 };
@@ -21,6 +22,8 @@ const STOPPED: &str = "The person took the browser over in the middle of this.";
 const CHANGED: &str =
     "The page changed since this was allowed, so nothing was done. Read it again.";
 const TAKEN_AND_SEEN: &str = "The person took the browser over and did things in it before this.";
+const OUTSIDE_SITES: &str = "The person lets you open only some sites, and this is not one of them. \
+    Do not try to reach it another way: say what you need.";
 
 /// One use of a tool of the browser.
 #[derive(Debug, Clone)]
@@ -31,6 +34,8 @@ pub struct Use {
     /// reached.
     pub folder: PathBuf,
     pub request: Request,
+    /// The only sites it may be at. Absent: any.
+    pub sites: Option<Vec<String>>,
 }
 
 impl Browsers {
@@ -93,7 +98,36 @@ impl Browsers {
             .running
             .rule
             .serve_folder(&using.folder.to_string_lossy());
+        if deed != Deed::Open && left(&shown.page, using).await? {
+            return Ok(Done::failed(OUTSIDE_SITES));
+        }
+        // Only while the bot uses it: the person goes where they want with it in their hands.
+        shown.page.keep_to(using.sites.as_deref()).await?;
+        let done = self
+            .perform_on(window, &shown, using, needs, at, held)
+            .await;
+        shown.page.keep_to(None).await?;
+        if left(&shown.page, using).await? {
+            return Ok(Done::failed(OUTSIDE_SITES));
+        }
+        let mut done = done?;
+        if news {
+            done.text = format!("{TAKEN_AND_SEEN} {}", done.text);
+        }
+        Ok(done)
+    }
 
+    /// Judges it again from the page as it is now, and does it.
+    async fn perform_on(
+        &self,
+        window: &Arc<Window>,
+        shown: &Shown,
+        using: &Use,
+        needs: Needs,
+        at: &str,
+        held: &mut watch::Receiver<bool>,
+    ) -> Result<Done, BrowserError> {
+        let deed = using.request.deed();
         let now = window.needs(intent(Some(&shown.page), &using.request).await?);
         let another_site = now.needs == Needs::NewSite && now.site != site_of(at);
         if now.needs != Needs::Person && (now.needs > needs || another_site) {
@@ -105,7 +139,7 @@ impl Browsers {
 
         window.begin(deed, now.on);
         let performing = act::perform(&shown.page, &using.request, &using.folder);
-        let (mut done, area) = tokio::select! {
+        let (done, area) = tokio::select! {
             done = performing => done?,
             // A picture hides fields while it is taken, so it is finished.
             _ = held.wait_for(|held| *held), if deed != Deed::Picture => {
@@ -118,9 +152,6 @@ impl Browsers {
             None => None,
         };
         window.end(done.ok, mark);
-        if news {
-            done.text = format!("{TAKEN_AND_SEEN} {}", done.text);
-        }
         Ok(done)
     }
 
@@ -136,6 +167,18 @@ impl Browsers {
         }
         Ok(shown)
     }
+}
+
+/// Whether the page is at a site the bot may not open, which it then leaves.
+async fn left(page: &Page, using: &Use) -> Result<bool, BrowserError> {
+    let Some(sites) = &using.sites else {
+        return Ok(false);
+    };
+    if allows_site(sites, &page.place().await?.url) {
+        return Ok(false);
+    }
+    page.go("about:blank").await?;
+    Ok(true)
 }
 
 async fn intent(page: Option<&Page>, request: &Request) -> Result<Intent, BrowserError> {

@@ -4,7 +4,7 @@
 use std::{fmt::Write, sync::Arc};
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::{ConversationId, PersonId, StoreError, TurnId};
+use anarchy_store::{AgentId, Cause, ConversationId, PersonId, StoreError, TurnId};
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -12,12 +12,13 @@ use serde_json::{Value, json};
 use super::{CalendarEvent, days, start_of, write::EventInput};
 use crate::{
     CoreError, Inner,
+    deeds::TakeBack,
     items::schedule,
     now,
     prompt::{cut_line, marked},
     routines::calendar::time_of_day,
     sources,
-    toolbox::{asker_of, own_reply, own_use},
+    toolbox::{asker_of, own_use, synced_reply},
 };
 
 const FIND: &str = "calendar_find";
@@ -115,6 +116,7 @@ impl CalendarRequest {
 /// Where one turn of an agent reaches the calendar from.
 #[derive(Debug)]
 pub(crate) struct Diary {
+    agent_id: AgentId,
     inner: Arc<Inner>,
     /// Absent in a process started ahead, which uses nothing before its turn.
     turn: Option<TurnId>,
@@ -125,11 +127,13 @@ impl Diary {
     pub(crate) fn new(
         inner: Arc<Inner>,
         turn: Option<TurnId>,
+        agent_id: AgentId,
         conversation_id: ConversationId,
     ) -> Self {
         Self {
             inner,
             turn,
+            agent_id,
             conversation_id,
         }
     }
@@ -151,22 +155,28 @@ impl Diary {
     }
 
     /// `agreed` is what the person was shown and said yes to, without which nothing is written.
-    pub(crate) async fn run(&self, request: CalendarRequest, agreed: Option<&str>) -> ToolReply {
-        match self.done(request, agreed).await {
-            Err(CoreError::Store(StoreError::NotFound(_))) => {
-                ToolReply::failed("There is no such event.")
-            }
-            Err(CoreError::Store(StoreError::Changed)) => {
-                ToolReply::failed("It changed on the server meanwhile. Find it again.")
-            }
-            done => own_reply(done, "an agent could not use the calendar", FAILED),
-        }
+    pub(crate) async fn run(
+        &self,
+        request: CalendarRequest,
+        agreed: Option<&str>,
+        cause: Cause,
+    ) -> ToolReply {
+        synced_reply(
+            self.done(request, agreed, cause).await,
+            [
+                "There is no such event.",
+                "It changed on the server meanwhile. Find it again.",
+            ],
+            "an agent could not use the calendar",
+            FAILED,
+        )
     }
 
     async fn done(
         &self,
         request: CalendarRequest,
         agreed: Option<&str>,
+        cause: Cause,
     ) -> Result<String, CoreError> {
         let person = self.person().await?;
         let (zone, _) = self.inner.zone_of(Some(person.clone())).await?;
@@ -230,9 +240,31 @@ impl Diary {
                 if planned.shown != shown {
                     return Err(StoreError::Changed.into());
                 }
-                self.inner
+                let (source, href) = (planned.source_id(), planned.href.clone());
+                let before = planned.before.clone();
+                let after = self
+                    .inner
                     .write_event(planned, Some(self.conversation_id.clone()))
                     .await?;
+                let kind = match (&before, &after) {
+                    (None, _) => "eventAdded",
+                    (_, None) => "eventRemoved",
+                    _ => "eventChanged",
+                };
+                // What it is called follows the calendar it is of.
+                let title = shown.lines().nth(1).unwrap_or_default().to_owned();
+                // Without a mark of what was left there, one changed since could not be told
+                // apart, and taking it back could lose that change.
+                let back = (after.as_deref() != Some("")).then_some(TakeBack::Event {
+                    source,
+                    href,
+                    before,
+                    after,
+                });
+                let agent = self.agent_id.clone();
+                self.inner
+                    .keep_deed(self.turn, agent, kind, title, cause, back)
+                    .await;
                 Ok(format!("Done.\n{}", marked(shown)))
             }
         }

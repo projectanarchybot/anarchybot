@@ -171,12 +171,16 @@ impl Ground {
             agent: agent.to_owned(),
             folder: self.folder.path().to_owned(),
             request,
+            sites: None,
         }
     }
 
     /// As if the person allowed whatever it takes.
     async fn run(&self, agent: &str, request: Request) -> Done {
-        let using = self.using(agent, request);
+        self.allowed(self.using(agent, request)).await
+    }
+
+    async fn allowed(&self, using: Use) -> Done {
         let intent = self.browsers.inspect(&using).await;
         self.browsers.act(using, intent.needs, &intent.at).await
     }
@@ -408,6 +412,68 @@ async fn no_page_reaches_what_is_private() -> Result<()> {
     let mut datagram = [0; 64];
     let heard = timeout(Duration::from_millis(200), udp.recv(&mut datagram)).await;
     assert!(heard.is_err(), "something left beside the proxy");
+    ground.browsers.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bot_kept_to_some_sites_loads_no_other() -> Result<()> {
+    let visits = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&visits);
+    let away = serve(Router::new().route(
+        "/away",
+        get(move || {
+            counted.fetch_add(1, Ordering::Relaxed);
+            async { Html("<p>Away</p>") }
+        }),
+    ))
+    .await?;
+    // The same machine by another name, which is another site.
+    let there = format!("http://localhost:{away}/away");
+    let link = format!("<a href=\"{there}\">Out</a>");
+    let port = serve(
+        Router::new()
+            .route("/", get(move || async move { Html(link) }))
+            .route(
+                "/redirect",
+                get(move || async move {
+                    (StatusCode::FOUND, [(header::LOCATION, there)]).into_response()
+                }),
+            ),
+    )
+    .await?;
+    let folder = tempfile::tempdir()?;
+    let ground = Ground {
+        browsers: browsers(folder.path(), vec![port, away])?,
+        folder,
+        port,
+    };
+    let kept = |request| Use {
+        sites: Some(vec!["127.0.0.1".to_owned()]),
+        ..ground.using("nina", request)
+    };
+
+    let page = ground.allowed(kept(Request::Open {
+        url: ground.url("/"),
+    }));
+    let page = page.await.page.context("no reading")?;
+    let click = Request::Click {
+        r#ref: mark(&page, "\"Out\"")?,
+    };
+    for request in [
+        click,
+        Request::Open {
+            url: ground.url("/redirect"),
+        },
+    ] {
+        let done = ground.allowed(kept(request)).await;
+        assert!(!done.ok && done.page.is_none(), "{}", done.text);
+        assert!(done.text.contains("only some sites"), "{}", done.text);
+    }
+    assert_eq!(visits.load(Ordering::Relaxed), 0);
+
+    ground.open("nina", "/redirect").await?;
+    assert_eq!(visits.load(Ordering::Relaxed), 1);
     ground.browsers.shutdown().await;
     Ok(())
 }

@@ -20,6 +20,8 @@ pub struct Account {
 pub enum FileUse {
     None,
     Read,
+    /// Asks before each change: "Pergunta sempre" in the page of the bot.
+    Careful,
     Ask,
     /// Changes them without asking. Never chosen for many at once.
     Act,
@@ -38,6 +40,7 @@ impl Ways {
         let files = match profile.autonomy {
             _ if !profile.tools.files => FileUse::None,
             Autonomy::Read => FileUse::Read,
+            Autonomy::Careful => FileUse::Careful,
             Autonomy::Ask => FileUse::Ask,
             Autonomy::Act => FileUse::Act,
         };
@@ -99,6 +102,7 @@ impl Way {
                 profile.autonomy = match files {
                     FileUse::None => profile.autonomy,
                     FileUse::Read => Autonomy::Read,
+                    FileUse::Careful => Autonomy::Careful,
                     FileUse::Ask => Autonomy::Ask,
                     FileUse::Act => Autonomy::Act,
                 };
@@ -327,6 +331,8 @@ mod tests {
         assert!(!Way::Web(false).looser_than(&Way::Web(true)));
         assert!(Way::Files(FileUse::Ask).looser_than(&Way::Files(FileUse::Read)));
         assert!(!Way::Files(FileUse::None).looser_than(&Way::Files(FileUse::Ask)));
+        // A bot that always asks is given more by the default that asks sometimes.
+        assert!(Way::Files(FileUse::Ask).looser_than(&Way::Files(FileUse::Careful)));
         assert!(!account("opus").looser_than(&account("sonnet")));
     }
 

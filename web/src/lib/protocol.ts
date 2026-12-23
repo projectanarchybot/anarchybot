@@ -33,7 +33,42 @@ export type Agent = {
 }
 
 /** `read` changes nothing, `ask` asks before what cannot be taken back, `act` never asks. */
-export type Autonomy = 'read' | 'ask' | 'act'
+/** From the one that may do least to the one that may do most. */
+export type Autonomy = 'read' | 'careful' | 'ask' | 'act'
+
+/** A kind of thing a bot does for the person. */
+export type Area = 'calendar' | 'mail' | 'messages' | 'purchases' | 'files'
+/** Only looks, leaves it ready for a yes, or does it and tells afterwards. */
+export type Level = 'looks' | 'prepares' | 'does'
+/** What a bot may do with a connected app. */
+export type Reach = 'reads' | 'changes' | 'all'
+
+/** Only what someone chose of a bot. What is absent is as its level says. */
+export type Trust = {
+  areas: Partial<Record<Area, Level>>
+  /** The only sites it may open. Absent: any. */
+  sites?: string[]
+  apps: Record<string, Reach>
+}
+
+/** Something the person asked of all the bots, in their words. */
+export type Rule = { id: string; text: string }
+
+/** One thing a bot did, and what can still be done about it. */
+export type Deed = {
+  id: string
+  agentId: string
+  at: number
+  kind: string
+  title: string
+  cause?: 'yes' | 'routine' | 'alone'
+  back: 'undo' | 'forget' | 'never' | 'undone'
+}
+
+/** The form of a new routine or automation, filled from a sentence. */
+export type FilledForm =
+  | { kind: 'routine'; name: string; agentId: string; task: string; when: When }
+  | { kind: 'automation'; plan: AutomationPlan }
 
 /** Whom an agent may ask to do a part of its work. */
 export type Teamwork = {
@@ -294,7 +329,8 @@ export type Step = Doing & {
   removed?: number
 }
 
-export type Answer = 'once' | 'always' | 'refuse'
+/** `turn` holds until the request it answers ends. */
+export type Answer = 'once' | 'always' | 'turn' | 'refuse'
 
 /** A message with the words searched for, and the piece of it around them. */
 export type Found = {
@@ -1764,6 +1800,15 @@ export type ItemQuestion =
   | { type: 'itemHistory'; id: string }
   /** Takes back what a bot changed. Answered with how it is now when somebody changed it since. */
   | { type: 'undoAdjustment'; id: string }
+  | { type: 'trust'; agentId: string }
+  | { type: 'setTrust'; agentId: string; trust: Trust }
+  | { type: 'rules' }
+  | { type: 'addRule'; text: string }
+  | { type: 'removeRule'; id: string }
+  /** What the bots did for the person, of one of them or of all. */
+  | { type: 'deeds'; agentId?: string }
+  | { type: 'undoDeed'; id: string }
+  | { type: 'writeFrom'; what: 'routine' | 'automation'; sentence: string }
   /** What a sealed field holds, asked for on purpose. */
   | { type: 'revealItemField'; id: string; field: string }
   /** Reads the quiet hours of the person, or sets them when `set` is given. */
@@ -1778,7 +1823,7 @@ export type Pace = {
   outsideOnTouch: boolean
 }
 
-export type FileUse = 'none' | 'read' | 'ask' | 'act'
+export type FileUse = 'none' | 'read' | 'careful' | 'ask' | 'act'
 
 /** What a bot has, of what has a default for all of them. */
 export type BotWays = { account: { engine: Engine; model: string }; web: boolean; files: FileUse }
@@ -2056,6 +2101,10 @@ type ReplyData = {
   itemLists: KindCount[]
   itemChanges: ListChange[]
   revealed: string
+  trust: Trust
+  rules: Rule[]
+  deeds: Deed[]
+  filledForm: FilledForm
   /** Null when the person has none. */
   quiet: Quiet | null
   callAddress: CallAddress
@@ -2212,6 +2261,10 @@ export const ANSWERED_IN = {
   saveItem: 'item',
   itemHistory: 'itemHistory',
   undoAdjustment: 'changedSince',
+  trust: 'trust',
+  rules: 'rules',
+  deeds: 'deeds',
+  writeFrom: 'filledForm',
   money: 'money',
   itemLists: 'itemLists',
   itemChanges: 'itemChanges',
