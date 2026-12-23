@@ -21,8 +21,9 @@ const END_SILENCE: f32 = 0.6;
 const INTERRUPTS_AFTER: usize = HEARD_RATE as usize * 3 / 10;
 /// Kept from before the detector says speech, so that no beginning is lost.
 const BEFORE: usize = HEARD_RATE as usize / 2;
-/// Silence given to the model at the end, for it to tell the last words.
-const TAIL: usize = HEARD_RATE as usize * 6 / 10;
+/// Silence given to the model at the end. It works by pieces of 0.56 s, and the silence that ended
+/// the speech has already filled the last one: this is only for what falls right on the edge.
+const TAIL: usize = HEARD_RATE as usize * 8 / 100;
 
 pub(crate) struct Live {
     model: OnlineRecognizer,
