@@ -200,14 +200,7 @@ impl Viewer {
             tracing::debug!(%error, "could not note what was shown");
         }
         shown.page.keep_to(None).await?;
-        tracing::warn!(?input, "PROBE input");
-        let done = shown.page.input(input).await;
-        let seen = shown
-            .page
-            .evaluate("document.visibilityState + ' ' + innerWidth".into())
-            .await;
-        tracing::warn!(?done, ?seen, "PROBE done");
-        done
+        shown.page.input(input).await
     }
 
     /// Begins to note what the person does, to be repeated, which takes the browser over.

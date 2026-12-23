@@ -503,9 +503,12 @@ async fn click(
     if !reached {
         return Ok((Some(Done::failed(COVERED)), Some(area)));
     }
-    for kind in ["mouseMoved", "mousePressed", "mouseReleased"] {
-        let button = if kind == "mouseMoved" { "none" } else { "left" };
-        let event = json!({"type": kind, "x": x, "y": y, "button": button, "clickCount": 1});
+    // The move is not waited for: it is answered only with the next picture the page draws, and
+    // the press goes after it anyway.
+    let over = json!({"type": "mouseMoved", "x": x, "y": y, "button": "none"});
+    page.tell("Input.dispatchMouseEvent", over)?;
+    for kind in ["mousePressed", "mouseReleased"] {
+        let event = json!({"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1});
         page.call("Input.dispatchMouseEvent", event).await?;
     }
     page.settle().await;

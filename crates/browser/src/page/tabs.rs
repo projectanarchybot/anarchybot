@@ -159,7 +159,6 @@ impl Page {
 
     /// Stops all of it while nothing is waited for in it, or lets it go on.
     pub(crate) fn rest(&self, resting: bool) {
-        tracing::warn!(resting, "PROBE rest");
         self.state().resting = resting;
         self.settle_tabs();
     }

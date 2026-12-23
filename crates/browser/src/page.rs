@@ -285,12 +285,7 @@ impl Page {
                 "format": "jpeg", "quality": quality,
                 "maxWidth": pixels(size.width), "maxHeight": pixels(size.height),
             });
-            tracing::warn!(?options, "PROBE cast");
             self.cdp.call(at, "Page.startScreencast", options).await?;
-            let seen = self
-                .evaluate("document.visibilityState + ' ' + innerWidth".into())
-                .await?;
-            tracing::warn!(%seen, "PROBE seen");
         }
         Ok(())
     }
@@ -635,7 +630,13 @@ impl Page {
                     "type": kind, "x": x, "y": y, "button": button, "clickCount": count,
                     "deltaX": dx, "deltaY": dy, "modifiers": modifiers,
                 });
-                self.call("Input.dispatchMouseEvent", event).await?;
+                // A move and a turn of the wheel are answered only with the next picture the page
+                // draws, which may take seconds: all the person does next would wait behind it.
+                if matches!(kind, "mouseMoved" | "mouseWheel") {
+                    self.tell("Input.dispatchMouseEvent", event)?;
+                } else {
+                    self.call("Input.dispatchMouseEvent", event).await?;
+                }
             }
             Input::Key {
                 down,
