@@ -266,8 +266,8 @@ async fn the_spare_engine_is_not_asked_once_something_was_done() -> Result<()> {
 
     let id = team.converse(&[&nina], "down fake echo x >> marks").await?;
 
-    let failed = |state: &ActivityState| matches!(state, ActivityState::Failed(failure) if failure.kind == FailureKind::Overloaded);
-    until_state(&mut events, &id, &nina, failed).await?;
+    let waits = |state: &ActivityState| matches!(state, ActivityState::Paused { down: true, .. });
+    until_state(&mut events, &id, &nina, waits).await?;
     assert_eq!(last_text(&team, &id).await?, "did ");
     Ok(())
 }

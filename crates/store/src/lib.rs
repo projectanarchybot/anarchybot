@@ -15,6 +15,7 @@ mod board;
 mod browsers;
 mod calendar;
 mod changes;
+mod checks;
 mod connectors;
 mod conversations;
 mod error;
@@ -114,13 +115,13 @@ pub use types::{
     AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, AutomationId,
     AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, Ceiling, Changed,
     Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary,
-    DEEPEST, Engine, Errand, Exact, Failure, FailureKind, FlowId, FlowRunId, FolderId, GroupId,
-    Guard, InvalidId, InvitationId, ItemId, Language, Line, MailAccountId, MailDraftId, Manner,
-    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona,
-    Place, Profile, Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role,
-    RoutineId, RunState, SecretId, Shape, SkillIcon, SkillId, SourceError, Stage, StartedTurn,
-    Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId,
-    TurnResult, TurnState, Usage, WaitId, Why,
+    CutBy, DEEPEST, Down, Engine, Errand, Exact, Failure, FailureKind, FlowId, FlowRunId, FolderId,
+    GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId, Language, Line, MailAccountId,
+    MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
+    PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, ProviderId,
+    ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, SkillIcon, SkillId,
+    SourceError, Stage, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched,
+    Teamwork, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};

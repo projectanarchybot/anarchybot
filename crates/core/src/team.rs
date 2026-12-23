@@ -438,6 +438,7 @@ fn why(went: &Went, name: &str) -> String {
                 FailureKind::QuotaExceeded => "reached the usage limit of its account",
                 FailureKind::Overloaded => "found its provider overloaded",
                 FailureKind::ContextFull => "could not fit the conversation",
+                FailureKind::Silent => "stopped answering",
                 FailureKind::ServerStopped | FailureKind::Kept | FailureKind::Other => "failed",
             };
             format!("{name} {what}, and did not answer.")

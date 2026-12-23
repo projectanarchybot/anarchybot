@@ -62,7 +62,7 @@ export function describe(activity: Activity, agentOf: (agentId: string) => Agent
     case 'stopped':
       return { title: t.pill.stopped(name), detail: t.pill.youStopped }
     case 'paused':
-      return { title: t.pill.paused(name), detail: t.pill.backAt(comingAt(activity.until, now())) }
+      return { title: (activity.down ? t.pill.serviceDown : t.pill.paused)(name), detail: t.pill.backAt(comingAt(activity.until, now())) }
     case 'failed': {
       const detail =
         activity.resetsAt === undefined

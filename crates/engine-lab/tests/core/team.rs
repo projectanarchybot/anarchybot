@@ -417,25 +417,27 @@ async fn stopping_only_the_one_asked_lets_the_first_go_on() -> Result<()> {
 }
 
 #[tokio::test]
-async fn a_chain_cut_by_the_server_is_told_and_left() -> Result<()> {
+async fn a_chain_cut_by_the_server_leaves_the_teammate_and_goes_on_from_who_asked() -> Result<()> {
     let (team, nina, ivo, _events, id) = busy_teammate().await?;
 
     let team = team.restart().await?;
 
     let opened = open(&team, &id).await?;
-    for agent in [&nina, &ivo] {
-        let state = opened
-            .activities
-            .iter()
-            .find(|one| one.agent_id == *agent)
-            .map(|one| &one.state);
-        assert!(
-            matches!(state, Some(ActivityState::Failed(failure))
-                if failure.kind == FailureKind::ServerStopped),
-            "{:?}",
-            opened.activities
-        );
-    }
+    let state_of = |agent: &AgentId| {
+        let found = opened.activities.iter().find(|one| one.agent_id == *agent);
+        found.map(|one| &one.state)
+    };
+    assert!(
+        matches!(state_of(&ivo), Some(ActivityState::Failed(failure))
+            if failure.kind == FailureKind::ServerStopped),
+        "{:?}",
+        opened.activities
+    );
+    assert!(
+        !matches!(state_of(&nina), Some(ActivityState::Failed(_))),
+        "{:?}",
+        opened.activities
+    );
     // Nothing is left holding the conversation.
     let mut events = team.core.watch();
     team.send(&id, "@Nina echo de volta").await?;

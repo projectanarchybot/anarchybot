@@ -65,6 +65,9 @@ pub fn git(folder: &Path, args: &[&str]) -> Result<String> {
 /// A file that, in the folder an agent works in, makes the fake tool forget every session.
 pub const LOST_SESSIONS: &str = "lost-sessions";
 
+/// A request that the fake tool answers by talking until stopped, also after a restart.
+pub const FOR_EVER: &str = "goes on for ever";
+
 /// A file that, in that folder, makes the fake tool write there the id of each process of it.
 pub const RECORD_STARTS: &str = "record-starts";
 

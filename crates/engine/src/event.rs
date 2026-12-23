@@ -29,6 +29,8 @@ pub enum EngineEvent {
         /// Its name is the one it was offered by.
         call: ToolCall,
     },
+    /// The engine is summarizing the conversation to make room, which takes a while of its own.
+    Summarizing,
     /// The provider's current usage limits.
     Quota(Vec<QuotaWindow>),
     /// The engine hit a temporary failure and is trying again by itself.

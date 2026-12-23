@@ -140,8 +140,12 @@ impl Engines {
                 };
                 let mut conversation = self.claude.checkout(options)?;
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
-                // After a failure the next turn may not continue this session.
-                if !asked && !matches!(outcome.status, TurnStatus::Failed(_)) {
+                // After a failure the next turn may not continue this session, and a process that
+                // went silent serves no other.
+                if !asked
+                    && draft.silent.is_none()
+                    && !matches!(outcome.status, TurnStatus::Failed(_))
+                {
                     self.claude.checkin(conversation);
                 }
                 Ok(Answer {

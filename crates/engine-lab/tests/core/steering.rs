@@ -95,7 +95,8 @@ async fn what_was_not_read_is_not_lost_by_a_restart() -> Result<()> {
     let team = team.restart().await?;
 
     let mut events = team.core.watch();
-    if last_text(&team, &id).await? != "depois" {
+    // The answer that goes on after the restart takes it in.
+    if !last_text(&team, &id).await?.contains("depois") {
         until_done(&mut events, &id, &nina).await?;
     }
     assert_eq!(messages(&team, &id).await?.len(), 4);

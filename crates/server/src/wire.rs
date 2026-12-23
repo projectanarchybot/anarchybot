@@ -1352,6 +1352,9 @@ enum State {
     Stopped,
     Paused {
         until: i64,
+        /// It waits for a service that is down.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        down: bool,
         /// It waits because the rest of the limit is kept for the person.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         kept: bool,
@@ -1439,7 +1442,7 @@ impl From<Activity> for Doing {
             },
             ActivityState::Done { took_ms } => State::Done { took_ms },
             ActivityState::Stopped => State::Stopped,
-            ActivityState::Paused { until, kept } => State::Paused { until, kept },
+            ActivityState::Paused { until, down, kept } => State::Paused { until, down, kept },
             ActivityState::Failed(failure) => State::Failed {
                 kind: failure.kind.told(),
                 message: failure.message,

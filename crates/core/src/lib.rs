@@ -10,6 +10,7 @@ mod automations;
 mod browsers;
 mod calendar;
 mod changes;
+mod checks;
 mod choose;
 mod connectors;
 mod conversations;
@@ -28,6 +29,7 @@ mod mail;
 mod memory;
 mod mention;
 mod notices;
+mod patience;
 mod people;
 mod policy;
 mod prices;
@@ -94,6 +96,7 @@ pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };
 pub use notices::{NoticeStatus, TelegramStatus};
+pub use patience::{Patience, Retries};
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot};
@@ -155,6 +158,10 @@ pub struct Settings {
     pub connector_stale_after: Duration,
     /// How long the last list of a connector that stopped answering goes on being offered.
     pub connector_kept_for: Duration,
+    /// How long an engine may say nothing before it is ended.
+    pub patience: Patience,
+    /// How a service that is down is tried again.
+    pub retries: Retries,
     /// How long a tool has to say what its account may still use.
     pub limits_answer_within: Duration,
     /// An account is not asked for its limits again before this.
@@ -197,6 +204,8 @@ impl Settings {
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
             sign_in_lasts: Duration::from_secs(10 * 60),
+            patience: Patience::default(),
+            retries: Retries::default(),
             limits_answer_within: Duration::from_secs(15),
             limits_asked_every: Duration::from_secs(60),
             connector_stale_after: Duration::from_secs(5 * 60),
@@ -294,6 +303,8 @@ struct Inner {
     waiting: AtomicUsize,
     approval_wait: Duration,
     approval_lifetime: Duration,
+    patience: Patience,
+    retries: Retries,
 }
 
 impl Core {
@@ -371,6 +382,8 @@ impl Core {
             waiting: AtomicUsize::new(0),
             approval_wait: settings.approval_wait,
             approval_lifetime: settings.approval_lifetime,
+            patience: settings.patience,
+            retries: settings.retries,
         });
         inner.sweep_files().await?;
         // Before the first turn, which may need them.

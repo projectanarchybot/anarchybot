@@ -2,6 +2,8 @@
 
 #[path = "store/automations.rs"]
 mod automations;
+#[path = "store/firm.rs"]
+mod firm;
 #[path = "store/history.rs"]
 mod history;
 #[path = "store/items.rs"]
@@ -50,6 +52,8 @@ fn message(text: &str) -> NewMessage {
     }
 }
 
+const SIX_HOURS: i64 = 6 * 60 * 60 * 1000;
+
 fn end(text: &str, result: TurnResult) -> TurnEnd {
     TurnEnd {
         at: 20,
@@ -58,6 +62,7 @@ fn end(text: &str, result: TurnResult) -> TurnEnd {
         session: None,
         usage: Usage::default(),
         retried: false,
+        down: None,
     }
 }
 
@@ -178,9 +183,14 @@ impl Fixture {
 
     /// Closes the database in the middle of whatever was running, and opens it again.
     async fn restart(self) -> Result<Self> {
+        self.restart_at(30).await
+    }
+
+    /// [`Fixture::restart`] with the server back at a time.
+    async fn restart_at(self, at: i64) -> Result<Self> {
         self.store.close();
         let store = Store::open(&self.folder.path().join("test.db"))?;
-        store.recover(30).await?;
+        store.recover(at).await?;
         Ok(Self { store, ..self })
     }
 }
@@ -378,11 +388,11 @@ async fn a_restart_repeats_a_turn_that_had_said_nothing_but_only_once() -> Resul
 }
 
 #[tokio::test]
-async fn a_restart_keeps_what_was_written_and_asks_the_person() -> Result<()> {
+async fn a_restart_long_after_keeps_what_was_written_and_asks_the_person() -> Result<()> {
     let fixture = Fixture::new().await?;
     fixture.writing("pela metade").await?;
 
-    let fixture = fixture.restart().await?;
+    let fixture = fixture.restart_at(SIX_HOURS + 20).await?;
 
     assert_eq!(fixture.next().await?, None);
     assert_eq!(fixture.texts().await?, ["primeiro", "pela metade"]);
@@ -596,7 +606,8 @@ impl Fixture {
         Ok(self
             .store
             .allowed(id, self.nina.clone(), exact(input), false)
-            .await?)
+            .await?
+            .is_some())
     }
 }
 
