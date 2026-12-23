@@ -380,7 +380,7 @@ async fn quiet_hours_hold_every_notice_and_tell_them_once_at_their_end() -> Resu
 
 #[tokio::test]
 async fn what_the_quiet_hours_held_waits_across_a_restart_and_is_told_once() -> Result<()> {
-    let (fake, mut team) = two_held().await?;
+    let (fake, team) = two_held().await?;
     // The notice is counted right after the answer ends.
     tokio::time::sleep(SETTLED).await;
 
