@@ -58,6 +58,8 @@
         : card
           ? 'min-h-18 rounded-[22px] border border-line bg-card px-3.5'
           : 'min-h-15 rounded-[18px] bg-field px-3.5',
+    // Room above and under a title that took a second line.
+    whole && 'py-2',
   ]}
 >
   {#if check}
