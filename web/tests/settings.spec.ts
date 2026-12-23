@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { tryOwnTool } from './ownTool'
+import { card, dialog } from './regions'
 
-const card = (page: Page, name: string) => page.getByRole('region', { name })
-const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
 
 async function openSettings(page: Page, path = '') {
   await page.goto(`/?scene=still#/configuracoes${path}`)
@@ -243,6 +243,15 @@ test('on the phone, a list of groups and one screen for each', async ({ page }) 
   await expect(page.getByRole('heading', { level: 1, name: 'Configurações' })).toBeVisible()
 })
 
+/** Disconnects the bot the demo comes with, and returns its dialog, left open. */
+async function disconnectTelegram(page: Page) {
+  await card(page, 'Onde avisar').getByRole('button', { name: /^Telegram/ }).click()
+  const form = dialog(page, 'Telegram')
+  await form.getByRole('button', { name: 'Desconectar' }).click()
+  await dialog(page, 'Desconectar o Telegram?').getByRole('button', { name: 'Desconectar' }).click()
+  return form
+}
+
 test('notices are chosen for each way, and Telegram is connected by a code', async ({ page }) => {
   await openSettings(page)
   const notices = card(page, 'Avisos')
@@ -258,10 +267,7 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
 
   const places = card(page, 'Onde avisar')
   await expect(places).toContainText('Conversa com @seu_time_bot')
-  await places.getByRole('button', { name: /^Telegram/ }).click()
-  const form = dialog(page, 'Telegram')
-  await form.getByRole('button', { name: 'Desconectar' }).click()
-  await dialog(page, 'Desconectar o Telegram?').getByRole('button', { name: 'Desconectar' }).click()
+  const form = await disconnectTelegram(page)
   const token = form.getByLabel('Token do bot')
   await expect(token).toHaveAttribute('type', 'password')
   await expect(form).toContainText('aparece no Telegram')
@@ -272,6 +278,29 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
   await form.getByRole('button', { name: 'Fechar' }).last().click()
   await expect(places).toContainText('Falta mandar o código')
   await expect(notices.getByRole('radio', { name: 'Telegram' })).toBeVisible()
+})
+
+test('the owner links a number of WhatsApp, which then has notices of its own', async ({ page }) => {
+  await openSettings(page)
+  const notices = card(page, 'Avisos')
+  await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toHaveCount(0)
+  const places = card(page, 'Onde avisar')
+  await places.getByRole('button', { name: /^WhatsApp/ }).click()
+  const form = dialog(page, 'WhatsApp')
+  await form.getByLabel('Identificação do número').fill('100000000000001')
+  await form.getByLabel('Chave de acesso').fill('test-key')
+  await form.getByLabel('Chave secreta do aplicativo').fill('test-secret')
+  await page.keyboard.press('Enter')
+  await expect(form).toContainText('H3NP8RTA')
+  await expect(form).toContainText('https://time.example.com/whatsapp')
+  await expect(form).toContainText('bot_request')
+  await form.getByRole('button', { name: 'Fechar' }).last().click()
+  await expect(places).toContainText('Falta mandar o código')
+  // The card holds two ways: WhatsApp takes the second one only when Telegram leaves it.
+  await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toHaveCount(0)
+  const telegram = await disconnectTelegram(page)
+  await telegram.getByRole('button', { name: 'Fechar' }).first().click()
+  await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toBeVisible()
 })
 
 test('what goes to another place is told before it is downloaded', async ({ page }) => {
@@ -286,4 +315,50 @@ test('what goes to another place is told before it is downloaded', async ({ page
   await expect(move.getByRole('textbox')).toHaveCount(0)
   await move.getByRole('button', { name: 'Baixar' }).click()
   await expect(move).toHaveCount(0)
+})
+
+async function addTool(page: Page) {
+  await card(page, 'Outras ferramentas').getByRole('button', { name: 'Pôr outra ferramenta' }).click()
+  return dialog(page, 'Pôr outra ferramenta')
+}
+
+test('a tool of the list is installed only after a yes, and says how to sign in', async ({ page }) => {
+  await openSettings(page)
+  const tools = card(page, 'Outras ferramentas')
+  await expect(tools).toContainText('Versão nova: 0.12')
+
+  const picker = await addTool(page)
+  await expect(picker).toContainText('Falta o Node')
+  await picker.getByRole('button', { name: 'Instalar' }).first().click()
+  const consent = dialog(page, 'Instalar o Goose?')
+  await expect(consent).toContainText('De github.com')
+  await consent.getByRole('button', { name: 'Instalar' }).click()
+
+  const installing = dialog(page, 'Instalando o Goose')
+  await expect(installing).toContainText('goose login')
+  await installing.getByRole('button', { name: 'Fechar' }).click()
+  await expect(tools).toContainText('Goose')
+})
+
+test('a tool of the person is tried, saved and removed', async ({ page }) => {
+  await openSettings(page)
+  const tools = card(page, 'Outras ferramentas')
+
+  const own = await tryOwnTool(page, 'Assistente da loja', '/opt/loja/assistente --acp')
+  await own.getByRole('button', { name: 'Salvar' }).click()
+  await expect(own).toHaveCount(0)
+
+  await tools.getByRole('button', { name: /^Assistente da loja/ }).click()
+  await own.getByRole('button', { name: 'Remover ferramenta' }).click()
+  await dialog(page, 'Remover Assistente da loja?').getByRole('button', { name: 'Remover ferramenta' }).click()
+  await expect(tools).not.toContainText('Assistente da loja')
+})
+
+test('what a new bot answers with is chosen with the accounts', async ({ page }) => {
+  await openSettings(page)
+  const choice = card(page, 'Contas').getByRole('combobox', { name: 'Um bot novo usa' })
+
+  await choice.selectOption({ label: 'Codex, GPT-5.6 mini' })
+
+  await expect(choice).toHaveValue('codex GPT-5.6 mini')
 })

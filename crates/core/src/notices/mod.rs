@@ -3,12 +3,16 @@
 //! the month near its end, a thing whose time came. Nothing is sent about a conversation a visible tab is showing, and no notice carries text of one unless
 //! the person turned that on.
 
-mod telegram;
+mod buttons;
+mod chats;
+mod inbound;
+mod outbound;
 mod words;
 
 use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
+    path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
@@ -16,18 +20,18 @@ use std::{
 use anarchy_store::{
     AgentId, ApprovalId, Asked, BrowserId, ConnectorError, ConversationId, FailureKind, Item,
     ItemId, Language, NoticeKinds, NoticePreferences, NoticeWay, PersonId, Proposed,
-    PushSubscription, Sealed,
+    PushSubscription, Sealed, StepKind,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
 use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc};
 
-pub(crate) use telegram::listen;
-pub(crate) use words::away_words;
+pub(crate) use inbound::listen;
+pub(crate) use words::{away_words, news_words};
 
 use crate::{
-    Core, CoreError, Inner,
+    Core, CoreError, Inner, Limit,
     browsers::IDLE_END,
     items::{clock::insisting_medicine, schedule, stamp_of},
     log, now,
@@ -47,6 +51,8 @@ const NEAR_LIMIT: f64 = 0.8;
 const LATE: i64 = 5 * 60 * 1000;
 /// Who tells what no agent or routine does.
 const PROGRAM: &str = "anarchy";
+/// Messages of one person taken from the chats in a minute.
+const HEARD_A_MINUTE: u32 = 20;
 
 /// Something that may be worth a notice.
 #[derive(Debug)]
@@ -60,9 +66,16 @@ pub(crate) enum Happened {
         failed: bool,
         routine: bool,
         text: String,
+        /// The files it wrote where it works.
+        made: Vec<PathBuf>,
     },
     /// A routine turned itself off.
     RoutineOff {
+        name: String,
+        conversation_id: Option<ConversationId>,
+    },
+    /// The site a watch looks at stopped answering.
+    WatchStopped {
         name: String,
         conversation_id: Option<ConversationId>,
     },
@@ -88,6 +101,7 @@ enum Kind {
     Answered,
     Failed,
     RoutineFailed,
+    WatchStopped,
     AutomationOff,
     TooOften,
     GaveUp(FailureKind),
@@ -105,6 +119,7 @@ impl Kind {
             Self::Request => kinds.requests,
             Self::Answered | Self::Failed => kinds.answers,
             Self::RoutineFailed
+            | Self::WatchStopped
             | Self::AutomationOff
             | Self::TooOften
             | Self::GaveUp(_)
@@ -129,6 +144,17 @@ struct Notice {
     item: Option<Reminded>,
     /// What would be changed, when the request is of a change.
     change: Option<Proposed>,
+    /// Only the person at the screen does what is asked.
+    by_hand: bool,
+}
+
+/// Whether only the person at the screen does what is asked: a password, a code, a payment or a
+/// new account.
+fn by_hand(asked: &Asked) -> bool {
+    matches!(
+        asked.approval.kind,
+        StepKind::Handover | StepKind::SignIn | StepKind::Pay
+    )
 }
 
 /// What a reminder says of its thing, besides the title.
@@ -146,10 +172,24 @@ struct Reminded {
 }
 
 impl Notice {
+    /// One that says only what happened and who did it.
+    fn of(kind: Kind, who: impl Into<String>) -> Self {
+        Self {
+            kind,
+            conversation_id: None,
+            who: who.into(),
+            about: String::new(),
+            approval_id: None,
+            item: None,
+            change: None,
+            by_hand: false,
+        }
+    }
+
     /// What was said or asked, as read in the language of these words.
     fn about_in(&self, words: &words::Words) -> Cow<'_, str> {
         match &self.change {
-            Some(change) => Cow::Owned(telegram::visible(&words.change(change))),
+            Some(change) => Cow::Owned(buttons::visible(&words.change(change))),
             None => Cow::Borrowed(&self.about),
         }
     }
@@ -183,6 +223,7 @@ pub struct NoticeStatus {
     /// Whether this browser is told.
     pub subscribed: bool,
     pub telegram: Option<TelegramStatus>,
+    pub whatsapp: Option<WhatsappStatus>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -196,17 +237,44 @@ pub struct TelegramStatus {
     pub error: Option<ConnectorError>,
 }
 
+/// How the number of WhatsApp stands for one person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WhatsappStatus {
+    /// The number people write to.
+    pub number: String,
+    pub tied: bool,
+    /// What to type to the number, while it is tied to nobody and the code still holds.
+    pub code: Option<String>,
+    pub error: Option<ConnectorError>,
+    /// Where the service is to call, when the server has an address.
+    pub address: Option<String>,
+    /// The word it is given to prove the address was typed by the owner.
+    pub check: String,
+    /// The name and the text of each message to have approved beforehand.
+    pub templates: [(&'static str, &'static str); 2],
+}
+
 /// What the notices keep in memory.
 #[derive(Debug)]
 pub(crate) struct Notices {
     happened: mpsc::UnboundedSender<Happened>,
     /// The conversation each visible tab shows.
     viewing: Mutex<HashMap<u64, ConversationId>>,
-    telegram: Mutex<telegram::State>,
+    chats: Mutex<chats::State>,
+    /// How much each person wrote in the chats lately.
+    heard: Limit,
+    /// Held while what WhatsApp sent is done.
+    incoming: tokio::sync::Mutex<()>,
+    /// Held while a message of a chat is waited for and queued, and while a wait is settled: an
+    /// answer settled in between would take away the wait of the message.
+    settling: tokio::sync::Mutex<()>,
     /// The bot was connected or forgotten.
     reconnected: Notify,
     http: Http,
     telegram_api: String,
+    whatsapp_api: String,
+    /// Where the screen is, when the server has an address.
+    address: Option<String>,
     /// An origin taken for a push service besides those of the browsers, for tests.
     push_service: Option<String>,
 }
@@ -215,16 +283,23 @@ impl Notices {
     pub(crate) fn new(
         http: Http,
         telegram_api: String,
+        whatsapp_api: String,
+        address: Option<String>,
         push_service: Option<String>,
     ) -> (Self, mpsc::UnboundedReceiver<Happened>) {
         let (happened, receiver) = mpsc::unbounded_channel();
         let notices = Self {
             happened,
             viewing: Mutex::default(),
-            telegram: Mutex::default(),
+            chats: Mutex::default(),
+            heard: Limit::new(HEARD_A_MINUTE),
+            incoming: tokio::sync::Mutex::default(),
+            settling: tokio::sync::Mutex::default(),
             reconnected: Notify::new(),
             http,
             telegram_api,
+            whatsapp_api,
+            address,
             push_service,
         };
         (notices, receiver)
@@ -262,91 +337,78 @@ pub(crate) async fn deliver(inner: Arc<Inner>, mut happened: mpsc::UnboundedRece
 
 impl Inner {
     async fn tell_away(self: &Arc<Self>, happened: Happened) -> Result<(), CoreError> {
-        let mut answered_on_telegram = false;
+        let mut answered = Vec::new();
         let notice = match happened {
             Happened::Asked(asked) if asked.approval.answer.is_some() => {
-                return self.settle_on_telegram(&asked).await;
+                return self.settle_in_chats(&asked).await;
             }
-            Happened::Asked(asked) => Notice {
-                kind: Kind::Request,
-                who: self.agent_name(&asked.agent_id).await?,
-                about: telegram::asked_for(&asked),
-                conversation_id: Some(asked.conversation_id),
-                approval_id: Some(asked.approval.id),
-                item: None,
-                change: asked.approval.change,
-            },
+            Happened::Asked(asked) => {
+                let who = self.agent_name(&asked.agent_id).await?;
+                Notice {
+                    about: buttons::asked_for(&asked),
+                    by_hand: by_hand(&asked),
+                    conversation_id: Some(asked.conversation_id),
+                    approval_id: Some(asked.approval.id),
+                    change: asked.approval.change,
+                    ..Notice::of(Kind::Request, who)
+                }
+            }
             Happened::Ended {
                 conversation_id,
                 agent_id,
                 failed,
                 routine,
                 text,
+                made,
             } => {
                 let who = self.agent_name(&agent_id).await?;
-                answered_on_telegram = self
-                    .answer_on_telegram(&conversation_id, &who, failed, &text)
+                answered = self
+                    .answer_chats(&conversation_id, &who, failed, &text, &made)
                     .await?;
+                let kind = match (failed, routine) {
+                    (false, _) => Kind::Answered,
+                    (true, false) => Kind::Failed,
+                    (true, true) => Kind::RoutineFailed,
+                };
                 Notice {
-                    kind: match (failed, routine) {
-                        (false, _) => Kind::Answered,
-                        (true, false) => Kind::Failed,
-                        (true, true) => Kind::RoutineFailed,
-                    },
                     conversation_id: Some(conversation_id),
-                    who,
                     about: text,
-                    approval_id: None,
-                    item: None,
-                    change: None,
+                    ..Notice::of(kind, who)
                 }
             }
             Happened::RoutineOff {
                 name,
                 conversation_id,
             } => Notice {
-                kind: Kind::RoutineFailed,
                 conversation_id,
-                who: name,
-                about: String::new(),
-                approval_id: None,
-                item: None,
-                change: None,
+                ..Notice::of(Kind::RoutineFailed, name)
             },
-            Happened::AutomationOff { name, too_often } => Notice {
-                kind: if too_often {
+            Happened::WatchStopped {
+                name,
+                conversation_id,
+            } => Notice {
+                conversation_id,
+                ..Notice::of(Kind::WatchStopped, name)
+            },
+            Happened::AutomationOff { name, too_often } => {
+                let kind = if too_often {
                     Kind::TooOften
                 } else {
                     Kind::AutomationOff
-                },
-                conversation_id: None,
-                who: name,
-                about: String::new(),
-                approval_id: None,
-                item: None,
-                change: None,
-            },
+                };
+                Notice::of(kind, name)
+            }
             Happened::RoutineGaveUp {
                 name,
                 conversation_id,
                 failure,
             } => Notice {
-                kind: Kind::GaveUp(failure),
                 conversation_id: Some(conversation_id),
-                who: name,
-                about: String::new(),
-                approval_id: None,
-                item: None,
-                change: None,
+                ..Notice::of(Kind::GaveUp(failure), name)
             },
             Happened::Away { conversation_id } => Notice {
-                kind: Kind::Away,
                 conversation_id,
-                who: PROGRAM.to_owned(),
-                about: String::new(),
-                approval_id: None,
-                item: None,
-                change: None,
+                ..Notice::of(Kind::Away, PROGRAM)
             },
             Happened::Spent(cost) => {
                 let spending = self.store.spending(now()).await?;
@@ -354,15 +416,7 @@ impl Inner {
                 let Some(kind) = reached(spending.used_usd - cost, spending.used_usd, limit) else {
                     return Ok(());
                 };
-                Notice {
-                    kind,
-                    conversation_id: None,
-                    who: PROGRAM.to_owned(),
-                    about: String::new(),
-                    approval_id: None,
-                    item: None,
-                    change: None,
-                }
+                Notice::of(kind, PROGRAM)
             }
         };
         // One that keeps nothing is told of nowhere else: the notice would carry what was said.
@@ -373,11 +427,11 @@ impl Inner {
         if quiet {
             return Ok(());
         }
-        self.send_notice(&notice, answered_on_telegram).await
+        self.send_notice(&notice, &answered).await
     }
 
-    /// Tells of a thing whose time came: the browsers of its person, and the chat, which is the
-    /// owner's, unless it is somebody else's. `time` is when it was to be told.
+    /// Tells of a thing whose time came: the browsers and the chats of its person, or of
+    /// everybody's. `time` is when it was to be told.
     pub(crate) async fn remind(
         self: &Arc<Self>,
         item: &Item,
@@ -388,11 +442,7 @@ impl Inner {
         let was_for = item.due_at.unwrap_or(time);
         let when = Timestamp::from_millisecond(was_for).ok();
         let notice = Notice {
-            kind: Kind::Reminder,
-            conversation_id: None,
-            who: clean(&item.title).into_owned(),
             about: item.text.clone(),
-            approval_id: None,
             item: Some(Reminded {
                 id: item.id.clone(),
                 owner: item.owner.clone(),
@@ -401,34 +451,49 @@ impl Inner {
                 stamp: stamp_of(item),
                 urgent: insisting_medicine(item),
             }),
-            change: None,
+            ..Notice::of(Kind::Reminder, clean(&item.title))
         };
-        self.send_notice(&notice, false).await
+        self.send_notice(&notice, &[]).await
     }
 
+    /// Sends a notice by every way it is wanted by, besides the chats that already got what it
+    /// tells.
     async fn send_notice(
         self: &Arc<Self>,
         notice: &Notice,
-        answered_on_telegram: bool,
+        answered: &[(NoticeWay, PersonId)],
     ) -> Result<(), CoreError> {
         let preferences = self.store.notice_preferences().await?;
         if notice.kind.wanted(preferences.push) {
             self.push(notice, preferences.with_text, None).await?;
         }
-        let of_another = notice
-            .item
-            .as_ref()
-            .and_then(|item| item.owner.as_ref())
-            .is_some_and(|owner| *owner != PersonId::owner());
-        if notice.kind.wanted(preferences.telegram)
-            && !answered_on_telegram
-            && !of_another
-            && !self
-                .held_by_quiet(notice, PersonId::owner(), "telegram")
-                .await?
-        {
-            self.notify_on_telegram(notice, preferences.with_text)
-                .await?;
+        let chats = self.store.chats().await?;
+        if chats.is_empty() {
+            return Ok(());
+        }
+        let asker = match &notice.conversation_id {
+            Some(id) => self.store.conversation_asker(id.clone()).await?,
+            None => None,
+        };
+        for chat in chats {
+            let kinds = match chat.way {
+                NoticeWay::Telegram => preferences.telegram,
+                NoticeWay::Whatsapp => preferences.whatsapp,
+                NoticeWay::Push => continue,
+            };
+            let told = answered
+                .iter()
+                .any(|(way, person)| *way == chat.way && *person == chat.person);
+            if notice.kind.wanted(kinds)
+                && !told
+                && concerns(notice, &chat.person, asker.as_ref())
+                && !self
+                    .held_by_quiet(notice, chat.person.clone(), chat.way.as_str())
+                    .await?
+            {
+                self.notify_chat(&chat, notice, preferences.with_text)
+                    .await?;
+            }
         }
         Ok(())
     }
@@ -468,25 +533,31 @@ impl Inner {
                 self.store.release_held(held.person, until).await?;
                 continue;
             }
-            let notice = Notice {
-                kind: Kind::Held(held.count),
-                conversation_id: None,
-                who: PROGRAM.to_owned(),
-                about: String::new(),
-                approval_id: None,
-                item: None,
-                change: None,
-            };
+            let notice = Notice::of(Kind::Held(held.count), PROGRAM);
             let with_text = self.store.notice_preferences().await?.with_text;
-            if held.way == "telegram" {
-                self.notify_on_telegram(&notice, with_text).await?;
-            } else {
+            if held.way == NoticeWay::Push.as_str() {
                 self.push(&notice, with_text, Some(held.person.clone()))
                     .await?;
+            } else {
+                let chats = self.store.chats().await?;
+                let theirs = chats
+                    .iter()
+                    .find(|chat| chat.person == held.person && chat.way.as_str() == held.way);
+                if let Some(chat) = theirs {
+                    self.notify_chat(chat, &notice, with_text).await?;
+                }
             }
             self.store.told_held(held).await?;
         }
         Ok(())
+    }
+
+    /// The language the person last asked to be told in, by a device of theirs.
+    pub(crate) async fn language_of(&self, person: PersonId) -> Result<Language, CoreError> {
+        let subscriptions = self.store.subscriptions(0, Some(person)).await?;
+        Ok(subscriptions
+            .first()
+            .map_or(Language::Pt, |(_, one)| one.language))
     }
 
     async fn agent_name(&self, id: &AgentId) -> Result<String, CoreError> {
@@ -594,6 +665,16 @@ impl Inner {
     }
 }
 
+/// Whether a notice is for a person who has a chat: the owner hears of everything but what is
+/// another's alone, and anyone else only of their own things and of what they asked.
+fn concerns(notice: &Notice, person: &PersonId, asker: Option<&PersonId>) -> bool {
+    if let Some(item) = &notice.item {
+        return item.owner.as_ref().is_none_or(|owner| owner == person);
+    }
+    let asked = matches!(notice.kind, Kind::Request | Kind::Answered | Kind::Failed);
+    *person == PersonId::owner() || (asked && asker == Some(person))
+}
+
 /// What the browser shows: who, what happened and, when wanted, how it begins.
 fn payload(notice: &Notice, with_text: bool, language: Language) -> String {
     let (tag, url) = notice.place();
@@ -613,6 +694,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::Answered => words.answered,
         Kind::Failed => words.failed,
         Kind::RoutineFailed => words.routine_failed,
+        Kind::WatchStopped => words.watch_stopped,
         Kind::AutomationOff => words.automation_off,
         Kind::TooOften => words.too_often,
         Kind::GaveUp(failure) => words.gave_up_over(failure),
@@ -678,27 +760,30 @@ impl Core {
         };
     }
 
-    /// How the notices stand, for one browser.
+    /// How the notices stand, for one browser and its person.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be used, or there is no vault to keep the key.
-    pub async fn notices(&self, browser: &BrowserId) -> Result<NoticeStatus, CoreError> {
+    pub async fn notices(
+        &self,
+        browser: &BrowserId,
+        person: &PersonId,
+    ) -> Result<NoticeStatus, CoreError> {
         let inner = &self.inner;
         let key = inner.push_identity().await?;
         let subscriptions = inner.store.subscriptions(now() - IDLE_END, None);
-        let (preferences, subscriptions, telegram) = tokio::try_join!(
-            inner.store.notice_preferences(),
-            subscriptions,
-            inner.store.telegram(),
-        )?;
+        let (preferences, subscriptions) =
+            tokio::try_join!(inner.store.notice_preferences(), subscriptions)?;
+        let (telegram, whatsapp) = inner.chat_statuses(person).await?;
         Ok(NoticeStatus {
             preferences,
             push_key: key.public_key(),
             subscribed: subscriptions
                 .iter()
                 .any(|(_, one)| one.browser_id == *browser),
-            telegram: telegram.map(|link| inner.telegram_status(link)),
+            telegram,
+            whatsapp,
         })
     }
 
@@ -759,13 +844,9 @@ mod tests {
 
     fn notice(kind: Kind, about: &str) -> Notice {
         Notice {
-            kind,
             conversation_id: Some(ConversationId::random()),
-            who: "Nina".to_owned(),
             about: about.to_owned(),
-            approval_id: None,
-            item: None,
-            change: None,
+            ..Notice::of(kind, "Nina")
         }
     }
 

@@ -6,7 +6,7 @@ Um assistente pessoal no navegador, feito de bots que trabalham juntos, usando o
 
 - Vários bots na mesma conversa, chamados com `@`.
 - Você vê cada passo e autoriza o que não pode ser desfeito.
-- Avisos quando alguém espera você: no navegador (Web Push) ou no Telegram.
+- Avisos quando alguém espera você: no navegador (Web Push), no Telegram ou no WhatsApp.
 - Um programa só, em Rust, com a interface dentro. Os dados ficam no seu computador.
 
 Em construção: ainda não há versão publicada.
@@ -69,7 +69,10 @@ Em **Configurações** você escolhe o que vale um aviso (um pedido de permissã
 
 - **Navegador:** os avisos passam pelo serviço de push do próprio navegador, cifrados. Só funciona em `localhost` ou com HTTPS (veja [abaixo](#num-servidor-seu-com-https)). No iPhone, adicione primeiro a página à tela de início.
 - **Aplicativo:** a página pode ser instalada no computador ou no celular.
-- **Telegram:** crie um bot com o [@BotFather](https://t.me/BotFather), cole o token na tela e mande ao bot o código que ela mostrar. Só essa conversa é atendida. Por ela você autoriza ou recusa um pedido e escreve ao time; para decidir, o comando do pedido é mostrado no Telegram.
+- **Telegram:** crie um bot com o [@BotFather](https://t.me/BotFather), cole o token na tela e mande ao bot o código que ela mostrar.
+- **WhatsApp:** pela API oficial da Meta (Cloud API), no modo completo. Precisa de um número de negócio, de um endereço público com HTTPS (`--address`) cadastrado como webhook e de dois modelos de mensagem aprovados na Meta, para avisar quando passam 24 horas sem conversa; a tela mostra o que colar. **Ainda não verificado** com uma conta de verdade.
+
+Nos dois, cada pessoa da casa liga a própria conversa, com o próprio código, e vê só o que é dela; o resto é ignorado. Pela conversa você autoriza ou recusa um pedido (o comando do pedido é mostrado ali), escreve aos bots (o nome no começo escolhe quem responde), manda fotos e arquivos e recebe os que o bot fizer. `/nova` começa uma conversa nova e `/lista` mostra as listas como botões. Áudio só é entendido em WAV: as mensagens de voz comuns (OGG) ainda não.
 
 ## Terminal e prévia
 
@@ -85,7 +88,9 @@ Em Configurações, cada ferramenta pode ter **várias contas** suas, com um nom
 
 Quando um limite de uso acaba, o agente para. Em cada caso você pode pedir que ele **continue quando o limite voltar**; ele continua na mesma sessão, avisado de que foi interrompido. Esperar sozinho e trocar de conta sozinho vêm desligados. Use só contas suas, e veja nos termos de cada provedor se a troca automática é permitida.
 
-**Outros modelos**, de um serviço compatível com a OpenAI ou do seu computador, rodam pelo Codex. A versão atual dele só fala a API **Responses** da OpenAI: serviços que só têm Chat Completions não funcionam. O endereço precisa ser `https`, ou `http` neste computador ou numa rede privada. A chave fica cifrada no cofre e chega à ferramenta só pelo ambiente do processo. O custo desses modelos não é conhecido, então o limite de gasto não os conta.
+**Outros modelos**, de um serviço compatível com a OpenAI ou do seu computador, rodam pelo Codex. A versão atual dele só fala a API **Responses** da OpenAI; para um serviço que só tem Chat Completions, o anarchy traduz entre as duas no próprio computador. O endereço precisa ser `https`, ou `http` neste computador ou numa rede privada. A chave fica cifrada no cofre e chega à ferramenta só pelo ambiente do processo. O custo desses modelos não é conhecido, então o limite de gasto não os conta.
+
+**Outras ferramentas** que falam o [Agent Client Protocol](https://agentclientprotocol.com) entram em Configurações, com tudo à mostra: uma da lista, instalada só depois do seu sim, na pasta de dados, ou uma sua, pelo comando que a abre. O que elas pedem passa pelas mesmas permissões dos outros bots, e uma que agir sem pedir é parada e fica limitada. Entrar na conta é do jeito de cada uma.
 
 ## Skills
 

@@ -14,6 +14,9 @@
   const listen = later(() => import('../voice/Listen.svelte'))
   // Only under a message whose answerer the server chose.
   const chosenLine = lazy(() => import('./ChosenLine.svelte'))
+  // Only under an answer of a watch, or one with a file the bot made.
+  const newsCard = lazy(() => import('./NewsCard.svelte'))
+  const madeFiles = lazy(() => import('./MadeFiles.svelte'))
   /** Characters under which no answer is folded, so that nothing is downloaded to say so. */
   const SHORT = 600
 </script>
@@ -23,7 +26,7 @@
   import { whole, type ConversationView, type MessageView } from '../lib/conversation.svelte'
   import type { BotState } from '../lib/state'
   import { timeOfDay } from '../lib/format'
-  import { engineNames, t } from '../lib/texts'
+  import { engineName, t } from '../lib/texts'
   import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
   import Markdown from '../ui/Markdown.svelte'
@@ -58,6 +61,7 @@
     return asked !== undefined && conversation.attachments.some((one) => one.saidIn === asked)
   })
 
+  const made = $derived(conversation.attachments.filter((one) => one.made?.message === message.id))
   // Only the answer being written moves, and one that has just ended: the older ones stay still.
   const face = $derived.by((): BotState | undefined => {
     if (message.open) {
@@ -91,7 +95,7 @@
     <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 40} state={face} /></div>
     <header class="flex min-h-[30px] items-center gap-2 mid:min-h-6">
       <h2 class="font-semibold">{agent.name}</h2>
-      {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineNames[agent.engine]}</span>{/if}
+      {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineName(agent, app.workspace)}</span>{/if}
       <time class="text-13 text-muted tabular-nums">{at}</time>
       {#if listens}
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} menu />{/await}
@@ -119,6 +123,12 @@
       {/if}
       {#if listens}
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} />{/await}
+      {/if}
+      {#if made.length > 0}
+        {#await madeFiles() then { default: MadeFiles }}<MadeFiles files={made} />{/await}
+      {/if}
+      {#if message.news}
+        {#await newsCard() then { default: NewsCard }}<NewsCard news={message.news} {agent} />{/await}
       {/if}
       {#if steps.length > 0}<Steps {steps} />{/if}
       {#if shares}

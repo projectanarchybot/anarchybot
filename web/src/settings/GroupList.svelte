@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { now } from '../lib/clock.svelte'
   import { list, timeOfDay, usd } from '../lib/format'
   import { dayOf } from '../lib/page-format'
@@ -13,8 +14,9 @@
   import ThemeCard from './ThemeCard.svelte'
   import VoiceCard from './VoiceCard.svelte'
 
-  type Props = { settings: Settings; used: number; estimated: boolean | undefined }
-  let { settings, used, estimated }: Props = $props()
+  /** `general`: the cards of the general settings, read whole on the screen of a phone. */
+  type Props = { settings: Settings; used: number; estimated: boolean | undefined; general: Snippet }
+  let { settings, used, estimated, general }: Props = $props()
 
   const app = useApp()
 
@@ -25,8 +27,15 @@
   const summaries: Record<SettingsGroup, string> = $derived({
     modelos: connected.length > 0 ? t.models.areConnected(list(connected), connected.length) : t.models.noneConnected,
     servicos: t.services.count(settings.providers.length),
+    ferramentas: t.otherTools.count((app.workspace?.models.tools ?? []).length),
     limite: settings.limitUsd === undefined ? t.form.used(usd(used, estimated)) : `${usd(used, estimated)} ${t.outOf(usd(settings.limitUsd))}`,
-    avisos: settings.notices.bot?.tied ? t.notices.onTelegram : settings.notices.subscribed ? t.notices.onBrowser : t.notices.off,
+    avisos: settings.notices.bot?.tied
+      ? t.notices.onTelegram
+      : settings.notices.number?.tied
+        ? t.notices.onWhatsapp
+        : settings.notices.subscribed
+          ? t.notices.onBrowser
+          : t.notices.off,
     conectores: broken > 0 ? t.connectors.needAttention(broken) : t.connectors.count(settings.connectors.length),
     cofre: t.vault.count(settings.secrets.length),
     senhas: t.sites.listNote,
@@ -54,9 +63,10 @@
   </ul>
 {/snippet}
 
-{@render group(['modelos', 'servicos', 'limite', 'avisos'])}
+{@render group(['modelos', 'servicos', 'ferramentas', 'limite', 'avisos'])}
 {@render group(['conectores', 'cofre', 'senhas', 'dados', 'backup'])}
 <ThemeCard />
 <LanguageCard />
 <VoiceCard />
+{@render general()}
 {@render group(['pessoas', 'acesso'])}

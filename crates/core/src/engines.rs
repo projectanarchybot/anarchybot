@@ -2,6 +2,7 @@ mod access;
 
 use std::{
     collections::HashMap,
+    ffi::OsString,
     io,
     path::{Path, PathBuf},
     sync::{self, Arc, MutexGuard, PoisonError},
@@ -9,8 +10,9 @@ use std::{
 };
 
 use anarchy_engine::{
-    ClaudePool, EngineError, FailureKind, OfferedTool, TokenUsage, TurnFailure, TurnOutcome,
-    TurnStatus,
+    BOT_VARIABLE, ClaudePool, EngineError, FailureKind, OfferedTool, TokenUsage, TurnFailure,
+    TurnOutcome, TurnStatus,
+    acp::{AcpConversation, AcpOptions, AcpPool},
     claude::{ClaudeConversation, ClaudeOptions},
     codex::{CodexAccess, CodexOptions, CodexServer},
 };
@@ -18,7 +20,8 @@ use anarchy_store::{
     Agent, AgentId, Autonomy, Briefing, Care, ConversationId, Engine, Profile, ReadyToStart,
     Resting, StartedTurn, make_folder, model_of,
 };
-use tokio::sync::Mutex;
+use anarchy_tools::Translator;
+use tokio::sync::{Mutex, OnceCell};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -31,14 +34,23 @@ use crate::{
     warm::{WARM_FOR, Warm, has_room},
 };
 
-pub(crate) use access::Access;
 pub use access::AccountFolders;
+pub(crate) use access::{Access, Started};
 
 /// Where the command line tools are.
 #[derive(Debug, Clone)]
 pub struct Programs {
     pub claude: PathBuf,
     pub codex: PathBuf,
+}
+
+/// What starting the other tools takes besides their own programs.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ToolsRun {
+    /// Starts them as the user of the agents, where the server runs as another.
+    pub(crate) runner: Option<PathBuf>,
+    /// The program that carries our tools to them.
+    pub(crate) bridge: Option<PathBuf>,
 }
 
 /// The engines, with whatever they keep alive between turns.
@@ -50,12 +62,17 @@ pub(crate) struct Engines {
     /// Where Codex keeps its own things, apart from the person's.
     codex_home: PathBuf,
     accounts: AccountFolders,
+    runner: Option<PathBuf>,
+    bridge: Option<PathBuf>,
     warm: sync::Mutex<Vec<Warm>>,
     /// The one kept for the next conversation of an assistant.
     spare: sync::Mutex<Option<Spare>>,
     claude: ClaudePool,
+    acp: AcpPool,
     /// One process for each account or service in use.
     codex: Mutex<HashMap<String, Arc<CodexServer>>>,
+    /// Stands between Codex and the services that have only Chat Completions.
+    translator: OnceCell<Translator>,
 }
 
 /// A process of a session no conversation has yet.
@@ -89,6 +106,7 @@ impl Engines {
         programs: Programs,
         codex_home: PathBuf,
         accounts: AccountFolders,
+        tools: ToolsRun,
         search_tools: bool,
     ) -> Self {
         Self {
@@ -96,19 +114,25 @@ impl Engines {
             programs,
             codex_home,
             accounts,
+            runner: tools.runner,
+            bridge: tools.bridge,
             warm: sync::Mutex::default(),
             spare: sync::Mutex::default(),
             claude: ClaudePool::default(),
+            acp: AcpPool::default(),
             codex: Mutex::default(),
+            translator: OnceCell::new(),
         }
     }
 
     /// Ends the processes nobody has used for a while.
     pub(crate) fn tidy(&self) {
         self.claude.evict_idle();
+        self.acp.evict_idle();
     }
 
     /// Ends the processes waiting for a conversation that is gone. Codex has one for all.
+    /// Those of other tools are told apart by their sessions alone.
     pub(crate) fn forget(&self, conversation_id: &ConversationId, sessions: &[String]) {
         let ahead: Vec<_> = self
             .warmed()
@@ -118,6 +142,9 @@ impl Engines {
         let known = sessions.iter().filter_map(|id| Uuid::parse_str(id).ok());
         for session_id in ahead.into_iter().chain(known) {
             self.claude.end(session_id);
+        }
+        for session in sessions {
+            self.acp.end(session);
         }
     }
 
@@ -207,7 +234,7 @@ impl Engines {
                 }
                 let options = CodexOptions {
                     offered: draft.toolbox.offered(),
-                    provider: access.provider.clone(),
+                    provider: self.provider_of(access).await?,
                     ephemeral: draft.toolbox.keeps_nothing(),
                     ..codex_options(&turn.agent, briefing, kept.map(|(thread, _)| thread), files)
                 };
@@ -235,6 +262,34 @@ impl Engines {
                 } else {
                     format!("{thread}#{tools}")
                 };
+                Ok(Answer {
+                    outcome,
+                    session: Some(session),
+                })
+            }
+            Engine::Acp => {
+                if !asked {
+                    self.take_warm(&turn.conversation_id, &turn.agent.id);
+                }
+                self.prepare(access)
+                    .map_err(|error| self.not_started(access.engine, error))?;
+                let mut options = AcpOptions {
+                    offered: draft.toolbox.offered(),
+                    instructions: format!("{}{}", briefing.rules, briefing.memory),
+                    resume: session.map(str::to_owned),
+                    ..self.acp_options(access, &turn.folder, &profile.model)
+                };
+                options.launch.env.push(told_as(&turn.agent.id));
+                let mut conversation = self.acp.checkout(options).await?;
+                let session = conversation.session_id().to_owned();
+                let outcome = converse(&mut conversation, prompt, stop, draft).await?;
+                if !asked
+                    && draft.silent.is_none()
+                    && !draft.unasked
+                    && !matches!(outcome.status, TurnStatus::Failed(_))
+                {
+                    self.acp.checkin(conversation);
+                }
                 Ok(Answer {
                     outcome,
                     session: Some(session),
@@ -288,7 +343,7 @@ impl Engines {
             Engine::Codex => {
                 let options = CodexOptions {
                     model: Some(model_of(model).1.to_owned()),
-                    provider: access.provider.clone(),
+                    provider: self.provider_of(access).await?,
                     instructions: Some(system.to_owned()),
                     resume: None,
                     access: CodexAccess::ReadFolder,
@@ -301,6 +356,17 @@ impl Engines {
                 };
                 let server = self.codex(access).await?;
                 let mut conversation = server.open(folder, &options).await?;
+                coordinate(&mut conversation, goal, taker, stop).await
+            }
+            Engine::Acp => {
+                self.prepare(access)
+                    .map_err(|error| self.not_started(engine, error))?;
+                let options = AcpOptions {
+                    offered,
+                    instructions: system.to_owned(),
+                    ..self.acp_options(access, &folder.to_string_lossy(), model)
+                };
+                let mut conversation = AcpConversation::start(options).await?;
                 coordinate(&mut conversation, goal, taker, stop).await
             }
         }
@@ -354,7 +420,10 @@ impl Engines {
             briefing,
             ..
         } = ready;
-        if !has_room(&mut self.warmed(), &conversation_id, &agent.id) {
+        // Another tool says only once it is open what session it gave, so none starts ahead.
+        if agent.profile.engine == Engine::Acp
+            || !has_room(&mut self.warmed(), &conversation_id, &agent.id)
+        {
             return Ok(());
         }
         let session = session.and_then(|session| Uuid::parse_str(&session).ok());
@@ -384,6 +453,7 @@ impl Engines {
                 self.codex(access).await?;
                 None
             }
+            Engine::Acp => None,
         };
         self.warmed().push(Warm {
             conversation_id,
@@ -478,8 +548,10 @@ impl Engines {
         files: &Path,
     ) -> ClaudeOptions {
         let profile = &agent.profile;
+        let mut launch = self.claude_launch(access, folder);
+        launch.env.push(told_as(&agent.id));
         ClaudeOptions {
-            launch: self.claude_launch(access, folder),
+            launch,
             model: profile.model.clone(),
             system_prompt: briefing.rules.clone(),
             memory: briefing.memory.clone(),
@@ -507,14 +579,17 @@ impl Engines {
     /// What kept a folder a tool needs from being made keeps the tool from starting.
     pub(crate) fn not_started(&self, engine: Engine, source: io::Error) -> EngineError {
         let program = match engine {
-            Engine::Claude => &self.programs.claude,
-            Engine::Codex => &self.programs.codex,
+            Engine::Claude => self.programs.claude.display().to_string(),
+            Engine::Codex => self.programs.codex.display().to_string(),
+            Engine::Acp => "tool".to_owned(),
         };
-        EngineError::Spawn {
-            program: program.display().to_string(),
-            source,
-        }
+        EngineError::Spawn { program, source }
     }
+}
+
+/// What an engine leaves running is told as of this bot.
+fn told_as(bot: &AgentId) -> (OsString, OsString) {
+    (BOT_VARIABLE.into(), bot.to_string().into())
 }
 
 /// How hard a tool is asked to think. Balanced leaves it to the tool.

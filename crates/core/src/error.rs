@@ -7,8 +7,8 @@ pub enum CoreError {
     Store(#[from] StoreError),
     #[error("could not encrypt or decrypt a secret")]
     Crypto,
-    /// The routine has not finished its last run, or is off.
-    #[error("the routine cannot run now")]
+    /// The routine has not finished its last run, or is off; the program is busy with itself.
+    #[error("it cannot be done now")]
     Busy,
     /// A call without the secret of the address it came to.
     #[error("the call was not accepted")]

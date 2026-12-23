@@ -19,6 +19,12 @@
   import AccessCard from './AccessCard.svelte'
   import BackupCard from './BackupCard.svelte'
   import ConnectorsCard from './ConnectorsCard.svelte'
+  import DefaultsCard from './general/DefaultsCard.svelte'
+  import { GeneralSettings } from './general/general.svelte'
+  import PaceCard from './general/PaceCard.svelte'
+  import ProgramCard from './general/ProgramCard.svelte'
+  import RunningCard from './general/RunningCard.svelte'
+  import TimeCard from './general/TimeCard.svelte'
   import GroupList from './GroupList.svelte'
   import DataCard from '../sites/DataCard.svelte'
   import PasswordsCard from '../sites/PasswordsCard.svelte'
@@ -30,6 +36,7 @@
   import NoticesCard from './NoticesCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
   import ServicesCard from './ServicesCard.svelte'
+  import ToolsCard from './ToolsCard.svelte'
   import SpendLimitCard from './SpendLimitCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
   import TightCard from './TightCard.svelte'
@@ -41,6 +48,7 @@
 
   const app = useApp()
   const loading = new Asking()
+  const general = new GeneralSettings()
   // What changed in another tab since the last visit is seen too.
   void loading.run(() => app.change({ type: 'settings' }))
 
@@ -64,6 +72,8 @@
       <AccountsCard {settings} wanted={group === name} />
     {:else if name === 'servicos'}
       <ServicesCard providers={settings.providers} wanted={group === name} />
+    {:else if name === 'ferramentas'}
+      <ToolsCard wanted={group === name} />
     {:else if name === 'limite'}
       <SpendLimitCard limit={settings.limitUsd} dayLimit={settings.dayLimitUsd} {used} {estimated} wanted={group === name} />
       <TightCard {settings} {workspace} />
@@ -87,6 +97,32 @@
   {/if}
 {/snippet}
 
+{#snippet time()}
+  {#if general.now}<TimeCard {general} time={general.now.time} />{/if}
+{/snippet}
+
+{#snippet defaults()}
+  {#if app.advanced && general.now?.defaults}<DefaultsCard {general} defaults={general.now.defaults} {workspace} />{/if}
+{/snippet}
+
+{#snippet pace()}
+  {#if general.now?.pace}<PaceCard {general} state={general.now.pace} />{/if}
+{/snippet}
+
+{#snippet program()}
+  {#if general.now?.program}
+    <ProgramCard {general} program={general.now.program} />
+    <RunningCard {general} running={general.now.running ?? []} />
+  {/if}
+{/snippet}
+
+{#snippet allGeneral()}
+  {@render time()}
+  {@render pace()}
+  {@render defaults()}
+  {@render program()}
+{/snippet}
+
 {#snippet kept()}
   {#if !narrow.current}<p class="text-13 text-muted">{t.settingsPage.keptHere}</p>{/if}
 {/snippet}
@@ -105,19 +141,23 @@
     {:else if alone}
       <div class="flex flex-col gap-3">{@render card(alone)}</div>
     {:else if narrow.current}
-      <div class="flex flex-col gap-3"><ModeCard /><GroupList {settings} {used} {estimated} /></div>
+      <div class="flex flex-col gap-3"><ModeCard /><GroupList {settings} {used} {estimated} general={allGeneral} /></div>
     {:else}
       <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
         <div class="flex flex-col gap-3.5">
           {@render card('modelos')}
+          {@render defaults()}
           {@render card('servicos')}
+          {@render card('ferramentas')}
           {@render card('conectores')}
           <LanguageCard />
+          {@render time()}
           <VoiceCard />
         </div>
         <div class="flex flex-col gap-3.5">
           {@render card('avisos')}
           {@render card('limite')}
+          {@render pace()}
           {@render card('cofre')}
           {@render card('senhas')}
           {@render card('dados')}
@@ -125,6 +165,7 @@
         <div class="flex flex-col gap-3.5">
           <ThemeCard />
           <ModeCard />
+          {@render program()}
           {@render card('backup')}
           {#if app.owns}
             <div class="flex-none rounded-3xl surface">

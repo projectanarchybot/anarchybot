@@ -1,13 +1,13 @@
 use std::{
     collections::HashMap,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
 
 use anarchy_engine::{
     EngineError, FailureKind as EngineFailure, QuotaWindow, TokenUsage, TurnFailure, TurnOutcome,
-    TurnStatus,
+    TurnStatus, acp::AUTH_REQUIRED,
 };
 use anarchy_store::{
     Autonomy, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard, Interrupted,
@@ -26,13 +26,14 @@ use crate::{
     engines::{Answer, Told},
     limits::{AtLimit, reset_of},
     log,
-    notices::Happened,
+    notices::{Happened, news_words},
     now, prices,
     prompt::{self, with_answers, with_interruption},
     spent::{Clock, Phase},
     team,
     together::Together,
     toolbox::Toolbox,
+    watches::told_in,
 };
 
 /// How much of an answer a crash may lose.
@@ -50,7 +51,7 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
         while running
             .len()
             .saturating_sub(inner.waiting.load(Ordering::Relaxed))
-            < inner.turns_at_once
+            < inner.turns_at_once()
         {
             match inner.next_turn().await {
                 Ok(Some(turn)) => {
@@ -101,10 +102,16 @@ pub(crate) struct Draft<'a> {
     saved: Option<Instant>,
     /// The steps of the answer by id, with when each began and in which message it is.
     pub(crate) steps: HashMap<String, (Step, Instant, MessageId)>,
+    /// The files each step that writes is about to write, by the id of the step.
+    pub(crate) writing: HashMap<String, Vec<String>>,
+    /// The files written where the agent works, for who waits for them in a chat.
+    pub(crate) made: Vec<PathBuf>,
     /// The person did not answer in time: the answer ends waiting for them.
     pub(crate) gave_up: bool,
     /// What the engine was at when it was ended for saying nothing.
     pub(crate) silent: Option<String>,
+    /// Another tool did without asking what it had to ask for, so it was stopped.
+    pub(crate) unasked: bool,
     /// Our own tools this turn offers.
     pub(crate) toolbox: Arc<Toolbox>,
     /// What the session is told it is, kept with it.
@@ -238,7 +245,11 @@ impl Inner {
     async fn next_turn(&self) -> Result<Option<StartedTurn>, StoreError> {
         loop {
             let order = self.order.lock().await;
-            match self.store.next_turn(MessageId::random(), now()).await? {
+            match self
+                .store
+                .next_turn(MessageId::random(), now(), self.turns_of_one_bot())
+                .await?
+            {
                 Some(Next::Started(turn)) => {
                     self.tell(Event::Message {
                         conversation_id: turn.conversation_id.clone(),
@@ -327,8 +338,11 @@ impl Inner {
             text: String::new(),
             saved: None,
             steps: HashMap::new(),
+            writing: HashMap::new(),
+            made: Vec::new(),
             gave_up: false,
             silent: None,
+            unasked: false,
             briefing: None,
             toolbox: self
                 .toolbox(&turn.agent, &turn.conversation_id, true, Some(&turn), None)
@@ -370,6 +384,20 @@ impl Inner {
             self.end_watch(watch);
             return;
         }
+        // A research cut short still gives what it found.
+        let finished = matches!(
+            &answer,
+            Ok(answer) if answer.outcome.status == TurnStatus::Completed
+        );
+        if !finished && let Some(researcher) = draft.toolbox.researcher() {
+            let read = draft
+                .steps
+                .values()
+                .filter(|(step, ..)| step.kind == StepKind::Web && step.status == StepStatus::Done)
+                .map(|(step, ..)| step.target.clone())
+                .collect();
+            researcher.deliver_found(&draft.text, read).await;
+        }
         let quiet = draft.toolbox.quiet();
         if let Some(whole) = draft.whole.take() {
             self.store.keep_answer(turn.id, team::cut_answer(whole));
@@ -381,6 +409,7 @@ impl Inner {
         let silent = draft.silent.filter(|_| !stop.is_cancelled());
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
         let briefing = draft.briefing;
+        let made = draft.made;
 
         // Stopped before the end is read, so that the parts never add up to more than the whole.
         let spent = draft.clock.stop();
@@ -392,6 +421,16 @@ impl Inner {
             end.result = TurnResult::Failed(Failure {
                 kind: FailureKind::Silent,
                 message,
+                resets_at: None,
+            });
+        }
+        if draft.unasked {
+            if let Via::Tool(tool) = &ran.via {
+                self.tool_did_not_ask(tool.id.clone()).await;
+            }
+            end.result = TurnResult::Failed(Failure {
+                kind: FailureKind::Unasked,
+                message: String::new(),
                 resets_at: None,
             });
         }
@@ -453,12 +492,14 @@ impl Inner {
                 .is_some_and(|step| step.condition.is_some())
                 && is_not_so(&end.text);
         let worth = ends && !between && !unseen && switch_to.is_none() && turn.errand.is_none();
+        let headline = self.watched(&turn, &end).await;
         let ended = worth.then(|| Happened::Ended {
             conversation_id: conversation_id.clone(),
             agent_id: turn.agent.id.clone(),
             failed: end.result != TurnResult::Done,
             routine: turn.routine,
-            text: end.text.clone(),
+            text: headline.unwrap_or_else(|| end.text.clone()),
+            made,
         });
         let cost = end.usage.cost_usd.unwrap_or_default();
         let quiet = quiet.filter(|_| end.result == TurnResult::Done);
@@ -523,6 +564,31 @@ impl Inner {
         if answered && let Err(error) = self.keep_spare(&turn).await {
             log("could not keep a tool for the next conversation", &error);
         }
+    }
+
+    /// What a run of a watch leaves behind: what news it told, and the change the notice says in
+    /// place of the answer.
+    async fn watched(&self, turn: &StartedTurn, end: &TurnEnd) -> Option<String> {
+        if !turn.routine || end.result != TurnResult::Done {
+            return None;
+        }
+        if turn.only_news
+            && let Err(error) = self.store.keep_told(turn.id, told_in(&end.text)).await
+        {
+            log("could not remember what was told", &error);
+        }
+        let news = self.store.news_of(turn.id).await.ok().flatten()?;
+        let owner = self
+            .store
+            .routine_owner(news.routine_id.clone())
+            .await
+            .ok()?;
+        let language = self.language_of(owner).await.ok()?;
+        let (title, was) = news_words(language, &news);
+        Some(match was {
+            Some(was) => format!("{title}\n{was}"),
+            None => title,
+        })
     }
 
     /// When to try a service that is down again, and the wait it is part of. `None` once it was
@@ -845,21 +911,22 @@ fn lost_session(answer: &Result<Answer, EngineError>) -> bool {
         ),
         Err(error) => matches!(
             error,
-            EngineError::Refused {
-                method: "thread/resume",
-                ..
-            }
+            EngineError::SessionLost
+                | EngineError::Refused {
+                    method: "thread/resume",
+                    ..
+                }
         ),
     }
 }
 
-/// The answer of a turn whose service of models was removed.
+/// The answer of a turn whose service of models, or whose tool, was removed.
 fn service_gone() -> Answer {
     Answer {
         outcome: TurnOutcome {
             status: TurnStatus::Failed(TurnFailure {
                 kind: EngineFailure::Other,
-                message: "the service of this model was removed".to_owned(),
+                message: "the service or tool of this model was removed".to_owned(),
             }),
             usage: TokenUsage::default(),
             cost_usd: None,
@@ -878,8 +945,16 @@ pub(crate) fn conclude(
     let Answer { outcome, session } = match answer {
         Ok(answer) => answer,
         Err(error) => {
+            let kind = match &error {
+                EngineError::NoReadOnlyMode => FailureKind::Unasked,
+                EngineError::Refused {
+                    code: AUTH_REQUIRED,
+                    ..
+                } => FailureKind::SignedOut,
+                _ => FailureKind::Other,
+            };
             let failure = Failure {
-                kind: FailureKind::Other,
+                kind,
                 message: error.to_string(),
                 resets_at: None,
             };
@@ -938,8 +1013,10 @@ fn used_by(steps: &HashMap<String, (Step, Instant, MessageId)>) -> Used {
 /// What another service charges is not known here, and is never taken for nothing.
 pub(crate) fn usage_of(engine: Engine, model: &str, via: &Via, outcome: &TurnOutcome) -> Usage {
     let count = |tokens: u64| i64::try_from(tokens).unwrap_or(i64::MAX);
-    let priced = matches!(via, Via::Account(_));
-    let estimated = priced && outcome.cost_usd.is_none() && engine == Engine::Codex;
+    // Another tool is priced only when it says the cost itself.
+    let priced = matches!(via, Via::Account(_) | Via::Tool(_));
+    let estimated =
+        outcome.cost_usd.is_none() && engine == Engine::Codex && matches!(via, Via::Account(_));
     let cost_usd = outcome
         .cost_usd
         .or_else(|| estimated.then(|| prices::estimate(model_of(model).1, outcome.usage)));

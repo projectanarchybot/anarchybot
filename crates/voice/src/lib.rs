@@ -2,7 +2,6 @@
 //! and speaks with what was downloaded after the person said yes. Nothing listens on the
 //! network: the two talk over the pipes of the program, which ends by itself when left alone.
 
-mod archive;
 mod catalogue;
 mod client;
 mod engine;
@@ -25,7 +24,7 @@ pub use protocol::{
     Failure, HEARD_RATE, Heard, Language, Part, PartKind, SAMPLE_RATE, State, Status, Unable,
 };
 pub use serve::{IDLE, program, serve};
-pub use wav::{Wav, WavError};
+pub use wav::{Wav, WavError, wav_file};
 
 /// The processors a model that hears is given. Two of what a machine tells of are most often one
 /// real processor, and a model that asks for all of them waits for itself: on a machine that told

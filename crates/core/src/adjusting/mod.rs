@@ -77,6 +77,15 @@ settings! {
     Spending = "spending",
     Pin = "pin",
     Place = "place",
+    TimeZone = "time_zone",
+    AtOnce = "bots_at_once",
+    PlanFirst = "plan_first",
+    Learns = "learns",
+    Outside = "outside_content",
+    Program = "program",
+    Restart = "restart",
+    Running = "running",
+    BotDefaults = "bot_defaults",
 }
 
 /// What a setting is, for the tools and for the roles.
@@ -129,8 +138,8 @@ impl Setting {
             Self::Notices => row(
                 Now,
                 Owner,
-                "on|off; which: push|telegram . requests|answers|routines|spending|reminders",
-                "aviso avisos notificação notificações notice notification telegram",
+                "on|off; which: push|telegram|whatsapp . requests|answers|routines|spending|reminders",
+                "aviso avisos notificação notificações notice notification telegram whatsapp",
             ),
             Self::NoticeText => row(Now, Owner, "on|off", "aviso texto notice text notificação"),
             Self::Quiet => row(
@@ -197,6 +206,30 @@ impl Setting {
             Self::Connectors => on_screen("conector conectores app connector"),
             Self::Models => on_screen("modelo modelos model"),
             Self::Spending => on_screen("gasto limite dinheiro spending limit budget"),
+            Self::TimeZone => row(
+                Now,
+                Viewer,
+                "a zone as America/Sao_Paulo|auto",
+                "fuso horário time zone timezone cidade city",
+            ),
+            Self::AtOnce => row(
+                Now,
+                Owner,
+                "1-16|auto",
+                "quantos ao mesmo tempo ritmo simultâneo bots at once pace parallel",
+            ),
+            Self::PlanFirst => row(
+                Now,
+                Owner,
+                "on|off",
+                "plano antes trabalho longo aprovar plan before approve",
+            ),
+            Self::Learns => row(Now, Owner, "on|off", "aprender sozinho propor learn itself"),
+            Self::Outside => on_screen("foto fotos link links fora imagem pictures outside"),
+            Self::Program => on_screen("atualizar atualização versão programa update version"),
+            Self::Restart => on_screen("reiniciar restart"),
+            Self::Running => on_screen("rodando segundo plano parar background running stop"),
+            Self::BotDefaults => on_screen("padrão todos bots default every"),
         }
     }
 
@@ -212,8 +245,13 @@ impl Setting {
 
     /// What changing it to this takes.
     pub(crate) fn level(self, to: &str) -> Level {
-        let pauses = matches!(self, Self::Routine | Self::Automation) && to == "off";
-        if pauses { Level::Now } else { self.row().level }
+        match (self, to) {
+            // Pausing is done at once.
+            (Self::Routine | Self::Automation, "off") => Level::Now,
+            // Working without showing the plan first is looser.
+            (Self::PlanFirst, "off") => Level::Shown,
+            _ => self.row().level,
+        }
     }
 
     pub(crate) fn parse(key: &str) -> Option<Self> {
@@ -322,6 +360,8 @@ mod tests {
             assert_eq!(setting.level("removed"), Level::Shown);
         }
         assert_eq!(Setting::Flow.level("removed"), Level::Shown);
+        assert_eq!(Setting::PlanFirst.level("on"), Level::Now);
+        assert_eq!(Setting::PlanFirst.level("off"), Level::Shown);
     }
 
     #[test]
@@ -340,6 +380,11 @@ mod tests {
             Setting::Connectors,
             Setting::Models,
             Setting::Spending,
+            Setting::Outside,
+            Setting::Program,
+            Setting::Restart,
+            Setting::Running,
+            Setting::BotDefaults,
         ] {
             assert_eq!(setting.level("anything"), Level::Screen, "{setting:?}");
         }

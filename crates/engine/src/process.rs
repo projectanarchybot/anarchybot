@@ -1,6 +1,6 @@
 use std::{
-    ffi::OsString,
-    fmt,
+    ffi::{OsStr, OsString},
+    fmt, io,
     path::PathBuf,
     process::Stdio,
     sync::{Arc, Mutex},
@@ -19,6 +19,7 @@ use crate::{
     EngineError, ExitInfo,
     lines::{LineReader, LineWriter},
     lock,
+    running::{BOT_VARIABLE, Listing},
 };
 
 /// Tool results can carry whole images, so the limit is generous. It only stops runaway output.
@@ -35,13 +36,15 @@ pub struct Launch {
     pub cwd: PathBuf,
     /// Extra variables for the process. Values never appear in debug output.
     pub env: Vec<(OsString, OsString)>,
+    /// Variables of the server it must not inherit.
+    pub without: &'static [&'static str],
 }
 
 impl Launch {
     /// Keeps what an engine runs from starting other programs by the way: no pager that could take
     /// commands, no program named by the settings of a repository, and no folder taken for a
     /// repository only because it looks like one.
-    pub(crate) fn harden(&mut self) {
+    pub fn harden(&mut self) {
         const SETTINGS: [(&str, &str); 2] = [
             ("safe.bareRepository", "explicit"),
             ("core.fsmonitor", "false"),
@@ -62,6 +65,7 @@ impl Launch {
             program: program.into(),
             cwd: cwd.into(),
             env: Vec::new(),
+            without: &[],
         }
     }
 }
@@ -77,10 +81,41 @@ impl fmt::Debug for Launch {
     }
 }
 
+impl Launch {
+    pub(crate) fn spawn_error(&self, source: io::Error) -> EngineError {
+        EngineError::Spawn {
+            program: self.program.display().to_string(),
+            source,
+        }
+    }
+}
+
+/// The program of `launch` with `args`, with only the variables it may see, and its output and
+/// errors to be read.
+pub(crate) fn command<S: AsRef<OsStr>>(launch: &Launch, args: &[S]) -> io::Result<Command> {
+    let (program, before) = program::resolve(&launch.program)?;
+    let mut command = Command::new(program);
+    command
+        .args(before)
+        .args(args)
+        .current_dir(&launch.cwd)
+        .env_clear()
+        .envs(inherited())
+        .envs(launch.env.iter().map(|(name, value)| (name, value)))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for name in launch.without {
+        command.env_remove(name);
+    }
+    Ok(command)
+}
+
 /// A running engine program and everything it started.
 #[derive(Debug)]
 pub(crate) struct CliProcess {
     tree: Tree,
+    /// Listed among the engines while this is alive.
+    _listing: Option<Listing>,
     stderr: StderrTail,
     pub(crate) stdout: LineReader<ChildStdout>,
     pub(crate) stdin: LineWriter,
@@ -88,28 +123,21 @@ pub(crate) struct CliProcess {
 
 impl CliProcess {
     pub(crate) fn spawn(launch: &Launch, args: &[&str]) -> Result<Self, EngineError> {
-        let spawn_error = |source| EngineError::Spawn {
-            program: launch.program.display().to_string(),
-            source,
-        };
-        let (program, before) = program::resolve(&launch.program).map_err(spawn_error)?;
-        let mut command = Command::new(program);
-        command
-            .args(before)
-            .args(args)
-            .current_dir(&launch.cwd)
-            .env_clear()
-            .envs(inherited())
-            .envs(launch.env.iter().map(|(name, value)| (name, value)))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        let spawn_error = |source| launch.spawn_error(source);
+        let mut command = command(launch, args).map_err(spawn_error)?;
+        command.stdin(Stdio::piped());
         let mut tree = Tree::spawn(command).map_err(spawn_error)?;
 
         let (stdin, stdout, stderr) = tree
             .take_pipes()
-            .ok_or_else(|| spawn_error(std::io::Error::other("a pipe is missing")))?;
+            .ok_or_else(|| spawn_error(io::Error::other("a pipe is missing")))?;
+        let bot = launch
+            .env
+            .iter()
+            .find(|(name, _)| name == BOT_VARIABLE)
+            .map(|(_, value)| value.to_string_lossy().into_owned());
         Ok(Self {
+            _listing: tree.id().map(|pid| Listing::new(pid, bot)),
             tree,
             stderr: StderrTail::start(stderr),
             stdout: LineReader::new(stdout, LINE_LIMIT),

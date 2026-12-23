@@ -2,7 +2,7 @@ use rusqlite::{Connection, OptionalExtension, params, types::Type};
 
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
-    Message, MessageId, NewMessage, Page, PersonId, ProjectId, Store, StoreError, SwitchWhy,
+    Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Store, StoreError, SwitchWhy,
     Switched, TurnId, Why, approvals, attachments, board, long, steps, team, turns::enqueue,
 };
 
@@ -187,7 +187,9 @@ impl Store {
                             'name', a.name, 'before', a.before, 'after', a.after, 'undone',
                             json(iif(a.undone_at IS NULL, 'false', 'true'))))
                         FROM (SELECT * FROM adjustments WHERE message = m.seq
-                            ORDER BY at, id) a)
+                            ORDER BY at, id) a),
+                    (SELECT r.news FROM routine_runs r CROSS JOIN turns x ON x.id = r.turn
+                        WHERE r.news IS NOT NULL AND x.answer = m.seq)
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -225,6 +227,7 @@ impl Store {
                     switched: switched(row.get(10)?, row.get(11)?),
                     asked: team::asked_by(connection, seq)?,
                     by: row.get(12)?,
+                    news: row.get::<_, Option<News>>(15)?.map(Box::new),
                     adjustments: serde_json::from_str(&row.get::<_, String>(14)?).map_err(
                         |error| {
                             rusqlite::Error::FromSqlConversionFailure(14, Type::Text, error.into())

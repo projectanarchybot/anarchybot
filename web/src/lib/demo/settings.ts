@@ -1,5 +1,5 @@
 /** The settings of the made-up computer, changed as the server would change them. */
-import { Refusal, type AccountInfo, type Engine, type MovePlan, type Notices, type ServiceReport, type Settings, type SettingsQuestion } from '../protocol'
+import { Refusal, type AccountInfo, type CliEngine, type MovePlan, type Notices, type ServiceReport, type Settings, type SettingsQuestion } from '../protocol'
 import { offersSignIn } from '../../engines/signIn'
 
 const DAY = 86_400_000
@@ -15,6 +15,7 @@ const every = { requests: true, answers: true, routines: true, limit: true, remi
 const demoNotices: Notices = {
   push: every,
   telegram: every,
+  whatsapp: every,
   withText: false,
   pushKey: 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8',
   subscribed: true,
@@ -105,8 +106,8 @@ export function signedTo(settings: Settings, id: string | undefined, signedIn: b
 }
 
 /** The way the account in use of an engine answers, which the engine tells as its own. */
-function signedIn(settings: Settings, engine: Engine, change: Pick<AccountInfo, 'account' | 'keyEnd'>): Settings {
-  const changed = <T extends { engine: Engine; chosen?: true }>(one: T, chosen: boolean): T =>
+function signedIn(settings: Settings, engine: CliEngine, change: Pick<AccountInfo, 'account' | 'keyEnd'>): Settings {
+  const changed = <T extends { engine: CliEngine; chosen?: true }>(one: T, chosen: boolean): T =>
     one.engine === engine && chosen ? { ...one, ...change } : one
   return {
     ...settings,
@@ -140,6 +141,19 @@ const withNotices = (settings: Settings, change: Partial<Notices>): Settings => 
 })
 
 const untiedBot = { name: 'seu_time_bot', tied: false, code: 'K7QM4XWP' }
+const untiedNumber = {
+  number: '+55 11 90000-0000',
+  tied: false,
+  code: 'H3NP8RTA',
+  setup: {
+    address: 'https://time.example.com/whatsapp',
+    check: 'palavra-de-exemplo',
+    templates: [
+      { name: 'bot_request', text: 'O bot {{1}} está esperando a sua permissão. Responda “ver” para ver o pedido aqui.' },
+      { name: 'bot_notice', text: 'Há novidades de {{1}} para você. Abra o programa ou escreva aqui.' },
+    ],
+  },
+}
 
 /** The settings after the change asked for. */
 export function changeSettings(settings: Settings, question: SettingsQuestion): Settings {
@@ -236,6 +250,13 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
       return withNotices(settings, { bot: untiedBot })
     case 'disconnectTelegram':
       return withNotices(settings, { bot: undefined })
+    case 'connectWhatsapp':
+    case 'newWhatsappCode':
+      return withNotices(settings, { number: untiedNumber })
+    case 'disconnectWhatsapp':
+      return withNotices(settings, { number: undefined })
+    case 'untieChat':
+      return withNotices(settings, question.way === 'whatsapp' ? { number: untiedNumber } : { bot: untiedBot })
   }
 }
 

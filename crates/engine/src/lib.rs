@@ -1,17 +1,22 @@
-//! Drives the Claude Code and Codex command line tools as long-lived processes.
+//! Drives Claude Code, Codex and other command line tools as long-lived processes.
 //!
-//! Both tools are reached through the same [`Conversation`] trait. Claude Code runs one process
-//! per conversation ([`claude`]); Codex runs one process that serves many ([`codex`]).
+//! All are reached through the same [`Conversation`] trait. Claude Code runs one process per
+//! conversation ([`claude`]); Codex runs one process that serves many ([`codex`]); the others
+//! speak the Agent Client Protocol, one process per conversation ([`acp`]).
 
+pub mod acp;
 pub mod claude;
 pub mod codex;
 mod conversation;
 mod error;
 mod event;
 mod lines;
+mod mcp;
 mod offered;
 mod pool;
 mod process;
+mod rpc;
+mod running;
 mod tool;
 mod tool_call;
 
@@ -24,6 +29,7 @@ pub use event::{
 pub use offered::{OfferedTool, ToolReply, text_property, tool_use};
 pub use pool::{ClaudePool, PoolLimits};
 pub use process::{Launch, StderrTail};
+pub use running::{BOT_VARIABLE, Program, programs, stop};
 pub use tool::{ToolOutput, run_tool};
 pub use tool_call::{Action, Decision, Deed, LineChanges, Needs, SiteAsk, SiteDeed, ToolCall};
 

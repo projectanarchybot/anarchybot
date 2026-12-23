@@ -1,0 +1,498 @@
+//! The chats of the house, by Telegram and by WhatsApp: what is connected, the codes each person
+//! ties their own chat with, and one face for both services.
+
+use std::{
+    collections::BTreeMap,
+    sync::{MutexGuard, PoisonError},
+    time::{Duration, Instant},
+};
+
+use anarchy_store::{ConnectorError, Language, NoticeWay, PersonId, TelegramBot, WhatsappNumber};
+use anarchy_tools::{Bot, Button, ChatError, Cloud, Messenger, OutFile};
+use serde::{Deserialize, Serialize};
+
+use super::{TelegramStatus, WhatsappStatus, words};
+use crate::{
+    Core, CoreError, Inner,
+    vault::{Secret, hex},
+};
+
+/// What the token of the bot and the keys of the number are sealed under. No secret nor engine
+/// key can have either.
+const TELEGRAM_KEY_ID: &str = "notices:telegram";
+const WHATSAPP_KEY_ID: &str = "notices:whatsapp";
+const CODE_LENGTH: usize = 8;
+/// Thirty-two, so that each is as likely as another, without the ones that look alike.
+const CODE_LETTERS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const CODE_LASTS: Duration = Duration::from_secs(10 * 60);
+/// Wrong tries before a code is thrown away.
+const TRIES: u8 = 5;
+
+#[derive(Debug, Default)]
+pub(super) struct State {
+    codes: Vec<Code>,
+    /// Why nothing arrives or goes by a way.
+    errors: BTreeMap<NoticeWay, ConnectorError>,
+}
+
+#[derive(Debug)]
+struct Code {
+    way: NoticeWay,
+    person: PersonId,
+    value: String,
+    until: Instant,
+    wrong: u8,
+}
+
+impl State {
+    /// The code to show a person, while it holds.
+    fn shown(&self, way: NoticeWay, person: &PersonId) -> Option<String> {
+        let now = Instant::now();
+        let theirs = self
+            .codes
+            .iter()
+            .find(|code| code.way == way && code.person == *person && code.until > now);
+        theirs.map(|code| code.value.clone())
+    }
+
+    /// Makes a code for a person, in the place of the one they had.
+    fn give(&mut self, way: NoticeWay, person: PersonId) -> Result<(), CoreError> {
+        let mut bytes = [0; CODE_LENGTH];
+        getrandom::fill(&mut bytes).map_err(|_| CoreError::Crypto)?;
+        let letter = |byte: u8| char::from(CODE_LETTERS[usize::from(byte) % CODE_LETTERS.len()]);
+        self.codes
+            .retain(|code| code.way != way || code.person != person);
+        self.codes.push(Code {
+            way,
+            person,
+            value: bytes.into_iter().map(letter).collect(),
+            until: Instant::now() + CODE_LASTS,
+            wrong: 0,
+        });
+        Ok(())
+    }
+
+    /// Whose code `typed` is, which then stops holding. A wrong one counts against all that
+    /// wait by that way.
+    pub(super) fn take_code(&mut self, way: NoticeWay, typed: &str) -> Option<PersonId> {
+        let typed = typed.strip_prefix("/start").unwrap_or(typed).trim();
+        // The button that opens a bot says only that.
+        if typed.is_empty() {
+            return None;
+        }
+        let now = Instant::now();
+        self.codes.retain(|code| code.until > now);
+        let right = self
+            .codes
+            .iter()
+            .position(|code| code.way == way && typed.eq_ignore_ascii_case(&code.value));
+        if let Some(at) = right {
+            return Some(self.codes.remove(at).person);
+        }
+        for code in self.codes.iter_mut().filter(|code| code.way == way) {
+            code.wrong += 1;
+        }
+        self.codes.retain(|code| code.wrong < TRIES);
+        None
+    }
+
+    fn forget(&mut self, way: NoticeWay) {
+        self.codes.retain(|code| code.way != way);
+        self.errors.remove(&way);
+    }
+
+    pub(super) fn set_error(&mut self, way: NoticeWay, error: Option<ConnectorError>) {
+        match error {
+            Some(error) => self.errors.insert(way, error),
+            None => self.errors.remove(&way),
+        };
+    }
+}
+
+/// The keys of a number: the one it is asked with, the one that signs what the service sends, and
+/// the word the service gives back to prove that the address was typed there by the owner.
+#[derive(Serialize, Deserialize)]
+pub(super) struct Keys {
+    token: String,
+    pub(super) secret: String,
+    pub(super) check: String,
+}
+
+/// Whichever service a chat is on.
+pub(super) enum Service {
+    Telegram(Bot),
+    Whatsapp(Cloud),
+}
+
+macro_rules! either {
+    ($service:expr, $one:ident => $call:expr) => {
+        match $service {
+            Service::Telegram($one) => $call.await,
+            Service::Whatsapp($one) => $call.await,
+        }
+    };
+}
+
+impl Service {
+    pub(super) const fn way(&self) -> NoticeWay {
+        match self {
+            Self::Telegram(_) => NoticeWay::Telegram,
+            Self::Whatsapp(_) => NoticeWay::Whatsapp,
+        }
+    }
+
+    /// Sends a message approved beforehand, where the service has such a thing.
+    pub(super) async fn ready(
+        &self,
+        chat: &str,
+        name: &str,
+        language: Language,
+        who: &str,
+    ) -> Result<String, ChatError> {
+        match self {
+            Self::Telegram(_) => Err(ChatError::Closed),
+            Self::Whatsapp(cloud) => {
+                let language = words::of(language).template_language;
+                cloud.template(chat, name, language, &[who]).await
+            }
+        }
+    }
+}
+
+impl Messenger for Service {
+    async fn send(&self, chat: &str, text: &str, buttons: &[Button]) -> Result<String, ChatError> {
+        either!(self, one => one.send(chat, text, buttons))
+    }
+
+    async fn rewrite(
+        &self,
+        chat: &str,
+        message_id: &str,
+        text: &str,
+        buttons: &[Button],
+    ) -> Result<Option<String>, ChatError> {
+        either!(self, one => one.rewrite(chat, message_id, text, buttons))
+    }
+
+    async fn retract(&self, chat: &str, message_id: &str) -> Result<(), ChatError> {
+        either!(self, one => one.retract(chat, message_id))
+    }
+
+    async fn unbutton(&self, chat: &str, message_id: &str) -> Result<(), ChatError> {
+        either!(self, one => one.unbutton(chat, message_id))
+    }
+
+    async fn acknowledge(
+        &self,
+        chat: &str,
+        press_id: &str,
+        said: Option<&str>,
+    ) -> Result<(), ChatError> {
+        either!(self, one => one.acknowledge(chat, press_id, said))
+    }
+
+    async fn typing(&self, chat: &str, message_id: Option<&str>) -> Result<(), ChatError> {
+        either!(self, one => one.typing(chat, message_id))
+    }
+
+    fn typing_lasts(&self) -> Duration {
+        match self {
+            Self::Telegram(bot) => bot.typing_lasts(),
+            Self::Whatsapp(cloud) => cloud.typing_lasts(),
+        }
+    }
+
+    async fn send_file(&self, chat: &str, file: OutFile<'_>) -> Result<String, ChatError> {
+        either!(self, one => one.send_file(chat, file))
+    }
+
+    async fn fetch(&self, id: &str, limit: usize) -> Result<Vec<u8>, ChatError> {
+        either!(self, one => one.fetch(id, limit))
+    }
+}
+
+impl Inner {
+    pub(super) fn chats(&self) -> MutexGuard<'_, State> {
+        // Nothing done under this lock can panic.
+        let state = &self.notices.chats;
+        state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) async fn telegram_bot(&self) -> Result<Option<(Bot, TelegramBot)>, CoreError> {
+        let Some(kept) = self.store.telegram().await? else {
+            return Ok(None);
+        };
+        let token = self
+            .accounts
+            .vault()?
+            .unseal(TELEGRAM_KEY_ID, &kept.token)?;
+        let notices = &self.notices;
+        let bot = Bot::new(notices.http.clone(), &notices.telegram_api, token.expose())
+            .map_err(|_| CoreError::Crypto)?;
+        Ok(Some((bot, kept)))
+    }
+
+    fn keys(&self, number: &WhatsappNumber) -> Result<Keys, CoreError> {
+        let kept = self
+            .accounts
+            .vault()?
+            .unseal(WHATSAPP_KEY_ID, &number.keys)?;
+        serde_json::from_str(kept.expose()).map_err(|_| CoreError::Crypto)
+    }
+
+    fn cloud(&self, token: &str, phone_id: &str, language: Language) -> Result<Cloud, ChatError> {
+        let notices = &self.notices;
+        let pick = words::of(language).pick;
+        Cloud::new(
+            notices.http.clone(),
+            &notices.whatsapp_api,
+            token,
+            phone_id,
+            pick,
+        )
+    }
+
+    pub(super) async fn whatsapp_number(
+        &self,
+    ) -> Result<Option<(Cloud, WhatsappNumber, Keys)>, CoreError> {
+        let Some(number) = self.store.whatsapp().await? else {
+            return Ok(None);
+        };
+        let keys = self.keys(&number)?;
+        let cloud = self
+            .cloud(&keys.token, &number.phone_id, number.language)
+            .map_err(|_| CoreError::Crypto)?;
+        Ok(Some((cloud, number, keys)))
+    }
+
+    /// The service of a way, when it is connected, and what it speaks.
+    pub(super) async fn service(
+        &self,
+        way: NoticeWay,
+    ) -> Result<Option<(Service, Language)>, CoreError> {
+        Ok(match way {
+            NoticeWay::Telegram => self
+                .telegram_bot()
+                .await?
+                .map(|(bot, kept)| (Service::Telegram(bot), kept.language)),
+            NoticeWay::Whatsapp => self
+                .whatsapp_number()
+                .await?
+                .map(|(cloud, number, _)| (Service::Whatsapp(cloud), number.language)),
+            NoticeWay::Push => None,
+        })
+    }
+
+    /// How each service stands for one person.
+    pub(super) async fn chat_statuses(
+        &self,
+        person: &PersonId,
+    ) -> Result<(Option<TelegramStatus>, Option<WhatsappStatus>), CoreError> {
+        let chats = self.store.chats().await?;
+        let tied = |way| {
+            let theirs = |one: &anarchy_store::Chat| one.way == way && one.person == *person;
+            chats.iter().any(theirs)
+        };
+        let bot = self.store.telegram().await?;
+        let number = self.store.whatsapp().await?;
+        let check = number.as_ref().map(|number| self.keys(number));
+        let state = self.chats();
+        let code = |way| state.shown(way, person).filter(|_| !tied(way));
+        let error = |way| state.errors.get(&way).copied();
+        let telegram = bot.map(|bot| TelegramStatus {
+            tied: tied(NoticeWay::Telegram),
+            code: code(NoticeWay::Telegram),
+            error: error(NoticeWay::Telegram),
+            bot: bot.bot,
+        });
+        let whatsapp = number.zip(check).map(|(number, keys)| {
+            let language = words::of(number.language);
+            WhatsappStatus {
+                tied: tied(NoticeWay::Whatsapp),
+                code: code(NoticeWay::Whatsapp),
+                // Keys the vault no longer opens have to be typed again.
+                error: error(NoticeWay::Whatsapp)
+                    .or_else(|| keys.is_err().then_some(ConnectorError::Refused)),
+                number: number.number,
+                address: self
+                    .notices
+                    .address
+                    .as_ref()
+                    .map(|address| format!("{address}/whatsapp")),
+                check: keys.map(|keys| keys.check).unwrap_or_default(),
+                templates: language.templates,
+            }
+        });
+        Ok((telegram, whatsapp))
+    }
+}
+
+impl Core {
+    /// Connects a bot by its token, forgetting any before, and makes the code that ties the chat
+    /// of the owner.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it is not the token of a bot, or Telegram does not answer.
+    pub async fn connect_telegram(
+        &self,
+        token: Secret,
+        language: Language,
+    ) -> Result<(), CoreError> {
+        let inner = &self.inner;
+        let notices = &inner.notices;
+        let unusable = |error| match error {
+            ChatError::Unreachable => CoreError::Offline,
+            _ => CoreError::Invalid("Telegram did not take this token"),
+        };
+        let given = token.expose().trim();
+        let bot = Bot::new(notices.http.clone(), &notices.telegram_api, given).map_err(unusable)?;
+        let name = bot.name().await.map_err(unusable)?;
+        let sealed = inner
+            .accounts
+            .vault()?
+            .seal(TELEGRAM_KEY_ID, &Secret::new(given.to_owned()))?;
+        inner.store.connect_telegram(sealed, name, language).await?;
+        let mut state = inner.chats();
+        state.forget(NoticeWay::Telegram);
+        state.give(NoticeWay::Telegram, PersonId::owner())?;
+        notices.reconnected.notify_one();
+        Ok(())
+    }
+
+    /// Connects a number of WhatsApp by its keys, forgetting any before, and makes the code that
+    /// ties the chat of the owner.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the keys are not of the number, or the service does not answer.
+    pub async fn connect_whatsapp(
+        &self,
+        token: Secret,
+        secret: Secret,
+        phone_id: &str,
+        language: Language,
+    ) -> Result<(), CoreError> {
+        let inner = &self.inner;
+        let unusable = |error| match error {
+            ChatError::Unreachable => CoreError::Offline,
+            _ => CoreError::Invalid("WhatsApp did not take these keys"),
+        };
+        let (token, secret) = (token.expose().trim(), secret.expose().trim());
+        if secret.is_empty() {
+            return Err(unusable(ChatError::BadToken));
+        }
+        let phone_id = phone_id.trim();
+        let cloud = inner.cloud(token, phone_id, language).map_err(unusable)?;
+        let number = cloud.number().await.map_err(unusable)?;
+        let mut random = [0; 16];
+        getrandom::fill(&mut random).map_err(|_| CoreError::Crypto)?;
+        let keys = Keys {
+            token: token.to_owned(),
+            secret: secret.to_owned(),
+            check: hex(&random),
+        };
+        let keys = serde_json::to_string(&keys).map_err(|_| CoreError::Crypto)?;
+        let keys = inner
+            .accounts
+            .vault()?
+            .seal(WHATSAPP_KEY_ID, &Secret::new(keys))?;
+        let number = WhatsappNumber {
+            keys,
+            phone_id: phone_id.to_owned(),
+            number,
+            language,
+        };
+        inner.store.connect_whatsapp(number).await?;
+        let mut state = inner.chats();
+        state.forget(NoticeWay::Whatsapp);
+        state.give(NoticeWay::Whatsapp, PersonId::owner())
+    }
+
+    /// Makes another code for a person to tie their chat with.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the system gives no randomness.
+    pub fn new_chat_code(&self, way: NoticeWay, person: PersonId) -> Result<(), CoreError> {
+        self.inner.chats().give(way, person)
+    }
+
+    /// Unties the chat of one person, which from then on is not answered.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn untie_chat(&self, way: NoticeWay, person: PersonId) -> Result<(), CoreError> {
+        Ok(self.inner.store.untie_chat(way, person).await?)
+    }
+
+    /// Forgets the bot, its token and every chat.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn disconnect_telegram(&self) -> Result<(), CoreError> {
+        self.inner.store.disconnect_telegram().await?;
+        self.inner.chats().forget(NoticeWay::Telegram);
+        self.inner.notices.reconnected.notify_one();
+        Ok(())
+    }
+
+    /// Forgets the number, its keys and every chat.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn disconnect_whatsapp(&self) -> Result<(), CoreError> {
+        self.inner.store.disconnect_whatsapp().await?;
+        self.inner.chats().forget(NoticeWay::Whatsapp);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use anyhow::{Context, Result};
+
+    use super::*;
+
+    fn coded(person: &PersonId) -> Result<(State, String)> {
+        let mut state = State::default();
+        state.give(NoticeWay::Telegram, person.clone())?;
+        let code = state.shown(NoticeWay::Telegram, person);
+        Ok((state, code.context("no code")?))
+    }
+
+    #[test]
+    fn a_code_works_once_and_for_whom_it_was_made() -> Result<()> {
+        let person = PersonId::random();
+        let (mut state, code) = coded(&person)?;
+        let way = NoticeWay::Telegram;
+
+        assert_eq!(state.take_code(way, "/start"), None);
+        assert_eq!(state.take_code(NoticeWay::Whatsapp, &code), None);
+        let typed = format!("/start {}", code.to_lowercase());
+        assert_eq!(state.take_code(way, &typed), Some(person.clone()));
+        assert_eq!(state.take_code(way, &code), None);
+        assert_eq!(state.shown(way, &person), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_code_ends_after_a_few_wrong_tries_and_after_its_time() -> Result<()> {
+        let person = PersonId::random();
+        let way = NoticeWay::Telegram;
+        let (mut guessed, code) = coded(&person)?;
+        for _ in 0..TRIES {
+            assert_eq!(guessed.take_code(way, "NOPE"), None);
+        }
+        assert_eq!(guessed.take_code(way, &code), None);
+
+        let (mut late, code) = coded(&person)?;
+        late.codes.first_mut().context("no code")?.until = Instant::now();
+        assert_eq!(late.shown(way, &person), None);
+        assert_eq!(late.take_code(way, &code), None);
+        Ok(())
+    }
+}

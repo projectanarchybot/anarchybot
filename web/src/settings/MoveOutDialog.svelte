@@ -39,6 +39,7 @@
     [t.move.routines, again.routines],
     [t.move.items, again.items],
     [t.move.bot, again.bot ? [again.bot] : []],
+    [t.move.number, again.number ? [again.number] : []],
   ]
   const typedAgain = $derived(plan === undefined ? [] : groups(plan.typedAgain).filter(([, names]) => names.length > 0))
 

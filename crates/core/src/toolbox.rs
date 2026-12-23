@@ -30,13 +30,16 @@ use crate::{
     log,
     long_results::{self, LONGEST, Wanted},
     mail::tools::{MailRequest, PostOffice, mail_tools},
-    memory::tools::{Desk, MemoryRequest, memory_tools},
+    memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
+    planning::{PLAN, PlanRequest, plan_tool},
     proposing::{ProposeRequest, Proposer, proposing_tools},
+    reports::{ReportRequest, Researcher, report_tools},
     sites::tools::{self as site_tools, SiteDesk, SiteRequest},
-    skills::tools::{SkillDesk, SkillRequest, skill_tools},
+    skills::tools::{self as skill, SkillDesk, SkillRequest, skill_tools},
     team::{AskRequest, Envoy, Mates},
     vault::Secret,
     waiting::tools::{WaitRequest, Waiter, keep_tool, nothing_new_tool, waiting_tools},
+    watches::tools::{WatchRequest, Watcher, watching_tool},
 };
 
 /// The longest name a tool is offered by, leaving room for what the engine puts before it.
@@ -58,8 +61,10 @@ pub(crate) async fn asker_of(
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 11] = [
+const ONLY_READ: [&str; 13] = [
+    PLAN,
     "nothing_new",
+    "research_begin",
     "search_memory",
     "read_memory",
     "read_skill",
@@ -113,6 +118,8 @@ pub(crate) struct Toolbox {
     desk: Arc<Desk>,
     skills: Arc<SkillDesk>,
     things: Arc<Counter>,
+    /// Of whoever reaches the web: what they watch and research.
+    web: Option<(Arc<Watcher>, Arc<Researcher>)>,
     pages: Arc<Binder>,
     /// Of the main assistant and of whoever the person allowed.
     diary: Option<Arc<Diary>>,
@@ -123,6 +130,10 @@ pub(crate) struct Toolbox {
     proposer: Option<Arc<Proposer>>,
     /// Only the main assistant changes settings.
     adjuster: Option<Arc<Adjuster>>,
+    /// Someone is there to approve a plan: the turn answers a person.
+    attended: bool,
+    /// Nothing new to remember is proposed in this turn, which nobody asked for.
+    learns_nothing: bool,
     /// Only in the turn of a step of a flow with more than one way.
     chooser: Option<Arc<Chooser>>,
     /// What the agent is told is kept in memory, and the skills it has. Empty when there is none.
@@ -195,11 +206,25 @@ pub(crate) enum Use {
         request: ProposeRequest,
         proposer: Arc<Proposer>,
     },
+    Watch {
+        request: WatchRequest,
+        watcher: Arc<Watcher>,
+        /// What the person was shown, and said yes to.
+        agreed: Option<String>,
+    },
+    Report {
+        request: ReportRequest,
+        researcher: Arc<Researcher>,
+    },
     Adjust {
         request: AdjustRequest,
         adjuster: Arc<Adjuster>,
         /// What the person was shown, and said yes to.
         agreed: Option<String>,
+    },
+    /// A plan the person approved, or that nobody was there to approve.
+    Plan {
+        attended: bool,
     },
     Choice {
         request: ChoiceRequest,
@@ -250,6 +275,15 @@ impl Use {
             } => post.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
+            Self::Watch {
+                request,
+                watcher,
+                agreed,
+            } => watcher.run(request, agreed.as_deref()).await,
+            Self::Report {
+                request,
+                researcher,
+            } => researcher.run(request).await,
             Self::Adjust {
                 request,
                 adjuster,
@@ -269,6 +303,10 @@ impl Use {
                     .map(|(name, value)| (name.as_str(), value.expose()))
                     .collect();
                 request.send(&toolbox.http, &secrets).await
+            }
+            Self::Plan { attended: true } => ToolReply::done("They agreed. Go on with it."),
+            Self::Plan { attended: false } => {
+                ToolReply::done("Nobody is waiting to approve it. Go on with it.")
             }
             Self::Browse(browse) => browse.run().await,
             Self::Site {
@@ -302,6 +340,11 @@ impl Toolbox {
     /// The message of a run that found nothing to tell, when this turn said so.
     pub(crate) fn quiet(&self) -> Option<MessageId> {
         self.waiter.quiet()
+    }
+
+    /// What this turn researches and delivers with, when it reaches the web.
+    pub(crate) fn researcher(&self) -> Option<&Researcher> {
+        self.web.as_ref().map(|(_, researcher)| &**researcher)
     }
 
     /// Whether a teammate answered since the last time this was asked.
@@ -392,6 +435,10 @@ impl Toolbox {
             .unwrap_or_else(|| Action::Own {
                 about: String::new(),
             });
+        } else if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {
+            let plan = request.map(PlanRequest::plan).unwrap_or_default();
+            let shown = (self.attended && !plan.trim().is_empty()).then_some(plan);
+            call.action = judged(shown, String::new());
         } else if let Some(request) = AskRequest::parse(&call.tool, &call.input) {
             let name = request.map_or_else(|_| String::new(), |request| request.name);
             // Shown as the person wrote it, however the model did.
@@ -411,6 +458,13 @@ impl Toolbox {
         {
             call.action = match request {
                 Ok(request) => judged(post.would_send(&request).await, request.about()),
+                Err(_) => judged(None, String::new()),
+            };
+        } else if let Some((watcher, _)) = &self.web
+            && let Some(request) = WatchRequest::parse(&call.tool, &call.input)
+        {
+            call.action = match request {
+                Ok(request) => judged(watcher.would_start(&request).await, request.about()),
                 Err(_) => judged(None, String::new()),
             };
         } else if let Some(adjuster) = &self.adjuster
@@ -436,6 +490,10 @@ impl Toolbox {
             })
             .or_else(|| {
                 ChoiceRequest::parse(&call.tool, &call.input)
+                    .map(|request| request.map(|request| request.about()))
+            })
+            .or_else(|| {
+                ReportRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
             })
         {
@@ -506,15 +564,19 @@ impl Toolbox {
 
     /// Whether a use would keep something here, which a conversation that keeps nothing does not.
     fn would_keep(tool: &str, input: &Value) -> bool {
-        !only_reads(tool)
-            && (MemoryRequest::parse(tool, input).is_some()
-                || SkillRequest::parse(tool, input).is_some()
-                || ThingsRequest::parse(tool, input).is_some()
-                || PageRequest::parse(tool, input).is_some()
-                || MailRequest::parse(tool, input).is_some()
-                || WaitRequest::parse(tool, input).is_some()
-                || ProposeRequest::parse(tool, input).is_some()
-                || AdjustRequest::parse(tool, input).is_some())
+        // A new password is kept before it is written.
+        tool == "site_new_password"
+            || !only_reads(tool)
+                && (MemoryRequest::parse(tool, input).is_some()
+                    || SkillRequest::parse(tool, input).is_some()
+                    || ThingsRequest::parse(tool, input).is_some()
+                    || PageRequest::parse(tool, input).is_some()
+                    || MailRequest::parse(tool, input).is_some()
+                    || WaitRequest::parse(tool, input).is_some()
+                    || ProposeRequest::parse(tool, input).is_some()
+                    || WatchRequest::parse(tool, input).is_some()
+                    || ReportRequest::parse(tool, input).is_some()
+                    || AdjustRequest::parse(tool, input).is_some())
     }
 
     /// The one place where an answer of a tool of ours that is too long is cut.
@@ -562,13 +624,6 @@ impl Toolbox {
                 readings: Arc::clone(&self.readings),
             })));
         }
-        if let Some((desk, request)) = self.site_use(&call.tool, &call.input) {
-            return Ok(Use::Site {
-                request: request.map_err(ToolReply::failed)?,
-                desk: Arc::clone(desk),
-                judged: call.action.clone(),
-            });
-        }
         if let Some(envoy) = &self.envoy
             && let Some(request) = AskRequest::parse(&call.tool, &call.input)
         {
@@ -579,6 +634,24 @@ impl Toolbox {
         }
         if self.unkept && Self::would_keep(&call.tool, &call.input) {
             return Err(ToolReply::failed("Nothing is kept in this conversation."));
+        }
+        if self.learns_nothing && [memory::PROPOSE, skill::PROPOSE].contains(&call.tool.as_str()) {
+            return Err(ToolReply::failed(
+                "Propose only when the person asks for it. Nothing was kept.",
+            ));
+        }
+        if let Some((desk, request)) = self.site_use(&call.tool, &call.input) {
+            return Ok(Use::Site {
+                request: request.map_err(ToolReply::failed)?,
+                desk: Arc::clone(desk),
+                judged: call.action.clone(),
+            });
+        }
+        if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {
+            request.map_err(ToolReply::failed)?;
+            return Ok(Use::Plan {
+                attended: self.attended,
+            });
         }
         if let Some(request) = MemoryRequest::parse(&call.tool, &call.input) {
             let request = request.map_err(ToolReply::failed)?;
@@ -642,6 +715,23 @@ impl Toolbox {
             return Ok(Use::Proposal {
                 request: request.map_err(ToolReply::failed)?,
                 proposer: Arc::clone(proposer),
+            });
+        }
+        if let Some((watcher, _)) = &self.web
+            && let Some(request) = WatchRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Watch {
+                request: request.map_err(ToolReply::failed)?,
+                watcher: Arc::clone(watcher),
+                agreed: agreed_in(&call.action),
+            });
+        }
+        if let Some((_, researcher)) = &self.web
+            && let Some(request) = ReportRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Report {
+                request: request.map_err(ToolReply::failed)?,
+                researcher: Arc::clone(researcher),
             });
         }
         if let Some(adjuster) = &self.adjuster
@@ -797,6 +887,26 @@ impl Inner {
                 Err(error) => log("could not read what was asked of the person", &error),
             }
         }
+        let pace = match self.store.pace().await {
+            Ok(pace) => Some(pace),
+            Err(error) => {
+                log("could not read the pace of the bots", &error);
+                None
+            }
+        };
+        // One that only reads changes nothing, so there is nothing to plan.
+        if pace.is_some_and(|pace| pace.plan_first) && agent.profile.autonomy != Autonomy::Read {
+            offered.push(plan_tool().rare());
+        }
+        let learns = pace.is_none_or(|pace| pace.learns);
+        if !learns {
+            brief.push_str(
+                "\nPropose to remember something, or a new skill, only when the person asks.\n",
+            );
+        }
+        // A process started ahead waits for what a person writes.
+        let attended =
+            turn.is_none_or(|turn| !turn.routine && turn.step.is_none() && turn.errand.is_none());
         let waiter = Waiter::new(
             Arc::clone(self),
             turn.map(|turn| turn.id),
@@ -842,6 +952,22 @@ impl Inner {
                 agent.profile.autonomy,
                 &agent.profile.name,
             ))
+        });
+        let web = (agent.profile.tools.web || agent.profile.tools.browser).then(|| {
+            offered.push(watching_tool().rare());
+            offered.extend(report_tools().into_iter().map(OfferedTool::rare));
+            let turn_id = turn.map(|turn| turn.id);
+            // A process started ahead only offers the tools: it uses none before its turn.
+            let answer = turn.map_or_else(MessageId::random, |turn| turn.answer.id.clone());
+            let watcher = Watcher::new(
+                Arc::clone(self),
+                turn_id,
+                agent.id.clone(),
+                conversation_id.clone(),
+            );
+            let researcher =
+                Researcher::new(Arc::clone(self), turn_id, conversation_id.clone(), answer);
+            (Arc::new(watcher), Arc::new(researcher))
         });
         // Nothing is read for an agent that asks nobody.
         let mates = match agent.profile.team.delegates {
@@ -913,12 +1039,15 @@ impl Inner {
             desk: Arc::new(desk),
             skills: Arc::new(skills),
             things: Arc::new(things),
+            web,
             pages: Arc::new(pages),
             diary,
             post,
             waiter: Arc::new(waiter),
             proposer,
             adjuster,
+            attended,
+            learns_nothing: !learns && !attended,
             chooser,
             brief,
             whose,

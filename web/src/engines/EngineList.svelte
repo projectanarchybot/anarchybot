@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import type { Engine, EngineInfo, Settings } from '../lib/protocol'
+  import type { CliEngine, EngineInfo, Settings } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { installCommands, toolNames } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
@@ -23,7 +23,7 @@
   let { settings }: Props = $props()
 
   const app = useApp()
-  const connecting: Record<Engine, Asking> = { claude: new Asking(), codex: new Asking() }
+  const connecting: Record<CliEngine, Asking> = { claude: new Asking(), codex: new Asking() }
   let choosingKey = $state(false)
   const engines = $derived(settings.engines)
   const signsIn = $derived(offersSignIn(settings))

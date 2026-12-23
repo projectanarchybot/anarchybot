@@ -1,0 +1,125 @@
+//! What is chosen for the installation as a whole: how many bots work at once and how they go
+//! about it, and the clock of a person.
+
+use std::sync::atomic::Ordering;
+
+use anarchy_store::{AgentId, Looking, Pace, PersonId, PersonTime};
+use jiff::tz::TimeZone;
+
+use crate::{Core, CoreError, Event};
+
+/// More than this and one computer only takes longer at each.
+pub(crate) const MOST_AT_ONCE: u8 = 16;
+
+impl Core {
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn pace(&self) -> Result<Pace, CoreError> {
+        Ok(self.inner.store.pace().await?)
+    }
+
+    /// The bots at work now, each with the name of its conversation. One that waits for the
+    /// person is not.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn at_work(&self) -> Result<Vec<(AgentId, String)>, CoreError> {
+        Ok(self.inner.store.at_work().await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn looking(&self) -> Result<Looking, CoreError> {
+        Ok(self.inner.store.looking().await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_looking(&self, looking: Looking) -> Result<(), CoreError> {
+        Ok(self.inner.store.set_looking(looking).await?)
+    }
+
+    /// How many work at once when the person picked no number.
+    #[must_use]
+    pub fn automatic_at_once(&self) -> usize {
+        self.inner.automatic_at_once
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the number cannot be used, or the database cannot be written.
+    pub async fn set_pace(&self, pace: Pace) -> Result<(), CoreError> {
+        if pace
+            .at_once
+            .is_some_and(|most| !(1..=MOST_AT_ONCE).contains(&most))
+        {
+            return Err(CoreError::Invalid("this many cannot work at once"));
+        }
+        self.inner.store.set_pace(pace).await?;
+        self.inner.keep_to(pace);
+        // A place may be free now for one that waits.
+        self.inner.wake.notify_one();
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn person_time(&self, person: PersonId) -> Result<PersonTime, CoreError> {
+        Ok(self.inner.store.person_time(person).await?)
+    }
+
+    /// Picks the time zone of a person, over the one of their browser, and has their routines
+    /// follow it. `None` goes back to the browser's.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such zone, or the database cannot be written.
+    pub async fn set_time_zone(
+        &self,
+        person: PersonId,
+        zone: Option<String>,
+    ) -> Result<(), CoreError> {
+        if zone
+            .as_deref()
+            .is_some_and(|zone| TimeZone::get(zone).is_err())
+        {
+            return Err(CoreError::Invalid("there is no such time zone"));
+        }
+        let store = &self.inner.store;
+        store.set_fixed_zone(person.clone(), zone).await?;
+        // Without any zone known, the routines keep the ones they have.
+        if let Some(zone) = store.person_time(person.clone()).await?.zone {
+            self.inner.move_routines(person.clone(), &zone).await?;
+        }
+        store.release_held(person, crate::now()).await?;
+        self.inner.rescheduled.notify_one();
+        self.inner.tell(Event::Routines);
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
+}
+
+impl crate::Inner {
+    /// Takes up how many may work at once.
+    pub(crate) fn keep_to(&self, pace: Pace) {
+        let most = pace.at_once.map_or(self.automatic_at_once, usize::from);
+        self.turns_at_once.store(most, Ordering::Relaxed);
+    }
+
+    /// How many may work at once.
+    pub(crate) fn turns_at_once(&self) -> usize {
+        self.turns_at_once.load(Ordering::Relaxed)
+    }
+
+    /// How many turns of one bot may run together: one place is always left for another bot.
+    pub(crate) fn turns_of_one_bot(&self) -> u32 {
+        let most = self.turns_at_once().saturating_sub(1).max(1);
+        u32::try_from(most).unwrap_or(u32::MAX)
+    }
+}
