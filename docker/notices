@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""The licences of what is shipped inside the programs, which asks that they go along with it.
+`docker/notices <node_modules>`, from the root of the project, prints them. It fails when
+something has no licence, or one that was not looked at."""
+
+import json
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+TARGETS = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+PROGRAMS = {"anarchy-server", "anarchy-voice"}
+FEATURES = "anarchy-voice/sherpa,anarchy-server/windowless"
+
+# None of these asks anything of the code of the project itself.
+FINE = {
+    "0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0", "CC0-1.0",
+    "CDLA-Permissive-2.0", "ISC", "MIT", "MIT-0", "OFL-1.1", "Unicode-3.0", "Unlicense", "Zlib",
+    "bzip2-1.0.6",
+}
+LICENCE_FILE = re.compile(r"(licen[cs]e|copying|copyright|notice|unlicense)", re.IGNORECASE)
+
+# What ends up inside the files of the screen: the rest of the packages only builds them.
+SCREEN = [
+    "@fontsource-variable/geist",
+    "@fontsource-variable/geist-mono",
+    "@xterm/addon-fit",
+    "@xterm/addon-web-links",
+    "@xterm/xterm",
+    "esm-env",
+    "marked",
+    "svelte",
+]
+
+# What the library of `docker/sherpa-lib` was linked with, in the versions its build names.
+HEARING = {
+    "ONNX Runtime 1.28.2": [
+        "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.2/LICENSE",
+        "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.2/ThirdPartyNotices.txt",
+    ],
+    "Eigen 5.0.1 (its source is at https://gitlab.com/libeigen/eigen)": [
+        "https://gitlab.com/libeigen/eigen/-/raw/5.0.1/COPYING.MPL2",
+    ],
+    "hclust-cpp 2026-02-25": [
+        "https://raw.githubusercontent.com/csukuangfj/hclust-cpp/2026-02-25/LICENSE",
+    ],
+    "JSON for Modern C++ 3.12.0": [
+        "https://raw.githubusercontent.com/nlohmann/json/v3.12.0/LICENSE.MIT",
+    ],
+    "kaldi-decoder 0.6.5": [
+        "https://raw.githubusercontent.com/k2-fsa/kaldi-decoder/v0.6.5/LICENSE",
+    ],
+    "kaldi-hmm-gmm 1.4.0": [
+        "https://raw.githubusercontent.com/csukuangfj/kaldi-hmm-gmm/v1.4.0/LICENSE",
+    ],
+    "kaldi-native-fbank 1.23.3": [
+        "https://raw.githubusercontent.com/csukuangfj/kaldi-native-fbank/v1.23.3/LICENSE",
+    ],
+    "kaldi-native-io 1.23.2": [
+        "https://raw.githubusercontent.com/csukuangfj/kaldi_native_io/v1.23.2/LICENSE",
+    ],
+    "kaldifst 1.9.2": [
+        "https://raw.githubusercontent.com/k2-fsa/kaldifst/v1.9.2/LICENSE",
+    ],
+    "KISS FFT": [
+        "https://raw.githubusercontent.com/mborgerding/kissfft/febd4caeed32e33ad8b2e0bb5ea77542c40f18ec/COPYING",
+        "https://raw.githubusercontent.com/mborgerding/kissfft/febd4caeed32e33ad8b2e0bb5ea77542c40f18ec/LICENSES/BSD-3-Clause",
+    ],
+    "OpenFst 1.8.5": [
+        "https://raw.githubusercontent.com/csukuangfj/openfst/v1.8.5-2026-11-21/COPYING",
+    ],
+    "simple-sentencepiece 0.7": [
+        "https://raw.githubusercontent.com/pkufool/simple-sentencepiece/v0.7/LICENSE",
+    ],
+    "utf8proc 2.12.0": [
+        "https://raw.githubusercontent.com/JuliaStrings/utf8proc/v2.12.0/LICENSE.md",
+    ],
+}
+
+# Not shipped: the person downloads them from who makes them. Their licence asks for the credit.
+DOWNLOADED = """\
+The voice is only downloaded when it is turned on, from who makes it:
+
+  Parakeet TDT 0.6B v3, by NVIDIA, under CC BY 4.0, converted for ONNX by the project sherpa-onnx
+  Pocket TTS, by Kyutai, the program under the MIT licence and the model under CC BY 4.0
+  The voice "eve", from the VCTK corpus of the University of Edinburgh, under CC BY 4.0
+
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/legalcode
+"""
+
+
+def choices(expression):
+    """Of an expression such as `(MIT OR Apache-2.0) AND Unicode-3.0`, what each part lets choose."""
+    return [
+        {choice.strip() for choice in re.split(r" OR |/", part.strip().strip("()"))}
+        for part in expression.split(" AND ")
+    ]
+
+
+def check(name, expression):
+    if not expression or not all(part & FINE for part in choices(expression)):
+        sys.exit(f"{name}: the licence {expression!r} was not looked at")
+
+
+def texts_in(folder):
+    return [
+        file.read_text(encoding="utf-8", errors="replace")
+        for file in sorted(folder.iterdir())
+        if file.is_file() and LICENCE_FILE.match(file.name)
+    ]
+
+
+def crates():
+    """What the programs are linked with on each system, without what only builds or tests them."""
+    found = {}
+    for target in TARGETS:
+        told = subprocess.run(
+            ["cargo", "metadata", "--locked", "--format-version", "1",
+             "--filter-platform", target, "--features", FEATURES],
+            check=True, stdout=subprocess.PIPE,
+        )
+        told = json.loads(told.stdout)
+        packages = {package["id"]: package for package in told["packages"]}
+        nodes = {node["id"]: node for node in told["resolve"]["nodes"]}
+        ahead = [key for key, package in packages.items() if package["name"] in PROGRAMS]
+        seen = set()
+        while ahead:
+            key = ahead.pop()
+            if key in seen:
+                continue
+            seen.add(key)
+            ahead += [
+                dep["pkg"] for dep in nodes[key]["deps"]
+                if any(kind["kind"] is None for kind in dep["dep_kinds"])
+            ]
+        found |= {key: packages[key] for key in seen if packages[key]["source"]}
+    return sorted(found.values(), key=lambda package: (package["name"], package["version"]))
+
+
+def fetched(address):
+    for wait in (2, 8, None):
+        try:
+            with urllib.request.urlopen(address, timeout=30) as answer:
+                return answer.read().decode("utf-8", errors="replace")
+        except OSError as error:
+            if wait is None:
+                sys.exit(f"{address}: {error}")
+            time.sleep(wait)
+
+
+def main():
+    modules = Path(sys.argv[1])
+    # Whoever has the same text shares it.
+    shared = {}
+
+    def add(name, text):
+        shared.setdefault(" ".join(text.split()), (text.strip("\n"), []))[1].append(name)
+
+    packages = crates()
+    folders = {package["id"]: Path(package["manifest_path"]).parent for package in packages}
+    apache = next(
+        texts_in(folders[package["id"]])[0] for package in packages if package["name"] == "sherpa-onnx"
+    )
+    for package in packages:
+        name = f"{package['name']} {package['version']}"
+        check(name, package["license"])
+        texts = texts_in(folders[package["id"]])
+        if not texts:
+            # Published without the text of the licence it names.
+            if not all("Apache-2.0" in part for part in choices(package["license"])):
+                sys.exit(f"{name}: published without the text of its licence")
+            texts = [apache]
+        for text in texts:
+            add(name, text)
+
+    for module in SCREEN:
+        told = json.loads((modules / module / "package.json").read_text(encoding="utf-8"))
+        name = f"{module} {told['version']}"
+        check(name, told["license"])
+        texts = texts_in(modules / module)
+        if not texts:
+            sys.exit(f"{name}: published without the text of its licence")
+        for text in texts:
+            add(name, text)
+
+    for name, addresses in HEARING.items():
+        for address in addresses:
+            add(name, fetched(address))
+
+    line = "=" * 80
+    print("anarchy-bot is under the licence of LICENSE.md. It is made with the work of others,")
+    print("each under its own licence, which follows.\n")
+    print(DOWNLOADED)
+    for text, names in sorted(shared.values(), key=lambda entry: entry[1][0].lower()):
+        print(f"{line}\n{', '.join(names)}\n{line}\n\n{text}\n")
+
+
+main()

@@ -41,6 +41,8 @@ Name: "autostart"; Description: "{cm:AutoStart}"; Flags: unchecked
 Source: "{#Build}\anarchy-bot.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\anarchy-botw.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\anarchy-voice.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Build}\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Build}\NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\anarchy-bot"; Filename: "{app}\anarchy-botw.exe"; Parameters: "open"; IconFilename: "{app}\anarchy-bot.exe"
