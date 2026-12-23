@@ -39,6 +39,7 @@ jobs:
       - run: npm run check
       # Reads back the drawings of QR codes the screen makes.
       - run: sudo apt-get install -y --no-install-recommends zbar-tools
+        if: ${{ !cancelled() }}
       - run: npm test
         if: ${{ !cancelled() }}
 

@@ -311,7 +311,9 @@ fn select(connection: &Connection, sight: &Sight, id: &LivePageId) -> Result<Liv
             p.changed_at, p.kept, p.everybody, ifnull(p.owner = ?2, 0), p.blocks, l.until,
             l.password IS NOT NULL
         FROM pages p LEFT JOIN page_links l ON l.page_id = p.id
-        WHERE p.id = ?1 AND (p.owner = ?2 OR p.everybody OR NOT p.kept)";
+        WHERE p.id = ?1 AND (p.owner = ?2 OR p.everybody OR NOT p.kept AND NOT EXISTS (
+            SELECT 1 FROM conversations c WHERE c.id = p.conversation_id
+                AND c.owner IS NOT NULL AND c.owner IS NOT ?2))";
     let page = connection
         .prepare_cached(sql)?
         .query_row(params![id, sight], read_page)

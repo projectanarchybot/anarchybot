@@ -99,6 +99,7 @@ text_ids!(
     SkillId,
     PersonId,
     InvitationId,
+    RoleId,
     GroupId,
     FolderId,
     FlowId,
@@ -193,6 +194,12 @@ impl Engine {
 }
 
 text_enums! {
+    /// Who uses a bot besides whoever made it.
+    Audience {
+        Mine = "mine",
+        Everybody = "everybody",
+        Chosen = "chosen",
+    }
     /// What a memory is about. The screen says each in words.
     FactSubject {
         Family = "family",
@@ -258,6 +265,8 @@ text_enums! {
         Viewer = "viewer",
         /// Gives orders to the agents.
         Member = "member",
+        /// Also looks after the people and the general settings, without seeing what is private.
+        Admin = "admin",
         /// Also holds the accounts, the keys and the computer.
         Owner = "owner",
     }
@@ -448,6 +457,8 @@ text_enums! {
         Often = "often",
         /// Its bot was retired with nobody to keep it.
         Retired = "retired",
+        /// Whose it is no longer uses its bot.
+        Access = "access",
     }
     /// When an automation asks the person: before the bot starts and at every change, or only
     /// for what a bot at `ask` would. `never` asks as `outside`: nothing leaves without a yes.
@@ -790,6 +801,36 @@ pub struct Message {
     /// Of an answer of a watch, the change that began it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub news: Option<Box<News>>,
+}
+
+impl Message {
+    /// One that is whole, with words alone.
+    #[must_use]
+    pub fn plain(id: MessageId, agent_id: Option<AgentId>, at: i64, text: String) -> Self {
+        Self {
+            id,
+            agent_id,
+            routine: None,
+            automation: None,
+            at,
+            text,
+            open: false,
+            steps: Vec::new(),
+            approval: None,
+            answered: None,
+            read_by: None,
+            asked: None,
+            switched: None,
+            sourced: false,
+            by: None,
+            adjustments: Vec::new(),
+            quotes: Vec::new(),
+            reactions: Vec::new(),
+            next: None,
+            news: None,
+            app: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

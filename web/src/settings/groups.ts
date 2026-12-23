@@ -14,9 +14,12 @@ type GeneralCard = 'programa' | 'rodando' | 'ritmo' | 'horario' | 'padrao'
 
 export type Look = { icon: IconSource; tone: 'blue' | 'violet' | 'green' | 'orange' | 'pink' }
 
-/** Whether this person has the card of a group: some are only of the owner, and some not of who only watches. */
+/**
+ * Whether this person has the card of a group: some are only of the owner, and some not of who only
+ * watches. The people are also of who only divides things with them.
+ */
 export const hasGroup = ({ owns, participates }: App, name: SettingsGroup): boolean =>
-  (owns || SHARED_GROUPS.includes(name)) && (participates || !KEPT_GROUPS.includes(name))
+  (owns || SHARED_GROUPS.includes(name) || (name === 'pessoas' && participates)) && (participates || !KEPT_GROUPS.includes(name))
 
 /** Only of who has everything shown: the simple screens neither name nor offer them. */
 export const ADVANCED_GROUPS: SettingsGroup[] = ['servicos', 'ferramentas', 'conectores', 'cofre']
@@ -25,7 +28,7 @@ export const ADVANCED_GROUPS: SettingsGroup[] = ['servicos', 'ferramentas', 'con
 export const KEPT_GROUPS: SettingsGroup[] = ['senhas', 'dados']
 
 /** The ones with something for who is not the owner. */
-export const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso', ...KEPT_GROUPS]
+const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso', ...KEPT_GROUPS]
 
 export const groupLooks: Record<CardName, Look> = {
   modelos: { icon: more.cpu, tone: 'blue' },

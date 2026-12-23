@@ -160,10 +160,10 @@ impl Browsers {
 
     /// Lets the page of a conversation stop, once the bot waits for nothing in it: it wakes when
     /// somebody looks at it or the bot uses it again.
-    pub fn rest(&self, conversation: &str, agent: &str) {
+    pub fn rest(&self, conversation: &str, theirs: impl Fn(&str) -> bool) {
         let window = lock(&self.windows).get(conversation).cloned();
         if let Some(window) = window {
-            window.rest(agent);
+            window.rest(theirs);
         }
     }
 
@@ -335,6 +335,36 @@ impl Browsers {
         for (_, one) in running.drain() {
             self.end(&one).await;
         }
+    }
+
+    /// Closes the browser of an agent, which keeps what it was signed in to.
+    pub async fn close(&self, agent: &str) {
+        let mut running = self.running.lock().await;
+        if let Some(one) = running.remove(agent) {
+            self.end(&one).await;
+        }
+    }
+
+    /// Erases a shared profile, with what each person signed in to in it.
+    ///
+    /// # Errors
+    ///
+    /// When a profile is there and cannot be erased.
+    pub async fn forget_every(&self, key: &str) -> io::Result<()> {
+        self.forget(key).await?;
+        let mut folders = match tokio::fs::read_dir(&self.setup.profiles).await {
+            Ok(folders) => folders,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        let of_one = format!("{key}@");
+        while let Some(folder) = folders.next_entry().await? {
+            let name = folder.file_name();
+            if let Some(name) = name.to_str().filter(|name| name.starts_with(&of_one)) {
+                self.forget(name).await?;
+            }
+        }
+        Ok(())
     }
 
     /// Closes the browser of an agent, or of a shared profile, and erases what it was signed in

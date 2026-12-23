@@ -5,7 +5,18 @@ use anarchy_store::{FailureKind, Language, News, Proposed};
 
 use crate::watches::money_of;
 
+/// What a note from one person of the house to another is said with.
+pub(crate) struct NoteWords {
+    /// Before who sent it.
+    pub(crate) from: &'static str,
+    /// Before whom it is for, as it is asked.
+    pub(crate) to: &'static str,
+    /// When who sent it has no name.
+    pub(crate) someone: &'static str,
+}
+
 pub(super) struct Words {
+    note: NoteWords,
     pub(super) request: &'static str,
     pub(super) answered: &'static str,
     pub(super) failed: &'static str,
@@ -16,6 +27,7 @@ pub(super) struct Words {
     /// Before the value it had.
     was: &'static str,
     pub(super) automation_off: &'static str,
+    pub(super) no_access: &'static str,
     pub(super) too_often: &'static str,
     pub(super) near_limit: &'static str,
     pub(super) limit_reached: &'static str,
@@ -174,6 +186,10 @@ pub(crate) fn news_words(language: Language, news: &News) -> (String, Option<Str
 }
 
 /// The title and the question asked of who has not come for long.
+pub(crate) fn note_words(language: Language) -> &'static NoteWords {
+    &of(language).note
+}
+
 pub(crate) fn away_words(language: Language) -> (&'static str, &'static str) {
     let words = of(language);
     (words.away_title, words.away_question)
@@ -192,6 +208,7 @@ const PT: Words = Words {
     moved: ["caiu para", "subiu para", "agora está em", "mudou"],
     was: "Era",
     automation_off: "A automação foi desligada: um bot ou uma pasta dela não existe mais",
+    no_access: "Parou: você não usa mais um dos bots",
     too_often: "A automação foi desligada: rodou vezes demais em uma hora",
     near_limit: "O time já gastou 80% do limite do mês",
     limit_reached: "O limite do mês acabou. Ninguém começa outra resposta.",
@@ -220,6 +237,11 @@ const PT: Words = Words {
         "A rotina falhou três vezes e foi desligada: a conversa ficou longa demais. Peça uma conversa nova a cada vez.",
         "A rotina falhou três vezes e foi desligada. O motivo está na conversa.",
     ],
+    note: NoteWords {
+        from: "Recado de",
+        to: "Recado para",
+        someone: "Recado",
+    },
     away: "Faz tempo que você não aparece. Manter as rotinas ligadas?",
     away_title: "Manter as rotinas ligadas?",
     away_question: "Faz um tempo que você não aparece. Quer que eu mantenha as rotinas ligadas? Sem resposta em 7 dias, eu pauso. Os lembretes continuam.",
@@ -303,6 +325,7 @@ const EN: Words = Words {
     moved: ["fell to", "rose to", "is now at", "changed"],
     was: "It was",
     automation_off: "The automation was turned off: one of its bots or folders is gone",
+    no_access: "Stopped: you no longer use one of its bots",
     too_often: "The automation was turned off: it ran too many times in an hour",
     near_limit: "The team already spent 80% of the limit of the month",
     limit_reached: "The limit of the month is over. Nobody starts another answer.",
@@ -331,6 +354,11 @@ const EN: Words = Words {
         "The routine failed three times and was turned off: the conversation grew too long. Ask for a new one each time.",
         "The routine failed three times and was turned off. The conversation says why.",
     ],
+    note: NoteWords {
+        from: "A note from",
+        to: "Note to",
+        someone: "A note",
+    },
     away: "You have not been around. Keep the routines on?",
     away_title: "Keep the routines on?",
     away_question: "You have not been around for a while. Do you want me to keep the routines on? With no answer in 7 days, I pause them. Reminders go on.",

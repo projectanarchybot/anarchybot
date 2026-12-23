@@ -4,7 +4,9 @@
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use crate::{AgentId, ConversationId, PersonId, Project, ProjectId, Store, StoreError};
+use crate::{
+    AgentId, ConversationId, PersonId, Project, ProjectId, Sight, Store, StoreError, access::seen,
+};
 
 /// How many of each thing the first screen lists.
 const SHOWN_AT_HOME: u32 = 3;
@@ -70,16 +72,19 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn project_uses(&self) -> Result<Vec<ProjectUse>, StoreError> {
-        self.read(|connection| {
-            let sql = "SELECT p.id, p.name, p.path, count(c.id),
+    pub async fn project_uses(&self, sight: Sight) -> Result<Vec<ProjectUse>, StoreError> {
+        self.read(move |connection| {
+            let seen = seen("c", 1);
+            let sql = format!(
+                "SELECT p.id, p.name, p.path, count(c.id),
                     max(p.used_at, ifnull(max(c.updated_at), 0))
                 FROM projects p LEFT JOIN conversations c
                     ON c.project_id = p.id AND c.removed_at IS NULL AND c.unkept_of IS NULL
-                        AND c.app_key IS NULL
-                GROUP BY p.id ORDER BY p.name COLLATE NOCASE, p.path";
-            let mut query = connection.prepare_cached(sql)?;
-            let uses = query.query_map([], |row| {
+                        AND c.app_key IS NULL AND {seen}
+                GROUP BY p.id ORDER BY p.name COLLATE NOCASE, p.path"
+            );
+            let mut query = connection.prepare_cached(&sql)?;
+            let uses = query.query_map([sight], |row| {
                 Ok(ProjectUse {
                     project: Project {
                         id: row.get(0)?,
@@ -105,19 +110,22 @@ impl Store {
         project_id: ProjectId,
         person_id: PersonId,
     ) -> Result<Home, StoreError> {
-        let calls_me = self.persona(person_id).await?.calls_me;
+        let calls_me = self.persona(person_id.clone()).await?.calls_me;
         self.read(move |connection| {
-            let sql = "SELECT c.id, c.title, t.agent_id, t.ended_at, EXISTS (
+            let seen_conversation = seen("c", 3);
+            let sql = format!(
+                "SELECT c.id, c.title, t.agent_id, t.ended_at, EXISTS (
                     SELECT 1 FROM changes k
                     WHERE k.conversation_id = c.id AND k.agent_id = t.agent_id)
                 FROM conversations c JOIN turns t ON t.id = (
                     SELECT id FROM turns WHERE conversation_id = c.id AND state = 'done'
                     ORDER BY ended_at DESC, id DESC LIMIT 1)
                 WHERE c.project_id = ?1 AND c.removed_at IS NULL AND c.unkept_of IS NULL
-                    AND c.app_key IS NULL
-                ORDER BY t.ended_at DESC LIMIT ?2";
-            let mut query = connection.prepare_cached(sql)?;
-            let ready = query.query_map(params![project_id, SHOWN_AT_HOME], |row| {
+                    AND c.app_key IS NULL AND {seen_conversation}
+                ORDER BY t.ended_at DESC LIMIT ?2"
+            );
+            let mut query = connection.prepare_cached(&sql)?;
+            let ready = query.query_map(params![project_id, SHOWN_AT_HOME, person_id], |row| {
                 Ok(Ready {
                     conversation_id: row.get(0)?,
                     title: row.get(1)?,
@@ -127,11 +135,14 @@ impl Store {
                 })
             })?;
             let ready = ready.collect::<Result<_, _>>()?;
-            let sql = "SELECT agent_id, name, next_at FROM routines
-                WHERE project_id = ?1 AND enabled AND next_at IS NOT NULL
-                ORDER BY next_at, id LIMIT ?2";
-            let mut query = connection.prepare_cached(sql)?;
-            let coming = query.query_map(params![project_id, SHOWN_AT_HOME], |row| {
+            let seen_routine = seen("r", 3);
+            let sql = format!(
+                "SELECT agent_id, name, next_at FROM routines r
+                WHERE project_id = ?1 AND enabled AND next_at IS NOT NULL AND {seen_routine}
+                ORDER BY next_at, id LIMIT ?2"
+            );
+            let mut query = connection.prepare_cached(&sql)?;
+            let coming = query.query_map(params![project_id, SHOWN_AT_HOME, person_id], |row| {
                 Ok(Coming {
                     agent_id: row.get(0)?,
                     name: row.get(1)?,

@@ -37,7 +37,7 @@ async fn save(team: &Team, draft: &SkillDraft, answers: Option<ProposalId>) -> R
 }
 
 async fn waiting(team: &Team) -> Result<Vec<SkillProposal>> {
-    Ok(team.core.skills().await?.proposals)
+    Ok(team.core.skills(Some(PersonId::owner())).await?.proposals)
 }
 
 async fn uses(team: &Team, id: &SkillId) -> Result<u32> {
@@ -107,11 +107,16 @@ async fn what_an_agent_proposes_always_waits_even_when_it_acts_by_itself() -> Re
 
         let said = last_text(&team, &id).await?;
         assert!(said.starts_with("ok: It waits"), "{engine:?}: {said}");
-        let overview = team.core.skills().await?;
+        let overview = team.core.skills(Some(PersonId::owner())).await?;
         assert!(overview.skills.is_empty(), "{engine:?}");
         let proposal = overview.proposals.first().context("nothing waits")?;
         assert_eq!((proposal.skill_id.as_ref(), proposal.stale), (None, false));
-        assert_eq!(team.core.skill_proposals_waiting().await?, 1);
+        assert_eq!(
+            team.core
+                .skill_proposals_waiting(Some(PersonId::owner()))
+                .await?,
+            1
+        );
     }
     Ok(())
 }
@@ -247,7 +252,11 @@ async fn skills_are_read_from_a_folder_without_following_what_leads_out() -> Res
     assert_eq!(told, [("boa", "Faz", false), ("fora", "", true)]);
     assert!(team.core.read_skill_folder("relative").await.is_err());
     assert!(
-        team.core.skills().await?.skills.is_empty(),
+        team.core
+            .skills(Some(PersonId::owner()))
+            .await?
+            .skills
+            .is_empty(),
         "reading keeps nothing"
     );
     Ok(())

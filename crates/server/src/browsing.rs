@@ -9,7 +9,7 @@ use std::{
 };
 
 use anarchy_browser::{Area, Did, Frame, Input, Replay, Seen, Size, Step, TabSeen, View, Viewer};
-use anarchy_core::Who;
+use anarchy_core::{Who, bot_of_profile};
 use anarchy_engine::Deed;
 use anarchy_store::{AgentId, BrowserId, ConversationId, TaughtId};
 use axum::extract::ws::{Message, WebSocket};
@@ -200,7 +200,7 @@ impl<'a> From<&'a Did> for Line<'a> {
 
 fn state(view: &View) -> Message {
     Message::Text(wire::frame(&Told::State {
-        agent_id: view.agent.as_deref(),
+        agent_id: view.agent.as_deref().map(bot_of_profile),
         url: &view.place.url,
         title: &view.place.title,
         can_back: view.place.back,
@@ -314,6 +314,41 @@ impl Pictures {
     }
 }
 
+/// Whose browser the window shows, to hide from who takes part the one of somebody else: with it
+/// they would act as that person. Who only looks sees what the conversation shows.
+#[derive(Default)]
+struct Shows {
+    profile: Option<String>,
+    another: bool,
+    /// The bot of a page the person may see, whose learning is listed.
+    bot: Option<AgentId>,
+}
+
+impl Shows {
+    /// Notes what the window now shows. True when the bot whose learning is listed changed.
+    async fn note_bot(&mut self, app: &App, who: &Who, profile: Option<&str>) -> bool {
+        self.note(app, who, profile).await;
+        let shown = profile.filter(|_| !self.another);
+        let bot = shown.and_then(|one| bot_of_profile(one).parse().ok());
+        let changed = bot != self.bot;
+        self.bot = bot;
+        changed
+    }
+
+    async fn note(&mut self, app: &App, who: &Who, profile: Option<&str>) {
+        if who.role < roles::least_in_browser(&Command::Take) || self.profile.as_deref() == profile
+        {
+            return;
+        }
+        self.another = match profile {
+            // When it cannot be told whose it is, it is not shown.
+            Some(profile) => !matches!(app.core.browses_as(profile, &who.person).await, Ok(true)),
+            None => false,
+        };
+        self.profile = profile.map(str::to_owned);
+    }
+}
+
 /// Does what was asked. Returns what to answer, if anything.
 async fn obey(
     app: &App,
@@ -321,12 +356,21 @@ async fn obey(
     viewer: &mut Viewer,
     pictures: &mut Pictures,
     who: &Who,
-    agent: Option<&AgentId>,
+    shows: &Shows,
     command: Command,
 ) -> Option<Message> {
+    if shows.another {
+        match command {
+            // What the screen says by itself is left unanswered.
+            Command::Size(_) => return None,
+            Command::Shown | Command::Give => {}
+            _ => return Some(Message::Text(wire::frame(&Told::Refused))),
+        }
+    }
     if who.role < roles::least_in_browser(&command) {
         return Some(Message::Text(wire::frame(&Told::Refused)));
     }
+    let agent = shows.bot.as_ref();
     let done = match command {
         Command::Size(size) => {
             viewer.resize(size).await;
@@ -448,29 +492,36 @@ pub(crate) async fn serve(
     let ended = app.viewers.of(&who.browser);
     let (mut sink, mut stream) = socket.split();
     let mut pictures = Pictures::default();
+    let mut shows = Shows::default();
     let ping_every = app.ping_every;
     let mut ping = interval_at(Instant::now() + ping_every, ping_every);
     // A browser that answers no ping is gone.
     let silence: Duration = ping_every * 5 / 2;
     let mut heard = Instant::now();
     let serving = async {
-        // The bot of the page shown, whose learning is listed.
-        let mut agent: Option<AgentId> = None;
         loop {
             let mut also = None;
             let due = pictures.due();
             let message = tokio::select! {
                 seen = viewer.next() => match seen {
                     Seen::View(view) => {
-                        let now = view.agent.as_deref().and_then(|one| one.parse().ok());
-                        if now != agent {
-                            agent = now;
-                            also = match &agent {
-                                Some(agent) => learned(&app, agent, &who).await,
-                                None => None,
-                            };
+                        if shows.note_bot(&app, &who, view.agent.as_deref()).await
+                            && let Some(bot) = &shows.bot
+                        {
+                            also = learned(&app, bot, &who).await;
                         }
-                        Some(state(&view))
+                        Some(match shows.another {
+                            true => state(&View {
+                                size: view.size,
+                                held: view.held,
+                                ..View::default()
+                            }),
+                            false => state(&view),
+                        })
+                    }
+                    Seen::Frame(frame) if shows.another => {
+                        viewer.received(&frame);
+                        None
                     }
                     Seen::Frame(frame) => pictures.came(&viewer, frame),
                 },
@@ -479,8 +530,7 @@ pub(crate) async fn serve(
                     match received {
                         Some(Ok(Message::Text(text))) => match serde_json::from_str(&text) {
                             Ok(command) => {
-                                let agent = agent.as_ref();
-                                obey(&app, &conversation, &mut viewer, &mut pictures, &who, agent, command).await
+                                obey(&app, &conversation, &mut viewer, &mut pictures, &who, &shows, command).await
                             }
                             Err(_) => break,
                         },

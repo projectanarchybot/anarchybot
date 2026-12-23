@@ -109,7 +109,8 @@ impl Store {
     }
 
     /// The profile a bot uses when it answers this person, with the password of its other address
-    /// as sealed. One private to another is as if there were none.
+    /// as sealed. One private to another is as if there were none, and so is another person's that
+    /// goes out by an address of theirs, unless that person owns the server.
     ///
     /// # Errors
     ///
@@ -124,7 +125,8 @@ impl Store {
                 "{PROFILE} WHERE id = coalesce(
                     (SELECT b.profile_id FROM browser_profile_agents b
                         JOIN browser_profiles p ON p.id = b.profile_id
-                        WHERE b.agent_id = ?1 AND (p.private = 0 OR p.owner = ?2)),
+                        WHERE b.agent_id = ?1 AND (p.owner = ?2 OR (p.private = 0
+                            AND (p.owner = 'owner' OR p.proxy IS NULL)))),
                     'first')"
             );
             let profile = connection.query_row(&sql, params![agent_id, person], profile_of)?;
@@ -137,11 +139,13 @@ impl Store {
     }
 
     /// Creates or changes a profile, with the bots that use it, which leave the one they were in.
-    /// Without a password, keeps the one it has, unless its address changed.
+    /// Without a password, keeps the one it has, unless its address changed. A bot that is in
+    /// another person's profile stays there, unless it is the server's owner who asks.
     ///
     /// # Errors
     ///
-    /// Fails when the profile is another person's and private, or a bot does not exist.
+    /// Fails when the profile is another person's, which only the server's owner changes when it
+    /// is not private, or a bot does not exist.
     pub async fn put_browser_profile(
         &self,
         person: PersonId,
@@ -162,8 +166,8 @@ impl Store {
                 })
                 .optional()?;
             if let Some((owner, private, ..)) = &before
-                && *private
                 && *owner != person
+                && (*private || person != PersonId::owner())
             {
                 return Err(StoreError::NotFound("profile"));
             }
@@ -207,8 +211,10 @@ impl Store {
                 for agent in &profile.agent_ids {
                     let sql = "INSERT INTO browser_profile_agents (agent_id, profile_id)
                         VALUES (?1, ?2)
-                        ON CONFLICT (agent_id) DO UPDATE SET profile_id = ?2";
-                    connection.execute(sql, params![agent, profile.id])?;
+                        ON CONFLICT (agent_id) DO UPDATE SET profile_id = ?2
+                        WHERE ?3 = 'owner' OR ?3 = (SELECT owner FROM browser_profiles
+                            WHERE id = browser_profile_agents.profile_id)";
+                    connection.execute(sql, params![agent, profile.id, person])?;
                 }
             }
             Ok(())
@@ -216,7 +222,8 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Removes a profile a person sees, but never the first. Its bots go back to the first.
+    /// Removes a profile of the person, or any not private for the server's owner, but never the
+    /// first. Its bots go back to the first.
     ///
     /// # Errors
     ///
@@ -228,7 +235,8 @@ impl Store {
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "DELETE FROM browser_profiles
-                WHERE id = ?1 AND id <> 'first' AND (private = 0 OR owner = ?2)";
+                WHERE id = ?1 AND id <> 'first'
+                    AND (owner = ?2 OR (private = 0 AND ?2 = 'owner'))";
             match connection.execute(sql, params![id, person])? {
                 0 => Err(StoreError::NotFound("profile")),
                 _ => Ok(()),

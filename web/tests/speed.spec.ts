@@ -8,6 +8,13 @@ import { composer } from './steer'
 // its disk: there the first number only catches what became much slower.
 const OPEN_MS = process.platform === 'win32' ? 600 : 300
 const SWITCH_MS = 50
+/** What `paceOf` takes on the usual machine with Linux of CI. */
+const USUAL_PACE_MS = 18
+
+/** The target of a switch on a machine of this pace. The ones with Linux are up to half as slow again as
+ *  the usual one, and the same code goes from 31 to 61 ms with them; on the usual one the target is whole. */
+const switchTarget = (pace: number) =>
+  process.platform === 'linux' ? SWITCH_MS * Math.min(1.5, Math.max(1, pace / USUAL_PACE_MS)) : SWITCH_MS
 
 const median = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)] ?? Number.NaN
 const show = (values: number[]) => values.map((value) => value.toFixed(1)).join(', ')
@@ -131,10 +138,12 @@ test('changes conversation without a wait', async ({ page }) => {
   for (let i = 0; i < 8; i++) {
     times.push(await switchTo(page, i % 2 ? 'Tela de agenda no celular' : 'Pix cobrado em dobro'))
   }
-  console.log(`pace of the machine: ${(await paceOf(page)).toFixed(1)} ms`)
+  const pace = await paceOf(page)
+  const target = switchTarget(pace)
+  console.log(`pace of the machine: ${pace.toFixed(1)} ms, so a switch takes at most ${target.toFixed(1)} ms`)
   console.log(`switch: first time median ${median(firsts).toFixed(1)} ms (${show(firsts)}), then median ${median(times).toFixed(1)} ms (${show(times)})`)
-  expect(median(firsts)).toBeLessThan(SWITCH_MS)
-  expect(median(times)).toBeLessThan(SWITCH_MS)
+  expect(median(firsts)).toBeLessThan(target)
+  expect(median(times)).toBeLessThan(target)
 })
 
 test('text arriving never holds the page', async ({ page }) => {

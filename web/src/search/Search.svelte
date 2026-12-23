@@ -15,6 +15,7 @@
   import NoBot from '../ui/NoBot.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import { more } from '../ui/moreIcons'
+  import { botLines, keptLines, type Line } from './lines'
 
   /** Long enough not to ask at every letter of a word being typed. */
   const PAUSE_MS = 80
@@ -27,32 +28,64 @@
 
   let text = $state('')
   let where = $state<'all' | 'project'>('all')
+  let show = $state<'all' | 'unread' | 'pinned'>('all')
   let field = $state<HTMLInputElement>()
 
   const projectId = $derived(where === 'project' ? app.workspace?.project?.id : undefined)
   const search = latest(() => {
     const asked = text.trim()
     const within = projectId
-    return asked === '' ? undefined : () => app.ask({ type: 'search', text: asked, projectId: within })
+    return asked === '' || calling || show !== 'all' ? undefined : () => app.ask({ type: 'search', text: asked, projectId: within })
   }, PAUSE_MS)
+  /** An @ calls a bot by name instead of looking for words. */
+  const calling = $derived(text.startsWith('@'))
+  const typed = $derived((calling ? text.slice(1) : text).trim())
   const found = $derived(search.value ?? [])
   const conversations = $derived(new Set(found.map((one) => one.conversationId)).size)
+
+  const unreadCount = $derived(app.workspace ? keptLines(app.workspace, app.order, 'unread', '').length : 0)
+  /** The bots called, then what the filter keeps. */
+  const lines = $derived.by((): Line[] => {
+    const workspace = app.workspace
+    if (!workspace) return []
+    const called = calling ? botLines(workspace, typed) : []
+    return show === 'all' ? called : [...called, ...keptLines(workspace, app.order, show, typed)]
+  })
+  const count = $derived(lines.length + found.length)
 
   /** The result Enter goes to: the first, until the arrows move. */
   let at = $derived.by(() => {
     void found
+    void lines
     return 0
   })
 
+  /** What the list says when a filter or a call leaves it empty. */
+  const nothing = $derived.by(() => {
+    if (lines.length > 0) return undefined
+    if (calling) return t.contacts.noBot
+    return show === 'unread' ? t.contacts.noUnread : show === 'pinned' ? t.contacts.noPinned : undefined
+  })
+
+  function go(line: Line) {
+    close()
+    location.hash = line.href
+  }
+
   const close = () => (app.searching = false)
 
+  function choose() {
+    const line = lines[at]
+    const message = found[at - lines.length]
+    if (line) go(line)
+    else if (message) void app.goTo(message)
+  }
+
   function onkeydown(event: KeyboardEvent) {
-    const count = found.length
-    const marked = found[at]
     if (event.isComposing || count === 0) return
     if (event.key === 'ArrowDown') at = (at + 1) % count
     else if (event.key === 'ArrowUp') at = (at + count - 1) % count
-    else if (event.key === 'Enter' && marked) void app.goTo(marked)
+    else if (event.key === 'Enter') choose()
     else return
     event.preventDefault()
   }
@@ -79,9 +112,9 @@
           class="control h-14 rounded-2xl! pr-13 pl-11 text-16 max-mid:h-12 max-mid:pr-4"
           role="combobox"
           aria-label={t.search.field}
-          aria-expanded={found.length > 0}
+          aria-expanded={count > 0}
           aria-controls={listId}
-          aria-activedescendant={found.length > 0 ? optionId(at) : undefined}
+          aria-activedescendant={count > 0 ? optionId(at) : undefined}
           aria-autocomplete="list"
           autocomplete="off"
           autocapitalize="off"
@@ -101,35 +134,70 @@
       </span>
     </div>
 
-    <div class="flex flex-none items-center justify-between gap-3 px-1.5 max-mid:px-0">
+    <div class="flex flex-none">
       <Segmented
-        label={t.search.where}
-        fill={narrow.current}
+        label={t.contacts.show}
+        fill
         options={[
-          { value: 'all', label: t.search.everywhere },
-          { value: 'project', label: t.search.here },
+          { value: 'all', label: t.contacts.all },
+          { value: 'unread', label: t.contacts.unread(unreadCount) },
+          { value: 'pinned', label: t.contacts.pinned },
         ]}
-        bind:value={where}
+        bind:value={show}
       />
-      {#if !narrow.current && conversations > 0}
-        <p class="text-13 text-muted">{t.search.conversations(conversations)}</p>
-      {/if}
     </div>
+
+    {#if show === 'all' && !calling}
+      <div class="flex flex-none items-center justify-between gap-3 px-1.5 max-mid:px-0">
+        <Segmented
+          label={t.search.where}
+          fill={narrow.current}
+          options={[
+            { value: 'all', label: t.search.everywhere },
+            { value: 'project', label: t.search.here },
+          ]}
+          bind:value={where}
+        />
+        {#if !narrow.current && conversations > 0}
+          <p class="text-13 text-muted">{t.search.conversations(conversations)}</p>
+        {/if}
+      </div>
+    {/if}
 
     {#if search.failure}<Alert>{search.failure}</Alert>{/if}
     {#if choosable(app.workspace?.agents ?? []).length === 0}<NoBot onfollow={close} />{/if}
-    <p class={['text-muted', found.length > 0 ? 'sr-only' : 'px-3 pb-2']} role="status">
-      {search.value ? t.search.results(found.length) : ''}
+    <p class={['text-muted', count > 0 ? 'sr-only' : 'px-3 pb-2']} role="status">
+      {nothing ?? (lines.length > 0 ? t.contacts.found(count) : search.value ? t.search.results(found.length) : '')}
     </p>
 
     <!-- A list with nothing in it is not announced as one. -->
     <div
       class="flex max-h-[50dvh] min-h-0 flex-col gap-0.5 overflow-y-auto [scrollbar-width:thin] max-mid:max-h-none"
       id={listId}
-      role={found.length > 0 ? 'listbox' : undefined}
-      aria-label={found.length > 0 ? t.search.found : undefined}
+      role={count > 0 ? 'listbox' : undefined}
+      aria-label={count > 0 ? t.search.found : undefined}
     >
-      {#each found as one, index (one.messageId)}
+      {#each lines as line, index (line.key)}
+        <button
+          type="button"
+          role="option"
+          id={optionId(index)}
+          tabindex="-1"
+          aria-selected={index === at}
+          class={['flex h-15 flex-none items-center gap-3 rounded-[18px] bg-field px-3.5 text-left', index > 0 && 'mt-3']}
+          onclick={() => go(line)}
+        >
+          {#if line.agent}<Bot agent={line.agent} size={36} state={app.stateOf(line.agent.id)} />{:else}<IconTile icon={more.user} tone="field" />{/if}
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate leading-5 font-semibold">{line.title}</span>
+            <span class="truncate text-13 leading-[18px] text-muted">{line.note}</span>
+          </span>
+          {#if line.unread}<span class="size-2.5 flex-none rounded-full bg-orange"><span class="sr-only">{t.unread}</span></span>{/if}
+          {#if !narrow.current}<Icon name="cornerDownLeft" size={16} class={index === at ? 'text-muted' : 'invisible'} />{/if}
+        </button>
+      {/each}
+      {#each found as one, position (one.messageId)}
+        {const index = $derived(lines.length + position)}
         {const agent = $derived(author(one))}
         <button
           type="button"

@@ -3,7 +3,7 @@
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{PersonId, Store, StoreError};
+use crate::{Muted, PersonId, Shelved, Store, StoreError, access::seen, contacts};
 
 /// Keys of apps a menu may hold: far more than there are, so that no one fills the database.
 const MENU_ROOM: usize = 40;
@@ -63,6 +63,12 @@ pub struct Arrangement {
     /// The conversations the person marked as not read.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unread: Vec<String>,
+    /// The bots and groups whose notices the person turned off, those that are over too.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub muted: Vec<Muted>,
+    /// The bots the person keeps in a folder.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shelved: Vec<Shelved>,
 }
 
 /// One thing taken to another place.
@@ -104,6 +110,8 @@ impl Store {
             let mut query = connection.prepare_cached(sql)?;
             let hidden = query.query_map([&person], |row| row.get(0))?;
             arrangement.hidden = hidden.collect::<rusqlite::Result<_>>()?;
+            arrangement.muted = contacts::muted(connection, &person)?;
+            arrangement.shelved = contacts::shelved(connection, &person)?;
             Ok(arrangement)
         })
         .await
@@ -121,11 +129,11 @@ impl Store {
             let before = current(connection, &person, moved.kind)?;
             let known = match moved.kind {
                 Arrangeable::Bot => before.iter().any(|one| one.id == moved.id),
-                Arrangeable::Group => is_group(connection, &moved.id)?,
+                Arrangeable::Group => is_group(connection, &person, &moved.id)?,
                 Arrangeable::App => is_key(&moved.id) && before.len() < MENU_ROOM,
                 Arrangeable::Made => moved.id.len() <= LONGEST_MADE && before.len() < MADE_ROOM,
                 Arrangeable::Unread => {
-                    is_conversation(connection, &moved.id)? && before.len() < UNREAD_ROOM
+                    is_conversation(connection, &person, &moved.id)? && before.len() < UNREAD_ROOM
                 }
             };
             if !known {
@@ -174,18 +182,24 @@ fn is_key(id: &str) -> bool {
     (1..=LONGEST_KEY).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_lowercase())
 }
 
-/// A conversation with more than one bot that everybody sees.
-fn is_group(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
-    let sql = "SELECT EXISTS (SELECT 1 FROM conversations c
-        WHERE c.id = ?1 AND c.removed_at IS NULL AND c.unkept_of IS NULL
-            AND (SELECT count(*) FROM participants p WHERE p.conversation_id = c.id) > 1)";
-    connection.query_row(sql, [id], |row| row.get(0))
+/// A conversation with more than one bot that the person sees.
+pub(crate) fn is_group(
+    connection: &Connection,
+    person: &PersonId,
+    id: &str,
+) -> rusqlite::Result<bool> {
+    let sql = "SELECT count(*) > 1 FROM participants WHERE conversation_id = ?1";
+    let several: bool = connection.query_row(sql, [id], |row| row.get(0))?;
+    Ok(several && is_conversation(connection, person, id)?)
 }
 
-fn is_conversation(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
-    let sql = "SELECT EXISTS (SELECT 1 FROM conversations
-        WHERE id = ?1 AND removed_at IS NULL AND unkept_of IS NULL)";
-    connection.query_row(sql, [id], |row| row.get(0))
+fn is_conversation(connection: &Connection, person: &PersonId, id: &str) -> rusqlite::Result<bool> {
+    let seen = seen("c", 2);
+    let sql = format!(
+        "SELECT EXISTS (SELECT 1 FROM conversations c
+            WHERE c.id = ?1 AND c.removed_at IS NULL AND c.unkept_of IS NULL AND {seen})"
+    );
+    connection.query_row(&sql, params![id, person], |row| row.get(0))
 }
 
 /// A whole list as it stands. The bots are all there: the ones never moved come last, oldest

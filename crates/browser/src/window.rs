@@ -278,10 +278,10 @@ impl Window {
         self.state().watchers > 0
     }
 
-    /// The bot waits for nothing here anymore.
-    pub(crate) fn rest(&self, agent: &str) {
+    /// The bot waits for nothing here anymore. `theirs` tells the names it browses by.
+    pub(crate) fn rest(&self, theirs: impl Fn(&str) -> bool) {
         let mut state = self.state();
-        if state.agent.as_deref() != Some(agent) {
+        if !state.agent.as_deref().is_some_and(theirs) {
             return;
         }
         state.done = true;

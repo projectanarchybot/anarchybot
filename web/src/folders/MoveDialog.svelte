@@ -1,18 +1,17 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { useApp } from '../lib/app.svelte'
   import type { ConversationFolder } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Dialog from '../ui/Dialog.svelte'
 
-  type Props = { conversationId: string; folders: ConversationFolder[]; onclose: () => void }
-  let { conversationId, folders, onclose }: Props = $props()
+  /** Where a conversation or a bot is kept, and `onmove` with where it is to be: out of every folder without one. */
+  type Props = { current?: string; folders: ConversationFolder[]; onmove: (folderId?: string) => void; onclose: () => void }
+  let { current = '', folders, onmove, onclose }: Props = $props()
 
-  const app = useApp()
-  let chosen = $state(untrack(() => app.workspace?.conversations.find((one) => one.id === conversationId)?.folderId ?? ''))
+  let chosen = $state(untrack(() => current))
 
   function move() {
-    app.moveConversation(conversationId, chosen || undefined)
+    onmove(chosen || undefined)
     onclose()
   }
 </script>

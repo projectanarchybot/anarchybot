@@ -224,7 +224,7 @@ async fn a_page_that_rested_goes_on_for_the_bot_and_for_the_person() -> Result<(
     let page = ground.open("nina", "/").await?;
     let window = ground.browsers.window("with-nina");
 
-    window.rest("nina");
+    window.rest(|name| name == "nina");
     sleep(Duration::from_millis(500)).await;
     let add = Request::Click {
         r#ref: mark(&page, "\"Add\"")?,
@@ -234,7 +234,7 @@ async fn a_page_that_rested_goes_on_for_the_bot_and_for_the_person() -> Result<(
     assert_eq!(said, "bread", "{}: {:?}", done.text, done.page);
     assert_eq!(run_script(&ground, VISIBILITY).await?, "visible");
 
-    window.rest("nina");
+    window.rest(|name| name == "nina");
     sleep(Duration::from_millis(500)).await;
     let mut viewer = looking(&ground).await;
     viewer.take_over();

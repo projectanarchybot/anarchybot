@@ -123,6 +123,16 @@ function anywhereScreens(): Screen[] {
 }
 
 const peopleLoaded = appears('heading', 'Quem tem acesso')
+const severalLink = async (page: Page) => {
+  await page.getByRole('radio', { name: 'Várias' }).check()
+  await press(page, 'Criar link')
+  await expect(page.getByRole('button', { name: 'Copiar', exact: true })).toBeVisible()
+}
+const roleOpened = async (page: Page) => {
+  await press(page, /^Filhos/)
+  await expect(page.getByRole('dialog', { name: 'Filhos' })).toBeVisible()
+}
+const house = '/?scene=house#/configuracoes/pessoas'
 const inviting = async (page: Page) => {
   await page.getByRole('textbox', { name: 'Nome ou e-mail' }).fill('rita@exemplo.com')
   await press(page, 'Criar convite')
@@ -691,6 +701,41 @@ const SIZES = [
   { prefix: 'celular-', size: phone },
 ]
 
+/** The bots by subject, what is left to read and the muting, to be compared with their drawings. */
+function contactScreens(): Screen[] {
+  const setup = async (page: Page) => {
+    await atDrawingHour(page)
+    // Seen after what it last finished, so that no bot says it is done, and one folder is shut.
+    await page.addInitScript(() => {
+      localStorage.setItem('anarchy.seen', JSON.stringify({ since: Date.parse('2026-12-22T09:00:00-03:00'), agents: [] }))
+      localStorage.setItem('bot-folder:trabalho', 'shut')
+    })
+  }
+  const muting = async (page: Page) => {
+    await openMore(page, contacts(page).getByRole('list', { name: 'Casa' }), 'Dora')
+    await itemOf(page, 'Calar').click()
+    await appears('dialog', 'Calar Dora')(page)
+  }
+  const calling = async (page: Page) => {
+    await press(page, 'Buscar')
+    await page.getByRole('radio', { name: 'Não lidas, 2' }).check()
+    await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('@do')
+    await expect(page.getByRole('option')).toHaveCount(2)
+    // Only the chosen line shows what Enter does; the other's arrow is let go before the picture.
+    await expect(page.getByRole('option').last().locator('.icon')).toBeHidden()
+  }
+  const shelved = (page: Page) => expect(contacts(page).getByRole('list', { name: 'Casa' })).toBeVisible()
+  return SIZES.flatMap(({ prefix, size }) =>
+    Object.entries({ 'bots-por-assunto': shelved, calar: muting, 'o-que-falta-ler': calling }).map(([name, prepare]): Screen => ({
+      name: `${prefix}${name}`,
+      path: '/?scene=contacts#/conversas',
+      size,
+      setup,
+      prepare,
+    })),
+  )
+}
+
 /** A new server step by step, as its drawings show it, then with larger letters and at twice the zoom. */
 function preparingScreens(): Screen[] {
   const at = (step: number) => (page: Page) => toStep(page, step)
@@ -850,12 +895,21 @@ const screens: Screen[] = [
   ...browsing('celular-', phone),
   ...preparingScreens(),
   ...botlessScreens(),
+  ...contactScreens(),
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'pessoas', path: people, prepare: peopleLoaded },
   { name: 'tablet-pessoas', path: people, size: tablet, prepare: peopleLoaded },
   { name: 'celular-pessoas', path: people, size: phone, prepare: peopleLoaded },
   { name: 'pessoas-convite', path: people, prepare: inviting },
+  // Who shares the house, as drawn: what is divided, the roles, the link for several and who uses a bot.
+  ...[
+    { name: 'pessoas-casa', path: house, prepare: showing('O que vocês dividem') },
+    { name: 'pessoas-papeis', path: house, prepare: showing('Papéis') },
+    { name: 'pessoas-varias', path: house, prepare: severalLink },
+    { name: 'pessoas-papel', path: house, prepare: roleOpened },
+    { name: 'quem-usa', path: '/?scene=house#/agentes/dora', prepare: showing('Quem usa Dora') },
+  ].flatMap(atEverySize),
   { name: 'so-ve', path: '/?scene=viewer#/conversas' },
   { name: 'celular-so-ve', path: '/?scene=viewer', size: phone },
   { name: 'convite', path: '/#invite=demo', setup: signedOut, prepare: joining, expected: REFUSED_SESSION },

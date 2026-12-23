@@ -3,8 +3,10 @@ use serde::de::DeserializeOwned;
 
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
-    Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Store, StoreError, SwitchWhy,
-    Switched, TurnId, Why, approvals, attachments, board, conversing, long, steps, team,
+    Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Sight, Store, StoreError,
+    SwitchWhy, Switched, TurnId, Why,
+    access::{owner_of_new, seen},
+    approvals, attachments, board, conversing, long, steps, team,
     turns::enqueue,
 };
 
@@ -130,7 +132,7 @@ impl Store {
             .await
     }
 
-    /// The conversations of a project, the most recently used first.
+    /// The conversations of a project that `sight` sees, the most recently used first.
     ///
     /// # Errors
     ///
@@ -138,8 +140,9 @@ impl Store {
     pub async fn conversations(
         &self,
         project_id: ProjectId,
+        sight: Sight,
     ) -> Result<Vec<ConversationSummary>, StoreError> {
-        self.read(move |connection| Ok(summaries(connection, &project_id, None)?))
+        self.read(move |connection| Ok(summaries(connection, &project_id, None, sight.as_ref())?))
             .await
     }
 
@@ -292,7 +295,18 @@ pub(crate) fn create(
     if connection.query_row(sql, [&message.id], |row| row.get(0))? {
         return Ok(false);
     }
-    if !insert(connection, &id, &project_id, &title, message.at)? {
+    let owner = match unkept_of {
+        Some(person) => Some(person.clone()),
+        None => owner_of_new(connection, &sender(message))?,
+    };
+    if !insert(
+        connection,
+        &id,
+        &project_id,
+        &title,
+        message.at,
+        owner.as_ref(),
+    )? {
         return Ok(false);
     }
     // Before the message, which is indexed as it is written when the conversation is kept.
@@ -325,8 +339,11 @@ pub(crate) fn summaries(
     connection: &Connection,
     project_id: &ProjectId,
     unkept_of: Option<&PersonId>,
+    sight: Option<&PersonId>,
 ) -> rusqlite::Result<Vec<ConversationSummary>> {
-    let sql = "SELECT c.id, c.title, c.updated_at, m.agent_id, substr(m.text, 1, ?2),
+    let seen = seen("c", 4);
+    let sql = format!(
+        "SELECT c.id, c.title, c.updated_at, m.agent_id, substr(m.text, 1, ?2),
             (SELECT count(*) FROM approvals a
                 WHERE a.answer IS NULL AND a.conversation_id = c.id),
             c.folder_id
@@ -334,10 +351,11 @@ pub(crate) fn summaries(
             ON m.seq = (SELECT seq FROM messages WHERE conversation_id = c.id
                 AND text <> '' ORDER BY seq DESC LIMIT 1)
         WHERE c.project_id = ?1 AND c.removed_at IS NULL AND c.unkept_of IS ?3
-            AND c.app_key IS NULL
-        ORDER BY c.updated_at DESC, c.rowid DESC";
-    let mut query = connection.prepare_cached(sql)?;
-    let mut rows = query.query(params![project_id, PREVIEW_CHARS, unkept_of])?;
+            AND c.app_key IS NULL AND {seen}
+        ORDER BY c.updated_at DESC, c.rowid DESC"
+    );
+    let mut query = connection.prepare_cached(&sql)?;
+    let mut rows = query.query(params![project_id, PREVIEW_CHARS, unkept_of, sight])?;
     let mut summaries = Vec::new();
     while let Some(row) = rows.next()? {
         let id = row.get(0)?;
@@ -371,13 +389,14 @@ fn chosen(agent_id: Option<AgentId>, why: Option<Why>) -> Option<Chosen> {
 }
 
 impl Store {
-    /// A conversation the agent opens, with words no engine wrote.
+    /// A conversation the agent opens for `person`, with words no engine wrote.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
     pub async fn open_with_greeting(
         &self,
+        person: PersonId,
         conversation: Conversation,
         message_id: MessageId,
         text: String,
@@ -390,7 +409,8 @@ impl Store {
                 title,
                 agent_ids,
             } = conversation;
-            if !insert(connection, &id, &project_id, &title, at)? {
+            let owner = owner_of_new(connection, &person)?;
+            if !insert(connection, &id, &project_id, &title, at, owner.as_ref())? {
                 return Ok(());
             }
             for agent_id in &agent_ids {
@@ -405,17 +425,19 @@ impl Store {
     }
 }
 
-/// Returns `false` when there already was one with this id.
+/// Returns `false` when there already was one with this id. `owner` is whom it is made for, the
+/// only one who sees it: `None` for everybody.
 pub(crate) fn insert(
     connection: &Connection,
     id: &ConversationId,
     project_id: &ProjectId,
     title: &str,
     at: i64,
+    owner: Option<&PersonId>,
 ) -> rusqlite::Result<bool> {
-    let sql = "INSERT INTO conversations (id, project_id, title, updated_at)
-        VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO NOTHING";
-    Ok(connection.execute(sql, params![id, project_id, title, at])? > 0)
+    let sql = "INSERT INTO conversations (id, project_id, title, updated_at, owner)
+        VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (id) DO NOTHING";
+    Ok(connection.execute(sql, params![id, project_id, title, at, owner])? > 0)
 }
 
 /// Where the answer being written in a conversation is, when there is one.
@@ -470,6 +492,11 @@ fn missing(connection: &Connection, id: &ConversationId) -> rusqlite::Result<Sto
 /// Whom the answers to a message of a person act for.
 pub(crate) fn author(message: &NewMessage) -> &str {
     message.by.as_ref().map_or("owner", PersonId::as_str)
+}
+
+/// Who sent a message of a person.
+pub(crate) fn sender(message: &NewMessage) -> PersonId {
+    message.by.clone().unwrap_or_else(PersonId::owner)
 }
 
 pub(crate) fn receive(

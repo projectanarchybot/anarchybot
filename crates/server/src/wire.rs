@@ -7,23 +7,24 @@ use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     CalendarSummary, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm, FoundSkill,
     ItemInput, Kept, LearnedSkill, LinkCard, Look, MailAccountSummary, MailList, MailMessage, Make,
-    NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem,
-    SpokenLanguage, VoiceStatus,
+    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret,
+    ServiceProblem, SpokenLanguage, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
-    Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Automation, AutomationId,
-    AutomationPlan, BrowserId, BrowserProfile, CalendarId, Call, CallId, Chosen, Color,
-    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact,
-    FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found,
-    Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language,
-    ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
-    MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note,
-    NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion,
-    PathStep, PersonId, PersonName, Persona, PersonalData, Profile, ProfileId, ProjectId,
-    ProposalId, ProviderId, Quiet, Quote, Reaction, Role, Routine, RoutineId, RoutinePlan, Rule,
-    SecretId, Shape, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
-    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, Verdict, Wait, WaitId,
+    Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation, AutomationId,
+    AutomationPlan, BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId,
+    Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document,
+    Engine, Fact, FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId,
+    Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId,
+    KindCount, Language, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
+    MailAwaited, MailDraft, MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode,
+    Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences,
+    NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
+    PersonalData, Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction,
+    Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShownSource, Sign,
+    SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
+    StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -744,6 +745,17 @@ pub(crate) enum Command {
         pinned: bool,
         before: Option<String>,
     },
+    /// Turns the notices of a bot or a group off for whoever asks, or without `lasting` back on.
+    Mute {
+        kind: MutedKind,
+        id: String,
+        lasting: Option<MuteSpan>,
+    },
+    /// Keeps a bot of whoever asks in a folder, or without one out of every folder.
+    Shelve {
+        agent_id: AgentId,
+        folder_id: Option<FolderId>,
+    },
     /// The menu a browser already had, taken when whoever asks has none here.
     StartMenu {
         keys: Vec<String>,
@@ -1060,6 +1072,9 @@ pub(crate) enum Command {
     Invite {
         label: String,
         role: Role,
+        /// With `ends_at`, a link for that many people.
+        places: Option<u32>,
+        ends_at: Option<i64>,
     },
     /// Another link for an invitation that waits, which ends the older one.
     InviteLink {
@@ -1068,9 +1083,33 @@ pub(crate) enum Command {
     RemoveInvite {
         id: InvitationId,
     },
+    /// A level, or with `role_id` what that role with a name says.
     SetRole {
         id: PersonId,
         role: Role,
+        role_id: Option<RoleId>,
+    },
+    /// Makes or changes a role with a name. Who has it is held to it at once.
+    PutRole {
+        named: NamedRole,
+    },
+    RemoveRole {
+        id: RoleId,
+    },
+    /// Who uses a bot.
+    BotPeople {
+        agent_id: AgentId,
+    },
+    SetBotPeople {
+        agent_id: AgentId,
+        audience: Audience,
+        people: Vec<UsesBot>,
+    },
+    /// What the person asking divides with the house.
+    Shares,
+    SetShare {
+        share: Share,
+        on: bool,
     },
     RemovePerson {
         id: PersonId,
@@ -1169,97 +1208,6 @@ pub(crate) enum GeneralCommand {
         agents: Vec<AgentId>,
     },
     UndoBotDefault,
-}
-
-impl Command {
-    /// The conversation a command is about, when it is about one.
-    pub(crate) fn conversation(&self) -> Option<&ConversationId> {
-        match self {
-            Self::Open { conversation_id }
-            | Self::LearnFrom {
-                conversation_id, ..
-            }
-            | Self::CallStart {
-                conversation_id, ..
-            }
-            | Self::Older {
-                conversation_id, ..
-            }
-            | Self::Sources {
-                conversation_id, ..
-            }
-            | Self::Topics { conversation_id }
-            | Self::KeepHere {
-                conversation_id, ..
-            }
-            | Self::Separate {
-                conversation_id, ..
-            }
-            | Self::Create {
-                conversation_id, ..
-            }
-            | Self::Send {
-                conversation_id, ..
-            }
-            | Self::Steer {
-                conversation_id, ..
-            }
-            | Self::Reassign {
-                conversation_id, ..
-            }
-            | Self::React {
-                conversation_id, ..
-            }
-            | Self::StopAndSend {
-                conversation_id, ..
-            }
-            | Self::TakeAside {
-                conversation_id, ..
-            }
-            | Self::BringBack {
-                conversation_id, ..
-            }
-            | Self::LinkCard {
-                conversation_id, ..
-            }
-            | Self::RenameConversation {
-                conversation_id, ..
-            }
-            | Self::RemoveConversation { conversation_id }
-            | Self::Stop {
-                conversation_id, ..
-            }
-            | Self::Resume {
-                conversation_id, ..
-            }
-            | Self::WaitReset {
-                conversation_id, ..
-            }
-            | Self::Typing {
-                conversation_id, ..
-            }
-            | Self::StartAssistant {
-                conversation_id, ..
-            }
-            | Self::RemoveAttachment {
-                conversation_id, ..
-            }
-            | Self::WholeFile {
-                conversation_id, ..
-            }
-            | Self::MoveConversation {
-                conversation_id, ..
-            }
-            | Self::RunFlow {
-                conversation_id, ..
-            }
-            | Self::TestAutomation {
-                conversation_id, ..
-            } => Some(conversation_id),
-            Self::Watching { conversation_id } => conversation_id.as_ref(),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -1479,6 +1427,8 @@ pub(crate) enum Payload {
     Pairing(Pairing),
     Computer(Computer),
     Upkeep(Upkeep),
+    BotPeople(BotUsers),
+    Shares(Vec<Share>),
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
     Trust(Trust),
@@ -1501,6 +1451,8 @@ pub(crate) struct PeopleReport {
     pub(crate) you: PersonId,
     pub(crate) people: Vec<PersonInfo>,
     pub(crate) invitations: Vec<InvitationInfo>,
+    /// The roles with a name, in the order they were made.
+    pub(crate) roles: Vec<NamedRole>,
     /// The link of an invitation works from other computers.
     pub(crate) public: bool,
 }
@@ -1511,6 +1463,8 @@ pub(crate) struct PersonInfo {
     pub(crate) id: PersonId,
     pub(crate) name: String,
     pub(crate) role: Role,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) role_id: Option<RoleId>,
     /// Absent while some tab of theirs is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) seen_at: Option<i64>,
@@ -1526,6 +1480,9 @@ pub(crate) struct InvitationInfo {
     pub(crate) label: String,
     pub(crate) role: Role,
     pub(crate) ends_at: i64,
+    /// More than one for a link for several.
+    pub(crate) places: u32,
+    pub(crate) used: u32,
 }
 
 /// What a service of models said when it was tried.
@@ -2041,6 +1998,9 @@ pub(crate) struct Member<'a> {
     color: Color,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     removed: bool,
+    /// Who looks uses it and may not change it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    use_only: bool,
     /// Removed for now: it may be brought back.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     retired: bool,
@@ -2069,8 +2029,10 @@ impl<'a> Member<'a> {
         agent: &'a Agent,
         free_since: Option<i64>,
         spent: Option<&AgentSpending>,
+        limits: &BotLimits,
     ) -> Self {
         let profile = &agent.profile;
+        let unused = limits.unused.contains(&agent.id);
         Self {
             id: &agent.id,
             name: &profile.name,
@@ -2079,8 +2041,10 @@ impl<'a> Member<'a> {
             model: &profile.model,
             shape: profile.shape,
             color: profile.color,
-            removed: agent.removed,
-            retired: agent.retired,
+            // One they do not use is there only as the one who said something they see.
+            removed: agent.removed || unused,
+            use_only: limits.use_only.contains(&agent.id),
+            retired: agent.retired && !unused,
             paused_until: agent.paused_until.filter(|until| *until > now()),
             browses: profile.tools.browser,
             free_since,

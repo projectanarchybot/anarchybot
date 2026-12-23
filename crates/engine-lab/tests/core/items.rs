@@ -80,8 +80,12 @@ async fn a_routine_of_another_person_reaches_their_things_and_not_the_owners() -
         events_until(&mut events, |event| matches!(event, Event::Closed { .. })).await?;
     }
 
-    assert_eq!(titles(&team, Some(bia)).await?, ["da Bia"]);
-    let listed = team.core.conversations(team.project_id.clone()).await?;
+    assert_eq!(titles(&team, Some(bia.clone())).await?, ["da Bia"]);
+    // What her routine said is in conversations of hers.
+    let listed = team
+        .core
+        .conversations(team.project_id.clone(), Some(bia))
+        .await?;
     let mut said = Vec::new();
     for conversation in listed {
         said.push(last_text(&team, &conversation.conversation.id).await?);

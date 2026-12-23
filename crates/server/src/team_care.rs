@@ -68,7 +68,7 @@ pub(crate) async fn run(
         TeamCareCommand::PauseRun { run_id, paused } => core.pause_run(run_id, paused).await?,
         TeamCareCommand::Hide { agent_ids, hidden } => core.hide(person, agent_ids, hidden).await?,
         TeamCareCommand::Retiring { agent_id } => {
-            let retiring: Retiring = core.retiring(agent_id).await?;
+            let retiring: Retiring = core.retiring(person, agent_id).await?;
             return Ok(Some(Payload::Retiring(retiring)));
         }
         TeamCareCommand::Retire { agent_id, heir } => core.retire(agent_id, heir).await?,

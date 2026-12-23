@@ -6,6 +6,7 @@ use anarchy_core::CoreError;
 use anarchy_store::BrowserProfile;
 
 use crate::{
+    named,
     session::Session,
     wire::{Command, Payload},
 };
@@ -60,7 +61,12 @@ impl Session {
             }
             _ => {}
         }
-        Ok(Some(Payload::Kept(core.kept_for_pages(person).await?)))
+        let unused = core.bot_limits(&person).await?.unused;
+        let mut kept = core.kept_for_pages(person).await?;
+        for site in &mut kept.sites {
+            named::out_of_sight(&mut site.agent_ids, &unused);
+        }
+        Ok(Some(Payload::Kept(kept)))
     }
 
     /// What changes a profile answers with those the person sees after.
@@ -98,7 +104,11 @@ impl Session {
             }
             _ => {}
         }
-        let profiles = core.browser_profiles(person).await?;
+        let unused = core.bot_limits(&person).await?.unused;
+        let mut profiles = core.browser_profiles(person).await?;
+        for profile in &mut profiles {
+            named::out_of_sight(&mut profile.agent_ids, &unused);
+        }
         Ok(Some(Payload::BrowserProfiles(profiles)))
     }
 }

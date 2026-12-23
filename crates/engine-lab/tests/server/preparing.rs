@@ -47,9 +47,16 @@ async fn whoever_makes_their_first_bot_has_it_as_their_main_one() -> Result<()> 
     let workspace = owner
         .workspace_where(|it| mode_of(it, "owner").is_some())
         .await?;
-    let main = |person: &str| mode_of(&workspace, person).map(|mode| mode["assistantId"].clone());
-    assert_eq!(main(&member_id), Some(json!(theirs)));
-    assert_eq!(main("owner"), Some(json!(ours)));
+    let main = |workspace: &Value, person: &str| {
+        mode_of(workspace, person).map(|mode| mode["assistantId"].clone())
+    };
+    assert_eq!(main(&workspace, "owner"), Some(json!(ours)));
+    // Whose main bot another's is, is theirs to know.
+    assert_eq!(main(&workspace, &member_id), Some(Value::Null));
+    let seen = member
+        .workspace_where(|it| main(it, &member_id).is_some_and(|id| !id.is_null()))
+        .await?;
+    assert_eq!(main(&seen, &member_id), Some(json!(theirs)));
     // A server somebody uses has nothing to prepare.
     assert!(workspace["preparing"].is_null(), "{workspace}");
     running.server.shutdown().await;

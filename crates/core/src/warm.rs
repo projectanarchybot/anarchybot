@@ -170,9 +170,9 @@ impl Inner {
                 if !agent.profile.tools.browser {
                     return Ok(());
                 }
-                let profile = inner.browser_profile(agent_id.clone(), person).await?;
-                let (conversation, agent) = (conversation_id.to_string(), agent_id.to_string());
-                inner.browsers.ahead(&conversation, &agent, &profile).await;
+                let (name, profile) = inner.browsing_as(&agent_id, person.as_ref()).await?;
+                let conversation = conversation_id.to_string();
+                inner.browsers.ahead(&conversation, &name, &profile).await;
                 Ok::<_, CoreError>(())
             };
             if let Err(error) = ready.await {
@@ -191,7 +191,7 @@ impl Inner {
         let store = &inner.store;
         let (conversation, agents, last) = tokio::try_join!(
             store.conversation(conversation_id.clone()),
-            store.agents(),
+            inner.team_of(Some(person.clone())),
             store.last_asked(conversation_id.clone()),
         )?;
         let (called, _) = answering(text, &agents, &conversation.agent_ids, last.as_ref());

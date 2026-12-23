@@ -172,12 +172,12 @@ impl Inner {
             .store
             .work_folder(repeating.conversation.clone(), repeating.agent.clone())
             .await?;
-        let profile = self
-            .browser_profile(repeating.agent.clone(), Some(repeating.person.clone()))
+        let (name, profile) = self
+            .browsing_as(&repeating.agent, Some(&repeating.person))
             .await?;
         let mut using = Use {
             conversation: repeating.conversation.to_string(),
-            agent: repeating.agent.to_string(),
+            agent: name,
             folder: PathBuf::from(folder),
             request: Request::Back {},
             sites: kept_to(&trusts),

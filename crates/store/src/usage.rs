@@ -3,7 +3,7 @@
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use crate::{AgentId, Store, StoreError, spending};
+use crate::{AgentId, Sight, Store, StoreError, spending};
 
 /// A calendar month where the person is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,20 +74,22 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the month is not one, or the database cannot be read.
-    pub async fn usage(&self, month: Month) -> Result<MonthUsage, StoreError> {
+    pub async fn usage(&self, month: Month, sight: Sight) -> Result<MonthUsage, StoreError> {
         self.read(move |connection| {
             let first = format!("{}-01", month.name);
             let offset = month.offset_minutes;
-            let agents = agents(connection, &first, offset)?;
+            let of = (first.as_str(), offset, &sight);
+            let agents = agents(connection, of)?;
             let sql = format!(
                 "SELECT (ended_at / 1000 + ?2 * 60 - unixepoch(?1)) / 86400, total(cost_usd)
-                    FROM spent WHERE {IN_MONTH} GROUP BY 1"
+                    FROM {} WHERE {IN_MONTH} GROUP BY 1",
+                spending::spent(3)
             );
             let sql_days = "SELECT CAST(strftime('%d', ?1, '+1 month', '-1 day') AS INTEGER)";
             let length: u32 = connection.query_row(sql_days, [&first], |row| row.get(0))?;
             let mut days = vec![0.0; length as usize];
             let mut statement = connection.prepare_cached(&sql)?;
-            let mut rows = statement.query(params![first, offset])?;
+            let mut rows = statement.query(params![first, offset, sight])?;
             while let Some(row) = rows.next()? {
                 if let Some(day) = days.get_mut(row.get::<_, u32>(0)? as usize) {
                     *day = row.get(1)?;
@@ -96,47 +98,52 @@ impl Store {
             let sql = format!(
                 "SELECT total(cached_input_tokens)
                     / nullif(total(input_tokens) + total(cached_input_tokens), 0)
-                    FROM turns WHERE {IN_MONTH}"
+                    FROM turns WHERE {IN_MONTH} AND {}",
+                spending::counted(3)
             );
             let cached_share = connection
                 .prepare_cached(&sql)?
-                .query_row(params![first, offset], |row| row.get(0))?;
+                .query_row(params![first, offset, sight], |row| row.get(0))?;
             Ok(MonthUsage {
                 spent_usd: days.iter().sum(),
                 estimated: agents.iter().any(|agent| agent.estimated),
-                limit_usd: spending::limit(connection)?,
+                // The limit is of the installation, which only who sees all of it is told.
+                limit_usd: match sight {
+                    Some(_) => None,
+                    None => spending::limit(connection)?,
+                },
                 days,
                 cached_share,
+                sources: sources(connection, of)?,
                 agents,
-                sources: sources(connection, &first, offset)?,
             })
         })
         .await
     }
 }
 
+/// The first day of the month, how far ahead of UTC the clock is, and who is shown.
+type Of<'a> = (&'a str, i32, &'a Sight);
+
 /// Assembling a team is something the person asked for, and no turn.
-fn sources(
-    connection: &Connection,
-    first: &str,
-    offset: i32,
-) -> rusqlite::Result<Vec<SourceUsage>> {
+fn sources(connection: &Connection, of: Of) -> rusqlite::Result<Vec<SourceUsage>> {
     let sql = format!(
         "SELECT source, sum(turn), total(cost_usd), ifnull(max(cost_estimated AND cost_usd > 0), 0)
             FROM (
                 SELECT started_at, ended_at, cost_usd, cost_estimated, 1 AS turn,
                     CASE WHEN asked THEN 'team' WHEN unattended THEN 'unattended'
                         ELSE 'conversation' END AS source
-                    FROM turns
+                    FROM turns WHERE {}
                 UNION ALL
                 SELECT ended_at, ended_at, cost_usd, cost_estimated, 0, 'conversation'
-                    FROM assemblies
+                    FROM assemblies WHERE ?3 IS NULL
             )
-            WHERE {IN_MONTH} GROUP BY source ORDER BY 3 DESC, 2 DESC, source"
+            WHERE {IN_MONTH} GROUP BY source ORDER BY 3 DESC, 2 DESC, source",
+        spending::counted(3)
     );
     connection
         .prepare_cached(&sql)?
-        .query_map(params![first, offset], |row| {
+        .query_map(params![of.0, of.1, of.2], |row| {
             Ok(SourceUsage {
                 source: row.get(0)?,
                 turns: row.get(1)?,
@@ -147,16 +154,17 @@ fn sources(
         .collect()
 }
 
-fn agents(connection: &Connection, first: &str, offset: i32) -> rusqlite::Result<Vec<AgentUsage>> {
+fn agents(connection: &Connection, of: Of) -> rusqlite::Result<Vec<AgentUsage>> {
     let sql = format!(
         "SELECT agent_id, count(*), sum(max(ended_at - started_at, 0)), total(cost_usd),
                 ifnull(max(cost_estimated AND cost_usd > 0), 0),
                 (SELECT limit_usd FROM agents WHERE id = turns.agent_id), max(unpriced)
-            FROM turns WHERE {IN_MONTH} GROUP BY agent_id ORDER BY 4 DESC, 2 DESC, agent_id"
+            FROM turns WHERE {IN_MONTH} AND {} GROUP BY agent_id ORDER BY 4 DESC, 2 DESC, agent_id",
+        spending::counted(3)
     );
     connection
         .prepare_cached(&sql)?
-        .query_map(params![first, offset], |row| {
+        .query_map(params![of.0, of.1, of.2], |row| {
             Ok(AgentUsage {
                 agent_id: row.get(0)?,
                 turns: row.get(1)?,
