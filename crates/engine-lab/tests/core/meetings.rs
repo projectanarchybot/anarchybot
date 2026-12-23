@@ -116,15 +116,17 @@ async fn held(group: &mut Group, topics: &[(&str, Option<&AgentId>)]) -> Result<
     until_ended(&mut group.events).await
 }
 
-/// Who spoke in a meeting, in order.
-async fn spoke(team: &Team, id: &ConversationId, meeting: &Meeting) -> Result<Vec<AgentId>> {
-    let messages = messages(team, id).await?;
+/// Checks who spoke in a meeting, in order.
+async fn assert_spoke(group: &Group, meeting: &Meeting, order: &[&AgentId]) -> Result<()> {
+    let messages = messages(&group.team, &group.id).await?;
     let first = meeting.first_message.clone().context("nothing was said")?;
-    Ok(messages
+    let spoke: Vec<AgentId> = messages
         .into_iter()
         .skip_while(|message| message.id != first)
         .filter_map(|message| message.agent_id)
-        .collect())
+        .collect();
+    assert_eq!(spoke.iter().collect::<Vec<_>>(), order);
+    Ok(())
 }
 
 #[tokio::test]
@@ -139,8 +141,7 @@ async fn a_written_meeting_goes_from_the_agenda_to_the_board() -> Result<()> {
     .await?;
 
     // The owner of the topic, then the one who conducts, who also writes the record.
-    let order = [ivo.clone(), nina.clone(), nina.clone()];
-    assert_eq!(spoke(&group.team, &group.id, &meeting).await?, order);
+    assert_spoke(&group, &meeting, &[&ivo, &nina, &nina]).await?;
     assert_eq!(meeting.turns, 3);
     assert_eq!(meeting.summary.as_deref(), Some("ok"));
     assert!(
@@ -193,9 +194,7 @@ async fn the_topic_of_a_retired_bot_goes_to_who_conducts() -> Result<()> {
     start(&group, &meeting).await?;
     let meeting = until_ended(&mut group.events).await?;
 
-    let order = [nina.clone(), nina];
-    assert_eq!(spoke(&group.team, &group.id, &meeting).await?, order);
-    Ok(())
+    assert_spoke(&group, &meeting, &[&nina, &nina]).await
 }
 
 #[tokio::test]
@@ -210,8 +209,9 @@ async fn a_meeting_of_one_bot_ends_too() -> Result<()> {
     team.core.start_meeting(meeting.id, false, owner).await?;
     let meeting = until_ended(&mut events).await?;
 
-    let said = spoke(&team, &id, &meeting).await?;
-    assert!(!said.is_empty() && said.iter().all(|agent| *agent == nina));
+    let said = messages(&team, &id).await?;
+    let authors = said.iter().filter_map(|message| message.agent_id.as_ref());
+    assert!(meeting.turns > 0 && authors.into_iter().all(|agent| *agent == nina));
     Ok(())
 }
 
@@ -274,9 +274,7 @@ async fn the_agenda_changes_while_it_goes_on() -> Result<()> {
         .collect();
     assert_eq!(titles, ["wait", "echo novo"]);
     // What was stopped said nothing, so only the new topic and the record are there.
-    let order = [nina.clone(), nina];
-    assert_eq!(spoke(&group.team, &group.id, &meeting).await?, order);
-    Ok(())
+    assert_spoke(&group, &meeting, &[&nina, &nina]).await
 }
 
 #[tokio::test]
@@ -290,9 +288,7 @@ async fn whoever_the_person_names_speaks_next() -> Result<()> {
     group.team.send(&group.id, "Ivo, e você?").await?;
     let meeting = until_ended(&mut group.events).await?;
 
-    let order = [nina.clone(), ivo, nina];
-    assert_eq!(spoke(&group.team, &group.id, &meeting).await?, order);
-    Ok(())
+    assert_spoke(&group, &meeting, &[&nina, &ivo, &nina]).await
 }
 
 #[tokio::test]

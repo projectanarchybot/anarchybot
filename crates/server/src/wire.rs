@@ -249,35 +249,6 @@ pub(crate) enum Command {
         english: bool,
     },
     VoiceCancel,
-    /// Marks a meeting of the group of a conversation, when none is marked. `zone` is the one of
-    /// the browser.
-    MeetingPlan {
-        conversation_id: ConversationId,
-        zone: String,
-    },
-    MeetingSave {
-        id: MeetingId,
-        edit: MeetingEdit,
-    },
-    MeetingStart {
-        id: MeetingId,
-    },
-    MeetingPass {
-        id: MeetingId,
-    },
-    MeetingEnd {
-        id: MeetingId,
-    },
-    /// Turns the switch of a task of the record.
-    MeetingKeep {
-        id: MeetingId,
-        point: String,
-        kept: bool,
-    },
-    /// Puts on the board the tasks switched on.
-    MeetingConfirm {
-        id: MeetingId,
-    },
     /// Calls the bot of a conversation, or joins the meeting of its group. The sound then comes
     /// and goes in binary frames.
     CallStart {
@@ -1093,6 +1064,40 @@ pub(crate) enum Command {
     Care(CareCommand),
     #[serde(untagged)]
     TeamCare(TeamCareCommand),
+    #[serde(untagged)]
+    Meeting(MeetingCommand),
+}
+
+/// What a tab asks of the meetings of a group. Each change is told to whoever follows the
+/// conversation.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
+pub(crate) enum MeetingCommand {
+    /// Marks a meeting, when none is marked. `zone` is the one of the browser.
+    #[serde(rename = "meetingPlan")]
+    Plan {
+        conversation_id: ConversationId,
+        zone: String,
+    },
+    #[serde(rename = "meetingSave")]
+    Save { id: MeetingId, edit: MeetingEdit },
+    /// Begins it in writing: by voice, the call begins it.
+    #[serde(rename = "meetingStart")]
+    Start { id: MeetingId },
+    #[serde(rename = "meetingPass")]
+    Pass { id: MeetingId },
+    #[serde(rename = "meetingEnd")]
+    End { id: MeetingId },
+    /// Turns the switch of a task of the record.
+    #[serde(rename = "meetingKeep")]
+    Keep {
+        id: MeetingId,
+        point: String,
+        kept: bool,
+    },
+    /// Puts on the board the tasks switched on.
+    #[serde(rename = "meetingConfirm")]
+    Confirm { id: MeetingId },
 }
 
 /// What the owner asks about the care of the server. Each is answered with
@@ -1188,9 +1193,9 @@ impl Command {
             | Self::CallStart {
                 conversation_id, ..
             }
-            | Self::MeetingPlan {
+            | Self::Meeting(MeetingCommand::Plan {
                 conversation_id, ..
-            }
+            })
             | Self::Older {
                 conversation_id, ..
             }

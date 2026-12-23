@@ -184,13 +184,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::BringBack { .. }
         | Command::KeepHere { .. }
         | Command::Separate { .. }
-        | Command::MeetingPlan { .. }
-        | Command::MeetingSave { .. }
-        | Command::MeetingStart { .. }
-        | Command::MeetingPass { .. }
-        | Command::MeetingEnd { .. }
-        | Command::MeetingKeep { .. }
-        | Command::MeetingConfirm { .. }
+        | Command::Meeting(_)
         | Command::CallStart { .. }
         | Command::CallBack { .. }
         | Command::CallHangUp { .. }

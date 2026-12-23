@@ -392,13 +392,7 @@ impl Session {
             | Command::CallHangUp { .. }
             | Command::CallPlayed { .. }
             | Command::CallCardShown { .. }) => self.in_call(command).await,
-            command @ (Command::MeetingPlan { .. }
-            | Command::MeetingSave { .. }
-            | Command::MeetingStart { .. }
-            | Command::MeetingPass { .. }
-            | Command::MeetingEnd { .. }
-            | Command::MeetingKeep { .. }
-            | Command::MeetingConfirm { .. }) => self.meetings(command).await,
+            Command::Meeting(command) => self.meetings(command).await,
             command @ (Command::Voice
             | Command::VoiceInstall { .. }
             | Command::VoiceCancel
