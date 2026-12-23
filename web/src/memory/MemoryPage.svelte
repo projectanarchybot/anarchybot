@@ -72,7 +72,7 @@
   {#if open}
     <div class="flex h-full w-full flex-col">{@render shown()}</div>
   {:else}
-    <SectionPage app="sobre" back={APPS} aside={add}>
+    <SectionPage app="memoria" back={APPS} aside={add}>
       <div class="flex flex-col gap-3">{@render tree()}</div>
     </SectionPage>
   {/if}

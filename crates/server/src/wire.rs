@@ -8,15 +8,15 @@ use anarchy_core::{
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
     AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, CalendarId, Chosen, Color,
-    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, Fact, FactSubject,
-    Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId,
-    Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange,
-    MailAccountId, MailAwaited, MailDraft, MailDraftId, MemoryOverview, MemoryPage, Message,
-    MessageId, Mode, Money, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay,
-    PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, Profile,
-    ProjectId, ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId,
-    Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind,
-    Teamwork, Verdict, Wait, WaitId,
+    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Document, Engine, Fact,
+    FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found,
+    Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language,
+    ListChange, MailAccountId, MailAwaited, MailDraft, MailDraftId, MemoryOverview, MemoryPage,
+    Message, MessageId, Mode, Money, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences,
+    NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
+    Profile, ProjectId, ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan,
+    SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
+    StepKind, Teamwork, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -679,6 +679,8 @@ pub(crate) enum Command {
         attachment_id: AttachmentId,
         title: Option<String>,
     },
+    /// The files of the documents the person sees.
+    DocumentFiles,
     /// The skills of the team and what waits. The other commands about them follow.
     Skills,
     Skill {
@@ -952,6 +954,7 @@ pub(crate) enum Payload {
     Memory(MemoryOverview),
     Facts(Vec<Fact>),
     Former(Vec<Former>),
+    DocumentFiles(Vec<Document>),
     Imported(u32),
     Findings(Findings),
     Private(Vec<Summary>),

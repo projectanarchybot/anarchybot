@@ -755,14 +755,24 @@ export type Fact = {
   shared: boolean
   archived: boolean
   at: number
+  /** When it was last found, confirmed or changed. */
+  usedAt: number
   conversation?: { id: string; title: string }
+  /** What it said before its latest change. */
+  former?: Former
 }
+
+/** Characters of what is pinned that may go in what every bot is told. The server holds to the same. */
+export const PIN_ROOM = 600
+
+/** The file of a document the person keeps, served at `/documents/{itemId}`. */
+export type KeptFile = { itemId: string; name: string; extension: string; kind: Attachment['kind']; bytes: number }
 
 /** What a sentence was, and between when. */
 export type Former = { text: string; since: number; until: number }
 
 /** One side of a finding. Without a `noteId` it is a sentence of the instructions of a bot. */
-export type FindingSide = { text: string; noteId?: string; agentId?: string }
+export type FindingSide = { text: string; noteId?: string; agentId?: string; origin?: Learned; at?: number }
 
 /** Two sentences that say the same, or the opposite. */
 export type Finding = {
@@ -1483,6 +1493,7 @@ export type KnownQuestion =
   | { type: 'answerFinding'; id: string; verdict: 'join' | 'one' | 'other' | 'neither' }
   | { type: 'setTidying'; off: boolean }
   | { type: 'keepDocument'; attachmentId: string; title?: string }
+  | { type: 'documentFiles' }
 
 /** Each of these is answered with how the settings stand after it. */
 export type SettingsQuestion =
@@ -1588,6 +1599,7 @@ type ReplyData = {
   private: ConversationSummary[]
   facts: Fact[]
   former: Former[]
+  documentFiles: KeptFile[]
   imported: number
   findings: Findings
   skills: Skills
@@ -1714,6 +1726,7 @@ export const ANSWERED_IN = {
   importMemory: 'imported',
   memoryFindings: 'findings',
   keepDocument: 'item',
+  documentFiles: 'documentFiles',
   skills: 'skills',
   skill: 'skill',
   putSkill: 'skill',
@@ -1748,7 +1761,9 @@ export interface Connection {
   ask<Q extends Question>(question: Q): Promise<ReplyTo<Q['type']>>
   open(conversationId: string): void
   /** The files go along: the agents find them when they answer. */
-  create(conversationId: string, agentIds: string[], message: Message, files?: File[], folderId?: string): void
+  create(conversationId: string, agentIds: string[], message: Message, files?: File[], folderId?: string, keepsNothing?: boolean): void
+  /** Keeps a file as a document of the person, outside any conversation. */
+  keepFile(file: File): Promise<Item>
   send(conversationId: string, message: Message): void
   steer(conversationId: string, message: Message, agentId: string): void
   reassign(conversationId: string, messageId: string, agentId: string): void

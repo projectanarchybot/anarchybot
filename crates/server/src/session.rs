@@ -380,6 +380,9 @@ impl Session {
                 let put = core.import_memory(person, self.project()?, &text).await?;
                 return Ok(Some(Payload::Imported(put)));
             }
+            Command::DocumentFiles => {
+                return Ok(Some(Payload::DocumentFiles(core.documents(sight).await?)));
+            }
             Command::AnswerImports { keep } => core.answer_imports(person, keep).await?,
             Command::MemoryFindings => {
                 let (list, off) = core.findings(person).await?;
@@ -936,6 +939,7 @@ impl Session {
             command @ (Command::PrivateConversations
             | Command::Facts { .. }
             | Command::CorrectFact { .. }
+            | Command::DocumentFiles
             | Command::RestoreFact { .. }
             | Command::PinFact { .. }
             | Command::ConfirmFact { .. }

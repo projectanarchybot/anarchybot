@@ -130,6 +130,7 @@
     {"type": "answerFinding", "id": "a", "verdict": "neither"},
     {"type": "setTidying", "off": true},
     {"type": "keepDocument", "attachmentId": "a"},
+    {"type": "documentFiles"},
     {"type": "removeSkill", "id": "a"},
     {"type": "refuseSkillProposal", "id": "a"}
   ],

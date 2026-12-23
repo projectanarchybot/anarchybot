@@ -231,6 +231,7 @@ impl Core {
     /// Fails when the person sees no such memory.
     pub async fn restore_fact(&self, sight: Sight, id: NoteId) -> Result<(), CoreError> {
         self.inner.store.restore_fact(sight, id, now()).await?;
+        self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
         Ok(())
     }

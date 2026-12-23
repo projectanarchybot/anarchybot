@@ -25,6 +25,10 @@
     view: RowView
     /** Touching the words: the form of the thing, or where it is kept. */
     onopen?: () => void
+    /** Touching the words goes there instead, in another tab: a file that opens or comes down. */
+    href?: string
+    /** A box of its own on a phone, taller. */
+    card?: boolean
     /** Marks or unmarks; absent for who only reads. */
     onmark?: (done: boolean) => void
     /** Inside one card of a phone, where the first and the last round its corners. */
@@ -32,7 +36,7 @@
     /** At the end of the line, after the word that ends it. */
     end?: Snippet
   }
-  let { view, onopen, onmark, edge, end }: Props = $props()
+  let { view, onopen, href, card = false, onmark, edge, end }: Props = $props()
 
   const lead = $derived(view.lead)
   const check = $derived(lead && 'check' in lead ? lead : undefined)
@@ -45,7 +49,13 @@
 <div
   class={[
     'flex items-center gap-3',
-    edge ? ['min-h-16 border-x border-line bg-panel px-4', edge.first && 'rounded-t-[22px] border-t', edge.last && 'rounded-b-[22px] border-b'] : plain ? 'min-h-13 rounded-2xl px-3' : 'min-h-15 rounded-[18px] bg-field px-3.5',
+    edge
+      ? ['min-h-16 border-x border-line bg-panel px-4', edge.first && 'rounded-t-[22px] border-t', edge.last && 'rounded-b-[22px] border-b']
+      : plain
+        ? 'min-h-13 rounded-2xl px-3'
+        : card
+          ? 'min-h-18 rounded-[22px] border border-line bg-card px-3.5'
+          : 'min-h-15 rounded-[18px] bg-field px-3.5',
   ]}
 >
   {#if check}
@@ -66,9 +76,12 @@
   {/if}
   <div class="flex min-w-0 flex-1 flex-col gap-1">
     <svelte:element
-      this={onopen ? 'button' : 'div'}
+      this={href ? 'a' : onopen ? 'button' : 'div'}
       type={onopen ? 'button' : undefined}
-      role={onopen ? undefined : 'group'}
+      role={onopen || href ? undefined : 'group'}
+      {href}
+      target={href ? '_blank' : undefined}
+      rel={href ? 'noopener' : undefined}
       class="flex min-h-11 min-w-0 items-center gap-3 text-left"
       onclick={onopen}
     >

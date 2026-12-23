@@ -18,6 +18,7 @@ import {
   type Folder,
   type Message,
   type Profile,
+  type Item,
   type ItemQuestion,
   type Question,
   type ReplyTo,
@@ -169,7 +170,7 @@ export class DemoServer implements Connection {
     this.#board = new DemoBoard(isNew ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
     this.#life = new DemoLife(scene === 'life')
     this.#things = new DemoThings(scene === 'things')
-    this.#memory = new DemoMemory(isNew)
+    this.#memory = new DemoMemory(isNew, scene === 'day')
     this.#skills = new DemoSkills(isNew)
     if (scene === 'board') this.#automations = drawnAutomations
     if (scene === 'day' || scene === 'asks' || scene === 'board') {
@@ -368,20 +369,35 @@ export class DemoServer implements Connection {
         this.#automations = changeAutomations(this.#automations, question)
         if (question.type !== 'automations') this.#setWorkspace({ automationsRev: (this.#workspace.automationsRev ?? 0) + 1 })
         return { list: this.#automations, public: false }
-      case 'privateConversations':
       case 'facts':
+      case 'factHistory':
+      case 'memoryFindings':
+      case 'documentFiles':
+        return this.#memory.known.answer(question)
       case 'correctFact':
       case 'restoreFact':
       case 'pinFact':
       case 'confirmFact':
-      case 'factHistory':
-      case 'importMemory':
+      case 'answerFinding': {
+        const answer = this.#memory.known.answer(question)
+        this.#memoryChanged()
+        return answer
+      }
+      case 'importMemory': {
+        const came = this.#memory.import(question.text)
+        this.#memoryChanged()
+        return came
+      }
       case 'answerImports':
-      case 'memoryFindings':
-      case 'answerFinding':
+        this.#memory.answerImports(question.keep)
+        return this.#memoryChanged()
+      case 'privateConversations':
+        return []
       case 'setTidying':
+        return undefined
+      // It would answer with the thing made of a file, and the demonstration keeps no files.
       case 'keepDocument':
-        return this.#memory.known(question)
+        throw new Refusal('invalid')
       case 'memory':
       case 'memoryPage':
       case 'memoryVersions':
@@ -393,8 +409,9 @@ export class DemoServer implements Connection {
       case 'restoreMemoryVersion':
       case 'removeMemoryNote':
       case 'answerProposal': {
+        if (question.type === 'removeMemoryNote') this.#memory.known.answer(question)
         const answer = this.#memory.answer(question)
-        this.#setWorkspace({ memoryRev: (this.#workspace.memoryRev ?? 0) + 1, proposals: this.#memory.waiting })
+        this.#memoryChanged()
         return answer
       }
       case 'skills':
@@ -430,7 +447,10 @@ export class DemoServer implements Connection {
         return this.#people.answer(question)
       case 'items':
         if (question.stage) return this.#board.list(question)
-        return question.kind === undefined && question.text === undefined ? dueToday : this.#things.list(question)
+        if (question.kind === undefined && question.text === undefined) return dueToday
+        return this.#memory.known.items(question.kind) ?? this.#things.list(question)
+      case 'revealItemField':
+        return this.#memory.known.answer(question)
       case 'money':
       case 'itemLists':
       case 'itemChanges':
@@ -480,7 +500,6 @@ export class DemoServer implements Connection {
       case 'newCalendarFeed':
       case 'endCalendarFeed':
       case 'itemHistory':
-      case 'revealItemField':
       case 'quiet':
         throw new Refusal('invalid')
       // Nothing is asked in the demonstration, so there is nothing to keep.
@@ -493,6 +512,10 @@ export class DemoServer implements Connection {
         }
         return this.#settings
     }
+  }
+
+  #memoryChanged(): void {
+    this.#setWorkspace({ memoryRev: (this.#workspace.memoryRev ?? 0) + 1, proposals: this.#memory.waiting })
   }
 
   /** Another revision, and who has something linked. */
@@ -681,18 +704,21 @@ export class DemoServer implements Connection {
     this.#setWorkspace({ agents: known ? agents.map((agent) => (agent.id === id ? next : agent)) : [...agents, next] })
   }
 
-  create(id: string, agentIds: string[], message: Message, files: File[] = [], folderId?: string): void {
-    const conversation = { ...begin(id, agentIds, message), attachments: this.#kept.get(id) }
+  create(id: string, agentIds: string[], message: Message, files: File[] = [], folderId?: string, keepsNothing = false): void {
+    const conversation = { ...begin(id, agentIds, message), ...(keepsNothing && { title: '' }), attachments: this.#kept.get(id) }
     this.#conversations.set(id, conversation)
     if (files.length > 0) this.attach(id, files)
     // The server shows a new conversation whole, with what was already kept for it.
     if (this.#kept.has(id)) this.#setAttachments(id, (attachments) => attachments)
-    this.#setWorkspace({
-      conversations: [{ id, title: conversation.title, agentIds, latest: message.text, waiting: 0, folderId }, ...this.#workspace.conversations],
-      projects: this.#workspace.projects.map((one) =>
-        one.id === this.#workspace.project?.id ? { ...one, conversations: one.conversations + 1 } : one,
-      ),
-    })
+    // One that keeps nothing is in no list.
+    if (!keepsNothing) {
+      this.#setWorkspace({
+        conversations: [{ id, title: conversation.title, agentIds, latest: message.text, waiting: 0, folderId }, ...this.#workspace.conversations],
+        projects: this.#workspace.projects.map((one) =>
+          one.id === this.#workspace.project?.id ? { ...one, conversations: one.conversations + 1 } : one,
+        ),
+      })
+    }
     this.#reply(id, message)
   }
 
@@ -755,10 +781,11 @@ export class DemoServer implements Connection {
     this.#conversations.delete(conversationId)
     this.#emit({ type: 'removed', conversationId })
     const { conversations, projects, project, requests } = this.#workspace
+    const listed = conversations.some((one) => one.id === conversationId)
     this.#setWorkspace({
       conversations: conversations.filter((one) => one.id !== conversationId),
       requests: requests.filter((one) => one.conversationId !== conversationId),
-      projects: projects.map((one) => (one.id === project?.id ? { ...one, conversations: one.conversations - 1 } : one)),
+      projects: projects.map((one) => (listed && one.id === project?.id ? { ...one, conversations: one.conversations - 1 } : one)),
     })
   }
 
@@ -782,6 +809,12 @@ export class DemoServer implements Connection {
     const attachments = change(conversation.attachments ?? [])
     this.#conversations.set(conversationId, { ...conversation, attachments })
     this.#emit({ type: 'attachments', conversationId, attachments })
+  }
+
+  async keepFile(file: File): Promise<Item> {
+    const item = this.#memory.known.keep(file)
+    this.#itemsChanged()
+    return item
   }
 
   async hear(recording: File, keep?: Keep): Promise<string> {

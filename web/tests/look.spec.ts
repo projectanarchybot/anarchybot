@@ -117,6 +117,38 @@ const opening = (button: string | RegExp) => async (page: Page) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
+/** The app of what is known, once the list and the question beside it are on screen. */
+const aboutLoaded = async (page: Page) => {
+  await expect(page.getByText('Mora em Recife', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Posso lembrar disto?' })).toBeVisible()
+}
+const rowMenu = (text: string) => async (page: Page) => {
+  await aboutLoaded(page)
+  await press(page, `Corrigir ou esquecer: ${text}`)
+}
+const correcting = async (page: Page) => {
+  await rowMenu('Mora em Recife')(page)
+  await page.getByRole('button', { name: 'Corrigir', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Corrigir' })).toBeVisible()
+}
+const pasting = async (page: Page) => {
+  await aboutLoaded(page)
+  await press(page, 'Trazer de outro lugar')
+  await page.getByRole('textbox', { name: 'Cole o texto' }).fill('Tem um cachorro, o Bento\nEstuda à noite\nGosta de textos longos\nO carro é um Fit 2019')
+}
+const reviewing = async (page: Page) => {
+  await pasting(page)
+  await page.getByRole('button', { name: 'Ler', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'O que veio' })).toBeVisible()
+}
+const kept = (text: string) => (page: Page) => expect(page.getByText(text, { exact: true })).toBeVisible()
+const unkept = async (page: Page) => {
+  await page.getByRole('button', { name: 'Começar uma' }).click()
+  await say(page, 'Que presente surpresa posso dar para o Caio?')
+  await expect(page.locator('article')).toHaveCount(2)
+  await expect(page.locator('.caret')).toHaveCount(0)
+}
+
 const signingIn = async (page: Page) => {
   await press(page, 'Entrar: Agenda')
   await expect(page.getByRole('dialog')).toContainText('contas.example.com')
@@ -516,6 +548,24 @@ const screens: Screen[] = [
     { name: 'celular-config-telegram', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/avisos', prepare: telegram })),
   ...voiceScreens(),
+  ...(
+    [
+      { name: 'sobre', path: '', prepare: aboutLoaded },
+      { name: 'tablet-sobre', path: '', size: tablet, prepare: aboutLoaded },
+      { name: 'celular-sobre', path: '', size: phone, prepare: aboutLoaded },
+      { name: 'celular-sobre-menu', path: '', size: phone, prepare: rowMenu('Prefere hotel perto da praia') },
+      { name: 'sobre-corrigir', path: '', prepare: correcting },
+      { name: 'celular-sobre-corrigir', path: '', size: phone, prepare: correcting },
+      { name: 'sobre-trazer', path: '', prepare: pasting },
+      { name: 'sobre-trazer-veio', path: '', prepare: reviewing },
+      { name: 'sobre-documentos', path: '/documentos', prepare: kept('Contrato do aluguel') },
+      { name: 'celular-sobre-documentos', path: '/documentos', size: phone, prepare: kept('Contrato do aluguel') },
+      { name: 'sobre-esquecidas', path: '/esquecidas', prepare: kept('Queria aprender violão') },
+      { name: 'celular-sobre-esquecidas', path: '/esquecidas', size: phone, prepare: kept('Queria aprender violão') },
+      { name: 'celular-sobre-sem-memoria', path: '', size: phone, prepare: unkept },
+      { name: 'sobre-sem-memoria', path: '', prepare: unkept },
+    ] satisfies Screen[]
+  ).map((screen): Screen => ({ ...screen, path: `/?scene=day#/sobre${screen.path}`, setup: atDrawingHour })),
 ]
 
 for (const theme of ['light', 'dark'] as const) {

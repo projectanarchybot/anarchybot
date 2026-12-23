@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { later } from '../lib/lazy'
+  import { later, lazy } from '../lib/lazy'
 
   const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
   const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
@@ -13,11 +13,14 @@
   const toEnd = later(() => import('./ToEnd.svelte'))
   // Only while a file is being sent.
   const uploads = later(() => import('./Uploads.svelte'))
+  // Only in a conversation that keeps nothing.
+  const unkeptHeader = lazy(() => import('./UnkeptHeader.svelte'))
+  const unkeptNotice = lazy(() => import('./UnkeptNotice.svelte'))
 </script>
 
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { narrow, short, touch, useApp, wide } from '../lib/app.svelte'
+  import { narrow, short, touch, unsent, useApp, wide } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { choosable } from '../lib/agents'
   import { list } from '../lib/format'
@@ -92,7 +95,8 @@
   let asking: string | undefined
   let field = $state<HTMLTextAreaElement>()
   let files = $state<HTMLInputElement>()
-  const attaches = $derived(app.canAttach && app.participates)
+  // A file goes to a conversation the server knows.
+  const attaches = $derived(app.canAttach && app.participates && !unsent(conversation))
   const attach = $derived(attaches ? () => files?.click() : undefined)
   const add = $derived(attaches ? (more: File[]) => app.attach(conversation, more) : undefined)
   const takeOut = (id: string) => app.removeAttachment(conversation, id)
@@ -137,6 +141,9 @@
     field?.focus()
   }
 
+  /** One that keeps nothing has no title, a header of its own and a notice before what is said. */
+  const unkept = $derived(conversation.title === '')
+
   /** With nobody to call yet, the way is to make the first agent. */
   function callSomeone() {
     if (choosable(app.workspace?.agents ?? []).length > 0) void startWith('@')
@@ -163,7 +170,10 @@
     {@attach takesFiles(add)}
     class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface"
   >
-    <header class={['flex-none mid:border-b mid:border-line', run && 'border-b border-line']}>
+    {#if unkept}
+      {#await unkeptHeader() then { default: UnkeptHeader }}<UnkeptHeader {conversation} />{/await}
+    {/if}
+    <header class={['flex-none mid:border-b mid:border-line', run && 'border-b border-line', unkept && 'hidden']}>
       <div class={['flex items-center gap-2 px-6 max-mid:gap-2.5 max-mid:px-3', run ? 'pt-4.5 pb-4 max-mid:py-2' : 'h-[72px] max-mid:h-15']}>
       {#if narrow.current}
         <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={CHATS} />
@@ -200,6 +210,10 @@
       {#key conversation}
         <div class="scroller" data-scroller {@attach follower.attach}>
           <div class="mx-auto flex min-h-full w-full max-w-[860px] flex-col justify-end gap-6 px-11 py-6 max-mid:gap-4 max-mid:px-4 max-mid:py-2">
+            {#if unkept}
+              <!-- It stays at the top, above what grows from the end. -->
+              <div class="mb-auto">{#await unkeptNotice() then { default: UnkeptNotice }}<UnkeptNotice />{/await}</div>
+            {/if}
             {#if conversation.hasOlder}
               {#key conversation.messages[0]}
                 <p class="text-center text-13 text-muted" {@attach whenNear(() => void app.loadOlder(conversation))}>{t.loadingOlder}</p>

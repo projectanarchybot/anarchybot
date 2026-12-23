@@ -60,6 +60,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AnswerImports { .. }
         | Command::ConfirmFact { .. }
         | Command::CorrectFact { .. }
+        | Command::DocumentFiles
         | Command::FactHistory { .. }
         | Command::Facts { .. }
         | Command::ImportMemory { .. }

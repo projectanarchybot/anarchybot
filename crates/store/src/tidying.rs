@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
 use crate::{
-    FactSubject, FindingId, FindingKind, NoteId, PersonId, Store, StoreError,
+    FactSubject, FindingId, FindingKind, Learned, NoteId, PersonId, Store, StoreError,
     facts::{self, archive_unused, keep_former},
 };
 
@@ -68,6 +68,11 @@ pub struct Side {
     pub note_id: Option<NoteId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<crate::AgentId>,
+    /// Where a memory came from, and when, for the person to choose between two.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Learned>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -345,17 +350,21 @@ fn side(
             text: sentence.to_owned(),
             note_id: None,
             agent_id: agent_id.parse().ok(),
+            origin: None,
+            at: None,
         }));
     }
     let Some(id) = note_of(written) else {
         return Ok(None);
     };
-    let sql = "SELECT text, agent_id FROM memory_notes WHERE id = ?1 AND owner = ?2";
+    let sql = "SELECT text, agent_id, origin, at FROM memory_notes WHERE id = ?1 AND owner = ?2";
     let read = |row: &Row<'_>| {
         Ok(Side {
             text: row.get(0)?,
             note_id: Some(id.clone()),
             agent_id: row.get(1)?,
+            origin: row.get(2)?,
+            at: row.get(3)?,
         })
     };
     connection
