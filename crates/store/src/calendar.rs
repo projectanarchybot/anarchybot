@@ -69,9 +69,22 @@ pub struct CalendarSync {
 const SOURCE: &str = "SELECT id, person_id, kind, name, host, address_nonce, address, user,
     password_nonce, password, mark, through, error FROM calendar_sources";
 
-const KEPT: &str = "SELECT o.source_id, s.name, s.kind, o.href, o.etag, o.text, o.seq
-    FROM calendar_sources s JOIN calendar_objects o ON o.source_id = s.id
-    WHERE s.person_id = ?1";
+/// The events kept of the calendars of one person. A macro, so that [`BETWEEN`] is built of it.
+macro_rules! kept_events {
+    () => {
+        "SELECT o.source_id, s.name, s.kind, o.href, o.etag, o.text, o.seq
+            FROM calendar_sources s JOIN calendar_objects o ON o.source_id = s.id
+            WHERE s.person_id = ?1"
+    };
+}
+
+const KEPT: &str = kept_events!();
+
+/// The events of a person that may happen between two instants.
+pub(crate) const BETWEEN: &str = concat!(
+    kept_events!(),
+    " AND o.first_at < ?3 AND (o.last_at IS NULL OR o.last_at >= ?2)"
+);
 
 impl Store {
     /// # Errors
@@ -183,10 +196,8 @@ impl Store {
         to: i64,
     ) -> Result<Vec<KeptObject>, StoreError> {
         self.read(move |connection| {
-            let sql =
-                format!("{KEPT} AND o.first_at < ?3 AND (o.last_at IS NULL OR o.last_at >= ?2)");
             Ok(connection
-                .prepare_cached(&sql)?
+                .prepare_cached(BETWEEN)?
                 .query_map(params![person, from, to], kept_of)?
                 .collect::<Result<_, _>>()?)
         })
@@ -362,7 +373,7 @@ fn source_of(row: &Row<'_>) -> rusqlite::Result<CalendarSource> {
     })
 }
 
-fn kept_of(row: &Row<'_>) -> rusqlite::Result<KeptObject> {
+pub(crate) fn kept_of(row: &Row<'_>) -> rusqlite::Result<KeptObject> {
     Ok(KeptObject {
         source_id: row.get(0)?,
         calendar: row.get(1)?,

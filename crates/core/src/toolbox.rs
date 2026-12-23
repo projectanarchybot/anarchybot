@@ -12,7 +12,7 @@ use std::{
 use anarchy_browser::{Browsers, Request, Use as Browsed, browser_tools};
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, Autonomy, ConversationId, MessageId, PersonId, StartedTurn, StoreError, TurnId,
+    Agent, Autonomy, ConversationId, MessageId, PersonId, StartedTurn, StoreError, Tools, TurnId,
 };
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 use serde::de::DeserializeOwned;
@@ -261,6 +261,32 @@ impl Toolbox {
             tool.input_schema.to_string().hash(&mut hasher);
         }
         format!("{:016x}", hasher.finish())
+    }
+
+    /// Whether what a use of one of these tools needs was taken from the agent since the turn
+    /// began. `tools` is what it may still use.
+    pub(crate) async fn withdrawn(&self, tool: &str, tools: &Tools) -> bool {
+        if let Some((link, _)) = self.connected.get(tool) {
+            return !tools.connectors.contains(&link.id);
+        }
+        let calendar = self.diary.is_some() && CalendarRequest::parse(tool, &Value::Null).is_some();
+        let mail = self.post.is_some() && MailRequest::parse(tool, &Value::Null).is_some();
+        if calendar || mail {
+            return !(calendar && tools.calendar) && !(mail && tools.mail);
+        }
+        if !self.is_request(tool) {
+            return false;
+        }
+        match self.inner.store.granted(self.desk.agent_id().clone()).await {
+            Ok(granted) => !self
+                .secrets
+                .iter()
+                .all(|(name, _)| granted.iter().any(|(_, kept, _)| kept == name)),
+            Err(error) => {
+                log("could not read the secrets of an agent", &error);
+                true
+            }
+        }
     }
 
     /// Says what a use of one of these tools does, in the words the policy judges. Any other is
@@ -547,7 +573,7 @@ impl Inner {
         let skills = SkillDesk::new(Arc::clone(self), agent.id.clone());
         let mut brief = desk.brief().await + &skills.brief().await;
         let mut offered = memory_tools();
-        offered.extend(skill_tools());
+        offered.extend(skill_tools().into_iter().map(OfferedTool::rare));
         offered.extend(thing_tools());
         let things = Counter::new(
             Arc::clone(self),
@@ -555,11 +581,11 @@ impl Inner {
             conversation_id.clone(),
             agent.profile.name.clone(),
         );
-        offered.extend(waiting_tools());
+        offered.extend(waiting_tools().into_iter().map(OfferedTool::rare));
         if turn.is_some_and(|turn| turn.only_news) {
             offered.push(nothing_new_tool());
         }
-        if agent.persona.is_some() && turn.is_some() {
+        if agent.persona.is_some() {
             match self.store.asked_in(conversation_id.clone()).await {
                 Ok(Some(_)) => offered.push(keep_tool()),
                 Ok(None) => {}
@@ -584,7 +610,7 @@ impl Inner {
             Arc::new(Diary::new(Arc::clone(self), turn, conversation_id.clone()))
         });
         let post = agent.profile.tools.mail.then(|| {
-            offered.extend(mail_tools());
+            offered.extend(mail_tools().into_iter().map(OfferedTool::rare));
             let turn = turn.map(|turn| turn.id);
             Arc::new(PostOffice::new(
                 Arc::clone(self),
@@ -594,7 +620,7 @@ impl Inner {
             ))
         });
         let proposer = agent.persona.is_some().then(|| {
-            offered.extend(proposing_tools());
+            offered.extend(proposing_tools().into_iter().map(OfferedTool::rare));
             let turn = turn.map(|turn| turn.id);
             Arc::new(Proposer::new(
                 Arc::clone(self),
@@ -623,7 +649,7 @@ impl Inner {
         let has_browser = agent.profile.tools.browser && self.browsers.available();
         let browsing = has_browser.then(|| {
             let changes = agent.profile.autonomy != Autonomy::Read;
-            offered.extend(browser_tools(changes));
+            offered.extend(browser_tools(changes).into_iter().map(OfferedTool::rare));
             // A process started ahead only offers the tools: it uses none before its turn.
             let folder = turn.map_or_else(PathBuf::new, |turn| PathBuf::from(&turn.folder));
             let of = BrowserOf {
@@ -636,7 +662,7 @@ impl Inner {
         let mut taken: HashSet<_> = offered.iter().map(|tool| tool.name.clone()).collect();
         if !secrets.is_empty() {
             let names: Vec<_> = secrets.iter().map(|(name, _)| name.as_str()).collect();
-            offered.push(request_tool(&names));
+            offered.push(request_tool(&names).rare());
             taken.insert(REQUEST_TOOL.to_owned());
         }
         let mut connected = HashMap::new();
@@ -652,6 +678,7 @@ impl Inner {
                     name: name.clone(),
                     description: format!("[{}] {}", link.name, tool.description),
                     input_schema: tool.input_schema.clone(),
+                    rare: true,
                 });
                 connected.insert(name, (Arc::clone(&link), tool.name.clone()));
             }

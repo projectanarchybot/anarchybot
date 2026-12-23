@@ -139,6 +139,7 @@ impl Mates {
                 },
                 "required": ["name", "task"],
             }),
+            rare: false,
         })
     }
 

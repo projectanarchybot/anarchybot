@@ -14,6 +14,7 @@ mod checks;
 mod choose;
 mod connectors;
 mod conversations;
+mod day;
 mod engines;
 mod error;
 mod event;
@@ -39,6 +40,7 @@ mod proposing;
 mod providers;
 mod quotas;
 mod ready_bots;
+mod resting;
 mod routines;
 mod secrets;
 mod signin;
@@ -59,7 +61,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         self, Arc,
-        atomic::{AtomicI64, AtomicUsize},
+        atomic::{AtomicBool, AtomicI64, AtomicUsize},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -96,7 +98,7 @@ pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };
 pub use notices::{NoticeStatus, TelegramStatus};
-pub use patience::{Patience, Retries};
+pub use patience::{Patience, Retries, Summaries};
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot};
@@ -148,6 +150,8 @@ pub struct Settings {
     pub sign_in_with: Option<String>,
     /// The tools work with API keys alone, and signing in to them is not offered.
     pub keys_only: bool,
+    /// Claude Code is told of the tools seldom used only when it looks for them.
+    pub search_tools: bool,
     /// How long a turn waits, with its process alive, for the person to answer a request.
     pub approval_wait: Duration,
     /// How long a request can be answered.
@@ -162,6 +166,8 @@ pub struct Settings {
     pub patience: Patience,
     /// How a service that is down is tried again.
     pub retries: Retries,
+    /// When a quiet conversation is summarized.
+    pub summaries: Summaries,
     /// How long a tool has to say what its account may still use.
     pub limits_answer_within: Duration,
     /// An account is not asked for its limits again before this.
@@ -197,6 +203,7 @@ impl Settings {
             },
             sign_in_with: None,
             keys_only: false,
+            search_tools: false,
             files: files_in(&data),
             assistant: data.join("assistant"),
             browsing: Browsing::none(&data),
@@ -206,6 +213,7 @@ impl Settings {
             sign_in_lasts: Duration::from_secs(10 * 60),
             patience: Patience::default(),
             retries: Retries::default(),
+            summaries: Summaries::default(),
             limits_answer_within: Duration::from_secs(15),
             limits_asked_every: Duration::from_secs(60),
             connector_stale_after: Duration::from_secs(5 * 60),
@@ -305,6 +313,9 @@ struct Inner {
     approval_lifetime: Duration,
     patience: Patience,
     retries: Retries,
+    summaries: Summaries,
+    /// A summary is being written.
+    summarizing: AtomicBool,
 }
 
 impl Core {
@@ -352,6 +363,7 @@ impl Core {
                     path: std::path::absolute(&settings.accounts.path)?,
                     ..settings.accounts
                 },
+                settings.search_tools,
             ),
             accounts: Accounts::new(vault, settings.sign_in_with, settings.keys_only),
             connectors: Connectors::new(
@@ -384,6 +396,8 @@ impl Core {
             approval_lifetime: settings.approval_lifetime,
             patience: settings.patience,
             retries: settings.retries,
+            summaries: settings.summaries,
+            summarizing: AtomicBool::new(false),
         });
         inner.sweep_files().await?;
         // Before the first turn, which may need them.
@@ -918,24 +932,12 @@ async fn existing_folder(folder: &str) -> Result<String, CoreError> {
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{Autonomy, Color, Shape, Teamwork, Tools};
-
     use super::*;
 
     fn profile(name: &str, model: &str, folder: Option<&str>) -> Profile {
         Profile {
-            name: name.to_owned(),
-            role: String::new(),
-            instructions: String::new(),
-            engine: Engine::Claude,
-            model: model.to_owned(),
             folder: folder.map(str::to_owned),
-            shape: Shape::Arch,
-            color: Color::Orange,
-            autonomy: Autonomy::Ask,
-            tools: Tools::default(),
-            limit_usd: None,
-            team: Teamwork::default(),
+            ..Profile::new(name, Engine::Claude, model)
         }
     }
 

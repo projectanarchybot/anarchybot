@@ -39,7 +39,7 @@ fn is_name_char(c: char) -> bool {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use anarchy_store::{Autonomy, Color, Engine, Profile, Shape, Teamwork, Tools};
+    use anarchy_store::{Autonomy, Care, Color, Engine, Profile, Shape, Teamwork, Tools};
 
     use super::*;
 
@@ -60,6 +60,7 @@ pub(crate) mod tests {
                 tools: Tools::default(),
                 limit_usd: None,
                 team: Teamwork::default(),
+                care: Care::default(),
             },
             removed: false,
             persona: None,

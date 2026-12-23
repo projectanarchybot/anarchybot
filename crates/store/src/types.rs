@@ -6,7 +6,7 @@ use rusqlite::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
-use crate::{Over, StepBrief, Via};
+use crate::{KeptBriefing, Over, Recalled, StepBrief, Via};
 
 const LONGEST_ID: usize = 64;
 
@@ -217,6 +217,9 @@ text_enums! {
     }
     /// How an assistant talks.
     Manner { Direct = "direct", Close = "close", Formal = "formal" }
+    /// How much a bot thinks before it answers.
+    #[derive(Default)]
+    Care { Fast = "fast", #[default] Balanced = "balanced", Careful = "careful" }
     /// How long its answers are.
     AnswerLength { Short = "short", Medium = "medium", Complete = "complete" }
     /// What a person wants help with.
@@ -416,6 +419,13 @@ pub struct Project {
     pub path: String,
 }
 
+impl Care {
+    /// What most bots keep, which is not worth saying.
+    fn is_balanced(&self) -> bool {
+        *self == Self::Balanced
+    }
+}
+
 /// What the person decides about an agent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -437,6 +447,8 @@ pub struct Profile {
     pub limit_usd: Option<f64>,
     #[serde(default)]
     pub team: Teamwork,
+    #[serde(default, skip_serializing_if = "Care::is_balanced")]
+    pub care: Care,
 }
 
 impl Profile {
@@ -456,6 +468,7 @@ impl Profile {
             tools: Tools::default(),
             limit_usd: None,
             team: Teamwork::default(),
+            care: Care::default(),
         }
     }
 }
@@ -820,6 +833,8 @@ pub struct StartedTurn {
     pub via: Via,
     /// The session to continue, when it was made with that account.
     pub session: Option<String>,
+    /// What that session was told it is.
+    pub briefing: Option<KeptBriefing>,
     /// The answer before this one was cut by a usage limit, with what it had already done.
     pub interrupted: Option<Interrupted>,
     /// What the person allowed and may not have finished, as `tool target`.
@@ -830,6 +845,8 @@ pub struct StartedTurn {
     pub routine: bool,
     /// What the session does not know yet, oldest first.
     pub news: Vec<Line>,
+    /// What a summary left of the messages before those, when the session begins.
+    pub recalled: Option<Recalled>,
     /// Every file attached to the conversation, oldest first.
     pub files: Vec<Attached>,
     /// What the person answered since the agent last worked.
@@ -851,6 +868,7 @@ pub struct ReadyToStart {
     pub via: Via,
     pub folder: String,
     pub session: Option<String>,
+    pub briefing: Option<KeptBriefing>,
 }
 
 /// An answer the agent has not heard of.
@@ -927,6 +945,10 @@ pub struct TurnEnd {
     /// The session that now knows everything up to this answer. Without one, the next turn
     /// starts from what was known before.
     pub session: Option<String>,
+    /// What `session` was told it is, kept with it.
+    pub briefing: Option<KeptBriefing>,
+    /// When the conversation, if it rests until then, is to be summarized.
+    pub summarize_at: Option<i64>,
     pub usage: Usage,
     /// The turn is put back in line right away, with another account: a flow it is a step of
     /// does not stop for it.

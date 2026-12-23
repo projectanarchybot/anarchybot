@@ -12,12 +12,14 @@ mod automations;
 mod away;
 mod backup;
 mod board;
+mod briefing;
 mod browsers;
 mod calendar;
 mod changes;
 mod checks;
 mod connectors;
 mod conversations;
+mod day;
 mod error;
 mod files;
 mod flows;
@@ -35,6 +37,7 @@ mod people;
 mod preferences;
 mod proposals;
 mod readers;
+mod resting;
 mod routines;
 mod schema;
 mod search;
@@ -72,10 +75,12 @@ pub use automations::{
 };
 pub use backup::{Backup, back_up, backups, restore};
 pub use board::Start;
+pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
+pub use day::{Around, DayKept};
 pub use error::StoreError;
 pub use files::{make_folder, open_to_agents};
 pub use flows::{
@@ -99,6 +104,7 @@ pub use overview::{Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use preferences::Mode;
 pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal, ProposedPage};
+pub use resting::{Recalled, Resting};
 pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::Found;
@@ -113,7 +119,7 @@ pub use turns::Next;
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, Answered, Approval, ApprovalId,
     AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, AutomationId,
-    AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, Ceiling, Changed,
+    AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, Care, Ceiling, Changed,
     Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary,
     CutBy, DEEPEST, Down, Engine, Errand, Exact, Failure, FailureKind, FlowId, FlowRunId, FolderId,
     GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId, Language, Line, MailAccountId,

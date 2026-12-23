@@ -65,6 +65,7 @@ pub fn request_tool(names: &[&str]) -> OfferedTool {
             },
             "required": ["method", "url"],
         }),
+        rare: false,
     }
 }
 

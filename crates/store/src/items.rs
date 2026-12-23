@@ -561,6 +561,28 @@ fn find(
         .collect()
 }
 
+/// The appointments, tasks, reminders and bills not done with a day from `first` to `last`,
+/// the nearest first.
+pub(crate) fn open_between(
+    connection: &Connection,
+    sight: Option<&PersonId>,
+    first: &str,
+    last: &str,
+    most: u32,
+) -> rusqlite::Result<Vec<Item>> {
+    let sql = format!(
+        "SELECT {COLUMNS} FROM items
+            WHERE day BETWEEN ?2 AND ?3 AND done_at IS NULL
+                AND kind IN ('appointment', 'task', 'reminder', 'bill') AND {SEEN}
+            ORDER BY day, due_at LIMIT ?4"
+    );
+    let sight = sight.map(PersonId::to_string);
+    connection
+        .prepare_cached(&sql)?
+        .query_map(params![sight, first, last, most], item_of)?
+        .collect()
+}
+
 fn seen(
     connection: &Connection,
     sight: Option<&PersonId>,

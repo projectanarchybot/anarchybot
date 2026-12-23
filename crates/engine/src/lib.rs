@@ -29,6 +29,9 @@ pub use tool_call::{Action, Decision, Deed, LineChanges, Needs, ToolCall};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+/// The tokens of a conversation from which each tool summarizes it by itself.
+const CONTEXT_CEILING: u32 = 200_000;
+
 /// Locks a mutex whose data stays valid even if another holder panicked.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)

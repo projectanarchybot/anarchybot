@@ -8,6 +8,8 @@ use std::{
 
 use serde_json::{Map, Value, json};
 
+use crate::CONTEXT_CEILING;
+
 /// How much Codex asks before doing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum CodexAccess {
@@ -84,6 +86,8 @@ pub(super) fn thread_config(
             "goals": false,
         },
         "web_search": if web { "live" } else { "disabled" },
+        // As for the other tool; it takes the model's own limit when that is smaller.
+        "model_auto_compact_token_limit": CONTEXT_CEILING,
     });
     if let Some(provider) = provider {
         let mut service = json!({
@@ -199,6 +203,13 @@ mod tests {
             &[PathBuf::from("/data/files/c1")],
             None,
         )
+    }
+
+    #[test]
+    fn a_thread_summarizes_itself_past_the_ceiling() {
+        let config = config(CodexAccess::ReadFolder);
+
+        assert_eq!(config["model_auto_compact_token_limit"], CONTEXT_CEILING);
     }
 
     #[test]

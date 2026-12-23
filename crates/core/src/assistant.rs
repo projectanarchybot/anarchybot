@@ -1,8 +1,8 @@
 //! The assistant of a person, and how each one has the program.
 
 use anarchy_store::{
-    AgentId, Autonomy, Color, Conversation, ConversationId, DEEPEST, Engine, Home, MessageId, Mode,
-    PersonId, Persona, Profile, ProjectId, Shape, Teamwork, Tools, make_folder,
+    AgentId, Autonomy, Care, Color, Conversation, ConversationId, DEEPEST, Engine, Home, MessageId,
+    Mode, PersonId, Persona, Profile, ProjectId, Shape, Teamwork, Tools, make_folder,
 };
 use anarchy_tools::text::is_hidden;
 
@@ -102,6 +102,7 @@ impl Core {
             .store
             .set_persona(person_id, None, persona)
             .await?;
+        self.inner.engines.forget_warm();
         self.inner.tell(Event::Workspace);
         Ok(())
     }
@@ -234,6 +235,7 @@ impl Core {
                 depth: DEEPEST,
                 ..Teamwork::default()
             },
+            care: Care::default(),
         })
         .await
     }

@@ -22,7 +22,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--preview-port 4318] [--preview-address https://preview.example.com]
                    [--shell <program>] [--find <program>]
                    [--assistant <folder>]
-                   [--accounts <folder>] [--sign-in-with <command>] [--keys-only]
+                   [--accounts <folder>] [--sign-in-with <command>] [--keys-only] [--search-tools]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
        anarchy-bot health [--port 4317]
        anarchy-bot link [--data <folder>] [--address http://127.0.0.1:4317]
@@ -207,6 +207,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut accounts = None;
     let mut sign_in_with = None;
     let mut keys_only = false;
+    let mut search_tools = false;
     let mut browser = None;
     let mut browser_data = None;
     let mut browser_sandbox = true;
@@ -220,6 +221,10 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         }
         if option == "--keys-only" {
             keys_only = true;
+            continue;
+        }
+        if option == "--search-tools" {
+            search_tools = true;
             continue;
         }
         let Some(value) = args.next() else {
@@ -277,6 +282,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         accounts,
         sign_in_with,
         keys_only,
+        search_tools,
         ping_every: PING_EVERY,
         telegram_api: None,
         push_service: None,

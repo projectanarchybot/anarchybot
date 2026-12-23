@@ -48,6 +48,8 @@ pub struct TurnOutcome {
     pub usage: TokenUsage,
     /// Cost of this turn alone, when the engine reports one.
     pub cost_usd: Option<f64>,
+    /// How big the conversation was at its last answer, in tokens. Zero when not known.
+    pub context: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

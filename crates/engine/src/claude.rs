@@ -18,9 +18,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
-    Action, Conversation, Decision, EngineError, EngineEvent, FailureKind, InterruptHandle, Launch,
-    LineChanges, OfferedTool, QuotaWindow, TokenUsage, ToolCall, ToolReply, TurnFailure,
-    TurnOutcome, TurnStatus,
+    Action, CONTEXT_CEILING, Conversation, Decision, EngineError, EngineEvent, FailureKind,
+    InterruptHandle, Launch, LineChanges, OfferedTool, QuotaWindow, TokenUsage, ToolCall,
+    ToolReply, TurnFailure, TurnOutcome, TurnStatus,
     conversation::InterruptTarget,
     lines::{LineWriter, encode},
     process::CliProcess,
@@ -28,6 +28,8 @@ use crate::{
 
 /// The name our server of tools goes by.
 const SERVER: &str = "team";
+/// The tool of Claude Code that finds the ones it was not told of.
+const TOOL_SEARCH: &str = "ToolSearch";
 /// The lengths of the windows of a subscription, in minutes.
 const FIVE_HOURS: u64 = 5 * 60;
 const SEVEN_DAYS: u64 = 7 * 24 * 60;
@@ -49,6 +51,13 @@ pub struct ClaudeOptions {
     pub session_id: Uuid,
     /// Whether `session_id` already exists on disk and must be continued.
     pub resume: bool,
+    /// What it adds to a resumed session goes to a copy of it, and the session stays as it was.
+    pub fork: bool,
+    /// How hard it thinks: `low`, `medium` or `high`. Absent, the tool chooses. A live process is
+    /// told of a change and is not started again.
+    pub effort: Option<&'static str>,
+    /// Whether it is told of the rare tools only when it looks for them.
+    pub search_tools: bool,
 }
 
 impl ClaudeOptions {
@@ -75,6 +84,8 @@ pub use limits::account_limits;
 #[derive(Debug)]
 pub struct ClaudeConversation {
     options: ClaudeOptions,
+    /// The process is to be told how hard to think before the next prompt.
+    rethink: bool,
     process: CliProcess,
     turn: Arc<TurnFlags>,
     parser: Parser,
@@ -102,6 +113,12 @@ impl ClaudeConversation {
         ] {
             launch.env.push((name.into(), "1".into()));
         }
+        // The tool makes room for itself from here on, even on a model that holds more: what is
+        // behind is paid for at every turn. One too old to know the setting ignores it.
+        let ceiling = CONTEXT_CEILING.to_string();
+        launch
+            .env
+            .push(("CLAUDE_CODE_AUTO_COMPACT_WINDOW".into(), ceiling.into()));
         launch.harden();
         // One of our tools may be a request to a teammate, which takes as long as their answer
         // does. The tool would give up on a silent one after a few minutes.
@@ -113,13 +130,23 @@ impl ClaudeConversation {
             launch.env.push((name.into(), value.into()));
         }
         let session_id = options.session_id.to_string();
-        let tools = options.tools.join(",");
+        let mut tools = options.tools.clone();
+        if options.search_tools {
+            tools.push(TOOL_SEARCH.to_owned());
+        }
+        let tools = tools.join(",");
         // Left alone, the tool runs what it takes for harmless without asking: `cat` of any file
         // on the machine among it. Asked for by name, every use comes here.
         let mut permissions = json!({"ask": options.tools});
         // Ours are judged when their use is asked of us, so the tool does not ask before.
-        if !options.offered.is_empty() {
-            permissions["allow"] = json!([format!("mcp__{SERVER}")]);
+        // Looking for one changes nothing, and is not asked about either.
+        let allowed: Vec<_> = (!options.offered.is_empty())
+            .then(|| format!("mcp__{SERVER}"))
+            .into_iter()
+            .chain(options.search_tools.then(|| TOOL_SEARCH.to_owned()))
+            .collect();
+        if !allowed.is_empty() {
+            permissions["allow"] = json!(allowed);
         }
         let settings = json!({"permissions": permissions}).to_string();
         let session_flag = if options.resume {
@@ -167,11 +194,18 @@ impl ClaudeConversation {
         for folder in &read_also {
             args.extend(["--add-dir", folder]);
         }
+        if options.fork {
+            args.push("--fork-session");
+        }
+        if let Some(effort) = options.effort {
+            args.extend(["--effort", effort]);
+        }
         let process = CliProcess::spawn(&launch, &args)?;
         if !options.offered.is_empty() {
             let request = ControlRequest {
                 subtype: "initialize",
                 sdk_mcp_servers: Some([SERVER]),
+                settings: None,
             };
             let line = encode(&ControlLine::new("initialize".to_owned(), request))?;
             // Nothing was written yet, so there is room.
@@ -181,14 +215,23 @@ impl ClaudeConversation {
         }
         let parser = Parser {
             offered: Arc::clone(&options.offered),
+            search_tools: options.search_tools,
             ..Parser::default()
         };
         Ok(Self {
             options,
+            rethink: false,
             process,
             turn: Arc::default(),
             parser,
         })
+    }
+
+    pub(crate) fn think(&mut self, effort: Option<&'static str>) {
+        if self.options.effort != effort {
+            self.options.effort = effort;
+            self.rethink = true;
+        }
     }
 
     #[must_use]
@@ -215,6 +258,15 @@ impl Conversation for ClaudeConversation {
             return Err(EngineError::TurnInProgress);
         }
         let line = encode(&UserLine::new(prompt, None))?;
+        if std::mem::take(&mut self.rethink) {
+            let request = ControlRequest {
+                subtype: "apply_flag_settings",
+                sdk_mcp_servers: None,
+                settings: Some(json!({"effortLevel": self.options.effort})),
+            };
+            let change = encode(&ControlLine::new("effort".to_owned(), request))?;
+            self.process.stdin.send(change).await?;
+        }
         self.turn.interrupted.store(false, Ordering::Release);
         self.parser.asked.clear();
         self.parser.called.clear();
@@ -344,6 +396,7 @@ impl ClaudeInterrupt {
         let request = ControlRequest {
             subtype: "interrupt",
             sdk_mcp_servers: None,
+            settings: None,
         };
         let line = encode(&ControlLine::new(format!("interrupt-{number}"), request))?;
         self.stdin.send(line).await?;
@@ -442,6 +495,8 @@ struct ControlRequest {
     /// The servers we answer for ourselves.
     #[serde(rename = "sdkMcpServers", skip_serializing_if = "Option::is_none")]
     sdk_mcp_servers: Option<[&'static str; 1]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    settings: Option<Value>,
 }
 
 /// The answer to a request of the process.
@@ -464,8 +519,14 @@ fn mcp_response(request_id: &str, reply: &Value) -> Value {
 struct Parser {
     /// What this process has cost so far. The CLI only reports the running total.
     spent_usd: f64,
+    /// See [`ClaudeOptions::search_tools`].
+    search_tools: bool,
+    /// Uses of the tool that looks for tools, which are not shown.
+    hidden: HashSet<String>,
     /// Error code of the last assistant message, which the final result does not repeat.
     failure: Option<String>,
+    /// How big the conversation was at the last answer of the turn.
+    context: u64,
     events: VecDeque<EngineEvent>,
     /// What each request still waiting wants to give its tool, sent back when allowed.
     asked: HashMap<String, Value>,
@@ -493,9 +554,16 @@ impl Parser {
                 }
                 // What a subagent does is its own.
                 if message.parent_tool_use_id.is_none() {
-                    let content = message.message.map(|message| message.content);
-                    for block in content.into_iter().flatten() {
+                    let message = message.message.unwrap_or_default();
+                    if let Some(usage) = message.usage {
+                        self.context = usage.context();
+                    }
+                    for block in message.content {
                         if let Block::ToolUse { id, name, input } = block {
+                            if name == TOOL_SEARCH {
+                                self.hidden.insert(id);
+                                continue;
+                            }
                             self.tools.insert(id.clone());
                             let call = tool_call(id, name, input, None);
                             self.events.push_back(EngineEvent::StepStarted(call));
@@ -544,6 +612,9 @@ impl Parser {
             else {
                 continue;
             };
+            if self.hidden.remove(&tool_use_id) {
+                continue;
+            }
             let ok = !is_error.unwrap_or_default();
             self.tools.remove(&tool_use_id);
             self.events.push_back(EngineEvent::StepEnded {
@@ -603,11 +674,15 @@ impl Parser {
                     .offered
                     .iter()
                     .map(|tool| {
-                        json!({
+                        let mut told = json!({
                             "name": tool.name,
                             "description": tool.description,
                             "inputSchema": tool.input_schema,
-                        })
+                        });
+                        if self.search_tools && !tool.rare {
+                            told["_meta"] = json!({"anthropic/alwaysLoad": true});
+                        }
+                        told
                     })
                     .collect();
                 json!({"tools": tools})
@@ -667,6 +742,7 @@ impl Parser {
             status,
             usage: result.usage.into(),
             cost_usd,
+            context: std::mem::take(&mut self.context),
         }
     }
 }
@@ -744,10 +820,12 @@ struct AssistantLine {
     parent_tool_use_id: Option<IgnoredAny>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 struct AssistantMessage {
     #[serde(default)]
     content: Vec<Block>,
+    #[serde(default)]
+    usage: Option<ClaudeUsage>,
 }
 
 /// The parts of a message that tell of tools.
@@ -989,6 +1067,16 @@ struct ClaudeUsage {
     output_tokens: u64,
 }
 
+impl ClaudeUsage {
+    /// Everything the next answer reads of what this one saw and said.
+    fn context(&self) -> u64 {
+        self.input_tokens
+            + self.cache_creation_input_tokens
+            + self.cache_read_input_tokens
+            + self.output_tokens
+    }
+}
+
 impl From<ClaudeUsage> for TokenUsage {
     fn from(usage: ClaudeUsage) -> Self {
         Self {
@@ -1218,12 +1306,38 @@ mod tests {
     }
 
     #[test]
+    fn with_a_search_only_the_tools_of_every_day_are_told_up_front() {
+        let tool = |name: &str| OfferedTool::new(name, "It does.", &[], &[]);
+        let mut parser = Parser {
+            offered: Arc::new([tool("daily"), tool("seldom").rare()]),
+            search_tools: true,
+            ..Parser::default()
+        };
+        let listed = r#"{"type":"control_request","request_id":"a","request":{"subtype":"mcp_message","server_name":"team","message":{"jsonrpc":"2.0","id":1,"method":"tools/list"}}}"#;
+        let looked = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"ToolSearch","input":{}}]}}"#;
+        let found = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1"}]}}"#;
+
+        let listed = parser.apply(listed.as_bytes(), false);
+        parser.apply(looked.as_bytes(), false);
+        parser.apply(found.as_bytes(), false);
+
+        let listed = String::from_utf8_lossy(&listed.unwrap_or_default()).into_owned();
+        assert_eq!(
+            listed.matches("anthropic/alwaysLoad").count(),
+            1,
+            "{listed}"
+        );
+        assert_eq!(parser.events.pop_front(), None);
+    }
+
+    #[test]
     fn serves_our_tools_over_the_control_protocol() -> Result<(), String> {
         let mut parser = Parser {
             offered: Arc::new([OfferedTool {
                 name: "echo".to_owned(),
                 description: "Says it back.".to_owned(),
                 input_schema: json!({"type": "object"}),
+                rare: false,
             }]),
             ..Parser::default()
         };

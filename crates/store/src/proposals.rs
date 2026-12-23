@@ -6,6 +6,7 @@ use serde::Serialize;
 use crate::{
     AgentId, ConversationId, NoteId, Origin, PageDraft, PageId, ProjectId, ProposalId, Store,
     StoreError,
+    briefing::{self, Whose},
     memory::{title_key, write_page},
     search::{MOST, query},
 };
@@ -363,7 +364,13 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn remove_note(&self, id: NoteId) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            connection.execute("DELETE FROM memory_notes WHERE id = ?1", [&id])?;
+            let sql = "DELETE FROM memory_notes WHERE id = ?1 RETURNING agent_id";
+            let agent: Option<AgentId> = connection
+                .query_row(sql, [&id], |row| row.get(0))
+                .optional()?;
+            if let Some(agent) = agent {
+                briefing::forget(connection, Whose::Agent(agent.as_str()))?;
+            }
             Ok(())
         };
         self.writer.write(change).await

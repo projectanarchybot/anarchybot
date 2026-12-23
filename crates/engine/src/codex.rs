@@ -75,6 +75,8 @@ pub struct CodexOptions {
     pub offered: Arc<[OfferedTool]>,
     /// The service that answers, when it is not the tool's own.
     pub provider: Option<CodexProvider>,
+    /// How hard it thinks from this turn on. Absent, the thread goes on as it was.
+    pub effort: Option<&'static str>,
 }
 
 #[derive(Debug)]
@@ -255,6 +257,7 @@ impl CodexServer {
             turn_id: Arc::default(),
             usage: UsageMeter::default(),
             changes: HashMap::new(),
+            effort: options.effort,
             asked: HashMap::new(),
         })
     }
@@ -557,6 +560,8 @@ pub struct CodexConversation {
     usage: UsageMeter,
     /// What each change of files of the turn would do, by item.
     changes: HashMap<String, Vec<FileChange>>,
+    /// See [`CodexOptions::effort`].
+    effort: Option<&'static str>,
     /// The requests still waiting, by the name they were told by.
     asked: HashMap<String, Waiting>,
 }
@@ -576,6 +581,7 @@ impl CodexConversation {
             status,
             usage: self.usage.finish_turn(),
             cost_usd: None,
+            context: 0,
         })
     }
 
@@ -687,6 +693,7 @@ impl Conversation for CodexConversation {
                 kind: "text",
                 text: prompt,
             }],
+            effort: self.effort,
         };
         let started: TurnStarted = self.shared.call("turn/start", &params).await?;
         *lock(&self.turn_id) = Some(started.turn.id);
@@ -928,6 +935,8 @@ struct DynamicTool<'a> {
 struct TurnParams<'a> {
     thread_id: &'a str,
     input: [TextInput<'a>; 1],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effort: Option<&'a str>,
 }
 
 #[derive(Serialize)]

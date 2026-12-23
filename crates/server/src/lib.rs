@@ -111,6 +111,8 @@ pub struct Config {
     pub sign_in_with: Option<String>,
     /// The tools work with API keys alone, and signing in to them is not offered.
     pub keys_only: bool,
+    /// See [`anarchy_core::Settings::search_tools`].
+    pub search_tools: bool,
     /// How often an open tab is asked for a sign of life. [`PING_EVERY`] unless testing.
     pub ping_every: Duration,
     /// Another address of the Telegram bot API, to test with.
@@ -218,6 +220,7 @@ impl Server {
         }
         settings.sign_in_with = config.sign_in_with;
         settings.keys_only = config.keys_only;
+        settings.search_tools = config.search_tools;
         settings.public_only = access.is_public();
         if let Some(profiles) = config.browser_data {
             settings.browsing.profiles = profiles;
