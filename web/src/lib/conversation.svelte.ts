@@ -45,6 +45,8 @@ export class MessageView {
   fresh = $state.raw<Piece[]>([])
   adjustments = $state.raw<Adjustment[]>([])
   answered = $state.raw<Message['answered']>()
+  /** It read something of somebody: what, each asks for apart. */
+  sourced = $state(false)
   readBy = $state<string | undefined>()
   #markdown = new MarkdownStream()
   #arrived = ''
@@ -70,6 +72,7 @@ export class MessageView {
     this.open = message.open ?? false
     this.adjustments = message.adjustments ?? []
     this.answered = message.answered
+    this.sourced = message.sourced ?? false
     this.readBy = message.readBy
     this.#hasText = message.text !== ''
     this.coming = this.open && this.#hasText && !this.steps.some((step) => step.status === 'running')

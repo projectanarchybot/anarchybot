@@ -13,7 +13,12 @@ use crate::{
 };
 
 /// What this person may see. The tools are asked again how they stand when `ask_again`.
-pub(crate) async fn read(app: &App, who: &Who, ask_again: bool) -> Result<Settings, CoreError> {
+pub(crate) async fn read(
+    app: &App,
+    who: &Who,
+    here: bool,
+    ask_again: bool,
+) -> Result<Settings, CoreError> {
     if who.role != Role::Owner {
         return read_shared(app, who).await;
     }
@@ -50,8 +55,8 @@ pub(crate) async fn read(app: &App, who: &Who, ask_again: bool) -> Result<Settin
         sessions: sessions.collect(),
         notices: notice_info(notices, true),
         terminal: TerminalSwitch {
-            on: app.terminals.is_on(),
-            needs_code: app.access.is_public(),
+            on: app.terminals.is_on(here),
+            needs_code: app.access.is_public() || !here,
         },
         limit_usd: spending.limit_usd,
         day_limit_usd: limits.day_usd,

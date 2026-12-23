@@ -733,6 +733,7 @@ pub(crate) fn begin(
             asked: team::asked_by(connection, answer_seq)?,
             adjustments: Vec::new(),
             news: watches::news_in(connection, id)?.map(Box::new),
+            sourced: false,
         },
         errand,
         step,

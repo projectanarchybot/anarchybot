@@ -17,7 +17,8 @@ RUN --mount=type=bind,from=web,source=/web/node_modules,target=/modules docker/n
 COPY web/content-security-policy.txt web/
 COPY --from=web /web/dist /screen
 RUN SHERPA_ONNX_LIB_DIR=$(cat /sherpa.dir) ANARCHY_WEB=/screen cargo build --release --locked \
-    --bin anarchy-bot --bin anarchy-voice --features anarchy-voice/sherpa
+    --bin anarchy-bot --bin anarchy-voice --features anarchy-voice/sherpa \
+    && cp target/release/anarchy-bot target/release/anarchy-voice /
 
 FROM node:24-bookworm-slim
 # `--build-arg BROWSER="chromium fonts-liberation"` makes the variant that gives agents a browser.
@@ -44,7 +45,9 @@ RUN mkdir /usr/local/agent \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/find \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/run \
     && if command -v chromium > /dev/null; then ln -s /usr/local/bin/as-agent /usr/local/agent/chromium; fi
-COPY --from=program /source/target/release/anarchy-bot /source/target/release/anarchy-voice /usr/local/bin/
+# What `install-server.sh` gives instead of the stage above: a folder with the program already
+# packed, so that a small server compiles nothing.
+COPY --from=program /anarchy-bot /anarchy-voice /usr/local/bin/
 COPY LICENSE.md /usr/share/doc/anarchy-bot/
 COPY --from=program /NOTICES.txt /usr/share/doc/anarchy-bot/
 WORKDIR /projects
