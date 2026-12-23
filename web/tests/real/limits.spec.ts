@@ -26,7 +26,7 @@ async function addAccount(page: Page, server: RealServer) {
   await writeFile(join(accounts, id, 'limits.json'), ROOM)
   await writeFile(join(accounts, id, 'signed-in'), '')
   await added.getByRole('button', { name: 'Verificar' }).click()
-  await expect(added.getByRole('status')).toHaveText('Login feito')
+  await expect(added.getByText('Login feito')).toBeVisible()
   await added.getByRole('button', { name: 'Fechar' }).click()
 }
 
