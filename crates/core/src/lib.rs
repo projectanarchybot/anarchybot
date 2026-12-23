@@ -51,6 +51,7 @@ mod long;
 mod long_results;
 mod mail;
 mod making;
+mod meetings;
 mod memory;
 mod mention;
 mod next_ask;
@@ -112,9 +113,9 @@ use std::{
 use anarchy_platform::files;
 use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Call, Chosen, Conversation,
-    ConversationId, ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, PersonId,
-    PersonName, Profile, Project, ProjectId, Quote, Sent, Sight, Store, StoreError, TurnId,
-    model_of,
+    ConversationId, ConversationSummary, DEEPEST, Engine, Meeting, MessageId, NewMessage, Page,
+    PersonId, PersonName, Profile, Project, ProjectId, Quote, Sent, Sight, Store, StoreError,
+    TurnId, model_of,
 };
 use anarchy_tools::{Fetcher, Http, TELEGRAM_API, WHATSAPP_API, text::is_hidden};
 use tokio::{
@@ -353,6 +354,7 @@ pub struct OpenConversation {
     pub changes: Option<Changes>,
     /// The ended calls, the oldest first.
     pub calls: Vec<Call>,
+    pub meetings: Vec<Meeting>,
 }
 
 /// What can reach a turn while it runs.
@@ -475,6 +477,8 @@ impl Core {
     ) -> Result<(Self, broadcast::Receiver<Event>), CoreError> {
         store.recover(now()).await?;
         store.end_open_calls(now()).await?;
+        // Nobody hears a meeting that was by voice before the server stopped.
+        store.silence_meetings(now()).await?;
         let server_id = store.server_id().await?;
         let people = sync::RwLock::new(store.person_names().await?.into());
         let stop = CancellationToken::new();
@@ -725,11 +729,12 @@ impl Core {
         messages: u32,
     ) -> Result<OpenConversation, CoreError> {
         let store = &self.inner.store;
-        let ((conversation, attachments), latest, activities, calls) = tokio::try_join!(
+        let ((conversation, attachments), latest, activities, calls, meetings) = tokio::try_join!(
             store.conversation_with_files(id.clone()),
             store.messages(id.clone(), None, None, messages),
             self.inner.activities(&id),
             async { store.calls(id.clone()).await },
+            async { store.meetings(id.clone()).await },
         )?;
         let changes = self.inner.changes.latest(&id);
         self.inner.refresh_changes(id);
@@ -740,6 +745,7 @@ impl Core {
             attachments,
             changes,
             calls,
+            meetings,
         })
     }
 
@@ -847,7 +853,9 @@ impl Core {
             inner.team_of(Some(sender(&message))),
         )?;
         let order = inner.order.lock().await;
-        if inner.held_apart(&conversation, &agents, &message).await? {
+        // What is said in a meeting is of it, whatever it seems to be about.
+        let meeting = inner.store.going_meeting(id.clone()).await?;
+        if meeting.is_none() && inner.held_apart(&conversation, &agents, &message).await? {
             return Ok(());
         }
         drop(order);
@@ -910,6 +918,9 @@ impl Inner {
         for asked in cancelled {
             self.tell_approval(asked).await;
         }
+        // Stopping who speaks in one passes the floor.
+        self.wake.notify_one();
+        self.tell_meetings(&conversation_id).await;
         match running {
             // Its end will be told as any other.
             Some(turn) => self.signals(turn).await.stop.cancel(),
@@ -949,14 +960,27 @@ impl Inner {
             answered,
             ..message
         };
+        // In a meeting, those who sit in it answer when the floor is theirs.
+        let meeting = store.going_meeting(id.clone()).await?;
+        let answering = match &meeting {
+            Some((_, seated)) => answering
+                .into_iter()
+                .filter(|agent| !seated.contains(agent))
+                .collect(),
+            None => answering,
+        };
 
         let order = self.order.lock().await;
         let sent = store.send(id.clone(), message.clone(), answering).await?;
         let Sent::New { joined } = sent else {
             return Ok(());
         };
+        let text = meeting.is_some().then(|| message.text.clone());
         self.tell_sent(&conversation, message, joined);
         drop(order);
+        if let Some((meeting, text)) = meeting.zip(text) {
+            self.said_in_meeting(meeting, &id, &text).await?;
+        }
         self.follow_up(&id).await;
         Ok(())
     }

@@ -4,7 +4,7 @@ import { thread } from './thread'
 const call = { id: 'c', agentId: 'a', startedAt: 10, endedAt: 20 }
 const messages = [{ at: 5 }, { at: 12 }, { at: 18 }, { at: 30 }]
 const shown = (open: string[], hasOlder = false, of = messages) =>
-  thread(of, [call], new Set(open), hasOlder).map((row) => row.call?.id ?? row.message?.at)
+  thread(of, [call], new Set(open), hasOlder).map((row) => row.card?.id ?? row.message?.at)
 
 describe('the calls of a conversation', () => {
   it('folds what was said under the card of the call', () => {

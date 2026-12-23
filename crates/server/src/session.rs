@@ -418,6 +418,7 @@ impl Session {
             | Command::CallHangUp { .. }
             | Command::CallPlayed { .. }
             | Command::CallCardShown { .. }) => self.in_call(command).await,
+            Command::Meeting(command) => self.meetings(command).await,
             command @ (Command::Voice
             | Command::VoiceInstall { .. }
             | Command::VoiceCancel
@@ -1378,6 +1379,7 @@ impl Session {
             | Command::CallHangUp { .. }
             | Command::CallPlayed { .. }
             | Command::CallCardShown { .. }
+            | Command::Meeting(_)
             | Command::Voice
             | Command::VoiceInstall { .. }
             | Command::VoiceCancel
@@ -1863,6 +1865,7 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
         attachments,
         changes,
         calls,
+        meetings,
     } = open;
     moment.settle(&mut latest.messages);
     let change = Change::Conversation {
@@ -1876,6 +1879,7 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
             attachments,
             changes,
             calls,
+            meetings,
             recap: beside.recap.map(|recap| Recap {
                 text: recap.text,
                 at: recap.at,

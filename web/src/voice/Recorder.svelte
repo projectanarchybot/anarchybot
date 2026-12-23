@@ -37,12 +37,13 @@
 
   onMount(() => {
     let gone = false
-    const started = performance.now()
     capture().then(
       (opened) => {
         if (gone) return opened.cancel()
         taken = opened
         listening = true
+        // From here on it hears: a microphone may take long to open.
+        const started = performance.now()
         clock = setInterval(() => {
           levels = [...levels.slice(1), opened.level()]
           elapsed = performance.now() - started

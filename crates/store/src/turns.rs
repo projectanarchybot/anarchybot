@@ -2,14 +2,15 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     Agent, AgentId, AgentTurn, Asked, Barred, ConversationId, CutBy, Down, Engine, Failure,
-    FailureKind, Interrupted, KeptBriefing, Line, Message, MessageId, PersonId, ReadyToStart,
-    Recalled, StartedTurn, StepStatus, Store, StoreError, SwitchWhy, Switched, TurnEnd, TurnId,
-    TurnResult, TurnState, Via,
+    FailureKind, Interrupted, KeptBriefing, Line, MeetingPart, Message, MessageId, PersonId,
+    ReadyToStart, Recalled, StartedTurn, StepStatus, Store, StoreError, SwitchWhy, Switched,
+    TurnEnd, TurnId, TurnResult, TurnState, Via,
     accounts::{self, model_of},
     agents::agent,
     approvals, apps, asker, attachments, audience, automations, board, briefing, care,
     conversations::{is_removed, touch},
-    conversing, flows, limits, resting, routines, spending, steering, team, together, watches,
+    conversing, flows, limits, meetings, resting, routines, spending, steering, team, together,
+    watches,
 };
 
 /// Times a turn cut by the server going down goes on by itself.
@@ -83,6 +84,7 @@ impl Store {
             if spending::over(connection, Some(&agent_id), at)?.is_some() {
                 let sql = "UPDATE turns SET state = 'limit' WHERE id = ?1";
                 connection.prepare_cached(sql)?.execute([TurnId(id).0])?;
+                meetings::settle(connection, at)?;
                 return Ok(Some(Next::OverLimit(conversation_id)));
             }
             // What a teammate waits for was let through when it was asked.
@@ -96,6 +98,7 @@ impl Store {
                     FailureKind::Kept,
                     until
                 ])?;
+                meetings::settle(connection, at)?;
                 return Ok(Some(Next::OverLimit(conversation_id)));
             }
             let mut turn = begin(
@@ -302,7 +305,7 @@ impl Store {
             let sql = "UPDATE turns SET state = 'paused'
                 WHERE id = (SELECT max(id) FROM turns
                         WHERE conversation_id = ?1 AND agent_id = ?2 AND asked = 0)
-                    AND state = 'failed' AND resets_at > ?3";
+                    AND state = 'failed' AND resets_at > ?3 AND meeting IS NULL";
             let changed = connection.execute(sql, params![conversation_id, agent_id, at])?;
             Ok(changed > 0)
         };
@@ -516,7 +519,7 @@ impl Store {
                 "DELETE FROM turns WHERE state = 'running' AND answer IS NULL AND EXISTS (
                     SELECT 1 FROM turns q WHERE q.conversation_id = turns.conversation_id
                     AND q.agent_id = turns.agent_id AND q.state = 'queued' AND q.asked = 0
-                    AND q.run IS NULL) AND run IS NULL",
+                    AND q.run IS NULL AND q.meeting IS NULL) AND run IS NULL AND meeting IS NULL",
                 [],
             )?;
             connection.execute(
@@ -648,8 +651,9 @@ pub(crate) fn begin(
         None => apps::errand(connection, &conversation_id, latest, id, &folder)?,
     };
     let step = flows::brief(connection, id)?;
+    let meeting = meetings::brief(connection, id, at)?;
     // What someone else asked for: it is given what it needs, and none of the conversation.
-    let apart = errand.is_some() || step.is_some();
+    let apart = errand.is_some() || step.is_some() || meeting.is_some();
     team::answers(connection, id, answer_seq)?;
     let asker = asker::begin(connection, id, &conversation_id, latest)?;
     // One a teammate asked for starts anew: what it was asked, and what it may do, stay out of
@@ -763,6 +767,7 @@ pub(crate) fn begin(
         },
         errand,
         step,
+        meeting,
         answered: approvals::tell(connection, &conversation_id, &agent_id)?,
         conversation_id,
         agent,
@@ -1029,17 +1034,18 @@ fn finish(
     end: &TurnEnd,
 ) -> Result<bool, StoreError> {
     let sql = "SELECT t.conversation_id, t.agent_id, t.answer, t.seen, c.removed_at IS NOT NULL,
-            t.account
+            t.account, t.meeting_part
         FROM turns t JOIN conversations c ON c.id = t.conversation_id
         WHERE t.id = ?1 AND (t.state = 'running' OR c.removed_at IS NOT NULL)";
     // A deleted conversation no longer has the answer.
-    let (conversation_id, agent_id, answer, seen, removed, account): (
+    let (conversation_id, agent_id, answer, seen, removed, account, part): (
         ConversationId,
         AgentId,
         Option<i64>,
         i64,
         bool,
         Option<String>,
+        Option<MeetingPart>,
     ) = connection
         .prepare_cached(sql)?
         .query_row([turn.0], |row| {
@@ -1050,6 +1056,7 @@ fn finish(
                 row.get(3)?,
                 row.get(4)?,
                 row.get(5)?,
+                row.get(6)?,
             ))
         })
         .optional()?
@@ -1120,8 +1127,10 @@ fn finish(
         state == TurnState::Stopped,
         end.session.is_some(),
     )?;
-    // What it read of the others is read again next time, with what it did not say.
-    if let (Some(session), Some(account), false, false) = (&end.session, &account, forgot, silent) {
+    // What it read of the others is read again next time, with what it did not say. A turn of a
+    // meeting was given only its part of it, which is nothing to go on from.
+    let unkept = silent || part.is_some();
+    if let (Some(session), Some(account), false, false) = (&end.session, &account, forgot, unkept) {
         let sql = "INSERT INTO sessions (conversation_id, agent_id, engine, session, seen,
                 account, asker, rules, memory, heard_rules, heard_memory, used_at, quiet_at)
             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) ON CONFLICT DO UPDATE
@@ -1150,7 +1159,14 @@ fn finish(
         ])?;
     }
     touch(connection, &conversation_id, end.at)?;
-    if quiet {
+    if part == Some(MeetingPart::Prepare) {
+        // What was prepared is notes of the bot, not something said.
+        if state == TurnState::Done {
+            meetings::keep_notes(connection, turn, &end.text)?;
+        }
+        routines::leave_quietly(connection, turn)?;
+        board::settle(connection, end.at)?;
+    } else if quiet {
         // Nothing happened that anyone is to hear of.
         routines::leave_quietly(connection, turn)?;
         board::settle(connection, end.at)?;

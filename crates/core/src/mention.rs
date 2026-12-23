@@ -9,19 +9,38 @@ pub(crate) fn called(text: &str, agents: &[Agent]) -> Vec<AgentId> {
         if before.is_some_and(|before| is_name_char(before) || before == '.') {
             continue;
         }
-        let after = &text[at + 1..];
-        let agent = agents
-            .iter()
-            .filter(|agent| !agent.removed && begins_with_name(after, &agent.profile.name))
-            // Between "Ana" and "Ana Clara", the person meant the longer one.
-            .max_by_key(|agent| agent.profile.name.len());
-        if let Some(agent) = agent
-            && !called.contains(&agent.id)
-        {
-            called.push(agent.id.clone());
-        }
+        push_at(&mut called, &text[at + 1..], agents);
     }
     called
+}
+
+/// The agents a text names, with `@` or without, in the order it names them: how one is called
+/// in a meeting, by voice as in writing.
+pub(crate) fn named<'a>(text: &str, agents: impl IntoIterator<Item = &'a Agent>) -> Vec<AgentId> {
+    let agents: Vec<&Agent> = agents.into_iter().collect();
+    let mut named = Vec::new();
+    let mut before = None;
+    for (at, letter) in text.char_indices() {
+        if !before.is_some_and(is_name_char) {
+            push_at(&mut named, &text[at..], agents.iter().copied());
+        }
+        before = Some(letter);
+    }
+    named
+}
+
+/// Adds the agent whose name begins `text`, when it is not there yet.
+fn push_at<'a>(found: &mut Vec<AgentId>, text: &str, agents: impl IntoIterator<Item = &'a Agent>) {
+    let agent = agents
+        .into_iter()
+        .filter(|agent| !agent.removed && begins_with_name(text, &agent.profile.name))
+        // Between "Ana" and "Ana Clara", the person meant the longer one.
+        .max_by_key(|agent| agent.profile.name.len());
+    if let Some(agent) = agent
+        && !found.contains(&agent.id)
+    {
+        found.push(agent.id.clone());
+    }
 }
 
 pub(crate) fn begins_with_name(text: &str, name: &str) -> bool {

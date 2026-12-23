@@ -221,6 +221,7 @@ impl Engines {
                     && warmed.is_none()
                     && !turn.routine
                     && turn.step.is_none()
+                    && turn.meeting.is_none()
                     && !draft.toolbox.keeps_nothing();
                 let spared = anew
                     .then(|| self.take_spare(&turn.agent.id, &briefing.memory))

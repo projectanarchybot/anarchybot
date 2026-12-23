@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AgentId, Audience, ConversationId, FlowRunId, PersonId, Store, StoreError, TurnId,
-    access::used, asker::AUTHOR, flows,
+    access::used, asker::AUTHOR, flows, meetings,
 };
 
 /// One chosen to use a bot.
@@ -205,7 +205,10 @@ pub(crate) fn bar(
     let sql = "UPDATE turns SET state = 'stopped', ended_at = ?2 WHERE id = ?1";
     connection.execute(sql, params![turn.0, at])?;
     let path = match &run {
-        None => None,
+        None => {
+            meetings::settle(connection, at)?;
+            None
+        }
         Some(run) => {
             for sql in [
                 "UPDATE automations SET enabled = 0, off_reason = 'access'

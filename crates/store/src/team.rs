@@ -5,7 +5,8 @@ use serde::Serialize;
 
 use crate::{
     AgentId, AskedBy, Ceiling, ConversationId, Errand, FailureKind, ProjectId, Sight, Store,
-    StoreError, TurnId, TurnState, access::seen, approvals, conversations::join, limits, spending,
+    StoreError, TurnId, TurnState, access::seen, approvals, conversations::join, limits, meetings,
+    spending,
 };
 
 /// The requests one turn may make.
@@ -450,6 +451,9 @@ pub(crate) fn again(
         .prepare_cached(sql)?
         .query_row([from.0], |row| row.get(0))?;
     if !asked {
+        if meetings::take_up(connection, from, conversation_id, agent_id)? {
+            return Ok(());
+        }
         let sql = "INSERT INTO turns (conversation_id, agent_id, state, run, run_step)
             SELECT conversation_id, agent_id, 'queued', run, run_step FROM turns
             WHERE id = ?1 AND run IN (SELECT id FROM flow_runs WHERE state = 'running')";

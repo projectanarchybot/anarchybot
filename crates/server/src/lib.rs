@@ -25,6 +25,7 @@ mod kept;
 mod links;
 mod live_pages;
 mod lockout;
+mod meetings;
 mod moving;
 mod named;
 mod oauth;

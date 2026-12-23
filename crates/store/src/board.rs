@@ -9,7 +9,7 @@ use crate::{
     access::may_bot,
     care,
     conversations::{insert, receive},
-    flows, items,
+    flows, items, meetings,
 };
 
 /// The digits of the keys that sort the cards, in their order.
@@ -196,6 +196,7 @@ pub(crate) fn release(connection: &Connection, agent: &AgentId, at: i64) -> Resu
 /// whatever moved a turn or a request, and harmless to call again.
 pub(crate) fn settle(connection: &Connection, at: i64) -> Result<(), StoreError> {
     flows::settle(connection, at)?;
+    meetings::settle(connection, at)?;
     let sql = "SELECT i.id, i.stage, t.state, t.failure,
             EXISTS (SELECT 1 FROM approvals a
                 WHERE a.conversation_id = i.conversation_id AND a.answer IS NULL),

@@ -27,6 +27,17 @@ export const DAY = 86_400_000
 export const at = (hour: number, minute: number): number => new Date().setHours(hour, minute, 0, 0)
 export const yesterday = (hour: number): number => at(hour, 0) - DAY
 
+/** A bot of a scene where only who it is and what it looks like matter. */
+export const bot = (id: string, name: string, role: string, shape: Agent['shape'], color: Agent['color']): Agent => ({
+  id,
+  name,
+  role,
+  engine: 'claude',
+  model: 'Sonnet 5.6',
+  shape,
+  color,
+})
+
 export const agents: Agent[] = [
   { id: 'nina', name: 'Nina', role: 'Escreve o servidor', team: { delegates: true, calls: [], depth: 3 }, engine: 'claude', model: 'Opus 5.6', shape: 'arch', color: 'orange', spentUsd: 9.1, limitUsd: 20, freeSince: at(14, 32), browses: true },
   { id: 'ivo', name: 'Ivo', role: 'Revisa e testa', engine: 'claude', model: 'Sonnet 5.6', shape: 'leaf', color: 'green', freeSince: at(13, 52) },

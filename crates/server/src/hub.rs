@@ -322,6 +322,7 @@ impl Hub {
             | Event::Team { .. }
             | Event::Attachments { .. }
             | Event::Calls { .. }
+            | Event::Meetings { .. }
             | Event::Changes { .. }
             | Event::Gone { .. }
             | Event::Step { .. }
