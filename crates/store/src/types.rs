@@ -603,6 +603,8 @@ pub struct Errand {
     pub from: String,
     pub task: String,
     pub ceiling: Ceiling,
+    /// Who asked is another program with a key, and not a teammate.
+    pub outside: bool,
 }
 
 /// The groups of tools an agent has.
@@ -716,6 +718,9 @@ pub struct Message {
     /// The same, of an automation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub automation: Option<String>,
+    /// The same, of another program that asks with a key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
     pub at: i64,
     pub text: String,
     /// Still being written.

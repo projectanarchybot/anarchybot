@@ -50,6 +50,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/047_watches.sql"),
     include_str!("../migrations/048_sources.sql"),
     include_str!("../migrations/052_trust.sql"),
+    include_str!("../migrations/059_care.sql"),
     include_str!("../migrations/051_care.sql"),
 ];
 

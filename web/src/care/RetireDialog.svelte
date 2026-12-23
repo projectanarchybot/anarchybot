@@ -46,10 +46,10 @@
   {#if heir === value}<Icon name="check" size={20} class="text-blue-ink" />{/if}
 {/snippet}
 
-<Ask title={t.care.retireTitle(agent.name)} confirmLabel={t.care.retire} onconfirm={() => void retire()} {onclose} {failure}>
+<Ask title={t.teamCare.retireTitle(agent.name)} confirmLabel={t.teamCare.retire} onconfirm={() => void retire()} {onclose} {failure}>
   {#if retiring}
-    <p class="text-15 leading-[22px] text-muted">{t.care.keepsTalk(retiring.routines)}</p>
-    <div class="flex flex-col gap-3" role="radiogroup" aria-label={t.care.heir}>
+    <p class="text-15 leading-[22px] text-muted">{t.teamCare.keepsTalk(retiring.routines)}</p>
+    <div class="flex flex-col gap-3" role="radiogroup" aria-label={t.teamCare.heir}>
       {#each retiring.heirs as one (one.agentId)}
         {const bot = $derived(app.agent(one.agentId))}
         <BotRow as="label" title={bot.name} detail={bot.role} class="relative">
@@ -57,14 +57,14 @@
           {#snippet end()}{@render choice(one.agentId)}{/snippet}
         </BotRow>
       {/each}
-      <BotRow as="label" title={t.care.nobody} detail={t.care.nobodyDetail} class="relative">
+      <BotRow as="label" title={t.teamCare.nobody} detail={t.teamCare.nobodyDetail} class="relative">
         {#snippet lead()}<span class="flex size-9 flex-none items-center justify-center"><Icon name="x" size={20} /></span>{/snippet}
         {#snippet end()}{@render choice('')}{/snippet}
       </BotRow>
     </div>
     {#if lacks.length > 0}
       <p class="text-13 leading-[19px] text-muted" role="status">
-        {t.care.lacks(app.agent(heir).name, lacks.map((one) => t.care.lack[one]).join(', '))}
+        {t.teamCare.lacks(app.agent(heir).name, lacks.map((one) => t.teamCare.lack[one]).join(', '))}
       </p>
     {/if}
   {/if}

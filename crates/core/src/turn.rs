@@ -307,6 +307,10 @@ impl Inner {
         // Before anything looks at what the agent may do.
         if let Some(errand) = &turn.errand {
             team::lend(&mut turn.agent.profile, &mut turn.folder, &errand.ceiling);
+            // Another program hears nothing of how the person is to be treated.
+            if errand.outside {
+                turn.agent.persona = None;
+            }
         }
         // A run of an automation never does by itself what leaves, and a test changes nothing.
         let guard = turn.step.as_ref().and_then(|step| step.guard);
@@ -789,11 +793,18 @@ impl Inner {
         let told = match (&turn.step, &turn.errand, &turn.wake) {
             _ if let Some(together) = &draft.together => together.prompt(turn),
             (Some(step), ..) => prompt::step(step),
+            (None, Some(errand), _) if errand.outside => {
+                prompt::app_asks(&errand.from, &errand.task)
+            }
             (None, Some(errand), _) => prompt::errand(&turn.news, &errand.from, &errand.task),
             (None, None, Some(wake)) => prompt::woken(&turn.news, wake),
             (None, None, None) => prompt::prompt(&turn.news),
         };
-        let day = self.day_line(turn).await;
+        // What is due today is the person's, and no word of it goes out to an app.
+        let day = match &turn.errand {
+            Some(errand) if errand.outside => String::new(),
+            _ => self.day_line(turn).await,
+        };
         let current = prompt::briefing(&turn.agent, draft.toolbox.brief());
         let kept = session.and(turn.briefing.as_ref());
         let (began, changes) = match kept {

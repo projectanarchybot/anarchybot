@@ -38,7 +38,7 @@
     const project = workspace.project?.id
     if (!project || changes.length === 0) return []
     const left = await app.ask({ type: 'changeBots', projectId: project, changes })
-    said = left.length > 0 ? t.care.leftAsItWas(named(left)) : undefined
+    said = left.length > 0 ? t.teamCare.leftAsItWas(named(left)) : undefined
     return changes.filter((one) => !left.includes(one.agentId))
   }
 
@@ -46,7 +46,7 @@
     failure = undefined
     try {
       done = [...keeping, ...(await send(changes))]
-      said ??= done.length > 0 ? t.care.changed : undefined
+      said ??= done.length > 0 ? t.teamCare.changed : undefined
     } catch (error) {
       failure = why(error)
     }
@@ -79,7 +79,7 @@
           : [],
       )
       time = undefined
-      if (changes.length === 0) said = t.care.noHours
+      if (changes.length === 0) said = t.teamCare.noHours
       else await change(changes)
     } catch (error) {
       failure = why(error)
@@ -89,11 +89,11 @@
   const more = $derived([
     ...LEVELS.map((level) => ({ name: t.form.beforeNames[level], chosen: () => void setLevel(level) })),
     {
-      name: t.care.pauseTomorrow,
+      name: t.teamCare.pauseTomorrow,
       chosen: () => void app.ask({ type: 'pause', agentIds: picked.map((one) => one.id), until: untilAt('tomorrow', now()) }).then(onclose),
     },
     {
-      name: t.care.hide,
+      name: t.teamCare.hide,
       chosen: () => void app.ask({ type: 'hide', agentIds: picked.map((one) => one.id), hidden: true }).then(onclose),
     },
   ])
@@ -101,27 +101,27 @@
 
 <Modal labelledby={titleId} width={420} {onclose}>
   <div class="flex min-h-0 flex-col gap-3.5 overflow-y-auto p-5">
-    <h2 class="text-20 font-semibold" id={titleId}>{t.care.changeSeveral}</h2>
+    <h2 class="text-20 font-semibold" id={titleId}>{t.teamCare.changeSeveral}</h2>
     <ChooseBots {bots} bind:chosen />
     {#if time !== undefined}
       <div class="flex items-center gap-2">
-        <input type="time" class="control h-11 flex-1" aria-label={t.care.hour} bind:value={time} />
-        <Button look="strong" class="h-11 px-4" onclick={() => void setTime()}>{t.care.apply}</Button>
+        <input type="time" class="control h-11 flex-1" aria-label={t.teamCare.hour} bind:value={time} />
+        <Button look="strong" class="h-11 px-4" onclick={() => void setTime()}>{t.teamCare.apply}</Button>
       </div>
     {/if}
     <div class="flex items-center gap-1.5">
-      <span class="flex-1 font-medium" role="status">{t.care.chosen(picked.length)}</span>
-      <Button class="h-11 px-4" inert={picked.length === 0} onclick={() => (time = '07:00')}>{t.care.hour}</Button>
+      <span class="flex-1 font-medium" role="status">{t.teamCare.chosen(picked.length)}</span>
+      <Button class="h-11 px-4" inert={picked.length === 0} onclick={() => (time = '07:00')}>{t.teamCare.hour}</Button>
       {#snippet trigger(id: string)}
-        <Button class="h-11 px-4" popovertarget={id} inert={picked.length === 0} onclick={() => {}}>{t.care.more}</Button>
+        <Button class="h-11 px-4" popovertarget={id} inert={picked.length === 0} onclick={() => {}}>{t.teamCare.more}</Button>
       {/snippet}
-      <RowMenu label={t.care.more} items={more} {trigger} />
+      <RowMenu label={t.teamCare.more} items={more} {trigger} />
     </div>
     {#if said}
       <div class="flex items-center gap-3">
         <p class="flex-1 text-13 text-muted" role="status">{said}</p>
         {#if done.length > 0}
-          <Button class="h-11 px-4" onclick={() => void change(done.map(reversed)).then(() => (done = []))}>{t.care.undo}</Button>
+          <Button class="h-11 px-4" onclick={() => void change(done.map(reversed)).then(() => (done = []))}>{t.teamCare.undo}</Button>
         {/if}
       </div>
     {/if}
@@ -133,9 +133,9 @@
   {const next = $derived(loosening[0]!)}
   <Confirm
     icon="shield"
-    title={t.care.loosenTitle(app.agent(next.agentId).name)}
+    title={t.teamCare.loosenTitle(app.agent(next.agentId).name)}
     text={next.what === 'autonomy' ? t.form.beforeHelp[next.to] : ''}
-    confirmLabel={next.what === 'autonomy' ? t.form.beforeNames[next.to] : t.care.apply}
+    confirmLabel={next.what === 'autonomy' ? t.form.beforeNames[next.to] : t.teamCare.apply}
     onconfirm={() => {
       loosening = loosening.slice(1)
       void change([next], done)

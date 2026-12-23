@@ -2,7 +2,7 @@
 
 use std::{fs, process::Command, sync::Arc};
 
-use sha2::{Digest, Sha256};
+use engine_lab::sha256_hex;
 use tokio::net::TcpListener;
 
 use super::*;
@@ -50,13 +50,9 @@ impl Releases {
             .status()?;
         ensure!(packed.success(), "could not pack");
         let package = fs::read(folder.path().join(PACKAGE))?;
-        let sum: String = Sha256::digest(&package)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
         let sum = match flaw {
             Flaw::Sum => "0".repeat(64),
-            _ => sum,
+            _ => sha256_hex(&package),
         };
 
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;

@@ -8,8 +8,8 @@ use tokio::{net::TcpListener, task::JoinHandle};
 
 /// Listening on this machine until dropped.
 #[derive(Debug)]
-pub(crate) struct Serving {
-    pub(crate) origin: String,
+pub struct Serving {
+    pub origin: String,
     task: JoinHandle<()>,
 }
 
@@ -20,7 +20,10 @@ impl Drop for Serving {
 }
 
 impl Serving {
-    pub(crate) async fn start(router: Router) -> Result<Self> {
+    /// # Errors
+    ///
+    /// Fails when nothing can listen on this machine.
+    pub async fn start(router: Router) -> Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let origin = format!("http://{}", listener.local_addr()?);
         let task = tokio::spawn(async move {

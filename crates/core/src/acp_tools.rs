@@ -33,9 +33,9 @@ const LOOK_EVERY_MS: i64 = 24 * 60 * 60 * 1000;
 #[derive(Debug)]
 pub(crate) struct AcpTools {
     /// Where those of our list are installed, one folder for each.
-    folder: PathBuf,
+    pub(crate) folder: PathBuf,
     /// Where their files are asked for instead of the makers, to test with.
-    site: Option<String>,
+    pub(crate) site: Option<String>,
     installing: sync::Mutex<Option<install::Installing>>,
     /// The last one tried, by its words.
     tried: sync::Mutex<Option<(Vec<String>, ToolTrial)>>,

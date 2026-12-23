@@ -8,11 +8,11 @@ use anarchy_store::{
     Answer, Area, Autonomy, Back, Engine, ItemFilter, Level, PersonId, Reach, Trust, When,
 };
 use anyhow::{Context, Result, bail};
-use engine_lab::{FakeMcp, TRIES_MORE, Team};
+use engine_lab::{TRIES_MORE, Team};
 
 use super::{
     ENGINES, ask,
-    connectors::{agent_using, connect},
+    connectors::acting_with_crm,
     converse_and_wait, fake,
     items::put,
     last_text,
@@ -151,10 +151,7 @@ async fn a_bot_kept_to_some_sites_asks_for_no_other() -> Result<()> {
 
 #[tokio::test]
 async fn an_app_is_only_read_when_that_is_all_it_may() -> Result<()> {
-    let mcp = FakeMcp::start().await?;
-    let team = Team::start(fake(), 4).await?;
-    let connector = connect(&team, &mcp, "json", "Crm").await?;
-    let nina = agent_using(&team, Engine::Claude, Autonomy::Act, &connector).await?;
+    let (_mcp, team, connector, nina) = acting_with_crm().await?;
     let text = r#"tool crm_say {"text":"oi"}"#;
     for (reach, said) in [(Reach::Reads, "error: "), (Reach::All, "ok: said oi")] {
         let trust = Trust {

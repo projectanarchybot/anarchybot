@@ -190,7 +190,7 @@ impl Store {
                             ORDER BY at, id) a),
                     (SELECT r.news FROM routine_runs r CROSS JOIN turns x ON x.id = r.turn
                         WHERE r.news IS NOT NULL AND x.answer = m.seq),
-                    EXISTS (SELECT 1 FROM answer_sources WHERE message = m.seq)
+                    EXISTS (SELECT 1 FROM answer_sources WHERE message = m.seq), m.app
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -218,6 +218,7 @@ impl Store {
                     agent_id: row.get(1)?,
                     routine: row.get(6)?,
                     automation: row.get(13)?,
+                    app: row.get(17)?,
                     at: row.get(2)?,
                     text: row.get(3)?,
                     open: row.get(4)?,
@@ -319,6 +320,7 @@ pub(crate) fn summaries(
             ON m.seq = (SELECT seq FROM messages WHERE conversation_id = c.id
                 AND text <> '' ORDER BY seq DESC LIMIT 1)
         WHERE c.project_id = ?1 AND c.removed_at IS NULL AND c.unkept_of IS ?3
+            AND c.app_key IS NULL
         ORDER BY c.updated_at DESC, c.rowid DESC";
     let mut query = connection.prepare_cached(sql)?;
     let mut rows = query.query(params![project_id, PREVIEW_CHARS, unkept_of])?;
@@ -466,6 +468,9 @@ pub(crate) fn receive(
     if is_removed(connection, conversation_id)? {
         return Err(StoreError::Removed);
     }
+    // One an app began is the person's too once they write in it.
+    let sql = "UPDATE conversations SET app_key = NULL WHERE id = ?1 AND app_key IS NOT NULL";
+    connection.prepare_cached(sql)?.execute([conversation_id])?;
     let sql = "INSERT INTO messages
             (id, conversation_id, at, text, answered_by, answered_why, person_id)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (id) DO NOTHING";
@@ -523,6 +528,22 @@ fn participants(connection: &Connection, id: &ConversationId) -> rusqlite::Resul
         .prepare_cached(sql)?
         .query_map([id], |row| row.get(0))?
         .collect()
+}
+
+/// Removes every conversation `which` is true of, as [`remove`] does.
+pub(crate) fn remove_where(
+    connection: &Connection,
+    which: &str,
+    at: i64,
+) -> Result<(), StoreError> {
+    let ids: Vec<ConversationId> = connection
+        .prepare(&format!("SELECT id FROM conversations WHERE {which}"))?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in ids {
+        remove(connection, &id, at)?;
+    }
+    Ok(())
 }
 
 /// What [`Store::remove_conversation`] does, also done to a copy of the database.

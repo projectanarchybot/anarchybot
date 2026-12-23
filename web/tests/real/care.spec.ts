@@ -1,33 +1,81 @@
-import { expect } from '@playwright/test'
-import { itemOf } from '../arranged'
+import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, type Page } from '@playwright/test'
 import { problemsOf } from '../problems'
-import { begin, createAgent, enter, test } from './server'
+import { begin, createAgent, enter, go, test } from './server'
 
-test('a paused bot answers after, and a hidden one comes back', async ({ page, server }) => {
+const card = (page: Page, name: string) => page.getByRole('region', { name })
+const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name })
+
+test('the disk, the checks and the tools are told by the real server', async ({ page, server }) => {
   const problems = problemsOf(page)
   await enter(page, server)
-  await createAgent(page, 'Nina')
-  // The page of a bot has no contacts: the menu of the bots is with them.
-  await page.evaluate(() => (location.hash = '#/conversas'))
-  const more = page.getByRole('button', { name: 'Mais sobre seus bots' })
-
-  await more.click()
-  await itemOf(page, 'Pausar').click()
-  await page.getByRole('dialog', { name: 'Pausar quem?' }).getByRole('button', { name: 'Pausar', exact: true }).click()
-  await begin(page, 'echo Voltei.')
-  await expect(page.locator('article')).toHaveCount(1)
-
-  await more.click()
-  await itemOf(page, 'Retomar todos').click()
-  await expect(page.locator('article').last()).toContainText('Voltei.')
-
-  await page.evaluate(() => (location.hash = '#/agentes'))
-  await page.getByRole('link', { name: /Nina/ }).first().click()
-  await page.getByRole('button', { name: 'Mais', exact: true }).click()
-  await itemOf(page, 'Esconder da lista').click()
-  await page.evaluate(() => (location.hash = '#/conversas'))
-  await expect(page.getByText('1 bot escondido')).toBeVisible()
-  await page.getByRole('button', { name: /^Mostrar: / }).click()
-  await expect(page.getByText('1 bot escondido')).toHaveCount(0)
+  await go(page, '#/configuracoes')
+  await expect(card(page, 'Espaço')).toContainText('Só sai o que dá para fazer de novo.')
+  await expect(card(page, 'Tudo certo?')).toContainText('em ordem')
+  await expect(card(page, 'Ferramentas em dia')).toContainText('Claude Code 9.9')
+  await card(page, 'Tudo certo?').getByRole('button', { name: 'Verificar' }).click()
+  await expect(card(page, 'Tudo certo?')).toContainText('em ordem')
   expect(problems).toEqual([])
+})
+
+test('another program asks a bot with its key, and loses the access', async ({ page, server }) => {
+  await enter(page, server)
+  await createAgent(page, 'Nina')
+  await go(page, '#/configuracoes')
+  const apps = card(page, 'Outros apps')
+  await apps.getByRole('button', { name: 'Dar acesso a um app' }).click()
+  const giving = dialog(page, 'Dar acesso a um app')
+  await giving.getByRole('textbox', { name: 'Nome' }).fill('Editor')
+  await giving.getByRole('switch', { name: /^Nina/ }).check()
+  await giving.getByRole('button', { name: 'Criar chave' }).click()
+  const made = dialog(page, 'Editor')
+  const key = (await made.locator('code').first().innerText()).trim()
+  await made.getByRole('button', { name: 'Fechar' }).click()
+
+  const ask = () =>
+    page.request.post(`${new URL(server.link).origin}/mcp`, {
+      headers: { authorization: `Bearer ${key}` },
+      data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'ask', arguments: { bot: 'Nina', message: 'echo Pronto' } } },
+    })
+  const answered = (await (await ask()).json()) as { result: { content: { text: string }[] } }
+  expect(answered.result.content[0]?.text).toBe('Pronto')
+
+  await apps.getByRole('button', { name: /^Editor/ }).click()
+  const asked = dialog(page, 'Editor')
+  await expect(asked).toContainText('echo Pronto')
+  await expect(asked).toContainText('Nina,')
+  await asked.getByRole('button', { name: 'Tirar o acesso' }).click()
+  await dialog(page, 'Tirar o acesso de Editor?').getByRole('button', { name: 'Tirar o acesso' }).click()
+  await expect(apps).toContainText('Desligado até você criar uma chave.')
+  expect((await ask()).status()).toBe(401)
+})
+
+test('the real server goes back to before a conversation was deleted, and starts again', async ({ page, server }) => {
+  test.skip(process.platform === 'win32', 'the program that starts again there is another process, which the test does not hold')
+  await enter(page, server)
+  // The changes are kept from the first copy on, which it makes by itself.
+  const copies = async () => (await readdir(join(server.home, 'data/moments')).catch(() => [])).filter((name) => name.endsWith('.db'))
+  await expect.poll(copies).not.toHaveLength(0)
+  await createAgent(page, 'Nina')
+  await begin(page, 'echo Viagem')
+  await expect(page.locator('article').last()).toContainText('Viagem')
+  await page.getByRole('button', { name: 'Mais opções' }).click()
+  await page.getByRole('button', { name: 'Apagar conversa' }).click()
+  await dialog(page, /^Apagar/).getByRole('button', { name: 'Apagar', exact: true }).click()
+  await begin(page, 'echo Depois')
+  await expect(page.locator('article').last()).toContainText('Depois')
+
+  await go(page, '#/configuracoes')
+  await card(page, 'Backup').getByRole('button', { name: 'Voltar no tempo' }).click()
+  const back = dialog(page, 'Voltar para quando?')
+  await back.getByRole('button', { name: 'Usar' }).click()
+  const before = server.link
+  await back.getByRole('button', { name: 'Voltar', exact: true }).click()
+  await expect.poll(() => server.link, { timeout: 30_000 }).not.toBe(before)
+
+  await page.goto(server.link)
+  await go(page, '#/conversas')
+  await expect(page.getByRole('link', { name: /echo Viagem/ }).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: /echo Depois/ })).toHaveCount(0)
 })

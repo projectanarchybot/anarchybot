@@ -7,7 +7,7 @@ use crate::{
     TurnState, Via,
     accounts::{self, model_of},
     agents::agent,
-    approvals, asker, attachments, automations, board, briefing, care,
+    approvals, apps, asker, attachments, automations, board, briefing, care,
     conversations::{is_removed, touch},
     flows, limits, resting, routines, spending, steering, team, together, watches,
 };
@@ -637,7 +637,11 @@ pub(crate) fn begin(
         id.0, at, latest, answer_seq, account, unpriced, unattended
     ])?;
 
-    let errand = team::errand(connection, id)?;
+    let folder = folder(connection, &conversation_id, &agent)?;
+    let errand = match team::errand(connection, id)? {
+        Some(errand) => Some(errand),
+        None => apps::errand(connection, &conversation_id, latest, id, &folder)?,
+    };
     let step = flows::brief(connection, id)?;
     // What someone else asked for: it is given what it needs, and none of the conversation.
     let apart = errand.is_some() || step.is_some();
@@ -705,7 +709,6 @@ pub(crate) fn begin(
         let news = news(connection, &conversation_id, &agent_id, seen, 0, latest)?;
         (news, None)
     };
-    let folder = folder(connection, &conversation_id, &agent)?;
     let files = attachments::for_turn(
         connection,
         &conversation_id,
@@ -747,6 +750,7 @@ pub(crate) fn begin(
             asked: team::asked_by(connection, answer_seq)?,
             adjustments: Vec::new(),
             news: watches::news_in(connection, id)?.map(Box::new),
+            app: None,
             sourced: false,
         },
         errand,
@@ -977,7 +981,9 @@ pub(crate) fn news(
     until: i64,
 ) -> rusqlite::Result<Vec<Line>> {
     // A person is named only while more than one ever entered; NULL is the owner.
-    let sql = "SELECT ifnull(a.name, nullif(p.name, '')), a.id IS NULL, m.text
+    // What an app wrote is signed with its name, and is no word of a person.
+    let sql = "SELECT ifnull(a.name, ifnull(m.app, nullif(p.name, ''))),
+            a.id IS NULL AND m.app IS NULL, m.text
         FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
             LEFT JOIN people p ON m.agent_id IS NULL AND p.id = ifnull(m.person_id, 'owner')
                 AND EXISTS (SELECT 1 FROM people WHERE role <> 'owner')

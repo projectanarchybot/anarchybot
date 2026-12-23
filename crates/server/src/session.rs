@@ -173,6 +173,7 @@ impl Session {
             } => return self.older(request, conversation_id, before, until).await,
             Command::Settings => return self.settings_later(request, true, ready(Ok(()))),
             Command::General(command) => return self.general_later(request, command),
+            Command::Care(command) => return self.care(request, command),
             Command::SetKey { engine, key } => {
                 let done = core.set_api_key(engine, key).await;
                 return self.settings_later(request, false, ready(done));
@@ -728,7 +729,7 @@ impl Session {
                 core.update_agent(agent_id, self.typed(profile)).await?;
             }
             Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
-            Command::Care(command) => return care::run(core, &self.who, command).await,
+            Command::TeamCare(command) => return team_care::run(core, &self.who, command).await,
             command @ (Command::BotFile { .. }
             | Command::DuplicateBot { .. }
             | Command::ReadBots { .. }
@@ -1217,6 +1218,7 @@ impl Session {
             | Command::Tools { .. }
             | Command::InstallTool { .. }
             | Command::General(_)
+            | Command::Care(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
             | Command::PutAccount { .. }
@@ -1444,14 +1446,23 @@ impl Session {
         });
     }
 
-    /// Seeing what runs takes a while, and the tab goes on meanwhile.
-    fn general_later(&self, request: u64, command: GeneralCommand) {
-        let app = Arc::clone(&self.app);
+    /// Answers when what takes a while is done, and the tab goes on meanwhile.
+    pub(crate) fn later<F>(&self, request: u64, work: impl FnOnce(Arc<App>, Who) -> F)
+    where
+        F: Future<Output = Result<Payload, CoreError>> + Send + 'static,
+    {
+        let done = work(Arc::clone(&self.app), self.who.clone());
         let sender = self.tab.sender();
-        let who = self.who.clone();
         self.app.spawn(async move {
+            sender.send(reply(request, done.await.map(Some)));
+        });
+    }
+
+    /// Seeing what runs takes a while.
+    fn general_later(&self, request: u64, command: GeneralCommand) {
+        self.later(request, |app, who| async move {
             let done = general::change(&app, &who, command).await;
-            sender.send(reply(request, done.map(|it| Some(Payload::General(it)))));
+            done.map(Payload::General)
         });
     }
 

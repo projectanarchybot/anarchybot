@@ -1,122 +1,89 @@
-/** Pausing, hiding, retiring and missions as the imitated server does them, and the home they are drawn with. */
-import type { Agent, Arrangement, CareQuestion, Conversation, FlowRun, Retiring, Workspace } from '../protocol'
-import { at, DAY, models } from './data'
+/** How the made-up server is looked after, with what the drawing shows. */
+import type { AppAsk, AppKey, CareQuestion, Checkup, ConnectorUse, Space, ToolsInDay } from '../protocol'
+import { at, DAY, yesterday } from './data'
 
-const bot = (id: string, name: string, role: string, shape: Agent['shape'], color: Agent['color']): Agent => ({
-  id,
-  name,
-  role,
-  engine: 'claude',
-  model: 'Sonnet 5.6',
-  shape,
-  color,
-})
+const GB = 1_000_000_000
 
-export const careAgents: Agent[] = [
-  bot('nina', 'Nina', 'Agenda e lembretes', 'arch', 'orange'),
-  bot('tobias', 'Tobias', 'Contas e gastos', 'clover', 'blue'),
-  bot('ivo', 'Ivo', 'E-mail e mensagens', 'leaf', 'green'),
-  bot('dora', 'Dora', 'Casa e compras', 'shield', 'pink'),
-  bot('lia', 'Lia', 'Estudos', 'clover', 'violet'),
-  bot('rui', 'Rui', 'Procura casa', 'leaf', 'yellow'),
-]
-
-export const careOrder: Arrangement = { bots: [], groups: [], apps: [], hidden: ['tobias', 'rui'] }
-
-export const move: FlowRun = {
-  id: 'mudanca',
-  flowId: 'mudanca',
-  conversationId: 'mudanca',
-  name: 'Mudar de casa',
-  state: 'running',
-  step: 2,
-  waiting: true,
-  steps: [
-    { agentId: 'rui', title: 'Procurar bairros', task: 'Procure bairros.', wait: false, ways: [], state: 'done', doneAt: Date.now() - 4 * DAY },
-    { title: 'Visitar três casas', task: 'Visite três casas.', wait: false, ways: [], state: 'done', doneAt: Date.now() - 2 * DAY },
-    { title: 'Escolher a casa', task: 'Escolha a casa.', wait: false, ways: [], state: 'waiting' },
-    { agentId: 'tobias', title: 'Juntar os papéis', task: 'Junte os papéis.', wait: false, ways: [], state: 'next' },
-    { agentId: 'nina', title: 'Marcar o caminhão', task: 'Marque o caminhão.', wait: false, ways: [], state: 'next' },
-  ],
+/** The next 30th of January, the whole of the day. */
+function endOfKey(): number {
+  const end = new Date()
+  end.setMonth(0, 30)
+  end.setHours(23, 59, 59, 999)
+  if (end.getTime() < Date.now()) end.setFullYear(end.getFullYear() + 1)
+  return end.getTime()
 }
 
-export const careConversations: Conversation[] = [
-  {
-    id: 'mudanca',
-    title: 'Mudar de casa',
-    agentIds: ['dora'],
-    hasOlder: false,
-    messages: [{ id: 'mudanca-1', agentId: 'dora', at: at(9, 0), text: 'Separei três casas. Falta você escolher.' }],
-    activities: [],
-  },
-  {
-    id: 'promocoes',
-    title: 'Promoções no e-mail',
-    agentIds: ['ivo'],
-    hasOlder: false,
-    messages: [
-      { id: 'promocoes-1', at: at(9, 39), text: 'Por que arquivou esse e-mail?' },
-      {
-        id: 'promocoes-2',
-        agentId: 'ivo',
-        at: at(9, 40),
-        text: 'Porque você ligou a automação “Promoções” no dia 3.',
-        adjustments: [{ id: 'porque', setting: 'why:automation:promocoes', name: 'Promoções', after: 'Arquiva o que é propaganda', undone: false }],
-      },
-    ],
-    activities: [],
-  },
+const asks: AppAsk[] = [
+  { number: 3, at: at(14, 20), text: 'Resumir as notas da reunião', bot: 'ivo', refused: false, tookMs: 40_000 },
+  { number: 2, at: at(11, 5), text: 'Apagar a pasta “Antigos”', bot: 'ivo', refused: true },
+  { number: 1, at: at(9, 42), text: 'Conferir um texto', bot: 'ivo', refused: false, tookMs: 60_000 },
 ]
-
-export const careWorkspace: Workspace = {
-  project: { id: 'casa', name: 'Casa', path: '~/casa' },
-  projects: [{ id: 'casa', name: 'Casa', path: '~/casa', conversations: 2 }],
-  models,
-  agents: careAgents,
-  modes: [{ personId: 'owner', advanced: false, assistantId: 'nina' }],
-  conversations: [
-    { id: 'mudanca', title: 'Mudar de casa', agentIds: ['dora'], folderId: 'casa', latest: 'Dora espera você', waiting: 0 },
-    { id: 'promocoes', title: 'Promoções no e-mail', agentIds: ['ivo'], latest: 'Ivo terminou', waiting: 0 },
-  ],
-  folders: [{ id: 'casa', projectId: 'casa', name: 'Casa' }],
-  requests: [],
-  // One at work, so that pausing has something to tell of.
-  live: [{ conversationId: 'precos', activity: { agentId: 'tobias', state: 'working', since: Date.now() } }],
-  runs: [move],
-}
 
 export class DemoCare {
-  #line: string[] = []
+  #space: Space = { total: 120 * GB, used: 38 * GB, files: 21 * GB, backups: 9 * GB, voice: 5 * GB, cleanable: 3 * GB }
+  #checkup: Checkup = { ok: 11, problems: [{ kind: 'backup', days: 3 }] }
+  #tools: ToolsInDay = {
+    on: true,
+    tools: [
+      { engine: 'claude', version: '2.1.0', changedAt: at(3, 10) },
+      { engine: 'codex', version: '0.148.0', failed: '0.149.0' },
+    ],
+  }
+  #keys: AppKey[] = [
+    { id: 'editor', name: 'Editor do trabalho', bots: ['ivo'], until: endOfKey() },
+    { id: 'casa', name: 'Servidor de casa', bots: ['dora'] },
+  ]
+  #uses: ConnectorUse[] = [
+    { id: 'github', name: 'GitHub', calls: 42 },
+    { id: 'agenda', name: 'Agenda', calls: 0 },
+    { id: 'banco', name: 'Banco de teste', calls: 3, limit: 100 },
+  ]
+  /** The moment gone back to, which the made-up server only says it took. */
+  #went: { at: number; failed: boolean } | undefined
 
-  ask(question: CareQuestion, workspace: Workspace, order: Arrangement): { answer?: unknown; change?: Partial<Workspace>; order?: Arrangement } {
-    const agents = (ids: string[], change: Partial<Agent>) => ({
-      change: { agents: workspace.agents.map((one) => (ids.includes(one.id) ? { ...one, ...change } : one)) },
-    })
+  answer(question: CareQuestion): unknown {
     switch (question.type) {
-      case 'pause':
-        return agents(question.agentIds, { pausedUntil: question.until })
-      case 'pauseRun':
-        return { change: { runs: (workspace.runs ?? []).map((run) => (run.id === question.runId ? { ...run, paused: question.paused } : run)) } }
-      case 'hide': {
-        const others = (order.hidden ?? []).filter((id) => !question.agentIds.includes(id))
-        return { order: { ...order, hidden: question.hidden ? [...others, ...question.agentIds] : others } }
+      case 'cleanSpace':
+        this.#space = { ...this.#space, used: this.#space.used - this.#space.cleanable, cleanable: 0 }
+        return this.#space
+      case 'space':
+        return this.#space
+      case 'goBack':
+        this.#went = { at: question.at, failed: false }
+        return this.#moments()
+      case 'moments':
+        return this.#moments()
+      case 'setToolsInDay':
+        this.#tools = { ...this.#tools, on: question.on }
+        return this.#tools
+      case 'toolsInDay':
+        return this.#tools
+      case 'repair':
+        this.#checkup = { ok: this.#checkup.ok + 1, problems: this.#checkup.problems.filter((one) => one.kind !== question.check) }
+        return this.#checkup
+      case 'checkup':
+        return this.#checkup
+      case 'makeAppKey': {
+        const { name, bots, until } = question
+        this.#keys = [...this.#keys, { id: name, name, bots, ...(until !== undefined && { until }) }]
+        return { key: 'anb-exemplo-4f2a9c1d7b6e4a50', address: 'http://localhost:4317/mcp' }
       }
-      case 'retiring': {
-        const heirs = workspace.agents.filter((one) => !one.removed && !one.retired && one.id !== question.agentId)
-        const told: Retiring = { routines: 2, heirs: heirs.slice(0, 2).map((one, index) => ({ agentId: one.id, lacks: index ? ['mail'] : [] })) }
-        return { answer: told }
-      }
-      case 'retire':
-        return agents([question.agentId], { removed: true, retired: true })
-      case 'bringBack':
-        return agents([question.agentId], { removed: undefined, retired: undefined })
-      case 'changeBots':
-        return { answer: [] }
-      case 'lineUp':
-        this.#line = question.ids
-        return {}
-      case 'boardLine':
-        return { answer: this.#line }
+      case 'removeAppKey':
+        this.#keys = this.#keys.filter((key) => key.id !== question.id)
+        return { keys: this.#keys }
+      case 'appKeys':
+        return { keys: this.#keys }
+      case 'appAsks':
+        return { asks: question.id === 'editor' ? asks : [] }
+      case 'limitConnector':
+        this.#uses = this.#uses.map((one) => (one.id === question.id ? { ...one, limit: question.limit } : one))
+        return { uses: this.#uses }
+      case 'connectorUses':
+        return { uses: this.#uses }
     }
+  }
+
+  #moments() {
+    return { points: [{ at: at(14, 31), name: 'Viagem' }], earliest: yesterday(0) - 2 * DAY, ...(this.#went && { went: this.#went }) }
   }
 }

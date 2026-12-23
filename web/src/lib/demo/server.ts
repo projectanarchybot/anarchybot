@@ -39,8 +39,9 @@ import {
   type Home,
   type Keep,
   type Sound,
+  type LinkQuality,
 } from '../protocol'
-import { careConversations, careOrder, careWorkspace, DemoCare } from './care'
+import { DemoTeamCare, teamCareConversations, teamCareOrder, teamCareWorkspace } from './team-care'
 import {
   answeredBefore,
   dueToday,
@@ -64,6 +65,7 @@ import {
   teamwork,
   wholeFile,
   workspace,
+  at,
 } from './data'
 import { askingConversations, askingWorkspace, dayConversations, dayHome, dayWorkspace } from './day'
 import { boardItems, boardWorkspace, crowdItems, DemoBoard } from './board'
@@ -100,6 +102,7 @@ import {
 import { awayWorkspace, drawnAway, drawnConversations, drawnFlows, drawnMonthly, drawnRoutines, drawnWaits, drawnWorkspace, ruledRoutines, ruledWorkspace } from './drawings'
 import { drawnWatches, watchConversations } from './watches'
 import { changeFlows, demoFlows, startedRun } from './flows'
+import { DemoCare } from './care'
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
 import { DemoPlaces, type PlacesStart } from './places'
@@ -132,7 +135,7 @@ const COORDINATOR_MS = 800
 /** Plays the part of the server inside the page, to show and measure the screen without one. */
 export class DemoServer implements Connection {
   #scene: Scene
-  #care = new DemoCare()
+  #teamCare = new DemoTeamCare()
   #emit: (event: ServerEvent) => void = () => {}
   #flows = demoFlows
   #workspace: Workspace = workspace
@@ -149,6 +152,7 @@ export class DemoServer implements Connection {
   #away: Home['away']
   #desk = new DemoDesk()
   #tools = new DemoTools()
+  #care = new DemoCare()
   #trust = new DemoTrust()
   #life: DemoLife
   #pages: DemoPages
@@ -202,7 +206,7 @@ export class DemoServer implements Connection {
                   : scene === 'asks'
                     ? askingConversations
                     : scene === 'care'
-                      ? careConversations
+                      ? teamCareConversations
                       : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     const isNew = scene === 'first' || scene === 'keys'
@@ -222,8 +226,8 @@ export class DemoServer implements Connection {
       return
     }
     if (scene === 'care') {
-      this.#workspace = careWorkspace
-      this.#order = careOrder
+      this.#workspace = teamCareWorkspace
+      this.#order = teamCareOrder
       this.#flows = []
       this.#routines = dayRoutines
       return
@@ -322,6 +326,11 @@ export class DemoServer implements Connection {
     return this.#respond(question) as ReplyTo<Q['type']>
   }
 
+  /** As the drawing tells the way to the server: quick, with one fall this morning. */
+  linkQuality(): LinkQuality {
+    return { delays: [38], drops: [at(10, 12)] }
+  }
+
   /** What each question gets back. Refusals are thrown, in the words of the server. */
   #respond(question: Question): unknown {
     switch (question.type) {
@@ -330,6 +339,21 @@ export class DemoServer implements Connection {
       case 'setNetwork':
       case 'pair':
         return this.#places.ask(question)
+      case 'space':
+      case 'cleanSpace':
+      case 'moments':
+      case 'goBack':
+      case 'toolsInDay':
+      case 'setToolsInDay':
+      case 'checkup':
+      case 'repair':
+      case 'appKeys':
+      case 'makeAppKey':
+      case 'removeAppKey':
+      case 'appAsks':
+      case 'connectorUses':
+      case 'limitConnector':
+        return this.#care.answer(question)
       case 'voice':
       case 'voiceInstall':
       case 'voiceCancel':
@@ -429,7 +453,7 @@ export class DemoServer implements Connection {
       case 'changeBots':
       case 'lineUp':
       case 'boardLine': {
-        const { answer, change, order } = this.#care.ask(question, this.#workspace, this.#order)
+        const { answer, change, order } = this.#teamCare.ask(question, this.#workspace, this.#order)
         if (order) this.#arrange(order)
         if (change) this.#setWorkspace(change)
         return answer

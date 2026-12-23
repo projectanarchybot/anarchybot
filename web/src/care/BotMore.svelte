@@ -26,26 +26,26 @@
 
   const items = $derived(
     agent.retired
-      ? [{ name: t.care.bringBack, chosen: () => ask({ type: 'bringBack', agentId: agent.id }) }]
+      ? [{ name: t.teamCare.bringBack, chosen: () => ask({ type: 'bringBack', agentId: agent.id }) }]
       : [
           agent.pausedUntil === undefined
-            ? { name: t.care.pauseTomorrow, chosen: () => ask({ type: 'pause', agentIds: [agent.id], until: untilAt('tomorrow', now()) }) }
-            : { name: t.care.resume, chosen: () => ask({ type: 'pause', agentIds: [agent.id] }) },
+            ? { name: t.teamCare.pauseTomorrow, chosen: () => ask({ type: 'pause', agentIds: [agent.id], until: untilAt('tomorrow', now()) }) }
+            : { name: t.teamCare.resume, chosen: () => ask({ type: 'pause', agentIds: [agent.id] }) },
           // The one the person talks to first is never out of the lists nor out of work.
           ...(main
             ? []
             : [
                 {
-                  name: hidden ? t.care.showInList : t.care.hide,
+                  name: hidden ? t.teamCare.showInList : t.teamCare.hide,
                   chosen: () => ask({ type: 'hide', agentIds: [agent.id], hidden: !hidden }),
                 },
-                { name: t.care.retireMenu, chosen: () => (retiring = true) },
+                { name: t.teamCare.retireMenu, chosen: () => (retiring = true) },
               ]),
         ],
   )
 </script>
 
-<RowMenu label={t.care.more} size={44} items={[...first, ...items]} />
+<RowMenu label={t.teamCare.more} size={44} items={[...first, ...items]} />
 {#if failure}<Alert>{failure}</Alert>{/if}
 {#if retiring}
   <RetireDialog

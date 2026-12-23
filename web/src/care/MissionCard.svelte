@@ -16,18 +16,18 @@
   const theirs = $derived(run.waiting || (current !== undefined && current.agentId === undefined))
   /** The bot that leads it: the first one with a step. */
   const lead = $derived(app.agent(run.steps.find((one) => one.agentId !== undefined)?.agentId ?? ''))
-  const status = $derived(run.paused ? t.care.held : theirs ? t.care.awaits : t.care.going)
+  const status = $derived(run.paused ? t.teamCare.held : theirs ? t.teamCare.awaits : t.teamCare.going)
 
-  const who = (step: RunStep) => (step.agentId === undefined ? t.care.you : app.agent(step.agentId).name)
+  const who = (step: RunStep) => (step.agentId === undefined ? t.teamCare.you : app.agent(step.agentId).name)
   const day = (at: number) => new Intl.DateTimeFormat(t.language, { weekday: 'long' }).format(at)
 
   function detail(step: RunStep, index: number): string {
-    if (index === run.step && step.agentId === undefined) return t.care.yourTurn
+    if (index === run.step && step.agentId === undefined) return t.teamCare.yourTurn
     return step.doneAt === undefined ? who(step) : `${who(step)}, ${day(step.doneAt)}`
   }
 </script>
 
-<section class="flex flex-none flex-col gap-3 rounded-3xl surface p-5" aria-label={t.care.mission(run.name)}>
+<section class="flex flex-none flex-col gap-3 rounded-3xl surface p-5" aria-label={t.teamCare.mission(run.name)}>
   <header class="flex items-center gap-3">
     <Bot agent={lead} size={44} state={theirs ? 'waiting' : 'working'} />
     <div class="min-w-0 flex-1">
@@ -36,7 +36,7 @@
     </div>
     {#if app.participates}
       <Button class="h-11 px-4" onclick={() => void app.ask({ type: 'pauseRun', runId: run.id, paused: !run.paused })}>
-        {run.paused ? t.care.go : t.care.pause}
+        {run.paused ? t.teamCare.go : t.teamCare.pause}
       </Button>
     {/if}
   </header>

@@ -15,15 +15,15 @@
   let open = $state<'pause' | 'change'>()
 
   const items = $derived([
-    { name: t.care.pauseMenu, chosen: () => (open = 'pause') },
+    { name: t.teamCare.pauseMenu, chosen: () => (open = 'pause') },
     ...(paused.length > 0
-      ? [{ name: t.care.resumeAll, chosen: () => void app.ask({ type: 'pause', agentIds: paused.map((one) => one.id) }) }]
+      ? [{ name: t.teamCare.resumeAll, chosen: () => void app.ask({ type: 'pause', agentIds: paused.map((one) => one.id) }) }]
       : []),
-    { name: t.care.changeSeveral, chosen: () => (open = 'change') },
+    { name: t.teamCare.changeSeveral, chosen: () => (open = 'change') },
   ])
 </script>
 
 <!-- What is done to the bots together, beside the way to a new one. -->
-<RowMenu label={t.care.together} size={32} iconSize={17} {items} />
+<RowMenu label={t.teamCare.together} size={32} iconSize={17} {items} />
 {#if open === 'pause'}<PauseDialog {workspace} onclose={() => (open = undefined)} />{/if}
 {#if open === 'change'}<ChangeDialog {workspace} onclose={() => (open = undefined)} />{/if}

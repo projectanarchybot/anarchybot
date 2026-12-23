@@ -26,10 +26,10 @@
 
 <!-- The bots that are not listed, with the way back. -->
 {#if hidden.length > 0}
-  {@render row(t.care.hiddenCount(hidden.length), hidden, t.care.show, () =>
+  {@render row(t.teamCare.hiddenCount(hidden.length), hidden, t.teamCare.show, () =>
     void app.ask({ type: 'hide', agentIds: hidden.map((one) => one.id), hidden: false }),
   )}
 {/if}
 {#each retired as bot (bot.id)}
-  {@render row(t.care.hasRetired, [bot], t.care.bringBack, () => void app.ask({ type: 'bringBack', agentId: bot.id }))}
+  {@render row(t.teamCare.hasRetired, [bot], t.teamCare.bringBack, () => void app.ask({ type: 'bringBack', agentId: bot.id }))}
 {/each}

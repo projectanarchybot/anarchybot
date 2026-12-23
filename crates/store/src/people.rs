@@ -331,20 +331,7 @@ impl Store {
     ///
     /// Fails when there is no such person.
     pub async fn remove_person(&self, id: PersonId, at: i64) -> Result<Vec<BrowserId>, StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = "UPDATE people SET removed_at = ?2
-                WHERE id = ?1 AND role <> 'owner' AND removed_at IS NULL";
-            found(connection.execute(sql, params![id, at])?, "person")?;
-            let ended = browsers::of(connection, &id)?;
-            connection.execute("DELETE FROM browsers WHERE person_id = ?1", [&id])?;
-            connection.execute("DELETE FROM automations WHERE person_id = ?1", [&id])?;
-            connection.execute("DELETE FROM calendar_sources WHERE person_id = ?1", [&id])?;
-            connection.execute("DELETE FROM calendar_feeds WHERE person_id = ?1", [&id])?;
-            // Its drafts, what it waited for and what it moved go with it.
-            connection.execute("DELETE FROM mail_accounts WHERE person_id = ?1", [&id])?;
-            chats::drop_chats(connection, "person_id = ?1", [&id])?;
-            Ok(ended)
-        };
+        let change = move |connection: &Connection| take_out(connection, &id, at);
         self.writer.write(change).await
     }
 
@@ -358,6 +345,28 @@ impl Store {
         };
         self.writer.write(change).await
     }
+}
+
+/// What taking a person out does.
+pub(crate) fn take_out(
+    connection: &Connection,
+    id: &PersonId,
+    at: i64,
+) -> Result<Vec<BrowserId>, StoreError> {
+    let sql = "UPDATE people SET removed_at = ?2
+        WHERE id = ?1 AND role <> 'owner' AND removed_at IS NULL";
+    found(connection.execute(sql, params![id, at])?, "person")?;
+    let ended = browsers::of(connection, id)?;
+    connection.execute("DELETE FROM browsers WHERE person_id = ?1", [id])?;
+    connection.execute("DELETE FROM automations WHERE person_id = ?1", [id])?;
+    connection.execute("DELETE FROM calendar_sources WHERE person_id = ?1", [id])?;
+    connection.execute("DELETE FROM calendar_feeds WHERE person_id = ?1", [id])?;
+    // Its drafts, what it waited for and what it moved go with it.
+    connection.execute("DELETE FROM mail_accounts WHERE person_id = ?1", [id])?;
+    // Nor do the apps it gave a key to go on asking.
+    connection.execute("DELETE FROM app_keys WHERE person_id = ?1", [id])?;
+    chats::drop_chats(connection, "person_id = ?1", [id])?;
+    Ok(ended)
 }
 
 fn found(changed: usize, what: &'static str) -> Result<(), StoreError> {

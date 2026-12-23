@@ -504,6 +504,8 @@ export type Message = {
   readBy?: string
   /** The name of the routine that wrote it in the place of the person. */
   routine?: string
+  /** The name of the other app that asked for it. */
+  app?: string
   /** The name of the automation whose event it tells. */
   automation?: string
   switched?: Switched
@@ -1389,6 +1391,67 @@ export type Pairing = { code: string; seconds: number; url?: string }
 /** Turning the private network or the one of the house on takes the code of the program, always. */
 export type PlacesQuestion = { type: 'places' } | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string } | { type: 'pair' }
 
+/** The disk of the server, in bytes. `voice`: with the browsers, without what can be cleaned. */
+export type Space = { total: number; used: number; files: number; backups: number; voice: number; cleanable: number }
+
+/** `went`: how the last time asked for went, and `failed` when everything stayed as it was. */
+export type Moments = { points: { at: number; name: string }[]; earliest?: number; went?: { at: number; failed: boolean } }
+
+export type ToolsInDay = { on: boolean; tools: { engine: CliEngine; version: string; changedAt?: number; failed?: string }[] }
+
+export type CheckKind = 'backup' | 'disk' | 'database' | 'claude' | 'codex' | 'signIn' | 'apps' | 'calendars' | 'mail' | 'private'
+
+/** How many things are in order, and each that is not. `days`: since the last copy. */
+export type Checkup = { ok: number; problems: { kind: CheckKind; name?: string; days?: number }[] }
+
+/** Another program that may ask some bots. Without `until`, it has no end. */
+export type AppKey = { id: string; name: string; bots: string[]; until?: number }
+
+/** `conversationId` is where the bot answered. `tookMs` is absent while it is at work. */
+export type AppAsk = { number: number; at: number; text: string; conversationId?: string; bot?: string; refused: boolean; tookMs?: number }
+
+export type ConnectorUse = { id: string; name: string; calls: number; limit?: number }
+
+/** What each question about keeping the server well is answered with, all under `care`. */
+type CareAnswers = {
+  space: Space
+  cleanSpace: Space
+  moments: Moments
+  goBack: Moments
+  toolsInDay: ToolsInDay
+  setToolsInDay: ToolsInDay
+  checkup: Checkup
+  repair: Checkup
+  appKeys: { keys: AppKey[] }
+  /** The one time the key is shown. */
+  makeAppKey: { key: string; address: string }
+  removeAppKey: { keys: AppKey[] }
+  appAsks: { asks: AppAsk[] }
+  connectorUses: { uses: ConnectorUse[] }
+  limitConnector: { uses: ConnectorUse[] }
+}
+
+/** Only the owner asks these. */
+export type CareQuestion =
+  | { type: 'space' }
+  | { type: 'cleanSpace' }
+  | { type: 'moments' }
+  /** Starts the server again, as it was then. */
+  | { type: 'goBack'; at: number }
+  | { type: 'toolsInDay' }
+  | { type: 'setToolsInDay'; on: boolean }
+  | { type: 'checkup' }
+  | { type: 'repair'; check: CheckKind }
+  | { type: 'appKeys' }
+  | { type: 'makeAppKey'; name: string; bots: string[]; until?: number }
+  | { type: 'removeAppKey'; id: string }
+  | { type: 'appAsks'; id: string }
+  | { type: 'connectorUses' }
+  | { type: 'limitConnector'; id: string; limit?: number }
+
+/** How the way to the server went since this tab opened: the delays of its answers, and each time it fell. */
+export type LinkQuality = { delays: number[]; drops: number[] }
+
 export type Settings = {
   engines: EngineInfo[]
   accounts: AccountInfo[]
@@ -1500,7 +1563,7 @@ export type NewMessage = Pick<Message, 'id' | 'text'>
 
 /** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
 /** What is done to the bots, and the line of the board: the screen waits to say it could not. */
-export type CareQuestion =
+export type TeamCareQuestion =
   /** Without an hour, they go on. */
   | { type: 'pause'; agentIds: string[]; until?: number }
   | { type: 'pauseRun'; runId: string; paused: boolean }
@@ -1515,7 +1578,7 @@ export type CareQuestion =
   | { type: 'boardLine' }
 
 export type Question =
-  | CareQuestion
+  | TeamCareQuestion
   /** Where an answer came from. */
   | { type: 'sources'; conversationId: string; messageId: string }
   /** `until` is an older message that has to come, with everything in between. */
@@ -1587,6 +1650,7 @@ export type Question =
   | { type: 'stopAssembly' }
   | SettingsQuestion
   | PlacesQuestion
+  | CareQuestion
   | ToolQuestion
   | GeneralQuestion
   | RoutineQuestion
@@ -2113,6 +2177,7 @@ type ReplyData = {
   general: General
   places: Places
   pairing: Pairing
+  care: CareAnswers[keyof CareAnswers]
   service: ServiceReport
   code: string
   found: Found[]
@@ -2228,6 +2293,20 @@ export const ANSWERED_IN = {
   setPrivate: 'places',
   setNetwork: 'places',
   pair: 'pairing',
+  space: 'care',
+  cleanSpace: 'care',
+  moments: 'care',
+  goBack: 'care',
+  toolsInDay: 'care',
+  setToolsInDay: 'care',
+  checkup: 'care',
+  repair: 'care',
+  appKeys: 'care',
+  makeAppKey: 'care',
+  removeAppKey: 'care',
+  appAsks: 'care',
+  connectorUses: 'care',
+  limitConnector: 'care',
   setKey: 'settings',
   connect: 'settings',
   putAccount: 'settings',
@@ -2357,7 +2436,11 @@ export const ANSWERED_IN = {
   rename: 'people',
 } as const
 
-export type ReplyTo<T extends Question['type']> = T extends keyof typeof ANSWERED_IN ? ReplyData[(typeof ANSWERED_IN)[T]] : undefined
+export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers
+  ? CareAnswers[T]
+  : T extends keyof typeof ANSWERED_IN
+    ? ReplyData[(typeof ANSWERED_IN)[T]]
+    : undefined
 
 /** A frame from the tab. The server answers each command with a `reply` of the same `request`. */
 export type TabFrame =
@@ -2411,4 +2494,5 @@ export interface Connection {
   onCall?(listener?: CallListener): void
   /** What the microphone of the call took: dropped while there is no connection. */
   callSound?(samples: ArrayBuffer): void
+  linkQuality?(): LinkQuality
 }

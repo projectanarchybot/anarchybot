@@ -27,6 +27,7 @@ use anarchy_engine::{
 use anarchy_platform::files;
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 pub use away::{FakeAway, Pushed};
@@ -37,8 +38,18 @@ pub use mcp::FakeMcp;
 pub use oauth::{Deeds, FakeSignIn, Ways};
 pub use page::FakePage;
 pub use processes::{runs, until_stopped};
+pub use serving::Serving;
 pub use team::{Team, events_until, request};
 pub use watching::{Came, Watching, serve_folder};
+
+/// The SHA-256 of `bytes`, as the sites that publish a program write it.
+#[must_use]
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
 
 /// What a fake tool was asked, and apart from it what ends every turn: the day, which begins
 /// with the time no test can know.

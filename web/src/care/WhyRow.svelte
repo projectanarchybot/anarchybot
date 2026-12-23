@@ -48,7 +48,7 @@
   <div class="min-w-0 flex-1">
     <p class="truncate text-14 leading-5 font-semibold">{shown.name}</p>
     <p class="truncate text-13 leading-[18px] text-muted" role="status">
-      {done === 'undone' ? t.adjust.undone : done === 'stopped' ? t.care.stoppedIt : shown.after}
+      {done === 'undone' ? t.adjust.undone : done === 'stopped' ? t.teamCare.stoppedIt : shown.after}
     </p>
   </div>
   {#if href}
@@ -60,7 +60,7 @@
 {#if app.participates && !done && (kind === 'thing' || href)}
   <div class="flex gap-2">
     {#if kind === 'thing'}<Button class="h-11 px-4" onclick={() => void act('undone')}>{t.adjust.undo}</Button>{/if}
-    {#if href}<Button look="quiet" class="h-11 px-2" onclick={() => void act('stopped')}>{t.care.never}</Button>{/if}
+    {#if href}<Button look="quiet" class="h-11 px-2" onclick={() => void act('stopped')}>{t.teamCare.never}</Button>{/if}
   </div>
 {/if}
 {#if failure}<Alert>{failure}</Alert>{/if}

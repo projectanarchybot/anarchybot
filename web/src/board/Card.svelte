@@ -40,7 +40,7 @@
   const request = $derived(
     stage === 'waiting' ? workspace.requests.find((one) => one.conversationId === item.conversationId) : undefined,
   )
-  const waits = $derived(stage === 'todo' && place >= 0 ? (place === 1 ? t.care.next : t.care.inLine(place + 1)) : undefined)
+  const waits = $derived(stage === 'todo' && place >= 0 ? (place === 1 ? t.teamCare.next : t.teamCare.inLine(place + 1)) : undefined)
   const sub = $derived.by(() => {
     if (waits) return waits
     if (stage === 'doing') return activity?.state === 'working' && activity.step ? doing(activity.step) : item.text || undefined
@@ -75,8 +75,8 @@
       { name: t.board.up, chosen: () => shift(-1) },
       { name: t.board.down, chosen: () => shift(1) },
       !busy && { name: t.board.pick, chosen: () => onpick(item) },
-      place >= 0 && { name: t.care.unline, chosen: () => online(false) },
-      place < 0 && stage === 'todo' && !busy && agent !== undefined && !item.repeat && { name: t.care.line, chosen: () => online(true) },
+      place >= 0 && { name: t.teamCare.unline, chosen: () => online(false) },
+      place < 0 && stage === 'todo' && !busy && agent !== undefined && !item.repeat && { name: t.teamCare.line, chosen: () => online(true) },
       open,
       { name: t.board.change, chosen: () => (location.hash = taskHref(item.id)) },
       // A card a bot is on is stopped first.

@@ -44,7 +44,7 @@
     return ids.filter((id) => folders.find((folder) => folder.id === who)?.agentIds.includes(id))
   })
   const working = $derived(bots.filter((one) => agentIds.includes(one.id) && atWork(workspace, one.id)))
-  const note = $derived([...working.map((one) => t.care.busy(one.name)), t.care.direct].join(' '))
+  const note = $derived([...working.map((one) => t.teamCare.busy(one.name)), t.teamCare.direct].join(' '))
 
   async function pause() {
     if (agentIds.length === 0) return
@@ -57,14 +57,14 @@
   }
 </script>
 
-<Ask title={t.care.pauseTitle} confirmLabel={t.care.pause} onconfirm={() => void pause()} {onclose} {failure}>
+<Ask title={t.teamCare.pauseTitle} confirmLabel={t.teamCare.pause} onconfirm={() => void pause()} {onclose} {failure}>
   <Segmented
-    label={t.care.pauseTitle}
+    label={t.teamCare.pauseTitle}
     fill
     options={[
-      { value: ALL, label: t.care.everyone },
+      { value: ALL, label: t.teamCare.everyone },
       ...folders.map((folder) => ({ value: folder.id, label: folder.name })),
-      { value: CHOSEN, label: t.care.choose },
+      { value: CHOSEN, label: t.teamCare.choose },
     ]}
     bind:value={who}
   />
@@ -73,10 +73,10 @@
       <ChooseBots {bots} bind:chosen />
     </div>
   {/if}
-  <Field label={t.care.until}>
+  <Field label={t.teamCare.until}>
     {#snippet children(field)}
       <Select {...field} value={until} onchoose={(value) => (until = value as Until)}>
-        {#each UNTIL as one (one)}<option value={one}>{t.care.hours[one]}</option>{/each}
+        {#each UNTIL as one (one)}<option value={one}>{t.teamCare.hours[one]}</option>{/each}
       </Select>
     {/snippet}
   </Field>
