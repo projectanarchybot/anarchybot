@@ -631,7 +631,11 @@ impl Inner {
     }
 
     /// When the quiet hours of a person that hold at `at` end.
-    async fn quiet_of_until(&self, person: &PersonId, at: i64) -> Result<Option<i64>, CoreError> {
+    pub(crate) async fn quiet_of_until(
+        &self,
+        person: &PersonId,
+        at: i64,
+    ) -> Result<Option<i64>, CoreError> {
         let quiet = self.store.person_time(person.clone()).await?.quiet;
         Ok(quiet.and_then(|quiet| schedule::quiet_until(&quiet, at)))
     }

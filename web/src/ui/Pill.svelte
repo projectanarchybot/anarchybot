@@ -11,7 +11,7 @@
     end?: Snippet
     /** In place of all the rest, for what is not about a bot, as a recording. */
     children?: Snippet
-    /** Taller and as wide as what it holds, for the controls of a call. */
+    /** Taller and as wide as what it holds, for the controls of a call: five are packed on a phone. */
     island?: boolean
   }
   let { lit = false, lead, title, detail, end, children, island = false }: Props = $props()
@@ -21,7 +21,7 @@
   {#if lit}<Light />{/if}
   <!-- The island is as wide as what it holds, which a container cannot be. -->
   <div class={['pill', !island && '@container']}>
-    <div class={['flex items-center', island ? 'justify-center gap-2 px-6 py-4 max-mid:gap-1 max-mid:py-4.5 max-[389px]:px-2' : 'h-16 gap-3 px-3']}>
+    <div class={['flex items-center', island ? 'justify-center gap-2 px-6 py-4 max-mid:gap-1 max-mid:py-4.5 max-[389px]:px-2 max-mid:has-[>:nth-child(5)]:gap-0 max-mid:has-[>:nth-child(5)]:px-1 max-mid:has-[>:nth-child(5)]:*:w-16' : 'h-16 gap-3 px-3']}>
       {#if children}
         {@render children()}
       {:else}
