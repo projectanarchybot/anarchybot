@@ -171,7 +171,7 @@ impl Session {
         }
         // What it names is then held to what the person sees.
         let barred = match self.beyond_member(&command).await {
-            Ok(false) => self.hold(&mut command).await,
+            Ok(false) => self.keep_to_sight(&mut command).await,
             answer => answer,
         };
         match barred {
@@ -1272,7 +1272,7 @@ impl Session {
     /// Asks the one rule about everything of somebody's the command names. What may not be seen
     /// is made to name nothing, so that it answers as what does not exist. `true` when it is a bot
     /// the person uses and may not change.
-    async fn hold(&self, command: &mut Command) -> Result<bool, CoreError> {
+    async fn keep_to_sight(&self, command: &mut Command) -> Result<bool, CoreError> {
         let mut things = named::things(command);
         let asked: Vec<Named> = things.iter().flat_map(Thing::named).collect();
         if asked.is_empty() {
