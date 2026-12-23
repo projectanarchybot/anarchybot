@@ -56,6 +56,10 @@ export class DemoCall {
   #play(): void {
     this.#tell({ news: 'state', state: this.#scene })
     this.#tell({ news: 'heard', text: 'Ela gosta de planta.', done: true })
+    if (this.#scene === 'asking') {
+      this.#tell({ news: 'sentence', number: 1, text: 'Você ainda está aí?' })
+      this.#listener?.sound(new ArrayBuffer(4800))
+    }
     if (this.#scene !== 'speaking') return
     this.#tell({ news: 'shown', markdown: '1. Kit de ervas, R$ 149\n2. Vaso de cerâmica, R$ 180\n3. Orquídea, R$ 95' })
     this.#tell({ news: 'sentence', number: 1, text: SENTENCES[0]! })
