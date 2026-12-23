@@ -15,7 +15,6 @@ const pt = {
     link: 'O link que o programa abre já entra sozinho, sem código.',
   },
   conversing: {
-    more: 'Mais',
     signs: 'Reagir',
     sign: (sign: string) => `Reagir com ${sign}`,
     given: (sign: string, count: number) => (count === 1 ? sign : `${sign} ${count}`),

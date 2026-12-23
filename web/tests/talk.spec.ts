@@ -122,6 +122,7 @@ test('the keyboard alone opens the menu of a message and gives a sign', async ({
   const more = messageOf(page, 'd1').getByRole('button', { name: 'Mais', exact: true })
   await more.focus()
   await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Reagir com 👍' })).toBeVisible()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Reagir com 👍' })).toBeFocused()
   await page.keyboard.press('Tab')

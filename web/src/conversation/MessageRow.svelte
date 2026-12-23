@@ -30,10 +30,12 @@
   import { timeOfDay } from '../lib/format'
   import { engineName, t } from '../lib/texts'
   import Bot from '../ui/Bot.svelte'
+  import IconButton from '../ui/IconButton.svelte'
   import Icon from '../ui/Icon.svelte'
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
   import Aside from './Aside.svelte'
+  import { holding } from './holding'
   import { loadConversing } from './loadConversing'
   import { loadLong } from './loadLong'
   import Steps from './Steps.svelte'
@@ -76,6 +78,16 @@
 
   let row = $state<HTMLElement>()
 
+  const menuable = $derived(app.participates && !message.open && message.blocks.length > 0)
+  // The menu is only built once asked for: in every row it would weigh on long conversations.
+  let asked = $state<'press' | 'hold'>()
+  let menu = $state<{ open: () => void }>()
+  const held = holding(() => {
+    if (!menuable) return
+    if (menu) menu.open()
+    else asked = 'hold'
+  })
+
   // Never while it is being written, nor in a conversation that keeps nothing.
   const link = $derived(message.open || conversation.title === '' ? undefined : /https?:\/\/[^\s<>()[\]"'`|*]+/.exec(message.said)?.[0].replace(/[.,;:!?]+$/, ''))
   const files = $derived(conversation.attachments.filter((one) => one.messageId === message.id && !one.saidIn))
@@ -98,6 +110,7 @@
     data-open={message.open || undefined}
     tabindex="-1"
     bind:this={row}
+    {...held}
   >
     <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 40} state={face} /></div>
     <header class="flex min-h-[30px] items-center gap-2 mid:min-h-6">
@@ -107,8 +120,22 @@
       {#if listens}
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} menu />{/await}
       {/if}
-      {#if app.participates && !message.open && message.blocks.length > 0 && row}
-        {#await loadConversing() then { MessageMenu }}<MessageMenu {conversation} {message} row={row!} />{/await}
+      {#if menuable}
+        <!-- In sight when the pointer is on the message or the focus is in it, and always under fingers. -->
+        <span class="ml-auto flex flex-none opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[:popover-open]:opacity-100 pointer-coarse:opacity-100">
+          {#snippet more()}
+            <IconButton icon="ellipsis" label={t.messageMore} look="field" size={32} onclick={() => (asked = 'press')} />
+          {/snippet}
+          {#if asked}
+            {#await loadConversing()}
+              {@render more()}
+            {:then { MessageMenu }}
+              <MessageMenu bind:this={menu} {conversation} {message} row={row!} held={asked === 'hold'} />
+            {/await}
+          {:else}
+            {@render more()}
+          {/if}
+        </span>
       {/if}
     </header>
     <div class="flex min-w-0 flex-col gap-2.5 pt-2.5 max-mid:col-span-2">

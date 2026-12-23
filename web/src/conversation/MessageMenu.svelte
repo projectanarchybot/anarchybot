@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import { touch, useApp } from '../lib/app.svelte'
   import type { ConversationView, MessageView } from '../lib/conversation.svelte'
   import { SIGNS, type Sign } from '../lib/protocol'
@@ -10,17 +11,13 @@
   import QuotePicker from './QuotePicker.svelte'
   import { excerpt, piecesOf, quote, selectedIn } from './quoting'
 
-  /** `row`: the message on screen, where its words are read and a held finger is felt. */
-  type Props = { conversation: ConversationView; message: MessageView; row: HTMLElement }
-  let { conversation, message, row }: Props = $props()
-
-  /** For how long a finger is held still to open the menu. */
-  const HELD_MS = 500
-  /** A finger that moved this far is scrolling. */
-  const SLIPPED = 10
+  /** `row`: the message on screen, where its words are read. `held`: asked for by a held finger. */
+  type Props = { conversation: ConversationView; message: MessageView; row: HTMLElement; held: boolean }
+  let { conversation, message, row, held }: Props = $props()
 
   const app = useApp()
   let menu = $state<ReturnType<typeof RowMenu>>()
+  let own = $state<HTMLElement>()
   let picking = $state<string[]>()
   /** What was selected when the menu opened: pressing its button lets go of it. */
   let selected = ''
@@ -61,38 +58,22 @@
     ...(from ? [{ name: t.conversing.back, icon: more.cornerDownLeft, chosen: () => void bringBack(from.id) }] : []),
   ])
 
-  // Held on the words, a finger selects them, as it always did: the menu opens when held on the rest.
-  $effect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let start = { x: 0, y: 0 }
-    const stop = () => clearTimeout(timer)
-    const down = (event: PointerEvent) => {
-      stop()
-      if (event.pointerType !== 'touch' || (event.target as Element).closest('.markdown, button, a, input')) return
-      start = { x: event.clientX, y: event.clientY }
-      timer = setTimeout(() => menu?.open(), HELD_MS)
-    }
-    const move = (event: PointerEvent) => {
-      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > SLIPPED) stop()
-    }
-    const listening = new AbortController()
-    const options = { signal: listening.signal, passive: true }
-    row.addEventListener('pointerdown', down, options)
-    row.addEventListener('pointermove', move, options)
-    row.addEventListener('pointerup', stop, options)
-    row.addEventListener('pointercancel', stop, options)
-    return () => {
-      stop()
-      listening.abort()
-    }
+  export const open = () => menu?.open()
+
+  // Built when it is first asked for, so it opens as it arrives.
+  onMount(() => {
+    if (held) return open()
+    // Pressed, not shown: the menu then comes after its button for the keyboard.
+    const button = own?.querySelector<HTMLButtonElement>('button[popovertarget]')
+    button?.focus({ preventScroll: true })
+    button?.click()
   })
 </script>
 
-<!-- In sight when the pointer is on the message or the focus is in it, and always under fingers. -->
-<span class="ml-auto flex flex-none opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[:popover-open]:opacity-100 pointer-coarse:opacity-100">
-  <RowMenu bind:this={menu} label={t.conversing.more} {items} width={288} stays={touch.current} onopen={() => (selected = selectedIn(row))}>
+<span class="contents" bind:this={own}>
+  <RowMenu bind:this={menu} label={t.messageMore} {items} width={288} stays={touch.current} onopen={() => (selected = selectedIn(row))}>
     {#snippet trigger(id)}
-      <IconButton icon="ellipsis" label={t.conversing.more} look="field" size={32} popovertarget={id} />
+      <IconButton icon="ellipsis" label={t.messageMore} look="field" size={32} popovertarget={id} />
     {/snippet}
     {#snippet above(close)}
       {#if signs}

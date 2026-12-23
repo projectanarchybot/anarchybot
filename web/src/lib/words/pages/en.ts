@@ -14,7 +14,6 @@ const en: PageWords = {
     link: 'The link the program opens already gets in, with no code.',
   },
   conversing: {
-    more: 'More',
     signs: 'React',
     sign: (sign: string) => `React with ${sign}`,
     given: (sign: string, count: number) => (count === 1 ? sign : `${sign} ${count}`),
