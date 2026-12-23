@@ -489,6 +489,7 @@ fn arriving(
                     only_news: routine.only_news,
                     check: None,
                     watch: None,
+                    ring: false,
                 },
             };
             routines.push(routines::checked(plan)?.0);

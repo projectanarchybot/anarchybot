@@ -186,6 +186,7 @@ impl WatchRequest {
                     subject: self.subject.clone(),
                     detail: self.detail.clone(),
                 }),
+                ring: false,
             },
         }
     }

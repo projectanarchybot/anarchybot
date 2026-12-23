@@ -322,6 +322,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::BackUp
         | Command::BotLater
         | Command::Calendars
+        | Command::CallAnswer { .. }
+        | Command::CallDecline { .. }
+        | Command::CallTake { .. }
         | Command::CallBack { .. }
         | Command::CallHangUp { .. }
         | Command::CallPlayed { .. }
@@ -569,6 +572,10 @@ mod tests {
 
     /// Commands whose ids this place does not ask about, each for one of these reasons.
     const ELSEWHERE: &[&str] = &[
+        // Calls of whoever asks: the core looks for them among that person's.
+        "callAnswer",
+        "callDecline",
+        "callTake",
         // Looked up for the person who asks, by the query that does them: pages, things, mail,
         // calendars and what is known of each.
         "livePage",

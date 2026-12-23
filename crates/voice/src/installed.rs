@@ -18,7 +18,7 @@ use tokio::sync::mpsc::{Receiver, Sender};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    catalogue::{ENGLISH, File, HEARING, LIVE, PROGRAM, SPEAKING},
+    catalogue::{ENGLISH, File, HEARING, LIVE, PROGRAM, SPEAKING, VOICES},
     engine::Engine,
     protocol::{Failure, Heard, Language, Part, PartKind, State, Status, Unable},
     speaking::{PROGRAM_NAME, Speaker},
@@ -99,14 +99,45 @@ impl Installed {
         ]
     }
 
+    /// Without the voice of English, the one there is reads it.
+    fn english(&self, language: Language) -> bool {
+        language == Language::En && self.folder.join(ENGLISH_CONFIG).is_file()
+    }
+
+    /// The address the speech program is asked to speak with, for a voice of the list besides the
+    /// one it comes with, which is downloaded when first used.
+    async fn voice_of(&self, name: &str, english: bool) -> Result<Option<&'static str>, Failure> {
+        let Some(voice) = VOICES.iter().find(|voice| voice.name == name) else {
+            return Ok(None);
+        };
+        let spoken = &voice.languages[usize::from(english)];
+        if !self.has(&[spoken.file]) {
+            let into = self.folder.join(spoken.file.name);
+            if let Some(parent) = into.parent() {
+                files::create_private_folder(parent).map_err(|error| written(&error))?;
+            }
+            let http = Http::guarded().map_err(|_| Failure::Network)?;
+            let taken = AtomicU64::new(0);
+            download(
+                &http,
+                spoken.file.wanted(),
+                &into,
+                &taken,
+                &CancellationToken::new(),
+            )
+            .await
+            .map_err(not_downloaded)?;
+        }
+        Ok(Some(spoken.url))
+    }
+
     /// The program that speaks a language, started when it is not running.
     async fn speaker<'a>(
         &self,
         speakers: &'a mut [Option<Speaker>; 2],
         language: Language,
     ) -> Result<&'a mut Speaker, Failure> {
-        // Without the voice of English, the one there is reads it.
-        let english = language == Language::En && self.folder.join(ENGLISH_CONFIG).is_file();
+        let english = self.english(language);
         let (config, voice) = match english {
             true => (ENGLISH_CONFIG, "en-eve.safetensors"),
             false => (CONFIG, "eve.safetensors"),
@@ -145,13 +176,7 @@ impl Installed {
             let into = self.folder.join(file.name);
             download(&http, file.wanted(), &into, &self.done, cancel)
                 .await
-                .map_err(|error| match error {
-                    DownloadError::Checksum => Failure::Checksum,
-                    DownloadError::Write(error) => written(&error),
-                    DownloadError::Network | DownloadError::Missing | DownloadError::Cancelled => {
-                        Failure::Network
-                    }
-                })?;
+                .map_err(not_downloaded)?;
         }
         let folder = self.folder.clone();
         tokio::task::spawn_blocking(move || {
@@ -172,6 +197,16 @@ fn wanted(english: bool) -> impl Iterator<Item = File> {
     let english = if english { ENGLISH } else { &[] };
     let files = HEARING.iter().chain(SPEAKING).chain(LIVE).chain(english);
     files.copied().chain(PROGRAM)
+}
+
+fn not_downloaded(error: DownloadError) -> Failure {
+    match error {
+        DownloadError::Checksum => Failure::Checksum,
+        DownloadError::Write(error) => written(&error),
+        DownloadError::Network | DownloadError::Missing | DownloadError::Cancelled => {
+            Failure::Network
+        }
+    }
 }
 
 fn written(error: &io::Error) -> Failure {
@@ -337,15 +372,17 @@ impl Engine for Installed {
         &self,
         sentence: String,
         language: Language,
+        voice: String,
         sound: Sender<Vec<u8>>,
     ) -> Result<(), Failure> {
         if !self.whole() {
             return Err(Failure::Off);
         }
+        let voice = self.voice_of(&voice, self.english(language)).await?;
         // One sentence at a time, as the model makes them.
         let mut speakers = self.speakers.lock().await;
         let speaker = self.speaker(&mut speakers, language).await?;
-        speaker.speak(&sentence, &sound).await
+        speaker.speak(&sentence, voice, &sound).await
     }
 
     #[cfg(feature = "sherpa")]

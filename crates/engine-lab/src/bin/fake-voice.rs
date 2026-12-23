@@ -4,6 +4,7 @@
 use std::{
     fs,
     future::Future,
+    io::Write,
     path::PathBuf,
     process::ExitCode,
     sync::{
@@ -34,6 +35,8 @@ const END_SILENCE: usize = HEARD_RATE as usize * 6 / 10;
 struct Fake {
     mark: PathBuf,
     says: PathBuf,
+    /// Where a test reads which voice each sentence was spoken with.
+    spoke: PathBuf,
     installing: AtomicBool,
 }
 
@@ -87,7 +90,20 @@ impl Engine for Fake {
         Ok(files.iter().map(|_| HEARD.to_owned()).collect())
     }
 
-    async fn speak(&self, _: String, _: Language, sound: Sender<Vec<u8>>) -> Result<(), Failure> {
+    async fn speak(
+        &self,
+        sentence: String,
+        _: Language,
+        voice: String,
+        sound: Sender<Vec<u8>>,
+    ) -> Result<(), Failure> {
+        let line = format!("{voice}: {sentence}\n");
+        let kept = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.spoke)
+            .and_then(|mut file| file.write_all(line.as_bytes()));
+        kept.map_err(|_| Failure::Disk)?;
         for _ in 0..5 {
             let tone = (0..PIECE / 2)
                 .flat_map(|at| if at / 30 % 2 == 0 { 2_000_i16 } else { -2_000 }.to_le_bytes())
@@ -146,6 +162,7 @@ async fn main() -> ExitCode {
     program("fake-voice", |data| Fake {
         mark: data.join("fake-voice-on"),
         says: data.join("fake-voice-says"),
+        spoke: data.join("fake-voice-spoke"),
         installing: AtomicBool::new(false),
     })
     .await

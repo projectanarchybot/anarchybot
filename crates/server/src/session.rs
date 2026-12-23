@@ -106,6 +106,8 @@ impl Session {
         if let Err(error) = told.await {
             explain(&error);
         }
+        let phone = self.app.core.phone(&self.who.person);
+        tab.send(frame(&Notice::Phone { phone: &phone }));
         if let Err(error) = self.switch(project_id.as_ref()).await {
             explain(&error);
             return false;
@@ -407,6 +409,9 @@ impl Session {
             | Command::SetBotsFolder { .. }) => return self.setup(request, command).await,
             Command::AccountLimits => return self.account_limits(request),
             command @ (Command::CallStart { .. }
+            | Command::CallAnswer { .. }
+            | Command::CallDecline { .. }
+            | Command::CallTake { .. }
             | Command::CallBack { .. }
             | Command::CallHangUp { .. }
             | Command::CallPlayed { .. }
@@ -826,7 +831,8 @@ impl Session {
             | Command::ReadBots { .. }
             | Command::AcceptBots { .. }) => return self.sharing(command).await,
             Command::SetDevice { look } => {
-                core.device(self.who.browser.clone(), self.tab.id(), look);
+                let person = self.who.person.clone();
+                core.device(person, self.who.browser.clone(), self.tab.id(), look);
             }
             Command::Arrange {
                 kind,
@@ -1366,6 +1372,9 @@ impl Session {
             | Command::SetBotsFolder { .. }
             | Command::AccountLimits
             | Command::CallStart { .. }
+            | Command::CallAnswer { .. }
+            | Command::CallDecline { .. }
+            | Command::CallTake { .. }
             | Command::CallBack { .. }
             | Command::CallHangUp { .. }
             | Command::CallPlayed { .. }

@@ -260,6 +260,7 @@ impl CodexServer {
             shared: Arc::clone(&self.shared),
             thread_id,
             notes,
+            picture: None,
             turn_id: Arc::default(),
             usage: UsageMeter::default(),
             changes: HashMap::new(),
@@ -570,6 +571,8 @@ pub struct CodexConversation {
     shared: Arc<Shared>,
     thread_id: String,
     notes: mpsc::Receiver<TurnNote>,
+    /// What the next prompt comes with.
+    picture: Option<String>,
     /// The running turn. Shared with the interrupt handles.
     turn_id: Arc<Mutex<Option<String>>>,
     usage: UsageMeter,
@@ -698,16 +701,27 @@ impl Drop for CodexConversation {
 }
 
 impl Conversation for CodexConversation {
+    fn show(&mut self, picture: String) {
+        self.picture = Some(picture);
+    }
+
     async fn send(&mut self, prompt: &str) -> Result<(), EngineError> {
         if lock(&self.turn_id).is_some() {
             return Err(EngineError::TurnInProgress);
         }
+        let mut input = vec![Input::Text(TextInput {
+            kind: "text",
+            text: prompt,
+        })];
+        if let Some(picture) = self.picture.take() {
+            input.push(Input::Image {
+                kind: "image",
+                url: format!("data:image/jpeg;base64,{picture}"),
+            });
+        }
         let params = TurnParams {
             thread_id: &self.thread_id,
-            input: [TextInput {
-                kind: "text",
-                text: prompt,
-            }],
+            input,
             effort: self.effort,
         };
         let started: TurnStarted = self.shared.call("turn/start", &params).await?;
@@ -931,7 +945,7 @@ struct DynamicTool<'a> {
 #[serde(rename_all = "camelCase")]
 struct TurnParams<'a> {
     thread_id: &'a str,
-    input: [TextInput<'a>; 1],
+    input: Vec<Input<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     effort: Option<&'a str>,
 }
@@ -945,6 +959,17 @@ struct SteerParams<'a> {
     /// Comes back in the item of the message, when the turn takes it.
     client_user_message_id: &'a str,
     input: [TextInput<'a>; 1],
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Input<'a> {
+    Text(TextInput<'a>),
+    Image {
+        #[serde(rename = "type")]
+        kind: &'static str,
+        url: String,
+    },
 }
 
 #[derive(Serialize)]

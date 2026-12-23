@@ -35,6 +35,7 @@ impl Fixture {
                     root: from.id,
                 },
                 at: 16,
+                beside: false,
             })
             .await?;
         match handed {

@@ -190,6 +190,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Separate { .. }
         | Command::Meeting(_)
         | Command::CallStart { .. }
+        | Command::CallAnswer { .. }
+        | Command::CallDecline { .. }
+        | Command::CallTake { .. }
         | Command::CallBack { .. }
         | Command::CallHangUp { .. }
         | Command::CallPlayed { .. }
@@ -354,7 +357,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 304);
+        assert_eq!(kinds.len(), 307);
         Ok(())
     }
 }

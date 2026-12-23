@@ -15,6 +15,7 @@ use anarchy_store::{
     StepStatus, StoreError, SwitchWhy, Switched, Times, TurnEnd, TurnResult, Usage, Via, is_not_so,
     model_of,
 };
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tokio::{
     task::JoinSet,
     time::{interval, sleep},
@@ -264,6 +265,9 @@ impl Inner {
                 .await?
             {
                 Some(Next::Started(turn)) => {
+                    if turn.errand.as_ref().is_some_and(|errand| errand.own) {
+                        self.calls.write_aside(turn.answer.id.clone());
+                    }
                     self.tell(Event::Message {
                         conversation_id: turn.conversation_id.clone(),
                         message: Box::new(turn.answer.clone()),
@@ -612,6 +616,8 @@ impl Inner {
             self.end_watch(watch);
             return;
         }
+        // What a routine found, which its person may be called about.
+        let mut to_ring = None;
         if let Err(error) = finished {
             log("could not save the end of a turn", &error);
         } else {
@@ -619,6 +625,14 @@ impl Inner {
             let ended = match self.gave_up_routine(&turn, ends && !between).await {
                 Some(gave_up) => Some(gave_up),
                 None => ended.filter(|_| quiet.is_none()),
+            };
+            // Calling about it waits for the lock to be let go: it asks more than a notice.
+            let ended = match ended {
+                Some(happened @ Happened::Ended { routine: true, .. }) => {
+                    to_ring = Some(happened);
+                    None
+                }
+                other => other,
             };
             for happened in ended.into_iter().chain(spent) {
                 self.notices.happened(happened);
@@ -631,6 +645,9 @@ impl Inner {
         });
         drop(order);
         self.end_watch(watch);
+        if let Some(happened) = to_ring {
+            self.ring_or_tell(turn.id, happened).await;
+        }
         if answers_person {
             let (inner, id) = (Arc::clone(self), conversation_id.clone());
             self.spawn(async move { inner.name_by_subject(id).await });
@@ -878,7 +895,26 @@ impl Inner {
         let Some(access) = self.access_of(&turn.via) else {
             return Ok(service_gone());
         };
-        let session = turn.session.as_deref();
+        // What is asked of it beside a call is no part of the talk.
+        let call = turn
+            .errand
+            .is_none()
+            .then(|| self.calls.note(&turn.conversation_id, &turn.agent.id))
+            .flatten();
+        // What the person shows in the call goes with this answer and stays out of its session.
+        let engine = turn.agent.profile.engine;
+        let picture = (call.is_some() && engine != Engine::Acp)
+            .then(|| self.calls.picture(&turn.conversation_id, &turn.agent.id))
+            .flatten()
+            .map(|jpeg| STANDARD.encode(jpeg));
+        if picture.is_some()
+            && let Err(error) = self.store.answer_apart(turn.id).await
+        {
+            log("could not note an answer given apart", &error);
+        }
+        // Codex cannot look at a thread without keeping what it looks at: a new one is told all.
+        let anew = picture.is_some() && engine == Engine::Codex && turn.session.is_some();
+        let session = turn.session.as_deref().filter(|_| !anew);
         let files = self.files.of(&turn.conversation_id);
         let interrupted = turn.interrupted.as_ref();
         let told = match (&turn.step, &turn.errand, &turn.wake) {
@@ -888,6 +924,7 @@ impl Inner {
             (None, Some(errand), _) if errand.outside => {
                 prompt::app_asks(&errand.from, &errand.task)
             }
+            (None, Some(errand), _) if errand.own => prompt::own_errand(&turn.news, &errand.task),
             (None, Some(errand), _) => prompt::errand(&turn.news, &errand.from, &errand.task),
             (None, None, Some(wake)) => prompt::woken(&turn.news, wake),
             (None, None, None) => prompt::prompt(&turn.news),
@@ -912,17 +949,28 @@ impl Inner {
             None => told,
         };
         let told = with_answers(told, &turn.answered);
-        let call = self.calls.note(&turn.conversation_id, &turn.agent.id);
         // What is only prepared is made at low cost, as what is said in a call.
         let preparing = turn.meeting.as_ref();
         let preparing = preparing.is_some_and(|meeting| meeting.part == MeetingPart::Prepare);
         let in_call = call.is_some() || preparing;
-        let call = call.unwrap_or_default();
-        let news = with_interruption(told, interrupted, &turn.unfinished)
-            + &self.files.told(&turn.conversation_id, &turn.files, false)
-            + &changes
-            + &day
-            + &call;
+        let mut call = call.unwrap_or_default();
+        if picture.is_some() {
+            call.push_str(prompt::SHOWN);
+        }
+        let picture = picture.as_deref();
+        // What ends every request, whether the tool has the conversation or is told it again.
+        let last = day + &call + &prompt::beside(&turn.beside);
+        // A turn of a meeting is told its part whole, with or without a session.
+        let news = match anew && turn.meeting.is_none() {
+            true => self.story(turn, &last).await,
+            false => None,
+        };
+        let news = news.unwrap_or_else(|| {
+            with_interruption(told, interrupted, &turn.unfinished)
+                + &self.files.told(&turn.conversation_id, &turn.files, false)
+                + &changes
+                + &last
+        });
         let answer = self
             .engines
             .answer(
@@ -933,6 +981,7 @@ impl Inner {
                     briefing: &began,
                     prompt: &news,
                     in_call,
+                    picture,
                 },
                 &files,
                 stop,
@@ -943,26 +992,8 @@ impl Inner {
             return answer;
         }
         // The tool forgot the conversation, but we did not.
-        let story = match self.store.whole_story(turn.id).await {
-            Ok((story, recalled)) => {
-                let story = match &turn.wake {
-                    Some(wake) => prompt::woken(&story, wake),
-                    None => prompt::prompt(&story),
-                };
-                let story = match &recalled {
-                    Some(recalled) => prompt::recalled(recalled, &story),
-                    None => story,
-                };
-                let story = with_answers(story, &turn.answered);
-                with_interruption(story, interrupted, &turn.unfinished)
-                    + &self.files.told(&turn.conversation_id, &turn.files, true)
-                    + &day
-                    + &call
-            }
-            Err(error) => {
-                log("could not read the conversation again", &error);
-                return answer;
-            }
+        let Some(story) = self.story(turn, &last).await else {
+            return answer;
         };
         draft.briefing = Some(KeptBriefing {
             began: current.clone(),
@@ -977,12 +1008,36 @@ impl Inner {
                     briefing: &current,
                     prompt: &story,
                     in_call,
+                    picture,
                 },
                 &files,
                 stop,
                 draft,
             )
             .await
+    }
+
+    /// The whole conversation, for a tool that has none of it, ending in `last`.
+    async fn story(&self, turn: &StartedTurn, last: &str) -> Option<String> {
+        let (story, recalled) = match self.store.whole_story(turn.id).await {
+            Ok(read) => read,
+            Err(error) => {
+                log("could not read the conversation again", &error);
+                return None;
+            }
+        };
+        let story = match &turn.wake {
+            Some(wake) => prompt::woken(&story, wake),
+            None => prompt::prompt(&story),
+        };
+        let story = match &recalled {
+            Some(recalled) => prompt::recalled(recalled, &story),
+            None => story,
+        };
+        let story = with_answers(story, &turn.answered);
+        let story = with_interruption(story, turn.interrupted.as_ref(), &turn.unfinished)
+            + &self.files.told(&turn.conversation_id, &turn.files, true);
+        Some(story + last)
     }
 
     /// Tells what everyone in a conversation is doing, and who has just finished.

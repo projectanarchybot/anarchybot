@@ -4,7 +4,7 @@ use anarchy_store::{
     StepKind, Trip, TurnState,
 };
 
-use crate::{Changes, Offer};
+use crate::{Changes, Offer, Phone};
 
 /// Something that happened, for whoever is watching.
 #[derive(Debug, Clone, PartialEq)]
@@ -127,6 +127,8 @@ pub enum Event {
         person: PersonId,
         arrangement: Arrangement,
     },
+    /// How the calls of a person stand, for their tabs alone.
+    Phone { person: PersonId, phone: Phone },
     /// A bot changed a setting, opened a place or gave examples under a message, or a change was
     /// undone.
     Adjusted {

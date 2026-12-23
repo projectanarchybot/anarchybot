@@ -11,13 +11,13 @@ use std::{
 
 use anarchy_engine::{OfferedTool, ToolReply};
 use anarchy_store::{
-    Agent, AgentId, Askers, Ceiling, ConversationId, DEEPEST, FailureKind, Handing, Handoff,
-    NoHandoff, Outcome, Profile, SecretId, Sight, StartedTurn, StoreError, TurnId,
+    Agent, AgentId, Askers, Ceiling, ConversationId, DEEPEST, FailureKind, HandedOff, Handing,
+    Handoff, NoHandoff, Outcome, Profile, SecretId, Sight, StartedTurn, StoreError, TurnId,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{Core, CoreError, Event, Inner, log, now, prompt::marked};
+use crate::{Core, CoreError, Event, Inner, calls::Beside, log, now, prompt::marked};
 
 pub(crate) const ASK: &str = "ask_teammate";
 /// Teammates the description of the tool names, however large the team.
@@ -80,6 +80,8 @@ impl From<&Agent> for Mate {
 pub(crate) struct Mates {
     callable: Vec<Mate>,
     fallback: Option<Mate>,
+    /// In a call: what is asked goes on beside the talk, and the bot may also ask itself.
+    beside: bool,
 }
 
 impl Mates {
@@ -102,7 +104,16 @@ impl Mates {
             fallback: others()
                 .find(|one| Some(&one.id) == team.fallback.as_ref())
                 .map(Mate::from),
+            beside: false,
         }
+    }
+
+    /// The same, for a bot that talks in a call: the talk never waits, and it can leave work to
+    /// itself, so that a person with one bot goes on talking too.
+    pub(crate) fn beside_a_call(mut self, agent: &Agent) -> Self {
+        self.callable.push(Mate::from(agent));
+        self.beside = true;
+        self
     }
 
     /// The tool, offered only when there is someone to ask.
@@ -110,27 +121,31 @@ impl Mates {
         if self.callable.is_empty() {
             return None;
         }
-        let mut listed: Vec<_> = self
-            .callable
-            .iter()
-            .take(MOST_LISTED)
-            .map(|mate| format!("- {}: {}", mate.name, mate.role))
-            .collect();
+        let line = |mate: &Mate| format!("- {}: {}", mate.name, mate.role);
+        let mut listed: Vec<_> = self.callable.iter().take(MOST_LISTED).map(line).collect();
         if self.callable.len() > MOST_LISTED {
             listed.push(format!(
                 "- and {} more, by name",
                 self.callable.len() - MOST_LISTED
             ));
+            // The bot itself is the last one added, and is always said.
+            if self.beside {
+                listed.extend(self.callable.last().map(line));
+            }
         }
         let text = |description: &str| json!({"type": "string", "description": description});
+        let what = if self.beside {
+            "Leaves a part of the work to be done beside your call with the person, by a \
+             teammate or by yourself (the last of the list), and returns at once: the talk goes \
+             on, and the answer comes into the conversation, where the person sees it. Use it for \
+             anything that takes long, and say everything the task needs."
+        } else {
+            "Asks a teammate to do a part of the work, and waits for the answer, which the person \
+             sees too. Ask only when it helps, and say everything the task needs."
+        };
         Some(OfferedTool {
             name: ASK.to_owned(),
-            description: format!(
-                "Asks a teammate to do a part of the work, and waits for the answer, which the \
-                 person sees too. Ask only when it helps, and say everything the task needs. \
-                 Teammates you can ask:\n{}",
-                listed.join("\n")
-            ),
+            description: format!("{what} Teammates you can ask:\n{}", listed.join("\n")),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -307,18 +322,24 @@ impl Envoy {
         if task.trim().is_empty() || task.chars().count() > LONGEST_TASK {
             return ToolReply::failed("Say the task, in fewer than 8,000 characters.");
         }
-        if self.ceiling.chain.contains(&mate.id) {
+        // Beside a call it may ask itself: it does not wait, so nothing waits for ever.
+        let own = self.mates.beside && mate.id == self.agent_id;
+        if !own && self.ceiling.chain.contains(&mate.id) {
             return ToolReply::failed(format!(
                 "{} is waiting for the answer to this very chain of requests, so asking them \
                  would wait for ever. Do it yourself, or answer with what you have.",
                 mate.name
             ));
         }
-        if self.ceiling.chain.len() > usize::from(self.ceiling.depth) {
+        if !own && self.ceiling.chain.len() > usize::from(self.ceiling.depth) {
             return ToolReply::failed(
                 "This chain of requests is as long as it may be. Do it yourself, or answer with \
                  what you have.",
             );
+        }
+
+        if self.mates.beside {
+            return self.leave_beside(mate, &task).await;
         }
 
         if self.asking.fetch_add(1, Ordering::Relaxed) == 0 {
@@ -369,17 +390,43 @@ impl Envoy {
         }
     }
 
-    /// Makes one request and waits for its end.
-    async fn request(
+    /// Makes one request and goes on without its end, which the call is told of.
+    async fn leave_beside(&self, mate: &Mate, task: &str) -> ToolReply {
+        let handed = match self.hand_off(&mate.id, task, None, true).await {
+            Ok(Ok(handed)) => handed,
+            Ok(Err(refused)) => {
+                return ToolReply::failed(why(&Went::Refused(refused), &mate.name));
+            }
+            Err(error) => {
+                log("could not leave work beside a call", &error);
+                return ToolReply::failed(FAILED);
+            }
+        };
+        let own = mate.id == self.agent_id;
+        self.inner.follow_beside(Beside {
+            turn: handed.turn,
+            conversation_id: self.conversation_id.clone(),
+            asker: self.agent_id.clone(),
+            doer: mate.id.clone(),
+            name: (!own).then(|| mate.name.clone()),
+        });
+        let who = if own { "You are" } else { "Your teammate is" };
+        ToolReply::done(format!(
+            "{who} doing it beside this call, and the answer comes into the conversation. Say in \
+             one short sentence that it is being done, and end your answer."
+        ))
+    }
+
+    /// Makes one request and lets the screens know of it.
+    async fn hand_off(
         &self,
         to: &AgentId,
         task: &str,
         instead_of: Option<AgentId>,
-    ) -> Result<Went, StoreError> {
+        beside: bool,
+    ) -> Result<Result<HandedOff, NoHandoff>, StoreError> {
         let inner = &self.inner;
         let store = &inner.store;
-        // Before asking, so that no end is missed.
-        let mut ended = inner.ended.subscribe();
         let order = inner.order.lock().await;
         let handed = store
             .hand_off(Handing {
@@ -391,11 +438,11 @@ impl Envoy {
                 instead_of,
                 ceiling: self.ceiling.clone(),
                 at: now(),
+                beside,
             })
             .await?;
-        let handed = match handed {
-            Ok(handed) => handed,
-            Err(refused) => return Ok(Went::Refused(refused)),
+        let Ok(handed) = handed else {
+            return Ok(handed);
         };
         if handed.joined {
             let conversation = store.conversation(self.conversation_id.clone()).await?;
@@ -408,6 +455,24 @@ impl Envoy {
         inner.wake.notify_one();
         inner.tell_activities(&self.conversation_id, None).await;
         inner.tell(Event::Workspace);
+        Ok(Ok(handed))
+    }
+
+    /// Makes one request and waits for its end.
+    async fn request(
+        &self,
+        to: &AgentId,
+        task: &str,
+        instead_of: Option<AgentId>,
+    ) -> Result<Went, StoreError> {
+        let inner = &self.inner;
+        let store = &inner.store;
+        // Before asking, so that no end is missed.
+        let mut ended = inner.ended.subscribe();
+        let handed = match self.hand_off(to, task, instead_of, false).await? {
+            Ok(handed) => handed,
+            Err(refused) => return Ok(Went::Refused(refused)),
+        };
         loop {
             if let Some(outcome) = store.outcome(handed.turn).await? {
                 // Another may have begun to speak meanwhile, and two never do at once.

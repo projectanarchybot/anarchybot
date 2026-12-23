@@ -145,7 +145,12 @@ impl Inner {
             self.store.advance_item(id, expected, to).await?;
         }
         for (item, time) in self.store.items_to_tell().await? {
-            if let Err(error) = self.remind(&item, time, at).await {
+            let rang = self.ring_for_thing(&item, time).await;
+            let rang = rang.unwrap_or_else(|error| {
+                log("could not call about a thing", &error);
+                false
+            });
+            if !rang && let Err(error) = self.remind(&item, time, at).await {
                 log("could not send a reminder", &error);
             }
             self.store.item_told(item.id, time).await?;
@@ -259,6 +264,7 @@ mod tests {
             position: None,
             progress: None,
             reason: None,
+            ring: None,
         })
     }
 

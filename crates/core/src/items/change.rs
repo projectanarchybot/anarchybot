@@ -38,6 +38,8 @@ pub struct ItemInput {
     /// Of a weekly one, 1 is Monday.
     pub weekdays: Option<Vec<u8>>,
     pub insist: Option<bool>,
+    /// The bot calls whoever says so, at its time.
+    pub ring: Option<bool>,
     pub everybody: Option<bool>,
     /// The fields of its kind. A null one is removed.
     pub data: Option<Map<String, Value>>,
@@ -130,6 +132,9 @@ impl Writing {
             None => item.owner,
         };
         item.insist = input.insist.unwrap_or(item.insist);
+        if let Some(ring) = input.ring {
+            item.ring = ring.then(|| self.asker()).transpose()?;
+        }
         card(kind, input, &mut item)?;
         self.date(kind, input, before.as_ref(), &mut item)?;
         self.repeat(kind, input, before.as_ref(), &mut item)?;
@@ -199,6 +204,7 @@ impl Writing {
             position: None,
             progress: None,
             reason: None,
+            ring: None,
         }
     }
 

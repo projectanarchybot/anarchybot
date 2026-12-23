@@ -1,8 +1,10 @@
 //! A live call with one bot: what is said both ways over the voice program, on top of a
 //! conversation whose turns are the usual ones.
 
+mod beside;
 mod consent;
 mod record;
+mod ring;
 mod session;
 mod speaker;
 mod split;
@@ -13,12 +15,15 @@ use std::{
     time::Duration,
 };
 
+pub(crate) use beside::{Aside, Beside};
+
 use anarchy_engine::ToolCall;
 use anarchy_store::{
-    AgentId, ApprovalId, BrowserId, CallId, CallStart, ConversationId, May, Named, Paired,
-    PersonId, StoreError,
+    AgentId, ApprovalId, BrowserId, CallId, CallStart, ConversationId, May, MessageId, Named,
+    Paired, PersonId, StoreError,
 };
 use anarchy_voice::{Failure, Language, Microphone, PartKind};
+use serde::Serialize;
 use tokio::sync::mpsc;
 
 use crate::{Core, CoreError, Inner, log, now};
@@ -39,6 +44,8 @@ pub struct CallTimes {
     pub warn_before: Duration,
     /// How long a call whose line fell waits for it.
     pub wait_for_line: Duration,
+    /// How long a bot rings for the person.
+    pub ring_for: Duration,
 }
 
 impl Default for CallTimes {
@@ -49,6 +56,7 @@ impl Default for CallTimes {
             longest: Duration::from_secs(2 * 60 * 60),
             warn_before: Duration::from_secs(5 * 60),
             wait_for_line: Duration::from_secs(2 * 60),
+            ring_for: Duration::from_secs(30),
         }
     }
 }
@@ -115,7 +123,40 @@ pub enum CallNews {
     EndingSoon {
         minutes: u64,
     },
+    /// The call went on to another line, and this one is closed.
+    Moved,
     Ended(CallEnd),
+}
+
+/// The calls of a person, as every tab of theirs sees them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Phone {
+    /// A bot calls and nobody took it yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ringing: Option<Ringing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ongoing: Option<Ongoing>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ringing {
+    pub id: CallId,
+    pub agent_id: AgentId,
+    pub conversation_id: ConversationId,
+}
+
+/// The call a person is on, in whatever device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ongoing {
+    pub id: CallId,
+    pub agent_id: AgentId,
+    pub conversation_id: ConversationId,
+    /// When it began.
+    pub since: i64,
+    /// The device it is on is a phone.
+    pub phone: bool,
 }
 
 /// What the browser holding a call says of it.
@@ -135,11 +176,21 @@ pub(crate) enum Order {
     Control(CallControl),
     /// The line came back.
     Back(mpsc::Sender<CallNews>),
+    /// Another device takes the call: this is its line.
+    Take(mpsc::Sender<CallNews>),
+    /// What is to be said at the next silences.
+    Say(Vec<String>),
+    /// Of what the call left to be done beside the talk.
+    Beside(Aside),
 }
 
 struct Live {
     person: PersonId,
     holder: BrowserId,
+    /// The tab whose microphone is heard: no other, even of the same browser.
+    tab: u64,
+    phone: bool,
+    since: i64,
     conversation_id: ConversationId,
     agent_id: AgentId,
     /// Of a meeting, where any bot of it speaks.
@@ -149,6 +200,10 @@ struct Live {
     on_hold: bool,
     /// The last sentence heard of an answer that was spoken over, not yet told to the bot.
     interrupted: Option<String>,
+    /// The JPEG of what the person shows now: kept in memory alone, and only while they show it.
+    shown: Option<Arc<[u8]>>,
+    /// The person spoke and the answer to it has not looked yet.
+    unseen: bool,
 }
 
 /// The calls going on.
@@ -157,6 +212,9 @@ pub(crate) struct Calls {
     live: sync::Mutex<HashMap<CallId, Live>>,
     /// The requests that a spoken yes may answer.
     speakable: sync::Mutex<HashSet<ApprovalId>>,
+    /// The messages being written beside a talk, which are not part of it.
+    aside: sync::Mutex<HashSet<MessageId>>,
+    ringing: sync::Mutex<HashMap<PersonId, ring::Ring>>,
 }
 
 impl std::fmt::Debug for Calls {
@@ -171,6 +229,77 @@ fn lock<T>(mutex: &sync::Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Calls {
+    /// Whether this bot is alone on a call in this conversation, so that what it asks for does
+    /// not hold the talk.
+    pub(crate) fn talks(&self, conversation_id: &ConversationId, agent_id: &AgentId) -> bool {
+        self.with_bot(conversation_id, agent_id).is_some()
+    }
+
+    /// The orders of the call of one bot, not of a meeting.
+    fn with_bot(
+        &self,
+        conversation_id: &ConversationId,
+        agent_id: &AgentId,
+    ) -> Option<mpsc::Sender<Order>> {
+        lock(&self.live)
+            .values()
+            .find(|call| {
+                !call.meeting
+                    && call.conversation_id == *conversation_id
+                    && call.agent_id == *agent_id
+            })
+            .map(|call| call.orders.clone())
+    }
+
+    /// Whether the person is on a call, or one rings for them.
+    fn taken(&self, person: &PersonId) -> bool {
+        lock(&self.ringing).contains_key(person)
+            || lock(&self.live).values().any(|call| call.person == *person)
+    }
+
+    /// Rings for the person, unless something rings already: then what was to ring is given back.
+    fn begin_ring(&self, person: &PersonId, ring: ring::Ring) -> Option<ring::Ring> {
+        let mut ringing = lock(&self.ringing);
+        if ringing.contains_key(person) {
+            return Some(ring);
+        }
+        ringing.insert(person.clone(), ring);
+        None
+    }
+
+    fn phone(&self, person: &PersonId) -> Phone {
+        let ringing = lock(&self.ringing).get(person).map(|ring| Ringing {
+            id: ring.id.clone(),
+            agent_id: ring.agent_id.clone(),
+            conversation_id: ring.conversation_id.clone(),
+        });
+        let ongoing = lock(&self.live)
+            .iter()
+            .find(|(_, call)| call.person == *person)
+            .map(|(id, call)| Ongoing {
+                id: id.clone(),
+                agent_id: call.agent_id.clone(),
+                conversation_id: call.conversation_id.clone(),
+                since: call.since,
+                phone: call.phone,
+            });
+        Phone { ringing, ongoing }
+    }
+
+    /// The message of an answer written beside a talk, so that the call does not say it.
+    pub(crate) fn write_aside(&self, message_id: MessageId) {
+        lock(&self.aside).insert(message_id);
+    }
+
+    fn is_aside(&self, message_id: &MessageId) -> bool {
+        lock(&self.aside).contains(message_id)
+    }
+
+    /// Nothing more is written in it.
+    fn closed(&self, message_id: &MessageId) {
+        lock(&self.aside).remove(message_id);
+    }
+
     /// What a turn of the bot in a call is told besides, at the end of what it is asked.
     pub(crate) fn note(
         &self,
@@ -240,15 +369,49 @@ impl Calls {
             .collect()
     }
 
+    fn show(&self, id: &CallId, tab: u64, picture: Option<Arc<[u8]>>) {
+        if let Some(call) = lock(&self.live).get_mut(id)
+            && call.tab == tab
+        {
+            call.shown = picture;
+        }
+    }
+
+    /// The person of the call said something: its answer sees what they show.
+    fn spoke(&self, id: &CallId) {
+        if let Some(call) = lock(&self.live).get_mut(id) {
+            call.unseen = true;
+        }
+    }
+
+    /// What this answer of the bot is to see. In a meeting every bot that answers sees it.
+    pub(crate) fn picture(
+        &self,
+        conversation_id: &ConversationId,
+        agent_id: &AgentId,
+    ) -> Option<Arc<[u8]>> {
+        let mut live = lock(&self.live);
+        let call = live.values_mut().find(|call| {
+            call.conversation_id == *conversation_id && (call.meeting || call.agent_id == *agent_id)
+        })?;
+        if !call.unseen {
+            return None;
+        }
+        call.unseen = call.meeting;
+        call.shown.clone()
+    }
+
     fn hold(&self, id: &CallId, on_hold: bool) {
         if let Some(call) = lock(&self.live).get_mut(id) {
             call.on_hold = on_hold;
         }
     }
 
-    /// What a microphone takes is heard and forgotten.
-    fn feed(&self, id: &CallId, frame: Vec<u8>) {
-        if let Some(call) = lock(&self.live).get(id) {
+    /// What a microphone takes is heard and forgotten. Only that of the tab of the call is.
+    fn feed(&self, id: &CallId, tab: Option<u64>, frame: Vec<u8>) {
+        if let Some(call) = lock(&self.live).get(id)
+            && tab.is_none_or(|tab| tab == call.tab)
+        {
             call.microphone.feed(frame);
         }
     }
@@ -258,8 +421,9 @@ impl Calls {
         lock(&self.live).clear();
     }
 
-    fn remove(&self, id: &CallId) {
-        lock(&self.live).remove(id);
+    /// Gives the person whose call ended.
+    fn remove(&self, id: &CallId) -> Option<PersonId> {
+        lock(&self.live).remove(id).map(|call| call.person)
     }
 }
 
@@ -272,6 +436,9 @@ pub struct Caller {
     /// The same, when it is not the owner: what they say is theirs.
     pub by: Option<PersonId>,
     pub language: Language,
+    /// The tab of it that has the microphone.
+    pub tab: u64,
+    pub phone: bool,
 }
 
 impl Core {
@@ -355,6 +522,9 @@ impl Core {
             Live {
                 person: caller.person.clone(),
                 holder: caller.holder.clone(),
+                tab: caller.tab,
+                phone: caller.phone,
+                since: now(),
                 conversation_id: conversation_id.clone(),
                 agent_id: agent_id.clone(),
                 meeting: meeting.is_some(),
@@ -362,8 +532,11 @@ impl Core {
                 microphone,
                 on_hold: false,
                 interrupted: None,
+                shown: None,
+                unseen: false,
             },
         );
+        inner.tell_phone(&caller.person);
         let warm = meeting.is_none();
         let session = session::Session::new(
             Arc::clone(inner),
@@ -391,14 +564,57 @@ impl Core {
         &self,
         id: &CallId,
         holder: &BrowserId,
+        tab: u64,
     ) -> Result<mpsc::Receiver<CallNews>, CoreError> {
         let orders = self.inner.calls.orders(id, holder)?;
+        if let Some(call) = lock(&self.inner.calls.live).get_mut(id) {
+            call.tab = tab;
+            // The page shows it anew, when it still does.
+            call.shown = None;
+        }
         let (news, told) = mpsc::channel(WAITING);
         orders
             .send(Order::Back(news))
             .await
             .map_err(|_| CoreError::Invalid("there is no such call"))?;
         Ok(told)
+    }
+
+    /// Takes the call of the person to another device. The line it had is closed here, whatever
+    /// its page does, and from then on only this one is heard. Of two that ask at once, the last
+    /// stays with it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person is on no such call.
+    pub fn take_call(
+        &self,
+        id: &CallId,
+        caller: Caller,
+    ) -> Result<mpsc::Receiver<CallNews>, CoreError> {
+        let (news, told) = mpsc::channel(WAITING);
+        {
+            // Told under the lock, so that the line the session ends on is the one kept here.
+            let mut live = lock(&self.inner.calls.live);
+            let call = live
+                .get_mut(id)
+                .filter(|call| call.person == caller.person)
+                .ok_or(CoreError::Invalid("there is no such call"))?;
+            call.orders
+                .try_send(Order::Take(news))
+                .map_err(|_| CoreError::Invalid("there is no such call"))?;
+            (call.holder, call.tab, call.phone) = (caller.holder, caller.tab, caller.phone);
+            // What the other device showed ends with its line.
+            call.shown = None;
+        }
+        self.inner.tell_phone(&caller.person);
+        Ok(told)
+    }
+
+    /// What the tabs of a person are to show of their calls.
+    #[must_use]
+    pub fn phone(&self, person: &PersonId) -> Phone {
+        self.inner.calls.phone(person)
     }
 
     /// # Errors
@@ -416,14 +632,30 @@ impl Core {
         Ok(())
     }
 
+    /// What the person shows in a call, as a JPEG, in place of what they showed; an empty one
+    /// ends it. It is never written anywhere.
+    pub fn show_in_call(&self, id: &CallId, tab: u64, picture: &[u8]) {
+        let picture = (!picture.is_empty()).then(|| Arc::from(picture));
+        self.inner.calls.show(id, tab, picture);
+    }
+
     /// What the microphone of a call takes, as 16-bit samples at [`anarchy_voice::HEARD_RATE`].
     /// It is heard and forgotten.
-    pub fn hear_in_call(&self, id: &CallId, frame: Vec<u8>) {
-        self.inner.calls.feed(id, frame);
+    pub fn hear_in_call(&self, id: &CallId, tab: u64, frame: Vec<u8>) {
+        self.inner.calls.feed(id, Some(tab), frame);
     }
 }
 
 impl Inner {
+    /// Tells the tabs of a person how their calls stand.
+    pub(crate) fn tell_phone(&self, person: &PersonId) {
+        let phone = self.calls.phone(person);
+        self.tell(crate::Event::Phone {
+            person: person.clone(),
+            phone,
+        });
+    }
+
     /// Tells the screens the calls of a conversation.
     async fn tell_calls(&self, conversation_id: ConversationId) {
         match self.store.calls(conversation_id.clone()).await {

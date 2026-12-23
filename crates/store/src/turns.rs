@@ -49,15 +49,18 @@ impl Store {
         of_one: u32,
     ) -> Result<Option<Next>, StoreError> {
         let change = move |connection: &Connection| {
-            // What a teammate waits for starts beside it, but never beside who is speaking.
+            // What a teammate waits for starts beside it, but never beside who is speaking. What
+            // was left to be done beside a talk starts at once.
             let sql = "SELECT id, conversation_id, agent_id, asked FROM turns t
-                WHERE state = 'queued' AND NOT EXISTS (
+                WHERE state = 'queued' AND (t.aside = 2 OR NOT EXISTS (
                     SELECT 1 FROM turns r
                     WHERE r.conversation_id = t.conversation_id AND r.state = 'running'
-                        AND (r.aside = 0 OR r.agent_id = t.agent_id OR t.asked = 0))
+                        AND r.aside < 2
+                        AND (r.aside = 0 OR r.agent_id = t.agent_id OR t.asked = 0)))
                     AND (t.resets_at IS NULL OR t.resets_at <= ?1)
                     AND (t.asked = 1 OR (SELECT count(*) FROM turns b
-                        WHERE b.agent_id = t.agent_id AND b.state = 'running' AND NOT EXISTS (
+                        WHERE b.agent_id = t.agent_id AND b.state = 'running' AND b.aside < 2
+                            AND NOT EXISTS (
                             SELECT 1 FROM approvals a
                             WHERE a.turn = b.id AND a.answer IS NULL)) < ?2)
                     -- The one place that says whether a bot may start: not while it is paused or
@@ -212,6 +215,20 @@ impl Store {
         .await
     }
 
+    /// Notes that a turn is answered in a session that is let go: the next one is told the answer.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn answer_apart(&self, turn: TurnId) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE turns SET forked = 1 WHERE id = ?1";
+            connection.prepare_cached(sql)?.execute([turn.0])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
     /// Ends a running turn. An answer without any text leaves no message behind.
     ///
     /// Returns `true` when the conversation was deleted meanwhile: only what was spent is kept.
@@ -230,7 +247,8 @@ impl Store {
     }
 
     /// Takes an agent out of the queue of a conversation, and ends what it waited for. Returns
-    /// its running turn, which only the engine can stop, and the requests that ended.
+    /// its running turn, which only the engine can stop, and the requests that ended. Its talk is
+    /// stopped before what it does beside.
     ///
     /// # Errors
     ///
@@ -247,8 +265,38 @@ impl Store {
                     AND state IN ('queued', 'waiting', 'limit', 'paused')";
             connection.execute(sql, params![conversation_id, agent_id, at])?;
             let cancelled = approvals::cancel(connection, Some(&conversation_id), &agent_id, at)?;
-            let sql = "SELECT id FROM turns INDEXED BY turns_running
-                WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'running'";
+            let sql = "SELECT id FROM turns
+                WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'running' ORDER BY aside";
+            let running = connection
+                .query_row(sql, params![conversation_id, agent_id], |row| row.get(0))
+                .optional()?
+                .map(TurnId);
+            board::settle(connection, at)?;
+            Ok((running, cancelled))
+        };
+        self.writer.write(change).await
+    }
+
+    /// As [`Store::stop`], of only what the agent says by itself: what was asked of it, or left to
+    /// be done beside, goes on. It is what speaking over it in a call stops.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn stop_talk(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        at: i64,
+    ) -> Result<(Option<TurnId>, Vec<Asked>), StoreError> {
+        let change = move |connection: &Connection| {
+            let cancelled = approvals::cancel_talk(connection, &conversation_id, &agent_id, at)?;
+            let sql = "UPDATE turns SET state = 'stopped', ended_at = ?3
+                WHERE conversation_id = ?1 AND agent_id = ?2 AND asked = 0
+                    AND state IN ('queued', 'waiting', 'limit', 'paused')";
+            connection.execute(sql, params![conversation_id, agent_id, at])?;
+            let sql = "SELECT id FROM turns
+                WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'running' AND asked = 0";
             let running = connection
                 .query_row(sql, params![conversation_id, agent_id], |row| row.get(0))
                 .optional()?
@@ -420,9 +468,11 @@ impl Store {
                 FROM participants p JOIN agents g ON g.id = p.agent_id JOIN turns t ON t.id = ifnull(
                     (SELECT id FROM turns INDEXED BY turns_running
                         WHERE conversation_id = p.conversation_id AND agent_id = p.agent_id
-                        AND state = 'running'),
-                    (SELECT max(id) FROM turns WHERE conversation_id = p.conversation_id
-                        AND agent_id = p.agent_id))
+                        AND state = 'running' AND aside < 2),
+                    (SELECT max(x.id) FROM turns x WHERE x.conversation_id = p.conversation_id
+                        AND x.agent_id = p.agent_id AND (x.aside < 2 OR NOT EXISTS (
+                            SELECT 1 FROM handoffs h
+                            WHERE h.turn = x.id AND h.from_agent = x.agent_id))))
                 LEFT JOIN approvals a ON t.state IN ('running', 'waiting') AND a.rowid =
                     (SELECT max(rowid) FROM approvals WHERE conversation_id = p.conversation_id
                         AND agent_id = p.agent_id AND answer IS NULL)
@@ -733,6 +783,11 @@ pub(crate) fn begin(
         .optional()?
         .unwrap_or(false);
     let unfinished = approvals::take_unfinished(connection, &conversation_id, &agent_id, id)?;
+    let beside = if apart {
+        Vec::new()
+    } else {
+        team::take_beside(connection, &conversation_id, &agent_id)?
+    };
     Ok(StartedTurn {
         joined: Vec::new(),
         wake,
@@ -766,6 +821,7 @@ pub(crate) fn begin(
             sourced: false,
         },
         errand,
+        beside,
         step,
         meeting,
         answered: approvals::tell(connection, &conversation_id, &agent_id)?,
@@ -1004,7 +1060,10 @@ pub(crate) fn news(
             AND (?3 IS NULL OR m.agent_id IS NOT ?2 AND NOT (m.heard AND m.read_by IS ?2)
                 -- What it asked a teammate for, it was already given.
                 AND NOT EXISTS (SELECT 1 FROM handoffs
-                    WHERE message = m.seq AND from_agent = ?2 AND delivered = 1))
+                    WHERE message = m.seq AND from_agent = ?2 AND delivered = 1)
+                -- What it answered apart from the session, the session does not have.
+                OR m.seq IN (SELECT answer FROM turns
+                    WHERE conversation_id = ?1 AND agent_id = ?2 AND forked))
         ORDER BY m.seq DESC LIMIT ?5";
     let mut lines = connection
         .prepare_cached(sql)?
@@ -1113,11 +1172,21 @@ fn finish(
     let quiet = quiet && state == TurnState::Done;
     let sql = "UPDATE steps SET status = 'failed' WHERE message = ?1 AND status = 'running'";
     connection.prepare_cached(sql)?.execute([answer])?;
-    approvals::forget_unused(connection, &conversation_id, &agent_id)?;
+    // With work of it still going on beside, what it was allowed is still in use.
+    let sql = "SELECT EXISTS (SELECT 1 FROM turns
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'running')";
+    let still_at_work: bool = connection
+        .prepare_cached(sql)?
+        .query_row(params![conversation_id, agent_id], |row| row.get(0))?;
+    if !still_at_work {
+        approvals::forget_unused(connection, &conversation_id, &agent_id)?;
+    }
     if state != TurnState::Waiting {
         approvals::end_request(connection, turn)?;
     }
-    approvals::cut_short(connection, &conversation_id, &agent_id)?;
+    if !still_at_work {
+        approvals::cut_short(connection, &conversation_id, &agent_id)?;
+    }
     // Before what was said to it is forgotten.
     let asker = asker::now(connection, turn)?;
     close_answer(connection, answer, &end.text)?;

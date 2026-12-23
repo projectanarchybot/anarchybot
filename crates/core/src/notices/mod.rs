@@ -124,6 +124,8 @@ enum Kind {
     LimitReached,
     DiskFilling,
     Reminder,
+    /// A bot rings for the person, who marked what it is about.
+    Calling,
     /// What quiet hours held, told once: how many.
     Held(u32),
 }
@@ -142,8 +144,8 @@ impl Kind {
             | Self::Away => kinds.routines,
             Self::NearLimit | Self::LimitReached | Self::DiskFilling => kinds.limit,
             Self::Reminder => kinds.reminders,
-            // Each of them was wanted when it was held.
-            Self::Held(_) => true,
+            // Each of them was wanted when it was held, and a call by who marked it.
+            Self::Held(_) | Self::Calling => true,
         }
     }
 
@@ -248,6 +250,7 @@ impl Notice {
                 ("automations".to_owned(), "#/automacoes".to_owned())
             }
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
+            (None, Kind::Calling) => ("calling".to_owned(), "#/".to_owned()),
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
             // One that fails to start has no conversation.
             (None, _) => ("routines".to_owned(), "#/rotinas".to_owned()),
@@ -402,9 +405,16 @@ impl Inner {
                 text,
                 made,
             } => {
-                let who = self.agent_name(&agent_id).await?;
+                let agent = self.store.agent(agent_id.clone()).await?;
+                let who = agent.profile.name;
                 answered = self
-                    .answer_chats(&conversation_id, &who, failed, &text, &made)
+                    .answer_chats(
+                        &conversation_id,
+                        (&who, agent.profile.voice),
+                        failed,
+                        &text,
+                        &made,
+                    )
                     .await?;
                 let kind = match (failed, routine) {
                     (false, _) => Kind::Answered,
@@ -515,6 +525,17 @@ impl Inner {
             ..Notice::of(Kind::Reminder, clean(&item.title))
         };
         self.send_notice(&notice, &[]).await
+    }
+
+    /// Tells the browsers of a person that a bot rings for them, and nothing of what about, so
+    /// that a locked phone shows nothing of it.
+    pub(crate) async fn push_calling(
+        self: &Arc<Self>,
+        person: PersonId,
+        agent_id: &AgentId,
+    ) -> Result<(), CoreError> {
+        let notice = Notice::of(Kind::Calling, self.agent_name(agent_id).await?);
+        self.push(&notice, false, Some(person)).await
     }
 
     /// Sends a notice by every way it is wanted by, besides the chats that already got what it
@@ -803,6 +824,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::LimitReached => words.limit_reached,
         Kind::DiskFilling => words.disk_filling,
         Kind::Reminder => words.reminder,
+        Kind::Calling => words.calling,
         Kind::Held(count) => return words.held_back(count),
     };
     let happened = match notice

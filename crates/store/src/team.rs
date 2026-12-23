@@ -28,6 +28,8 @@ pub struct Handing {
     pub instead_of: Option<AgentId>,
     pub ceiling: Ceiling,
     pub at: i64,
+    /// Nobody waits for it: it goes on beside the talk of who asked.
+    pub beside: bool,
 }
 
 /// A request that was made.
@@ -99,7 +101,7 @@ pub enum Askers {
 
 impl Store {
     /// Makes a request, when nothing keeps it from being made. The one asking holds no place in
-    /// the conversation until [`Store::came_back`].
+    /// the conversation until [`Store::came_back`], unless the request goes on beside it.
     ///
     /// # Errors
     ///
@@ -121,17 +123,18 @@ impl Store {
                 instead_of,
                 ceiling,
                 at,
+                beside,
             } = handing;
             let joined = join(connection, &conversation_id, &to)?;
-            let sql = "INSERT INTO turns (conversation_id, agent_id, state, asked)
-                VALUES (?1, ?2, 'queued', 1)";
+            let sql = "INSERT INTO turns (conversation_id, agent_id, state, asked, aside)
+                VALUES (?1, ?2, 'queued', 1, iif(?3, 2, 0))";
             connection
                 .prepare_cached(sql)?
-                .execute(params![conversation_id, to])?;
+                .execute(params![conversation_id, to, beside])?;
             let turn = TurnId(connection.last_insert_rowid());
             let sql = "INSERT INTO handoffs
-                (turn, from_turn, from_agent, task, instead_of, ceiling, at)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+                (turn, from_turn, from_agent, task, instead_of, ceiling, at, beside)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
             let ceiling = serde_json::to_string(&ceiling)
                 .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
             connection.prepare_cached(sql)?.execute(params![
@@ -141,10 +144,13 @@ impl Store {
                 task,
                 instead_of,
                 ceiling,
-                at
+                at,
+                beside
             ])?;
-            let sql = "UPDATE turns SET aside = 1 WHERE id = ?1 AND state = 'running'";
-            connection.prepare_cached(sql)?.execute([from_turn.0])?;
+            if !beside {
+                let sql = "UPDATE turns SET aside = 1 WHERE id = ?1 AND state = 'running'";
+                connection.prepare_cached(sql)?.execute([from_turn.0])?;
+            }
             Ok(Ok(HandedOff { turn, joined }))
         };
         self.writer.write(change).await
@@ -187,6 +193,25 @@ impl Store {
         .await
     }
 
+    /// The turn that took up what `turn` was doing, after the person answered what it asked.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn taken_up(&self, turn: TurnId) -> Result<Option<TurnId>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT min(again.turn) FROM handoffs h JOIN handoffs again
+                    ON again.from_turn = h.from_turn AND again.task = h.task
+                        AND again.turn > h.turn AND again.waited = 0
+                WHERE h.turn = ?1";
+            let found: Option<i64> = connection
+                .prepare_cached(sql)?
+                .query_row([turn.0], |row| row.get(0))?;
+            Ok(found.map(TurnId))
+        })
+        .await
+    }
+
     /// The one who asked has the answer. It takes its place in the conversation again once
     /// nothing else it asked for is going on. Returns false while another has the place, and then
     /// it is to be tried again when a turn ends.
@@ -199,7 +224,8 @@ impl Store {
             let sql = "UPDATE handoffs SET delivered = 1 WHERE turn = ?1";
             connection.prepare_cached(sql)?.execute([turn.0])?;
             let sql = "SELECT EXISTS (SELECT 1 FROM handoffs h JOIN turns t ON t.id = h.turn
-                    WHERE h.from_turn = ?1 AND t.state IN ('queued', 'running')),
+                    WHERE h.from_turn = ?1 AND h.beside = 0
+                        AND t.state IN ('queued', 'running')),
                 EXISTS (SELECT 1 FROM turns own JOIN turns t USING (conversation_id)
                     WHERE own.id = ?1 AND t.id <> ?1 AND t.state = 'running' AND t.aside = 0)";
             let (asking, taken): (bool, bool) = connection
@@ -235,9 +261,10 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn withdraw(&self, askers: Askers, at: i64) -> Result<Withdrawn, StoreError> {
         let change = move |connection: &Connection| match &askers {
+            // What was left to be done beside goes on without the turn that asked.
             Askers::Turn(turn) => withdraw(
                 connection,
-                "SELECT turn FROM handoffs WHERE from_turn = ?1",
+                "SELECT turn FROM handoffs WHERE from_turn = ?1 AND beside = 0",
                 [turn.0],
                 at,
             ),
@@ -269,7 +296,8 @@ impl Store {
                 FROM handoffs h JOIN turns t ON t.id = h.turn
                 JOIN conversations c ON c.id = t.conversation_id AND c.removed_at IS NULL
                     AND c.unkept_of IS NULL AND {seen}
-                WHERE h.at >= ?1 AND h.waited = 1 ORDER BY h.at DESC, h.turn DESC LIMIT ?3"
+                WHERE h.at >= ?1 AND h.waited = 1 AND h.from_agent <> t.agent_id
+                ORDER BY h.at DESC, h.turn DESC LIMIT ?3"
             );
             let mut query = connection.prepare_cached(&sql)?;
             let found = query.query_map(params![since, SHOWN_TASK, MOST_SHOWN, sight], |row| {
@@ -388,6 +416,24 @@ fn withdraw(
     Ok(withdrawn)
 }
 
+/// What a bot did beside its own talk and was not yet told of, which it now is: what a teammate
+/// did beside it comes with the news of the conversation, and its own messages never do.
+pub(crate) fn take_beside(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+) -> rusqlite::Result<Vec<String>> {
+    let sql = "UPDATE handoffs SET delivered = 1
+        WHERE from_agent = ?2 AND beside = 1 AND delivered = 0 AND answer IS NOT NULL
+            AND turn IN (SELECT id FROM turns
+                WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'done')
+        RETURNING answer";
+    connection
+        .prepare_cached(sql)?
+        .query_map(params![conversation_id, agent_id], |row| row.get(0))?
+        .collect()
+}
+
 /// Says which message answers a request, once its turn begins.
 pub(crate) fn answers(connection: &Connection, turn: TurnId, seq: i64) -> rusqlite::Result<()> {
     let sql = "UPDATE handoffs SET message = ?2 WHERE turn = ?1";
@@ -399,7 +445,8 @@ pub(crate) fn answers(connection: &Connection, turn: TurnId, seq: i64) -> rusqli
 
 /// What a turn that a teammate asked for is told and held to.
 pub(crate) fn errand(connection: &Connection, turn: TurnId) -> rusqlite::Result<Option<Errand>> {
-    let sql = "SELECT a.name, h.task, h.ceiling FROM handoffs h
+    let sql = "SELECT a.name, h.task, h.ceiling, h.from_agent = t.agent_id FROM handoffs h
+        JOIN turns t ON t.id = h.turn
         JOIN agents a ON a.id = h.from_agent WHERE h.turn = ?1";
     connection
         .prepare_cached(sql)?
@@ -417,6 +464,7 @@ pub(crate) fn errand(connection: &Connection, turn: TurnId) -> rusqlite::Result<
                 task: row.get(1)?,
                 ceiling,
                 outside: false,
+                own: row.get(3)?,
             })
         })
         .optional()
@@ -424,8 +472,9 @@ pub(crate) fn errand(connection: &Connection, turn: TurnId) -> rusqlite::Result<
 
 /// The line over an answer a teammate asked for, by the place of the message.
 pub(crate) fn asked_by(connection: &Connection, seq: i64) -> rusqlite::Result<Option<AskedBy>> {
-    let sql = "SELECT from_agent, substr(task, 1, ?2), instead_of
-        FROM handoffs WHERE message = ?1";
+    let sql = "SELECT h.from_agent, substr(h.task, 1, ?2), h.instead_of
+        FROM handoffs h JOIN turns t ON t.id = h.turn
+        WHERE h.message = ?1 AND h.from_agent <> t.agent_id";
     connection
         .prepare_cached(sql)?
         .query_row(params![seq, SHOWN_TASK], |row| {
@@ -475,16 +524,19 @@ pub(crate) fn again(
             .execute(params![conversation_id, agent_id, from.0])?;
         return Ok(());
     }
-    let sql = "INSERT INTO turns (conversation_id, agent_id, state, asked)
-        SELECT ?1, ?2, 'queued', 1 WHERE NOT EXISTS (SELECT 1 FROM turns
+    let sql = "INSERT INTO turns (conversation_id, agent_id, state, asked, aside)
+        SELECT ?1, ?2, 'queued', 1,
+            iif((SELECT beside FROM handoffs WHERE turn = ?3), 2, 0)
+        WHERE NOT EXISTS (SELECT 1 FROM turns
             WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'queued' AND asked = 1)";
-    let added = connection
-        .prepare_cached(sql)?
-        .execute(params![conversation_id, agent_id])?;
+    let added =
+        connection
+            .prepare_cached(sql)?
+            .execute(params![conversation_id, agent_id, from.0])?;
     if added > 0 {
         let sql = "INSERT INTO handoffs
-            (turn, from_turn, from_agent, task, instead_of, ceiling, at, waited)
-            SELECT ?2, from_turn, from_agent, task, instead_of, ceiling, at, 0
+            (turn, from_turn, from_agent, task, instead_of, ceiling, at, waited, beside)
+            SELECT ?2, from_turn, from_agent, task, instead_of, ceiling, at, 0, beside
             FROM handoffs WHERE turn = ?1";
         connection
             .prepare_cached(sql)?

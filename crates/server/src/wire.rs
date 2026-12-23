@@ -7,7 +7,7 @@ use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     CalendarSummary, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm, FoundSkill,
     ItemInput, Kept, LearnedSkill, LinkCard, Look, MailAccountSummary, MailList, MailMessage, Make,
-    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret,
+    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, Phone, ProviderProblem, ReadyBot, Secret,
     ServiceProblem, SpokenLanguage, VoiceStatus,
 };
 use anarchy_store::{
@@ -255,6 +255,26 @@ pub(crate) enum Command {
     CallStart {
         conversation_id: ConversationId,
         language: SpokenLanguage,
+        #[serde(default)]
+        phone: bool,
+    },
+    /// Takes the call that rings for whoever the tab is.
+    CallAnswer {
+        ring_id: CallId,
+        language: SpokenLanguage,
+        #[serde(default)]
+        phone: bool,
+    },
+    /// Not now: what the call was about is told without it.
+    CallDecline {
+        ring_id: CallId,
+    },
+    /// Takes to this tab the call whoever it is has on another device.
+    CallTake {
+        call_id: CallId,
+        language: SpokenLanguage,
+        #[serde(default)]
+        phone: bool,
     },
     /// The line of this tab's call came back.
     CallBack {
@@ -1292,6 +1312,10 @@ pub(crate) enum Notice<'a> {
     /// The order of whoever the tab is: sent as it opens, and again when it changes.
     Arranged {
         order: &'a Arrangement,
+    },
+    /// How the calls of whoever the tab is stand: sent as it opens, and again when they change.
+    Phone {
+        phone: &'a Phone,
     },
     /// This browser is to look otherwise: a bot changed it when asked from here.
     Appearance {
@@ -2451,6 +2475,7 @@ impl Change {
             | Event::Skills
             | Event::Connectors
             | Event::Arranged { .. }
+            | Event::Phone { .. }
             | Event::Appearance { .. } => return None,
             Event::Sourced {
                 conversation_id,

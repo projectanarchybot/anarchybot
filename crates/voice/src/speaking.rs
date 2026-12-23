@@ -83,11 +83,14 @@ impl Speaker {
     pub(crate) async fn speak(
         &self,
         sentence: &str,
+        voice: Option<&str>,
         sound: &Sender<Vec<u8>>,
     ) -> Result<(), Failure> {
+        let mut form = vec![("text", sentence)];
+        form.extend(voice.map(|voice| ("voice_url", voice)));
         let mut body = self
             .http
-            .post_form(&self.address, &[("text", sentence)])
+            .post_form(&self.address, &form)
             .await
             .ok_or(Failure::Broken)?;
         let mut head = HEAD;

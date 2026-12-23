@@ -4,7 +4,7 @@
 use std::{fs, time::Duration};
 
 use anarchy_core::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller};
-use anarchy_store::{BrowserId, CallId, MeetingState};
+use anarchy_store::{BrowserId, CallId, MeetingState, Voice};
 use anarchy_voice::Language;
 use engine_lab::Team;
 use tokio::{
@@ -29,10 +29,15 @@ struct Call {
     news: mpsc::Receiver<CallNews>,
 }
 
+/// The tab the calls of these tests are in.
+const TAB: u64 = 1;
+
 fn caller(holder: &BrowserId) -> Caller {
     Caller {
         person: PersonId::owner(),
         holder: holder.clone(),
+        tab: TAB,
+        phone: false,
         by: None,
         language: Language::Pt,
     }
@@ -136,17 +141,23 @@ impl Call {
         Ok(fs::write(data.with_file_name("fake-voice-says"), text)?)
     }
 
+    /// The sentences said aloud so far, each after the voice that said it.
+    fn spoke(&self) -> Result<String> {
+        let data = self.team.database();
+        Ok(fs::read_to_string(data.with_file_name("fake-voice-spoke"))?)
+    }
+
     /// Sound loud enough to be speech.
     fn loud(&self) {
         let frame = 2_000_i16.to_le_bytes().repeat(FRAME / 2);
         for _ in 0..4 {
-            self.team.core.hear_in_call(&self.id, frame.clone());
+            self.team.core.hear_in_call(&self.id, TAB, frame.clone());
         }
     }
 
     fn quiet(&self) {
         for _ in 0..7 {
-            self.team.core.hear_in_call(&self.id, vec![0; FRAME]);
+            self.team.core.hear_in_call(&self.id, TAB, vec![0; FRAME]);
         }
     }
 
@@ -211,7 +222,11 @@ async fn what_is_said_is_answered_aloud_and_kept() -> Result<()> {
 async fn met() -> Result<Call> {
     let team = voiced(CallTimes::default()).await?;
     let nina = team.agent("Nina", Engine::Claude).await?;
-    let ivo = team.agent("Ivo", Engine::Claude).await?;
+    let ivo = team
+        .agent_with("Ivo", Engine::Claude, |profile| {
+            profile.voice = Voice::Vera;
+        })
+        .await?;
     let mut events = team.core.watch();
     let conversation = team.converse(&[&nina, &ivo], "@Nina echo oi").await?;
     until_done(&mut events, &conversation, &nina).await?;
@@ -272,6 +287,12 @@ async fn a_meeting_by_voice_waits_for_each_to_be_heard_and_ends_the_call() -> Re
     assert_eq!(call.ended().await?, CallEnd::HungUp);
     let open = open(&call.team, &call.conversation).await?;
     assert_eq!(open.calls, []);
+    // Each bot was heard in its own voice.
+    let spoke = call.spoke()?;
+    assert!(
+        spoke.contains("vera: ") && spoke.contains("eve: "),
+        "{spoke}"
+    );
     Ok(())
 }
 
@@ -324,7 +345,7 @@ async fn a_call_waits_for_a_line_that_fell_and_only_its_browser_takes_it_up() ->
     let mut call = called(CallTimes::default()).await?;
     let stranger = BrowserId::random();
     let core = &call.team.core;
-    assert!(core.return_to_call(&call.id, &stranger).await.is_err());
+    assert!(core.return_to_call(&call.id, &stranger, TAB).await.is_err());
     let refused = core.control_call(&call.id, &stranger, CallControl::HangUp);
     assert!(refused.await.is_err());
     let second = core.start_call(call.conversation.clone(), caller(&stranger));
@@ -341,7 +362,7 @@ async fn a_call_waits_for_a_line_that_fell_and_only_its_browser_takes_it_up() ->
     call.news = call
         .team
         .core
-        .return_to_call(&call.id, &call.holder)
+        .return_to_call(&call.id, &call.holder, TAB)
         .await?;
     call.state(CallState::Listening).await?;
     call.control(CallControl::HangUp).await?;
@@ -401,5 +422,110 @@ async fn a_restart_ends_the_call_and_keeps_what_was_said() -> Result<()> {
     let open = open(&team, &conversation).await?;
     assert_eq!(open.calls.len(), 1);
     assert!(open.calls[0].first_message.is_some());
+    Ok(())
+}
+
+/// What the person says to have a part of the work done beside the call.
+fn leave(task: &str) -> String {
+    format!(r#"tool ask_teammate {{"name":"Nina","task":"{task}"}}"#)
+}
+
+fn says(part: &'static str) -> impl Fn(&CallNews) -> bool {
+    move |news| matches!(news, CallNews::Sentence { text, .. } if text.contains(part))
+}
+
+impl Call {
+    /// The news up to the first that is `wanted`, saying of each answer that it played once its
+    /// sound stopped coming.
+    async fn hear_out(&mut self, wanted: impl Fn(&CallNews) -> bool) -> Result<()> {
+        let mut last = 0;
+        timeout(PATIENCE, async {
+            loop {
+                match timeout(Duration::from_millis(500), self.news.recv()).await {
+                    Ok(Some(news)) if wanted(&news) => return Ok(()),
+                    Ok(Some(CallNews::Sentence { number, .. })) => last = number,
+                    Ok(Some(_)) => {}
+                    Ok(None) => bail!("the news ended"),
+                    Err(_) => self.played(last, true).await?,
+                }
+            }
+        })
+        .await?
+    }
+
+    /// Waits until some message of the conversation holds `part`.
+    async fn written(&self, part: &str) -> Result<()> {
+        timeout(PATIENCE, async {
+            loop {
+                let messages = messages(&self.team, &self.conversation).await?;
+                if messages.iter().any(|one| one.text.contains(part)) {
+                    return Ok(());
+                }
+                sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await?
+    }
+}
+
+#[tokio::test]
+async fn what_takes_long_goes_on_beside_the_talk_and_is_told_at_a_silence() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.will_say(&leave("nap 1500"))?;
+    call.speak();
+    // The talk answers before the work ends.
+    call.hear_out(says("beside this call")).await?;
+    let messages_now = messages(&call.team, &call.conversation).await?;
+    assert!(!messages_now.iter().any(|one| one.text == "rested"));
+
+    // The person goes on talking while it is at work, and is speaking when it ends.
+    call.will_say("echo sim")?;
+    call.loud();
+    call.written("rested").await?;
+    let early = timeout(Duration::from_secs(1), call.until(says("Terminei"))).await;
+    assert!(early.is_err(), "told over the person: {early:?}");
+    call.quiet();
+    call.hear_out(says("Terminei o que ficou ao lado.")).await?;
+
+    // The next turn of the talk reads what was done beside.
+    call.will_say("day")?;
+    call.speak();
+    call.written("What you left to be done beside your talk is done")
+        .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn speaking_over_leaves_what_goes_on_beside() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.will_say(&leave("nap 1500"))?;
+    call.speak();
+    call.sound().await?;
+    call.will_say("echo sim")?;
+    call.speak();
+    call.written("rested").await?;
+    call.hear_out(says("Terminei o que ficou ao lado.")).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_fails_beside_the_talk_is_told_as_failed() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.will_say(&leave("only-not Nina"))?;
+    call.speak();
+    call.hear_out(says("Não consegui terminar o que ficou ao lado."))
+        .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_goes_on_beside_ends_after_the_call() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.will_say(&leave("nap 1000"))?;
+    call.speak();
+    call.hear_out(says("beside this call")).await?;
+    call.control(CallControl::HangUp).await?;
+    assert_eq!(call.ended().await?, CallEnd::HungUp);
+    call.written("rested").await?;
     Ok(())
 }

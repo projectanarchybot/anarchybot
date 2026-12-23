@@ -399,8 +399,8 @@ async fn what_is_of_the_device_changes_only_where_it_was_asked() -> Result<()> {
     let at = assistant().await?;
     let core = &at.team.core;
     let (here, there) = (BrowserId::random(), BrowserId::random());
-    core.device(here.clone(), 1, look("light"));
-    core.device(there, 2, look("system"));
+    core.device(PersonId::owner(), here.clone(), 1, look("light"));
+    core.device(PersonId::owner(), there, 2, look("system"));
 
     core.spoke_from(at.id.clone(), Some(here.clone()));
     let mut events = core.watch();
@@ -545,7 +545,7 @@ async fn an_app_moves_in_the_menu_the_screen_shows_and_a_bot_moves_from_anywhere
     let (at, bots) = with_bots().await?;
     let core = &at.team.core;
     let here = BrowserId::random();
-    core.device(here.clone(), 1, look("light"));
+    core.device(PersonId::owner(), here.clone(), 1, look("light"));
 
     // Said from the chat, with no menu kept, there is none to move in.
     let said = at

@@ -187,8 +187,19 @@ impl Client {
     /// # Errors
     ///
     /// Fails when the program cannot be run.
-    pub async fn speak(&self, text: String, language: Language) -> Result<Speech, ClientError> {
-        let (running, id, pieces) = self.ask(Ask::Speak { text, language }).await?;
+    pub async fn speak(
+        &self,
+        text: String,
+        language: Language,
+        voice: &str,
+    ) -> Result<Speech, ClientError> {
+        let voice = voice.to_owned();
+        let ask = Ask::Speak {
+            text,
+            language,
+            voice,
+        };
+        let (running, id, pieces) = self.ask(ask).await?;
         let stop = self.number();
         Ok(Speech {
             pieces,

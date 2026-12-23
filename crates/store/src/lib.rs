@@ -207,7 +207,7 @@ pub use types::{
     Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site, SitePasswordId, SkillIcon,
     SkillId, SourceError, SourceKind, Stage, StartedTurn, Step, StepKind, StepStatus, Subject,
     SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
-    WaitId, Why,
+    Voice, WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};

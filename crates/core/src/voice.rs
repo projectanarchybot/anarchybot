@@ -208,10 +208,30 @@ impl Core {
         id: MessageId,
         language: Language,
     ) -> Result<Speech, CoreError> {
-        let (conversation_id, text) = self.inner.store.message_text(id).await?;
+        let (conversation_id, text, voice) = self.inner.store.message_text(id).await?;
         self.reach(&person, &conversation_id).await?;
         self.inner.want_voice_of(&text).await;
         let client = self.inner.voice_client()?;
-        Ok(client.speak(text, language).await?)
+        Ok(client.speak(text, language, voice.as_str()).await?)
+    }
+
+    /// A short sentence in one voice of the list, so that it can be chosen by ear.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the voice cannot be run, or the one asked for cannot be downloaded.
+    pub async fn voice_sample(
+        &self,
+        voice: anarchy_store::Voice,
+        language: Language,
+    ) -> Result<Speech, CoreError> {
+        let sample = match language {
+            Language::Pt => "Olá. É assim que eu falo.",
+            Language::En => "Hello. This is how I speak.",
+        };
+        let client = self.inner.voice_client()?;
+        Ok(client
+            .speak(sample.to_owned(), language, voice.as_str())
+            .await?)
     }
 }

@@ -14,6 +14,10 @@ pub trait Conversation: Send {
     /// without knowing whether the turn began.
     fn send(&mut self, prompt: &str) -> impl Future<Output = Result<(), EngineError>> + Send;
 
+    /// Has the next turn see this picture, a JPEG written in base64, besides what it is asked.
+    /// A tool that cannot see is only asked.
+    fn show(&mut self, _picture: String) {}
+
     /// Says something more during the running turn, without stopping it. An
     /// [`EngineEvent::Steered`] with the same `id` tells that the turn took it in; a turn that
     /// ends without it never got it, and nothing does with it later.

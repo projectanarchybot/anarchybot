@@ -88,6 +88,9 @@ pub struct Rules {
     /// With it, the routine is a watch: it runs only when what is watched changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watch: Option<Watch>,
+    /// The bot calls the person when a run has something to tell.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ring: bool,
 }
 
 /// What the person decides about a routine.
@@ -351,6 +354,26 @@ impl Store {
                 .query_row(sql, [id], |row| row.get(0))
                 .optional()?
                 .ok_or(StoreError::NotFound("routine"))
+        })
+        .await
+    }
+
+    /// The routine a turn ran for, when its person is to be called: its name and who.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn routine_to_ring(
+        &self,
+        turn: TurnId,
+    ) -> Result<Option<(String, PersonId)>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT o.name, o.person_id FROM routine_runs r
+                JOIN routines o ON o.id = r.routine_id WHERE r.turn = ?1 AND o.ring";
+            let found = connection
+                .query_row(sql, [turn.0], |row| Ok((row.get(0)?, row.get(1)?)))
+                .optional()?;
+            Ok(found)
         })
         .await
     }
@@ -718,7 +741,7 @@ fn select(
     let sql = format!(
         "SELECT id, name, agent_id, task, enabled, schedule, zone, place, project_id,
             conversation_id, next_at, off_reason, flow_id, ends_on, only_news, check_first,
-            check_seen, watch
+            check_seen, watch, ring
         FROM routines WHERE {filter}"
     );
     connection
@@ -748,6 +771,7 @@ fn select(
                         only_news: row.get(14)?,
                         check: row.get(15)?,
                         watch,
+                        ring: row.get(18)?,
                     },
                 },
                 project_id: row.get(8)?,
@@ -888,15 +912,15 @@ pub(crate) fn write_routine(
     // Saved by the person, it starts over: no failures counted, and not paused.
     let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
             schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,
-            only_news, check_first, watch, owner)
+            only_news, check_first, watch, owner, ring)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-            ?17, ?18)
+            ?17, ?18, ?19)
         ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
                 person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
             off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
             flow_id = ?12, ends_on = ?14, only_news = ?15, failures = 0, rested = 0,
             check_seen = iif(check_first IS ?16 AND watch IS ?17, check_seen, NULL),
-            check_first = ?16, watch = ?17";
+            check_first = ?16, watch = ?17, ring = ?19";
     connection.execute(
         sql,
         params![
@@ -917,7 +941,8 @@ pub(crate) fn write_routine(
             plan.rules.only_news,
             check,
             watch,
-            owner_of_new(connection, &by)?
+            owner_of_new(connection, &by)?,
+            plan.rules.ring
         ],
     )?;
     // Whoever saves a routine is there: nothing is left to be answered.
