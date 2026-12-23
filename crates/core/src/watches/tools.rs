@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use super::money_of;
 use crate::{
     CoreError, Inner,
-    toolbox::{asker_of, own_reply, own_use},
+    toolbox::{asker_of, own_reply},
 };
 
 const NAME: &str = "watch_start";
@@ -79,7 +79,9 @@ pub(crate) struct WatchRequest {
 impl WatchRequest {
     /// `None` for another tool.
     pub(crate) fn parse(tool: &str, input: &Value) -> Option<Result<Self, String>> {
-        own_use(&[NAME], tool, input)
+        // One tool and one shape: nothing to tell apart by its name.
+        let parsed = || Self::deserialize(input).map_err(|error| error.to_string());
+        (tool == NAME).then(parsed)
     }
 
     pub(crate) fn about(&self) -> String {
