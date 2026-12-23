@@ -80,6 +80,7 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     }
 
     taken(&profiles, "one page").await?;
+    let mut tab = tab.again().await?;
     for conversation in ["second", "third", "fourth"] {
         open(&mut tab, conversation, &format!("{url}moving.html")).await?;
         tab.next("reply").await?;

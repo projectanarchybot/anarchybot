@@ -33,11 +33,23 @@ impl Browser {
         let address = link.trim_start_matches("http://");
         let (host, path) = address.split_once('/').context("a strange link")?;
         let cookie = enter(host, path).await?;
+        Self::live(host.to_owned(), cookie).await
+    }
 
-        let socket = connect(host, host, "live", &cookie).await?;
+    /// Another tab of the same person: one left unread for long is closed by the server.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server does not let it in.
+    pub async fn again(&self) -> Result<Self> {
+        Self::live(self.host.clone(), self.cookie.clone()).await
+    }
+
+    async fn live(host: String, cookie: String) -> Result<Self> {
+        let socket = connect(&host, &host, "live", &cookie).await?;
         let mut browser = Self {
             socket,
-            host: host.to_owned(),
+            host,
             cookie,
         };
         browser.say(&json!({"type": "start", "open": []})).await?;
@@ -107,7 +119,9 @@ pub(crate) async fn connect(
     headers.insert(header::COOKIE, cookie.parse()?);
     headers.insert(header::ORIGIN, format!("http://{host}").parse()?);
     let stream = TcpStream::connect(via).await?;
-    Ok(client_async(request, MaybeTlsStream::Plain(stream)).await?.0)
+    Ok(client_async(request, MaybeTlsStream::Plain(stream))
+        .await?
+        .0)
 }
 
 /// Follows the link and returns the cookie it gives.
