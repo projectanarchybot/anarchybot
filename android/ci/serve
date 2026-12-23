@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Starts the real program with the imitated engine, in a home of its own, at the port given, and
+# says the code to come in with.
+set -euo pipefail
+
+port=$1
+home=$(mktemp -d)
+programs=$PWD/target/debug
+mkdir -p "$home/loja" "$home/web"
+echo '<!doctype html>' > "$home/web/index.html"
+for tool in claude codex; do
+  ln -s "$programs/fake-cli" "$home/$tool"
+  # The mark by which the imitated tool knows it has an account.
+  touch "$home/$tool.signed-in"
+done
+
+HOME=$home nohup "$programs/anarchy-bot" --port "$port" --data "$home/data" --project "$home/loja" \
+  --claude "$home/claude" --codex "$home/codex" --web "$home/web" > "$home/said" 2>&1 < /dev/null &
+
+for _ in $(seq 150); do
+  code=$(sed -n 's/^or enter the code \([0-9]\{6\}\)$/\1/p' "$home/said")
+  if [ -n "$code" ]; then
+    echo "$code"
+    exit 0
+  fi
+  sleep 0.2
+done
+cat "$home/said" >&2
+exit 1

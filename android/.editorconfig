@@ -1,0 +1,7 @@
+root = true
+
+[*.{kt,kts}]
+indent_size = 4
+max_line_length = 140
+# A composable is named as what it draws, and a shared look as a type.
+ktlint_function_naming_ignore_when_annotated_with = Composable

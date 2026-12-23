@@ -1,0 +1,142 @@
+// Coming in, asking whether one is still in, and sending files: what goes apart from the socket.
+package anarchy.shared.link
+
+import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
+
+/** The server the app is in, and what proves it: the cookie the server gave. */
+data class Server(
+    val origin: String,
+    val cookie: String,
+    val print: String? = null,
+)
+
+sealed interface Entry {
+    class In(
+        val server: Server,
+    ) : Entry
+
+    data object Wrong : Entry
+
+    class Locked(
+        val seconds: Long,
+    ) : Entry
+
+    data object Unreachable : Entry
+
+    /** The certificate is not one the system knows. */
+    class Unknown(
+        val print: String,
+    ) : Entry
+}
+
+private const val PING_SECONDS = 30L
+private const val CODE_REJECTED = 401
+private const val TOO_MANY = 429
+private val JSON = "application/json".toMediaType()
+
+class Door(
+    /** Said to the server, which lists the device by it. */
+    private val device: String,
+    private val print: String? = null,
+) {
+    val client: OkHttpClient =
+        OkHttpClient
+            .Builder()
+            .trusting(print)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .pingInterval(PING_SECONDS, TimeUnit.SECONDS)
+            .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", device).build()) }
+            .build()
+
+    fun request(
+        origin: String,
+        path: String,
+    ): Request.Builder = Request.Builder().url("$origin$path").header("Origin", origin)
+
+    private fun headers(server: Server) = Headers.headersOf("Origin", server.origin, "Cookie", server.cookie)
+
+    fun request(
+        server: Server,
+        path: String,
+    ): Request.Builder = Request.Builder().url("${server.origin}$path").headers(headers(server))
+
+    /** With the six digits the program shows. */
+    fun enter(
+        address: Address.Good,
+        code: String,
+    ): Entry = knock(address, request(address.origin, "/session").post("""{"code":"${code.filter(Char::isDigit)}"}""".toRequestBody(JSON)))
+
+    /** With the link of "Entrar em outro aparelho", which its drawing carries. */
+    fun follow(address: Address.Good): Entry = knock(address, request(address.origin, address.path))
+
+    private fun knock(
+        address: Address.Good,
+        request: Request.Builder,
+    ): Entry =
+        try {
+            client.newCall(request.build()).execute().use { reply ->
+                val cookie = cookieOf(reply)
+                when {
+                    cookie != null -> Entry.In(Server(address.origin, cookie, print))
+                    reply.code == CODE_REJECTED -> Entry.Wrong
+                    reply.code == TOO_MANY -> Entry.Locked(reply.header("Retry-After")?.toLongOrNull() ?: 60)
+                    else -> Entry.Unreachable
+                }
+            }
+        } catch (error: IOException) {
+            unknown(address, error)
+        }
+
+    private fun unknown(
+        address: Address.Good,
+        error: IOException,
+    ): Entry {
+        val refused = error is SSLHandshakeException || error is SSLPeerUnverifiedException
+        val shown = if (refused && print == null) certificatePrint(address) else null
+        return shown?.let(Entry::Unknown) ?: Entry.Unreachable
+    }
+
+    private fun cookieOf(reply: Response): String? =
+        reply
+            .headers("Set-Cookie")
+            .map { it.substringBefore(';') }
+            .firstOrNull { it.startsWith("anarchy") }
+
+    /** Whether the server says this cookie is no longer good. Unreachable says nothing of it. */
+    fun lockedOut(server: Server): Boolean =
+        try {
+            client.newCall(request(server, "/session").build()).execute().use { it.code == CODE_REJECTED }
+        } catch (_: IOException) {
+            false
+        }
+
+    /** A file of a conversation. The status, or nothing when it never got there. */
+    fun upload(
+        server: Server,
+        conversationId: String,
+        name: String,
+        body: RequestBody,
+    ): Int? {
+        val url =
+            request(server, "/files").build().url.newBuilder()
+                .addQueryParameter("conversation", conversationId)
+                .addQueryParameter("name", name)
+                .build()
+        return try {
+            client.newCall(request(server, "/files").url(url).post(body).build()).execute().use { it.code }
+        } catch (_: IOException) {
+            null
+        }
+    }
+}

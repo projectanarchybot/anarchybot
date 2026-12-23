@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# What runs while the emulator is up: the flows with their pictures, the profile of the start and
+# the measures. GRADLE_FLAGS, FLOWS_CODE and MEASURE_CODE come from the workflow.
+set -uo pipefail
+cd android || exit 1
+failed=0
+runner=-Pandroid.testInstrumentationRunnerArguments
+read -r -a flags <<< "${GRADLE_FLAGS:-}"
+
+# The flows listen at 4102 on the device themselves, and reach the server behind it at 9102.
+adb reverse tcp:9102 tcp:4102
+./gradlew :app:connectedDebugAndroidTest "${flags[@]}" \
+  "$runner.port=4102" "$runner.behind=9102" "$runner.code=$FLOWS_CODE" || failed=1
+
+adb reverse tcp:4103 tcp:4103
+measure=("$runner.port=4103" "$runner.code=$MEASURE_CODE")
+./gradlew :app:generateReleaseBaselineProfile "${flags[@]}" "${measure[@]}" || failed=1
+./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest "${flags[@]}" "${measure[@]}" || failed=1
+exit "$failed"

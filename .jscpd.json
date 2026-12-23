@@ -1,5 +1,5 @@
 {
-  "path": ["crates", "web/src", "web/tests"],
+  "path": ["crates", "web/src", "web/tests", "android", "native"],
   "threshold": 0,
   "minTokens": 50,
   "minLines": 5,

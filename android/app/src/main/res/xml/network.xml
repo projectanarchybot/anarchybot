@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A server of the house speaks http, and its address is only known when the person writes it, so
+     the system cannot be told which. The app refuses http for any address that is not of the house
+     (shared/link/Address.kt) before a byte is sent. -->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration" />
+</network-security-config>

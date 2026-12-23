@@ -1,0 +1,7 @@
+<resources>
+    <!-- The window before the first frame: the colour of --window in web/src/app.css. -->
+    <color name="first_window">#e9ebef</color>
+    <style name="Theme.Anarchy" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/first_window</item>
+    </style>
+</resources>

@@ -1,0 +1,119 @@
+// What arrives through the deliverer of the phone (UnifiedPush). The server encrypts it for this
+// app, so the deliverer reads nothing of it.
+package anarchy.app.notify
+
+import android.app.Activity
+import android.content.Context
+import anarchy.app.graph
+import anarchy.shared.contract.Wire
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import org.unifiedpush.android.connector.FailedReason
+import org.unifiedpush.android.connector.PushService
+import org.unifiedpush.android.connector.UnifiedPush
+import org.unifiedpush.android.connector.data.PushEndpoint
+import org.unifiedpush.android.connector.data.PushMessage
+
+private const val PATIENCE_MS = 8_000L
+
+@Serializable
+private data class Told(
+    val title: String,
+    val body: String = "",
+    val tag: String,
+    val url: String = "#/",
+)
+
+object Deliverer {
+    /** The app that delivers on this phone, by the name the person knows it by. */
+    fun name(context: Context): String? {
+        val distributor =
+            UnifiedPush.getAckDistributor(context) ?: UnifiedPush.getDistributors(context).firstOrNull() ?: return null
+        val packages = context.packageManager
+        return runCatching { packages.getApplicationLabel(packages.getApplicationInfo(distributor, 0)).toString() }
+            .getOrDefault(distributor)
+    }
+
+    fun register(activity: Activity) {
+        UnifiedPush.tryUseCurrentOrDefaultDistributor(activity) { chosen ->
+            if (!chosen) {
+                val first = UnifiedPush.getDistributors(activity).firstOrNull() ?: return@tryUseCurrentOrDefaultDistributor
+                UnifiedPush.saveDistributor(activity, first)
+            }
+            val context = activity.applicationContext
+            context.graph.tell {
+                pushKey { key ->
+                    // A key the deliverer does not take leaves the notices to the open link.
+                    runCatching { UnifiedPush.register(context, vapid = key) }
+                }
+            }
+        }
+    }
+
+    fun unregister(context: Context) {
+        context.graph.tell { unsubscribe() }
+        UnifiedPush.unregister(context)
+    }
+}
+
+/** Bound only by the library, inside the app. */
+class Push : PushService() {
+    override fun onNewEndpoint(
+        endpoint: PushEndpoint,
+        instance: String,
+    ) {
+        val keys = endpoint.pubKeySet ?: return
+        val graph = graph
+        if (!graph.choices.notices) return
+        val language = if (graph.language().startsWith("pt")) "pt" else "en"
+        // The link stays until the server has answered, or for as long as a service may take.
+        val letGo = graph.hold()
+        val answered = CompletableDeferred<Unit>()
+        graph.tell { subscribe(endpoint.url, keys.pubKey, keys.auth, language) { answered.complete(Unit) } }
+        graph.scope.launch {
+            withTimeoutOrNull(PATIENCE_MS) { answered.await() }
+            letGo()
+        }
+    }
+
+    override fun onMessage(
+        message: PushMessage,
+        instance: String,
+    ) {
+        if (!message.decrypted) return
+        val told =
+            runCatching { Wire.decodeFromString(Told.serializer(), message.content.decodeToString()) }.getOrNull() ?: return
+        val graph = graph
+        val session = graph.session ?: return
+        val context = applicationContext
+        Notices.show(context, graph.words(), Notice(told.tag, told.title, told.body, told.url))
+        // The message does not say what is asked, so the server does, and the notice gains its buttons.
+        val conversationId = told.url.removePrefix("#/conversa/").takeIf { it != told.url } ?: return
+        // What was kept on the device may still list a request answered since.
+        val kept = session.state.value.workspace
+        val letGo = graph.hold()
+        graph.scope.launch {
+            val request =
+                withTimeoutOrNull(PATIENCE_MS) { session.state.first { it.workspace !== kept } }
+                    ?.workspace
+                    ?.requests
+                    ?.find { it.conversationId == conversationId }
+            if (request != null) {
+                val name = session.state.value.agent(request.agentId).name
+                val words = graph.words()
+                Notices.show(context, words, noticeOf(request, name, words))
+            }
+            letGo()
+        }
+    }
+
+    override fun onRegistrationFailed(
+        reason: FailedReason,
+        instance: String,
+    ) = Unit
+
+    override fun onUnregistered(instance: String) = Unit
+}
