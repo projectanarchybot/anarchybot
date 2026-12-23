@@ -36,3 +36,8 @@ const COLOURS: Record<string, AgentColor | 'red'> = {
 }
 
 export const colourOf = (name = ''): AgentColor | 'red' => COLOURS[name] ?? 'blue'
+
+/** The color of what is said beside a number. */
+export function noteInk(tone: 'good' | 'attention' | undefined): string {
+  return tone === 'good' ? 'text-green-ink' : tone === 'attention' ? 'text-orange-ink' : 'text-muted'
+}

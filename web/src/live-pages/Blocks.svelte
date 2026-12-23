@@ -6,7 +6,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import { more } from '../ui/moreIcons'
   import Chart from './Chart.svelte'
-  import { withUnit } from './values'
+  import { noteInk, withUnit } from './values'
 
   type Props = {
     blocks: Block[]
@@ -91,7 +91,7 @@
               <dt class="text-13 text-muted">{item.label}</dt>
               <dd class="text-28 font-semibold">{item.value}</dd>
               {#if item.note}
-                <dd class={['text-13', item.tone === 'good' ? 'text-green-ink' : item.tone === 'attention' ? 'text-orange-ink' : 'text-muted']}>{item.note}</dd>
+                <dd class={['text-13', noteInk(item.tone)]}>{item.note}</dd>
               {/if}
             </div>
           {/each}
