@@ -20,6 +20,7 @@
     {"type": "readyBots"},
     {"type": "routines"},
     {"type": "waits"},
+    {"type": "voice"},
     {"type": "automations"},
     {"type": "calendars"},
     {"type": "mailAccounts"},
@@ -115,6 +116,9 @@
     {"type": "refuseSkillProposal", "id": "a"}
   ],
   "owner": [
+    {"type": "voiceInstall"},
+    {"type": "voiceCancel"},
+    {"type": "voiceRemove"},
     {"type": "addBot", "agentId": "a", "ready": null, "name": "a", "role": "a", "instructions": "a", "shape": "arch", "color": "blue"},
     {"type": "setPersona", "persona": {"callsMe": "", "manner": "close", "length": "medium", "remember": "", "subjects": []}},
     {"type": "startAssistant", "agentId": "a", "conversationId": "a", "messageId": "a", "name": "a", "shape": "arch", "color": "blue", "persona": {"callsMe": "", "manner": "close", "length": "medium", "remember": "", "subjects": []}, "greeting": "x"},

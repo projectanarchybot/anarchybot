@@ -10,12 +10,12 @@ use std::{
 };
 
 use anarchy_store::{
-    Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, PersonId, StoreError,
-    make_folder, open_to_agents,
+    Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, MessageId, PersonId,
+    StoreError, make_folder, open_to_agents,
 };
 use tokio::{fs::File, io::AsyncWriteExt};
 
-use crate::{Core, CoreError, Event, Inner, now};
+use crate::{Core, CoreError, Event, Inner, now, prompt::marked};
 
 /// What one file may weigh.
 pub const LARGEST_FILE: u64 = 25 * 1024 * 1024;
@@ -26,6 +26,11 @@ const ORPHANS_WAIT_MS: i64 = 24 * 60 * 60 * 1000;
 /// Enough of a file to tell what it is.
 const HEAD: usize = 8 * 1024;
 const LONGEST_NAME: usize = 200;
+/// Two minutes of the recordings of the page, which are 32,000 bytes a second.
+const LONG_RECORDING: i64 = 2 * 60 * 32_000;
+/// What comes with the words of a long one.
+const LONG_RECORDING_ASKS: &str = "This is a long recording. Its words follow. Answer with a short \
+    summary and what each person in it has to do, and ask before saving any of that as things.\n";
 
 #[derive(Debug)]
 pub(crate) struct Files {
@@ -42,6 +47,9 @@ pub struct Upload {
     temporary: Temporary,
     bytes: u64,
     head: Vec<u8>,
+    /// Set for a recording that was heard before being kept.
+    pub(crate) heard: Option<String>,
+    pub(crate) said_in: Option<MessageId>,
 }
 
 #[derive(Debug)]
@@ -55,6 +63,12 @@ impl Drop for Temporary {
 }
 
 impl Upload {
+    /// Where the bytes are until it is kept.
+    pub(crate) async fn path(&mut self) -> io::Result<PathBuf> {
+        self.file.flush().await?;
+        Ok(self.temporary.0.clone())
+    }
+
     /// # Errors
     ///
     /// Fails when the file grows past [`LARGEST_FILE`] or cannot be written.
@@ -126,6 +140,10 @@ impl Files {
     ) -> String {
         let mut told = String::new();
         for Attached { attachment, .. } in files.iter().filter(|file| all || file.is_new) {
+            // What the person spoke is the message itself.
+            if attachment.said_in.is_some() {
+                continue;
+            }
             if told.is_empty() {
                 told.push_str(
                     "\n\nFiles the person attached. Open one with your file tool when it matters:\n",
@@ -141,6 +159,13 @@ impl Files {
             let path = self.path(conversation_id, attachment);
             // Writing to a string never fails.
             let _ = writeln!(told, "- \"{name}\" ({kind}): {}", path.display());
+            if let Some(heard) = &attachment.heard {
+                if attachment.bytes > LONG_RECORDING {
+                    told.push_str(LONG_RECORDING_ASKS);
+                }
+                told.push_str(&marked(heard));
+                told.push('\n');
+            }
         }
         told
     }
@@ -227,6 +252,8 @@ impl Core {
             temporary: Temporary(path),
             bytes: 0,
             head: Vec::new(),
+            heard: None,
+            said_in: None,
         })
     }
 
@@ -244,6 +271,8 @@ impl Core {
             bytes: i64::try_from(upload.bytes).map_err(|_| CoreError::TooBig)?,
             kind,
             extension: extension.to_owned(),
+            heard: upload.heard,
+            said_in: upload.said_in,
         };
         let files = &self.inner.files;
         make_folder(&files.of(&upload.conversation_id))?;
@@ -402,6 +431,8 @@ mod tests {
             bytes: 1,
             kind: AttachmentKind::Text,
             extension: "txt".to_owned(),
+            heard: None,
+            said_in: None,
         };
         let path = |conversation| files.path(conversation, &attachment).display().to_string();
         let (known, other) = (path(&here), path(&elsewhere));

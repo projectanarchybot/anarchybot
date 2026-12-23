@@ -67,6 +67,23 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// What a message says, to be spoken.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such message.
+    pub async fn message_text(&self, id: MessageId) -> Result<String, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT text FROM messages WHERE id = ?1";
+            connection
+                .prepare_cached(sql)?
+                .query_row([&id], |row| row.get(0))
+                .optional()?
+                .ok_or(StoreError::NotFound("message"))
+        })
+        .await
+    }
+
     /// Adds a message, and puts who answers in the queue.
     ///
     /// # Errors

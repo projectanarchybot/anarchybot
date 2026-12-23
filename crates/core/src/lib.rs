@@ -48,6 +48,7 @@ mod toolbox;
 mod triggers;
 mod turn;
 mod vault;
+mod voice;
 mod waiting;
 mod warm;
 
@@ -80,6 +81,9 @@ use tokio_util::{
 pub use accounts::{AccountStatus, Models};
 pub use agent_browser::Browsing;
 pub use anarchy_tools::ServiceProblem;
+pub use anarchy_voice::{
+    ClientError, Failure, Language as SpokenLanguage, SAMPLE_RATE, Speech, Status as VoiceStatus,
+};
 pub use assistant::{NewAssistant, NewBot};
 pub use attachments::{LARGEST_FILE, Upload};
 pub use browsers::Who;
@@ -164,6 +168,8 @@ pub struct Settings {
     /// An origin taken for a push service besides those of the browsers, to test with.
     pub push_service: Option<String>,
     pub browsing: Browsing,
+    /// The voice program. Without it, nothing is heard nor spoken.
+    pub voice: Option<PathBuf>,
     /// The server is reached from the web, so the addresses people type may only be of the web.
     pub public_only: bool,
     /// An origin of this machine taken for a page of the web, to test waiting for one with.
@@ -203,6 +209,7 @@ impl Settings {
             connector_kept_for: Duration::from_secs(10 * 60),
             telegram_api: TELEGRAM_API.to_owned(),
             push_service: None,
+            voice: None,
             public_only: false,
             watched_origin: None,
         }
@@ -256,6 +263,7 @@ struct Inner {
     connectors: Connectors,
     browsers: Arc<anarchy_browser::Browsers>,
     notices: Notices,
+    voice: voice::Voice,
     calendars: calendar::Calendars,
     mail: mail::Mail,
     server_id: String,
@@ -328,6 +336,7 @@ impl Core {
         let fetcher = Fetcher::new(settings.public_only).map_err(|_| CoreError::Crypto)?;
         let inner = Arc::new(Inner {
             notices,
+            voice: voice::Voice::new(settings.voice, std::path::absolute(&settings.data)?),
             mail: mail::Mail::new(settings.public_only, fetcher.without_redirects()),
             calendars: calendar::Calendars::new(fetcher),
             server_id,
@@ -381,6 +390,8 @@ impl Core {
         inner.spawn(items::keep_time(Arc::clone(&inner)));
         inner.spawn(notices::deliver(Arc::clone(&inner), happened));
         inner.spawn(notices::listen(Arc::clone(&inner)));
+        let asked = Arc::clone(&inner);
+        inner.spawn(async move { asked.notice_voice().await });
         let core = Self {
             inner,
             stop: stop.drop_guard(),

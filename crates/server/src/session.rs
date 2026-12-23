@@ -323,6 +323,10 @@ impl Session {
                 return self.settings_later(request, false, ready(done));
             }
             Command::AccountLimits => return self.account_limits(request),
+            command @ (Command::Voice
+            | Command::VoiceInstall
+            | Command::VoiceCancel
+            | Command::VoiceRemove) => return self.voice(request, command),
             command @ (Command::Terminals
             | Command::OpenTerminal { .. }
             | Command::ResizeTerminal { .. }
@@ -873,6 +877,10 @@ impl Session {
             | Command::SetKeptPercent { .. }
             | Command::SetSpare { .. }
             | Command::AccountLimits
+            | Command::Voice
+            | Command::VoiceInstall
+            | Command::VoiceCancel
+            | Command::VoiceRemove
             | Command::Subscribe { .. }
             | Command::Unsubscribe
             | Command::SetNotices { .. }
@@ -1096,6 +1104,25 @@ impl Session {
             sender.send(reply(
                 request,
                 limits.map(|limits| Some(Payload::AccountLimits(limits))),
+            ));
+        });
+    }
+
+    /// The voice program may take a while to start or to remove, and the tab goes on.
+    fn voice(&self, request: u64, command: Command) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
+            let core = &app.core;
+            let status = match command {
+                Command::VoiceInstall => core.voice_install().await,
+                Command::VoiceCancel => core.voice_cancel().await,
+                Command::VoiceRemove => core.voice_remove().await,
+                _ => core.voice_status().await,
+            };
+            sender.send(reply(
+                request,
+                status.map(|status| Some(Payload::Voice(status))),
             ));
         });
     }

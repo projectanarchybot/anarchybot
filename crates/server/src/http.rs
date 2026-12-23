@@ -18,7 +18,7 @@ use crate::{
     moving::{self, EXPORT},
     oauth,
     preview::Preview,
-    roles, terminal,
+    roles, terminal, voice,
     wire::{Me, Notice, frame},
 };
 
@@ -38,6 +38,8 @@ const LIVE: &str = "/live";
 const SESSION: &str = "/session";
 const FILES: &str = "/files";
 const TERMINAL: &str = "/terminal/";
+const HEAR: &str = "/hear";
+const SPEAK: &str = "/speak/";
 const BROWSER: &str = "/browser/";
 pub(crate) const HEALTH: &str = "/health";
 /// Where outside services call the routines.
@@ -68,6 +70,8 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         // Read as it arrives and held to its own limit.
         .route(FILES, post(attachments::upload))
         .route("/files/{id}", get(attachments::download))
+        .route(HEAR, post(voice::hear))
+        .route("/speak/{id}", get(voice::speak))
         .route("/call/{id}", post(calls::call))
         .route("/feed/{file}", get(calls::feed))
         .route(&format!("{EXPORT}/{{secret}}"), get(moving::download))
@@ -118,7 +122,7 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
     let path = request.uri().path();
     let posting = *request.method() == Method::POST;
     let entering = path == SESSION && posting;
-    let uploading = path == FILES && posting;
+    let uploading = (path == FILES || path == HEAR) && posting;
     let reading = matches!(*request.method(), Method::GET | Method::HEAD);
     // A call comes from an outside service, and a subscription from a calendar of a phone, with no
     // cookie and by whatever name they know the server. Each proves itself with a secret.
@@ -137,8 +141,12 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
     let from_page_only = socket || entering || uploading;
     // Leaving for the sign-in of a connector is only for who entered. Coming back shows what only
     // that browser has, which is judged where it is read: the session is not sent from another site.
-    let private =
-        socket || path.starts_with(FILES) || path.starts_with(EXPORT) || path == oauth::GO;
+    let private = socket
+        || path.starts_with(FILES)
+        || path == HEAR
+        || path.starts_with(SPEAK)
+        || path.starts_with(EXPORT)
+        || path == oauth::GO;
     let headers = request.headers();
     let Some(here) = app.access.origin(headers) else {
         return refuse(StatusCode::FORBIDDEN, "Unknown host.");

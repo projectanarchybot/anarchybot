@@ -1,0 +1,20 @@
+#!/bin/sh
+# The library that hearing links with, checked by its sum: the build of its crate would fetch it
+# unchecked. `docker/sherpa-lib <folder>` prints where it was put, for SHERPA_ONNX_LIB_DIR.
+set -eu
+# The same version as the crate in Cargo.toml.
+version=2.0.4
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) name=linux-x64 sum=26b2dcc7d07885bf3d0662c656bd6f8bdd24f83dad024fead68b1571aba052ed ;;
+  Linux-aarch64) name=linux-aarch64 sum=c0bf26fb6bee71201992fed8b331d5788041f95c5a38697f10d4926787502916 ;;
+  Darwin-arm64) name=osx-arm64 sum=9ad41dac6b0dec78a6750a494eb596c9eadce91e0f232bfe1b361b1ced7cd25e ;;
+  *) echo "no library for this machine" >&2 && exit 1 ;;
+esac
+file=sherpa-onnx-v$version-$name-static-lib
+mkdir -p "$1"
+curl --fail --silent --show-error --location --output "$1/$file.tar.bz2" \
+  "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$version/$file.tar.bz2"
+echo "$sum  $1/$file.tar.bz2" | shasum -a 256 --check >&2
+tar -xjf "$1/$file.tar.bz2" -C "$1"
+rm "$1/$file.tar.bz2"
+echo "$(cd "$1" && pwd)/$file/lib"

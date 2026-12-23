@@ -3,7 +3,7 @@
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, DraftInput,
     Event, FoundSkill, ItemInput, MailAccountSummary, MailList, MailMessage, NewCalendar,
-    NewMailAccount, ProviderProblem, ReadyBot, Secret, ServiceProblem,
+    NewMailAccount, ProviderProblem, ReadyBot, Secret, ServiceProblem, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
@@ -127,6 +127,13 @@ pub(crate) enum Command {
     },
     /// How every account stands with its usage limits.
     AccountLimits,
+    /// How talking and listening stand on this machine.
+    Voice,
+    /// Downloads what they need.
+    VoiceInstall,
+    VoiceCancel,
+    /// Takes back what was downloaded.
+    VoiceRemove,
     CreateAgent {
         agent_id: AgentId,
         profile: Profile,
@@ -759,6 +766,7 @@ pub(crate) enum Payload {
     Proposals(Vec<Profile>),
     Settings(Settings),
     AccountLimits(Vec<AccountLimit>),
+    Voice(VoiceStatus),
     Code(String),
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
@@ -1106,6 +1114,9 @@ pub(crate) struct Workspace<'a> {
     /// Whether this machine has a browser to give to agents.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) browser: bool,
+    /// `off` or `on`, where the server can talk and listen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) voice: Option<&'static str>,
     pub(crate) conversations: Vec<Summary>,
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]

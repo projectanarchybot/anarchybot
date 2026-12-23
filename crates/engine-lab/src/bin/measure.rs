@@ -371,6 +371,7 @@ fn config(folder: &Path) -> Result<Config> {
         browser: None,
         browser_data: None,
         browser_sandbox: true,
+        voice: None,
     })
 }
 

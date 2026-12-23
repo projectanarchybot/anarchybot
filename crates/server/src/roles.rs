@@ -43,6 +43,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Subscribe { .. }
         | Command::Unsubscribe
         | Command::Usage { .. }
+        | Command::Voice
         | Command::Waits
         | Command::Watching { .. }
         | Command::WholeFile { .. } => Role::Viewer,
@@ -169,7 +170,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SkillFolder { .. }
         | Command::Terminals
         | Command::TestProvider { .. }
-        | Command::UseAccount { .. } => Role::Owner,
+        | Command::UseAccount { .. }
+        | Command::VoiceCancel
+        | Command::VoiceInstall
+        | Command::VoiceRemove => Role::Owner,
     }
 }
 
