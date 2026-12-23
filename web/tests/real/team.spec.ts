@@ -42,6 +42,17 @@ test('two agents answer in turn, and one is stopped and taken up again', async (
   await expect(page.locator('article').nth(4).getByRole('heading', { name: 'Ivo' })).toBeVisible()
 })
 
+test('a ready bot is made from the form of a new one and answers its first request', async ({ page, server }) => {
+  await enter(page, server)
+  await page.evaluate(() => (location.hash = '#/agentes/novo'))
+  await page.getByRole('button', { name: 'Usar Tito' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
+  await expect(dialog.getByRole('textbox', { name: 'O que você precisa' })).toHaveValue('Montar o cardápio da semana')
+  await dialog.getByRole('textbox', { name: 'O que você precisa' }).press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await settled(page, 2)
+})
+
 test('stopping keeps what was written', async ({ page, server }) => {
   await slowly(page, server)
   await page.getByRole('button', { name: 'Parar Nina' }).click()

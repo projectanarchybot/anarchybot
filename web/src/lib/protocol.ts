@@ -199,7 +199,12 @@ export type Persona = {
 }
 
 /** A bot offered ready on the first use. Its name and job are words of the screen. */
-export type ReadyBot = { key: 'agenda' | 'money' | 'mail' | 'home' | 'research'; shape: AgentShape; color: AgentColor }
+/** The ones with `later` are offered where a bot is made, the others on the first use. */
+export type ReadyBot = { shape: AgentShape; color: AgentColor } & (
+  | { key: 'agenda' | 'money' | 'mail' | 'home' | 'research'; later: false }
+  | { key: 'study' | 'language' | 'trip' | 'menu' | 'health'; later: true }
+)
+export type FirstBot = Extract<ReadyBot, { later: false }>
 
 /** How one person has the program. Whoever is not listed has the simple screens. */
 export type Mode = {

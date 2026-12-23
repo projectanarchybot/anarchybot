@@ -182,7 +182,7 @@ impl Core {
             .and_then(|key| READY_BOTS.iter().find(|one| one.key == key));
         profile.tools.browser = ready.is_some_and(|one| one.browser);
         profile.tools.web = ready.is_none_or(|one| one.web);
-        profile.tools.calendar = ready.is_some_and(|one| one.key == "agenda");
+        profile.tools.calendar = ready.is_some_and(|one| one.calendar);
         profile.tools.mail = ready.is_some_and(|one| one.key == "mail");
         let profile = checked(profile).await?;
         self.inner
