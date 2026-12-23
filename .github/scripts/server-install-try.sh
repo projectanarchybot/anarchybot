@@ -140,3 +140,21 @@ check "installed again over the data"
 install_server uninstall --delete-data --yes
 [[ -z $(inside docker volume ls --quiet --filter name=anarchy_) ]]
 check "removed with the data"
+
+# With no name, at the address of the machine itself. The authority is not asked: it is a network
+# of examples, and this is not its test.
+direct=203.0.113.5
+docker network create --subnet 203.0.113.0/24 examples >/dev/null
+docker network connect --ip "$direct" examples machine
+inside iptables --insert DOCKER-USER --in-interface anarchy0 --protocol tcp --dport 443 --jump REJECT
+if install_server --name 172.30.0.10 --yes --from "/root/first/$packed" >"$work/said" 2>&1; then
+    echo "an address of a private network was taken" && false
+fi
+install_server --name "$direct" --yes --from "/root/first/$packed" | tee "$work/said"
+grep -q "https://$direct/enter?once=" "$work/said"
+[[ $(curl --silent --output /dev/null --write-out '%{redirect_url}' "http://$direct/") == "https://$direct/" ]]
+compose exec -T team anarchy-bot health | tee "$work/said"
+grep -q 'certificate: none yet' "$work/said"
+[[ $(inside docker ps --quiet | wc -l) == 1 ]]
+check "at an address, the program answers by itself"
+install_server uninstall --delete-data --yes
