@@ -25,7 +25,7 @@
     padding-block: 10px;
     background: var(--field);
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: calc(13px * var(--letters, 1));
   }
 
   .code:focus-visible {
@@ -49,7 +49,7 @@
     flex: none;
     width: 4ch;
     text-align: right;
-    font-size: 12px;
+    font-size: calc(12px * var(--letters, 1));
     color: var(--muted);
   }
 
@@ -82,7 +82,7 @@
 
   @media (width < 820px) {
     .code {
-      font-size: 12px;
+      font-size: calc(12px * var(--letters, 1));
     }
 
     .line {

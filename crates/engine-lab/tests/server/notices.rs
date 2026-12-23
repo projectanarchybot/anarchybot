@@ -328,3 +328,73 @@ async fn the_limit_of_the_month_is_told_near_its_end() -> Result<()> {
     team.running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn quiet_hours_hold_every_notice_and_tell_them_once_at_their_end() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    // Holding now, whatever the hour and the day are.
+    let quiet =
+        json!({"from": "00:00", "to": "23:59", "zone": "UTC", "days": [1, 2, 3, 4, 5, 6, 7]});
+    team.tab
+        .done(json!({"type": "quiet", "set": quiet}))
+        .await?;
+
+    team.answered("echo um").await?;
+    team.answered("echo dois").await?;
+    // A request waiting for a yes is never held.
+    team.tab
+        .done(create(&new_id(), &team.nina, "use bash make"))
+        .await?;
+    let asked = fake.called("sendMessage", 2).await?;
+    ensure!(asked["reply_markup"].is_object(), "{asked}");
+
+    let none = json!({"from": "00:00", "to": "23:59", "zone": "UTC", "days": []});
+    team.tab.done(json!({"type": "quiet", "set": none})).await?;
+
+    let held = fake.called("sendMessage", 3).await?;
+    assert_eq!(
+        held["text"],
+        "anarchy: 2 avisos esperaram o fim do silêncio"
+    );
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_change_asked_on_telegram_works_the_same() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let key = "sk-test-0123456789abcdef";
+    team.tab
+        .done(json!({"type": "setKey", "engine": "claude", "key": key}))
+        .await?;
+    let (lia, id) = (new_id(), new_id());
+    let persona = json!({"callsMe": "", "manner": "close", "length": "medium", "remember": "",
+        "subjects": []});
+    team.tab
+        .done(json!({
+            "type": "startAssistant", "agentId": lia, "conversationId": id,
+            "messageId": new_id(), "name": "Lia", "shape": "arch", "color": "blue",
+            "persona": persona, "greeting": "Oi",
+        }))
+        .await?;
+    // What is told of a conversation is where the chat writes to.
+    team.tab.done(send(&id, "echo oi")).await?;
+    fake.called("sendMessage", 2).await?;
+
+    let change = json!({"what": "mode", "to": "complete"});
+    let message = format!("tool settings_change {change}");
+    fake.hear("message", typed(PERSON, &message)).await?;
+    let answer = fake.called("sendMessage", 3).await?;
+    let text = answer["text"].as_str().context("no text")?;
+    assert!(text.contains("ok: Done"), "{text}");
+
+    // The chat is no device: there is no theme to change.
+    let change = json!({"what": "theme", "to": "dark"});
+    let message = format!("tool settings_change {change}");
+    fake.hear("message", typed(PERSON, &message)).await?;
+    let answer = fake.called("sendMessage", 4).await?;
+    let text = answer["text"].as_str().context("no text")?;
+    assert!(text.contains("app open"), "{text}");
+    team.running.server.shutdown().await;
+    Ok(())
+}

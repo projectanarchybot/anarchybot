@@ -31,7 +31,7 @@
   /** A flow asking before its next step: it goes on or stops, and takes a word along. */
   const step = $derived(approval.kind === 'step')
   /** Nothing to allow for good: there is no identical request to come. */
-  const once = $derived(!yesOrNo(approval))
+  const once = $derived(!yesOrNo(approval) || approval.kind === 'adjust')
   const allowing = $derived(pair?.allow ?? home?.allow ?? (step ? t.goOn : t.authorize))
   const refusing = $derived(pair?.refuse ?? home?.refuse ?? (step ? t.stopHere : t.refuse))
   let added = $state('')

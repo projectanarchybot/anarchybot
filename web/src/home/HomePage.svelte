@@ -145,7 +145,7 @@
       <header class="flex items-center gap-4.5 max-mid:gap-3">
         {#if main}<Bot agent={main} size={narrow.current ? 60 : 84} state={app.stateOf(main.id)} />{/if}
         <div class="min-w-0">
-          <h1 class="text-[32px] leading-10 font-semibold text-balance max-mid:text-[24px] max-mid:leading-[30px]" tabindex="-1" bind:this={heading}>{greeting}</h1>
+          <h1 class="text-[calc(32px*var(--letters,1))] leading-10 font-semibold text-balance max-mid:text-[calc(24px*var(--letters,1))] max-mid:leading-[30px]" tabindex="-1" bind:this={heading}>{greeting}</h1>
           <p class="text-16 text-muted max-mid:text-15" role="status">{t.homePage.summary(narrow.current && waiting > 0 ? 0 : busy.length - waiting, waiting)}</p>
         </div>
       </header>
@@ -185,7 +185,7 @@
       {#each going as run (run.id)}
         <section class="flex flex-none flex-col gap-4 rounded-[26px] surface p-5 max-mid:gap-3 max-mid:rounded-[22px] max-mid:p-4" aria-label={run.name}>
           <header class="flex items-center gap-2">
-            <h2 class="min-w-0 flex-1 truncate text-[17px] font-semibold max-mid:text-16">{run.name}</h2>
+            <h2 class="min-w-0 flex-1 truncate text-[calc(17px*var(--letters,1))] font-semibold max-mid:text-16">{run.name}</h2>
             {#if narrow.current}
               <IconButton icon={more.chevronRight} label={t.homePage.open} size={44} href={conversationHref(run.conversationId)} />
             {:else}

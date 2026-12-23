@@ -4,6 +4,7 @@
 //! rule that keeps the queue right lives in the database itself: see `migrations`.
 
 mod accounts;
+mod adjustments;
 mod agents;
 mod approvals;
 mod asker;
@@ -71,6 +72,7 @@ use std::{
 use rusqlite::Connection;
 
 pub use accounts::{Account, Choices, Provider, Via, model_of};
+pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removal};
 pub use approvals::{Ask, Settled};
 pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,
@@ -137,8 +139,8 @@ pub use types::{
     FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId,
     ItemId, Language, Learned, Line, MailAccountId, MailDraftId, Manner, Message, MessageId,
     NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona, Place, Profile,
-    Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState,
-    SecretId, Shape, SkillIcon, SkillId, SourceError, Stage, StartedTurn, Step, StepKind,
+    Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoutineId,
+    RunState, SecretId, Shape, SkillIcon, SkillId, SourceError, Stage, StartedTurn, Step, StepKind,
     StepStatus, Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult,
     TurnState, Usage, WaitId, Why,
 };

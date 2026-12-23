@@ -20,6 +20,7 @@ use serde_json::Value;
 
 use crate::{
     CoreError, Inner,
+    adjusting::{AdjustRequest, Adjuster, adjusting_tools},
     agent_browser::{self, Browse},
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     connectors::Link,
@@ -54,7 +55,7 @@ pub(crate) async fn asker_of(
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 10] = [
+const ONLY_READ: [&str; 11] = [
     "nothing_new",
     "search_memory",
     "read_memory",
@@ -65,6 +66,7 @@ const ONLY_READ: [&str; 10] = [
     "calendar_free",
     "mail_find",
     "mail_read",
+    "settings_find",
 ];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
@@ -115,6 +117,8 @@ pub(crate) struct Toolbox {
     waiter: Arc<Waiter>,
     /// Only the main assistant proposes automations and flows.
     proposer: Option<Arc<Proposer>>,
+    /// Only the main assistant changes settings.
+    adjuster: Option<Arc<Adjuster>>,
     /// Only in the turn of a step of a flow with more than one way.
     chooser: Option<Arc<Chooser>>,
     /// What the agent is told is kept in memory, and the skills it has. Empty when there is none.
@@ -179,6 +183,12 @@ pub(crate) enum Use {
         request: ProposeRequest,
         proposer: Arc<Proposer>,
     },
+    Adjust {
+        request: AdjustRequest,
+        adjuster: Arc<Adjuster>,
+        /// What the person was shown, and said yes to.
+        agreed: Option<String>,
+    },
     Choice {
         request: ChoiceRequest,
         chooser: Arc<Chooser>,
@@ -215,6 +225,11 @@ impl Use {
             } => post.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
+            Self::Adjust {
+                request,
+                adjuster,
+                agreed,
+            } => adjuster.run(request, agreed.as_deref()).await,
             Self::Choice { request, chooser } => chooser.run(request).await,
             Self::Connector {
                 inner,
@@ -296,6 +311,20 @@ impl Toolbox {
     /// Says what a use of one of these tools does, in the words the policy judges. Any other is
     /// left as it is.
     pub(crate) async fn describe(&self, call: &mut ToolCall) {
+        self.describe_own(call).await;
+        if let Some(adjuster) = &self.adjuster {
+            adjuster.saw(call);
+        }
+    }
+
+    /// Lets what waited for the end of the answer go.
+    pub(crate) fn answer_ended(&self) {
+        for event in self.adjuster.iter().flat_map(|adjuster| adjuster.ended()) {
+            self.inner.tell(event);
+        }
+    }
+
+    async fn describe_own(&self, call: &mut ToolCall) {
         if call.action != Action::Other {
             return;
         }
@@ -333,6 +362,13 @@ impl Toolbox {
         {
             call.action = match request {
                 Ok(request) => judged(post.would_send(&request).await, request.about()),
+                Err(_) => judged(None, String::new()),
+            };
+        } else if let Some(adjuster) = &self.adjuster
+            && let Some(request) = AdjustRequest::parse(&call.tool, &call.input)
+        {
+            call.action = match request {
+                Ok(request) => adjuster.judge(&request).await,
                 Err(_) => judged(None, String::new()),
             };
         } else if let Some(about) = MemoryRequest::parse(&call.tool, &call.input)
@@ -413,7 +449,8 @@ impl Toolbox {
                 || ThingsRequest::parse(tool, input).is_some()
                 || MailRequest::parse(tool, input).is_some()
                 || WaitRequest::parse(tool, input).is_some()
-                || ProposeRequest::parse(tool, input).is_some())
+                || ProposeRequest::parse(tool, input).is_some()
+                || AdjustRequest::parse(tool, input).is_some())
     }
 
     /// What a use would do, or why it cannot be done.
@@ -490,6 +527,15 @@ impl Toolbox {
             return Ok(Use::Proposal {
                 request: request.map_err(ToolReply::failed)?,
                 proposer: Arc::clone(proposer),
+            });
+        }
+        if let Some(adjuster) = &self.adjuster
+            && let Some(request) = AdjustRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Adjust {
+                request: request.map_err(ToolReply::failed)?,
+                adjuster: Arc::clone(adjuster),
+                agreed: agreed_in(&call.action),
             });
         }
         if let Some(chooser) = &self.chooser
@@ -662,6 +708,16 @@ impl Inner {
                 Arc::clone(self),
                 turn,
                 conversation_id.clone(),
+            ))
+        });
+        let adjuster = agent.persona.is_some().then(|| {
+            offered.extend(adjusting_tools().into_iter().map(OfferedTool::rare));
+            Arc::new(Adjuster::new(
+                Arc::clone(self),
+                turn,
+                conversation_id.clone(),
+                agent.profile.autonomy,
+                &agent.profile.name,
             ))
         });
         // Nothing is read for an agent that asks nobody.

@@ -7,6 +7,7 @@ mod telegram;
 mod words;
 
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
@@ -14,8 +15,8 @@ use std::{
 
 use anarchy_store::{
     AgentId, ApprovalId, Asked, BrowserId, ConnectorError, ConversationId, FailureKind, Item,
-    ItemId, Language, NoticeKinds, NoticePreferences, NoticeWay, PersonId, PushSubscription,
-    Sealed,
+    ItemId, Language, NoticeKinds, NoticePreferences, NoticeWay, PersonId, Proposed,
+    PushSubscription, Sealed,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
@@ -28,7 +29,7 @@ pub(crate) use words::away_words;
 use crate::{
     Core, CoreError, Inner,
     browsers::IDLE_END,
-    items::stamp_of,
+    items::{clock::insisting_medicine, schedule, stamp_of},
     log, now,
     vault::{Secret, hex},
 };
@@ -94,6 +95,8 @@ enum Kind {
     NearLimit,
     LimitReached,
     Reminder,
+    /// What quiet hours held, told once: how many.
+    Held(u32),
 }
 
 impl Kind {
@@ -108,6 +111,8 @@ impl Kind {
             | Self::Away => kinds.routines,
             Self::NearLimit | Self::LimitReached => kinds.limit,
             Self::Reminder => kinds.reminders,
+            // Each of them was wanted when it was held.
+            Self::Held(_) => true,
         }
     }
 }
@@ -122,6 +127,8 @@ struct Notice {
     approval_id: Option<ApprovalId>,
     /// The thing a reminder is about.
     item: Option<Reminded>,
+    /// What would be changed, when the request is of a change.
+    change: Option<Proposed>,
 }
 
 /// What a reminder says of its thing, besides the title.
@@ -134,9 +141,19 @@ struct Reminded {
     /// That time went by before it could be told.
     late: bool,
     stamp: String,
+    /// A medicine that insists, which no quiet hours hold.
+    urgent: bool,
 }
 
 impl Notice {
+    /// What was said or asked, as read in the language of these words.
+    fn about_in(&self, words: &words::Words) -> Cow<'_, str> {
+        match &self.change {
+            Some(change) => Cow::Owned(telegram::visible(&words.change(change))),
+            None => Cow::Borrowed(&self.about),
+        }
+    }
+
     /// What tells it from the others, and where it leads.
     fn place(&self) -> (String, String) {
         if let Some(item) = &self.item {
@@ -150,6 +167,7 @@ impl Notice {
             (None, Kind::AutomationOff | Kind::TooOften) => {
                 ("automations".to_owned(), "#/automacoes".to_owned())
             }
+            (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
             // One that fails to start has no conversation.
             (None, _) => ("routines".to_owned(), "#/rotinas".to_owned()),
         }
@@ -256,6 +274,7 @@ impl Inner {
                 conversation_id: Some(asked.conversation_id),
                 approval_id: Some(asked.approval.id),
                 item: None,
+                change: asked.approval.change,
             },
             Happened::Ended {
                 conversation_id,
@@ -279,6 +298,7 @@ impl Inner {
                     about: text,
                     approval_id: None,
                     item: None,
+                    change: None,
                 }
             }
             Happened::RoutineOff {
@@ -291,6 +311,7 @@ impl Inner {
                 about: String::new(),
                 approval_id: None,
                 item: None,
+                change: None,
             },
             Happened::AutomationOff { name, too_often } => Notice {
                 kind: if too_often {
@@ -303,6 +324,7 @@ impl Inner {
                 about: String::new(),
                 approval_id: None,
                 item: None,
+                change: None,
             },
             Happened::RoutineGaveUp {
                 name,
@@ -315,6 +337,7 @@ impl Inner {
                 about: String::new(),
                 approval_id: None,
                 item: None,
+                change: None,
             },
             Happened::Away { conversation_id } => Notice {
                 kind: Kind::Away,
@@ -323,6 +346,7 @@ impl Inner {
                 about: String::new(),
                 approval_id: None,
                 item: None,
+                change: None,
             },
             Happened::Spent(cost) => {
                 let spending = self.store.spending(now()).await?;
@@ -337,6 +361,7 @@ impl Inner {
                     about: String::new(),
                     approval_id: None,
                     item: None,
+                    change: None,
                 }
             }
         };
@@ -374,7 +399,9 @@ impl Inner {
                 when: when.map(|at| at.to_zoned_datetime(zone).datetime()),
                 late: now - was_for.min(time) > LATE,
                 stamp: stamp_of(item),
+                urgent: insisting_medicine(item),
             }),
+            change: None,
         };
         self.send_notice(&notice, false).await
     }
@@ -386,16 +413,76 @@ impl Inner {
     ) -> Result<(), CoreError> {
         let preferences = self.store.notice_preferences().await?;
         if notice.kind.wanted(preferences.push) {
-            self.push(notice, preferences.with_text).await?;
+            self.push(notice, preferences.with_text, None).await?;
         }
         let of_another = notice
             .item
             .as_ref()
             .and_then(|item| item.owner.as_ref())
             .is_some_and(|owner| *owner != PersonId::owner());
-        if notice.kind.wanted(preferences.telegram) && !answered_on_telegram && !of_another {
+        if notice.kind.wanted(preferences.telegram)
+            && !answered_on_telegram
+            && !of_another
+            && !self.held(notice, PersonId::owner(), "telegram").await?
+        {
             self.notify_on_telegram(notice, preferences.with_text)
                 .await?;
+        }
+        Ok(())
+    }
+
+    /// Whether the quiet hours of this person hold the notice for later, and then it is counted.
+    /// A request waiting for their yes is never held.
+    async fn held(
+        &self,
+        notice: &Notice,
+        person: PersonId,
+        way: &'static str,
+    ) -> Result<bool, CoreError> {
+        let urgent =
+            notice.kind == Kind::Request || notice.item.as_ref().is_some_and(|item| item.urgent);
+        if urgent {
+            return Ok(false);
+        }
+        let Some(until) = self.quiet_of_until(&person, now()).await? else {
+            return Ok(false);
+        };
+        self.store.hold_notice(person, way, until).await?;
+        self.rescheduled.notify_one();
+        Ok(true)
+    }
+
+    /// When the quiet hours of a person that hold at `at` end.
+    async fn quiet_of_until(&self, person: &PersonId, at: i64) -> Result<Option<i64>, CoreError> {
+        let quiet = self.store.person_time(person.clone()).await?.quiet;
+        Ok(quiet.and_then(|quiet| schedule::quiet_until(&quiet, at)))
+    }
+
+    /// Tells what quiet hours that ended had held: one notice by each way of each person.
+    pub(crate) async fn tell_held(self: &Arc<Self>, at: i64) -> Result<(), CoreError> {
+        for held in self.store.held_due(at).await? {
+            // They may have been made longer meanwhile.
+            if let Some(until) = self.quiet_of_until(&held.person, at).await? {
+                self.store.release_held(held.person, until).await?;
+                continue;
+            }
+            let notice = Notice {
+                kind: Kind::Held(held.count),
+                conversation_id: None,
+                who: PROGRAM.to_owned(),
+                about: String::new(),
+                approval_id: None,
+                item: None,
+                change: None,
+            };
+            let with_text = self.store.notice_preferences().await?.with_text;
+            if held.way == "telegram" {
+                self.notify_on_telegram(&notice, with_text).await?;
+            } else {
+                self.push(&notice, with_text, Some(held.person.clone()))
+                    .await?;
+            }
+            self.store.told_held(held).await?;
         }
         Ok(())
     }
@@ -406,15 +493,34 @@ impl Inner {
         Ok(agent.map(|agent| agent.profile.name).unwrap_or_default())
     }
 
-    /// Sends to every browser that subscribed, without waiting for the services.
-    async fn push(self: &Arc<Self>, notice: &Notice, with_text: bool) -> Result<(), CoreError> {
-        let of = notice.item.as_ref().and_then(|item| item.owner.clone());
+    /// Sends to every browser that subscribed, without waiting for the services. `only` is the
+    /// person it is for, when it is not told by what the notice is about.
+    async fn push(
+        self: &Arc<Self>,
+        notice: &Notice,
+        with_text: bool,
+        only: Option<PersonId>,
+    ) -> Result<(), CoreError> {
+        let of = only.or_else(|| notice.item.as_ref().and_then(|item| item.owner.clone()));
         let subscriptions = self.store.subscriptions(now() - IDLE_END, of).await?;
         if subscriptions.is_empty() {
             return Ok(());
         }
         let key = Arc::new(self.push_identity().await?);
-        for subscription in subscriptions {
+        let mut quiet = HashMap::new();
+        for (person, subscription) in subscriptions {
+            // Counted once for a person, however many browsers they have.
+            let held = match quiet.get(&person) {
+                Some(held) => *held,
+                None => {
+                    let held = self.held(notice, person.clone(), "push").await?;
+                    quiet.insert(person, held);
+                    held
+                }
+            };
+            if held {
+                continue;
+            }
             let payload = payload(notice, with_text, subscription.language);
             let inner = Arc::clone(self);
             let key = Arc::clone(&key);
@@ -512,6 +618,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::NearLimit => words.near_limit,
         Kind::LimitReached => words.limit_reached,
         Kind::Reminder => words.reminder,
+        Kind::Held(count) => return words.held_back(count),
     };
     let happened = match notice
         .item
@@ -525,7 +632,8 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         }
         None => happened.to_owned(),
     };
-    let snippet = snippet(&notice.about);
+    let about = notice.about_in(words);
+    let snippet = snippet(&about);
     if with_text && !snippet.is_empty() {
         format!("{happened}\n{snippet}")
     } else {
@@ -585,7 +693,9 @@ impl Core {
         Ok(NoticeStatus {
             preferences,
             push_key: key.public_key(),
-            subscribed: subscriptions.iter().any(|one| one.browser_id == *browser),
+            subscribed: subscriptions
+                .iter()
+                .any(|(_, one)| one.browser_id == *browser),
             telegram: telegram.map(|link| inner.telegram_status(link)),
         })
     }
@@ -653,6 +763,7 @@ mod tests {
             about: about.to_owned(),
             approval_id: None,
             item: None,
+            change: None,
         }
     }
 

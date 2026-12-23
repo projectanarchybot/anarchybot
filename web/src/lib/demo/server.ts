@@ -297,6 +297,8 @@ export class DemoServer implements Connection {
         return this.#setWorkspace({ groups: without(this.#workspace.groups ?? [], question.id) })
       case 'answer':
         return this.#answer(question.approvalId, question.answer)
+      case 'undoAdjustment':
+        return this.#undoAdjustment(question.id)
       case 'answered':
         return this.#answered
       case 'home':
@@ -517,7 +519,7 @@ export class DemoServer implements Connection {
 
   #answer(approvalId: string, answer: Answer): void {
     const request = this.#workspace.requests.find((one) => one.approval.id === approvalId)
-    if (!request) return
+    if (!request) return this.#answerChange(approvalId, answer)
     const { conversationId, messageId, agentId, approval } = request
     setTimeout(() => {
       const conversation = this.#conversations.get(conversationId)
@@ -544,6 +546,27 @@ export class DemoServer implements Connection {
         text: refused ? 'Certo, não fiz. O que você quer mudar antes?' : 'Pronto. Deu certo e nada mais mudou no projeto.',
       })
     }, 700)
+  }
+
+  /** A change shown before being made, which is listed with no other request. */
+  #answerChange(approvalId: string, answer: Answer): void {
+    for (const { id: conversationId, messages } of this.#conversations.values()) {
+      const message = messages.find((one) => one.approval?.id === approvalId)
+      if (!message?.approval) continue
+      this.#emit({ type: 'approval', conversationId, messageId: message.id, approval: { ...message.approval, answer } })
+      const { change } = message.approval
+      if (change && answer !== 'refuse')
+        this.#emit({ type: 'adjusted', conversationId, messageId: message.id, adjustment: { ...change, id: approvalId, undone: false } })
+    }
+  }
+
+  #undoAdjustment(id: string): undefined {
+    for (const { id: conversationId, messages } of this.#conversations.values()) {
+      for (const message of messages) {
+        const adjustment = message.adjustments?.find((one) => one.id === id)
+        if (adjustment) this.#emit({ type: 'adjusted', conversationId, messageId: message.id, adjustment: { ...adjustment, undone: true } })
+      }
+    }
   }
 
   #search(text: string, projectId?: string) {

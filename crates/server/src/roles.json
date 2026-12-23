@@ -28,6 +28,8 @@
     {"type": "items"},
     {"type": "itemHistory", "id": "a"},
     {"type": "quiet"},
+    {"type": "setDevice", "look": {"theme": "dark", "language": "pt", "letters": "normal"}},
+    {"type": "undoAdjustment", "id": "a"},
     {"type": "flows"},
     {"type": "memory"},
     {"type": "skills"},

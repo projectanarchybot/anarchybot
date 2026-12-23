@@ -92,7 +92,7 @@
     justify-content: center;
     max-width: 36px;
     aspect-ratio: 1;
-    font-size: 12px;
+    font-size: calc(12px * var(--letters, 1));
     font-weight: 500;
   }
 

@@ -1,0 +1,452 @@
+//! Reads and changes each setting. Every change goes through the function the screen's command
+//! calls: there is no second way of changing the same thing.
+
+use std::sync::Arc;
+
+use anarchy_store::{
+    Agent, AnswerLength, AutomationId, FlowId, Manner, NoticeKinds, NoticeWay, Persona, Quiet,
+    Removal, Routine, RoutineId, StoreError, When,
+};
+use serde_json::{Value, json};
+
+use super::{Of, Setting};
+use crate::{Core, CoreError, Event, Inner};
+
+/// A value and the name of what it is of, when there are many.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Current {
+    pub(crate) value: String,
+    pub(crate) name: Option<String>,
+    /// What giving the value back needs, besides the value.
+    pub(crate) kept: Option<Value>,
+}
+
+impl Current {
+    fn of(value: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            ..Self::default()
+        }
+    }
+}
+
+const REMOVED: &str = "removed";
+const OFF: &str = "off";
+const APP_CLOSED: CoreError =
+    CoreError::Invalid("this is of the device: it only changes with the app open on it");
+const EVERY_DAY: [u8; 7] = [1, 2, 3, 4, 5, 6, 7];
+/// The ways and the kinds of notice, as `which` writes them.
+pub(super) const WAYS: [(&str, NoticeWay); 2] =
+    [("push", NoticeWay::Push), ("telegram", NoticeWay::Telegram)];
+pub(super) const KINDS: [&str; 5] = ["requests", "answers", "routines", "spending", "reminders"];
+
+pub(super) fn switched(on: bool) -> &'static str {
+    if on { "on" } else { OFF }
+}
+
+fn kind_in<'a>(kinds: &'a mut NoticeKinds, kind: &str) -> Option<&'a mut bool> {
+    match kind {
+        "requests" => Some(&mut kinds.requests),
+        "answers" => Some(&mut kinds.answers),
+        "routines" => Some(&mut kinds.routines),
+        "spending" => Some(&mut kinds.limit),
+        "reminders" => Some(&mut kinds.reminders),
+        _ => None,
+    }
+}
+
+/// `push.answers`: the way and the kind of a notice.
+fn notice(target: Option<&str>) -> Result<(NoticeWay, &str), CoreError> {
+    let found = target.and_then(|target| {
+        let (way, kind) = target.split_once('.')?;
+        let (_, way) = WAYS.iter().find(|(name, _)| *name == way)?;
+        KINDS.contains(&kind).then_some((*way, kind))
+    });
+    found.ok_or(CoreError::Invalid(
+        "say which notice: push or telegram, then a dot and requests, answers, routines, \
+         spending or reminders",
+    ))
+}
+
+fn id_of<T: std::str::FromStr>(target: Option<&str>) -> Result<T, CoreError> {
+    target
+        .and_then(|target| target.parse().ok())
+        .ok_or(CoreError::Invalid("say which one"))
+}
+
+/// The quiet hours as one text: `22:00-07:00`, or `off`.
+fn hours(quiet: Option<&Quiet>) -> String {
+    quiet.map_or_else(
+        || OFF.to_owned(),
+        |quiet| format!("{}-{}", quiet.from, quiet.to),
+    )
+}
+
+fn days_of(text: &str) -> Vec<u8> {
+    text.split(',')
+        .filter_map(|day| day.trim().parse().ok())
+        .collect()
+}
+
+fn days_as_text(days: &[u8]) -> String {
+    let days: Vec<_> = days.iter().map(ToString::to_string).collect();
+    days.join(",")
+}
+
+impl Inner {
+    /// A handle on the whole team, for the functions the screen calls.
+    fn as_core(self: &Arc<Self>) -> Core {
+        Core {
+            inner: Arc::clone(self),
+            stop: None,
+            scheduler: None,
+        }
+    }
+
+    pub(crate) async fn routine_of(
+        &self,
+        of: &Of,
+        target: Option<&str>,
+    ) -> Result<Option<Routine>, CoreError> {
+        let id: RoutineId = id_of(target)?;
+        match self.store.routine(id).await {
+            Ok(routine) => Ok((routine.project_id == of.project).then_some(routine)),
+            Err(StoreError::NotFound(_)) => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    async fn bot_name(&self, id: &anarchy_store::AgentId) -> Result<String, CoreError> {
+        let agents: Vec<Agent> = self.store.agents().await?;
+        let found = agents.into_iter().find(|agent| agent.id == *id);
+        Ok(found.map(|agent| agent.profile.name).unwrap_or_default())
+    }
+
+    /// What a setting is now.
+    pub(crate) async fn current(
+        &self,
+        setting: Setting,
+        of: &Of,
+        target: Option<&str>,
+    ) -> Result<Current, CoreError> {
+        let device = || {
+            let browser = of.browser.as_ref().ok_or(APP_CLOSED)?;
+            self.devices.look(browser).ok_or(APP_CLOSED)
+        };
+        let gone = || CoreError::Invalid("there is no such one");
+        Ok(match setting {
+            Setting::Theme => Current::of(device()?.theme),
+            Setting::Language => Current::of(device()?.language),
+            Setting::Letters => Current::of(device()?.letters),
+            Setting::Mode => {
+                let modes = self.store.modes().await?;
+                let advanced = modes
+                    .iter()
+                    .any(|mode| mode.person_id == of.person && mode.advanced);
+                Current::of(if advanced { "complete" } else { "simple" })
+            }
+            Setting::Notices => {
+                let (way, kind) = notice(target)?;
+                let preferences = self.store.notice_preferences().await?;
+                let mut kinds = match way {
+                    NoticeWay::Push => preferences.push,
+                    NoticeWay::Telegram => preferences.telegram,
+                };
+                let on = kind_in(&mut kinds, kind).is_some_and(|on| *on);
+                Current {
+                    name: target.map(str::to_owned),
+                    ..Current::of(switched(on))
+                }
+            }
+            Setting::NoticeText => {
+                Current::of(switched(self.store.notice_preferences().await?.with_text))
+            }
+            Setting::Quiet => {
+                let quiet = self.store.person_time(of.person.clone()).await?.quiet;
+                Current {
+                    value: hours(quiet.as_ref()),
+                    name: None,
+                    kept: quiet.map(|quiet| json!(quiet)),
+                }
+            }
+            Setting::Manner | Setting::Length | Setting::CallsMe => {
+                let persona = self.store.persona(of.person.clone()).await?;
+                Current::of(match setting {
+                    Setting::Manner => persona.manner.as_str().to_owned(),
+                    Setting::Length => persona.length.as_str().to_owned(),
+                    _ => persona.calls_me,
+                })
+            }
+            Setting::Routine
+            | Setting::RoutineTime
+            | Setting::RoutineDays
+            | Setting::RoutineBot => {
+                let Some(routine) = self.routine_of(of, target).await? else {
+                    return match setting {
+                        Setting::Routine => Ok(Current::of(REMOVED)),
+                        _ => Err(gone()),
+                    };
+                };
+                let plan = routine.plan;
+                let value = match (setting, &plan.when) {
+                    (Setting::Routine, _) => switched(plan.on).to_owned(),
+                    (Setting::RoutineBot, _) => self.bot_name(&plan.agent_id).await?,
+                    (Setting::RoutineTime, When::Clock { at, .. }) => at.clone(),
+                    (Setting::RoutineDays, When::Clock { days, .. }) => days_as_text(days),
+                    _ => return Err(CoreError::Invalid("this routine does not run at an hour")),
+                };
+                Current {
+                    name: Some(plan.name),
+                    ..Current::of(value)
+                }
+            }
+            Setting::Automation | Setting::AutomationBot => {
+                let id: AutomationId = id_of(target)?;
+                let all = self.store.automations(of.person.clone()).await?;
+                let Some(automation) = all.into_iter().find(|one| one.plan.id == id) else {
+                    return match setting {
+                        Setting::Automation => Ok(Current::of(REMOVED)),
+                        _ => Err(gone()),
+                    };
+                };
+                let plan = automation.plan;
+                let value = if setting == Setting::Automation {
+                    switched(plan.on).to_owned()
+                } else {
+                    let mut bots = plan.steps.iter().map(|step| &step.agent_id);
+                    let first = bots.next().ok_or_else(gone)?;
+                    if bots.any(|bot| bot != first) {
+                        return Err(CoreError::Invalid(
+                            "several bots act in it: it is changed on the screen",
+                        ));
+                    }
+                    self.bot_name(first).await?
+                };
+                Current {
+                    name: Some(plan.name),
+                    ..Current::of(value)
+                }
+            }
+            Setting::Flow => {
+                let id: FlowId = id_of(target)?;
+                let flows = self.store.flows(of.project.clone()).await?;
+                match flows.into_iter().find(|flow| flow.id == id) {
+                    Some(flow) => Current {
+                        name: Some(flow.name),
+                        ..Current::of("kept")
+                    },
+                    None => Current::of(REMOVED),
+                }
+            }
+            Setting::Keys
+            | Setting::Accounts
+            | Setting::MailAccount
+            | Setting::People
+            | Setting::Terminal
+            | Setting::Autonomy
+            | Setting::Export
+            | Setting::Providers
+            | Setting::Connectors
+            | Setting::Models
+            | Setting::Spending => return Err(CoreError::Invalid("only the person does this")),
+        })
+    }
+
+    /// Changes a setting to `value`, by the function of the screen. What a removal took away
+    /// comes back from `kept`. Returns what to tell the browser, for what is of the device.
+    pub(crate) async fn set(
+        self: &Arc<Self>,
+        setting: Setting,
+        of: &Of,
+        target: Option<&str>,
+        value: &str,
+        kept: Option<&Value>,
+    ) -> Result<Option<Event>, CoreError> {
+        let core = self.as_core();
+        let person = of.person.clone();
+        match setting {
+            Setting::Theme | Setting::Language | Setting::Letters => {
+                let browser = of.browser.clone().ok_or(APP_CLOSED)?;
+                self.devices.look(&browser).ok_or(APP_CLOSED)?;
+                let value = value.to_owned();
+                self.devices.change(&browser, |look| match setting {
+                    Setting::Theme => look.theme.clone_from(&value),
+                    Setting::Language => look.language.clone_from(&value),
+                    _ => look.letters.clone_from(&value),
+                });
+                return Ok(Some(Event::Appearance {
+                    browser,
+                    setting: setting.key(),
+                    value,
+                }));
+            }
+            Setting::Mode => core.set_advanced(person, value == "complete").await?,
+            Setting::Notices => {
+                let (way, kind) = notice(target)?;
+                let preferences = self.store.notice_preferences().await?;
+                let mut kinds = match way {
+                    NoticeWay::Push => preferences.push,
+                    NoticeWay::Telegram => preferences.telegram,
+                };
+                if let Some(on) = kind_in(&mut kinds, kind) {
+                    *on = value == "on";
+                }
+                core.set_notice_kinds(way, kinds).await?;
+            }
+            Setting::NoticeText => core.set_notice_text(value == "on").await?,
+            Setting::Quiet => {
+                let quiet = self.quiet_of(&person, value, kept).await?;
+                core.set_quiet(person, quiet).await?;
+            }
+            Setting::Manner | Setting::Length | Setting::CallsMe => {
+                let mut persona: Persona = self.store.persona(person.clone()).await?;
+                match setting {
+                    Setting::Manner => persona.manner = read::<Manner>(value)?,
+                    Setting::Length => persona.length = read::<AnswerLength>(value)?,
+                    _ => value.clone_into(&mut persona.calls_me),
+                }
+                core.set_persona(person, persona).await?;
+            }
+            Setting::Routine
+            | Setting::RoutineTime
+            | Setting::RoutineDays
+            | Setting::RoutineBot => {
+                let Some(routine) = self.routine_of(of, target).await? else {
+                    return self.put_back(Removal::Routine, kept).await.map(|()| None);
+                };
+                let mut plan = routine.plan;
+                match setting {
+                    Setting::Routine if value == REMOVED => {
+                        core.remove_routine(plan.id).await?;
+                        return Ok(None);
+                    }
+                    Setting::Routine => plan.on = value == "on",
+                    Setting::RoutineBot => plan.agent_id = self.bot_named(value).await?,
+                    _ => {
+                        let When::Clock { days, at, .. } = &mut plan.when else {
+                            return Err(CoreError::Invalid("this routine does not run at an hour"));
+                        };
+                        if setting == Setting::RoutineTime {
+                            value.clone_into(at);
+                        } else {
+                            *days = days_of(value);
+                        }
+                    }
+                }
+                core.save_routine(of.project.clone(), plan, person).await?;
+            }
+            Setting::Automation | Setting::AutomationBot => {
+                let id: AutomationId = id_of(target)?;
+                let all = self.store.automations(person.clone()).await?;
+                let Some(automation) = all.into_iter().find(|one| one.plan.id == id) else {
+                    return self
+                        .put_back(Removal::Automation, kept)
+                        .await
+                        .map(|()| None);
+                };
+                if setting == Setting::AutomationBot {
+                    let bot = self.bot_named(value).await?;
+                    let mut plan = automation.plan;
+                    for step in &mut plan.steps {
+                        step.agent_id = bot.clone();
+                    }
+                    core.save_automation(automation.project_id, plan, person)
+                        .await?;
+                } else if value == REMOVED {
+                    core.remove_automation(person, id).await?;
+                } else {
+                    core.set_automation(person, id, value == "on").await?;
+                }
+            }
+            Setting::Flow => {
+                if value == REMOVED {
+                    core.remove_flow(id_of(target)?).await?;
+                } else {
+                    self.put_back(Removal::Flow, kept).await?;
+                }
+            }
+            Setting::Keys
+            | Setting::Accounts
+            | Setting::MailAccount
+            | Setting::People
+            | Setting::Terminal
+            | Setting::Autonomy
+            | Setting::Export
+            | Setting::Providers
+            | Setting::Connectors
+            | Setting::Models
+            | Setting::Spending => return Err(CoreError::Invalid("only the person does this")),
+        }
+        Ok(None)
+    }
+
+    /// The quiet hours `value` asks for, keeping the days there were.
+    async fn quiet_of(
+        &self,
+        person: &anarchy_store::PersonId,
+        value: &str,
+        kept: Option<&Value>,
+    ) -> Result<Quiet, CoreError> {
+        let before: Option<Quiet> = kept.and_then(|kept| serde_json::from_value(kept.clone()).ok());
+        // Giving back what there was takes it whole.
+        if let Some(before) = before
+            .as_ref()
+            .filter(|before| hours(Some(before)) == value)
+        {
+            return Ok(before.clone());
+        }
+        let now = self.store.person_time(person.clone()).await?.quiet;
+        let zone = self.zone_of(Some(person.clone())).await?.1;
+        let (from, to, days) = match value.split_once('-') {
+            Some((from, to)) => {
+                let days = now
+                    .or(before)
+                    .map_or(EVERY_DAY.to_vec(), |quiet| quiet.days);
+                (from.to_owned(), to.to_owned(), days)
+            }
+            // No day left ends them.
+            None => {
+                let (from, to) = now.map_or_else(
+                    || ("22:00".to_owned(), "07:00".to_owned()),
+                    |quiet| (quiet.from, quiet.to),
+                );
+                (from, to, Vec::new())
+            }
+        };
+        Ok(Quiet {
+            from,
+            to,
+            zone,
+            days,
+        })
+    }
+
+    pub(crate) async fn bot_named(&self, name: &str) -> Result<anarchy_store::AgentId, CoreError> {
+        let name = name.trim().to_lowercase();
+        let agents = self.store.agents().await?;
+        agents
+            .into_iter()
+            .find(|agent| !agent.removed && agent.profile.name.to_lowercase() == name)
+            .map(|agent| agent.id)
+            .ok_or(CoreError::Invalid(
+                "there is no bot by that name: use the names of the team",
+            ))
+    }
+
+    async fn put_back(&self, of: Removal, kept: Option<&Value>) -> Result<(), CoreError> {
+        let kept = kept.ok_or(CoreError::Invalid("what was removed was not kept"))?;
+        self.store.put_back(of, kept.clone()).await?;
+        self.rescheduled.notify_one();
+        self.tell(match of {
+            Removal::Routine => Event::Routines,
+            Removal::Automation => Event::Automations,
+            Removal::Flow => Event::Flows,
+        });
+        Ok(())
+    }
+}
+
+fn read<T: serde::de::DeserializeOwned>(value: &str) -> Result<T, CoreError> {
+    serde_json::from_value(value.into())
+        .map_err(|_| CoreError::Invalid("it does not take this value"))
+}

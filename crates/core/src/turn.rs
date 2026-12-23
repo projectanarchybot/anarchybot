@@ -329,6 +329,7 @@ impl Inner {
         {
             self.note_limits(&account.id, &draft.quota).await;
         }
+        draft.toolbox.answer_ended();
         let quiet = draft.toolbox.quiet();
         if let Some(whole) = draft.whole.take() {
             self.store.keep_answer(turn.id, team::cut_answer(whole));

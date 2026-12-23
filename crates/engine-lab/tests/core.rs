@@ -2,6 +2,8 @@
 
 #[path = "core/accounts.rs"]
 mod accounts;
+#[path = "core/adjusting.rs"]
+mod adjusting;
 #[path = "core/assistant.rs"]
 mod assistant;
 #[path = "core/automations.rs"]

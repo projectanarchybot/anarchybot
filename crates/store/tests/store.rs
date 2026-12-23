@@ -580,6 +580,7 @@ impl Fixture {
     async fn asked(&self, expires_at: i64) -> Result<ApprovalId> {
         let turn = self.started().await?;
         let approval = Approval {
+            change: None,
             id: ApprovalId::random(),
             kind: StepKind::Command,
             target: "make".to_owned(),

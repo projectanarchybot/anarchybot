@@ -39,7 +39,7 @@
         {#if chosen}<span class="pointer-events-none absolute top-3 right-3 flex size-6 items-center justify-center text-white"><Icon name="check" size={14} /></span>{/if}
         <Bot agent={bot} size={92} state={chosen ? 'done' : 'resting'} />
         <span class="flex flex-col">
-          <span class="text-[17px] font-semibold">{words.name}</span>
+          <span class="text-[calc(17px*var(--letters,1))] font-semibold">{words.name}</span>
           <span class="text-14 text-muted">{words.job}</span>
         </span>
       </label>
@@ -54,7 +54,7 @@
     >
       <span class="flex size-16 items-center justify-center rounded-full surface"><Icon name="plus" size={26} /></span>
       <span class="flex flex-col">
-        <span class="text-[17px] font-semibold">{t.firstUse.own}</span>
+        <span class="text-[calc(17px*var(--letters,1))] font-semibold">{t.firstUse.own}</span>
         <span class="text-14 text-muted">{t.firstUse.ownNote}</span>
       </span>
     </button>

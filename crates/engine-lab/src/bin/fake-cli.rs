@@ -362,6 +362,19 @@ impl Turn<'_> {
                     return End::Interrupted;
                 }
             }
+            // One command after the other in the same answer: `all use read a.txt && tool x {}`.
+            "all" => {
+                for one in argument.split(" && ") {
+                    let end = Turn {
+                        prompt: one,
+                        ..*self
+                    }
+                    .run();
+                    if !matches!(end, End::Completed) {
+                        return end;
+                    }
+                }
+            }
             // Asks each of the teammates the same, one after the other: `each Ivo,Dora echo oi`.
             "each" => {
                 let (names, task) = argument.split_once(' ').unwrap_or((argument, ""));

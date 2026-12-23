@@ -1,7 +1,10 @@
 <script lang="ts">
   import type { Approval } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
+  import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
+  import { more } from '../ui/moreIcons'
+  import { labelOf, lookOf, valueOf, verbOf } from './adjusted'
   import AnswerButtons from './AnswerButtons.svelte'
 
   type Props = {
@@ -12,26 +15,48 @@
   }
   let { approval, agentName, onleave }: Props = $props()
 
-  const title = $derived(t.wants(agentName, t.requestNames[approval.kind]))
+  const change = $derived(approval.change)
+  const title = $derived(change ? `${verbOf(change)} ${labelOf(change.setting, change.name)}` : t.wants(agentName, t.requestNames[approval.kind]))
 </script>
 
 <section
-  class={['card', approval.answer && 'leaving']}
+  class={['card', change && 'change', approval.answer && 'leaving']}
   aria-label={title}
   onanimationend={(event) => approval.answer && event.target === event.currentTarget && onleave()}
 >
-  <div class="flex items-center gap-3">
-    <span class="max-mid:hidden"><IconTile icon="hand" tone="orange" /></span>
-    <div class="min-w-0">
-      <h3 class="text-16 font-semibold">{title}</h3>
-      {#if approval.reason}<p class="text-13 text-muted [overflow-wrap:anywhere]">{approval.reason}</p>{/if}
+  {#if change}
+    {const look = $derived(lookOf(change.setting))}
+    <div class="flex items-center gap-3">
+      <Icon name={look.icon} color={look.color} size={32} />
+      <h3 class="min-w-0 flex-1 text-16 leading-[22px] font-semibold [overflow-wrap:anywhere]">{title}</h3>
     </div>
-  </div>
 
-  <!-- Always whole, however long: the person answers for exactly this. -->
-  <code class="command max-h-50">{approval.command ?? approval.target}</code>
+    <dl>
+      <div class="flex min-h-7 items-center gap-2 text-13 leading-[18px]">
+        <dt class="min-w-0 flex-1 text-muted">{t.adjust.names[change.setting] ?? change.setting}</dt>
+        <dd class="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]">
+          <span class="text-muted">{valueOf(change.setting, change.before)}</span>
+          <Icon name={more.arrowRight} size={14} class="text-muted" />
+          <span class="font-semibold">{valueOf(change.setting, change.after)}</span>
+        </dd>
+      </div>
+    </dl>
 
-  <AnswerButtons {approval} />
+    <AnswerButtons {approval} pair={{ allow: verbOf(change), refuse: t.adjust.notNow }} />
+  {:else}
+    <div class="flex items-center gap-3">
+      <span class="max-mid:hidden"><IconTile icon="hand" tone="orange" /></span>
+      <div class="min-w-0">
+        <h3 class="text-16 font-semibold">{title}</h3>
+        {#if approval.reason}<p class="text-13 text-muted [overflow-wrap:anywhere]">{approval.reason}</p>{/if}
+      </div>
+    </div>
+
+    <!-- Always whole, however long: the person answers for exactly this. -->
+    <code class="command max-h-50">{approval.command ?? approval.target}</code>
+
+    <AnswerButtons {approval} />
+  {/if}
 </section>
 
 <style>
@@ -53,6 +78,16 @@
       border-radius: 24px;
       background: var(--panel);
     }
+  }
+
+  /* A change is read, not warned of. */
+  .change {
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: var(--card);
+    box-shadow: none;
   }
 
   /* Long enough to see what was decided. */

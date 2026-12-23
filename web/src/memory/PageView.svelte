@@ -125,7 +125,7 @@
   /* A page is read as a document: its sections are drawn larger than those of an answer. */
   .page :global(:is(h3, h4)) {
     margin-top: 8px;
-    font-size: 18px;
+    font-size: calc(18px * var(--letters, 1));
     line-height: 24px;
   }
 </style>
