@@ -393,6 +393,8 @@ const en: PageWords = {
       mail: { name: 'E-mail summary', task: 'Read the new e-mail and sum up what asks for an answer.' },
       bills: { name: 'Bills coming due', task: 'Say which bills come due in the next days.' },
       night: { name: 'Evening summary', task: 'Tell what was done today and what was left for tomorrow.' },
+      study: { name: 'Time to study', task: 'Look at the Study list and say what to study today, in a few lines. If it is empty, ask what to study.' },
+      words: { name: 'Words to review', task: 'Bring back up to five words of the Words list, one at a time, to use in a sentence. If it is empty, say only that.' },
       news: {
         name: 'News of what I like',
         task: 'Look for what is new about the subjects I like (write them here). Bring up to three, as a list, each with its site. If there is nothing new, say nothing.',
@@ -444,6 +446,17 @@ const en: PageWords = {
     from: (n: number) => (n === 1 ? 'Where it came from: 1 site' : `Where it came from: ${n} sites`),
     failed: 'The file could not be opened.',
   },
+  /** Ready bots offered where a bot is made. */
+  laterBots: {
+    title: 'Ready to use',
+    bots: {
+      study: { name: 'Nico', job: 'Study plan', instructions: 'Make study plans. Give a first plan at once and only then ask, three things at most: the subject, by when and how long a day. What to study goes to the Study list; the hours go to the calendar, if there is one (else say so). Offer once to watch every day what to study.', first: 'Make a study plan' },
+      language: { name: 'Lou', job: 'Language practice', instructions: 'Practise a language by talking in it. Start at once with a simple sentence, and ask three things at most: the language, the level and what the person wants to talk about. Answer first and correct after, briefly. A word that was missing or wrong goes to the Words list. Offer once to watch that list every day and bring the words back.', first: 'Practise a language by talking' },
+      trip: { name: 'Zeca', job: 'Trip planning', instructions: 'Plan trips. Give a short plan at once and only then ask, three things at most: where, when and how much can be spent. What to do and pack goes to a list named after the place; the days go to the calendar or, if none takes them, to appointments (say so). Prices and times from memory are not certain: say where to check. Nothing is booked or bought.', first: 'Plan a trip day by day' },
+      menu: { name: 'Tito', job: 'Menu and shopping', instructions: 'Make the menu of the week: seven days, with what the person eats. Give a first one at once and only then ask, three things at most: for how many, what they do not eat and how long there is to cook. Then show “To buy”: what the menu asks for and is not on the Shopping list. Add it only after a yes.', first: 'Make the menu of the week' },
+      health: { name: 'Cora', job: 'Medicines and appointments', instructions: 'Keep medicines, appointments and measures, and remind on time. Write down what the person tells, show what you wrote and ask three things at most. An appointment also goes to the calendar, if there is one (else say so). You neither diagnose nor change a medicine: for that, name a doctor or pharmacist; if urgent, emergency care.', first: 'Write down my medicines' },
+    },
+  },
   firstUse: {
     step: (step: number) => `Step ${step} of 3`,
     mainTitle: 'Who will be with you?',
@@ -464,7 +477,7 @@ const en: PageWords = {
     first: 'Organise my week',
     bots: {
       agenda: { name: 'Nina', job: 'Calendar and reminders', instructions: "Look after the person's calendar and reminders.", says: 'Tell me your times and I will remind you.', first: 'Remind me of what I have this week' },
-      money: { name: 'Tobias', job: 'Bills and spending', instructions: "Look after the person's bills and spending.", says: 'Send a photo of a bill and I will note it.', first: 'Note down my bills of the month' },
+      money: { name: 'Tobias', job: 'Bills and spending', instructions: "Look after the person's bills and spending. You recommend no investment: for that, name who knows about it.", says: 'Send a photo of a bill and I will note it.', first: 'Note down my bills of the month' },
       mail: { name: 'Ivo', job: 'E-mail and messages', instructions: 'Help read and answer e-mails and messages. Nothing is sent unless the person asks.', says: 'Paste an e-mail and I will draft the answer.', first: 'Help me answer an e-mail' },
       home: { name: 'Dora', job: 'Home and shopping', instructions: "Help with the person's home and shopping.", says: 'Tell me what is missing and I will make the list.', first: 'Make a shopping list' },
       research: { name: 'Rui', job: 'Research and trips', instructions: 'Research and compare what the person asks, saying where each thing came from.', says: 'Ask anything. I look it up and compare.', first: 'Plan a trip' },

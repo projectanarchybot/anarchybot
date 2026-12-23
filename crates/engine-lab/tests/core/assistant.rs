@@ -1,6 +1,6 @@
 //! The assistant of a person: what the first use makes, and what it is told.
 
-use anarchy_core::{CoreError, NewAssistant, Secret};
+use anarchy_core::{CoreError, NewAssistant, NewBot, READY_BOTS, Secret};
 use anarchy_store::{
     AgentId, AnswerLength, Autonomy, Color, ConversationId, Engine, Manner, MessageId, PersonId,
     Persona, Shape, Subject,
@@ -131,6 +131,50 @@ async fn the_assistant_reaches_the_mail_and_the_calendar_until_they_are_turned_o
 
         assert_eq!(offered.contains("mail_find"), on, "{offered}");
         assert_eq!(offered.contains("calendar_find"), on, "{offered}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn each_ready_bot_is_made_with_what_its_job_needs_and_answers() -> Result<()> {
+    let team = connected().await?;
+    for ready in READY_BOTS {
+        let new = NewBot {
+            agent_id: AgentId::random(),
+            ready: Some(ready.key.to_owned()),
+            name: ready.key.to_owned(),
+            role: "Ajuda".to_owned(),
+            instructions: format!("Instrução de {}.", ready.key),
+            shape: ready.shape,
+            color: ready.color,
+        };
+        let id = new.agent_id.clone();
+        team.core.add_bot(new).await?;
+
+        let conversation = converse_and_wait(&team, &id, "told").await?;
+        let told = last_text(&team, &conversation).await?;
+        assert!(
+            told.contains(&format!("Instrução de {}.", ready.key)),
+            "{told}"
+        );
+
+        let conversation = converse_and_wait(&team, &id, "tools").await?;
+        let offered = last_text(&team, &conversation).await?;
+        assert!(offered.contains("things_put"), "{offered}");
+        assert!(offered.contains("watch_start"), "{offered}");
+        assert_eq!(
+            offered.contains("calendar_put"),
+            ready.calendar,
+            "{offered}"
+        );
+
+        // With no calendar linked, writing to one says so.
+        if ready.calendar {
+            let put = r#"tool calendar_put {"title":"x","start":"2027-01-05"}"#;
+            let conversation = converse_and_wait(&team, &id, put).await?;
+            let answer = last_text(&team, &conversation).await?;
+            assert!(answer.contains("no calendar"), "{answer}");
+        }
     }
     Ok(())
 }

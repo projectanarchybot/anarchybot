@@ -104,10 +104,17 @@ impl Session {
     }
 }
 
-async fn turned(app: &App, on: bool) -> Result<(), Trouble> {
+async fn turned(app: &Arc<App>, on: bool) -> Result<(), Trouble> {
     if on {
         let origin = app.tailnet.turn_on().await?;
+        let certifying = (Arc::clone(app), origin.clone());
         app.access.set_private(Some(origin));
+        app.spawn(async move {
+            let (app, origin) = certifying;
+            if let Some(name) = host_of(&origin) {
+                app.tailnet.certify(name).await;
+            }
+        });
         Ok(())
     } else {
         // Refused from now, whether or not its program turns it off.

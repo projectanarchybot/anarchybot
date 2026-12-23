@@ -9,27 +9,64 @@ pub struct ReadyBot {
     pub key: &'static str,
     pub shape: Shape,
     pub color: Color,
-    /// What it needs of the internet and of a browser for its job.
+    /// Offered where a bot is made, not on the first use.
+    pub later: bool,
+    /// What it needs of the internet, a browser and the calendar for its job.
     #[serde(skip)]
     pub web: bool,
     #[serde(skip)]
     pub browser: bool,
+    #[serde(skip)]
+    pub calendar: bool,
 }
 
-const fn bot(key: &'static str, shape: Shape, color: Color, browser: bool) -> ReadyBot {
+const fn bot(key: &'static str, shape: Shape, color: Color) -> ReadyBot {
     ReadyBot {
         key,
         shape,
         color,
+        later: false,
         web: true,
-        browser,
+        browser: false,
+        calendar: false,
     }
 }
 
-pub const READY_BOTS: [ReadyBot; 5] = [
-    bot("agenda", Shape::Arch, Color::Orange, false),
-    bot("money", Shape::Clover, Color::Blue, false),
-    bot("mail", Shape::Leaf, Color::Green, true),
-    bot("home", Shape::Shield, Color::Pink, true),
-    bot("research", Shape::Burst, Color::Yellow, true),
+impl ReadyBot {
+    const fn browsing(self) -> Self {
+        Self {
+            browser: true,
+            ..self
+        }
+    }
+
+    const fn dated(self) -> Self {
+        Self {
+            calendar: true,
+            ..self
+        }
+    }
+
+    const fn later(self) -> Self {
+        Self {
+            later: true,
+            ..self
+        }
+    }
+}
+
+pub const READY_BOTS: [ReadyBot; 10] = [
+    bot("agenda", Shape::Arch, Color::Orange).dated(),
+    bot("money", Shape::Clover, Color::Blue),
+    bot("mail", Shape::Leaf, Color::Green).browsing(),
+    bot("home", Shape::Shield, Color::Pink).browsing(),
+    bot("research", Shape::Burst, Color::Yellow).browsing(),
+    bot("study", Shape::Clover, Color::Violet).dated().later(),
+    bot("language", Shape::Leaf, Color::Yellow).later(),
+    bot("trip", Shape::Burst, Color::Blue)
+        .browsing()
+        .dated()
+        .later(),
+    bot("menu", Shape::Arch, Color::Green).later(),
+    bot("health", Shape::Shield, Color::Orange).dated().later(),
 ];
