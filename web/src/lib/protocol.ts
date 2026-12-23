@@ -1351,6 +1351,9 @@ export type MovePlan = {
 /** Why the private network is not as asked. */
 export type NetworkTrouble = 'missing' | 'signedOut' | 'httpsOff' | 'denied' | 'taken' | 'gone' | 'failed'
 
+/** Why the network of the house does not reach the server. */
+export type HouseTrouble = 'noNetwork' | 'taken' | 'failed'
+
 /** Why the certificate of the server is not being replaced. */
 export type CertificateProblem = 'port' | 'name' | 'refused' | 'unreachable' | 'files'
 
@@ -1360,19 +1363,21 @@ export type Places = {
   local: string
   /** `name`: the address in the private network, when it can be told. */
   private: { on: boolean; name?: string; trouble?: NetworkTrouble }
+  /** In the network of the house, by the numbers of `address`. Absent where there is no such thing. */
+  network?: { on: boolean; address?: string; trouble?: HouseTrouble }
   /** The name given at the start, of a server of one's own. */
   own?: string
   /** Of the certificate the program takes care of. `days` until it ends. */
   certificate?: { days?: number; problem?: CertificateProblem }
-  /** Turning the private network off takes the code of the program. */
+  /** Turning the private network or the one of the house off takes the code of the program. */
   needsCode: boolean
 }
 
 /** What brings another device in, once. `url` only when it can reach the server. */
 export type Pairing = { code: string; seconds: number; url?: string }
 
-/** Turning the private network on takes the code of the program, always. */
-export type PlacesQuestion = { type: 'places' } | { type: 'setPrivate'; on: boolean; code?: string } | { type: 'pair' }
+/** Turning the private network or the one of the house on takes the code of the program, always. */
+export type PlacesQuestion = { type: 'places' } | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string } | { type: 'pair' }
 
 export type Settings = {
   engines: EngineInfo[]
@@ -2182,6 +2187,7 @@ export const ANSWERED_IN = {
   undoBotDefault: 'general',
   places: 'places',
   setPrivate: 'places',
+  setNetwork: 'places',
   pair: 'pairing',
   setKey: 'settings',
   connect: 'settings',

@@ -409,7 +409,10 @@ impl Session {
                 conversation_id,
                 message_id,
             } => return self.learn(request, conversation_id, message_id),
-            command @ (Command::Places | Command::SetPrivate { .. } | Command::Pair) => {
+            command @ (Command::Places
+            | Command::SetPrivate { .. }
+            | Command::SetNetwork { .. }
+            | Command::Pair) => {
                 return self.places(request, command);
             }
             command => self.act(command).await,
@@ -1272,6 +1275,7 @@ impl Session {
             | Command::SetTerminal { .. }
             | Command::Places
             | Command::SetPrivate { .. }
+            | Command::SetNetwork { .. }
             | Command::Pair
             | Command::PreviewPorts
             | Command::OpenPreview { .. }

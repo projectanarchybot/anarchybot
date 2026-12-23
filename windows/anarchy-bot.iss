@@ -12,7 +12,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableDirPage=yes
 DisableProgramGroupPage=yes
-UninstallDisplayIcon={app}\anarchy-bot.exe
+SetupIconFile=anarchy-bot.ico
+UninstallDisplayIcon={app}\anarchy-bot.ico
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
@@ -45,12 +46,13 @@ Name: "autostart"; Description: "{cm:AutoStart}"; Flags: unchecked
 Source: "{#Build}\anarchy-bot.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\anarchy-botw.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\anarchy-voice.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "anarchy-bot.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\anarchy-bot"; Filename: "{app}\anarchy-botw.exe"; Parameters: "open"; IconFilename: "{app}\anarchy-bot.exe"
-Name: "{group}\{cm:StopIt}"; Filename: "{app}\anarchy-botw.exe"; Parameters: "stop"; IconFilename: "{app}\anarchy-bot.exe"
+Name: "{group}\anarchy-bot"; Filename: "{app}\anarchy-botw.exe"; Parameters: "open"; IconFilename: "{app}\anarchy-bot.ico"
+Name: "{group}\{cm:StopIt}"; Filename: "{app}\anarchy-botw.exe"; Parameters: "stop"; IconFilename: "{app}\anarchy-bot.ico"
 Name: "{group}\{cm:SeeCode}"; Filename: "{app}\anarchy-bot.exe"; Parameters: "code --wait ""{cm:CodeUse}"""
 
 [Registry]

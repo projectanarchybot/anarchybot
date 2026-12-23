@@ -1,3 +1,5 @@
+<img src="web/public/icon.svg" width="72" alt="">
+
 # anarchy-bot
 
 Um assistente pessoal no navegador, feito de bots que trabalham juntos, usando o Claude Code e o Codex instalados no seu computador.
@@ -31,8 +33,8 @@ Abra o link que ele mostra. Só este computador consegue acessar. Para usar de o
 | `--address` | Endereço público, como `https://time.exemplo.com` | só este computador |
 | `--listen` | De onde aceita conexões | `127.0.0.1` |
 | `--preview-address` | Endereço público da prévia, outro que não o de `--address` | sem prévia fora deste computador |
-| `--domain` | Nome na internet em que o próprio programa atende por HTTPS | sem HTTPS |
-| `--certificate`, `--certificate-key` | Certificado e chave seus para o nome de `--domain` | o programa pede um ao Let's Encrypt |
+| `--domain` | Nome na internet, ou o IP público, em que o próprio programa atende por HTTPS | sem HTTPS |
+| `--certificate`, `--certificate-key` | Certificado e chave seus para o endereço de `--domain` | o programa pede um ao Let's Encrypt |
 | `--tailscale` | Programa do Tailscale | o instalado no computador |
 | `--shell` | Programa do terminal | `$SHELL`, ou `/bin/sh`; no Windows, o PowerShell |
 | `--find` | GNU `find`, para listar as portas do projeto (só no Linux) | `find` |
@@ -63,15 +65,15 @@ Com o [Tailscale](https://tailscale.com) instalado neste computador e no celular
 
 ### Num servidor seu
 
-Para ficar sempre ligado, num servidor alugado ou numa máquina sua, com um domínio. Aponte o domínio para o servidor (registro A) e rode nele, com o arquivo `install-server.sh` da versão publicada:
+Para ficar sempre ligado, num servidor alugado ou numa máquina sua, com um domínio ou só com o IP dela. Se tiver domínio, aponte-o para o servidor (registro A). Rode nele, com o arquivo `install-server.sh` da versão publicada:
 
 ```sh
 sh install-server.sh
 ```
 
-Vale no Debian 12 e 13 e no Ubuntu 22.04, 24.04 e 26.04, x64 ou arm64, a partir de 1 GB de memória. Ele pergunta o nome, confere que aponta para o servidor e que as portas 80 e 443 estão livres, mostra o que vai fazer e pede um sim. Então usa o Docker que houver (ou instala o do repositório oficial), monta a imagem com o programa já pronto, conferido pela soma (nada é compilado no servidor), liga o proxy que pede o certificado, mantém os bots longe do próprio servidor e da rede dele (também depois de reiniciar) e mostra o link para entrar.
+Vale no Debian 12 e 13 e no Ubuntu 22.04, 24.04 e 26.04, x64 ou arm64, a partir de 1 GB de memória. Ele pergunta o nome (ou o IP público, como `203.0.113.5`), confere que é o do servidor e que as portas 80 e 443 estão livres, mostra o que vai fazer e pede um sim. Então usa o Docker que houver (ou instala o do repositório oficial), monta a imagem com o programa já pronto, conferido pela soma (nada é compilado no servidor), liga o HTTPS (com domínio, por um proxy; só com o IP, pelo próprio programa), mantém os bots longe do próprio servidor e da rede dele (também depois de reiniciar) e mostra o link para entrar.
 
-- **Custa:** o servidor e o domínio.
+- **Custa:** o servidor e o domínio, se quiser um. Para trocar do IP para um domínio, rode de novo com `--name time.exemplo.com`.
 - **Abre:** as portas 80 e 443 para a internet. A 4317 fica fechada; nunca a abra direto.
 - **Atualizar:** `sh install-server.sh update` faz um backup antes e, se a versão nova não ficar bem, volta para a anterior.
 - **Backup:** o diário, dentro dos dados do servidor. `sh install-server.sh status` diz como está, `link` faz outro link e `uninstall` remove e guarda os dados (`--delete-data` apaga).
@@ -82,6 +84,8 @@ Sem Docker, o programa faz HTTPS sozinho no Linux, no macOS e no Windows:
 ```sh
 anarchy-bot --domain time.exemplo.com
 ```
+
+Sem domínio, use o IP público: `anarchy-bot --domain 203.0.113.5`. O certificado de um IP vale seis dias e é renovado sozinho; o endereço de casa (como `192.168.0.10`) não pode ter um.
 
 Ele atende na porta 443, pede o certificado ao Let's Encrypt (o que também aceita os termos dele), guarda na pasta de dados, fora dos backups e da exportação, e renova sozinho bem antes do fim; se a renovação falhar, segue com o que tem e avisa na tela, no `health` e no registro. A porta 80, quando dá para ter, só manda para o HTTPS. Com `--certificate` e `--certificate-key`, usa os seus arquivos e os lê de novo quando mudam. No Linux, para usar as portas 80 e 443 sem ser administrador, rode `sudo setcap cap_net_bind_service=+ep "$(command -v anarchy-bot)"` a cada versão nova. A prévia fica desligada nesses endereços até ganhar um próprio (`--preview-address`).
 

@@ -11,6 +11,7 @@
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
   import Spinner from '../ui/Spinner.svelte'
+  import Switch from '../ui/Switch.svelte'
   import Tag from '../ui/Tag.svelte'
   import Window from '../ui/Window.svelte'
   import PairDialog from './PairDialog.svelte'
@@ -27,11 +28,14 @@
 
   let places = $state.raw<Places>()
   let open = $state<'on' | 'off' | 'trouble' | 'lock' | 'server' | 'pair'>()
+  /** Which address is being turned on or off. */
+  let turning = $state<'devices' | 'house'>('devices')
 
   const look = () => asking.run(async () => (places = await app.ask({ type: 'places' })))
   onMount(() => void look())
 
   const network = $derived(places?.private)
+  const house = $derived(places?.network)
   /** The certificate, only while it is not being replaced. */
   const lock = $derived.by(() => {
     const { days, problem } = places?.certificate ?? {}
@@ -42,18 +46,29 @@
   /** Turning it on waits for the code; what would keep it off is said first. */
   function turnOn() {
     asking.failure = undefined
+    turning = 'devices'
     open = network?.trouble ? 'trouble' : 'on'
   }
 
   async function change(on: boolean, code?: string) {
-    const done = await asking.run(async () => (places = await app.ask({ type: 'setPrivate', on, ...(code !== undefined && { code }) })))
-    if (done) open = places?.private.trouble && on ? 'trouble' : undefined
+    const done = await asking.run(async () => (places = await app.ask({ type: turning === 'house' ? 'setNetwork' : 'setPrivate', on, ...(code !== undefined && { code }) })))
+    if (done) open = turning === 'devices' && places?.private.trouble && on ? 'trouble' : undefined
   }
 
-  function turnOff() {
+  function turnOff(which: typeof turning) {
     asking.failure = undefined
+    turning = which
     if (places?.needsCode) open = 'off'
     else void change(false)
+  }
+
+  /** The switch only moves once it is done: turning it on waits for the code. */
+  function turnHouse(event: MouseEvent) {
+    event.preventDefault()
+    if (house?.on) return turnOff('house')
+    asking.failure = undefined
+    turning = 'house'
+    open = 'on'
   }
 
   /** Looks again, and goes on to turning it on when nothing keeps it off anymore. */
@@ -80,6 +95,12 @@
         {#snippet start()}<IconTile icon={more.monitor} tone="green" />{/snippet}
         {#snippet end()}<Tag tone="green">{t.places.on}</Tag>{/snippet}
       </PlaceRow>
+      {#if house}
+        <PlaceRow title={t.places.house} detail={house.trouble ? t.places.houseTrouble[house.trouble] : house.on && house.address ? house.address : t.places.houseNote}>
+          {#snippet start()}<IconTile icon="wifi" tone="blue" />{/snippet}
+          {#snippet end()}<Switch aria-label={t.places.house} checked={house.on} onclick={turnHouse} />{/snippet}
+        </PlaceRow>
+      {/if}
       <PlaceRow
         title={t.places.devices}
         detail={trouble && trouble !== 'missing' ? t.places.trouble[trouble].row : network.on && network.name ? network.name : t.places.devicesNote}
@@ -113,15 +134,15 @@
         </PlaceRow>
       {/if}
     </ul>
-    {#if network.on || places.own}
+    {#if network.on || house?.on || places.own}
       <div class="flex flex-wrap gap-2">
         <Button class="h-11 flex-1 px-4 whitespace-nowrap" onclick={() => (open = 'pair')}>{t.places.pair}</Button>
-        {#if network.on}<Button look="quiet" class="ml-auto h-11 px-3" onclick={turnOff}>{t.places.turnOff}</Button>{/if}
+        {#if network.on}<Button look="quiet" class="ml-auto h-11 px-3" onclick={() => turnOff('devices')}>{t.places.turnOff}</Button>{/if}
       </div>
     {/if}
     {#if trouble || lock}
       <p class="text-13 text-muted">{t.places.workingNote}</p>
-    {:else if !network.on && !places.own}
+    {:else if !network.on && !house?.on && !places.own}
       <p class="text-13 text-muted">{t.places.closedNote}</p>
     {/if}
   {/if}
@@ -130,7 +151,8 @@
 {#if open === 'on' || open === 'off'}
   <SwitchDialog
     on={open === 'on'}
-    name={network?.name}
+    of={turning}
+    name={turning === 'house' ? house?.address : network?.name}
     busy={asking.busy}
     failure={asking.failure}
     onclose={() => (open = undefined)}
