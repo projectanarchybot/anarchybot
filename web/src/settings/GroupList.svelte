@@ -8,7 +8,7 @@
   import { toolNames } from '../lib/texts'
   import { useApp } from '../lib/app.svelte'
   import LinkRow from '../ui/LinkRow.svelte'
-  import { ADVANCED_GROUPS, groupLooks, SHARED_GROUPS } from './groups'
+  import { ADVANCED_GROUPS, groupLooks, hasGroup } from './groups'
   import LanguageCard from './LanguageCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
   import VoiceCard from './VoiceCard.svelte'
@@ -29,6 +29,8 @@
     avisos: settings.notices.bot?.tied ? t.notices.onTelegram : settings.notices.subscribed ? t.notices.onBrowser : t.notices.off,
     conectores: broken > 0 ? t.connectors.needAttention(broken) : t.connectors.count(settings.connectors.length),
     cofre: t.vault.count(settings.secrets.length),
+    senhas: t.sites.listNote,
+    dados: t.sites.dataNote,
     backup: settings.backup.at === undefined ? t.backup.none : `${dayOf(settings.backup.at, now())}, ${timeOfDay(settings.backup.at)}`,
     pessoas: t.people.note,
     acesso: t.access.count(settings.sessions.length),
@@ -36,7 +38,7 @@
 </script>
 
 {#snippet group(all: SettingsGroup[])}
-  {const groups = $derived(all.filter((name) => (app.owns || SHARED_GROUPS.includes(name)) && (app.advanced || !ADVANCED_GROUPS.includes(name))))}
+  {const groups = $derived(all.filter((name) => hasGroup(app, name) && (app.advanced || !ADVANCED_GROUPS.includes(name))))}
   <ul class="flex flex-none flex-col rounded-3xl surface empty:hidden">
     {#each groups as name (name)}
       <li>
@@ -53,7 +55,7 @@
 {/snippet}
 
 {@render group(['modelos', 'servicos', 'limite', 'avisos'])}
-{@render group(['conectores', 'cofre', 'backup'])}
+{@render group(['conectores', 'cofre', 'senhas', 'dados', 'backup'])}
 <ThemeCard />
 <LanguageCard />
 <VoiceCard />

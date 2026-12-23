@@ -1,0 +1,131 @@
+import { expect, test, type Page } from '@playwright/test'
+import { PASSWORDS } from './sitesFile'
+
+const card = (page: Page, name: string) => page.getByRole('region', { name })
+const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
+
+async function openSettings(page: Page, group: 'senhas' | 'dados') {
+  await page.goto(`/?scene=sites#/configuracoes/${group}`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+}
+
+test('a password is kept for a site, changed and forgotten', async ({ page }) => {
+  await openSettings(page, 'senhas')
+  const passwords = card(page, 'Senhas dos sites')
+  await expect(passwords).toContainText('marina, usada por Rui')
+  await expect(passwords).toContainText('marina, ninguém usa ainda')
+
+  await passwords.getByRole('button', { name: 'Guardar uma senha' }).click()
+  const form = dialog(page, 'Guardar uma senha')
+  await form.getByLabel('Site').fill('agua.exemplo.com')
+  await form.getByLabel('Nome de usuário ou e-mail').fill('marina')
+  const password = form.getByLabel('Senha', { exact: true })
+  await password.fill('segredo')
+  await expect(password).toHaveAttribute('type', 'password')
+  await form.getByRole('button', { name: 'Mostrar a senha' }).click()
+  await expect(password).toHaveAttribute('type', 'text')
+  await form.getByRole('switch', { name: 'Tobias' }).check()
+  await form.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(form).toHaveCount(0)
+  await expect(passwords.getByRole('listitem').filter({ hasText: 'agua.exemplo.com' })).toContainText('marina, usada por Tobias')
+
+  await passwords.getByRole('button', { name: 'Mais em agua.exemplo.com' }).click()
+  await page.getByRole('button', { name: 'Mudar', exact: true }).click()
+  const changing = dialog(page, 'Mudar a senha')
+  await expect(changing.getByLabel('Senha', { exact: true })).toHaveValue('')
+  await changing.getByLabel('Nome de usuário ou e-mail').fill('marina.souza')
+  await changing.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(passwords).toContainText('marina.souza, usada por Tobias')
+
+  await passwords.getByRole('button', { name: 'Mais em agua.exemplo.com' }).click()
+  await page.getByRole('button', { name: 'Esquecer' }).click()
+  await dialog(page, 'Esquecer a senha de agua.exemplo.com?').getByRole('button', { name: 'Esquecer' }).click()
+  await expect(passwords).not.toContainText('agua.exemplo.com')
+})
+
+test('only the chosen passwords of a browser are brought, and the banks come unmarked', async ({ page }) => {
+  await openSettings(page, 'senhas')
+  const passwords = card(page, 'Senhas dos sites')
+  await expect(passwords).toContainText('mercadoexemplo.com')
+  await passwords.locator('input[type=file]').setInputFiles(PASSWORDS)
+
+  const choosing = dialog(page, 'Quais senhas trazer?')
+  await expect(choosing.getByRole('checkbox', { name: /banco\.exemplo\.com/ })).not.toBeChecked()
+  await expect(choosing).toContainText('Banco: melhor deixar de fora')
+  await choosing.getByRole('checkbox', { name: /escola/ }).uncheck()
+  await choosing.getByRole('searchbox').fill('luz')
+  await expect(choosing.getByRole('checkbox')).toHaveCount(1)
+  await choosing.getByRole('button', { name: 'Trazer 2' }).click()
+  await expect(choosing).toHaveCount(0)
+  await expect(passwords).not.toContainText('banco.exemplo.com')
+})
+
+test('the details and the card of the person are written, and the card forgotten', async ({ page }) => {
+  await openSettings(page, 'dados')
+  const data = card(page, 'Seus dados')
+  await expect(data).toContainText('Rua das Acácias, 120')
+
+  await data.getByRole('button', { name: /^Endereço de casa/ }).click()
+  const address = dialog(page, 'Endereço de casa')
+  await address.getByLabel('Rua e número').fill('Rua dos Ipês, 8')
+  await address.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(data).toContainText('Rua dos Ipês, 8')
+
+  await data.getByRole('button', { name: /^Cartão final 4021/ }).click()
+  const form = dialog(page, 'Cartão')
+  await form.getByRole('button', { name: 'Esquecer o cartão' }).click()
+  await dialog(page, 'Esquecer o cartão?').getByRole('button', { name: 'Esquecer o cartão' }).click()
+  await expect(data.getByRole('button', { name: /^Cartão Só com/ })).toBeVisible()
+
+  await data.getByRole('button', { name: /^Cartão Só com/ }).click()
+  await form.getByLabel('Número do cartão').fill('4111 1111 1111 1111')
+  await form.getByLabel('Nome no cartão').fill('Marina')
+  await form.getByLabel('Vencimento (mês/ano)').fill('08/29')
+  await form.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(data).toContainText('Cartão final 1111')
+})
+
+test('what is written to sign in goes to the site, not to the conversation', async ({ page }) => {
+  await page.goto('/?scene=sites#/conversa/luz')
+  const asking = card(page, 'Entrar em luz.exemplo.com')
+  await expect(asking).toContainText('Vai direto para o site. Tobias não vê.')
+  await asking.getByLabel('Nome de usuário ou e-mail').fill('marina')
+  await asking.getByLabel('Senha', { exact: true }).fill('segredo-da-luz')
+  await expect(asking.getByRole('switch', { name: 'Guardar para a próxima vez' })).toBeChecked()
+  await asking.getByRole('button', { name: 'Entrar' }).click()
+  await expect(asking).toHaveCount(0)
+  await expect(page.getByRole('main')).not.toContainText('segredo-da-luz')
+})
+
+test('a purchase names the site and the amount, and asks for the code each time', async ({ page }) => {
+  await page.goto('/?scene=sites#/conversa/petshop')
+  const asking = card(page, 'Pagar R$ 84,90 em petshop.exemplo.com?')
+  await expect(asking).toContainText('Cartão final 4021')
+  await expect(asking).toContainText('Marina, vence 08/29')
+  const code = asking.getByLabel('Código de trás do cartão')
+  await code.fill('000')
+  await asking.getByRole('button', { name: 'Pagar R$ 84,90' }).click()
+  await expect(asking.getByRole('alert')).toHaveText('O valor da página mudou. Nada foi pago.')
+  await code.fill('739')
+  await asking.getByRole('button', { name: 'Pagar R$ 84,90' }).click()
+  await expect(asking).toHaveCount(0)
+})
+
+test('the same forms wait on the first screen, and can be refused there', async ({ page }) => {
+  await page.goto('/?scene=sites')
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Código de trás do cartão')).toBeVisible()
+  await page.getByRole('button', { name: 'Agora não' }).click()
+  await expect(page.getByLabel('Nome de usuário ou e-mail')).toHaveCount(0)
+})
+
+test('on a phone each is a group of its own, and who only watches has neither', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?scene=sites#/configuracoes')
+  await page.getByRole('link', { name: /^Senhas dos sites/ }).click()
+  await expect(card(page, 'Senhas dos sites')).toContainText('mercadoexemplo.com')
+
+  await page.goto('/?scene=viewer#/configuracoes')
+  await expect(page.getByRole('link', { name: /^Acesso/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Senhas dos sites|^Seus dados/ })).toHaveCount(0)
+})

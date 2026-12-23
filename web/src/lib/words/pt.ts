@@ -107,6 +107,9 @@ const pt = {
     handover: ['Esperando você em', 'Passou para você', 'Passar para você'],
     step: ['Começando', 'Começou', 'Começar'],
     adjust: ['Mudando', 'Mudou', 'Mudar'],
+    signIn: ['Entrando em', 'Entrou em', 'Entrar em'],
+    pay: ['Pagando em', 'Pagou em', 'Pagar em'],
+    details: ['Preenchendo seus dados em', 'Preencheu seus dados em', 'Preencher seus dados em'],
   } as Record<StepKind, [string, string, string]>,
   requestNames: {
     step: 'Começar o passo',
@@ -121,6 +124,9 @@ const pt = {
     fill: 'Escrever no navegador',
     handover: 'Que você assuma o navegador',
     adjust: 'Mudar um ajuste',
+    signIn: 'Entrar em um site',
+    pay: 'Pagar em um site',
+    details: 'Preencher seus dados',
   } as Record<StepKind, string>,
   panelNames: { terminal: 'Terminal', preview: 'Prévia do app', browser: 'Navegador' },
   refusal: {

@@ -20,7 +20,9 @@
   import BackupCard from './BackupCard.svelte'
   import ConnectorsCard from './ConnectorsCard.svelte'
   import GroupList from './GroupList.svelte'
-  import { ADVANCED_GROUPS, groupLooks, SHARED_GROUPS } from './groups'
+  import DataCard from '../sites/DataCard.svelte'
+  import PasswordsCard from '../sites/PasswordsCard.svelte'
+  import { ADVANCED_GROUPS, groupLooks, hasGroup } from './groups'
   import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
   import ModeCard from './ModeCard.svelte'
@@ -57,7 +59,7 @@
 </script>
 
 {#snippet card(name: SettingsGroup)}
-  {#if settings && (app.owns || SHARED_GROUPS.includes(name)) && (app.advanced || !ADVANCED_GROUPS.includes(name) || group === name)}
+  {#if settings && hasGroup(app, name) && (app.advanced || !ADVANCED_GROUPS.includes(name) || group === name)}
     {#if name === 'modelos'}
       <AccountsCard {settings} wanted={group === name} />
     {:else if name === 'servicos'}
@@ -73,6 +75,10 @@
       <ConnectorsCard connectors={settings.connectors} wanted={group === name} />
     {:else if name === 'cofre'}
       <VaultCard secrets={settings.secrets} agents={workspace.agents} wanted={group === name} />
+    {:else if name === 'senhas'}
+      <PasswordsCard wanted={group === name} />
+    {:else if name === 'dados'}
+      <DataCard wanted={group === name} />
     {:else if name === 'backup'}
       <BackupCard backup={settings.backup} wanted={group === name} />
     {:else}
@@ -113,6 +119,8 @@
           {@render card('avisos')}
           {@render card('limite')}
           {@render card('cofre')}
+          {@render card('senhas')}
+          {@render card('dados')}
         </div>
         <div class="flex flex-col gap-3.5">
           <ThemeCard />

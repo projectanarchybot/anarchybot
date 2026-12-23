@@ -32,6 +32,8 @@
   type Group = [what: string, names: string[]]
   const groups = (again: MovePlan['typedAgain']): Group[] => [
     [t.move.secrets, again.secrets],
+    [t.move.passwords, again.passwords.map((site) => new URL(site).host)],
+    [t.move.card, again.card ? [again.card] : []],
     [t.move.services, again.services],
     [t.move.connectors, again.connectors],
     [t.move.routines, again.routines],

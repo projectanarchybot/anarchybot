@@ -106,6 +106,9 @@ const en: Words = {
     handover: ['Waiting for you at', 'Handed to you', 'Hand to you'],
     step: ['Beginning', 'Began', 'Begin'],
     adjust: ['Changing', 'Changed', 'Change'],
+    signIn: ['Signing in to', 'Signed in to', 'Sign in to'],
+    pay: ['Paying on', 'Paid on', 'Pay on'],
+    details: ['Filling in your details on', 'Filled in your details on', 'Fill in your details on'],
   },
   requestNames: {
     step: 'Begin the step',
@@ -120,6 +123,9 @@ const en: Words = {
     fill: 'Write in the browser',
     handover: 'Hand the browser to you',
     adjust: 'Change a setting',
+    signIn: 'Sign in to a site',
+    pay: 'Pay on a site',
+    details: 'Fill in your details',
   },
   panelNames: { terminal: 'Terminal', preview: 'App preview', browser: 'Browser' },
   refusal: {

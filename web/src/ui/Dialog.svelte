@@ -16,15 +16,17 @@
     onsubmit: () => void
     /** Something else that can be done with what was filled in, away from the two ways out. */
     aside?: Snippet
+    /** Narrower than usual, for a form of a few short lines. */
+    width?: number
     children: Snippet
   }
-  let { title, submitLabel, busy = false, onclose, onsubmit, aside, children }: Props = $props()
+  let { title, submitLabel, busy = false, onclose, onsubmit, aside, width, children }: Props = $props()
 
   const titleId = $props.id()
 </script>
 
 <!-- A form over the page: a title, what is asked, and the two ways out. -->
-<Modal labelledby={titleId} {onclose}>
+<Modal labelledby={titleId} {onclose} {width}>
   <form
     class="flex min-h-0 flex-col"
     onsubmit={(event) => {

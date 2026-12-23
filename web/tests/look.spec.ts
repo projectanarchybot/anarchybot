@@ -13,6 +13,7 @@ import { problemsOf } from './problems'
 import { publicCopy } from './publicCopy'
 import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
+import { PASSWORDS } from './sitesFile'
 import { composer, QUIET, say } from './steer'
 import { answeredAloud, holdMic, recorded, TALK, VOICE } from './talking'
 
@@ -341,6 +342,38 @@ const joinedRequests = (page: Page) => expect(page.getByRole('group', { name: '3
 
 const agendaLoaded = async (page: Page) => expect(page.getByRole('button', { name: /Dentista/ })).toBeVisible()
 const mailLoaded = async (page: Page) => expect(page.getByRole('link', { name: 'Correios', exact: true })).toBeVisible()
+
+/** The screens of the passwords, on a computer and on a phone. */
+function siteScreens(): Screen[] {
+  const settings = '/?scene=sites#/configuracoes'
+  const listed = (page: Page) => expect(page.getByRole('region', { name: 'Senhas dos sites' })).toContainText('mercadoexemplo.com')
+  const states: Screen[] = [
+    { name: 'senhas', path: `${settings}/senhas`, prepare: listed },
+    { name: 'senhas-dados', path: `${settings}/dados`, prepare: (page) => expect(page.getByText('Rua das Acácias, 120')).toBeVisible() },
+    {
+      name: 'senhas-guardar',
+      path: `${settings}/senhas`,
+      prepare: async (page) => {
+        await listed(page)
+        await press(page, 'Guardar uma senha')
+        await page.getByRole('switch', { name: 'Tobias' }).check()
+      },
+    },
+    {
+      name: 'senhas-trazer',
+      path: `${settings}/senhas`,
+      prepare: async (page) => {
+        await listed(page)
+        await page.locator('input[type=file][accept*=".csv"]').setInputFiles(PASSWORDS)
+        await expect(page.getByRole('button', { name: 'Trazer 3' })).toBeVisible()
+      },
+    },
+    { name: 'senhas-entrar', path: '/?scene=sites#/conversa/luz', prepare: (page) => expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible() },
+    { name: 'senhas-pagar', path: '/?scene=sites#/conversa/petshop', prepare: (page) => expect(page.getByText('Cartão final 4021')).toBeVisible() },
+    { name: 'senhas-inicio', path: '/?scene=sites', prepare: (page) => expect(page.getByLabel('Código de trás do cartão')).toBeVisible() },
+  ]
+  return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
+}
 
 /** Each state of talking and listening, on a computer and on a phone. */
 function voiceScreens(): Screen[] {
@@ -675,6 +708,7 @@ const screens: Screen[] = [
     { name: 'celular-config-telegram', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/avisos', prepare: telegram })),
   ...voiceScreens(),
+  ...siteScreens(),
   ...callScreens(),
   ...(
     [
