@@ -97,7 +97,7 @@ impl Core {
             Every::Once => {
                 let zone = TimeZone::get(&meeting.zone)
                     .map_err(|_| CoreError::Invalid("there is no such time zone"))?;
-                let date = Timestamp::now().to_zoned(zone).date();
+                let date = Timestamp::now().to_zoned_datetime(zone).date();
                 (vec![agenda::today(&meeting.zone)?], Some(date.to_string()))
             }
         };

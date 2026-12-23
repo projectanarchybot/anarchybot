@@ -88,7 +88,7 @@ pub(super) fn title(
 /// The day of the week it is now, 1 being Monday.
 pub(super) fn today(zone: &str) -> Result<u8, CoreError> {
     let zone = TimeZone::get(zone).map_err(|_| CoreError::Invalid("there is no such time zone"))?;
-    let weekday = Timestamp::now().to_zoned(zone).weekday();
+    let weekday = Timestamp::now().to_zoned_datetime(zone).weekday();
     Ok(weekday.to_monday_one_offset().unsigned_abs())
 }
 

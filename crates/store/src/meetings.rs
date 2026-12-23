@@ -272,7 +272,7 @@ impl Store {
             write_edit(connection, &id, &edit)?;
             let sql = "UPDATE meetings SET title = ?2 WHERE id = ?1";
             connection.execute(sql, params![id, title])?;
-            flow::settle(connection, at)
+            settle(connection, at)
         };
         self.writer.write(change).await
     }
@@ -436,7 +436,7 @@ impl Store {
             let sql = "UPDATE meetings SET held = ?2
                 WHERE conversation_id = ?1 AND state = 'going' AND by_voice";
             connection.execute(sql, params![id, held])?;
-            flow::settle(connection, at)
+            settle(connection, at)
         };
         self.writer.write(change).await
     }
@@ -609,7 +609,7 @@ impl Store {
     pub async fn silence_meetings(&self, at: i64) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             connection.execute("UPDATE meetings SET by_voice = 0, held = 0", [])?;
-            flow::settle(connection, at)
+            settle(connection, at)
         };
         self.writer.write(change).await
     }
