@@ -9,7 +9,7 @@ use tokio::{
     net::TcpStream,
 };
 use tokio_tungstenite::{
-    MaybeTlsStream, WebSocketStream, client_async_tls,
+    MaybeTlsStream, WebSocketStream, client_async,
     tungstenite::{Message, client::IntoClientRequest, http::header},
 };
 
@@ -107,7 +107,7 @@ pub(crate) async fn connect(
     headers.insert(header::COOKIE, cookie.parse()?);
     headers.insert(header::ORIGIN, format!("http://{host}").parse()?);
     let stream = TcpStream::connect(via).await?;
-    Ok(client_async_tls(request, stream).await?.0)
+    Ok(client_async(request, MaybeTlsStream::Plain(stream)).await?.0)
 }
 
 /// Follows the link and returns the cookie it gives.
