@@ -56,12 +56,13 @@ import {
   workspace,
 } from './data'
 import { askingConversations, askingWorkspace, dayConversations, dayHome, dayWorkspace } from './day'
+import { boardItems, boardWorkspace, crowdItems, DemoBoard } from './board'
 import { DemoBrowser } from './browser'
 import { DemoDesk } from './desk'
 import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
 import { DemoSkills } from './skills'
-import { changeAutomations, demoAutomations } from './automations'
+import { changeAutomations, demoAutomations, drawnAutomations } from './automations'
 import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
 import {
@@ -90,8 +91,8 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, and `asks` the same when a bot asks for three things. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks'
+/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, and `crowd` a board with hundreds of cards. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -116,6 +117,7 @@ export class DemoServer implements Connection {
     { id: 'volta', conversationId: 'agenda', agentId: 'nina', note: 'Ver se o boleto chegou.', until: at(18, 0), createdAt: at(9, 0) },
   ]
   #desk = new DemoDesk()
+  #board: DemoBoard
   #browser = new DemoBrowser()
   #memory: DemoMemory
   #skills: DemoSkills
@@ -139,17 +141,19 @@ export class DemoServer implements Connection {
         ? [{ ...hostile, id: pix.id }]
         : scene === 'team'
           ? [teamwork]
-          : scene === 'day'
+          : scene === 'day' || scene === 'board'
             ? dayConversations
             : scene === 'asks'
               ? askingConversations
               : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     const isNew = scene === 'first' || scene === 'keys'
+    this.#board = new DemoBoard(isNew ? [] : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
     this.#memory = new DemoMemory(isNew)
     this.#skills = new DemoSkills(isNew)
-    if (scene === 'day' || scene === 'asks') {
-      this.#workspace = scene === 'day' ? dayWorkspace : askingWorkspace
+    if (scene === 'board') this.#automations = drawnAutomations
+    if (scene === 'day' || scene === 'asks' || scene === 'board') {
+      this.#workspace = scene === 'day' ? dayWorkspace : scene === 'asks' ? askingWorkspace : boardWorkspace
       this.#flows = []
       this.#routines = dayRoutines
       return
@@ -264,7 +268,7 @@ export class DemoServer implements Connection {
       case 'home':
         return {
           callsMe: this.#persona.callsMe,
-          ...(this.#scene === 'day' ? dayHome : { ready: readyAtHome, coming: comingAfter(this.#routines) }),
+          ...(this.#scene === 'day' || this.#scene === 'board' ? dayHome : { ready: readyAtHome, coming: comingAfter(this.#routines) }),
         }
       case 'wholeFile':
         return wholeFile
@@ -301,9 +305,12 @@ export class DemoServer implements Connection {
       case 'runRoutine':
         this.#routines = changeRoutines(this.#routines, question)
         return { list: this.#routines, public: false }
-      // The demo has no bot to say what it would do.
-      case 'testAutomation':
+      // The demo has no bot: the conversation only says what was asked of it.
+      case 'testAutomation': {
+        const [step] = question.automation.steps
+        if (step) this.create(question.conversationId, [step.agentId], { id: this.#newId(), at: Date.now(), text: step.task })
         return
+      }
       case 'waits':
         return this.#waits
       case 'cancelWait':
@@ -314,6 +321,7 @@ export class DemoServer implements Connection {
       case 'setAutomation':
       case 'removeAutomation':
         this.#automations = changeAutomations(this.#automations, question)
+        if (question.type !== 'automations') this.#setWorkspace({ automationsRev: (this.#workspace.automationsRev ?? 0) + 1 })
         return { list: this.#automations, public: false }
       case 'memory':
       case 'memoryPage':
@@ -362,8 +370,18 @@ export class DemoServer implements Connection {
       case 'rename':
         return this.#people.answer(question)
       case 'items':
-        return dueToday
-      // No screen of the board, of the calendar or of the e-mail yet: none of them changes here.
+        return question.stage ? this.#board.list(question) : dueToday
+      case 'saveItem':
+      case 'moveItem':
+      case 'finishItem':
+      case 'removeItem': {
+        const item = this.#board.change(question)
+        this.#itemsChanged()
+        return item
+      }
+      case 'startItem':
+        return this.#startItem(question.id)
+      // No screen of the calendar or of the e-mail yet: none of them changes here.
       case 'calendars':
       case 'addCalendar':
       case 'removeCalendar':
@@ -386,11 +404,6 @@ export class DemoServer implements Connection {
       case 'unsubscribeMail':
       case 'mailAwaited':
       case 'stopAwaitingMail':
-      case 'saveItem':
-      case 'moveItem':
-      case 'startItem':
-      case 'finishItem':
-      case 'removeItem':
       case 'undoItem':
       case 'itemHistory':
       case 'revealItemField':
@@ -406,6 +419,19 @@ export class DemoServer implements Connection {
         }
         return this.#settings
     }
+  }
+
+  #itemsChanged(): void {
+    this.#setWorkspace({ itemsRev: (this.#workspace.itemsRev ?? 0) + 1 })
+  }
+
+  #startItem(id: string): void {
+    const item = this.#board.find(id)
+    if (!item?.agentId) throw new Refusal('invalid')
+    const conversationId = this.#newId()
+    this.create(conversationId, [item.agentId], { id: this.#newId(), at: Date.now(), text: item.title })
+    this.#board.start(id, conversationId)
+    this.#itemsChanged()
   }
 
   #runFlow(flowId: string, conversationId: string, message: NewMessage): void {
@@ -809,7 +835,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks']
+const SCENES: readonly Scene[] = ['board', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

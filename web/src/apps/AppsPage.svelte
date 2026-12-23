@@ -23,6 +23,24 @@
   /** Each card offers to be put in the bar, or taken out of it. */
   let arranging = $state(false)
   let routines = $state.raw<Routine[]>([])
+  let waitingCards = $state(0)
+  let automationsOn = $state(0)
+
+  $effect(() => {
+    void workspace.itemsRev
+    app.ask({ type: 'items', stage: 'waiting' }).then(
+      (latest) => (waitingCards = latest.length),
+      () => {},
+    )
+  })
+
+  $effect(() => {
+    void workspace.automationsRev
+    app.ask({ type: 'automations' }).then(
+      (latest) => (automationsOn = latest.list.filter((one) => one.on).length),
+      () => {},
+    )
+  })
 
   $effect(() => {
     void workspace.routinesRev
@@ -47,7 +65,7 @@
   )
 
   /** How much waits for the person, told at the corner of its card by a number. */
-  const waitingIn = (key: AppKey): number => (key === 'conversas' ? app.requestsWaiting : 0)
+  const waitingIn = (key: AppKey): number => (key === 'conversas' ? app.requestsWaiting : key === 'quadro' ? waitingCards : 0)
 
   /** What the app has going on, said at the corner of its card. */
   function now(key: AppKey): { text: string; tone: 'field' | 'orange' | 'green' } | undefined {
@@ -58,8 +76,8 @@
       const spend = workspace.spend
       return spend ? { text: t.spentIn(usd(spend.usedUsd, spend.estimated), monthName(Date.now())), tone: 'field' } : undefined
     }
-    if (key === 'rotinas') {
-      const on = routines.filter((one) => one.on).length
+    if (key === 'rotinas' || key === 'automacoes') {
+      const on = key === 'rotinas' ? routines.filter((one) => one.on).length : automationsOn
       return on > 0 ? { text: t.appsPage.on(on), tone: 'field' } : undefined
     }
     if (key === 'fluxos') {

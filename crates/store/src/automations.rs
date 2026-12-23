@@ -11,9 +11,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
-    AgentId, AskBefore, Attachment, AutomationId, AutomationState, ConversationId, FlowId,
-    FlowRunId, FlowStep, Guard, Item, NewMessage, OffReason, PersonId, ProjectId, RoutineId,
-    Sealed, Store, StoreError, TurnId, TurnState, attachments,
+    AgentId, AskBefore, Attachment, AutomationId, AutomationState, ConversationId, FailureKind,
+    FlowId, FlowRunId, FlowStep, Guard, Item, NewMessage, OffReason, PersonId, ProjectId,
+    RoutineId, Sealed, Store, StoreError, TurnId, TurnState, attachments,
     conversations::{author, insert, receive},
     flows::{Opening, PathStep, open_run},
     items::{json, written},
@@ -125,6 +125,13 @@ pub struct AutomationRun {
     /// Absent for one that was not so, and once its conversation is removed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conversation_id: Option<ConversationId>,
+    /// Why one that failed did.
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "told")]
+    pub reason: Option<FailureKind>,
+}
+
+fn told<S: serde::Serializer>(reason: &Option<FailureKind>, to: S) -> Result<S::Ok, S::Error> {
+    reason.map(FailureKind::told).serialize(to)
 }
 
 /// Something that happened.
@@ -1080,7 +1087,9 @@ fn runs(connection: &Connection, id: &AutomationId) -> rusqlite::Result<Vec<Auto
     let sql = "SELECT r.at,
             iif(r.state = 'running' AND EXISTS (SELECT 1 FROM turns t JOIN approvals p
                 ON p.turn = t.id WHERE t.run = r.run AND p.answer IS NULL), 'waiting', r.state),
-            r.conversation_id
+            r.conversation_id,
+            iif(r.state = 'failed', (SELECT t.failure FROM turns t WHERE t.run = r.run
+                AND t.failure IS NOT NULL ORDER BY t.id DESC LIMIT 1), NULL)
         FROM automation_runs r WHERE r.automation = ?1 AND r.state <> 'pending'
         ORDER BY r.seq DESC LIMIT ?2";
     connection
@@ -1094,5 +1103,6 @@ fn read_run(row: &Row<'_>) -> rusqlite::Result<AutomationRun> {
         at: row.get(0)?,
         state: row.get(1)?,
         conversation_id: row.get(2)?,
+        reason: row.get(3)?,
     })
 }

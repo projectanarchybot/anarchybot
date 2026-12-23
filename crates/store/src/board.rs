@@ -103,6 +103,14 @@ impl Store {
     }
 }
 
+/// Whether the stage of a card follows the turn of its conversation.
+pub(crate) fn follows(connection: &Connection, id: &ItemId) -> rusqlite::Result<bool> {
+    let sql = "SELECT working FROM items WHERE id = ?1";
+    connection
+        .prepare_cached(sql)?
+        .query_row([id], |row| row.get(0))
+}
+
 /// Keeps what goes together on a card as one change is written: `done` and the time it was done,
 /// no reminder of what is done, a place in the stage it enters, and nothing left of the agent's
 /// work once a hand moves it.

@@ -39,6 +39,7 @@ import send from 'lucide-static/icons/send.svg?raw'
 import settings from 'lucide-static/icons/settings-2.svg?raw'
 import shield from 'lucide-static/icons/shield-check.svg?raw'
 import sparkle from 'lucide-static/icons/sparkle.svg?raw'
+import squareKanban from 'lucide-static/icons/square-kanban.svg?raw'
 import squarePen from 'lucide-static/icons/square-pen.svg?raw'
 import squareTerminal from 'lucide-static/icons/square-terminal.svg?raw'
 import trash from 'lucide-static/icons/trash-2.svg?raw'
@@ -49,6 +50,7 @@ import waypoints from 'lucide-static/icons/waypoints.svg?raw'
 import wifi from 'lucide-static/icons/wifi.svg?raw'
 import wifiOff from 'lucide-static/icons/wifi-off.svg?raw'
 import x from 'lucide-static/icons/x.svg?raw'
+import zap from 'lucide-static/icons/zap.svg?raw'
 
 /** Drawn at build time: an icon on screen is one ready piece of SVG, not a component per line. */
 export const icons = {
@@ -93,6 +95,7 @@ export const icons = {
   settings,
   shield,
   sparkle,
+  squareKanban,
   squarePen,
   squareTerminal,
   trash,
@@ -103,6 +106,7 @@ export const icons = {
   wifi,
   wifiOff,
   x,
+  zap,
 }
 
 export type IconName = keyof typeof icons

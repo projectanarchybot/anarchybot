@@ -47,6 +47,10 @@ export const amountIn = (cents: number, currency: string): string =>
 
 export const monthName = (at: number): string => month.format(at)
 
+const weekday = new Intl.DateTimeFormat(t.language, { weekday: 'long' })
+/** As people call it: "Quinta", without the "-feira". */
+export const weekdayName = (at: number): string => capitalized(weekday.format(at).replace('-feira', ''))
+
 const capitalized = (words: string): string => words.charAt(0).toLocaleUpperCase(t.language) + words.slice(1)
 
 /** The name of a month, with its year when that is not this one. */

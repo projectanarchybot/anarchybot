@@ -267,10 +267,23 @@ const screens: Screen[] = [
     { name: 'dia-bot', path: '/?scene=day#/agentes/ivo' },
     { name: 'dia-apps', path: '/?scene=day#/apps' },
     { name: 'dia-pedidos', path: '/?scene=asks#/conversa/escola', prepare: joinedRequests },
+    {
+      name: 'quadro',
+      path: '/?scene=board#/quadro',
+      prepare: (page: Page) => expect(page.getByRole('heading', { name: 'Responder a escola' })).toBeVisible(),
+    },
+    {
+      name: 'automacoes',
+      path: '/?scene=board#/automacoes',
+      prepare: (page: Page) => expect(page.getByRole('link', { name: /Chega e-mail da escola/ })).toBeVisible(),
+    },
   ].flatMap((screen): Screen[] => [
     { ...screen, setup: drawingDay },
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: drawingDay },
   ]),
+  { name: 'tablet-quadro', path: '/?scene=board#/quadro', size: tablet, setup: drawingDay },
+  { name: 'tablet-automacoes', path: '/?scene=board#/automacoes', size: tablet, setup: drawingDay },
+  { name: 'celular-automacoes-frase', path: '/?scene=board#/automacoes/escola', size: phone, setup: drawingDay },
   { name: 'conversa', path: '/?scene=still#/conversas' },
   ...conversationMenu(''),
   ...conversationMenu('tablet-', tablet),

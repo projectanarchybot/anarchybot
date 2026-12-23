@@ -34,6 +34,8 @@
   const skillsPage = later(() => import('./skills/SkillsPage.svelte'))
   const routinesPage = later(() => import('./routines/RoutinesPage.svelte'))
   const flowsPage = later(() => import('./flows/FlowsPage.svelte'))
+  const boardPage = later(() => import('./board/BoardPage.svelte'))
+  const automationsPage = later(() => import('./automations/AutomationsPage.svelte'))
   const memoryPage = later(() => import('./memory/MemoryPage.svelte'))
   const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
@@ -102,6 +104,14 @@
   {#await flowsPage() then { default: FlowsPage }}<FlowsPage workspace={shown} />{/await}
 {/snippet}
 
+{#snippet board(shown: NonNullable<typeof workspace>)}
+  {#await boardPage() then { default: BoardPage }}<BoardPage workspace={shown} />{/await}
+{/snippet}
+
+{#snippet automations(shown: NonNullable<typeof workspace>)}
+  {#await automationsPage() then { default: AutomationsPage }}<AutomationsPage workspace={shown} />{/await}
+{/snippet}
+
 {#snippet memory(shown: NonNullable<typeof workspace>)}
   {#await memoryPage() then { default: MemoryPage }}<MemoryPage workspace={shown} />{/await}
 {/snippet}
@@ -157,6 +167,10 @@
         {@render skills(workspace)}
       {:else if app.route.page === 'routines'}
         {@render routines(workspace)}
+      {:else if app.route.page === 'board'}
+        {@render board(workspace)}
+      {:else if app.route.page === 'automations'}
+        {@render automations(workspace)}
       {:else if app.route.page === 'flows'}
         {@render flows(workspace)}
       {:else if app.route.page === 'memory'}

@@ -589,6 +589,8 @@ export type AutomationRun = {
   state: 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped' | 'skipped'
   /** Absent for one that was not so, and once its conversation is removed. */
   conversationId?: string
+  /** Why one that failed did. */
+  reason?: FailureKind
 }
 
 export type Automation = AutomationPlan & {
@@ -1267,7 +1269,7 @@ export type ItemChange = { version: number; before?: Item; at: number; by: strin
 export type Quiet = { from: string; to: string; zone: string; days: number[] }
 
 export type ItemQuestion =
-  | { type: 'items'; kind?: string; list?: string; text?: string; from?: string; to?: string; done?: boolean; stage?: Stage; agentId?: string; page?: number }
+  | { type: 'items'; kind?: string; list?: string; text?: string; from?: string; to?: string; done?: boolean; stage?: Stage; agentId?: string; doneSince?: number; page?: number }
   | { type: 'saveItem'; item: ItemInput }
   /** Puts a card in a stage, above `before` or at the end. */
   | { type: 'moveItem'; id: string; stage: Stage; before?: string }

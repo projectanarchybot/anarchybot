@@ -13,6 +13,7 @@ import filePen from 'lucide-static/icons/file-pen.svg?raw'
 import fileText from 'lucide-static/icons/file-text.svg?raw'
 import folderOpen from 'lucide-static/icons/folder-open.svg?raw'
 import folderSearch from 'lucide-static/icons/folder-search.svg?raw'
+import funnel from 'lucide-static/icons/funnel.svg?raw'
 import gift from 'lucide-static/icons/gift.svg?raw'
 import history from 'lucide-static/icons/history.svg?raw'
 import languages from 'lucide-static/icons/languages.svg?raw'
@@ -31,6 +32,7 @@ import wallet from 'lucide-static/icons/wallet.svg?raw'
 
 export const more = {
   archive: { svg: archive },
+  funnel: { svg: funnel },
   gift: { svg: gift },
   mail: { svg: mail },
   plane: { svg: plane },

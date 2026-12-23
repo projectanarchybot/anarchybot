@@ -8,14 +8,14 @@ use anarchy_core::{
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
     AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, CalendarId, Chosen, Color,
-    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, FailureKind, Flow,
-    FlowId, FlowRun, FlowRunId, FolderId, Found, Group, GroupId, Handoff, Home, InvitationId, Item,
-    ItemChange, ItemId, Language, MailAccountId, MailAwaited, MailDraft, MailDraftId,
-    MemoryOverview, MemoryPage, Message, MessageId, Mode, MonthUsage, Note, NoteId, NoticeKinds,
-    NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId,
-    PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role, Routine,
-    RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion,
-    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Wait, WaitId,
+    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, Flow, FlowId, FlowRun,
+    FlowRunId, FolderId, Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange,
+    ItemId, Language, MailAccountId, MailAwaited, MailDraft, MailDraftId, MemoryOverview,
+    MemoryPage, Message, MessageId, Mode, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences,
+    NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
+    Profile, ProjectId, ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan,
+    SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
+    StepKind, Teamwork, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -334,6 +334,8 @@ pub(crate) enum Command {
         /// Cards of a stage come in the order they were placed.
         stage: Option<Stage>,
         agent_id: Option<AgentId>,
+        /// Only what was done from this moment on.
+        done_since: Option<i64>,
         #[serde(default)]
         page: u32,
     },
@@ -1439,15 +1441,7 @@ impl From<Activity> for Doing {
             ActivityState::Stopped => State::Stopped,
             ActivityState::Paused { until, kept } => State::Paused { until, kept },
             ActivityState::Failed(failure) => State::Failed {
-                kind: match failure.kind {
-                    FailureKind::SignedOut => "signedOut",
-                    FailureKind::QuotaExceeded => "quotaExceeded",
-                    FailureKind::Overloaded => "overloaded",
-                    FailureKind::ContextFull => "contextFull",
-                    FailureKind::ServerStopped => "serverStopped",
-                    FailureKind::Kept => "kept",
-                    FailureKind::Other => "other",
-                },
+                kind: failure.kind.told(),
                 message: failure.message,
                 resets_at: failure.resets_at,
             },

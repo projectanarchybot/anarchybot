@@ -84,7 +84,8 @@ impl Core {
         self.inner.remove_items(writing, vec![id]).await
     }
 
-    /// Puts a card in a stage, above `before` or at the end. Done is done as anywhere else.
+    /// Puts a card in a stage, above `before` or at the end. Done is done as anywhere else. A bot
+    /// that was on a card taken out of its stage is stopped.
     ///
     /// # Errors
     ///
@@ -98,7 +99,8 @@ impl Core {
     ) -> Result<(), CoreError> {
         let writing = self.inner.writing_of(by).await?;
         let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
-        self.inner
+        let left = self
+            .inner
             .store
             .move_item(sight, id, before, author, at, move |mut item| {
                 if item.stage.is_none() {
@@ -111,6 +113,9 @@ impl Core {
                 Ok(item)
             })
             .await?;
+        if let Some((conversation_id, agent_id)) = left {
+            self.stop(conversation_id, agent_id).await?;
+        }
         self.inner.items_changed();
         Ok(())
     }
