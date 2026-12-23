@@ -65,7 +65,7 @@
             {#snippet end()}
               <RowMenu
                 label={t.sites.more(shortSite(one.site))}
-                size={44}
+                size={narrow.current ? 44 : 36}
                 items={[
                   { name: t.sites.edit, chosen: () => (editing = one) },
                   { name: t.sites.forget, danger: true, chosen: () => (forgetting = one) },
