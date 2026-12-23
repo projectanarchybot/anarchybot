@@ -88,6 +88,17 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AddCalendar { .. }
         | Command::AddMailAccount { .. }
         | Command::Answer { .. }
+        // What is written in a request answers it.
+        | Command::WriteSignIn { .. }
+        | Command::WritePayment { .. }
+        // What each person keeps of their own to be filled into pages.
+        | Command::KeptForPages
+        | Command::PutSitePassword { .. }
+        | Command::PutPersonalData { .. }
+        | Command::PutCard { .. }
+        | Command::ImportSitePasswords { .. }
+        | Command::RemoveSitePassword { .. }
+        | Command::RemoveCard
         | Command::AnswerProposal { .. }
         | Command::AnswerFinding { .. }
         | Command::AnswerImports { .. }
@@ -302,7 +313,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 267);
+        assert_eq!(kinds.len(), 276);
         Ok(())
     }
 }

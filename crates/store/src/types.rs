@@ -83,6 +83,7 @@ text_ids!(
     BrowserId,
     AutomationId,
     SecretId,
+    SitePasswordId,
     ConnectorId,
     AttachmentId,
     ApprovalId,
@@ -355,6 +356,12 @@ text_enums! {
         Step = "step",
         /// A plan shown before a long work.
         Plan = "plan",
+        /// A name and a password the person writes for a page.
+        SignIn = "signIn",
+        /// A purchase with the card of the person.
+        Pay = "pay",
+        /// The details of the person, written into a page.
+        Details = "details",
     }
     StepStatus {
         Running = "running",

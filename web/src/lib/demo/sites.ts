@@ -1,0 +1,124 @@
+/** The sites, the card and the details of the approved drawings of the passwords. */
+import type { Approval, Conversation, Kept, KeptQuestion, Request, Workspace } from '../protocol'
+import { at, models, workspace } from './data'
+import { replaced, without } from './settings'
+
+const none = { name: '', phone: '', email: '', street: '', city: '', region: '', postcode: '' }
+
+const drawn: Kept = {
+  sites: [
+    { id: 'mercado', site: 'https://mercadoexemplo.com', user: 'marina', agentIds: ['rui'] },
+    { id: 'luz', site: 'https://luz.exemplo.com', user: 'marina', agentIds: ['tobias'] },
+    { id: 'escola', site: 'https://escola.exemplo.com', user: 'marina', agentIds: [] },
+  ],
+  card: { holder: 'Marina', expiry: '08/29', tail: '4021' },
+  details: { ...none, name: 'Marina', street: 'Rua das Acácias, 120' },
+}
+
+/** The code on the back that makes the demonstration say the amount of the page changed. */
+const CHANGED_AMOUNT = '000'
+
+const form = (id: string, kind: 'signIn' | 'pay', target: string, command?: string): Approval => ({
+  id,
+  kind,
+  target,
+  command,
+  expiresAt: Date.now() + 40 * 60_000,
+})
+
+const asked = (conversationId: string, title: string, agentId: string, approval: Approval): Request => ({
+  conversationId,
+  projectId: 'casa',
+  title,
+  messageId: `${conversationId}-2`,
+  agentId,
+  at: at(9, 41),
+  approval,
+})
+
+const requests: Request[] = [
+  asked('luz', 'Conta de luz', 'tobias', form('luz-entrar', 'signIn', 'luz.exemplo.com')),
+  asked('petshop', 'Ração do Rex', 'dora', form('petshop-pagar', 'pay', 'petshop.exemplo.com', 'R$ 84,90')),
+]
+
+const said: Record<string, [asked: string, answered: string]> = {
+  luz: ['Baixe a conta de luz deste mês.', 'Cheguei na página de entrada da conta de luz.'],
+  petshop: ['Compre a ração do Rex.', 'A ração está no carrinho.'],
+}
+
+export const sitesConversations: Conversation[] = requests.map(({ conversationId: id, title, agentId, approval }) => ({
+  id,
+  title,
+  agentIds: [agentId],
+  hasOlder: false,
+  messages: [
+    { id: `${id}-1`, at: at(9, 40), text: said[id]![0] },
+    { id: `${id}-2`, agentId, at: at(9, 41), text: said[id]![1], approval },
+  ],
+  activities: [{ agentId, state: 'waiting', since: at(9, 41), messageId: `${id}-2`, approval }],
+}))
+
+export const sitesWorkspace: Workspace = {
+  project: { id: 'casa', name: 'assistant', path: '~/assistant' },
+  projects: workspace.projects,
+  models,
+  agents: [
+    { id: 'tobias', name: 'Tobias', role: 'Cuida das contas', engine: 'claude', model: 'Sonnet 5.6', shape: 'clover', color: 'blue', browses: true },
+    { id: 'rui', name: 'Rui', role: 'Pesquisas e viagens', engine: 'claude', model: 'Sonnet 5.6', shape: 'burst', color: 'yellow', browses: true },
+    { id: 'dora', name: 'Dora', role: 'Casa e compras', engine: 'claude', model: 'Sonnet 5.6', shape: 'shield', color: 'pink', browses: true },
+  ],
+  modes: [{ personId: 'owner', advanced: false, assistantId: 'tobias', callsMe: 'Marina' }],
+  conversations: requests.map(({ conversationId: id, title, agentId }) => ({ id, title, agentIds: [agentId], latest: title, waiting: 1 })),
+  requests,
+  live: [],
+}
+
+/** Plays the part of the server for what a person keeps. */
+export class DemoKept {
+  #kept: Kept
+
+  constructor(isNew: boolean) {
+    this.#kept = isNew ? { sites: [], details: none } : drawn
+  }
+
+  ask(question: KeptQuestion): Kept {
+    const kept = this.#kept
+    switch (question.type) {
+      case 'putSitePassword': {
+        const { id, site, user, agentIds } = question
+        this.#kept = { ...kept, sites: replaced(kept.sites, { id, site: addressOf(site), user, agentIds }) }
+        break
+      }
+      case 'removeSitePassword':
+        this.#kept = { ...kept, sites: without(kept.sites, question.id) }
+        break
+      case 'importSitePasswords':
+        this.#kept = {
+          ...kept,
+          sites: question.entries.reduce(
+            (sites, { site, user }) => replaced(sites, { id: `${site}-${user}`, site: addressOf(site), user, agentIds: [] }),
+            kept.sites,
+          ),
+        }
+        break
+      case 'putCard': {
+        const { holder, expiry, number } = question
+        this.#kept = { ...kept, card: { holder, expiry, tail: number.slice(-4) } }
+        break
+      }
+      case 'removeCard':
+        this.#kept = { ...kept, card: undefined }
+        break
+      case 'putPersonalData':
+        this.#kept = { ...kept, details: question.data }
+    }
+    return this.#kept
+  }
+
+  /** Whether the page takes what was written in the form of a request. */
+  takes(code: string): boolean {
+    return code !== CHANGED_AMOUNT
+  }
+}
+
+const addressOf = (site: string): string => (site.includes('://') ? site : `https://${site}`)

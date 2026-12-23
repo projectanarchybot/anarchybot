@@ -2,24 +2,27 @@
 //! allows it, watches it, takes it over and gives it back.
 
 use engine_lab::{Browser, serve_folder};
+use tokio::process::Child;
 
 use super::*;
 
 const PAGE: &str = "<title>Orders</title><h1>Orders</h1>";
 
-#[tokio::test]
-async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> {
+/// The whole server with a browser, its project being a page served to it.
+pub(super) async fn with_site(page: &str) -> Result<(Running, Child, String)> {
     let folders = Folders::new()?;
     let project = folders.root.path().join("project");
-    fs::write(project.join("index.html"), PAGE)?;
-    let (_site, url) = serve_folder(&project).await?;
+    fs::write(project.join("index.html"), page)?;
+    let (site, url) = serve_folder(&project).await?;
     let mut config = folders.config(PING_EVERY);
     let chrome = anarchy_browser::find(None).context("this test needs Chrome")?;
     config.browser = Some(chrome);
     let running = Running::configured(folders, config).await?;
-    let mut tab = running.tab().await?;
-    assert_eq!(tab.workspace["browser"], true);
+    Ok((running, site, url))
+}
 
+/// A bot with a browser, asked to open `url`: with what the person sees while it asks to.
+pub(super) async fn asked_to_open(tab: &mut Tab, url: &str) -> Result<(String, String, Value)> {
     let mut wanted = profile("Nina", "claude");
     wanted["tools"]["browser"] = true.into();
     let agent = new_id();
@@ -29,6 +32,16 @@ async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> 
     tab.done(create(&conversation, &agent, &open)).await?;
     let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "web";
     let workspace = tab.workspace_where(asked).await?;
+    Ok((agent, conversation, workspace))
+}
+
+#[tokio::test]
+async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> {
+    let (running, _site, url) = with_site(PAGE).await?;
+    let mut tab = running.tab().await?;
+    assert_eq!(tab.workspace["browser"], true);
+
+    let (agent, conversation, workspace) = asked_to_open(&mut tab, &url).await?;
     assert_eq!(workspace["agents"][0]["browses"], true);
     let approval_id = workspace["requests"][0]["approval"]["id"].clone();
     tab.done(json!({"type": "answer", "approvalId": approval_id, "answer": "once"}))

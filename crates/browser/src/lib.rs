@@ -5,6 +5,9 @@ mod act;
 mod address;
 mod cdp;
 mod dom;
+mod fill;
+mod hush;
+mod money;
 mod page;
 mod pool;
 mod process;
@@ -20,6 +23,7 @@ mod window;
 
 pub use act::{Area, Done, Intent};
 pub use anarchy_platform::program::browser as find;
+pub use fill::{Details, Fill, Filled, Survey, Unfilled, Want, site_of_address};
 pub use page::{Frame, Input, MouseButton, MouseKind, Place, Size};
 pub use pool::{AT_ONCE, Browsers, IDLE, Setup};
 pub use sites::{allows_site, site_named};

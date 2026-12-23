@@ -1,3 +1,10 @@
+<script module lang="ts">
+  import { lazy } from '../lib/lazy'
+
+  // Few requests are answered by writing.
+  const requestForm = lazy(() => import('../sites/RequestForm.svelte'))
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { narrow, useApp } from '../lib/app.svelte'
@@ -92,6 +99,9 @@
 {#if approval.answer === 'expired'}
   <p class="text-muted" role="status">{t.answers.expired}</p>
 {:else if !app.participates}
+  {@render more?.()}
+{:else if approval.kind === 'signIn' || approval.kind === 'pay'}
+  {#await requestForm() then { default: RequestForm }}<RequestForm {approval} />{/await}
   {@render more?.()}
 {:else if choices.length > 0 && !approval.answer}
   {@render word()}

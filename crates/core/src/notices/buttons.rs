@@ -1,6 +1,8 @@
 //! What the buttons of the chats say when pressed, and what a request reads like there.
 
-use anarchy_store::{Answer, ApprovalId, Asked, Item, ItemId, Way};
+use std::borrow::Cow;
+
+use anarchy_store::{Answer, ApprovalId, Asked, Item, ItemId, StepKind, Way};
 use anarchy_tools::{Button, fits, text::is_hidden};
 
 use super::words::Words;
@@ -51,8 +53,12 @@ pub(super) fn meant(data: &str) -> Option<Meant<'_>> {
 /// decide.
 pub(super) fn asked_for(asked: &Asked) -> String {
     let approval = &asked.approval;
-    let text = approval.command.as_ref().unwrap_or(&approval.target);
-    visible(text)
+    let text = match (&approval.command, approval.kind) {
+        // What is paid says nothing without where.
+        (Some(amount), StepKind::Pay) => Cow::Owned(format!("{} · {amount}", approval.target)),
+        (command, _) => Cow::Borrowed(command.as_ref().unwrap_or(&approval.target)),
+    };
+    visible(&text)
 }
 
 pub(super) fn visible(text: &str) -> String {

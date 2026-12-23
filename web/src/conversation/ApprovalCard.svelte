@@ -4,6 +4,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
+  import { titleOfForm } from '../sites/title'
   import { labelOf, lookOf, sideOf, verbOf } from './adjusted'
   import AnswerButtons from './AnswerButtons.svelte'
 
@@ -16,7 +17,10 @@
   let { approval, agentName, onleave }: Props = $props()
 
   const change = $derived(approval.change)
-  const title = $derived(change ? `${verbOf(change)} ${labelOf(change.setting, change.name)}` : t.wants(agentName, t.requestNames[approval.kind]))
+  const form = $derived(titleOfForm(approval))
+  const title = $derived(
+    form ?? (change ? `${verbOf(change)} ${labelOf(change.setting, change.name)}` : t.wants(agentName, t.requestNames[approval.kind])),
+  )
 </script>
 
 <section
@@ -43,6 +47,9 @@
     </dl>
 
     <AnswerButtons {approval} pair={{ allow: verbOf(change), refuse: t.adjust.notNow }} />
+  {:else if form}
+    <h3 class="text-16 leading-[22px] font-semibold [overflow-wrap:anywhere]">{title}</h3>
+    <AnswerButtons {approval} />
   {:else}
     <div class="flex items-center gap-3">
       <span class="max-mid:hidden"><IconTile icon="hand" tone="orange" /></span>
