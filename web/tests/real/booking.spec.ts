@@ -28,6 +28,9 @@ test('the last button of a page is pressed only after the person sees what was f
     await seen.getByRole('button', { name: 'Fechar' }).click()
 
     await asking.getByRole('button', { name: 'Reservar', exact: true }).click()
+    // A press answers with where it landed: what the page says now is read.
+    await expect(page.locator('article').last()).toContainText('Pressed.')
+    await say(page, 'tool browser_read {}')
     await expect(page.locator('article').last()).toContainText('reservado')
   })
 })
