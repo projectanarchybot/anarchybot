@@ -29,7 +29,7 @@ pub(crate) const PERSONS: &str = "Nothing was done: passwords, codes and payment
 const COVERED: &str = "Nothing was pressed: something else is over it. Read the page again.";
 const NOT_A_FIELD: &str = "Nothing was written: this is not a field of text.";
 const LAST: &str = "Nothing was done: this form ends by a button the person says yes to. Write \
-    without `submit`, then press that button itself with browser_click.";
+    without `submit`, then press that button with browser_click, or Enter with browser_press.";
 const NOT_A_LINK: &str = "Nothing was pressed: this is a button that sends or buys, not a link \
     to a file. Press it with browser_click.";
 
@@ -148,12 +148,12 @@ fn pressing(element: Element<'_>) -> Needs {
 
 /// The last button a key would press where the focus is.
 fn keyed<'a>(focused: Element<'a>, key: &str) -> Option<Element<'a>> {
-    let pressed = match key {
-        "Enter" if focused.name() == "INPUT" && !focused.sends() => focused.default_button(),
-        "Enter" | "Space" => Some(focused),
+    let itself = || Some(focused).filter(|one| one.is_last());
+    match key {
+        "Enter" => focused.last_by_enter().or_else(itself),
+        "Space" => itself(),
         _ => None,
-    };
-    pressed.filter(|one| one.is_last())
+    }
 }
 
 /// What it takes to press a key where the focus is.
@@ -239,7 +239,7 @@ pub(crate) async fn intend(
                     let secret = secrets.contains(&element.backend());
                     // Writing and sending at once is refused when what it would send is the
                     // last of something, so nothing is asked about it.
-                    let lasts = element.default_button().is_some_and(Element::is_last);
+                    let lasts = element.last_by_enter().is_some();
                     intent.needs = match request {
                         Request::Click { .. } => pressing(element),
                         Request::Download { .. } => Needs::Sends,
@@ -254,6 +254,7 @@ pub(crate) async fn intend(
                     }
                     if intent.needs == Needs::Confirm {
                         let button = element.control();
+                        intent.on = button.asked_as(&page.known());
                         intent.last = Some(Box::new(last::read(page, button).await?));
                     }
                 }
@@ -269,7 +270,7 @@ pub(crate) async fn intend(
                 if intent.needs == Needs::Confirm
                     && let Some(button) = now.and_then(|now| keyed(now, key))
                 {
-                    intent.on = button.label_without(&page.known());
+                    intent.on = button.asked_as(&page.known());
                     intent.last = Some(Box::new(last::read(page, button).await?));
                 }
             }
@@ -530,7 +531,7 @@ async fn type_in(
     if secrets.contains(&backend) || (submit && element.pays()) {
         return Ok((Done::failed(PERSONS), None));
     }
-    if submit && element.default_button().is_some_and(Element::is_last) {
+    if submit && element.last_by_enter().is_some() {
         return Ok((Done::failed(LAST), None));
     }
     let area = area_of(page, backend).await?;

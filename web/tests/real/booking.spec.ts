@@ -34,3 +34,29 @@ test('the last button of a page is pressed only after the person sees what was f
     await expect(page.locator('article').last()).toContainText('reservado')
   })
 })
+
+const CHOICE = `<!doctype html><html lang="pt-BR"><title>Quartos</title>
+<form method="post">
+<input type="hidden" name="room" value="suite">
+<button autofocus>Quero este</button>
+</form>
+<p>esperando</p></html>`
+
+test('a bot that acts alone asks before a button it does not know sends a form', async ({ page, server }) => {
+  await withShop(
+    page,
+    server,
+    CHOICE,
+    'esperando',
+    async (_, posted) => {
+      await say(page, 'tool browser_press {"key":"Enter"}')
+      const asking = page.getByRole('region', { name: 'Apertar Quero este?' })
+      await expect(asking).toBeVisible()
+      expect(posted()).toBe(0)
+
+      await asking.getByRole('button', { name: 'Quero este', exact: true }).click()
+      await expect.poll(posted).toBe(1)
+    },
+    { acts: true },
+  )
+})

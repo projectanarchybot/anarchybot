@@ -46,6 +46,7 @@ const SECRET_ALONE: &[&str] = &["pin", "otp"];
 const SENDING_WORDS: &[&str] = &[
     "send",
     "submit",
+    "apply",
     "buy",
     "pay",
     "delete",
@@ -85,6 +86,65 @@ const BOOKING_WORDS: &[&str] = &[
     "encomendar",
     "concluir",
     "inscrever",
+];
+/// The whole text of a button that only goes to the next step, looks for something or gets in or
+/// out of a site. A form sent by any other is a last button.
+const STEPS: &[&str] = &[
+    "continuar",
+    "continue",
+    "próximo",
+    "proximo",
+    "next",
+    "avançar",
+    "avancar",
+    "voltar",
+    "back",
+    "previous",
+    "buscar",
+    "search",
+    "pesquisar",
+    "procurar",
+    "find",
+    "filtrar",
+    "filter",
+    "aplicar filtro",
+    "aplicar filtros",
+    "apply filter",
+    "apply filters",
+    "entrar",
+    "acessar",
+    "login",
+    "log in",
+    "sign in",
+    "fazer login",
+    "sair",
+    "logout",
+    "log out",
+    "sign out",
+    "adicionar ao carrinho",
+    "adicionar à sacola",
+    "add to cart",
+    "add to basket",
+    "calcular",
+    "calculate",
+];
+/// A field of a form that asks for one of these is of the person, not of a search.
+const PERSON_WORDS: &[&str] = &[
+    "name",
+    "nome",
+    "sobrenome",
+    "email",
+    "mail",
+    "phone",
+    "telefone",
+    "celular",
+    "whatsapp",
+    "cpf",
+    "address",
+    "endereço",
+    "endereco",
+    "cep",
+    "zip",
 ];
 /// Getting in and out of a site sends nothing of what the person decides.
 const SIGNING_IN: &[&str] = &["sign in", "sign out", "sign-in", "sign-out", "log in"];
@@ -370,24 +430,98 @@ impl<'a> Element<'a> {
         named.or_else(|| self.and_ancestors().find(|one| one.name() == "FORM"))
     }
 
+    /// Whether it is a control that sends the form it is in.
+    pub(crate) fn submits(self) -> bool {
+        let kind = self.attribute("type").map(str::to_ascii_lowercase);
+        match self.name() {
+            "BUTTON" => !matches!(kind.as_deref(), Some("button" | "reset")),
+            "INPUT" => matches!(kind.as_deref(), Some("submit" | "image")),
+            _ => false,
+        }
+    }
+
+    /// What a person reads or hears of a button: not the names only the page uses.
+    fn given_name(self) -> Option<String> {
+        let own = |name| self.attribute(name).map(str::to_owned);
+        let held = || {
+            self.descendants()
+                .find_map(|one| one.attribute("aria-label").or_else(|| one.attribute("alt")))
+                .map(str::to_owned)
+        };
+        [
+            own("aria-label"),
+            Some(self.text()),
+            own("value"),
+            own("title"),
+            own("alt"),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|name| !name.trim().is_empty())
+        .or_else(held)
+    }
+
+    /// What the person is asked to say yes to. A form with no button has no name to give.
+    pub(crate) fn asked_as(self, known: &Known) -> String {
+        let field = self.is_typed_in() && !self.submits();
+        let name = (!field).then(|| self.given_name()).flatten();
+        name.map_or_else(|| "OK".to_owned(), |name| cut(&known.scrub(&name)))
+    }
+
+    /// Whether sending this form only looks for something: it is not posted, and asks for
+    /// nothing of the person.
+    fn is_search(self, button: Option<Self>) -> bool {
+        let method = button
+            .and_then(|button| button.attribute("formmethod"))
+            .or_else(|| self.attribute("method"))
+            .map(str::to_ascii_lowercase);
+        match method.as_deref() {
+            Some("post") => false,
+            Some("dialog") => true,
+            _ => !self.dom.elements().any(|field| {
+                matches!(field.name(), "INPUT" | "SELECT" | "TEXTAREA")
+                    && field.form().is_some_and(|form| form.index == self.index)
+                    && field.is_of_the_person()
+            }),
+        }
+    }
+
+    fn is_of_the_person(self) -> bool {
+        let kind = self.attribute("type").map(str::to_ascii_lowercase);
+        if matches!(kind.as_deref(), Some("hidden" | "submit" | "button")) {
+            return false;
+        }
+        let filled_as = self.attribute("autocomplete").unwrap_or_default();
+        let described = [
+            self.attribute("name"),
+            self.attribute("id"),
+            self.attribute("aria-label"),
+            self.labelled().as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n")
+        .to_lowercase();
+        self.name() == "TEXTAREA"
+            || self.secret().is_some()
+            || matches!(kind.as_deref(), Some("email" | "tel" | "password"))
+            || !matches!(filled_as, "" | "on" | "off")
+            || has_word(&described, PERSON_WORDS)
+    }
+
     /// Whether a press sends a form, or says that it sends something.
     pub(crate) fn sends(self) -> bool {
         let control = self.control();
-        let kind = control.attribute("type").map(str::to_ascii_lowercase);
-        let kind = kind.as_deref();
-        let submits = match control.name() {
-            "BUTTON" => !matches!(kind, Some("button" | "reset")),
-            "INPUT" => matches!(kind, Some("submit" | "image")),
-            _ => false,
-        };
         let is_button = matches!(control.name(), "BUTTON" | "INPUT")
             || control.attribute("role") == Some("button");
-        (submits && control.form().is_some())
+        (control.submits() && control.form().is_some())
             || (is_button && has_word(&control.label().to_lowercase(), SENDING_WORDS))
     }
 
-    /// Whether a press is the last of something: a button that says it sends, buys, books,
-    /// signs or takes away. A link that goes somewhere only shows another page.
+    /// Whether a press is the last of something: what sends a form and is no known step or
+    /// search, or a button that says it sends, buys, books, signs or takes away. A link that
+    /// goes somewhere only shows another page.
     pub(crate) fn is_last(self) -> bool {
         let control = self.control();
         let kind = control.attribute("type").map(str::to_ascii_lowercase);
@@ -403,22 +537,55 @@ impl<'a> Element<'a> {
         if goes || chooses {
             return false;
         }
-        let label = control.whole_label().to_lowercase();
-        label.chars().count() <= LONGEST_BUTTON
+        let form = control.form().filter(|_| control.submits());
+        let label = match form {
+            Some(_) => control.given_name().unwrap_or_default(),
+            None => control.whole_label(),
+        }
+        .to_lowercase();
+        let words: Vec<_> = label
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .collect();
+        if STEPS.contains(&words.join(" ").as_str()) {
+            return false;
+        }
+        let says = label.chars().count() <= LONGEST_BUTTON
             && !SIGNING_IN.iter().any(|one| label.contains(one))
-            && (has_word(&label, SENDING_WORDS) || has_word(&label, BOOKING_WORDS))
+            && (has_word(&label, SENDING_WORDS) || has_word(&label, BOOKING_WORDS));
+        says || form.is_some_and(|form| !form.is_search(Some(control)))
     }
 
     /// The button a key would press in the form of this field, when it has one.
-    pub(crate) fn default_button(self) -> Option<Self> {
-        self.form()?.descendants().find(|one| {
-            let kind = one.attribute("type").map(str::to_ascii_lowercase);
-            match one.name() {
-                "BUTTON" => !matches!(kind.as_deref(), Some("button" | "reset")),
-                "INPUT" => matches!(kind.as_deref(), Some("submit" | "image")),
-                _ => false,
-            }
-        })
+    fn default_button(self) -> Option<Self> {
+        let form = self.form()?;
+        // In the order of the document, one outside the form that names it included.
+        let document = Element {
+            dom: self.dom,
+            index: 0,
+        };
+        document
+            .descendants()
+            .find(|one| one.submits() && one.form().is_some_and(|of| of.index == form.index))
+    }
+
+    /// What Enter on a field would press that is asked about: the button of its form, or the
+    /// field itself where the form has none.
+    pub(crate) fn last_by_enter(self) -> Option<Self> {
+        let kind = self.attribute("type").map(str::to_ascii_lowercase);
+        let field = match self.name() {
+            "SELECT" => true,
+            "INPUT" => !matches!(
+                kind.as_deref(),
+                Some("submit" | "image" | "button" | "reset" | "file")
+            ),
+            _ => false,
+        };
+        let form = self.form().filter(|_| field)?;
+        match self.default_button() {
+            Some(button) => button.is_last().then_some(button),
+            None => (!form.is_search(None)).then_some(self),
+        }
     }
 
     /// Whether what is sent from here is a payment.
@@ -446,6 +613,8 @@ fn has_word(text: &str, words: &[&str]) -> bool {
 #[cfg(test)]
 pub(crate) mod tests {
     use serde_json::json;
+
+    use crate::hush::Hush;
 
     use super::*;
 
@@ -521,6 +690,85 @@ pub(crate) mod tests {
         for backend in [3, 4, 6, 8] {
             assert!(!last(backend), "{backend}");
         }
+    }
+
+    #[test]
+    fn a_form_sent_by_what_is_no_known_step_is_a_last_button() {
+        let said = |backend, attributes: &[&str], text: &str| {
+            let text =
+                json!({"backendNodeId": backend + 100, "nodeName": "#text", "nodeValue": text});
+            element(backend, "BUTTON", attributes, vec![text])
+        };
+        let bare = |backend, attributes: &[&str]| element(backend, "BUTTON", attributes, vec![]);
+        let field = |backend, attributes: &[&str]| element(backend, "INPUT", attributes, vec![]);
+        let form =
+            |backend, attributes: &[&str], children| element(backend, "FORM", attributes, children);
+        let root = element(
+            1,
+            "#document",
+            &[],
+            vec![
+                form(
+                    2,
+                    &["method", "POST"],
+                    vec![
+                        field(3, &["name", "room"]),
+                        said(4, &[], "Quero este"),
+                        bare(5, &["name", "search"]),
+                        bare(6, &["aria-label", "Buscar"]),
+                        bare(7, &["title", "Filtrar"]),
+                        said(8, &[], "Continuar"),
+                        said(9, &[], "Continuar e pagar"),
+                        said(10, &[], "Quero continuar recebendo as novidades da pousada"),
+                        said(11, &[], "Apply"),
+                        said(12, &["type", "button"], "Quero este"),
+                        said(13, &[], "Apply filters"),
+                        said(14, &[], "Adicionar ao carrinho"),
+                    ],
+                ),
+                form(
+                    20,
+                    &[],
+                    vec![
+                        field(21, &["name", "q"]),
+                        said(22, &[], "Quero este"),
+                        said(23, &[], "Reservar"),
+                    ],
+                ),
+                form(
+                    30,
+                    &["method", "get"],
+                    vec![field(31, &["type", "email"]), said(32, &[], "Quero este")],
+                ),
+                form(40, &["method", "post"], vec![field(41, &["name", "code"])]),
+                form(50, &[], vec![field(51, &["type", "search"])]),
+                said(60, &[], "Quero este"),
+            ],
+        );
+        let dom = Dom::read(&root);
+        let of = |backend| dom.element(backend);
+
+        for backend in [4, 5, 9, 10, 11, 23, 32] {
+            assert!(of(backend).is_some_and(Element::is_last), "{backend}");
+        }
+        for backend in [6, 7, 8, 12, 13, 14, 22, 60] {
+            assert!(!of(backend).is_some_and(Element::is_last), "{backend}");
+        }
+        let entered = |backend| {
+            of(backend)
+                .and_then(Element::last_by_enter)
+                .map(Element::backend)
+        };
+        assert_eq!(entered(3), Some(4));
+        assert_eq!(entered(41), Some(41));
+        assert_eq!(entered(21), None);
+        assert_eq!(entered(51), None);
+        assert_eq!(
+            of(5)
+                .map(|one| one.asked_as(&Hush::default().known(&[])))
+                .as_deref(),
+            Some("OK")
+        );
     }
 
     #[test]
