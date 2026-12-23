@@ -26,7 +26,7 @@ import type {
   TerminalLine,
   Workspace,
   Sound,
-  type CallListener,
+  CallListener,
 } from './protocol'
 import { Newest } from './newest'
 import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
