@@ -559,10 +559,8 @@ impl<'a> Draft<'a> {
             .errand
             .as_ref()
             .is_some_and(|errand| errand.outside);
-        let verdict = if outside
-            && (verdict == Verdict::Ask
-                || guarded(Some(Guard::Test), &call, verdict) != Verdict::Allow)
-        {
+        let changes = guarded(Some(Guard::Test), &call, Verdict::Allow) != Verdict::Allow;
+        let verdict = if outside && (changes || verdict == Verdict::Ask) {
             self.inner.store.refused_in(self.turn.id);
             Verdict::Refuse(NOT_FOR_APPS)
         } else {

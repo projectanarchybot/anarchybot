@@ -10,6 +10,7 @@ use std::{
 };
 
 use anarchy_platform::{files, machine};
+use anarchy_store::moments_folder;
 use serde::Serialize;
 
 /// What Chromium keeps to open a page faster, inside the profile of a bot.
@@ -66,11 +67,12 @@ impl Folders {
     pub(crate) fn measure(&self, old: &[PathBuf]) -> io::Result<Space> {
         let (used, total) = disk(&self.data)?;
         let mut seen = HashSet::new();
-        let mut size = |folder: &Path| size(folder, &mut seen);
-        let cleanable = self.cleanable(old)?.iter().map(|folder| size(folder)).sum();
+        let caches = self.cleanable(old)?;
+        let mut size = |folder: &Path| size(folder, &caches, &mut seen);
+        let cleanable = caches.iter().map(|folder| size(folder)).sum();
         let files = self.files.iter().map(|folder| size(folder)).sum();
-        let backups = size(&self.backups);
-        // What can be cleaned was counted already, and is not counted again.
+        let backups = size(&self.backups) + size(&moments_folder(&self.backups));
+        // What can be cleaned is left out of the rest, and so counted once.
         let voice = size(&self.voice) + size(&self.profiles);
         Ok(Space {
             total,
@@ -119,7 +121,7 @@ impl Folders {
         let mut seen = HashSet::new();
         let mut freed = 0;
         for folder in self.cleanable(old)? {
-            let bytes = size(&folder, &mut seen);
+            let bytes = size(&folder, &[], &mut seen);
             remove(&folder)?;
             freed += bytes;
         }
@@ -132,9 +134,10 @@ fn is_folder(path: &Path) -> bool {
     path.symlink_metadata().is_ok_and(|found| found.is_dir())
 }
 
-/// The bytes of the files below `folder`, each counted once however many names it has. What
-/// cannot be read is left out: a number a little short is better than none.
-pub(crate) fn size(folder: &Path, seen: &mut HashSet<files::Identity>) -> u64 {
+/// The bytes of the files below `folder`, each counted once however many names it has, without
+/// what is in the folders of `left_out`. What cannot be read is left out too: a number a little
+/// short is better than none.
+fn size(folder: &Path, left_out: &[PathBuf], seen: &mut HashSet<files::Identity>) -> u64 {
     let mut bytes = 0;
     let mut folders = vec![folder.to_owned()];
     while let Some(folder) = folders.pop() {
@@ -144,7 +147,10 @@ pub(crate) fn size(folder: &Path, seen: &mut HashSet<files::Identity>) -> u64 {
                 continue;
             };
             if found.is_dir() {
-                folders.push(entry.path());
+                let inner = entry.path();
+                if !left_out.contains(&inner) {
+                    folders.push(inner);
+                }
             } else if found.is_file() && first_time(&entry.path(), &found, seen) {
                 bytes += found.len();
             }

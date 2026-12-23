@@ -126,12 +126,7 @@ async fn a_key_that_ends_while_the_bot_answers_hears_nothing() -> Result<()> {
 async fn going_back_brings_what_there_was_and_not_who_was_taken_away() -> Result<()> {
     let mut team = Team::start().await?;
     // The changes are kept from the first copy on, which the server makes soon after it starts.
-    let moments = team
-        .running
-        .folders
-        .root
-        .path()
-        .join("data/backups/moments");
+    let moments = team.running.folders.root.path().join("data/moments");
     timeout(PATIENCE, async {
         let begun = || {
             fs::read_dir(&moments).is_ok_and(|files| {

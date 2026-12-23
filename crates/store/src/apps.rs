@@ -191,8 +191,9 @@ impl Store {
             let (refused, state, text) = found.ok_or(StoreError::NotFound("request"))?;
             Ok(match state.as_deref() {
                 Some("queued" | "running") => AppAnswer::Working,
-                Some("done") => AppAnswer::Done(text),
+                // It tried what it may not: nothing it says of that is taken for done.
                 _ if refused => AppAnswer::Refused,
+                Some("done") => AppAnswer::Done(text),
                 _ => AppAnswer::Failed,
             })
         })

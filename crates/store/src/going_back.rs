@@ -8,7 +8,8 @@ use rusqlite::{Connection, params};
 use crate::{
     PersonId, Store, StoreError,
     backup::{self, back_up, backups, with_suffix},
-    moments::{MOMENTS, moments, rebuild},
+    conversations,
+    moments::{moments, moments_folder, rebuild},
     people, schema,
 };
 
@@ -113,7 +114,7 @@ impl Store {
 ///
 /// Fails when the folder cannot be read.
 pub fn earliest(copies: &Path) -> Result<Option<i64>, StoreError> {
-    let moment = moments(&copies.join(MOMENTS))?.first().copied();
+    let moment = moments(&moments_folder(copies))?.first().copied();
     let copy = backups(copies)?.first().map(|backup| backup.at);
     Ok(moment.into_iter().chain(copy).min())
 }
@@ -137,7 +138,7 @@ pub fn go_back(
     // What a try cut short left.
     backup::remove_database(&built)?;
     let went = (|| {
-        if !rebuild(&copies.join(MOMENTS), at, &built)? {
+        if !rebuild(&moments_folder(copies), at, &built)? {
             let copy = backups(copies)?.into_iter().rfind(|copy| copy.at <= at);
             let copy = copy.ok_or(StoreError::NotFound("moment"))?;
             fs::copy(copy.path, &built)?;
@@ -174,6 +175,9 @@ fn keep_today(built: &Path, today: &Path, now: i64) -> Result<(), StoreError> {
         people::take_out(&transaction, &person, now)?;
     }
     transaction.execute_batch(AS_TODAY)?;
+    // What only an app wrote goes with its key, as when the person takes it away.
+    let without = "app_key NOT IN (SELECT id FROM main.app_keys)";
+    conversations::remove_where(&transaction, without, now)?;
     transaction.commit()?;
     Ok(())
 }

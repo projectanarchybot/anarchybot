@@ -26,8 +26,7 @@ use crate::{
     files::entries,
 };
 
-/// The folder of the moments, inside the one of the copies.
-pub const MOMENTS: &str = "moments";
+const MOMENTS: &str = "moments";
 const PREFIX: &str = "moment-";
 /// The copy a moment begins with.
 const BASE: &str = ".db";
@@ -242,6 +241,13 @@ fn field<const N: usize>(bytes: &[u8], at: usize) -> [u8; N] {
     let mut field = [0; N];
     field.copy_from_slice(&bytes[at..at + N]);
     field
+}
+
+/// The folder of the moments of the database whose copies are in `copies`: beside it, since that
+/// one holds only copies.
+#[must_use]
+pub fn moments_folder(copies: &Path) -> PathBuf {
+    copies.with_file_name(MOMENTS)
 }
 
 /// When each moment in `folder` began, the oldest first.

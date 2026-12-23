@@ -55,7 +55,7 @@ test('the real server goes back to before a conversation was deleted, and starts
   test.skip(process.platform === 'win32', 'the program that starts again there is another process, which the test does not hold')
   await enter(page, server)
   // The changes are kept from the first copy on, which it makes by itself.
-  const copies = async () => (await readdir(join(server.home, 'data/backups/moments')).catch(() => [])).filter((name) => name.endsWith('.db'))
+  const copies = async () => (await readdir(join(server.home, 'data/moments')).catch(() => [])).filter((name) => name.endsWith('.db'))
   await expect.poll(copies).not.toHaveLength(0)
   await createAgent(page, 'Nina')
   await begin(page, 'echo Viagem')

@@ -7,7 +7,7 @@ use std::{
 };
 
 use anarchy_core::{Core, CoreError};
-use anarchy_store::{Backup, MOMENTS, StoreError, backups};
+use anarchy_store::{Backup, StoreError, backups, moments_folder};
 use tokio::{sync::Mutex, time::sleep};
 use tokio_util::sync::CancellationToken;
 
@@ -55,7 +55,7 @@ impl Backups {
     }
 
     async fn begin_moment(&self, core: &Core) {
-        if let Err(error) = core.keep_moments(&self.folder.join(MOMENTS)).await {
+        if let Err(error) = core.keep_moments(&moments_folder(&self.folder)).await {
             tracing::error!(
                 error = &error as &dyn std::error::Error,
                 "could not keep the changes of the database"

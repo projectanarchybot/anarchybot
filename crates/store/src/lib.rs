@@ -140,7 +140,7 @@ pub use live_pages::{
 pub use long::{LongView, Recap, SoFar, Topic};
 pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
-pub use moments::MOMENTS;
+pub use moments::moments_folder;
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};

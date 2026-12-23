@@ -38,6 +38,7 @@ pub use mcp::FakeMcp;
 pub use oauth::{Deeds, FakeSignIn, Ways};
 pub use page::FakePage;
 pub use processes::{runs, until_stopped};
+pub use serving::Serving;
 pub use team::{Team, events_until, request};
 pub use watching::{Came, Watching, serve_folder};
 

@@ -530,6 +530,22 @@ fn participants(connection: &Connection, id: &ConversationId) -> rusqlite::Resul
         .collect()
 }
 
+/// Removes every conversation `which` is true of, as [`remove`] does.
+pub(crate) fn remove_where(
+    connection: &Connection,
+    which: &str,
+    at: i64,
+) -> Result<(), StoreError> {
+    let ids: Vec<ConversationId> = connection
+        .prepare(&format!("SELECT id FROM conversations WHERE {which}"))?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in ids {
+        remove(connection, &id, at)?;
+    }
+    Ok(())
+}
+
 /// What [`Store::remove_conversation`] does, also done to a copy of the database.
 pub(crate) fn remove(
     connection: &Connection,

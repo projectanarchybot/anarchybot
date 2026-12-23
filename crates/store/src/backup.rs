@@ -15,7 +15,7 @@ use anarchy_platform::files::{create_private_folder, lock_folder, sync, sync_fol
 use rusqlite::{Connection, OpenFlags, params};
 
 use crate::{
-    ConversationId, Store, StoreError, conversations,
+    Store, StoreError, conversations,
     files::{entries, files_in, link_or_copy},
     lock, make_folder, open_to_agents, private, schema,
 };
@@ -295,13 +295,7 @@ fn drop_unkept(copy: &Path, at: i64) -> Result<(), StoreError> {
     // What is deleted is overwritten, and takes what hangs from it along.
     connection.execute_batch("PRAGMA secure_delete = ON; PRAGMA foreign_keys = ON")?;
     let transaction = connection.transaction()?;
-    let ids: Vec<ConversationId> = transaction
-        .prepare("SELECT id FROM conversations WHERE unkept_of IS NOT NULL")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    for id in ids {
-        conversations::remove(&transaction, &id, at)?;
-    }
+    conversations::remove_where(&transaction, "unkept_of IS NOT NULL", at)?;
     transaction.commit()?;
     Ok(())
 }
