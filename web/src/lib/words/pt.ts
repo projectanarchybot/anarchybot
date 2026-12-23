@@ -151,6 +151,7 @@ const pt = {
     busy: 'A última vez ainda não terminou.',
     server: 'O servidor não conseguiu fazer isso.',
     tooBig: 'Grande demais para este servidor.',
+    unread: 'Não consegui abrir aqui: o bot não vê nem ouve o que há nele.',
     full: 'A conversa já tem arquivos demais.',
     noSession: 'Sua sessão terminou: entre de novo.',
     noSpace: 'Sem espaço no disco.',

@@ -150,6 +150,7 @@ const en: Words = {
     busy: 'The last run has not finished yet.',
     server: 'The server could not do this.',
     tooBig: 'Too big for this server.',
+    unread: 'I could not open it here: the bot does not see or hear what is in it.',
     full: 'The conversation already has too many files.',
     noSession: 'Your session ended: enter again.',
     noSpace: 'No space left on the disk.',

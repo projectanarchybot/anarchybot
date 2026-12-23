@@ -31,6 +31,8 @@ const en: PageWords = {
     open: 'Open',
     see: 'See',
     stop: 'Stop and send this',
+    heic: 'HEIC photo: this browser does not show it.',
+    video: (name: string) => `Video ${name}`,
     pdf: (pages?: number) => (pages === undefined ? 'PDF' : pages === 1 ? 'PDF, 1 page' : `PDF, ${pages} pages`),
     copy: 'Copy',
     copied: 'Copied',

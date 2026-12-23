@@ -32,6 +32,8 @@ const pt = {
     open: 'Abrir',
     see: 'Ver',
     stop: 'Parar e mandar este',
+    heic: 'Foto HEIC: este navegador não a mostra.',
+    video: (name: string) => `Vídeo ${name}`,
     pdf: (pages?: number) => (pages === undefined ? 'PDF' : pages === 1 ? 'PDF, 1 página' : `PDF, ${pages} páginas`),
     copy: 'Copiar',
     copied: 'Copiado',

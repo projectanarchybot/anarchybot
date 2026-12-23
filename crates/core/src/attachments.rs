@@ -28,6 +28,10 @@ pub(crate) const INCOMING: &str = ".incoming";
 const ORPHANS_WAIT_MS: i64 = 24 * 60 * 60 * 1000;
 /// Enough of a file to tell what it is.
 const HEAD: usize = 8 * 1024;
+const ONLY_BY_A_COPY: &str = "  (A HEIC photo your file tool may not open: look at the .jpg of \
+    the same name. Without one, say you cannot see it.)\n";
+const ONLY_BY_FRAMES: &str = "  (A video you cannot play: look at the still frames named after it \
+    and at what was heard in it. Without them, say you cannot see or hear it.)\n";
 /// What a turn is shown of pictures, so that it does not grow without end.
 const MOST_PICTURES: usize = 10;
 const LARGEST_PICTURE: i64 = 20 * 1024 * 1024;
@@ -251,6 +255,11 @@ impl Files {
             let path = self.path(conversation_id, attachment);
             // Writing to a string never fails.
             let _ = writeln!(told, "- \"{name}\" ({kind}): {}", path.display());
+            match attachment.extension.as_str() {
+                "heic" => told.push_str(ONLY_BY_A_COPY),
+                "mp4" | "mov" | "webm" => told.push_str(ONLY_BY_FRAMES),
+                _ => {}
+            }
             if let Some(heard) = &attachment.heard {
                 if attachment.bytes > LONG_RECORDING {
                     told.push_str(LONG_RECORDING_ASKS);
@@ -581,6 +590,18 @@ fn detect(head: &[u8]) -> (AttachmentKind, &'static str) {
             ..,
         ] => (Image, "webp"),
         [b'%', b'P', b'D', b'F', b'-', ..] => (Other, "pdf"),
+        // A container of ISO tells what it is by its brand.
+        [_, _, _, _, b'f', b't', b'y', b'p', a, b, c, d, ..] => match &[*a, *b, *c, *d] {
+            b"heic" | b"heix" | b"heif" | b"hevc" | b"mif1" | b"msf1" => (Other, "heic"),
+            b"qt  " => (Other, "mov"),
+            b"isom" | b"iso2" | b"iso5" | b"mp41" | b"mp42" | b"avc1" | b"M4V " | b"dash" => {
+                (Other, "mp4")
+            }
+            _ => (Other, "bin"),
+        },
+        [0x1a, 0x45, 0xdf, 0xa3, ..] if head.windows(4).any(|four| four == b"webm") => {
+            (Other, "webm")
+        }
         _ if is_text(head) => (Text, "txt"),
         _ => (Other, "bin"),
     }

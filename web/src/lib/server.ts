@@ -66,6 +66,9 @@ export const refusalOf = (status: number): Reason => REFUSED_WITH[status] ?? 'se
 export const PIECE = 8 * 1024 * 1024
 /** Where the files still on their way in pieces are kept, to go on after the page is loaded again. */
 export const KEPT = 'sending'
+/** What the browser makes pictures of before it goes. */
+const VIDEO = /\.(mp4|mov|webm)$/i
+const HEIC = /\.hei[cf]$/i
 /** Loaded only for a big file. */
 const pieces = () => import('./pieces')
 
@@ -370,7 +373,36 @@ export class LiveServer implements Connection {
   /** The bytes are the one thing that does not go through the socket. */
   #upload(conversationId: string, file: File): void {
     if (this.#hearsAttached && file.type.startsWith('audio/')) return void this.#uploadHeard(conversationId, file)
+    this.#asItIs(conversationId, file)
+    if (VIDEO.test(file.name) || HEIC.test(file.name)) void this.#uploadPictured(conversationId, file)
+  }
+
+  #asItIs(conversationId: string, file: File): void {
     this.#post(conversationId, file, `/files?${new URLSearchParams({ conversation: conversationId, name: file.name })}`)
+  }
+
+  /** After a photo or a video, the pictures of it that a bot can see, and what is heard in it. */
+  async #uploadPictured(conversationId: string, file: File): Promise<void> {
+    const video = VIDEO.test(file.name)
+    const release = this.#hold(conversationId)
+    try {
+      const { picturesOf } = await import('./media')
+      const pictures = await picturesOf(file, video)
+      for (const picture of pictures ?? []) this.#asItIs(conversationId, picture)
+      let unread = pictures === undefined
+      if (video && this.#hearsAttached) {
+        const { wavPieces } = await import('../voice/sound')
+        const sounds = await wavPieces(file, file.name.replace(VIDEO, '')).catch(() => undefined)
+        for (const sound of sounds ?? []) this.#post(conversationId, sound, hearAddress(sound.name, { conversationId }))
+        unread ||= sounds === undefined
+      }
+      if (unread) {
+        const upload: Upload = { id: ++this.#uploads, name: file.name, bytes: file.size, sent: 0, refusal: 'unread' }
+        this.#emit({ type: 'upload', conversationId, upload })
+      }
+    } finally {
+      release()
+    }
   }
 
   /** As the recordings of the screen go, so that what was said is written down beside it. */
@@ -383,7 +415,7 @@ export class LiveServer implements Connection {
       }
     } catch {
       // A sound this browser cannot read goes as any other file.
-      this.#post(conversationId, file, `/files?${new URLSearchParams({ conversation: conversationId, name: file.name })}`)
+      this.#asItIs(conversationId, file)
     } finally {
       release()
     }

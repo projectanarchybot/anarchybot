@@ -15,7 +15,10 @@ use axum::{
 };
 use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
-use tokio::{fs::File, io::AsyncReadExt};
+use tokio::{
+    fs::File,
+    io::{AsyncReadExt, AsyncSeekExt},
+};
 
 use crate::{App, space};
 
@@ -246,6 +249,7 @@ pub(crate) async fn download(
     Extension(who): Extension<Who>,
     Path(id): Path<AttachmentId>,
     Query(Asked { read }): Query<Asked>,
+    headers: HeaderMap,
 ) -> Response {
     let opened = async {
         let read = read.is_some();
@@ -254,11 +258,15 @@ pub(crate) async fn download(
         Ok::<_, CoreError>((attachment, file))
     };
     match opened.await {
-        Ok((attachment, file)) => serve(
-            (&attachment.name, &attachment.extension),
-            (attachment.kind, attachment.bytes),
-            file,
-        ),
+        Ok((attachment, file)) => {
+            serve(
+                (&attachment.name, &attachment.extension),
+                (attachment.kind, attachment.bytes),
+                file,
+                headers.get(header::RANGE),
+            )
+            .await
+        }
         Err(error) => refuse(&error),
     }
 }
@@ -287,6 +295,7 @@ pub(crate) async fn document(
     State(app): State<Arc<App>>,
     Extension(who): Extension<Who>,
     Path(id): Path<ItemId>,
+    headers: HeaderMap,
 ) -> Response {
     let opened = async {
         let (document, path) = app.core.document(who.sight(), id).await?;
@@ -294,43 +303,72 @@ pub(crate) async fn document(
         Ok::<_, CoreError>((document, file))
     };
     match opened.await {
-        Ok((document, file)) => serve(
-            (&document.name, &document.extension),
-            (document.kind, document.bytes),
-            file,
-        ),
+        Ok((document, file)) => {
+            serve(
+                (&document.name, &document.extension),
+                (document.kind, document.bytes),
+                file,
+                headers.get(header::RANGE),
+            )
+            .await
+        }
         Err(error) => refuse(&error),
     }
 }
 
-fn serve(
+async fn serve(
     (name, extension): (&str, &str),
     (kind, bytes): (AttachmentKind, i64),
-    file: File,
+    mut file: File,
+    range: Option<&HeaderValue>,
 ) -> Response {
     // Only what cannot carry a script is shown in place.
-    let (kind, disposition) = match kind {
-        AttachmentKind::Image => (image_type(extension), "inline"),
-        AttachmentKind::Text | AttachmentKind::Other => ("application/octet-stream", "attachment"),
+    let video = video_type(extension);
+    let (content, disposition) = match (kind, video) {
+        (AttachmentKind::Image, _) => (image_type(extension), "inline"),
+        (_, Some(video)) => (video, "inline"),
+        (AttachmentKind::Text | AttachmentKind::Other, None) => {
+            ("application/octet-stream", "attachment")
+        }
     };
     let disposition = format!("{disposition}; filename*=UTF-8''{}", encoded(name));
     // Only letters, digits and `%` can be in the name, so the value is always valid.
     let disposition = HeaderValue::from_str(&disposition)
         .unwrap_or_else(|_| HeaderValue::from_static("attachment"));
-    let headers = [
-        (header::CONTENT_TYPE, HeaderValue::from_static(kind)),
-        (header::CONTENT_DISPOSITION, disposition),
-        (header::CONTENT_LENGTH, HeaderValue::from(bytes)),
-        (
-            header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_static(NOTHING_RUNS),
-        ),
-        (
-            header::HeaderName::from_static("cross-origin-resource-policy"),
-            HeaderValue::from_static("same-origin"),
-        ),
-    ];
-    let pieces = stream::unfold(Some(file), |file| async {
+    let whole = u64::try_from(bytes).unwrap_or(0);
+    // A video is played from wherever it is asked.
+    let part = video
+        .and(range)
+        .and_then(|range| ranged(range.to_str().ok()?, whole));
+    let (status, first, length) = match part {
+        Some((first, last)) => (StatusCode::PARTIAL_CONTENT, first, last - first + 1),
+        None => (StatusCode::OK, 0, whole),
+    };
+    if first > 0 && file.seek(io::SeekFrom::Start(first)).await.is_err() {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content));
+    headers.insert(header::CONTENT_DISPOSITION, disposition);
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(NOTHING_RUNS),
+    );
+    headers.insert(
+        header::HeaderName::from_static("cross-origin-resource-policy"),
+        HeaderValue::from_static("same-origin"),
+    );
+    if video.is_some() {
+        headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    }
+    if part.is_some() {
+        let told = format!("bytes {first}-{}/{whole}", first + length - 1);
+        if let Ok(told) = HeaderValue::from_str(&told) {
+            headers.insert(header::CONTENT_RANGE, told);
+        }
+    }
+    let pieces = stream::unfold(Some(file.take(length)), |file| async {
         let mut file = file?;
         let mut piece = vec![0; PIECE];
         match file.read(&mut piece).await {
@@ -342,7 +380,29 @@ fn serve(
             Err(error) => Some((Err(error), None)),
         }
     });
-    (headers, Body::from_stream(pieces)).into_response()
+    (status, headers, Body::from_stream(pieces)).into_response()
+}
+
+/// The first and last byte of the one range asked, inside a file of `whole` bytes.
+fn ranged(range: &str, whole: u64) -> Option<(u64, u64)> {
+    let (from, to) = range.strip_prefix("bytes=")?.split_once('-')?;
+    let end = whole.checked_sub(1)?;
+    let (first, last) = match from.parse::<u64>() {
+        Ok(first) => (first, to.parse().map_or(end, |last: u64| last.min(end))),
+        // The last so many bytes.
+        Err(_) if from.is_empty() => (whole.saturating_sub(to.parse().ok()?), end),
+        Err(_) => return None,
+    };
+    (first <= last).then_some((first, last))
+}
+
+fn video_type(extension: &str) -> Option<&'static str> {
+    match extension {
+        "mp4" => Some("video/mp4"),
+        "mov" => Some("video/quicktime"),
+        "webm" => Some("video/webm"),
+        _ => None,
+    }
 }
 
 /// The kind of refusal the screen has words for is told by the status.
@@ -390,6 +450,16 @@ fn encoded(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_range_stays_inside_the_file() {
+        assert_eq!(ranged("bytes=0-", 10), Some((0, 9)));
+        assert_eq!(ranged("bytes=4-99", 10), Some((4, 9)));
+        assert_eq!(ranged("bytes=-3", 10), Some((7, 9)));
+        assert_eq!(ranged("bytes=12-", 10), None);
+        assert_eq!(ranged("bytes=0-", 0), None);
+        assert_eq!(ranged("items=0-", 10), None);
+    }
 
     #[test]
     fn a_name_cannot_end_the_header_nor_add_to_it() {
