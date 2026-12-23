@@ -44,7 +44,7 @@
 <div class="flex min-h-0 flex-1 flex-col">
   <div class="flex h-12 flex-none pl-14" aria-hidden="true">
     {#each columns as column (column.day)}
-      <div class="flex min-w-0 flex-1 items-center justify-center gap-2">
+      <div class="flex min-w-0 flex-1 items-center justify-center gap-2 max-wide:gap-1">
         <span class={['text-13 font-medium', column.day === today ? 'text-ink' : 'text-muted']}>{shortWeekday(column.at)}</span>
         <span class={['flex size-8 flex-none items-center justify-center rounded-full font-semibold tabular-nums', column.day === today && 'bg-strong text-on-strong']}>
           {new Date(column.at).getDate()}
@@ -85,7 +85,7 @@
                 <li>
                   <button
                     type="button"
-                    class={['absolute overflow-hidden rounded-xl px-2.5 py-2 text-left text-13 leading-[17px] font-semibold', TONES[entry.tone].block, entry.id === chosen && 'ring-2 ring-blue']}
+                    class={['absolute flex flex-col justify-start overflow-hidden rounded-xl px-2.5 py-2 text-left text-13 leading-[17px] font-semibold [overflow-wrap:anywhere] max-wide:px-1 max-wide:text-12', TONES[entry.tone].block, entry.id === chosen && 'ring-2 ring-blue']}
                     style:top="{top(hourOf(entry.startAt)) + 1}px"
                     style:height="{height(entry)}px"
                     style:left="calc({(entry.lane / entry.lanes) * 100}% + 3px)"
@@ -100,7 +100,7 @@
             </ul>
             {#each column.proposals as proposal (proposal.startAt)}
               <p
-                class="absolute inset-x-0.75 overflow-hidden rounded-xl border-[1.5px] border-orange bg-panel px-2.5 py-2 text-13 leading-[17px] font-semibold text-orange-ink"
+                class="absolute inset-x-0.75 overflow-hidden rounded-xl border-[1.5px] border-orange bg-panel px-2.5 py-2 text-13 leading-[17px] font-semibold text-orange-ink [overflow-wrap:anywhere] max-wide:px-1 max-wide:text-12"
                 style:top="{top(hourOf(proposal.startAt)) + 1}px"
                 style:height="{height(proposal)}px"
               >

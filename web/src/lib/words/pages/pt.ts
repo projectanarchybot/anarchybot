@@ -723,6 +723,7 @@ const pt = {
     tomorrow: 'Amanhã',
     until: (time: string) => `Até ${time}`,
     between: (from: string, to: string) => `${from} às ${to}`,
+    at: (day: string, time: string) => `${day} às ${time}`,
     allDay: 'O dia todo',
     nothing: 'Nada marcado nestes dias.',
     change: 'Mudar',

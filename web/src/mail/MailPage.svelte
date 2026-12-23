@@ -244,7 +244,7 @@
 {/snippet}
 
 {#snippet page()}
-  <SectionPage app="email" back={narrow.current ? APPS : undefined} aside={actions}>
+  <SectionPage app="email" back={narrow.current ? APPS : undefined} aside={actions} close>
     <div class="flex h-full flex-col gap-1.5 mid:-mx-3.5">
       {#if list.length > 1}
         <div class="flex flex-none gap-2 overflow-x-auto pb-1.5 mid:px-3.5" role="group" aria-label={t.mailPage.accounts}>

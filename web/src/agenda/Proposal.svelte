@@ -19,7 +19,7 @@
     proposed.allDay ? `${day}, ${t.agendaPage.allDay.toLowerCase()}` : `${day}, ${t.agendaPage.between(timeOfDay(proposed.startAt), timeOfDay(proposed.endAt))}`,
   )
   /** Where room is short, what it is stands in the place of the reason. */
-  const short = $derived(`${proposed.title}, ${day.toLowerCase()}${proposed.allDay ? '' : `, ${timeOfDay(proposed.startAt)}`}`)
+  const short = $derived(`${proposed.title}, ${proposed.allDay ? day.toLowerCase() : t.agendaPage.at(day.toLowerCase(), timeOfDay(proposed.startAt))}`)
 </script>
 
 <article class="flex flex-none flex-col gap-3.5 rounded-[24px] bg-panel p-4.5 max-mid:gap-3 max-mid:rounded-[22px] max-mid:p-4 max-mid:border-[1.5px] max-mid:border-orange mid:border mid:border-line" aria-labelledby={id}>

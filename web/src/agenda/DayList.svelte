@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { roughNow } from '../lib/clock.svelte'
   import { dateOf, daysBetween, timeOfDay, weekdayName } from '../lib/format'
   import { t } from '../lib/page-texts'
@@ -14,8 +15,10 @@
     onfrom: (day: number) => void
     onchoose: (id: string) => void
     onweek: (by: number) => void
+    /** Between the days and what is in them. */
+    children: Snippet
   }
-  let { days, entries, from, onfrom, onchoose, onweek }: Props = $props()
+  let { days, entries, from, onfrom, onchoose, onweek, children }: Props = $props()
 
   const groups = $derived(
     days
@@ -53,6 +56,8 @@
     </button>
   {/each}
 </div>
+
+{@render children()}
 
 {#each groups as group (group.day)}
   <section class="flex flex-col gap-2" aria-label={heading(group.day)}>

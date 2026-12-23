@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity'
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { narrow, useApp, wide } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { roughNow } from '../lib/clock.svelte'
   import { dateOf, startOfDay } from '../lib/format'
@@ -122,7 +122,9 @@
       <IconButton icon="chevronLeft" label={t.agendaPage.previous} size={44} look="outline" onclick={() => turn(-1)} />
       <span class="text-15 font-semibold" aria-live="polite">{weekTitle(days[0]!, days[6]!)}</span>
       <IconButton icon={more.chevronRight} label={t.agendaPage.next} size={44} look="outline" onclick={() => turn(1)} />
-      {#if app.participates}
+      {#if app.participates && !wide.current}
+        <IconButton icon="plus" label={t.agendaPage.add} size={44} look="strong" onclick={() => (writing = null)} />
+      {:else if app.participates}
         <Button look="strong" class="flex h-11 items-center gap-2 px-4.5" onclick={() => (writing = null)}><Icon name="plus" size={16} />{t.agendaPage.add}</Button>
       {/if}
     </div>
@@ -135,16 +137,17 @@
   <SectionPage app="agenda" back={APPS} aside={actions}>
     <div class="flex flex-col gap-3.5">
       {@render failures()}
-      {#each proposals as { request, proposed } (request.approval.id)}<Proposal {request} {proposed} />{/each}
-      <DayList {days} {entries} from={listedFrom} onfrom={(day) => (from = day)} onchoose={(id) => (chosenId = id)} onweek={turn} />
+      <DayList {days} {entries} from={listedFrom} onfrom={(day) => (from = day)} onchoose={(id) => (chosenId = id)} onweek={turn}>
+        {#each proposals as { request, proposed } (request.approval.id)}<Proposal {request} {proposed} />{/each}
+      </DayList>
       <Calendars calendars={list} {hidden} ours={OURS} onshow={show} />
     </div>
   </SectionPage>
 {:else}
-  <SectionPage app="agenda" aside={actions} close>
+  <SectionPage app="agenda" note={wide.current ? undefined : ''} aside={actions} close>
     <div class="flex h-full flex-col gap-2">
       {@render failures()}
-      <Week {days} {entries} proposals={proposals.map((one) => one.proposed)} chosen={chosen?.id} onchoose={(id) => (chosenId = id)} />
+      <Week {days} {entries} proposals={proposals.map((one) => one.proposed)} chosen={chosenId} onchoose={(id) => (chosenId = id)} />
     </div>
   </SectionPage>
   <aside class="flex min-h-0 w-72 flex-none flex-col gap-3 overflow-y-auto wide:w-90" aria-label={t.agendaPage.details}>

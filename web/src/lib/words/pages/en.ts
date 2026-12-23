@@ -718,6 +718,7 @@ const en: PageWords = {
     tomorrow: 'Tomorrow',
     until: (time: string) => `Until ${time}`,
     between: (from: string, to: string) => `${from} to ${to}`,
+    at: (day: string, time: string) => `${day} at ${time}`,
     allDay: 'All day',
     nothing: 'Nothing on these days.',
     change: 'Change',
