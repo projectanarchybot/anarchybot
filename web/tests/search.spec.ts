@@ -32,7 +32,8 @@ test('a message older than what was loaded is brought, shown and marked, in anot
   await results(page).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Tela de agenda no celular' })).toBeVisible()
   await expect(marked(page)).toContainText('Pedido 1: ajusta')
-  await expect(marked(page)).toBeInViewport()
+  // The mark goes away by itself, and the message stays.
+  await expect(page.locator('article').filter({ hasText: 'Pedido 1: ajusta' })).toBeInViewport()
 })
 
 test('the arrows choose, the project narrows, and a result of another project takes there', async ({ page }) => {
