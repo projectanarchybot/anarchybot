@@ -240,7 +240,8 @@ impl Inner {
         let next = async {
             let expiry = self.store.next_expiry().await?;
             let resume = self.store.next_resume(now()).await?;
-            Ok::<_, StoreError>(expiry.into_iter().chain(resume).min())
+            let resting = self.next_resting().await?;
+            Ok::<_, StoreError>(expiry.into_iter().chain(resume).chain(resting).min())
         };
         match next.await {
             Ok(at) => {
@@ -257,6 +258,7 @@ impl Inner {
     /// Ends the requests nobody answered and goes on with what waited for a limit.
     async fn attend(self: &Arc<Self>) {
         self.expire().await;
+        self.rest();
         match self.store.resume_due(now()).await {
             Ok(resumed) => {
                 for conversation_id in resumed {
@@ -334,6 +336,7 @@ impl Inner {
         let did_something = draft.did_something();
         let resets_at = reset_of(&draft.quota, now());
         let used = used_by(&draft.steps);
+        let context = answer.as_ref().map_or(0, |answer| answer.outcome.context);
         let silent = draft.silent.filter(|_| !stop.is_cancelled());
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
         let briefing = draft.briefing;
@@ -348,6 +351,7 @@ impl Inner {
                 resets_at: None,
             });
         }
+        end.summarize_at = self.summarize_at(ran, &end.result, context, at);
         let mut switch_to = None;
         if let TurnResult::Failed(failure) = &mut end.result
             && failure.kind == FailureKind::QuotaExceeded
@@ -500,8 +504,8 @@ impl Inner {
         at: String,
         draft: &mut Draft<'_>,
     ) -> Option<StartedTurn> {
-        let news = match self.store.whole_story(turn.id).await {
-            Ok(news) => news,
+        let (news, recalled) = match self.store.whole_story(turn.id).await {
+            Ok(story) => story,
             Err(error) => {
                 log("could not read the conversation again", &error);
                 return None;
@@ -536,6 +540,7 @@ impl Inner {
         let mut next = turn.clone();
         next.session = None;
         next.news = news;
+        next.recalled = recalled;
         next.interrupted = Some(Interrupted {
             why: CutBy::Silence(at),
             done,
@@ -670,6 +675,10 @@ impl Inner {
             began: began.clone(),
             heard: current.clone(),
         });
+        let told = match &turn.recalled {
+            Some(recalled) => prompt::recalled(recalled, &told),
+            None => told,
+        };
         let told = with_answers(told, &turn.answered);
         let news = with_interruption(told, interrupted, &turn.unfinished)
             + &self.files.told(&turn.conversation_id, &turn.files, false)
@@ -695,10 +704,14 @@ impl Inner {
         }
         // The tool forgot the conversation, but we did not.
         let story = match self.store.whole_story(turn.id).await {
-            Ok(story) => {
+            Ok((story, recalled)) => {
                 let story = match &turn.wake {
                     Some(wake) => prompt::woken(&story, wake),
                     None => prompt::prompt(&story),
+                };
+                let story = match &recalled {
+                    Some(recalled) => prompt::recalled(recalled, &story),
+                    None => story,
                 };
                 let story = with_answers(story, &turn.answered);
                 with_interruption(story, interrupted, &turn.unfinished)
@@ -782,6 +795,7 @@ fn service_gone() -> Answer {
             }),
             usage: TokenUsage::default(),
             cost_usd: None,
+            context: 0,
         },
         session: None,
     }
@@ -807,6 +821,7 @@ fn conclude(
                 result: TurnResult::Failed(failure),
                 session: None,
                 briefing: None,
+                summarize_at: None,
                 usage: Usage::default(),
                 retried: false,
                 down: None,
@@ -830,6 +845,7 @@ fn conclude(
         result,
         session,
         briefing: None,
+        summarize_at: None,
         usage,
         retried: false,
         down: None,

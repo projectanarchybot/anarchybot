@@ -469,6 +469,7 @@ pub(crate) fn stopped() -> TurnOutcome {
         status: TurnStatus::Interrupted,
         usage: TokenUsage::default(),
         cost_usd: None,
+        context: 0,
     }
 }
 

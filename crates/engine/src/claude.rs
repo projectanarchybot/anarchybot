@@ -49,6 +49,8 @@ pub struct ClaudeOptions {
     pub session_id: Uuid,
     /// Whether `session_id` already exists on disk and must be continued.
     pub resume: bool,
+    /// What it adds to a resumed session goes to a copy of it, and the session stays as it was.
+    pub fork: bool,
 }
 
 impl ClaudeOptions {
@@ -172,6 +174,9 @@ impl ClaudeConversation {
         let mut args = args.to_vec();
         for folder in &read_also {
             args.extend(["--add-dir", folder]);
+        }
+        if options.fork {
+            args.push("--fork-session");
         }
         let process = CliProcess::spawn(&launch, &args)?;
         if !options.offered.is_empty() {
@@ -472,6 +477,8 @@ struct Parser {
     spent_usd: f64,
     /// Error code of the last assistant message, which the final result does not repeat.
     failure: Option<String>,
+    /// How big the conversation was at the last answer of the turn.
+    context: u64,
     events: VecDeque<EngineEvent>,
     /// What each request still waiting wants to give its tool, sent back when allowed.
     asked: HashMap<String, Value>,
@@ -499,8 +506,11 @@ impl Parser {
                 }
                 // What a subagent does is its own.
                 if message.parent_tool_use_id.is_none() {
-                    let content = message.message.map(|message| message.content);
-                    for block in content.into_iter().flatten() {
+                    let message = message.message.unwrap_or_default();
+                    if let Some(usage) = message.usage {
+                        self.context = usage.context();
+                    }
+                    for block in message.content {
                         if let Block::ToolUse { id, name, input } = block {
                             self.tools.insert(id.clone());
                             let call = tool_call(id, name, input, None);
@@ -673,6 +683,7 @@ impl Parser {
             status,
             usage: result.usage.into(),
             cost_usd,
+            context: std::mem::take(&mut self.context),
         }
     }
 }
@@ -750,10 +761,12 @@ struct AssistantLine {
     parent_tool_use_id: Option<IgnoredAny>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 struct AssistantMessage {
     #[serde(default)]
     content: Vec<Block>,
+    #[serde(default)]
+    usage: Option<ClaudeUsage>,
 }
 
 /// The parts of a message that tell of tools.
@@ -993,6 +1006,16 @@ struct ClaudeUsage {
     cache_creation_input_tokens: u64,
     cache_read_input_tokens: u64,
     output_tokens: u64,
+}
+
+impl ClaudeUsage {
+    /// Everything the next answer reads of what this one saw and said.
+    fn context(&self) -> u64 {
+        self.input_tokens
+            + self.cache_creation_input_tokens
+            + self.cache_read_input_tokens
+            + self.output_tokens
+    }
 }
 
 impl From<ClaudeUsage> for TokenUsage {

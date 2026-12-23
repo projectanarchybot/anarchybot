@@ -585,7 +585,7 @@ impl Inner {
         if turn.is_some_and(|turn| turn.only_news) {
             offered.push(nothing_new_tool());
         }
-        if agent.persona.is_some() && turn.is_some() {
+        if agent.persona.is_some() {
             match self.store.asked_in(conversation_id.clone()).await {
                 Ok(Some(_)) => offered.push(keep_tool()),
                 Ok(None) => {}

@@ -226,6 +226,26 @@ impl Turn<'_> {
             (self.say)(&format!("resumed: {}", self.session));
             return End::Completed;
         }
+        // The notes of a session that rests. Those of one called Tarda never end.
+        if self.prompt.starts_with("This conversation has gone quiet") {
+            while self.told.contains("You are Tarda,") && !self.stop.load(Ordering::Acquire) {
+                thread::sleep(Duration::from_millis(5));
+            }
+            let copy = std::env::args().any(|arg| arg == "--fork-session");
+            (self.say)(if copy {
+                "Notes of the copy."
+            } else {
+                "Notes of the session itself."
+            });
+            return End::Completed;
+        }
+        // What a summary left comes before the message: `recite` in it repeats all.
+        if self.prompt.starts_with("[Earlier in this conversation")
+            && self.prompt.contains("recite")
+        {
+            (self.say)(self.prompt);
+            return End::Completed;
+        }
         // Talks until stopped, also when it comes back after a restart, and not when the person
         // asks again.
         if self.prompt.contains(FOR_EVER)
@@ -303,7 +323,12 @@ impl Turn<'_> {
             // Uses one of them: `tool name {"an":"input"}`.
             "tool" => {
                 let (name, input) = argument.split_once(' ').unwrap_or((argument, "{}"));
-                let input = serde_json::from_str(input).unwrap_or_default();
+                // What is told after the message, as a change of the memory, is not part of it.
+                let input = serde_json::Deserializer::from_str(input)
+                    .into_iter()
+                    .next()
+                    .and_then(Result::ok)
+                    .unwrap_or_default();
                 let (text, ok) = (self.call)(name, &input);
                 (self.say)(&format!("{} {text}", if ok { "ok:" } else { "error:" }));
                 // Interrupted while the tool was still out, it ends as such.
@@ -354,6 +379,14 @@ impl Turn<'_> {
             }),
             "flood" => (0..count).for_each(|_| (self.say)("word ")),
             "pid" => (self.say)(&std::process::id().to_string()),
+            // Says the conversation became this big, as Claude Code tells with each answer.
+            "big" => {
+                let message = json!({"content": [], "usage": {"input_tokens": count}});
+                let line =
+                    json!({"type": "assistant", "message": message, "parent_tool_use_id": null});
+                emit(&line.to_string());
+                (self.say)("ok");
+            }
             "env" => {
                 let names: Vec<_> = std::env::vars_os()
                     .map(|(name, _)| name.to_string_lossy().into_owned())

@@ -2,13 +2,14 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     Agent, AgentId, AgentTurn, Asked, ConversationId, CutBy, Down, Engine, Failure, FailureKind,
-    Interrupted, KeptBriefing, Line, Message, MessageId, ReadyToStart, StartedTurn, StepStatus,
-    Store, StoreError, SwitchWhy, Switched, TurnEnd, TurnId, TurnResult, TurnState, Via,
+    Interrupted, KeptBriefing, Line, Message, MessageId, ReadyToStart, Recalled, StartedTurn,
+    StepStatus, Store, StoreError, SwitchWhy, Switched, TurnEnd, TurnId, TurnResult, TurnState,
+    Via,
     accounts::{self, model_of},
     agents::agent,
     approvals, asker, attachments, automations, board, briefing,
     conversations::{is_removed, touch},
-    flows, limits, routines, spending, steering, team,
+    flows, limits, resting, routines, spending, steering, team,
 };
 
 /// Times a turn cut by the server going down goes on by itself.
@@ -137,7 +138,10 @@ impl Store {
     /// # Errors
     ///
     /// Fails when there is no such turn.
-    pub async fn whole_story(&self, turn: TurnId) -> Result<Vec<Line>, StoreError> {
+    pub async fn whole_story(
+        &self,
+        turn: TurnId,
+    ) -> Result<(Vec<Line>, Option<Recalled>), StoreError> {
         self.read(move |connection| {
             let sql = "SELECT conversation_id, agent_id, seen FROM turns WHERE id = ?1";
             let (conversation_id, agent_id, seen) = connection
@@ -145,7 +149,14 @@ impl Store {
                 .query_row([turn.0], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
                 .optional()?
                 .ok_or(StoreError::NotFound("turn"))?;
-            Ok(news(connection, &conversation_id, &agent_id, None, seen)?)
+            let asker = asker::now(connection, turn)?;
+            Ok(resting::from_the_start(
+                connection,
+                &conversation_id,
+                &agent_id,
+                &asker,
+                seen,
+            )?)
         })
         .await
     }
@@ -633,6 +644,13 @@ fn begin(
         Some(kept) => (Some(kept.session), Some(kept.seen), kept.briefing),
         None => (None, None, None),
     };
+    // What a summary left stands in for the messages it covers.
+    let (news, recalled) = if session.is_none() && !apart {
+        resting::from_the_start(connection, &conversation_id, &agent_id, &asker, latest)?
+    } else {
+        let news = news(connection, &conversation_id, &agent_id, seen, 0, latest)?;
+        (news, None)
+    };
     let folder = folder(connection, &conversation_id, &agent)?;
     let files = attachments::for_turn(
         connection,
@@ -655,7 +673,8 @@ fn begin(
         id,
         routine,
         files,
-        news: news(connection, &conversation_id, &agent_id, seen, latest)?,
+        news,
+        recalled,
         answer: Message {
             by: None,
             id: answer_id,
@@ -849,7 +868,7 @@ fn session(
     let sql = format!(
         "SELECT session, seen, {} FROM sessions
             WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3 AND account = ?4
-                AND (?5 IS NULL OR asker = ?5)",
+                AND session <> '' AND (?5 IS NULL OR asker = ?5)",
         briefing::COLUMNS
     );
     connection
@@ -889,12 +908,14 @@ pub(crate) fn folder(
         .query_row([conversation_id], |row| row.get(0))
 }
 
-/// The latest messages up to `until`. After `seen`, the agent does not need its own.
-fn news(
+/// The latest messages up to `until`, after `after` when the agent is told from the start.
+/// After `seen`, it does not need its own.
+pub(crate) fn news(
     connection: &Connection,
     conversation_id: &ConversationId,
     agent_id: &AgentId,
     seen: Option<i64>,
+    after: i64,
     until: i64,
 ) -> rusqlite::Result<Vec<Line>> {
     // A person is named only while more than one ever entered; NULL is the owner.
@@ -902,7 +923,7 @@ fn news(
         FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
             LEFT JOIN people p ON m.agent_id IS NULL AND p.id = ifnull(m.person_id, 'owner')
                 AND EXISTS (SELECT 1 FROM people WHERE role <> 'owner')
-        WHERE m.conversation_id = ?1 AND m.seq > ifnull(?3, 0) AND m.seq <= ?4 AND m.text <> ''
+        WHERE m.conversation_id = ?1 AND m.seq > ifnull(?3, ?6) AND m.seq <= ?4 AND m.text <> ''
             AND (?3 IS NULL OR m.agent_id IS NOT ?2 AND NOT (m.heard AND m.read_by IS ?2)
                 -- What it asked a teammate for, it was already given.
                 AND NOT EXISTS (SELECT 1 FROM handoffs
@@ -911,7 +932,7 @@ fn news(
     let mut lines = connection
         .prepare_cached(sql)?
         .query_map(
-            params![conversation_id, agent_id, seen, until, CATCH_UP],
+            params![conversation_id, agent_id, seen, until, CATCH_UP, after],
             |row| {
                 Ok(Line {
                     author: row.get(0)?,
@@ -1015,12 +1036,14 @@ fn finish(
     )?;
     if let (Some(session), Some(account), false) = (&end.session, &account, forgot) {
         let sql = "INSERT INTO sessions (conversation_id, agent_id, engine, session, seen,
-                account, asker, rules, memory, heard_rules, heard_memory, used_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) ON CONFLICT DO UPDATE
+                account, asker, rules, memory, heard_rules, heard_memory, used_at, quiet_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) ON CONFLICT DO UPDATE
             SET engine = excluded.engine, session = excluded.session, seen = excluded.seen,
                 account = excluded.account, asker = excluded.asker, rules = excluded.rules,
                 memory = excluded.memory, heard_rules = excluded.heard_rules,
-                heard_memory = excluded.heard_memory, used_at = excluded.used_at";
+                heard_memory = excluded.heard_memory, used_at = excluded.used_at,
+                quiet_at = excluded.quiet_at,
+                summary = CASE WHEN sessions.asker = excluded.asker THEN sessions.summary END";
         let [rules, memory, heard_rules, heard_memory] = briefing::columns(end.briefing.as_ref());
         connection.prepare_cached(sql)?.execute(params![
             conversation_id,
@@ -1034,7 +1057,8 @@ fn finish(
             memory,
             heard_rules,
             heard_memory,
-            end.at
+            end.at,
+            end.summarize_at
         ])?;
     }
     touch(connection, &conversation_id, end.at)?;

@@ -169,6 +169,7 @@ pub fn plain_claude(program: &Path, cwd: &Path, model: &str) -> ClaudeOptions {
         read_also: Vec::new(),
         session_id: Uuid::new_v4(),
         resume: false,
+        fork: false,
     }
 }
 

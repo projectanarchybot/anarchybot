@@ -14,6 +14,8 @@ pub(crate) const RANKED: u32 = 500;
 pub(crate) const AROUND: u32 = 24;
 /// Words of a search that count.
 const WORDS: usize = 12;
+/// Pieces of what was said that an agent is shown at most.
+const SAID: u32 = 8;
 /// Messages put in the index at a time, so that other changes never wait long.
 const PIECE: u32 = 200;
 /// What the index puts around a word it found. Taken out again before anything is sent.
@@ -93,6 +95,43 @@ impl Store {
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             found.sort_by_key(|one| std::cmp::Reverse(one.at));
+            Ok(found)
+        })
+        .await
+    }
+
+    /// What has the words among the messages a summary of this agent covers, the newest first,
+    /// as who said it and the piece where they are.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn search_said(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        text: &str,
+    ) -> Result<Vec<(Option<String>, String)>, StoreError> {
+        let Some(wanted) = query(text) else {
+            return Ok(Vec::new());
+        };
+        self.read(move |connection| {
+            let sql = "SELECT a.name, snippet(message_words, 0, '', '', '…', ?4)
+                FROM sessions s
+                CROSS JOIN message_words
+                CROSS JOIN messages m ON m.seq = message_words.rowid
+                LEFT JOIN agents a ON a.id = m.agent_id
+                WHERE s.conversation_id = ?2 AND s.agent_id = ?3 AND s.summary IS NOT NULL
+                    AND message_words MATCH ?1 AND m.conversation_id = ?2
+                    AND m.seq <= s.summary_upto
+                ORDER BY message_words.rowid DESC LIMIT ?5";
+            let mut statement = connection.prepare_cached(sql)?;
+            let found = statement
+                .query_map(
+                    params![wanted, conversation_id, agent_id, AROUND, SAID],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?
+                .collect::<rusqlite::Result<_>>()?;
             Ok(found)
         })
         .await

@@ -40,6 +40,7 @@ mod proposing;
 mod providers;
 mod quotas;
 mod ready_bots;
+mod resting;
 mod routines;
 mod secrets;
 mod signin;
@@ -60,7 +61,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         self, Arc,
-        atomic::{AtomicI64, AtomicUsize},
+        atomic::{AtomicBool, AtomicI64, AtomicUsize},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -97,7 +98,7 @@ pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };
 pub use notices::{NoticeStatus, TelegramStatus};
-pub use patience::{Patience, Retries};
+pub use patience::{Patience, Retries, Summaries};
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot};
@@ -163,6 +164,8 @@ pub struct Settings {
     pub patience: Patience,
     /// How a service that is down is tried again.
     pub retries: Retries,
+    /// When a quiet conversation is summarized.
+    pub summaries: Summaries,
     /// How long a tool has to say what its account may still use.
     pub limits_answer_within: Duration,
     /// An account is not asked for its limits again before this.
@@ -207,6 +210,7 @@ impl Settings {
             sign_in_lasts: Duration::from_secs(10 * 60),
             patience: Patience::default(),
             retries: Retries::default(),
+            summaries: Summaries::default(),
             limits_answer_within: Duration::from_secs(15),
             limits_asked_every: Duration::from_secs(60),
             connector_stale_after: Duration::from_secs(5 * 60),
@@ -306,6 +310,9 @@ struct Inner {
     approval_lifetime: Duration,
     patience: Patience,
     retries: Retries,
+    summaries: Summaries,
+    /// A summary is being written.
+    summarizing: AtomicBool,
 }
 
 impl Core {
@@ -385,6 +392,8 @@ impl Core {
             approval_lifetime: settings.approval_lifetime,
             patience: settings.patience,
             retries: settings.retries,
+            summaries: settings.summaries,
+            summarizing: AtomicBool::new(false),
         });
         inner.sweep_files().await?;
         // Before the first turn, which may need them.

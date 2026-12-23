@@ -9,3 +9,12 @@ ALTER TABLE sessions ADD COLUMN used_at INTEGER NOT NULL DEFAULT 0;
 
 -- What the person erased while a turn ran must not be kept by it.
 ALTER TABLE turns ADD COLUMN forgot INTEGER NOT NULL DEFAULT 0;
+
+-- When a conversation that rests is to be summarized, before the service forgets its beginning.
+ALTER TABLE sessions ADD COLUMN quiet_at INTEGER;
+CREATE INDEX sessions_to_summarize ON sessions (quiet_at) WHERE quiet_at IS NOT NULL;
+
+-- The notes a session left of itself and the last message they cover. The session is then begun
+-- anew, which an empty `session` says, and they stay for as long as the row does.
+ALTER TABLE sessions ADD COLUMN summary TEXT;
+ALTER TABLE sessions ADD COLUMN summary_upto INTEGER NOT NULL DEFAULT 0;

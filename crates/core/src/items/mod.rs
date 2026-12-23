@@ -23,7 +23,7 @@ use crate::{
         change::Writing,
         kinds::{Kind, Type},
     },
-    log, now, title,
+    now, title,
     vault::{Secret, from_hex, hex},
 };
 

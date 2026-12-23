@@ -132,7 +132,8 @@ impl Store {
                 .prepare_cached(sql)?
                 .query_map([&id], |row| row.get(0).map(TurnId))?
                 .collect::<rusqlite::Result<_>>()?;
-            let sql = "SELECT session FROM sessions WHERE conversation_id = ?1 AND engine = ?2";
+            let sql = "SELECT session FROM sessions
+                WHERE conversation_id = ?1 AND engine = ?2 AND session <> ''";
             let sessions = connection
                 .prepare_cached(sql)?
                 .query_map(params![id, Engine::Claude], |row| row.get(0))?

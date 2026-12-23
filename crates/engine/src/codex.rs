@@ -576,6 +576,7 @@ impl CodexConversation {
             status,
             usage: self.usage.finish_turn(),
             cost_usd: None,
+            context: 0,
         })
     }
 

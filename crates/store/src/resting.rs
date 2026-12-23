@@ -1,0 +1,277 @@
+//! The conversations that went quiet and are big enough to be summarized before the service
+//! forgets their beginning, and what is taken up from a summary afterwards.
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::{
+    Agent, AgentId, ConversationId, Engine, KeptBriefing, Line, StepKind, Store, StoreError, Usage,
+    Via, accounts, agents::agent, briefing, limits, spending, turns,
+};
+
+/// Messages that stay word for word after a summary.
+const TAIL: u32 = 6;
+/// What was done, and what was answered, told at most.
+const DONE: u32 = 60;
+/// What the person said before the tail, newest first, up to these characters.
+const SAID: usize = 8_000;
+
+/// A conversation taken to be summarized.
+#[derive(Debug)]
+pub struct Resting {
+    pub conversation_id: ConversationId,
+    pub agent: Agent,
+    pub folder: String,
+    pub via: Via,
+    pub session: String,
+    pub briefing: KeptBriefing,
+    /// Tells whether the session was used again since.
+    pub used_at: i64,
+}
+
+/// What an agent takes up of a conversation that was summarized: its own notes, and word for word
+/// what was done, what the person answered and what they said.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Recalled {
+    pub notes: String,
+    pub done: Vec<(StepKind, String)>,
+    /// The tool, on what, and whether the person allowed it.
+    pub answered: Vec<(String, String, bool)>,
+    pub said: Vec<String>,
+}
+
+impl Store {
+    /// When the next conversation is to be summarized.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn next_resting(&self) -> Result<Option<i64>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT min(quiet_at) FROM sessions INDEXED BY sessions_to_summarize
+                WHERE quiet_at IS NOT NULL";
+            Ok(connection.query_row(sql, [], |row| row.get(0))?)
+        })
+        .await
+    }
+
+    /// Takes the conversation that rested the longest, once: whatever happens to the summary, it
+    /// is not tried again before the conversation goes on. Nothing is given when it is too late,
+    /// someone works or waits in it, or a limit keeps the agent from spending.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn take_resting(&self, at: i64, late: i64) -> Result<Option<Resting>, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE sessions SET quiet_at = NULL
+                WHERE (conversation_id, agent_id) = (SELECT conversation_id, agent_id
+                    FROM sessions INDEXED BY sessions_to_summarize
+                    WHERE quiet_at <= ?1 ORDER BY quiet_at LIMIT 1)
+                RETURNING conversation_id, agent_id";
+            let taken: Option<(ConversationId, AgentId)> = connection
+                .query_row(sql, [at], |row| Ok((row.get(0)?, row.get(1)?)))
+                .optional()?;
+            let Some((conversation_id, agent_id)) = taken else {
+                return Ok(None);
+            };
+            Ok(resting(connection, conversation_id, agent_id, at, late)?)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Keeps the notes of a session and begins it anew, unless it was used again meanwhile. What
+    /// writing them cost is counted with its last turn either way.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn keep_summary(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        used_at: i64,
+        notes: Option<String>,
+        usage: Usage,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE turns SET input_tokens = ifnull(input_tokens, 0) + ?3,
+                    cached_input_tokens = ifnull(cached_input_tokens, 0) + ?4,
+                    output_tokens = ifnull(output_tokens, 0) + ?5,
+                    cost_usd = CASE WHEN ?6 IS NULL THEN cost_usd
+                        ELSE ifnull(cost_usd, 0) + ?6 END
+                WHERE id = (SELECT max(id) FROM turns
+                    WHERE conversation_id = ?1 AND agent_id = ?2 AND asked = 0
+                        AND ended_at IS NOT NULL)";
+            connection.execute(
+                sql,
+                params![
+                    conversation_id,
+                    agent_id,
+                    usage.input,
+                    usage.cached_input,
+                    usage.output,
+                    usage.cost_usd
+                ],
+            )?;
+            let Some(notes) = notes else {
+                return Ok(());
+            };
+            let sql = "UPDATE sessions SET session = '', summary = ?4, summary_upto = seen,
+                    rules = NULL, memory = NULL, heard_rules = NULL, heard_memory = NULL
+                WHERE conversation_id = ?1 AND agent_id = ?2 AND used_at = ?3
+                    AND NOT EXISTS (SELECT 1 FROM turns
+                        WHERE conversation_id = ?1 AND state IN ('queued', 'running'))";
+            connection.execute(sql, params![conversation_id, agent_id, used_at, notes])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+}
+
+fn resting(
+    connection: &Connection,
+    conversation_id: ConversationId,
+    agent_id: AgentId,
+    at: i64,
+    late: i64,
+) -> rusqlite::Result<Option<Resting>> {
+    let sql = format!(
+        "SELECT session, account, {} FROM sessions s
+            WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3 AND session <> ''
+                AND ?4 - used_at <= ?5
+                AND NOT EXISTS (SELECT 1 FROM turns WHERE conversation_id = s.conversation_id
+                    AND state IN ('queued', 'running', 'waiting', 'paused'))
+                AND EXISTS (SELECT 1 FROM conversations
+                    WHERE id = s.conversation_id AND removed_at IS NULL)",
+        briefing::COLUMNS
+    );
+    let found = connection
+        .query_row(
+            &sql,
+            params![conversation_id, agent_id, Engine::Claude, at, late],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    briefing::read(row, 2, at)?,
+                    row.get::<_, i64>(6)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((session, account, Some(briefing), used_at)) = found else {
+        return Ok(None);
+    };
+    let agent = agent(connection, &agent_id)?;
+    let via = accounts::via(connection, agent.profile.engine, &agent.profile.model)?;
+    // Only the account that has the session, and only one signed in: with a key the service
+    // forgets the beginning within minutes, so there is nothing left to read cheaply.
+    let fits = matches!(&via, Via::Account(one) if one.key.is_none() && one.id.as_str() == account);
+    if !fits
+        || spending::over(connection, Some(&agent_id), at)?.is_some()
+        || limits::held(connection, &conversation_id, &agent_id, at)?.is_some()
+    {
+        return Ok(None);
+    }
+    Ok(Some(Resting {
+        folder: turns::folder(connection, &conversation_id, &agent)?,
+        conversation_id,
+        agent,
+        via,
+        session,
+        briefing,
+        used_at,
+    }))
+}
+
+/// What to take up of a conversation from its summary, and the message after which it is told
+/// word for word. `None` when there is no summary for whoever is answered.
+pub(crate) fn recall(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+    asker: &str,
+) -> rusqlite::Result<Option<(Recalled, i64)>> {
+    let sql = "SELECT summary, summary_upto FROM sessions
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND asker = ?3 AND summary IS NOT NULL";
+    let kept: Option<(String, i64)> = connection
+        .prepare_cached(sql)?
+        .query_row(params![conversation_id, agent_id, asker], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .optional()?;
+    let Some((notes, upto)) = kept else {
+        return Ok(None);
+    };
+    let sql = "SELECT ifnull(min(seq), 1) - 1 FROM (SELECT seq FROM messages
+        WHERE conversation_id = ?1 AND seq <= ?2 AND text <> '' ORDER BY seq DESC LIMIT ?3)";
+    let tail: i64 = connection
+        .prepare_cached(sql)?
+        .query_row(params![conversation_id, upto, TAIL], |row| row.get(0))?;
+
+    let sql = "SELECT s.kind, s.target FROM steps s JOIN messages m ON m.seq = s.message
+        WHERE m.conversation_id = ?1 AND m.agent_id = ?2 AND m.seq <= ?3 AND s.status = 'done'
+            AND s.kind NOT IN ('read', 'search', 'web')
+        ORDER BY s.rowid DESC LIMIT ?4";
+    let mut done = connection
+        .prepare_cached(sql)?
+        .query_map(params![conversation_id, agent_id, upto, DONE], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    done.reverse();
+    let sql = "SELECT tool, target, answer <> 'refuse' FROM approvals
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND message <= ?3 AND answer IS NOT NULL
+        ORDER BY rowid DESC LIMIT ?4";
+    let mut answered = connection
+        .prepare_cached(sql)?
+        .query_map(params![conversation_id, agent_id, upto, DONE], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    answered.reverse();
+
+    let sql = "SELECT text FROM messages
+        WHERE conversation_id = ?1 AND seq <= ?2 AND agent_id IS NULL AND text <> ''
+        ORDER BY seq DESC";
+    let mut query = connection.prepare_cached(sql)?;
+    let mut rows = query.query(params![conversation_id, tail])?;
+    let (mut said, mut room) = (Vec::new(), SAID);
+    while let Some(row) = rows.next()? {
+        let text: String = row.get(0)?;
+        let Some(left) = room.checked_sub(text.len()) else {
+            break;
+        };
+        room = left;
+        said.push(text);
+    }
+    said.reverse();
+    let recalled = Recalled {
+        notes,
+        done,
+        answered,
+        said,
+    };
+    Ok(Some((recalled, tail)))
+}
+
+/// The news of a conversation told from the start: after a summary, only what follows it.
+pub(crate) fn from_the_start(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+    asker: &str,
+    until: i64,
+) -> rusqlite::Result<(Vec<Line>, Option<Recalled>)> {
+    let recalled = recall(connection, conversation_id, agent_id, asker)?;
+    let (recalled, after) = recalled.unzip();
+    let lines = turns::news(
+        connection,
+        conversation_id,
+        agent_id,
+        None,
+        after.unwrap_or(0),
+        until,
+    )?;
+    Ok((lines, recalled))
+}

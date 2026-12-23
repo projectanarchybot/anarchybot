@@ -15,8 +15,8 @@ use anarchy_engine::{
     codex::{CodexAccess, CodexOptions, CodexServer},
 };
 use anarchy_store::{
-    Agent, AgentId, Autonomy, Briefing, ConversationId, Engine, Profile, ReadyToStart, StartedTurn,
-    make_folder, model_of,
+    Agent, AgentId, Autonomy, Briefing, ConversationId, Engine, Profile, ReadyToStart, Resting,
+    StartedTurn, make_folder, model_of,
 };
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
@@ -233,6 +233,7 @@ impl Engines {
                     read_also: Vec::new(),
                     session_id: Uuid::new_v4(),
                     resume: false,
+                    fork: false,
                 };
                 let mut conversation = ClaudeConversation::start(options)?;
                 coordinate(&mut conversation, goal, proposal, stop).await
@@ -254,6 +255,38 @@ impl Engines {
                 coordinate(&mut conversation, goal, proposal, stop).await
             }
         }
+    }
+
+    /// A process on a copy of a session that rests, which it was told what it was and offered
+    /// what a turn offers. The session stays as it was.
+    pub(crate) fn copy_of(
+        &self,
+        access: &Access,
+        resting: &Resting,
+        files: &Path,
+        offered: Arc<[OfferedTool]>,
+    ) -> Result<ClaudeConversation, EngineError> {
+        self.make_files_folder(files, Engine::Claude)?;
+        self.prepare(access)
+            .map_err(|error| self.not_started(access.engine, error))?;
+        let session_id = Uuid::parse_str(&resting.session)
+            .map_err(|error| self.not_started(access.engine, io::Error::other(error)))?;
+        // The one waiting with the session would hold it.
+        self.claude.end(session_id);
+        let options = ClaudeOptions {
+            offered,
+            fork: true,
+            ..self.claude_options(
+                access,
+                &resting.agent,
+                &resting.briefing.began,
+                &resting.folder,
+                files,
+                session_id,
+                true,
+            )
+        };
+        ClaudeConversation::start(options)
     }
 
     /// Starts what the next turn of this agent will use, when there is room.
@@ -361,6 +394,7 @@ impl Engines {
             read_also: vec![files.to_owned()],
             session_id,
             resume,
+            fork: false,
         }
     }
 
@@ -440,6 +474,7 @@ fn forgotten() -> Answer {
             }),
             usage: TokenUsage::default(),
             cost_usd: None,
+            context: 0,
         },
         session: None,
     }

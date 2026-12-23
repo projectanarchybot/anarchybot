@@ -6,7 +6,7 @@ use rusqlite::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
-use crate::{KeptBriefing, Over, StepBrief, Via};
+use crate::{KeptBriefing, Over, Recalled, StepBrief, Via};
 
 const LONGEST_ID: usize = 64;
 
@@ -832,6 +832,8 @@ pub struct StartedTurn {
     pub routine: bool,
     /// What the session does not know yet, oldest first.
     pub news: Vec<Line>,
+    /// What a summary left of the messages before those, when the session begins.
+    pub recalled: Option<Recalled>,
     /// Every file attached to the conversation, oldest first.
     pub files: Vec<Attached>,
     /// What the person answered since the agent last worked.
@@ -932,6 +934,8 @@ pub struct TurnEnd {
     pub session: Option<String>,
     /// What `session` was told it is, kept with it.
     pub briefing: Option<KeptBriefing>,
+    /// When the conversation, if it rests until then, is to be summarized.
+    pub summarize_at: Option<i64>,
     pub usage: Usage,
     /// The turn is put back in line right away, with another account: a flow it is a step of
     /// does not stop for it.

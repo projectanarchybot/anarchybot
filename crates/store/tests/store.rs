@@ -61,6 +61,7 @@ fn end(text: &str, result: TurnResult) -> TurnEnd {
         result,
         session: None,
         briefing: None,
+        summarize_at: None,
         usage: Usage::default(),
         retried: false,
         down: None,

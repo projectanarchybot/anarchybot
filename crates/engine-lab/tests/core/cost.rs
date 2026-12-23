@@ -1,11 +1,15 @@
 //! What each request costs: a session that is resumed gets the beginning it had, to the letter,
 //! and what changed since goes in the message, once.
 
+use std::time::Duration;
+
+use anarchy_core::Summaries;
 use anarchy_store::{AgentId, Answer, Autonomy, ConversationId, Engine, PersonId, Profile, Tools};
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use engine_lab::Team;
 use jiff::Timestamp;
 use serde_json::json;
+use tokio::time::sleep;
 
 use super::{
     ENGINES, asked_of_person, converse_and_wait, fake, joined, last_text, send_and_wait,
@@ -13,6 +17,7 @@ use super::{
 };
 
 const NOTE: &str = "What you were told at the start of this conversation changed since.";
+const EARLIER: &str = "[Earlier in this conversation";
 
 async fn say(team: &Team, agent: &AgentId, id: &ConversationId, text: &str) -> Result<String> {
     send_and_wait(team, id, agent, text).await?;
@@ -70,6 +75,8 @@ async fn what_the_person_erases_is_in_no_kept_text() -> Result<()> {
         let note = team.core.memory_notes(nina.clone()).await?.pop();
         let note = note.context("no note")?;
         team.core.remove_memory_note(note.id).await?;
+        // The new session is first told what was said, the bot's own words among it.
+        say(&team, &nina, &other, "echo oi").await?;
         let after = say(&team, &nina, &other, "told").await?;
         let session_after = say(&team, &nina, &other, "session").await?;
 
@@ -131,6 +138,97 @@ async fn the_day_goes_after_the_message_and_only_to_who_may_see_it() -> Result<(
     assert!(day.contains("Pagar a luz"), "{day}");
     assert!(!day.contains("presente"), "{day}");
     assert!(!told.contains("Pagar a luz"), "{told}");
+    Ok(())
+}
+
+/// A team that summarizes a conversation of a thousand tokens after a moment of quiet.
+async fn restless(name: &str, after_ms: u64) -> Result<(Team, AgentId)> {
+    let team = Team::start_with(fake(), 4, |settings| {
+        settings.summaries = Summaries {
+            after: Duration::from_millis(after_ms),
+            too_late: Duration::from_secs(60 * 60),
+            least_tokens: 1_000,
+        };
+    })
+    .await?;
+    let agent = team.agent(name, Engine::Claude).await?;
+    Ok((team, agent))
+}
+
+/// Which session answered, without how it was opened.
+async fn session_of(team: &Team, agent: &AgentId, id: &ConversationId) -> Result<String> {
+    let told = say(team, agent, id, "session").await?;
+    let session = told.split_whitespace().last().context("no session")?;
+    Ok(session.to_owned())
+}
+
+async fn spent_past(team: &Team, usd: f64) -> Result<()> {
+    for _ in 0..500 {
+        if team.core.spending().await?.used_usd > usd {
+            return Ok(());
+        }
+        sleep(Duration::from_millis(20)).await;
+    }
+    bail!("nothing more was spent than {usd}");
+}
+
+#[tokio::test]
+async fn a_quiet_conversation_is_summarized_and_taken_up_from_the_summary() -> Result<()> {
+    let (team, nina) = restless("Nina", 100).await?;
+    let id = converse_and_wait(&team, &nina, "big 50000").await?;
+    let turn = team.core.spending().await?.used_usd;
+
+    // What the summary cost is counted.
+    spent_past(&team, turn).await?;
+    let back = say(&team, &nina, &id, "recite").await?;
+    let found = say(
+        &team,
+        &nina,
+        &id,
+        r#"tool search_memory {"query": "50000"}"#,
+    )
+    .await?;
+
+    assert!(back.starts_with(EARLIER), "{back}");
+    assert!(back.contains("Notes of the copy."), "{back}");
+    assert!(back.contains("big 50000"), "{back}");
+    assert!(found.contains("Said here by the person"), "{found}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_small_conversation_or_one_with_a_turn_open_is_not_summarized() -> Result<()> {
+    let (team, nina) = restless("Nina", 300).await?;
+    let small = converse_and_wait(&team, &nina, "big 10").await?;
+    let mut events = team.core.watch();
+    let open = converse_and_wait(&team, &nina, "big 50000").await?;
+    team.send(&open, "use bash make").await?;
+    let asked = asked_of_person(&mut events).await?;
+    // Its summary was due while the bot waited for the person.
+    sleep(Duration::from_millis(600)).await;
+    team.core.answer(asked.id, Answer::Refuse).await?;
+    until_done(&mut events, &open, &nina).await?;
+
+    for id in [small, open] {
+        let told = say(&team, &nina, &id, "recite").await?;
+        assert!(!told.contains(EARLIER), "{told}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_server_that_stops_in_the_middle_of_a_summary_loses_only_the_summary() -> Result<()> {
+    let (team, tarda) = restless("Tarda", 50).await?;
+    let id = converse_and_wait(&team, &tarda, "session").await?;
+    let before = last_text(&team, &id).await?;
+    say(&team, &tarda, &id, "big 50000").await?;
+    // Long enough for it to be under way.
+    sleep(Duration::from_millis(500)).await;
+
+    let team = team.restart().await?;
+
+    let after = session_of(&team, &tarda, &id).await?;
+    assert!(before.ends_with(&after), "{before} {after}");
     Ok(())
 }
 
