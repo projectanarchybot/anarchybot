@@ -73,7 +73,12 @@ class ServerTest {
 
     private suspend fun <T> Session.run(deed: Session.() -> T): T = withContext(one) { deed() }
 
-    private fun TeamState.answer(id: String) = conversations[id]?.messages?.lastOrNull { it.agentId != null && !it.open }?.text?.trim()
+    private fun TeamState.answer(id: String) =
+        conversations[id]
+            ?.messages
+            ?.lastOrNull { it.agentId != null && !it.open }
+            ?.text
+            ?.trim()
 
     @Test
     fun theAppTalksWithTheRealServer() =

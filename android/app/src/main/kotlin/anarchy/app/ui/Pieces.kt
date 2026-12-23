@@ -27,9 +27,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -158,6 +168,50 @@ fun Card(
     )
 }
 
+/** The text field of the system, over a text the screen holds. */
+@Composable
+fun Input(
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    lines: Int = 1,
+    keyboard: KeyboardType = KeyboardType.Text,
+    onDone: (() -> Unit)? = null,
+    filter: InputTransformation? = null,
+    decorator: TextFieldDecorator,
+) {
+    val colors = LocalColors.current
+    val field = rememberTextFieldState(value)
+    // What the field last said, so that only what the screen sets by itself is written back into it.
+    val said = remember { arrayOf(value) }
+    val change by rememberUpdatedState(onChange)
+    LaunchedEffect(value) {
+        if (value != said[0]) {
+            said[0] = value
+            field.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+    LaunchedEffect(field) {
+        snapshotFlow { field.text.toString() }.collect {
+            if (it != said[0]) {
+                said[0] = it
+                change(it)
+            }
+        }
+    }
+    BasicTextField(
+        field,
+        modifier,
+        inputTransformation = filter,
+        textStyle = LetterSizes.s16.style(colors.ink),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = if (onDone == null) ImeAction.Default else ImeAction.Done),
+        onKeyboardAction = onDone?.let { done -> KeyboardActionHandler { done() } },
+        lineLimits = if (lines == 1) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = lines),
+        cursorBrush = SolidColor(colors.blue),
+        decorator = decorator,
+    )
+}
+
 /** A field of one or more lines in a pill, as the search and the box of the web. */
 @Composable
 fun Field(
@@ -173,34 +227,23 @@ fun Field(
 ) {
     val colors = LocalColors.current
     val shape = RoundedCornerShape(24.dp)
-    BasicTextField(
-        value,
-        onChange,
-        modifier.fillMaxWidth().semantics { contentDescription = hint },
-        textStyle = LetterSizes.s16.style(colors.ink),
-        cursorBrush = SolidColor(colors.blue),
-        singleLine = lines == 1,
-        maxLines = lines,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = if (onDone == null) ImeAction.Default else ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
-        decorationBox = { field ->
-            Row(
-                Modifier
-                    .background(colors.panel, shape)
-                    .border(1.dp, ring, shape)
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                Arrangement.spacedBy(10.dp),
-                Alignment.CenterVertically,
-            ) {
-                if (leading != null) Icon(leading, colors.muted, size = 16.dp)
-                Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Say(hint, size = LetterSizes.s16, color = colors.muted)
-                    field()
-                }
+    Input(value, onChange, modifier.fillMaxWidth().semantics { contentDescription = hint }, lines, keyboard, onDone) { field ->
+        Row(
+            Modifier
+                .background(colors.panel, shape)
+                .border(1.dp, ring, shape)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            Arrangement.spacedBy(10.dp),
+            Alignment.CenterVertically,
+        ) {
+            if (leading != null) Icon(leading, colors.muted, size = 16.dp)
+            Box(Modifier.weight(1f)) {
+                if (value.isEmpty()) Say(hint, size = LetterSizes.s16, color = colors.muted)
+                field()
             }
-        },
-    )
+        }
+    }
 }
 
 /** The bar on top of a screen that was opened from another. */

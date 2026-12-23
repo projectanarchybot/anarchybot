@@ -5,6 +5,7 @@ import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Field
+import anarchy.app.ui.Input
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.Title
@@ -34,8 +35,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -211,6 +211,12 @@ fun Entrance(
     }
 }
 
+private val SixDigits =
+    InputTransformation {
+        val digits = asCharSequence().filter(Char::isDigit).take(DIGITS).toString()
+        if (digits != asCharSequence().toString()) replace(0, length, digits)
+    }
+
 /** One field drawn as six boxes, so that the keyboard and TalkBack see one thing. */
 @Composable
 private fun CodeBoxes(
@@ -219,12 +225,13 @@ private fun CodeBoxes(
 ) {
     val colors = LocalColors.current
     val label = LocalWords.current.enter_code
-    BasicTextField(
+    Input(
         code,
-        { onChange(it.filter(Char::isDigit).take(DIGITS)) },
+        onChange,
         Modifier.fillMaxWidth().testTag("code").semantics { contentDescription = label },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-        decorationBox = {
+        keyboard = KeyboardType.NumberPassword,
+        filter = SixDigits,
+        decorator = {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
                 repeat(DIGITS) { at ->
                     val shape = RoundedCornerShape(16.dp)
