@@ -587,12 +587,12 @@ impl Engines {
     }
 }
 
-/// How hard a tool is asked to think. Balanced leaves it to the tool.
 /// What an engine leaves running is told as of this bot.
 fn told_as(bot: &AgentId) -> (OsString, OsString) {
     (BOT_VARIABLE.into(), bot.to_string().into())
 }
 
+/// How hard a tool is asked to think. Balanced leaves it to the tool.
 fn effort(care: Care) -> Option<&'static str> {
     match care {
         Care::Fast => Some("low"),
