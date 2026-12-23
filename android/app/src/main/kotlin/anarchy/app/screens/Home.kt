@@ -9,6 +9,7 @@ import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.Title
 import anarchy.app.ui.whenOf
+import anarchy.shared.generated.LetterSize
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.BotFace
 import anarchy.shared.look.LocalColors
@@ -48,6 +49,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.util.Calendar
 
+/** The greeting of a phone, which web/src/home/HomePage.svelte writes apart from the sizes. */
+private val GREETING = LetterSize(24f, 30f)
+
 @Composable
 fun HomeScreen(
     activity: MainActivity,
@@ -67,10 +71,11 @@ fun HomeScreen(
                 Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     if (main != null) BotFace(main.shape, colors.named(main.color), size = 60.dp, state = state.stateOf(main.id, now))
                     Column {
-                        Title(w.homePage_greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), state.myName), size = LetterSizes.s24)
+                        Title(w.homePage_greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), state.myName), size = GREETING)
                         val working = bots.count { state.stateOf(it.id, now) in setOf("working", "thinking") }
                         Say(
-                            w.homePage_summary(working, requests.size),
+                            // On a phone the requests are on screen right below, so only they are said.
+                            w.homePage_summary(if (requests.isEmpty()) working else 0, requests.size),
                             if (requests.isEmpty()) Modifier else Modifier.clickable(role = Role.Button) { way.go(Place.Requests) },
                             color = colors.muted,
                         )

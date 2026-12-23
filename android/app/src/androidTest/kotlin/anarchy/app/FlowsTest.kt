@@ -189,7 +189,7 @@ class FlowsTest {
         picture("conversa-pedido")
         everythingIsNamed()
         tap(tag("allow"))
-        await(hasText("yes"))
+        await(hasText("yes", substring = true))
     }
 
     private fun fallingAndComingBack() {

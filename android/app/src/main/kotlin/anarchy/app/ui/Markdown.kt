@@ -170,7 +170,7 @@ fun Markdown(
                 is Block.Paragraph -> Line(block.text)
                 is Block.Heading -> Line(block.text, Modifier.semantics { heading() }, FontWeight.SemiBold)
                 is Block.Item ->
-                    Row(Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Say(block.mark, Modifier.widthIn(min = 14.dp), LetterSizes.s16, colors.muted)
                         Line(block.text)
                     }

@@ -238,7 +238,7 @@ private fun CodeBoxes(
                     ) {
                         Say(
                             code.getOrNull(at)?.toString().orEmpty(),
-                            size = LetterSizes.s24,
+                            size = LetterSizes.s22,
                             weight = FontWeight.SemiBold,
                             align = TextAlign.Center,
                         )

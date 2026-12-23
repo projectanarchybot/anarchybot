@@ -72,7 +72,7 @@ fun MessageRow(
     }
     val agent = state.agent(agentId)
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Row(Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             BotFace(agent.shape, colors.named(agent.color), size = 30.dp)
             Say(agent.name, weight = FontWeight.SemiBold)
             Say(whenOf(message.at), size = LetterSizes.s13, color = colors.muted)
