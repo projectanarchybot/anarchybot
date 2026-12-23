@@ -19,6 +19,7 @@
   import { loadBoard } from './load'
   import { STAGE_CHOSEN } from './look'
   import PickDialog from './PickDialog.svelte'
+  import NoBot from '../ui/NoBot.svelte'
   import TaskDialog from './TaskDialog.svelte'
 
   type Props = { workspace: Workspace }
@@ -113,6 +114,7 @@
 <!-- A board with nothing at all shows how to begin. -->
 {#snippet examples()}
   {#if cards.value?.length === 0 && app.participates}
+    {#if bots.length === 0}<NoBot />{/if}
     <ul class="flex flex-col gap-2" aria-label={t.board.examplesTitle}>
       {#each t.board.examples as title (title)}
         <li class="flex items-center gap-3 rounded-[20px] border border-line bg-card p-4">

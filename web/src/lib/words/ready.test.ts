@@ -4,7 +4,7 @@ import pt from './pages/pt'
 
 describe('what is offered ready', () => {
   it('has the same entries in both languages', () => {
-    for (const pick of [(words: typeof pt) => words.laterBots.bots, (words: typeof pt) => words.firstUse.bots, (words: typeof pt) => words.routinesPage.examples]) {
+    for (const pick of [(words: typeof pt) => words.laterBots.bots, (words: typeof pt) => words.routinesPage.examples]) {
       expect(Object.keys(pick(en))).toEqual(Object.keys(pick(pt)))
     }
   })

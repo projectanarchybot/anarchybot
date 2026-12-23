@@ -173,7 +173,8 @@ fn assistant(profile: &Profile, persona: &Persona) -> String {
         let _ = writeln!(told, "Always keep in mind:\n{}", persona.remember);
     }
     // Whoever made it may have said what it does only here.
-    if !profile.role.is_empty() && profile.role != profile.instructions {
+    // One that is the beginning of the instructions is read there.
+    if !profile.instructions.starts_with(&profile.role) {
         let _ = writeln!(told, "Your part: {}.", profile.role);
     }
     if !profile.instructions.is_empty() {

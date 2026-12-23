@@ -69,6 +69,9 @@ pub(crate) struct CareReport {
     autostart: Option<bool>,
     /// Where new bots work.
     folder: String,
+    /// Turning it off takes the code of the program.
+    #[serde(rename = "needsCode")]
+    needs_code: bool,
 }
 
 impl Session {
@@ -114,6 +117,7 @@ impl Session {
         Ok(CareReport {
             autostart,
             folder: self.app.home.shorten(&folder),
+            needs_code: self.needs_code(),
         })
     }
 

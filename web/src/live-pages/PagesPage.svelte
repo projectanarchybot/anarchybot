@@ -13,6 +13,7 @@
   import Examples from '../ui/Examples.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import NoBot from '../ui/NoBot.svelte'
   import PageView from './PageView.svelte'
   import { changedWhen, colourOf, drawingOf } from './values'
 
@@ -90,7 +91,9 @@
 {#snippet empty()}
   <div class="flex flex-col gap-4">
     <p class="max-w-130 text-muted">{t.livePages.none}</p>
-    {#if app.participates && helper}
+    {#if !helper}
+      <NoBot />
+    {:else if app.participates}
       <Examples
         label={t.livePages.examples}
         examples={t.livePages.ready.map((one) => ({ ...one, agent: helper }))}

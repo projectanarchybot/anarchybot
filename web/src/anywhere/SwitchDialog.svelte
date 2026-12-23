@@ -8,12 +8,13 @@
   import { more } from '../ui/moreIcons'
   import Window from '../ui/Window.svelte'
   import PlaceRow from './PlaceRow.svelte'
+  import type { Address } from './switching.svelte'
 
   type Props = {
     /** Turning on shows what it opens, and the address it will have. */
     on: boolean
-    /** Which address: the private network, or the one of the house. */
-    of: 'devices' | 'house'
+    /** Which address, or starting with the computer. */
+    of: Address | 'computer'
     name?: string
     busy: boolean
     failure?: string

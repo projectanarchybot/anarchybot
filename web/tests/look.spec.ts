@@ -15,6 +15,7 @@ import { publicCopy } from './publicCopy'
 import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
+import { toStep } from './preparing'
 import { composer, QUIET, say } from './steer'
 import { answeredAloud, holdMic, recorded, TALK, VOICE } from './talking'
 
@@ -244,19 +245,6 @@ const signingIn = async (page: Page) => {
 }
 
 const adjustmentsLoaded = async (page: Page) => expect(page.getByRole('button', { name: 'Abrir: Conta de e-mail' })).toBeVisible()
-
-const stepsLoaded = async (page: Page) => expect(page.getByRole('heading', { name: 'Quem vai estar com você?' })).toBeVisible()
-
-const choosingHelpers = async (page: Page) => {
-  await press(page, 'Continuar')
-  for (const name of ['Nina', 'Tobias', 'Rui']) await page.getByRole('checkbox', { name }).check()
-}
-
-const connecting = async (page: Page) => {
-  await choosingHelpers(page)
-  await press(page, 'Continuar com 4 bots')
-  await expect(page.getByRole('heading', { name: 'Conecte a conta da IA' })).toBeVisible()
-}
 
 const callInDialog = async (page: Page) => {
   await page.getByRole('textbox', { name: 'O que você precisa' }).fill('Avisar o cliente um dia antes da consulta, @')
@@ -526,6 +514,54 @@ async function dragging(page: Page): Promise<void> {
   await expect(page.locator('[data-in-hand]')).toBeVisible()
 }
 
+const SIZES = [
+  { prefix: '', size: undefined },
+  { prefix: 'tablet-', size: tablet },
+  { prefix: 'celular-', size: phone },
+]
+
+/** A new server step by step, as its drawings show it, then with larger letters and at twice the zoom. */
+function preparingScreens(): Screen[] {
+  const at = (step: number) => (page: Page) => toStep(page, step)
+  const atBot = (button: string, dialog: string) => async (page: Page) => {
+    await toStep(page, 7)
+    await press(page, button)
+    await appears('dialog', dialog)(page)
+  }
+  const part = (name: string, step: number, more: Partial<Screen> = {}): Screen => ({ name, path: '/?scene=first', prepare: at(step), ...more })
+  const larger = (page: Page) => page.addInitScript(() => localStorage.setItem('letters', 'larger'))
+  const zoomed = { width: 720, height: 450 }
+  return [
+    ...SIZES.flatMap(({ prefix, size }) => ['1', '2', '3', '4', '5', '-fim', '-bot'].map((name, index) => part(`${prefix}instalar${name}`, index + 1, { size }))),
+    ...[1, 3, 5, 7].flatMap((step) => [
+      part(`letras-larger-instalar${step}`, step, { setup: larger }),
+      part(`letras-larger-celular-instalar${step}`, step, { setup: larger, size: phone }),
+      part(`zoom-instalar${step}`, step, { size: zoomed }),
+    ]),
+    part('instalar-modelos', 7, { prepare: atBot('Ver modelos', 'Ver modelos') }),
+    part('celular-instalar-rosto', 7, { size: phone, prepare: atBot('Escolher o rosto', 'Rosto') }),
+  ]
+}
+
+/** Every screen that needs a bot, on a server that has none yet. */
+function botlessScreens(): Screen[] {
+  const said = (page: Page) => expect(page.getByText(/Nenhum bot ainda/).first()).toBeVisible()
+  const parts = { inicio: '', conversas: '#/conversas', rotinas: '#/rotinas', automacoes: '#/automacoes', fluxos: '#/fluxos', quadro: '#/quadro', paginas: '#/paginas' }
+  return [
+    ...SIZES.flatMap(({ prefix, size }) =>
+      Object.entries(parts).map(([name, address]): Screen => ({ name: `${prefix}sem-bot-${name}`, path: `/?scene=nobody${address}`, size, prepare: said })),
+    ),
+    {
+      name: 'sem-bot-busca',
+      path: '/?scene=nobody#/conversas',
+      prepare: async (page) => {
+        await press(page, 'Buscar')
+        await expect(page.getByRole('dialog')).toContainText('Nenhum bot ainda')
+      },
+    },
+  ]
+}
+
 const screens: Screen[] = [
   // The day of the drawings, to be compared with them.
   ...[
@@ -618,12 +654,8 @@ const screens: Screen[] = [
   ...browsing(''),
   ...browsing('tablet-', tablet),
   ...browsing('celular-', phone),
-  { name: 'passos', path: '/?scene=first', prepare: stepsLoaded },
-  { name: 'ajudantes', path: '/?scene=first', prepare: choosingHelpers },
-  { name: 'celular-ajudantes', path: '/?scene=first', size: phone, prepare: choosingHelpers },
-  { name: 'celular-passos', path: '/?scene=first', size: phone, prepare: stepsLoaded },
-  { name: 'conta', path: '/?scene=first', prepare: connecting },
-  { name: 'celular-conta', path: '/?scene=first', size: phone, prepare: connecting },
+  ...preparingScreens(),
+  ...botlessScreens(),
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'pessoas', path: people, prepare: peopleLoaded },

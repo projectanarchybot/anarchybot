@@ -9,6 +9,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import Modal from '../ui/Modal.svelte'
+  import NoBot from '../ui/NoBot.svelte'
   import Select from '../ui/Select.svelte'
   import { more } from '../ui/moreIcons'
   import type { IconSource } from '../ui/icons'
@@ -85,6 +86,7 @@
       {#if shared.text}<p class="line-clamp-4 flex-none rounded-[22px] bg-field px-4 py-3 [overflow-wrap:anywhere] whitespace-pre-wrap">{shared.text}</p>{/if}
       {#if !some}<p class="text-center text-muted">{t.share.empty}</p>{/if}
     {/if}
+    {#if !helper}<NoBot />{/if}
     <fieldset class="mt-3 flex flex-none flex-col gap-2.5">
       <legend class="sr-only">{t.share.what}</legend>
       {#each choices as choice (choice.value)}
@@ -108,14 +110,16 @@
         {/each}
       </Select>
     {/if}
-    <div class="mt-auto flex flex-col gap-2.5 pt-3">
-      <input
-        class="h-14 rounded-full bg-card px-5 text-16 outline-1 -outline-offset-1 outline-outline focus-visible:outline-2 focus-visible:outline-blue"
-        aria-label={t.share.note}
-        placeholder={t.share.note}
-        bind:value={note}
-      />
-      <Button type="submit" look="strong" class="h-13 text-15" inert={!some}>{t.send}</Button>
-    </div>
+    {#if choices.length > 0}
+      <div class="mt-auto flex flex-col gap-2.5 pt-3">
+        <input
+          class="h-14 rounded-full bg-card px-5 text-16 outline-1 -outline-offset-1 outline-outline focus-visible:outline-2 focus-visible:outline-blue"
+          aria-label={t.share.note}
+          placeholder={t.share.note}
+          bind:value={note}
+        />
+        <Button type="submit" look="strong" class="h-13 text-15" inert={!some}>{t.send}</Button>
+      </div>
+    {/if}
   </form>
 </Modal>

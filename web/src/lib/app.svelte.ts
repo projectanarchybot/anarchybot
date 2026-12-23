@@ -136,6 +136,8 @@ export class App {
   advanced = $derived(this.#mode?.advanced ?? false)
   /** Who the person talks to first. */
   assistantId = $derived(this.#mode?.assistantId)
+  /** The person left their first bot for later. */
+  botLater = $derived(this.#mode?.later === true)
   /** What the person likes to be called, or else the name they entered with. */
   myName = $derived(this.#mode?.callsMe || this.workspace?.people?.find((one) => one.id === (this.workspace?.me?.id ?? OWNER))?.name || '')
   /** The order this person gave to their bots, groups and apps, as the server keeps it. */

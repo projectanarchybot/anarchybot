@@ -5,11 +5,13 @@
   import type { CallAddress, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
   import { APPS, NEW_ROUTINE_ID, newId, routineHref } from '../lib/route'
   import { t } from '../lib/page-texts'
+  import { choosable } from '../lib/agents'
   import SectionPage from '../SectionPage.svelte'
   import AddLink from '../ui/AddLink.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Examples from '../ui/Examples.svelte'
+  import NoBot from '../ui/NoBot.svelte'
   import DayLine from './DayLine.svelte'
   import { fromExample, ROUTINE_EXAMPLES, SHOWN_EXAMPLES, suited } from './examples'
   import { newWatch, planOf } from './plan'
@@ -37,6 +39,7 @@
   // What is watched has a card of its own.
   const watches = $derived(routines?.list.filter((one) => one.watch) ?? [])
   const others = $derived(routines?.list.filter((one) => !one.watch) ?? [])
+  const botless = $derived(choosable(workspace.agents).length === 0)
   const open = $derived(id !== undefined && (id === NEW_ROUTINE_ID || selected !== undefined))
   const examples = $derived(
     ROUTINE_EXAMPLES.slice(0, all ? undefined : SHOWN_EXAMPLES).flatMap(({ key, color, when }) => {
@@ -77,7 +80,7 @@
 
 {#snippet add()}
   <!-- Whoever only reads adds nothing. -->
-  {#if app.participates}<AddLink label={t.routinesPage.add} href={routineHref(NEW_ROUTINE_ID)} tall />{/if}
+  {#if app.participates && !botless}<AddLink label={t.routinesPage.add} href={routineHref(NEW_ROUTINE_ID)} tall />{/if}
 {/snippet}
 
 {#if !narrow.current || !open}
@@ -88,6 +91,8 @@
         {#if others.length > 0}
           <DayLine routines={others} />
           <RoutineCards routines={others} selected={id} onturn={turn} />
+        {:else if botless}
+          <NoBot />
         {:else}
           <p class="text-muted">{t.routinesPage.none}</p>
         {/if}
@@ -103,7 +108,7 @@
           </section>
         {/if}
         <Waits {workspace} />
-        {#if app.participates || watches.length > 0}
+        {#if !botless && (app.participates || watches.length > 0)}
           <Watches {watches} selected={id} onturn={turn} onadd={() => begin(newWatch(workspace, newId()))} />
         {/if}
       {/if}

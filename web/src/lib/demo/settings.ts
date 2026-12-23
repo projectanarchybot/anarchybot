@@ -57,7 +57,7 @@ export const demoSettings: Settings = {
     { id: 'pix', name: 'Chave do Pix de teste', end: '91c0', agentIds: ['nina'] },
     { id: 'whatsapp', name: 'Token do WhatsApp', end: '7ae3', agentIds: ['tobias'] },
   ],
-  backup: { at: copies[0]?.at, bytes: copies[0]?.bytes, days: copies.map((one) => one.at), folder: '~/.local/share/anarchy/backups', copies },
+  backup: { daily: true, at: copies[0]?.at, bytes: copies[0]?.bytes, days: copies.map((one) => one.at), folder: '~/.local/share/anarchy/backups', copies },
   sessions: [
     { id: 'this', name: 'Chrome no Linux', at: Date.now(), current: true },
     { id: 'phone', name: 'Celular', at: at(1, 21, 14) },
@@ -80,7 +80,7 @@ export const emptySettings: Settings = {
   choices: demoSettings.choices,
   connectors: [],
   secrets: [],
-  backup: { days: [], folder: demoSettings.backup.folder, copies: [] },
+  backup: { daily: true, days: [], folder: demoSettings.backup.folder, copies: [] },
   sessions: demoSettings.sessions.slice(0, 1),
   notices: { ...demoNotices, subscribed: false, bot: undefined },
   terminal: demoSettings.terminal,
@@ -234,6 +234,8 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
         backup: { ...backup, at: made.at, bytes: made.bytes, days: [made.at, ...backup.days], copies: [made, ...backup.copies] },
       }
     }
+    case 'setDailyBackup':
+      return { ...settings, backup: { ...settings.backup, daily: question.on } }
     case 'setTerminal':
       return { ...settings, terminal: { ...settings.terminal, on: question.on } }
     case 'endSession':

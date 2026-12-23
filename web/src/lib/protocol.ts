@@ -233,13 +233,12 @@ export type Persona = {
   subjects: string[]
 }
 
-/** A bot offered ready on the first use. Its name and job are words of the screen. */
-/** The ones with `later` are offered where a bot is made, the others on the first use. */
-export type ReadyBot = { shape: AgentShape; color: AgentColor } & (
-  | { key: 'agenda' | 'money' | 'mail' | 'home' | 'research'; later: false }
-  | { key: 'study' | 'language' | 'trip' | 'menu' | 'health'; later: true }
-)
-export type FirstBot = Extract<ReadyBot, { later: false }>
+/** A bot offered ready to whoever makes one. Its name and job are words of the screen. */
+export type ReadyBot = {
+  key: 'agenda' | 'money' | 'mail' | 'home' | 'research' | 'study' | 'language' | 'trip' | 'menu' | 'health'
+  shape: AgentShape
+  color: AgentColor
+}
 
 /** How one person has the program. Whoever is not listed has the simple screens. */
 export type Mode = {
@@ -249,6 +248,8 @@ export type Mode = {
   assistantId?: string
   /** What their assistant calls them. */
   callsMe?: string
+  /** They left their first bot for later. */
+  later?: true
 }
 
 export type Workspace = {
@@ -273,6 +274,11 @@ export type Workspace = {
   calls?: true
   /** Pictures from outside are loaded without a touch. */
   loadsOutside?: true
+  /**
+   * The step the preparing of a new server is at: the five steps from 0, then the server ready and
+   * the first bot. Absent once it is over.
+   */
+  preparing?: number
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -1226,6 +1232,8 @@ export type SignInNext = { path: string; host: string } | { redirect: string }
 export type Secret = { id: string; name: string; end: string; agentIds: string[] }
 
 export type Backup = {
+  /** Whether one is made every day. */
+  daily: boolean
   at?: number
   bytes?: number
   /** The times of the copies of the last 14 days. */
@@ -1378,6 +1386,39 @@ export type Pairing = { code: string; seconds: number; url?: string }
 
 /** Turning the private network or the one of the house on takes the code of the program, always. */
 export type PlacesQuestion = { type: 'places' } | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string } | { type: 'pair' }
+
+/** What the computer of the server has. */
+export type Computer = {
+  system: 'linux' | 'macos' | 'windows'
+  /** In bytes, as `free`. */
+  memory?: number
+  free?: number
+  internet: boolean
+  /** The one the bots use. */
+  browser?: string
+  /** A container, where what is of the computer is not the program's to change. */
+  contained: boolean
+}
+
+/** What keeps the program running. */
+export type Care = {
+  /** Whether it starts with the computer. Absent where it cannot be made to. */
+  autostart?: boolean
+  /** Where new bots work. */
+  folder: string
+  /** Turning it off takes the code of the program. */
+  needsCode: boolean
+}
+
+/** The preparing of a new server, of its owner, and the first bot of anyone, left for later. */
+export type PreparingQuestion =
+  | { type: 'computer' }
+  | { type: 'care' }
+  /** Turning it on takes the code of the program, always. */
+  | { type: 'setAutostart'; on: boolean; code?: string }
+  | { type: 'setBotsFolder'; path: string }
+  | { type: 'prepare'; step: number }
+  | { type: 'botLater' }
 
 export type Settings = {
   engines: EngineInfo[]
@@ -1532,16 +1573,18 @@ export type Question =
   | { type: 'readyBots' }
   /** Makes a bot without asking about engines: a ready one, or one the person described. */
   | { type: 'addBot'; agentId: string; ready?: string; name: string; role: string; instructions: string; shape: AgentShape; color: AgentColor }
-  /** The end of the first use: the assistant, and the conversation where it greets. */
+  /** The first bot of whoever asks, and the conversation where it greets them. */
   | {
       type: 'startAssistant'
       agentId: string
       conversationId: string
       messageId: string
+      ready?: string
       name: string
+      role: string
+      instructions: string
       shape: AgentShape
       color: AgentColor
-      persona: Persona
       greeting: string
     }
   | { type: 'setPersona'; persona: Persona }
@@ -1559,6 +1602,7 @@ export type Question =
   | { type: 'stopAssembly' }
   | SettingsQuestion
   | PlacesQuestion
+  | PreparingQuestion
   | ToolQuestion
   | GeneralQuestion
   | RoutineQuestion
@@ -2005,6 +2049,7 @@ export type KnownQuestion =
 /** Each of these is answered with how the settings stand after it. */
 export type SettingsQuestion =
   | { type: 'settings' }
+  | { type: 'setDailyBackup'; on: boolean }
   /** Without a key, removes the one there is. */
   | { type: 'setKey'; engine: CliEngine; key?: string }
   /** Opens the login of the tool on the computer of the server; answered when it ends. */
@@ -2077,6 +2122,8 @@ type ReplyData = {
   general: General
   places: Places
   pairing: Pairing
+  computer: Computer
+  care: Care
   service: ServiceReport
   code: string
   found: Found[]
@@ -2189,6 +2236,11 @@ export const ANSWERED_IN = {
   setPrivate: 'places',
   setNetwork: 'places',
   pair: 'pairing',
+  computer: 'computer',
+  care: 'care',
+  setAutostart: 'care',
+  setBotsFolder: 'care',
+  setDailyBackup: 'settings',
   setKey: 'settings',
   connect: 'settings',
   putAccount: 'settings',

@@ -17,7 +17,7 @@
 
 {#snippet words()}
   <span class="block truncate leading-5 font-medium">{title}</span>
-  <span class={['block', wrap ? 'text-13 leading-[18px]' : 'truncate text-12', wrong ? 'text-red-ink' : 'text-muted']}>{detail}</span>
+  <span class={['block', wrap ? 'text-13 leading-[18px] [overflow-wrap:anywhere]' : 'truncate text-12', wrong ? 'text-red-ink' : 'text-muted']}>{detail}</span>
 {/snippet}
 
 <li class="flex min-h-12 items-center gap-2.5">

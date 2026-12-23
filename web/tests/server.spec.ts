@@ -86,7 +86,7 @@ test('a project with no agents shows the first steps, and the dialog can still m
   const server = await Server.on(page)
   await page.goto('/')
   await server.welcome({ ...workspace, agents: [], conversations: [] })
-  await expect(page.getByRole('heading', { level: 1, name: 'Quem vai estar com você?' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Crie o seu primeiro bot' })).toBeVisible()
   await page.evaluate(() => (location.hash = '#/nova'))
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('@')

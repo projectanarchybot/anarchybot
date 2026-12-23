@@ -10,7 +10,7 @@ export type PlacesStart = 'on' | 'failing' | 'missing'
 const NAME = 'casa.rede-exemplo.ts.net'
 const HOUSE = '192.168.0.10:4317'
 /** The code of the window of the made-up program. */
-const WINDOW_CODE = '482917'
+export const WINDOW_CODE = '482917'
 
 const starts: Record<PlacesStart, Partial<Places>> = {
   on: { private: { on: true, name: NAME }, own: 'time.exemplo.com' },

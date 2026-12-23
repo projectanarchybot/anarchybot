@@ -67,6 +67,7 @@ import {
 import { askingConversations, askingWorkspace, dayConversations, dayHome, dayWorkspace } from './day'
 import { boardItems, boardWorkspace, crowdItems, DemoBoard } from './board'
 import { DemoBrowser } from './browser'
+import { DemoCare } from './care'
 import { callConversation, DemoCall, type CallScene } from './call'
 import { DemoDesk } from './desk'
 import { DemoGeneral } from './general'
@@ -105,22 +106,25 @@ import { DemoPlaces, type PlacesStart } from './places'
 import { DemoVoice, HEARD, type VoiceStart } from './voice'
 
 const READY_BOTS: ReadyBot[] = [
-  { key: 'agenda', shape: 'arch', color: 'orange', later: false },
-  { key: 'money', shape: 'clover', color: 'blue', later: false },
-  { key: 'mail', shape: 'leaf', color: 'green', later: false },
-  { key: 'home', shape: 'shield', color: 'pink', later: false },
-  { key: 'research', shape: 'burst', color: 'yellow', later: false },
-  { key: 'study', shape: 'clover', color: 'violet', later: true },
-  { key: 'language', shape: 'leaf', color: 'yellow', later: true },
-  { key: 'trip', shape: 'burst', color: 'blue', later: true },
-  { key: 'menu', shape: 'arch', color: 'green', later: true },
-  { key: 'health', shape: 'shield', color: 'orange', later: true },
+  { key: 'agenda', shape: 'arch', color: 'orange' },
+  { key: 'money', shape: 'clover', color: 'blue' },
+  { key: 'mail', shape: 'leaf', color: 'green' },
+  { key: 'home', shape: 'shield', color: 'pink' },
+  { key: 'research', shape: 'burst', color: 'yellow' },
+  { key: 'study', shape: 'clover', color: 'violet' },
+  { key: 'language', shape: 'leaf', color: 'yellow' },
+  { key: 'trip', shape: 'burst', color: 'blue' },
+  { key: 'menu', shape: 'arch', color: 'green' },
+  { key: 'health', shape: 'shield', color: 'orange' },
 ]
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `sources` as an answer that says where it came from, `away` as the one of who comes back after long, `watch` with what is watched and compared, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources'
+/** How long after its code is shown a phone comes in, while the server is being prepared. */
+const PHONE_AFTER_MS = 1500
+
+/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is a new server, before any choice, `keys` the same where only API keys are taken, `nobody` one prepared and with no bot yet, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `sources` as an answer that says where it came from, `away` as the one of who comes back after long, `watch` with what is watched and compared, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'nobody' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -173,6 +177,7 @@ export class DemoServer implements Connection {
   #kept = new Map<string, Attachment[]>()
 
   #places: DemoPlaces
+  #care = new DemoCare()
   #call: DemoCall | undefined
 
   constructor(scene: Scene, voice?: VoiceStart, call?: CallScene, places?: PlacesStart) {
@@ -201,7 +206,7 @@ export class DemoServer implements Connection {
                     ? askingConversations
                     : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
-    const isNew = scene === 'first' || scene === 'keys'
+    const isNew = scene === 'first' || scene === 'keys' || scene === 'nobody'
     this.#board = new DemoBoard(isNew || scene === 'away' ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
     this.#life = new DemoLife(scene === 'life')
     this.#pages = new DemoPages(scene === 'pages')
@@ -268,7 +273,9 @@ export class DemoServer implements Connection {
       return
     }
     const { models, modes } = workspace
-    this.#workspace = { projects: [], models, modes, agents: [], conversations: [], requests: [], live: [] }
+    const project = { id: 'anarchy', name: 'anarchy', path: '~/anarchy-bot' }
+    const empty = { project, projects: [{ ...project, conversations: 0 }], models, agents: [], conversations: [], requests: [], live: [] }
+    this.#workspace = scene === 'nobody' ? { ...empty, modes: [{ personId: 'owner', advanced: false, later: true }] } : { ...empty, modes, preparing: 0 }
     this.#settings = scene === 'keys' ? keysOnlySettings : emptySettings
     this.#routines = []
     this.#automations = []
@@ -317,8 +324,23 @@ export class DemoServer implements Connection {
       case 'places':
       case 'setPrivate':
       case 'setNetwork':
-      case 'pair':
         return this.#places.ask(question)
+      case 'pair':
+        if (this.#workspace.preparing !== undefined) setTimeout(() => this.#phoneComesIn(), PHONE_AFTER_MS)
+        return this.#places.ask(question)
+      case 'computer':
+      case 'care':
+      case 'setAutostart':
+      case 'setBotsFolder':
+        return this.#care.ask(question)
+      case 'prepare':
+        // One that is over stays over.
+        if (this.#workspace.preparing !== undefined) this.#setWorkspace({ preparing: question.step })
+        return
+      case 'botLater': {
+        const personId = this.#workspace.me?.id ?? 'owner'
+        return this.#setWorkspace({ preparing: undefined, modes: [{ personId, advanced: false, later: true }] })
+      }
       case 'voice':
       case 'voiceInstall':
       case 'voiceCancel':
@@ -850,12 +872,15 @@ export class DemoServer implements Connection {
     })
   }
 
-  /** A new computer also gets a folder to keep the assistant's things in. */
-  #startAssistant({ agentId, conversationId, messageId, name, shape, color, persona, greeting }: Started): void {
-    this.#persona = persona
-    const project = this.#workspace.project ?? { id: 'assistant', name: 'assistant', path: '~/assistant' }
-    this.#setWorkspace({ project, projects: [{ ...project, conversations: 1 }] })
-    this.#keepAgent(agentId, { ...newProfile(this.#workspace, name), shape, color })
+  #phoneComesIn(): void {
+    const { sessions } = this.#settings
+    if (sessions.some((one) => one.id === 'phone')) return
+    this.#settings = { ...this.#settings, sessions: [...sessions, { id: 'phone', name: 'Celular da Marina', at: Date.now() }] }
+  }
+
+  /** The first bot a person makes, which also ends the preparing of a new server. */
+  #startAssistant({ agentId, conversationId, messageId, name, role, instructions, shape, color, greeting }: Started): void {
+    this.#keepAgent(agentId, { ...newProfile(this.#workspace, name), role, instructions, shape, color })
     const message = { id: messageId, agentId, at: Date.now(), text: greeting }
     this.#conversations.set(conversationId, {
       id: conversationId,
@@ -866,7 +891,10 @@ export class DemoServer implements Connection {
       activities: [],
     })
     const personId = this.#workspace.me?.id ?? 'owner'
+    const { projects } = this.#workspace
     this.#setWorkspace({
+      preparing: undefined,
+      projects: projects?.map((one) => ({ ...one, conversations: one.conversations + 1 })),
       modes: [{ personId, advanced: false, assistantId: agentId }],
       conversations: [{ id: conversationId, title: greeting, agentIds: [agentId], latest: greeting, waiting: 0 }],
     })
@@ -1198,7 +1226,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources']
+const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'nobody', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { useApp } from '../lib/app.svelte'
-  import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
   import type { Places } from '../lib/protocol'
   import SettingsCard from '../settings/SettingsCard.svelte'
@@ -17,22 +16,20 @@
   import PairDialog from './PairDialog.svelte'
   import PlaceRow from './PlaceRow.svelte'
   import ServerDialog from './ServerDialog.svelte'
-  import SwitchDialog from './SwitchDialog.svelte'
-  import TroubleDialog from './TroubleDialog.svelte'
+  import SwitchDialogs from './SwitchDialogs.svelte'
+  import { Switching } from './switching.svelte'
 
   type Props = { wanted: boolean }
   let { wanted }: Props = $props()
 
   const app = useApp()
-  const asking = new Asking()
 
   let places = $state.raw<Places>()
-  let open = $state<'on' | 'off' | 'trouble' | 'lock' | 'server' | 'pair'>()
-  /** Which address is being turned on or off. */
-  let turning = $state<'devices' | 'house'>('devices')
+  let open = $state<'lock' | 'server' | 'pair'>()
 
-  const look = () => asking.run(async () => (places = await app.ask({ type: 'places' })))
-  onMount(() => void look())
+  const switching = new Switching({ app, places: () => places, keep: (kept) => (places = kept) })
+  const asking = switching.asking
+  onMount(() => void switching.look())
 
   const network = $derived(places?.private)
   const house = $derived(places?.network)
@@ -43,40 +40,10 @@
   })
   const trouble = $derived(network?.on ? network.trouble : undefined)
 
-  /** Turning it on waits for the code; what would keep it off is said first. */
-  function turnOn() {
-    asking.failure = undefined
-    turning = 'devices'
-    open = network?.trouble ? 'trouble' : 'on'
-  }
-
-  async function change(on: boolean, code?: string) {
-    const done = await asking.run(async () => (places = await app.ask({ type: turning === 'house' ? 'setNetwork' : 'setPrivate', on, ...(code !== undefined && { code }) })))
-    if (done) open = turning === 'devices' && places?.private.trouble && on ? 'trouble' : undefined
-  }
-
-  function turnOff(which: typeof turning) {
-    asking.failure = undefined
-    turning = which
-    if (places?.needsCode) open = 'off'
-    else void change(false)
-  }
-
   /** The switch only moves once it is done: turning it on waits for the code. */
   function turnHouse(event: MouseEvent) {
     event.preventDefault()
-    if (house?.on) return turnOff('house')
-    asking.failure = undefined
-    turning = 'house'
-    open = 'on'
-  }
-
-  /** Looks again, and goes on to turning it on when nothing keeps it off anymore. */
-  async function retry() {
-    if (!(await look())) return
-    const now = places?.private
-    if (now?.trouble === undefined) open = now?.on ? undefined : 'on'
-    else if (now.trouble === 'gone') open = 'on'
+    switching.turn('house', !house?.on)
   }
 </script>
 
@@ -86,7 +53,7 @@
 
 <!-- Shown once it has its size, or the bottom of it stays out of sight. -->
 <SettingsCard group="lugar" wanted={wanted && (places !== undefined || asking.failure !== undefined)}>
-  {#if asking.failure && open !== 'on' && open !== 'off'}<Alert>{asking.failure}</Alert>{/if}
+  {#if asking.failure && switching.open !== 'on' && switching.open !== 'off'}<Alert>{asking.failure}</Alert>{/if}
   {#if !places || !network}
     {#if asking.busy}<Spinner label={t.settingsPage.loading} />{/if}
   {:else}
@@ -108,9 +75,9 @@
         {#snippet start()}<IconTile icon={more.smartphone} tone="violet" />{/snippet}
         {#snippet end()}
           {#if trouble}
-            {@render see(() => (open = 'trouble'))}
+            {@render see(() => switching.showTrouble())}
           {:else if !network.on}
-            <Button class="h-11 px-4" onclick={turnOn}>{t.places.turnOn}</Button>
+            <Button class="h-11 px-4" onclick={() => switching.turn('devices', true)}>{t.places.turnOn}</Button>
           {:else if network.name}
             <CopyButton text="https://{network.name}" label={t.places.copyAddress} size={44} />
           {/if}
@@ -137,7 +104,7 @@
     {#if network.on || house?.on || places.own}
       <div class="flex flex-wrap gap-2">
         <Button class="h-11 flex-1 px-4 whitespace-nowrap" onclick={() => (open = 'pair')}>{t.places.pair}</Button>
-        {#if network.on}<Button look="quiet" class="ml-auto h-11 px-3" onclick={() => turnOff('devices')}>{t.places.turnOff}</Button>{/if}
+        {#if network.on}<Button look="quiet" class="ml-auto h-11 px-3" onclick={() => switching.turn('devices', false)}>{t.places.turnOff}</Button>{/if}
       </div>
     {/if}
     {#if trouble || lock}
@@ -148,19 +115,8 @@
   {/if}
 </SettingsCard>
 
-{#if open === 'on' || open === 'off'}
-  <SwitchDialog
-    on={open === 'on'}
-    of={turning}
-    name={turning === 'house' ? house?.address : network?.name}
-    busy={asking.busy}
-    failure={asking.failure}
-    onclose={() => (open = undefined)}
-    onconfirm={(code) => void change(open === 'on', code)}
-  />
-{:else if open === 'trouble' && network?.trouble}
-  <TroubleDialog trouble={network.trouble} busy={asking.busy} onclose={() => (open = undefined)} onretry={() => void retry()} />
-{:else if open === 'lock' && lock}
+<SwitchDialogs {switching} />
+{#if open === 'lock' && lock}
   <Window title={t.places.lockTitle} onclose={() => (open = undefined)}>
     <p class="text-15 leading-[22px] text-muted">{t.places.lock[lock.problem].what}</p>
     {#snippet actions()}

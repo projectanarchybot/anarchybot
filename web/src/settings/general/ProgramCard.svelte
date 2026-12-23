@@ -1,9 +1,13 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  import AutostartSwitch from '../../preparing/AutostartSwitch.svelte'
+  import BotsFolderDialog from '../../preparing/BotsFolderDialog.svelte'
+  import { useApp } from '../../lib/app.svelte'
   import { now as clock } from '../../lib/clock.svelte'
   import { timeOfDay } from '../../lib/format'
   import { dayOf } from '../../lib/page-format'
   import { t } from '../../lib/page-texts'
-  import type { ProgramState } from '../../lib/protocol'
+  import type { Care, ProgramState } from '../../lib/protocol'
   import Alert from '../../ui/Alert.svelte'
   import Button from '../../ui/Button.svelte'
   import Tag from '../../ui/Tag.svelte'
@@ -17,7 +21,14 @@
   type Props = { general: GeneralSettings; program: ProgramState }
   let { general, program }: Props = $props()
 
+  const app = useApp()
+  const words = $derived(t.preparing.care)
+
   let asking = $state(false)
+  /** What the preparing of the server asked about, changed here afterwards. */
+  let care = $state.raw<Care>()
+  let choosing = $state(false)
+  onMount(() => void general.asking.run(async () => (care = await app.ask({ type: 'care' }))))
 
   const updating = $derived(program.busy === 'updating')
   const restarting = $derived(program.busy === 'restarting')
@@ -61,6 +72,17 @@
       />
       <Rule />
     {/if}
+    {#if care}
+      {#if care.autostart !== undefined}
+        <ItemRow title={words.start.name} detail={words.start.help} wrap>
+          {#snippet end()}<AutostartSwitch {care} label={words.start.name} onchange={(kept) => (care = kept)} />{/snippet}
+        </ItemRow>
+      {/if}
+      <ItemRow title={words.folder} detail={care.folder} wrap>
+        {#snippet end()}{@render small(words.change, () => (choosing = true))}{/snippet}
+      </ItemRow>
+      <Rule />
+    {/if}
     <ItemRow title={t.general.version(program.version)} {detail} wrong={program.problem !== undefined} wrap>
       {#snippet end()}
         {#if program.contained}
@@ -84,6 +106,10 @@
     </ItemRow>
   </ul>
 </SettingsCard>
+
+{#if choosing && care}
+  <BotsFolderDialog folder={care.folder} onclose={() => (choosing = false)} onchange={(kept) => (care = kept)} />
+{/if}
 
 {#if asking}
   <RestartDialog {general} onclose={() => (asking = false)} />

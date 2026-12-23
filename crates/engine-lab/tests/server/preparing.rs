@@ -101,3 +101,28 @@ async fn the_owner_is_told_of_the_computer_and_chooses_how_it_is_looked_after() 
     running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn two_tabs_making_the_first_bot_at_once_make_one_main() -> Result<()> {
+    let running = Running::start().await?;
+    let mut one = running.tab().await?;
+    let mut other = running.tab().await?;
+    let key = json!({"type": "setKey", "engine": "claude", "key": "sk-test-0123456789abcdef"});
+    one.settings(key).await?;
+
+    let guided = new_id();
+    let (guided_done, plain) = tokio::join!(
+        one.done(start_assistant(&guided, &new_id())),
+        other.new_agent("Nina")
+    );
+    let plain = plain?;
+    // Who comes second to the first bot is told there is one already, and none other fails.
+    let _ = guided_done;
+    let workspace = one
+        .workspace_where(|it| mode_of(it, "owner").is_some())
+        .await?;
+    let main = mode_of(&workspace, "owner").context("no mode")?["assistantId"].clone();
+    assert!(main == json!(guided) || main == json!(plain), "{main}");
+    running.server.shutdown().await;
+    Ok(())
+}

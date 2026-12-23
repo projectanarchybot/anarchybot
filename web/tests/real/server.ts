@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { openNewConversation } from '../organize'
+import { makeBot, toStep } from '../preparing'
 import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -31,18 +32,21 @@ export class RealServer {
   #voice: string | undefined
   /** The program of the private network, when the test is of it. */
   #tailscale: string | undefined
+  /** Keeps the home folder of who runs the test, where the computer looks for what starts with it. */
+  #ownHome = false
 
   private constructor(home: string) {
     this.home = home
   }
 
-  static async start(web?: string, { voice = false, tailscale = false } = {}): Promise<RealServer> {
+  static async start(web?: string, { voice = false, tailscale = false, tools = true, ownHome = false } = {}): Promise<RealServer> {
     const server = new RealServer(await mkdtemp(join(tmpdir(), 'anarchy-')))
     server.#web = web
+    server.#ownHome = ownHome
     if (voice) server.#voice = join(PROGRAMS, 'fake-voice')
     await mkdir(join(server.home, 'loja/src'), { recursive: true })
     await mkdir(join(server.home, 'site/.git'), { recursive: true })
-    for (const tool of ['claude', 'codex']) {
+    for (const tool of tools ? ['claude', 'codex'] : []) {
       await install(server.home, tool)
       // The mark by which the fake tool knows it has an account.
       await writeFile(join(server.home, `${tool}.signed-in`), '')
@@ -53,7 +57,7 @@ export class RealServer {
       await writeFile(join(server.home, 'tailscale.json'), JSON.stringify({ name: 'casa.exemplo.ts.net' }))
     }
     // Where the sign-in of Codex cannot be shared, the server has one of its own.
-    if (process.platform === 'win32') {
+    if (tools && process.platform === 'win32') {
       await mkdir(join(server.home, 'data/codex'), { recursive: true })
       await writeFile(join(server.home, 'data/codex/signed-in'), '')
     }
@@ -68,7 +72,7 @@ export class RealServer {
     const program = spawn(
       join(PROGRAMS, 'anarchy-bot'),
       Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]),
-      { env: { ...process.env, HOME: this.home, USERPROFILE: this.home }, stdio: ['ignore', 'pipe', 'inherit'] },
+      { env: { ...process.env, ...(!this.#ownHome && { HOME: this.home, USERPROFILE: this.home }) }, stdio: ['ignore', 'pipe', 'inherit'] },
     )
     this.#process = program
     for await (const line of createInterface({ input: program.stdout })) {
@@ -134,12 +138,12 @@ export async function turnVoiceOn(page: Page, button: string): Promise<void> {
   await dialog.getByRole('button', { name: 'Voltar' }).click()
 }
 
-/** The first use, up to the main bot, `Lia`, with nobody else chosen. */
+/** The preparing of a new server, up to its first bot, `Lia`, which is the main one. */
 export async function meetAssistant(page: Page, server: RealServer): Promise<void> {
   await page.goto(server.link)
-  await page.getByRole('textbox', { name: 'Nome', exact: true }).fill('Lia')
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await page.getByRole('button', { name: 'Escolher depois' }).click()
+  await toStep(page, 7)
+  await makeBot(page, 'Lia')
+  await expect(composer(page)).toBeVisible()
 }
 
 /** Presses the button of exactly this name. */
