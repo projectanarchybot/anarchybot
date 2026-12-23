@@ -29,6 +29,7 @@ mod day;
 mod deeds;
 mod defaults;
 mod documents;
+mod driving;
 mod engines;
 mod error;
 mod event;
@@ -45,6 +46,7 @@ mod items;
 mod learning;
 mod limit;
 mod limits;
+mod listening;
 mod live_pages;
 mod logins;
 mod long;
@@ -143,7 +145,7 @@ pub use attachments::{LARGEST_FILE, Upload};
 pub use botfile::{BotSource, FileProblem, Warnings};
 pub use browsers::Who;
 pub use calendar::{Agenda, CalendarEvent, CalendarSummary, EventInput, NewCalendar};
-pub use calls::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller};
+pub use calls::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Spoken};
 pub use care::{Change, Heir, Retiring};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
@@ -156,6 +158,7 @@ pub use in_day::ToolState;
 pub use items::{ItemInput, forget_sealed};
 pub use learning::LearnedSkill;
 pub use limit::Limit;
+pub use listening::{ListenKind, Listened, ListenedGroup, Piece};
 pub use live_pages::Visit;
 pub use long::Offer;
 pub use mail::{
@@ -427,6 +430,7 @@ struct Inner {
     listeners: sync::Mutex<HashMap<ApprovalId, oneshot::Sender<Answer>>>,
     /// The open conversations that keep nothing.
     unkept: unkept::Unkept,
+    driving: driving::Driving,
     /// How each browser with the app open looks, and where each conversation was spoken from.
     devices: adjusting::Devices,
     /// What was last seen of the usage limits of each account.
@@ -486,6 +490,7 @@ impl Core {
             notices,
             voice: voice::Voice::new(settings.voice, std::path::absolute(&settings.data)?),
             calls: calls::Calls::default(),
+            driving: driving::Driving::default(),
             call_times: settings.call_times,
             mail: mail::Mail::new(settings.public_only, fetcher.without_redirects()),
             calendars: calendar::Calendars::new(fetcher),

@@ -47,6 +47,7 @@ const DOCUMENTS: &str = "/documents";
 const TERMINAL: &str = "/terminal/";
 const HEAR: &str = "/hear";
 const SPEAK: &str = "/speak/";
+const LISTEN: &str = "/listen/";
 const BROWSER: &str = "/browser/";
 pub(crate) const HEALTH: &str = "/health";
 /// Where outside services call the routines.
@@ -91,6 +92,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route("/documents/{id}", get(attachments::document))
         .route(HEAR, post(voice::hear))
         .route("/speak/{id}", get(voice::speak))
+        .route("/listen/{id}", get(voice::listen))
         .route("/call/{id}", post(calls::call))
         .route(WHATSAPP, get(calls::whatsapp_check).post(calls::whatsapp))
         .route("/feed/{file}", get(calls::feed))
@@ -203,6 +205,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || path.starts_with(APPROVALS)
         || path == HEAR
         || path.starts_with(SPEAK)
+        || path.starts_with(LISTEN)
         || path.starts_with(EXPORT)
         || path == oauth::GO;
     let headers = request.headers();

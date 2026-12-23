@@ -104,3 +104,20 @@ fn rest(
         Some((piece, speech))
     })
 }
+
+/// One piece of what there is to hear, as a WAV file kept once it was spoken.
+pub(crate) async fn listen(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<String>,
+    Query(spoken): Query<Spoken>,
+) -> Response {
+    let read = async {
+        let file = app.core.listen(who.person, &id, spoken.language).await?;
+        Ok::<_, CoreError>(tokio::fs::read(file).await?)
+    };
+    match read.await {
+        Ok(sound) => ([(header::CONTENT_TYPE, "audio/wav")], sound).into_response(),
+        Err(error) => refuse(&error),
+    }
+}

@@ -1,7 +1,7 @@
 //! Talking and listening, through the voice program when the server has it.
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -18,6 +18,8 @@ use crate::{Core, CoreError, Event, Inner, Upload, log};
 #[derive(Debug)]
 pub(crate) struct Voice {
     client: Option<Client>,
+    /// Where what was spoken to be heard again is kept.
+    heard: PathBuf,
     /// Whether it was last seen on, which the first screen asks without starting anything.
     on: AtomicBool,
     /// The same, of what a call needs.
@@ -27,6 +29,7 @@ pub(crate) struct Voice {
 impl Voice {
     pub(crate) fn new(program: Option<PathBuf>, data: PathBuf) -> Self {
         Self {
+            heard: data.join("heard"),
             client: program.map(|program| Client::new(program, data)),
             on: AtomicBool::new(false),
             live: AtomicBool::new(false),
@@ -38,6 +41,10 @@ impl Inner {
     pub(crate) fn voice_client(&self) -> Result<&Client, CoreError> {
         let client = self.voice.client.as_ref();
         client.ok_or(CoreError::Voice(Failure::Off.into()))
+    }
+
+    pub(crate) fn heard_folder(&self) -> &Path {
+        &self.voice.heard
     }
 
     /// Whether it was last seen on.

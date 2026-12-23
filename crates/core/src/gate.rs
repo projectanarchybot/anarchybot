@@ -816,7 +816,7 @@ impl<'a> Draft<'a> {
             by: None,
         };
         let id = approval.id.clone();
-        inner.calls.weigh(&self.turn.conversation_id, &id, call);
+        inner.calls.weigh(&id, call);
         // Listening before it can be seen, so that no answer is lost.
         let (sender, answer) = oneshot::channel();
         inner.listeners().insert(id.clone(), sender);

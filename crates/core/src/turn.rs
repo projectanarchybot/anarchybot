@@ -918,11 +918,13 @@ impl Inner {
         let preparing = preparing.is_some_and(|meeting| meeting.part == MeetingPart::Prepare);
         let in_call = call.is_some() || preparing;
         let call = call.unwrap_or_default();
+        let road = self.driving.note(&turn.conversation_id);
         let news = with_interruption(told, interrupted, &turn.unfinished)
             + &self.files.told(&turn.conversation_id, &turn.files, false)
             + &changes
             + &day
-            + &call;
+            + &call
+            + road;
         let answer = self
             .engines
             .answer(

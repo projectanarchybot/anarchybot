@@ -773,6 +773,12 @@ export type MeetingEdit = Pick<Meeting, 'toBoard' | 'every' | 'weekday' | 'at' |
   topics: { id?: number; title: string; agentId?: string; minutes: number }[]
 }
 
+export type ListenKind = 'summary' | 'news' | 'minutes' | 'later' | 'words'
+export type Listening = {
+  voice: boolean
+  groups: { kind: ListenKind; at: number; pieces: { id: string; title: string; agentId?: string }[] }[]
+}
+
 export type CallState = 'calling' | 'listening' | 'thinking' | 'speaking' | 'asking' | 'onHold'
 export type CallEnd = 'hungUp' | 'silence' | 'tooLong' | 'lost' | 'gone'
 
@@ -1763,7 +1769,8 @@ export type ServerFrame =
   | Appearance
   | (ConversationEvent & { seq: number })
 
-export type NewMessage = Pick<Message, 'id' | 'text' | 'quotes'>
+/** `driving`: said from a car, so the answer is made to be heard there. */
+export type NewMessage = Pick<Message, 'id' | 'text' | 'quotes'> & { driving?: true }
 
 /** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
 /** What is done to the bots, and the line of the board: the screen waits to say it could not. */
@@ -1818,6 +1825,10 @@ export type Question =
   | { type: 'callPlayed'; callId: string; sentence: number; done: boolean }
   /** The card of a request is on the screen. */
   | { type: 'callCardShown'; callId: string; approvalId: string }
+  /** A yes or a no said to a request, by the rule of the yes of a call. */
+  | { type: 'answerSaid'; approvalId: string; said: string; language: 'pt' | 'en' }
+  /** What the bots made that may be heard. Each piece is spoken at `/listen/{id}`. */
+  | { type: 'listening'; language: 'pt' | 'en' }
   | { type: 'folders'; path: string }
   /** `client` is typed when the server registers nobody by itself. */
   | { type: 'signIn'; id: string; client?: { id: string; secret?: string } }
@@ -2529,6 +2540,8 @@ type ReplyData = {
   tools: ToolsStatus
   toolTrial: ToolTrial
   callId: string
+  said: 'allowed' | 'refused' | 'needsTouch' | 'unsure'
+  listening: Listening
   changedSince: string
   retiring: Retiring
   unchanged: string[]
@@ -2553,6 +2566,8 @@ export const ANSWERED_IN = {
   saveTool: 'tools',
   setNewBot: 'tools',
   callStart: 'callId',
+  answerSaid: 'said',
+  listening: 'listening',
   older: 'older',
   search: 'found',
   usage: 'usage',
