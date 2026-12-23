@@ -339,6 +339,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::EndSession { .. }
         | Command::Export { .. }
         | Command::ExportPlan
+        | Command::Files(_)
         | Command::FactHistory { .. }
         | Command::Facts { .. }
         | Command::FinishItem { .. }

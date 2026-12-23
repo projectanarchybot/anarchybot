@@ -11,7 +11,8 @@ use serde::Serialize;
 
 use crate::{
     AgentId, AttachmentKind, ConversationId, FileId, FolderId, PersonId, Sight, Store, StoreError,
-    items::SEEN, search,
+    access::{SEEN, seen},
+    search,
 };
 
 /// What a list shows at most.
@@ -134,16 +135,20 @@ pub struct Kept {
     pub made: bool,
 }
 
-/// The files of the conversations `c.removed_at` keeps, and of no conversation that keeps
-/// nothing.
-const OF_CONVERSATIONS: &str = "SELECT a.id, a.name, a.extension, a.kind, a.bytes, a.at, a.pages,
+/// The files of the conversations `?1` reaches that are kept, and of none that keeps nothing.
+fn of_conversations() -> String {
+    format!(
+        "SELECT a.id, a.name, a.extension, a.kind, a.bytes, a.at, a.pages,
         a.conversation_id, a.made IS NOT NULL,
         coalesce(
             (SELECT m.agent_id FROM messages m WHERE m.id = a.made ->> 'message'),
             (SELECT m.agent_id FROM messages m WHERE m.conversation_id = a.conversation_id
                 AND m.agent_id IS NOT NULL ORDER BY m.seq DESC LIMIT 1))
     FROM attachments a JOIN conversations c ON c.id = a.conversation_id
-    WHERE c.removed_at IS NULL AND c.unkept_of IS NULL AND a.said_in IS NULL";
+    WHERE c.removed_at IS NULL AND c.unkept_of IS NULL AND a.said_in IS NULL AND {}",
+        seen("c", 1)
+    )
+}
 
 /// The documents of the things `?1` sees that are not copies of a file still listed.
 fn of_documents() -> String {
@@ -152,7 +157,9 @@ fn of_documents() -> String {
         FROM documents d JOIN items i ON i.id = d.item_id WHERE {SEEN}
         AND NOT EXISTS (SELECT 1 FROM shelf_copies s JOIN attachments a ON a.id = s.file_id
             JOIN conversations c ON c.id = a.conversation_id
-            WHERE s.item_id = d.item_id AND c.removed_at IS NULL AND c.unkept_of IS NULL)"
+            WHERE s.item_id = d.item_id AND c.removed_at IS NULL AND c.unkept_of IS NULL
+                AND {})",
+        seen("c", 2)
     )
 }
 
@@ -180,12 +187,12 @@ fn listed(
     sight: &Sight,
 ) -> Result<Vec<ShelfFile>, StoreError> {
     let mut files: Vec<ShelfFile> = connection
-        .prepare_cached(OF_CONVERSATIONS)?
-        .query_map([], read_file)?
+        .prepare_cached(&of_conversations())?
+        .query_map([person], read_file)?
         .collect::<rusqlite::Result<_>>()?;
     let documents = connection
         .prepare_cached(&of_documents())?
-        .query_map(params![sight], read_file)?
+        .query_map(params![sight, person], read_file)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     files.extend(documents);
 
