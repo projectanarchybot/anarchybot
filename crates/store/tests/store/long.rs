@@ -89,14 +89,13 @@ async fn a_message_is_offered_once_and_separated_once() -> Result<()> {
         ..fixture.conversation.clone()
     };
     let separate = || {
-        let answering = vec![fixture.nina.clone()];
-        fixture.store.separate(
+        let who = (vec![fixture.nina.clone()], None);
+        fixture.store.answer_held(
             from.clone(),
-            to.clone(),
             held.id.clone(),
             person.clone(),
-            None,
-            answering,
+            Some(to.clone()),
+            who,
         )
     };
     assert!(separate().await?);

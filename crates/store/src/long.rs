@@ -218,58 +218,20 @@ impl Store {
         .await
     }
 
-    /// The person goes on where they are: the held message is answered there. `false` when it no
-    /// longer waits.
+    /// Puts who answers the held message in line: where it was written, or in `apart`, a
+    /// conversation of its own, which it moves to with its files and the two lines of where the
+    /// person stopped. `false` when it no longer waits.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn keep_here(
-        &self,
-        conversation_id: ConversationId,
-        message_id: MessageId,
-        person: PersonId,
-        answered: Option<Chosen>,
-        answering: Vec<AgentId>,
-    ) -> Result<bool, StoreError> {
-        let change = move |connection: &Connection| {
-            let Some(message) = held(connection, &conversation_id, &message_id, &person)? else {
-                return Ok(false);
-            };
-            close_offer(connection, &conversation_id)?;
-            let sql = "UPDATE messages SET answered_by = ?2, answered_why = ?3 WHERE id = ?1";
-            connection.execute(
-                sql,
-                params![
-                    message_id,
-                    answered.as_ref().map(|chosen| &chosen.agent_id),
-                    answered.as_ref().map(|chosen| chosen.why)
-                ],
-            )?;
-            let asker = conversations::author(&message);
-            for agent_id in &answering {
-                conversations::join(connection, &conversation_id, agent_id)?;
-                enqueue(connection, &conversation_id, agent_id, asker)?;
-            }
-            Ok(true)
-        };
-        self.writer.write(change).await
-    }
-
-    /// Moves the held message, with its files, to a conversation of its own, where it is answered.
-    /// It takes the two lines of where the person stopped. `false` when it no longer waits.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be written.
-    pub async fn separate(
+    pub async fn answer_held(
         &self,
         from: ConversationId,
-        conversation: Conversation,
         message_id: MessageId,
         person: PersonId,
-        answered: Option<Chosen>,
-        answering: Vec<AgentId>,
+        apart: Option<Conversation>,
+        (answering, answered): (Vec<AgentId>, Option<Chosen>),
     ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
             let Some(message) = held(connection, &from, &message_id, &person)? else {
@@ -279,26 +241,65 @@ impl Store {
                 answered,
                 ..message
             };
-            let files = attachments::given_with(connection, &from, &message_id)?;
             close_offer(connection, &from)?;
-            connection.execute("DELETE FROM messages WHERE id = ?1", [&message_id])?;
-            let to = conversation.id.clone();
-            if !conversations::create(connection, conversation, &message, &answering, None)? {
-                return Err(StoreError::Taken);
-            }
-            let sql = "UPDATE conversations SET came_from = ?2, carried = (SELECT recap
-                    FROM sessions WHERE conversation_id = ?2 AND asker = ?3 AND recap IS NOT NULL
-                    ORDER BY recap_upto DESC LIMIT 1)
-                WHERE id = ?1";
-            connection.execute(sql, params![to, from, person])?;
-            for file in &files {
-                let sql = "UPDATE attachments SET conversation_id = ?2 WHERE id = ?1";
-                connection.execute(sql, params![file.id, to])?;
+            match apart {
+                None => answer_here(connection, &from, &message, &answering)?,
+                Some(to) => move_apart(connection, &from, to, &message, &answering)?,
             }
             Ok(true)
         };
         self.writer.write(change).await
     }
+}
+
+fn answer_here(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    message: &NewMessage,
+    answering: &[AgentId],
+) -> rusqlite::Result<()> {
+    let sql = "UPDATE messages SET answered_by = ?2, answered_why = ?3 WHERE id = ?1";
+    let answered = message.answered.as_ref();
+    connection.execute(
+        sql,
+        params![
+            message.id,
+            answered.map(|chosen| &chosen.agent_id),
+            answered.map(|chosen| chosen.why)
+        ],
+    )?;
+    let asker = conversations::author(message);
+    for agent_id in answering {
+        conversations::join(connection, conversation_id, agent_id)?;
+        enqueue(connection, conversation_id, agent_id, asker)?;
+    }
+    Ok(())
+}
+
+fn move_apart(
+    connection: &Connection,
+    from: &ConversationId,
+    conversation: Conversation,
+    message: &NewMessage,
+    answering: &[AgentId],
+) -> Result<(), StoreError> {
+    let files = attachments::given_with(connection, from, &message.id)?;
+    connection.execute("DELETE FROM messages WHERE id = ?1", [&message.id])?;
+    let to = conversation.id.clone();
+    if !conversations::create(connection, conversation, message, answering, None)? {
+        return Err(StoreError::Taken);
+    }
+    let sql = "UPDATE conversations SET came_from = ?2, carried = (SELECT recap
+            FROM sessions WHERE conversation_id = ?2 AND asker = ?3 AND recap IS NOT NULL
+            ORDER BY recap_upto DESC LIMIT 1)
+        WHERE id = ?1";
+    let asker = conversations::author(message);
+    connection.execute(sql, params![to, from, asker])?;
+    for file in &files {
+        let sql = "UPDATE attachments SET conversation_id = ?2 WHERE id = ?1";
+        connection.execute(sql, params![file.id, to])?;
+    }
+    Ok(())
 }
 
 /// Ends the wait of the message offered apart, when one waits.
