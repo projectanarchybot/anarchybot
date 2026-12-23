@@ -466,6 +466,27 @@ export type RoutinePlan = {
   zone: string
   /** Always in one conversation, or a new one each time. */
   where: 'same' | 'new'
+  /** The last day it runs, `YYYY-MM-DD`. */
+  until?: string
+  /** A run with nothing new to tell leaves no message. */
+  onlyNews?: boolean
+  /** When it does not hold, no turn begins. */
+  check?: { when: WaitCondition; of: string }
+}
+
+/** What can be awaited, or checked before a routine runs. */
+export type WaitCondition = 'item_done' | 'conversation_ended' | 'file_exists' | 'file_changed' | 'page_answers' | 'page_changed'
+
+/** What a bot is still to come back to. Without `when`, it returns at `until`. */
+export type Wait = {
+  id: string
+  conversationId: string
+  agentId: string
+  when?: WaitCondition
+  of?: string
+  note: string
+  until: number
+  createdAt: number
 }
 
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 'paused' | 'failed' | 'limit'
@@ -963,6 +984,8 @@ export type ConversationEvent =
   | { type: 'title'; conversationId: string; title: string }
   /** Deleted, with everything in it. */
   | { type: 'removed'; conversationId: string }
+  /** A message taken away: the run that wrote it found nothing to tell. */
+  | { type: 'gone'; conversationId: string; messageId: string }
   | { type: 'message'; conversationId: string; message: Message }
   | { type: 'text'; conversationId: string; messageId: string; text: string }
   | { type: 'step'; conversationId: string; messageId: string; step: Step }
@@ -1044,6 +1067,7 @@ export type Question =
   | { type: 'stopAssembly' }
   | SettingsQuestion
   | RoutineQuestion
+  | WaitQuestion
   | AutomationQuestion
   | ItemQuestion
   | CalendarQuestion
@@ -1217,6 +1241,12 @@ export type RoutineQuestion =
   | { type: 'removeRoutine'; id: string }
   | { type: 'runRoutine'; id: string }
 
+/** What the bots left for later, and the answer to whether to keep the routines on. */
+export type WaitQuestion =
+  | { type: 'waits' }
+  | { type: 'cancelWait'; id: string }
+  | { type: 'keepRoutines'; keep: boolean }
+
 /** Each of these but the test is answered with the automations as they stand after it. */
 export type AutomationQuestion =
   | { type: 'automations' }
@@ -1330,6 +1360,7 @@ type ReplyData = {
   mailDrafts: MailDraft[]
   mailDraft: MailDraft
   mailAwaited: MailAwaited[]
+  waits: Wait[]
   items: Item[]
   item: Item
   itemHistory: ItemChange[]
@@ -1427,6 +1458,8 @@ export const ANSWERED_IN = {
   mailAwaited: 'mailAwaited',
   stopAwaitingMail: 'mailAwaited',
   automations: 'automations',
+  waits: 'waits',
+  cancelWait: 'waits',
   putAutomation: 'automations',
   setAutomation: 'automations',
   removeAutomation: 'automations',

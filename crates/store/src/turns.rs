@@ -8,7 +8,7 @@ use crate::{
     agents::agent,
     approvals, asker, attachments, automations, board,
     conversations::{is_removed, touch},
-    flows, spending, steering, team,
+    flows, routines, spending, steering, team,
 };
 
 /// Messages an agent receives at most when it has to catch up.
@@ -488,7 +488,15 @@ fn begin(
         .query_row(params![conversation_id, latest], |row| row.get(0))
         .optional()?
         .unwrap_or(false);
+    let sql = "SELECT wake, EXISTS (SELECT 1 FROM routine_runs r
+            JOIN routines o ON o.id = r.routine_id WHERE r.turn = turns.id AND o.only_news)
+        FROM turns WHERE id = ?1";
+    let (wake, only_news) = connection
+        .prepare_cached(sql)?
+        .query_row([id.0], |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(StartedTurn {
+        wake,
+        only_news,
         id,
         routine,
         files,
@@ -624,7 +632,7 @@ fn session(
 }
 
 /// Where the agent works in a conversation.
-fn folder(
+pub(crate) fn folder(
     connection: &Connection,
     conversation_id: &ConversationId,
     agent: &Agent,
@@ -743,6 +751,11 @@ fn finish(
         return Ok(true);
     }
 
+    let sql = "SELECT quiet FROM turns WHERE id = ?1";
+    let quiet: bool = connection
+        .prepare_cached(sql)?
+        .query_row([turn.0], |row| row.get(0))?;
+    let quiet = quiet && state == TurnState::Done;
     let sql = "UPDATE steps SET status = 'failed' WHERE message = ?1 AND status = 'running'";
     connection.prepare_cached(sql)?.execute([answer])?;
     approvals::forget_unused(connection, &conversation_id, &agent_id)?;
@@ -772,7 +785,11 @@ fn finish(
         ])?;
     }
     touch(connection, &conversation_id, end.at)?;
-    if !end.retried {
+    if quiet {
+        // Nothing happened that anyone is to hear of.
+        routines::leave_quietly(connection, turn)?;
+        board::settle(connection, end.at)?;
+    } else if !end.retried {
         board::settle(connection, end.at)?;
         automations::note_end(connection, turn, state, &asker, &end.text, end.at)?;
     }

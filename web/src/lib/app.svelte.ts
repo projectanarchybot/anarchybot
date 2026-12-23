@@ -453,6 +453,9 @@ export class App {
       case 'closed':
         conversation.close(event.messageId)
         break
+      case 'gone':
+        conversation.remove(event.messageId)
+        break
       case 'activities':
         conversation.setActivities(event.activities)
         break

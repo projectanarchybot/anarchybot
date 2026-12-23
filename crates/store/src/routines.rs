@@ -7,8 +7,8 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ConversationId, FlowId, FlowRunId, MessageId, NewMessage, OffReason, PersonId, Place,
-    ProjectId, RoutineId, Sealed, Sent, Store, StoreError, TurnState,
+    AgentId, ConversationId, FailureKind, FlowId, FlowRunId, MessageId, NewMessage, OffReason,
+    PersonId, Place, ProjectId, RoutineId, Sealed, Sent, Store, StoreError, TurnId, TurnState,
     conversations::{insert, receive},
     flows,
 };
@@ -17,6 +17,8 @@ use crate::{
 const SHOWN_RUNS: u32 = 5;
 /// Runs and deliveries kept of each routine.
 const KEPT: u32 = 100;
+/// Failures in a row after which a routine turns itself off.
+const FAILURES: u32 = 3;
 
 /// When a routine runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +54,34 @@ impl FromSql for When {
     }
 }
 
+/// A condition looked at by code before a routine runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Check {
+    pub when: String,
+    pub of: String,
+}
+
+impl FromSql for Check {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        serde_json::from_str(value.as_str()?).map_err(FromSqlError::other)
+    }
+}
+
+/// What a routine does besides running at its times.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rules {
+    /// The last day it runs, `YYYY-MM-DD` in its zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+    /// A run with nothing new to tell leaves no message.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub only_news: bool,
+    /// When it does not hold, no turn begins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<Check>,
+}
+
 /// What the person decides about a routine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,6 +99,8 @@ pub struct RoutinePlan {
     pub zone: String,
     #[serde(rename = "where")]
     pub place: Place,
+    #[serde(flatten)]
+    pub rules: Rules,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -83,6 +115,9 @@ pub struct Routine {
     pub next: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub off: Option<OffReason>,
+    /// What the check before a run saw last.
+    #[serde(skip)]
+    pub seen: Option<String>,
     /// The latest first.
     pub runs: Vec<RoutineRun>,
 }
@@ -218,13 +253,19 @@ impl Store {
                 return Err(StoreError::NotFound("agent"));
             }
             let schedule = serde_json::to_string(&plan.when).unwrap_or_default();
+            let check = plan.rules.check.as_ref();
+            // Only strings, which always become JSON.
+            let check = check.and_then(|check| serde_json::to_string(check).ok());
+            // Saved by the person, it starts over: no failures counted, and not paused.
             let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
-                    schedule, zone, place, next_at, created_at, flow_id, person_id)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                    schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,
+                    only_news, check_first)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
                 ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
                         person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
                     off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
-                    flow_id = ?12";
+                    flow_id = ?12, ends_on = ?14, only_news = ?15, failures = 0, rested = 0,
+                    check_seen = iif(check_first IS ?16, check_seen, NULL), check_first = ?16";
             connection.execute(
                 sql,
                 params![
@@ -240,9 +281,14 @@ impl Store {
                     next,
                     at,
                     plan.flow_id,
-                    by
+                    by,
+                    plan.rules.until,
+                    plan.rules.only_news,
+                    check
                 ],
             )?;
+            // Whoever saves a routine is there: nothing is left to be answered.
+            connection.execute("DELETE FROM away WHERE person_id = ?1", params![by])?;
             Ok(())
         };
         self.writer.write(change).await
@@ -268,6 +314,129 @@ impl Store {
         let change = move |connection: &Connection| {
             set_next(connection, &id, next)?;
             Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Who wrote what a routine asks.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such routine.
+    pub async fn routine_owner(&self, id: RoutineId) -> Result<PersonId, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT person_id FROM routines WHERE id = ?1";
+            connection
+                .query_row(sql, [id], |row| row.get(0))
+                .optional()?
+                .ok_or(StoreError::NotFound("routine"))
+        })
+        .await
+    }
+
+    /// Keeps what the check before a run saw.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn keep_check(&self, id: RoutineId, seen: Option<String>) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE routines SET check_seen = ?2 WHERE id = ?1";
+            connection.execute(sql, params![id, seen])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Turns off a routine whose last day went by.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn end_routine(&self, id: RoutineId) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE routines SET enabled = 0, next_at = NULL WHERE id = ?1";
+            connection.execute(sql, [id])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// The routine of a person by its name, without regard to case.
+    ///
+    /// # Errors
+    ///
+    /// Fails when they have none by it.
+    pub async fn routine_named(
+        &self,
+        person: PersonId,
+        name: String,
+    ) -> Result<RoutineId, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT id, name FROM routines WHERE person_id = ?1 ORDER BY created_at";
+            let routines = connection
+                .prepare_cached(sql)?
+                .query_map([person], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<rusqlite::Result<Vec<(RoutineId, String)>>>()?;
+            let asked = name.trim().to_lowercase();
+            routines
+                .into_iter()
+                .find(|(_, name)| name.to_lowercase() == asked)
+                .map(|(id, _)| id)
+                .ok_or(StoreError::NotFound("routine"))
+        })
+        .await
+    }
+
+    /// Counts how the run a turn belongs to went. The third failure in a row turns the routine
+    /// off and returns its name and why it failed, once.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn count_run(
+        &self,
+        turn: TurnId,
+    ) -> Result<Option<(String, FailureKind)>, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "SELECT r.routine_id, t.state = 'failed', t.failure FROM turns t
+                JOIN routine_runs r ON r.turn = t.id OR r.run = t.run
+                WHERE t.id = ?1 AND t.state IN ('done', 'failed')";
+            let run: Option<(RoutineId, bool, Option<FailureKind>)> = connection
+                .query_row(sql, [turn.0], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })
+                .optional()?;
+            let Some((id, failed, failure)) = run else {
+                return Ok(None);
+            };
+            let sql = "UPDATE routines SET failures = iif(?2, failures + 1, 0) WHERE id = ?1";
+            connection.execute(sql, params![id, failed])?;
+            let sql = "UPDATE routines SET enabled = 0, next_at = NULL
+                WHERE id = ?1 AND enabled AND failures >= ?2 RETURNING name";
+            let off: Option<String> = connection
+                .query_row(sql, params![id, FAILURES], |row| row.get(0))
+                .optional()?;
+            Ok(off.map(|name| (name, failure.unwrap_or(FailureKind::Other))))
+        };
+        self.writer.write(change).await
+    }
+
+    /// Marks the run of a turn as one with nothing to tell, and returns the message that asked.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the turn is not of a routine.
+    pub async fn go_quiet(&self, turn: TurnId) -> Result<MessageId, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "SELECT m.id FROM routine_runs r JOIN messages m ON m.seq = r.message
+                WHERE r.turn = ?1";
+            let task = connection
+                .query_row(sql, [turn.0], |row| row.get(0))
+                .optional()?
+                .ok_or(StoreError::NotFound("routine"))?;
+            connection.execute("UPDATE turns SET quiet = 1 WHERE id = ?1", [turn.0])?;
+            Ok(task)
         };
         self.writer.write(change).await
     }
@@ -433,6 +602,8 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
     for sql in [
         "DELETE FROM routine_runs WHERE routine_id = ?1 AND rowid NOT IN (
             SELECT rowid FROM routine_runs WHERE routine_id = ?1 ORDER BY rowid DESC LIMIT ?2)",
+        "DELETE FROM quiet_runs WHERE routine_id = ?1 AND rowid NOT IN (
+            SELECT rowid FROM quiet_runs WHERE routine_id = ?1 ORDER BY rowid DESC LIMIT ?2)",
         "DELETE FROM routine_deliveries WHERE routine_id = ?1 AND delivery NOT IN (
             SELECT delivery FROM routine_deliveries WHERE routine_id = ?1
             ORDER BY at DESC LIMIT ?2)",
@@ -472,7 +643,8 @@ fn select(
 ) -> rusqlite::Result<Vec<Routine>> {
     let sql = format!(
         "SELECT id, name, agent_id, task, enabled, schedule, zone, place, project_id,
-            conversation_id, next_at, off_reason, flow_id
+            conversation_id, next_at, off_reason, flow_id, ends_on, only_news, check_first,
+            check_seen
         FROM routines WHERE {filter}"
     );
     connection
@@ -491,11 +663,17 @@ fn select(
                     when: row.get(5)?,
                     zone: row.get(6)?,
                     place: row.get(7)?,
+                    rules: Rules {
+                        until: row.get(13)?,
+                        only_news: row.get(14)?,
+                        check: row.get(15)?,
+                    },
                 },
                 project_id: row.get(8)?,
                 conversation_id: row.get(9)?,
                 next: row.get(10)?,
                 off: row.get(11)?,
+                seen: row.get(16)?,
             })
         })?
         .collect()
@@ -528,10 +706,43 @@ fn runs(connection: &Connection, id: &RoutineId) -> rusqlite::Result<Vec<Routine
                     WHERE p.conversation_id = x.conversation_id AND p.agent_id IS NULL
                         AND p.seq > r.message AND p.seq <= ifnull(x.seen, 9223372036854775807)))))
         WHERE r.routine_id = ?1 ORDER BY r.rowid DESC LIMIT ?2";
-    connection
+    let mut shown = connection
         .prepare_cached(sql)?
         .query_map(params![id, SHOWN_RUNS], read_run)?
-        .collect()
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let sql = "SELECT at, 'done', took_ms, cost_usd, conversation_id, message_id
+        FROM quiet_runs WHERE routine_id = ?1 ORDER BY rowid DESC LIMIT ?2";
+    let mut query = connection.prepare_cached(sql)?;
+    for run in query.query_map(params![id, SHOWN_RUNS], read_run)? {
+        shown.push(run?);
+    }
+    shown.sort_by_key(|run| std::cmp::Reverse(run.at));
+    shown.truncate(SHOWN_RUNS as usize);
+    Ok(shown)
+}
+
+/// Takes away what a run with nothing to tell wrote, keeping it in the history of its routine.
+pub(crate) fn leave_quietly(connection: &Connection, turn: TurnId) -> rusqlite::Result<()> {
+    let sql = "INSERT INTO quiet_runs
+            (routine_id, at, conversation_id, message_id, took_ms, cost_usd)
+        SELECT r.routine_id, r.at, m.conversation_id, m.id, t.ended_at - t.started_at, t.cost_usd
+        FROM routine_runs r JOIN messages m ON m.seq = r.message JOIN turns t ON t.id = r.turn
+        WHERE r.turn = ?1";
+    connection.execute(sql, [turn.0])?;
+    // The run goes with its message.
+    let sql = "DELETE FROM messages WHERE seq IN (SELECT answer FROM turns WHERE id = ?1)
+        OR seq IN (SELECT message FROM routine_runs WHERE turn = ?1)";
+    connection.execute(sql, [turn.0])?;
+    // The numbers of what was taken are given again: nothing may count them as read. And the
+    // conversation goes back to where it was in the list.
+    let sql = "UPDATE turns SET seen = (SELECT ifnull(max(seq), 0) FROM messages
+        WHERE conversation_id = turns.conversation_id) WHERE id = ?1";
+    connection.execute(sql, [turn.0])?;
+    let sql = "UPDATE conversations SET updated_at = ifnull((SELECT max(at) FROM messages
+            WHERE conversation_id = conversations.id), updated_at)
+        WHERE id = (SELECT conversation_id FROM turns WHERE id = ?1)";
+    connection.execute(sql, [turn.0])?;
+    Ok(())
 }
 
 fn read_run(row: &Row<'_>) -> rusqlite::Result<RoutineRun> {

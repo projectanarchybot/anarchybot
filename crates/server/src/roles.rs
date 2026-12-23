@@ -43,6 +43,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Subscribe { .. }
         | Command::Unsubscribe
         | Command::Usage { .. }
+        | Command::Waits
         | Command::Watching { .. }
         | Command::WholeFile { .. } => Role::Viewer,
         // Giving orders to the team.
@@ -52,10 +53,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Answer { .. }
         | Command::AnswerProposal { .. }
         | Command::Assemble { .. }
+        | Command::CancelWait { .. }
         | Command::Create { .. }
         | Command::CreateAgent { .. }
         | Command::EndCalendarFeed
         | Command::FinishItem { .. }
+        | Command::KeepRoutines { .. }
         | Command::MoveConversation { .. }
         | Command::MailAwaited
         | Command::MailDrafts
@@ -208,7 +211,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 152);
+        assert_eq!(kinds.len(), 155);
         Ok(())
     }
 }

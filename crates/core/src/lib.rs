@@ -47,6 +47,7 @@ mod toolbox;
 mod triggers;
 mod turn;
 mod vault;
+mod waiting;
 mod warm;
 
 use std::{
@@ -159,6 +160,8 @@ pub struct Settings {
     pub browsing: Browsing,
     /// The server is reached from the web, so the addresses people type may only be of the web.
     pub public_only: bool,
+    /// An origin of this machine taken for a page of the web, to test waiting for one with.
+    pub watched_origin: Option<String>,
 }
 
 /// Where the attached files are kept when no other folder is given, inside the data folder.
@@ -193,6 +196,7 @@ impl Settings {
             telegram_api: TELEGRAM_API.to_owned(),
             push_service: None,
             public_only: false,
+            watched_origin: None,
         }
     }
 }
@@ -248,6 +252,8 @@ struct Inner {
     mail: mail::Mail,
     server_id: String,
     events: broadcast::Sender<Event>,
+    /// See [`Settings::watched_origin`].
+    watched_origin: Option<String>,
     /// Held from a change until it is told, so that events come in the order things happened.
     order: Mutex<()>,
     /// Something new may be waiting in the queue.
@@ -315,6 +321,7 @@ impl Core {
             mail: mail::Mail::new(settings.public_only, fetcher.without_redirects()),
             calendars: calendar::Calendars::new(fetcher),
             server_id,
+            watched_origin: settings.watched_origin,
             store,
             people,
             engines: Engines::new(
@@ -468,7 +475,7 @@ impl Core {
         for turn in removal.running {
             self.inner.signals(turn).await.stop.cancel();
         }
-        self.inner.ended.send_replace(());
+        self.inner.turns_ended();
         // What it was signed in to goes with it.
         if let Err(error) = self.inner.browsers.forget(&id.to_string()).await {
             log("could not erase the browser of an agent", &error);
@@ -604,7 +611,7 @@ impl Core {
             .store
             .stop(conversation_id.clone(), agent_id, now())
             .await?;
-        self.inner.ended.send_replace(());
+        self.inner.turns_ended();
         for asked in cancelled {
             self.inner.tell_approval(asked).await;
         }

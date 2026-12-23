@@ -13,8 +13,9 @@ use std::{
 };
 
 use anarchy_store::{
-    AgentId, ApprovalId, Asked, BrowserId, ConnectorError, ConversationId, Item, ItemId, Language,
-    NoticeKinds, NoticePreferences, NoticeWay, PersonId, PushSubscription, Sealed,
+    AgentId, ApprovalId, Asked, BrowserId, ConnectorError, ConversationId, FailureKind, Item,
+    ItemId, Language, NoticeKinds, NoticePreferences, NoticeWay, PersonId, PushSubscription,
+    Sealed,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
@@ -22,6 +23,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc};
 
 pub(crate) use telegram::listen;
+pub(crate) use words::away_words;
 
 use crate::{
     Core, CoreError, Inner,
@@ -65,6 +67,16 @@ pub(crate) enum Happened {
     },
     /// An automation turned itself off.
     AutomationOff { name: String, too_often: bool },
+    /// A routine failed three times in a row and turned itself off.
+    RoutineGaveUp {
+        name: String,
+        conversation_id: ConversationId,
+        failure: FailureKind,
+    },
+    /// Nobody has come for long: whether to keep the routines on.
+    Away {
+        conversation_id: Option<ConversationId>,
+    },
     /// A turn cost this much, in dollars.
     Spent(f64),
 }
@@ -77,6 +89,8 @@ enum Kind {
     RoutineFailed,
     AutomationOff,
     TooOften,
+    GaveUp(FailureKind),
+    Away,
     NearLimit,
     LimitReached,
     Reminder,
@@ -87,7 +101,11 @@ impl Kind {
         match self {
             Self::Request => kinds.requests,
             Self::Answered | Self::Failed => kinds.answers,
-            Self::RoutineFailed | Self::AutomationOff | Self::TooOften => kinds.routines,
+            Self::RoutineFailed
+            | Self::AutomationOff
+            | Self::TooOften
+            | Self::GaveUp(_)
+            | Self::Away => kinds.routines,
             Self::NearLimit | Self::LimitReached => kinds.limit,
             Self::Reminder => kinds.reminders,
         }
@@ -286,6 +304,26 @@ impl Inner {
                 approval_id: None,
                 item: None,
             },
+            Happened::RoutineGaveUp {
+                name,
+                conversation_id,
+                failure,
+            } => Notice {
+                kind: Kind::GaveUp(failure),
+                conversation_id: Some(conversation_id),
+                who: name,
+                about: String::new(),
+                approval_id: None,
+                item: None,
+            },
+            Happened::Away { conversation_id } => Notice {
+                kind: Kind::Away,
+                conversation_id,
+                who: PROGRAM.to_owned(),
+                about: String::new(),
+                approval_id: None,
+                item: None,
+            },
             Happened::Spent(cost) => {
                 let spending = self.store.spending(now()).await?;
                 let limit = spending.limit_usd.unwrap_or(f64::INFINITY);
@@ -468,6 +506,8 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::RoutineFailed => words.routine_failed,
         Kind::AutomationOff => words.automation_off,
         Kind::TooOften => words.too_often,
+        Kind::GaveUp(failure) => words.gave_up_over(failure),
+        Kind::Away => words.away,
         Kind::NearLimit => words.near_limit,
         Kind::LimitReached => words.limit_reached,
         Kind::Reminder => words.reminder,

@@ -77,7 +77,7 @@ impl Inner {
         for turn in removed.running {
             inner.signals(turn).await.stop.cancel();
         }
-        inner.ended.send_replace(());
+        inner.turns_ended();
         inner.engines.forget(&id, &removed.sessions);
         inner.tell(Event::Removed {
             conversation_id: id.clone(),

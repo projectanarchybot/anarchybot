@@ -181,6 +181,13 @@ impl<'a> Draft<'a> {
 }
 
 impl Inner {
+    /// Turns that ended without running to their end: who waited for them looks again, and so
+    /// does the clock, which an answer that ends wakes by itself.
+    pub(crate) fn turns_ended(&self) {
+        self.ended.send_replace(());
+        self.rescheduled.notify_one();
+    }
+
     async fn next_turn(&self) -> Result<Option<StartedTurn>, StoreError> {
         loop {
             let order = self.order.lock().await;
@@ -194,7 +201,7 @@ impl Inner {
                 }
                 Some(Next::OverLimit(conversation_id)) => {
                     drop(order);
-                    self.ended.send_replace(());
+                    self.turns_ended();
                     self.tell_activities(&conversation_id, None).await;
                     self.tell(Event::Workspace);
                 }
@@ -272,6 +279,7 @@ impl Inner {
             whole: turn.errand.is_some().then(String::new),
         };
         let answer = self.answer(&turn, &stop, &mut draft).await;
+        let quiet = draft.toolbox.quiet();
         if let Some(whole) = draft.whole.take() {
             self.store.keep_answer(turn.id, team::cut_answer(whole));
         }
@@ -336,6 +344,11 @@ impl Inner {
             text: end.text.clone(),
         });
         let cost = end.usage.cost_usd.unwrap_or_default();
+        let quiet = quiet.filter(|_| end.result == TurnResult::Done);
+        // What it read and wrote is taken away: the next turn goes on from before it.
+        if quiet.is_some() {
+            end.session = None;
+        }
         let engine = turn.agent.profile.engine;
         let session = end.session.clone();
         // So that the next answer of this conversation is never told before the end of this one.
@@ -354,6 +367,10 @@ impl Inner {
             log("could not save the end of a turn", &error);
         } else {
             let spent = (cost > 0.0).then_some(Happened::Spent(cost));
+            let ended = match self.gave_up_routine(&turn, ends && !between).await {
+                Some(gave_up) => Some(gave_up),
+                None => ended.filter(|_| quiet.is_none()),
+            };
             for happened in ended.into_iter().chain(spent) {
                 self.notices.happened(happened);
             }
@@ -364,6 +381,10 @@ impl Inner {
         });
         drop(order);
         self.end_watch(watch);
+        if let Some(task) = quiet {
+            self.take_away(conversation_id, [task, turn.answer.id.clone()])
+                .await;
+        }
         if turn.step.is_some() {
             self.after_step(conversation_id).await;
         }
@@ -380,6 +401,46 @@ impl Inner {
         self.tell(Event::Workspace);
     }
 
+    /// Counts how the run of a routine went, and returns the one notice of the third failure in
+    /// a row, which takes the place of the notice of this one.
+    async fn gave_up_routine(&self, turn: &StartedTurn, ended: bool) -> Option<Happened> {
+        if !(turn.routine && ended) {
+            return None;
+        }
+        match self.store.count_run(turn.id).await {
+            Ok(Some((name, failure))) => {
+                self.tell(Event::Routines);
+                Some(Happened::RoutineGaveUp {
+                    name,
+                    conversation_id: turn.conversation_id.clone(),
+                    failure,
+                })
+            }
+            Ok(None) => None,
+            Err(error) => {
+                log("could not count how a routine went", &error);
+                None
+            }
+        }
+    }
+
+    /// Tells the pages that the messages of a run with nothing to tell are gone, and takes away
+    /// the conversation when it held nothing else.
+    async fn take_away(self: &Arc<Self>, conversation_id: &ConversationId, gone: [MessageId; 2]) {
+        for message_id in gone {
+            self.tell(Event::Gone {
+                conversation_id: conversation_id.clone(),
+                message_id,
+            });
+        }
+        let left = self.store.messages(conversation_id.clone(), None, None, 1);
+        if left.await.is_ok_and(|page| page.messages.is_empty())
+            && let Err(error) = self.remove_conversation(conversation_id.clone()).await
+        {
+            log("could not take away an empty conversation", &error);
+        }
+    }
+
     async fn answer(
         &self,
         turn: &StartedTurn,
@@ -392,10 +453,11 @@ impl Inner {
         let session = turn.session.as_deref();
         let files = self.files.of(&turn.conversation_id);
         let interrupted = turn.interrupted.as_deref();
-        let told = match (&turn.step, &turn.errand) {
-            (Some(step), _) => prompt::step(step),
-            (None, Some(errand)) => prompt::errand(&turn.news, &errand.from, &errand.task),
-            (None, None) => prompt::prompt(&turn.news),
+        let told = match (&turn.step, &turn.errand, &turn.wake) {
+            (Some(step), ..) => prompt::step(step),
+            (None, Some(errand), _) => prompt::errand(&turn.news, &errand.from, &errand.task),
+            (None, None, Some(wake)) => prompt::woken(&turn.news, wake),
+            (None, None, None) => prompt::prompt(&turn.news),
         };
         let time = self.time_line(turn.id).await;
         let news = with_interruption(with_answers(told, &turn.answered), interrupted)
@@ -421,10 +483,12 @@ impl Inner {
         // The tool forgot the conversation, but we did not.
         let story = match self.store.whole_story(turn.id).await {
             Ok(story) => {
-                with_interruption(
-                    with_answers(prompt::prompt(&story), &turn.answered),
-                    interrupted,
-                ) + &self.files.told(&turn.conversation_id, &turn.files, true)
+                let story = match &turn.wake {
+                    Some(wake) => prompt::woken(&story, wake),
+                    None => prompt::prompt(&story),
+                };
+                with_interruption(with_answers(story, &turn.answered), interrupted)
+                    + &self.files.told(&turn.conversation_id, &turn.files, true)
                     + &time
             }
             Err(error) => {

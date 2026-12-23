@@ -9,6 +9,7 @@ mod approvals;
 mod asker;
 mod attachments;
 mod automations;
+mod away;
 mod backup;
 mod board;
 mod browsers;
@@ -44,6 +45,7 @@ mod team;
 mod turns;
 mod types;
 mod usage;
+mod waits;
 mod writer;
 
 use std::{
@@ -94,7 +96,7 @@ pub use overview::{Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use preferences::Mode;
 pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal, ProposedPage};
-pub use routines::{Fired, Firing, Routine, RoutinePlan, RoutineRun, When};
+pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::Found;
 pub use secrets::{Sealed, SecretSummary};
@@ -116,9 +118,10 @@ pub use types::{
     Place, Profile, Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role,
     RoutineId, RunState, SecretId, Shape, SkillIcon, SkillId, SourceError, Stage, StartedTurn,
     Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId,
-    TurnResult, TurnState, Usage, Why,
+    TurnResult, TurnState, Usage, WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
+pub use waits::{NewWait, Wait, Woken};
 
 use readers::Readers;
 use writer::Writer;
@@ -150,6 +153,7 @@ impl Store {
             "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;",
         )?;
         schema::migrate(&mut connection)?;
+        keep_prepared(&connection);
         Ok(Self {
             writer: Writer::start(connection, guard)?,
             readers: Arc::new(Readers::new(path.to_owned())),
@@ -170,6 +174,12 @@ impl Store {
             .await
             .map_err(|_| StoreError::Stopped)?
     }
+}
+
+/// A turn runs more statements than the sixteen a connection keeps unless told, and one that is
+/// dropped is read and planned again, its triggers with it.
+fn keep_prepared(connection: &Connection) {
+    connection.set_prepared_statement_cache_capacity(128);
 }
 
 /// Locks a file next to the database. Locking the database itself would get in the way of the

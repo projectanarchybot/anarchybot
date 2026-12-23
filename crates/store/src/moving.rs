@@ -86,6 +86,10 @@ const LEFT_HERE: &str = "
     UPDATE items SET telling = NULL;
     -- The same of what happened and set an automation off a moment ago.
     DELETE FROM automation_runs WHERE state = 'pending';
+    -- Waits and returns go, and happen there once. The times of files change when they are
+    -- copied: what was there is looked at again, not taken for a change.
+    UPDATE waits SET seen = NULL WHERE watch = 'file_changed';
+    UPDATE routines SET check_seen = NULL WHERE check_first ->> 'when' = 'file_changed';
 ";
 
 /// Reads what would go.
@@ -355,6 +359,30 @@ mod tests {
             |row| row.get(0),
         )?;
         assert_eq!(waiting, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn what_was_left_for_later_moves_and_files_are_looked_at_again() -> Result<()> {
+        let mut connection = Connection::open_in_memory()?;
+        migrate(&mut connection)?;
+        connection.pragma_update(None, "foreign_keys", false)?;
+        for watch in ["file_changed", "page_changed"] {
+            connection.execute(
+                "INSERT INTO waits (id, person_id, conversation_id, agent_id, watch, target, note,
+                     seen, next_at, ends_at, marks, created_at)
+                 VALUES (?1, 'owner', 'c', 'a', ?1, 't', 'n', 's', 1, 2, 1, 0)",
+                [watch],
+            )?;
+        }
+
+        connection.execute_batch(LEFT_HERE)?;
+
+        let seen = column(
+            &connection,
+            "SELECT ifnull(seen, '-') FROM waits ORDER BY watch",
+        )?;
+        assert_eq!(seen, ["-", "s"]);
         Ok(())
     }
 }

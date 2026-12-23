@@ -102,7 +102,8 @@ text_ids!(
     ItemId,
     CalendarId,
     MailAccountId,
-    MailDraftId
+    MailDraftId,
+    WaitId
 );
 
 impl PersonId {
@@ -775,6 +776,10 @@ pub struct StartedTurn {
     pub errand: Option<Errand>,
     /// Present when the turn is a step of a flow.
     pub step: Option<StepBrief>,
+    /// What a return or a wait that opened it says.
+    pub wake: Option<String>,
+    /// A routine that says nothing when there is no news.
+    pub only_news: bool,
 }
 
 /// What a turn would start with, known ahead of it.

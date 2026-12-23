@@ -70,6 +70,11 @@ pub enum Event {
         conversation_id: ConversationId,
         message_id: MessageId,
     },
+    /// A message was taken away: its run found nothing to tell.
+    Gone {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
     /// The agents that are now in the conversation.
     Team {
         conversation_id: ConversationId,

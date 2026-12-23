@@ -5,13 +5,16 @@ use std::{sync::Arc, time::Duration};
 
 use anarchy_store::{Advance, DueItem, PersonId, Quiet};
 use jiff::tz::TimeZone;
-use tokio::time::sleep;
+use tokio::{task::JoinSet, time::sleep};
 
 use super::{
     kinds,
     schedule::{self, HOUR, MINUTE},
 };
-use crate::{Core, CoreError, Event, Inner, log, now};
+use crate::{
+    Core, CoreError, Event, Inner, log, now,
+    routines::away::{AWAY_FOR, PATIENCE},
+};
 
 /// The clock of a computer that slept is not the one that counts while waiting, so the wait is cut
 /// in pieces and the time of day looked at again.
@@ -49,9 +52,16 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
             () = changed => continue,
             () = waiting => {}
         }
-        if let Err(error) = inner.run_due(now()).await {
+        let mut looks = JoinSet::new();
+        if let Err(error) = inner.run_due(now(), &mut looks).await {
             log("could not run the routines that were due", &error);
         }
+        if let Err(error) = inner.run_waits(now(), &mut looks).await {
+            log("could not keep what was left for later", &error);
+        }
+        inner.spawn(async move {
+            looks.join_all().await;
+        });
         if let Err(error) = inner.remind_due(now()).await {
             log("could not tell the things that were due", &error);
         }
@@ -74,8 +84,17 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
     let automation = inner.next_automation_at().await?;
     let calendar = inner.next_calendar_at().await?;
     let mail = inner.next_mail_at().await?;
+    let (wait, away) = tokio::try_join!(
+        inner.store.next_wait_at(),
+        inner.store.next_away_at(AWAY_FOR, PATIENCE),
+    )?;
     let times = routine.into_iter().chain(item).chain(automation);
-    Ok(times.chain(calendar).chain(mail).min())
+    Ok(times
+        .chain(calendar)
+        .chain(mail)
+        .chain(wait)
+        .chain(away)
+        .min())
 }
 
 impl Core {

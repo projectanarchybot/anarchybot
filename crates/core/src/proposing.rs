@@ -48,6 +48,7 @@ fn automation_tool() -> OfferedTool {
                 "ask",
                 json!({"type": "string", "enum": ["always", "outside"]}),
             ),
+            ("replaces", text_property("Routine it takes the place of")),
         ],
         &["name", "when", "then"],
     )
@@ -98,6 +99,7 @@ pub(crate) struct Proposal {
     only_if: Option<String>,
     then: Vec<Step>,
     ask: Option<AskBefore>,
+    replaces: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -195,6 +197,13 @@ impl Proposer {
     async fn automation(&self, proposal: Proposal) -> Result<String, CoreError> {
         let store = &self.inner.store;
         let (by, agents) = self.asked().await?;
+        let replaced = match proposal.replaces {
+            Some(name) => {
+                let found = store.routine_named(by.clone(), name).await;
+                Some(found.map_err(|_| CoreError::Invalid("there is no routine by that name"))?)
+            }
+            None => None,
+        };
         let mut steps = Vec::new();
         for step in proposal.then {
             steps.push(FlowStep {
@@ -231,9 +240,13 @@ impl Proposer {
         let plan = self.inner.checked_automation(plan).await?;
         let conversation = self.conversation_id.clone();
         let project = store.conversation(conversation.clone()).await?.project_id;
+        let id = plan.id.clone();
         store
             .save_automation(plan, project, by, Some(conversation), now())
             .await?;
+        if let Some(routine) = replaced {
+            store.set_replaced(id, routine).await?;
+        }
         self.inner.automations_changed();
         Ok(WAITS.to_owned())
     }

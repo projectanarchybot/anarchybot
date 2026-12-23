@@ -733,6 +733,14 @@ impl Session {
                 return Ok(Some(Payload::CalendarAddress(url)));
             }
             Command::EndCalendarFeed => core.end_calendar_feed(self.who.person.clone()).await?,
+            Command::Waits => return self.waits().await,
+            Command::CancelWait { id } => {
+                core.cancel_wait(self.who.person.clone(), id).await?;
+                return self.waits().await;
+            }
+            Command::KeepRoutines { keep } => {
+                core.keep_routines(self.who.person.clone(), keep).await?;
+            }
             Command::Automations => return self.automations().await,
             Command::PutAutomation { automation } => {
                 let by = self.who.person.clone();
@@ -918,6 +926,11 @@ impl Session {
     async fn flows(&self) -> Result<Option<Payload>, CoreError> {
         let flows = self.app.core.flows(self.project()?).await?;
         Ok(Some(Payload::Flows(flows)))
+    }
+
+    async fn waits(&self) -> Result<Option<Payload>, CoreError> {
+        let waits = self.app.core.waits(self.sight()).await?;
+        Ok(Some(Payload::Waits(waits)))
     }
 
     async fn automations(&self) -> Result<Option<Payload>, CoreError> {

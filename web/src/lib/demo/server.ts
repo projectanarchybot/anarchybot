@@ -30,9 +30,11 @@ import {
   type NewMessage,
   type Persona,
   type ReadyBot,
+  type Wait,
 } from '../protocol'
 import {
   answeredBefore,
+  at,
   dueToday,
   readyAtHome,
   conversations,
@@ -109,6 +111,9 @@ export class DemoServer implements Connection {
   #routines = demoRoutines
   #persona: Persona = { callsMe: 'Marina', manner: 'close', length: 'medium', remember: '', subjects: [] }
   #automations = demoAutomations
+  #waits: Wait[] = [
+    { id: 'volta', conversationId: 'agenda', agentId: 'nina', note: 'Ver se o boleto chegou.', until: at(18, 0), createdAt: at(9, 0) },
+  ]
   #desk = new DemoDesk()
   #browser = new DemoBrowser()
   #memory: DemoMemory
@@ -157,6 +162,7 @@ export class DemoServer implements Connection {
     this.#settings = scene === 'keys' ? keysOnlySettings : emptySettings
     this.#routines = []
     this.#automations = []
+    this.#waits = []
     this.#conversations.clear()
     this.#elsewhere.clear()
   }
@@ -295,6 +301,11 @@ export class DemoServer implements Connection {
       // The demo has no bot to say what it would do.
       case 'testAutomation':
         return
+      case 'waits':
+        return this.#waits
+      case 'cancelWait':
+        this.#waits = without(this.#waits, question.id)
+        return this.#waits
       case 'automations':
       case 'putAutomation':
       case 'setAutomation':
@@ -382,6 +393,9 @@ export class DemoServer implements Connection {
       case 'revealItemField':
       case 'quiet':
         throw new Refusal('invalid')
+      // Nothing is asked in the demonstration, so there is nothing to keep.
+      case 'keepRoutines':
+        return undefined
       default:
         this.#settings = changeSettings(this.#settings, question)
         if (question.type === 'setLimit' && this.#workspace.spend) {

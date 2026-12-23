@@ -15,7 +15,7 @@ use anarchy_store::{
     NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId,
     PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role, Routine,
     RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion,
-    SkillsOverview, Stage, Step, StepKind, Teamwork,
+    SkillsOverview, Stage, Step, StepKind, Teamwork, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -511,6 +511,16 @@ pub(crate) enum Command {
     /// Another address for a phone to subscribe to the things with a date, ending the one before.
     NewCalendarFeed,
     EndCalendarFeed,
+    /// What the bots are still to come back to for the person. Cancelling one answers with the
+    /// list.
+    Waits,
+    CancelWait {
+        id: WaitId,
+    },
+    /// The answer to whether to keep the routines on, asked of who has not come for long.
+    KeepRoutines {
+        keep: bool,
+    },
     /// The automations of the person. Each command that changes them answers with the list.
     Automations,
     PutAutomation {
@@ -751,6 +761,7 @@ pub(crate) enum Payload {
     Agenda(Box<Agenda>),
     /// Told once: only what proves it is kept.
     CalendarAddress(String),
+    Waits(Vec<Wait>),
     Items(Vec<Item>),
     Item(Box<Item>),
     ItemHistory(Vec<ItemChange>),
@@ -1455,6 +1466,10 @@ pub(crate) enum Change {
     Removed {
         conversation_id: ConversationId,
     },
+    Gone {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
     Step {
         conversation_id: ConversationId,
         message_id: MessageId,
@@ -1563,6 +1578,16 @@ impl Change {
             Event::Removed { conversation_id } => {
                 (conversation_id.clone(), Self::Removed { conversation_id })
             }
+            Event::Gone {
+                conversation_id,
+                message_id,
+            } => (
+                conversation_id.clone(),
+                Self::Gone {
+                    conversation_id,
+                    message_id,
+                },
+            ),
             Event::Step {
                 conversation_id,
                 message_id,

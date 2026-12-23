@@ -272,6 +272,14 @@ pub(crate) fn prompt(news: &[Line]) -> String {
     }
 }
 
+/// What a turn that nobody wrote for reads: what is new, when anything is, then why it began.
+pub(crate) fn woken(news: &[Line], wake: &str) -> String {
+    if news.is_empty() {
+        return wake.to_owned();
+    }
+    format!("{}\n\n{wake}", prompt(news))
+}
+
 /// Adds what the person answered since the agent last worked.
 pub(crate) fn with_answers(mut prompt: String, answered: &[Answered]) -> String {
     for Answered {

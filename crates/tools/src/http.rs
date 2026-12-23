@@ -11,6 +11,7 @@ use hyper_util::{
     client::legacy::{Client, connect::HttpConnector},
     rt::TokioExecutor,
 };
+use tokio::time::timeout;
 
 use crate::wall::{Reach, Resolver, is_metadata_ip, is_number, reach};
 
@@ -191,6 +192,25 @@ impl Http {
             .pool_idle_timeout(IDLE)
             .build(encrypted);
         Ok(Self(client))
+    }
+
+    /// The status and at most `limit` bytes of what an address answers, within `patience`.
+    /// Nothing is followed. `None` when it did not answer.
+    pub async fn look(
+        &self,
+        address: &Address,
+        limit: usize,
+        patience: Duration,
+    ) -> Option<(u16, Vec<u8>)> {
+        let asked = async {
+            let request = Request::builder().uri(address.uri());
+            let request = request.body(Full::default()).ok()?;
+            let response = self.send(request).await.ok()?;
+            let status = response.status().as_u16();
+            let (body, _) = read_body(response.into_body(), limit).await.ok()?;
+            Some((status, body))
+        };
+        timeout(patience, asked).await.ok().flatten()
     }
 
     pub(crate) async fn send(
