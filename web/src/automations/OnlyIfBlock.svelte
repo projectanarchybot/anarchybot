@@ -33,7 +33,7 @@
     <span>{words.trueThat}</span>
     <Word aria-label={words.condition} placeholder={words.conditionHint} required bind:value={draft.onlyIf.text} />
   {:else if draft.onlyIf}
-    {const compare = draft.onlyIf}
+    {const compare = $derived(draft.onlyIf)}
     <Word aria-label={words.field} required bind:value={compare.field} />
     <Select look="word" aria-label={words.condition} value={compare.op} onchoose={(op) => (compare.op = op as Extract<Condition, { kind: 'compare' }>['op'])}>
       {#each Object.entries(words.compare) as [op, name] (op)}

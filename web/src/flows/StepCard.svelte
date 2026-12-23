@@ -1,11 +1,11 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
-  import { choosable } from '../lib/agents'
   import type { PathStep, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
+  import BotOptions from '../ui/BotOptions.svelte'
   import Select from '../ui/Select.svelte'
   import Switch from '../ui/Switch.svelte'
 
@@ -34,10 +34,7 @@
     <span class="flex size-6 flex-none items-center justify-center rounded-full bg-card text-12 font-semibold tabular-nums" aria-hidden="true">{number}</span>
     <Bot {agent} size={28} />
     <Select look="bare" class="min-w-0 flex-1" aria-label={t.flows.agent(number)} value={step.agentId ?? ''} onchoose={(id) => (step.agentId = id)}>
-      {#each choosable(workspace.agents) as one (one.id)}
-        <option value={one.id}>{one.name}</option>
-      {/each}
-      {#if agent.removed}<option value={step.agentId ?? ''}>{agent.name}</option>{/if}
+      <BotOptions agents={workspace.agents} chosen={step.agentId ?? ''} />
     </Select>
     {#if items.length > 0}<RowMenu label={t.flows.moveOrRemove(number)} size={44} {items} />{/if}
   </div>

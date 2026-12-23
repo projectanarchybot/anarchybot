@@ -70,7 +70,7 @@
 
 <Block label={words.when} tone="orange" {icon} {items}>
   {#if known(draft.event)}
-    {const lead = words.events[draft.event].lead}
+    {const lead = $derived(words.events[draft.event].lead)}
     {#if lead}<span>{lead}</span>{/if}
     <Select look="word" aria-label={words.event} value={draft.event} onchoose={choose}>
       {#each Object.entries(words.events) as [event, one] (event)}

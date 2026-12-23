@@ -238,6 +238,7 @@ async fn only_what_was_done_since_a_moment_is_found() -> Result<()> {
 
     let filter = ItemFilter {
         done_since: Some(AT),
+        limit: 10,
         ..ItemFilter::default()
     };
     let found = things.store.items(Some(PersonId::owner()), filter).await?;

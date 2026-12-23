@@ -122,7 +122,7 @@
           bind:value={draft.name}
         />
         {#if automation && automation.times > 0 && automation.lastAt !== undefined}
-          <button type="button" class="text-left text-13 text-muted max-mid:min-h-11" onclick={() => (showing = true)}>
+          <button type="button" class="min-h-6 text-left text-13 text-muted max-mid:min-h-11" onclick={() => (showing = true)}>
             {words.ran(automation.times, moment(automation.lastAt, now()))}
           </button>
         {:else}

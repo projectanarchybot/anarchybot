@@ -3,6 +3,9 @@ import { dateOf, daysBetween, shortDay, timeOfDay, weekdayName } from '../lib/fo
 import type { Item, Stage } from '../lib/protocol'
 import { t } from '../lib/page-texts'
 
+/** The element that says how the keyboard moves a card, which every card points to. */
+export const KEYS_HINT = 'board-keys'
+
 export const STAGES: readonly Stage[] = ['todo', 'doing', 'waiting', 'done']
 
 /** A bot is on it: taking it out of there stops the bot. */

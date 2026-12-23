@@ -13,7 +13,7 @@
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import WindowedList from '../ui/WindowedList.svelte'
-  import { planMove, STAGES } from './board'
+  import { KEYS_HINT, planMove, STAGES } from './board'
   import Card from './Card.svelte'
   import Column from './Column.svelte'
   import { loadBoard } from './load'
@@ -127,6 +127,7 @@
 <SectionPage app="quadro" aside={add} close>
   <div class="flex h-full min-h-0 flex-col gap-3.5 mid:-mx-2 mid:-mb-2 mid:h-[calc(100%+8px)] mid:gap-4.5">
     <p class="sr-only" aria-live="polite">{told}</p>
+    <p class="hidden" id={KEYS_HINT}>{t.board.keys}</p>
     {#if cards.failure ?? doing.failure ?? refused}<Alert>{cards.failure ?? doing.failure ?? refused}</Alert>{/if}
     {#if narrow.current}
       <div class="flex flex-none gap-1.5" role="group" aria-label={t.board.columnsName}>
@@ -135,7 +136,6 @@
             type="button"
             class={['flex h-14 flex-1 flex-col items-center justify-center rounded-[18px]', stage === one ? STAGE_CHOSEN[one] : 'surface']}
             aria-pressed={stage === one}
-            aria-label="{t.board.columns[one]}, {columns[one].length}"
             onclick={() => (chosen = one)}
           >
             <span class="text-[17px] leading-[22px] font-semibold tabular-nums">{columns[one].length}</span>

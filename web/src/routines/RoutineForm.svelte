@@ -1,11 +1,11 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
-  import { choosable } from '../lib/agents'
   import { Asking } from '../lib/asking.svelte'
   import { accepted } from '../flows/flow'
   import type { CallAddress, Flow, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
   import { newId, routineHref, ROUTINES } from '../lib/route'
   import { t } from '../lib/page-texts'
+  import BotOptions from '../ui/BotOptions.svelte'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
@@ -54,7 +54,6 @@
     else delete draft.flowId
   }
 
-  const agents = $derived(choosable(workspace.agents))
   const agent = $derived(app.agent(draft.agentId))
   const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(saved))
   const callable = $derived(routine !== undefined && saved.when.kind === 'call')
@@ -135,10 +134,7 @@
       <span class="relative">
         <span class="pointer-events-none absolute top-2.5 left-3 z-10"><Bot {agent} size={28} /></span>
         <Select class="w-full [&_select]:pl-13!" aria-label={t.routinesPage.who} value={draft.agentId} onchoose={(id) => (draft.agentId = id)}>
-          {#each agents as one (one.id)}
-            <option value={one.id}>{one.name}</option>
-          {/each}
-          {#if agent.removed}<option value={draft.agentId}>{agent.name}</option>{/if}
+          <BotOptions agents={workspace.agents} chosen={draft.agentId} />
         </Select>
       </span>
     </div>

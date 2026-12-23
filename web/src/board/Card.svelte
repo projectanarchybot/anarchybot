@@ -13,7 +13,7 @@
   import Icon from '../ui/Icon.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
   import Segments from '../ui/Segments.svelte'
-  import { beside, dayFor, finishedAt, planMove, reorder, withBot } from './board'
+  import { beside, dayFor, finishedAt, KEYS_HINT, planMove, reorder, withBot } from './board'
   import { cardDrag } from './drag'
 
   type Props = {
@@ -97,7 +97,7 @@
           type="button"
           class={['min-w-0 text-left after:absolute after:inset-0', narrow.current ? 'truncate after:rounded-[22px]' : 'after:rounded-[20px]']}
           popovertarget={popover}
-          aria-description={t.board.keys}
+          aria-describedby={KEYS_HINT}
           onkeydown={keys}
         >
           {item.title}

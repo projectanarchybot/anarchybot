@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { choosable } from '../lib/agents'
   import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
   import type { AutomationPlan, Workspace } from '../lib/protocol'
+  import BotOptions from '../ui/BotOptions.svelte'
   import Select from '../ui/Select.svelte'
   import Block from './Block.svelte'
   import Word from './Word.svelte'
@@ -24,10 +24,7 @@
 
 <Block label={words.then} tone="green" {agent} {items}>
   <Select look="word" aria-label={words.bot} value={step.agentId} onchoose={(id) => (step.agentId = id)}>
-    {#each choosable(workspace.agents) as one (one.id)}
-      <option value={one.id}>{one.name}</option>
-    {/each}
-    {#if agent.removed}<option value={step.agentId}>{agent.name}</option>{/if}
+    <BotOptions agents={workspace.agents} chosen={step.agentId} />
   </Select>
   <Word class="flex-1" aria-label={words.task} placeholder={words.taskHint} required bind:value={step.task} />
   {#if step.wait}<span class="basis-full text-13 text-muted">{words.afterAsking}</span>{/if}
