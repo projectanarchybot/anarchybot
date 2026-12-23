@@ -80,6 +80,13 @@ async fn marked(group: &Group, topics: &[(&str, Option<&AgentId>)]) -> Result<Me
     planned(&group.team, &group.id).await
 }
 
+/// A meeting marked with one topic, of Ivo.
+async fn topic_of_ivo() -> Result<(Group, Meeting)> {
+    let group = group().await?;
+    let meeting = marked(&group, &[("echo café", Some(&group.ivo))]).await?;
+    Ok((group, meeting))
+}
+
 async fn start(group: &Group, meeting: &Meeting) -> Result<()> {
     let owner = PersonId::owner();
     Ok(group
@@ -187,9 +194,8 @@ async fn a_bot_that_fails_is_passed_over() -> Result<()> {
 
 #[tokio::test]
 async fn the_topic_of_a_retired_bot_goes_to_who_conducts() -> Result<()> {
-    let mut group = group().await?;
+    let (mut group, meeting) = topic_of_ivo().await?;
     let (nina, ivo) = (group.nina.clone(), group.ivo.clone());
-    let meeting = marked(&group, &[("echo café", Some(&ivo))]).await?;
     group.team.core.retire(ivo, None).await?;
 
     start(&group, &meeting).await?;
@@ -200,13 +206,17 @@ async fn the_topic_of_a_retired_bot_goes_to_who_conducts() -> Result<()> {
 
 #[tokio::test]
 async fn a_bot_kept_from_who_begins_it_does_not_speak() -> Result<()> {
-    let mut group = group().await?;
-    let (nina, ivo) = (group.nina.clone(), group.ivo.clone());
-    let meeting = marked(&group, &[("echo café", Some(&ivo))]).await?;
+    let (mut group, meeting) = topic_of_ivo().await?;
+    let nina = group.nina.clone();
     let bia = joined(&group.team, "Bia").await?;
     let core = &group.team.core;
-    core.set_bot_users(ivo, PersonId::owner(), Audience::Mine, Vec::new())
-        .await?;
+    core.set_bot_users(
+        group.ivo.clone(),
+        PersonId::owner(),
+        Audience::Mine,
+        Vec::new(),
+    )
+    .await?;
 
     core.start_meeting(meeting.id, false, bia).await?;
     let meeting = until_ended(&mut group.events).await?;
