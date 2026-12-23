@@ -10,7 +10,7 @@ pub(crate) const SERVER: &str = "team";
 
 /// The answer to a message that needs no one else. `None` for the use of a tool, which waits for
 /// what the tool answers. `more` adds to the telling of a tool what only one client reads.
-pub(crate) fn answer(
+pub fn answer(
     method: &str,
     params: &Value,
     offered: &[OfferedTool],
@@ -43,7 +43,7 @@ pub(crate) fn answer(
 }
 
 /// What the use of a tool answered, as the protocol says it.
-pub(crate) fn result(reply: ToolReply) -> Value {
+pub fn result(reply: ToolReply) -> Value {
     let mut content = vec![json!({"type": "text", "text": reply.text})];
     if let Some(picture) = reply.picture {
         content.push(json!({"type": "image", "data": picture, "mimeType": "image/jpeg"}));

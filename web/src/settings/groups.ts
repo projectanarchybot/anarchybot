@@ -1,20 +1,31 @@
+import type { App } from '../lib/app.svelte'
 import type { SettingsGroup } from '../lib/route'
 import type { IconSource } from '../ui/icons'
 import { more } from '../ui/moreIcons'
 
 /** Every card of the settings. The ones that are not a group show on a phone inside another screen. */
-export type CardName = SettingsGroup | 'aperto' | 'tema' | 'idioma' | 'onde' | 'instalar' | 'voz' | GeneralCard
+export type CardName = SettingsGroup | 'aperto' | 'tema' | 'idioma' | 'onde' | 'instalar' | 'voz' | CareCard | GeneralCard
+
+/** The cards about keeping the server well. */
+type CareCard = 'espaco' | 'outrosApps' | 'certo' | 'ligacao'
 
 /** The cards of the general settings. */
 type GeneralCard = 'programa' | 'rodando' | 'ritmo' | 'horario' | 'padrao'
 
 export type Look = { icon: IconSource; tone: 'blue' | 'violet' | 'green' | 'orange' | 'pink' }
 
+/** Whether this person has the card of a group: some are only of the owner, and some not of who only watches. */
+export const hasGroup = ({ owns, participates }: App, name: SettingsGroup): boolean =>
+  (owns || SHARED_GROUPS.includes(name)) && (participates || !KEPT_GROUPS.includes(name))
+
 /** Only of who has everything shown: the simple screens neither name nor offer them. */
 export const ADVANCED_GROUPS: SettingsGroup[] = ['servicos', 'ferramentas', 'conectores', 'cofre']
 
+/** What a person keeps for the bots to fill in: nothing for who only watches. */
+export const KEPT_GROUPS: SettingsGroup[] = ['senhas', 'dados']
+
 /** The ones with something for who is not the owner. */
-export const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso']
+export const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso', ...KEPT_GROUPS]
 
 export const groupLooks: Record<CardName, Look> = {
   modelos: { icon: more.cpu, tone: 'blue' },
@@ -26,6 +37,8 @@ export const groupLooks: Record<CardName, Look> = {
   instalar: { icon: more.smartphone, tone: 'green' },
   conectores: { icon: 'plug', tone: 'violet' },
   cofre: { icon: more.lock, tone: 'orange' },
+  senhas: { icon: more.key, tone: 'orange' },
+  dados: { icon: more.contact, tone: 'green' },
   backup: { icon: more.archive, tone: 'green' },
   pessoas: { icon: 'users', tone: 'violet' },
   acesso: { icon: 'shield', tone: 'orange' },
@@ -34,6 +47,10 @@ export const groupLooks: Record<CardName, Look> = {
   tema: { icon: more.sunMoon, tone: 'violet' },
   idioma: { icon: more.languages, tone: 'green' },
   voz: { icon: 'mic', tone: 'blue' },
+  espaco: { icon: more.server, tone: 'blue' },
+  outrosApps: { icon: 'plug', tone: 'violet' },
+  certo: { icon: more.wrench, tone: 'orange' },
+  ligacao: { icon: 'wifi', tone: 'green' },
   programa: { icon: more.refresh, tone: 'green' },
   rodando: { icon: 'play', tone: 'pink' },
   ritmo: { icon: 'zap', tone: 'blue' },

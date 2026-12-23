@@ -8,6 +8,10 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import AnywhereCard from '../anywhere/AnywhereCard.svelte'
+  import AppsCard from '../care/AppsCard.svelte'
+  import CheckupCard from '../care/CheckupCard.svelte'
+  import LinkCard from '../care/LinkCard.svelte'
+  import SpaceCard from '../care/SpaceCard.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { Workspace } from '../lib/protocol'
@@ -28,7 +32,9 @@
   import RunningCard from './general/RunningCard.svelte'
   import TimeCard from './general/TimeCard.svelte'
   import GroupList from './GroupList.svelte'
-  import { ADVANCED_GROUPS, groupLooks, SHARED_GROUPS } from './groups'
+  import DataCard from '../sites/DataCard.svelte'
+  import PasswordsCard from '../sites/PasswordsCard.svelte'
+  import { ADVANCED_GROUPS, groupLooks, hasGroup } from './groups'
   import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
   import ModeCard from './ModeCard.svelte'
@@ -68,7 +74,7 @@
 </script>
 
 {#snippet card(name: SettingsGroup)}
-  {#if settings && (app.owns || SHARED_GROUPS.includes(name)) && (app.advanced || !ADVANCED_GROUPS.includes(name) || group === name)}
+  {#if settings && hasGroup(app, name) && (app.advanced || !ADVANCED_GROUPS.includes(name) || group === name)}
     {#if name === 'modelos'}
       <AccountsCard {settings} wanted={group === name} />
     {:else if name === 'servicos'}
@@ -86,12 +92,19 @@
       <ConnectorsCard connectors={settings.connectors} wanted={group === name} />
     {:else if name === 'cofre'}
       <VaultCard secrets={settings.secrets} agents={workspace.agents} wanted={group === name} />
+    {:else if name === 'senhas'}
+      <PasswordsCard wanted={group === name} />
+    {:else if name === 'dados'}
+      <DataCard wanted={group === name} />
     {:else if name === 'backup'}
       <BackupCard backup={settings.backup} wanted={group === name} />
+      <SpaceCard />
     {:else if name === 'lugar'}
       <AnywhereCard wanted={group === name} />
     {:else}
       <AccessCard sessions={settings.sessions} terminal={settings.terminal} wanted={group === name} />
+      <LinkCard />
+      {#if app.owns}<AppsCard />{/if}
     {/if}
   {/if}
 {/snippet}
@@ -158,6 +171,8 @@
           {@render card('limite')}
           {@render pace()}
           {@render card('cofre')}
+          {@render card('senhas')}
+          {@render card('dados')}
           <RulesCard />
           <DeedsCard />
         </div>
@@ -173,6 +188,7 @@
           {/if}
           {@render card('acesso')}
           {@render card('lugar')}
+          {#if app.owns}<CheckupCard />{/if}
         </div>
       </div>
     {/if}

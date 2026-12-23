@@ -3,11 +3,11 @@
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use anarchy_core::{Core, CoreError};
-use anarchy_store::{Backup, StoreError, backups};
+use anarchy_store::{Backup, StoreError, backups, moments_folder};
 use tokio::{sync::Mutex, time::sleep};
 use tokio_util::sync::CancellationToken;
 
@@ -18,6 +18,7 @@ use crate::{
 };
 
 const DAY: u128 = 24 * 60 * 60 * 1000;
+const MOMENT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often it is looked whether a day went by: a machine that slept misses timers.
 const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
 
@@ -44,12 +45,28 @@ impl Backups {
         let mut failed = self.failed.lock().await;
         let made = core.back_up(&self.folder).await;
         *failed = made.is_err();
-        if let Err(error) = made {
-            tracing::error!(
+        match made {
+            // The changes kept from here on go with this copy.
+            Ok(()) => self.begin_moment(core).await,
+            Err(error) => tracing::error!(
                 error = &error as &dyn std::error::Error,
                 "could not back up"
+            ),
+        }
+    }
+
+    async fn begin_moment(&self, core: &Core) {
+        if let Err(error) = core.keep_moments(&moments_folder(&self.folder)).await {
+            tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "could not keep the changes of the database"
             );
         }
+    }
+
+    /// Whether the last copy could not be made.
+    pub(crate) async fn failed(&self) -> bool {
+        *self.failed.lock().await
     }
 
     /// The folder is shown with `~` for the home.
@@ -69,7 +86,7 @@ impl Backups {
     }
 
     /// The oldest first.
-    async fn kept(&self) -> Result<Vec<Backup>, CoreError> {
+    pub(crate) async fn kept(&self) -> Result<Vec<Backup>, CoreError> {
         let folder = self.folder.clone();
         let kept = tokio::task::spawn_blocking(move || backups(&folder)).await;
         Ok(kept.map_err(|_| StoreError::Stopped)??)
@@ -78,9 +95,20 @@ impl Backups {
 
 /// Makes one whenever the latest is a day old, unless that was turned off, until told to stop.
 pub(crate) async fn daily(app: Arc<App>, stop: CancellationToken) {
+    // Each run keeps the changes from a copy of its own, made here or with the copy of the day.
+    let mut began: Option<Instant> = None;
     loop {
         match due(&app).await {
-            Ok(true) => app.backups.make(&app.core).await,
+            Ok(true) => {
+                app.backups.make(&app.core).await;
+                began = Some(Instant::now());
+            }
+            // Without the copy of the day, the changes kept still begin again each day, or they
+            // would grow without end.
+            Ok(false) if began.is_none_or(|at| at.elapsed() >= MOMENT_FOR) => {
+                app.backups.begin_moment(&app.core).await;
+                began = Some(Instant::now());
+            }
             Ok(false) => {}
             Err(error) => tracing::error!(
                 error = &error as &dyn std::error::Error,

@@ -2,7 +2,7 @@ import { onMount } from 'svelte'
 import { useApp } from '../lib/app.svelte'
 import { Asking } from '../lib/asking.svelte'
 import { whole } from '../lib/format'
-import type { Care, Computer, Places } from '../lib/protocol'
+import type { Computer, Places, Upkeep } from '../lib/protocol'
 
 export const SYSTEMS = { linux: 'Linux', macos: 'macOS', windows: 'Windows' } as const
 
@@ -12,7 +12,7 @@ export const gigabytes = (bytes: number): string => `${whole.format(bytes / 2 **
 export class ServerState {
   app = useApp()
   computer = $state.raw<Computer>()
-  care = $state.raw<Care>()
+  upkeep = $state.raw<Upkeep>()
   places = $state.raw<Places>()
   /** What is read and what moves on are apart, so that neither waits for the other. */
   looking = new Asking()
@@ -28,7 +28,7 @@ export class ServerState {
       Promise.all([
         this.app.change({ type: 'settings' }),
         this.app.ask({ type: 'places' }).then((places) => (this.places = places)),
-        this.app.ask({ type: 'care' }).then((care) => (this.care = care)),
+        this.app.ask({ type: 'upkeep' }).then((upkeep) => (this.upkeep = upkeep)),
         this.app.ask({ type: 'computer' }).then((computer) => (this.computer = computer)),
       ]),
     )

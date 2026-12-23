@@ -8,6 +8,8 @@ mod backups;
 mod browser;
 #[path = "server/calls.rs"]
 mod calls;
+#[path = "server/care.rs"]
+mod care;
 #[path = "server/chats.rs"]
 mod chats;
 #[path = "server/conversations.rs"]
@@ -52,6 +54,8 @@ mod refusals;
 mod routines;
 #[path = "server/settings.rs"]
 mod settings;
+#[path = "server/sites.rs"]
+mod sites;
 #[path = "server/skills.rs"]
 mod skills;
 #[path = "server/team.rs"]

@@ -19,6 +19,7 @@ use tokio::time::Instant;
 use crate::{
     BrowserError,
     cdp::Cdp,
+    hush::Hush,
     process::{self, Chromium},
     wall::{LocalPorts, Rule, Wall},
     window::Window,
@@ -97,6 +98,8 @@ pub struct Browsers {
     running: tokio::sync::Mutex<HashMap<String, Arc<Running>>>,
     /// By conversation.
     windows: Mutex<HashMap<String, Arc<Window>>>,
+    /// By agent: what was written for a person into its pages.
+    hushed: Mutex<HashMap<String, Arc<Hush>>>,
 }
 
 impl std::fmt::Debug for Browsers {
@@ -114,6 +117,7 @@ impl Browsers {
             setup,
             running: tokio::sync::Mutex::default(),
             windows: Mutex::default(),
+            hushed: Mutex::default(),
         })
     }
 
@@ -126,6 +130,11 @@ impl Browsers {
     pub(crate) fn window(&self, conversation: &str) -> Arc<Window> {
         let mut windows = lock(&self.windows);
         Arc::clone(windows.entry(conversation.to_owned()).or_default())
+    }
+
+    pub(crate) fn hush_of(&self, agent: &str) -> Arc<Hush> {
+        let mut hushed = lock(&self.hushed);
+        Arc::clone(hushed.entry(agent.to_owned()).or_default())
     }
 
     fn windows(&self) -> Vec<Arc<Window>> {
@@ -266,6 +275,7 @@ impl Browsers {
         if let Some(one) = running.remove(agent) {
             self.end(&one).await;
         }
+        lock(&self.hushed).remove(agent);
         // In a container the profile is of another user, so it is not removed from here.
         files::erase(&self.setup.find, &self.setup.profiles, agent).await
     }

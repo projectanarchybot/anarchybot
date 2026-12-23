@@ -11,17 +11,25 @@
     tall?: boolean
     /** What is said or done under the row, with the whole width of it. */
     below?: Snippet
+    /** Opens what the row is of. */
+    onopen?: () => void
   }
-  let { start, title, detail, end, tall = false, below }: Props = $props()
+  let { start, title, detail, end, tall = false, below, onopen }: Props = $props()
 </script>
+
+{#snippet words()}
+  <span class="block leading-5 font-semibold">{title}</span>
+  <span class="block text-13 leading-[18px] text-muted">{detail}</span>
+{/snippet}
 
 <!-- A column of Configurações is narrow: what does not leave room for the words goes under them. -->
 <li class={['flex flex-wrap items-center gap-y-1 rounded-[18px] bg-field py-2.5', tall ? 'min-h-17 gap-x-3 px-4 max-mid:min-h-16 max-mid:px-3.5' : 'min-h-15 gap-x-2.5 px-3']}>
   {@render start()}
-  <span class="flex min-w-0 flex-1 basis-30 flex-col wrap-anywhere">
-    <span class="leading-5 font-semibold">{title}</span>
-    <span class="text-13 leading-[18px] text-muted">{detail}</span>
-  </span>
+  {#if onopen}
+    <button type="button" class="min-h-11 min-w-0 flex-1 basis-30 rounded-lg text-left wrap-anywhere" onclick={onopen}>{@render words()}</button>
+  {:else}
+    <span class="min-w-0 flex-1 basis-30 wrap-anywhere">{@render words()}</span>
+  {/if}
   {#if end}<span class="ml-auto flex">{@render end()}</span>{/if}
   {#if below}<div class="flex basis-full flex-col gap-2">{@render below()}</div>{/if}
 </li>

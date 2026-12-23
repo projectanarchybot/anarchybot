@@ -117,7 +117,7 @@ impl Session {
     }
 }
 
-async fn turned(app: &Arc<App>, on: bool) -> Result<(), Trouble> {
+pub(crate) async fn turned(app: &Arc<App>, on: bool) -> Result<(), Trouble> {
     if on {
         let origin = app.tailnet.turn_on().await?;
         let certifying = (Arc::clone(app), origin.clone());

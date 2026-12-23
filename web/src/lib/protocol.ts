@@ -322,7 +322,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -502,6 +502,8 @@ export type Message = {
   readBy?: string
   /** The name of the routine that wrote it in the place of the person. */
   routine?: string
+  /** The name of the other app that asked for it. */
+  app?: string
   /** The name of the automation whose event it tells. */
   automation?: string
   switched?: Switched
@@ -1352,7 +1354,7 @@ export type MovePlan = {
   links: number
   unreadable: number
   /** The names of what was sealed with the key that stays. */
-  typedAgain: { secrets: string[]; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; number?: string | null; items: string[]; calendars: string[]; mail: string[] }
+  typedAgain: { secrets: string[]; passwords: string[]; card?: string | null; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; number?: string | null; items: string[]; calendars: string[]; mail: string[] }
   needsCode: boolean
 }
 
@@ -1401,7 +1403,7 @@ export type Computer = {
 }
 
 /** What keeps the program running. */
-export type Care = {
+export type Upkeep = {
   /** Whether it starts with the computer. Absent where it cannot be made to. */
   autostart?: boolean
   /** Where new bots work. */
@@ -1413,12 +1415,73 @@ export type Care = {
 /** The preparing of a new server, of its owner, and the first bot of anyone, left for later. */
 export type PreparingQuestion =
   | { type: 'computer' }
-  | { type: 'care' }
+  | { type: 'upkeep' }
   /** Turning it on takes the code of the program, always. */
   | { type: 'setAutostart'; on: boolean; code?: string }
   | { type: 'setBotsFolder'; path: string }
   | { type: 'prepare'; step: number }
   | { type: 'botLater' }
+
+/** The disk of the server, in bytes. `voice`: with the browsers, without what can be cleaned. */
+export type Space = { total: number; used: number; files: number; backups: number; voice: number; cleanable: number }
+
+/** `went`: how the last time asked for went, and `failed` when everything stayed as it was. */
+export type Moments = { points: { at: number; name: string }[]; earliest?: number; went?: { at: number; failed: boolean } }
+
+export type ToolsInDay = { on: boolean; tools: { engine: CliEngine; version: string; changedAt?: number; failed?: string }[] }
+
+export type CheckKind = 'backup' | 'disk' | 'database' | 'claude' | 'codex' | 'signIn' | 'apps' | 'calendars' | 'mail' | 'private'
+
+/** How many things are in order, and each that is not. `days`: since the last copy. */
+export type Checkup = { ok: number; problems: { kind: CheckKind; name?: string; days?: number }[] }
+
+/** Another program that may ask some bots. Without `until`, it has no end. */
+export type AppKey = { id: string; name: string; bots: string[]; until?: number }
+
+/** `conversationId` is where the bot answered. `tookMs` is absent while it is at work. */
+export type AppAsk = { number: number; at: number; text: string; conversationId?: string; bot?: string; refused: boolean; tookMs?: number }
+
+export type ConnectorUse = { id: string; name: string; calls: number; limit?: number }
+
+/** What each question about keeping the server well is answered with, all under `care`. */
+type CareAnswers = {
+  space: Space
+  cleanSpace: Space
+  moments: Moments
+  goBack: Moments
+  toolsInDay: ToolsInDay
+  setToolsInDay: ToolsInDay
+  checkup: Checkup
+  repair: Checkup
+  appKeys: { keys: AppKey[] }
+  /** The one time the key is shown. */
+  makeAppKey: { key: string; address: string }
+  removeAppKey: { keys: AppKey[] }
+  appAsks: { asks: AppAsk[] }
+  connectorUses: { uses: ConnectorUse[] }
+  limitConnector: { uses: ConnectorUse[] }
+}
+
+/** Only the owner asks these. */
+export type CareQuestion =
+  | { type: 'space' }
+  | { type: 'cleanSpace' }
+  | { type: 'moments' }
+  /** Starts the server again, as it was then. */
+  | { type: 'goBack'; at: number }
+  | { type: 'toolsInDay' }
+  | { type: 'setToolsInDay'; on: boolean }
+  | { type: 'checkup' }
+  | { type: 'repair'; check: CheckKind }
+  | { type: 'appKeys' }
+  | { type: 'makeAppKey'; name: string; bots: string[]; until?: number }
+  | { type: 'removeAppKey'; id: string }
+  | { type: 'appAsks'; id: string }
+  | { type: 'connectorUses' }
+  | { type: 'limitConnector'; id: string; limit?: number }
+
+/** How the way to the server went since this tab opened: the delays of its answers, and each time it fell. */
+export type LinkQuality = { delays: number[]; drops: number[] }
 
 export type Settings = {
   engines: EngineInfo[]
@@ -1568,6 +1631,11 @@ export type Question =
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
+  /** What is written in the form of a request goes to the page, never to the conversation. */
+  | { type: 'writeSignIn'; approvalId: string; user: string; password: string; keep: boolean }
+  /** The yes to a purchase, with the code on the back of the card, which is not kept. */
+  | { type: 'writePayment'; approvalId: string; code: string }
+  | KeptQuestion
   | { type: 'home' }
   | { type: 'persona' }
   | { type: 'readyBots' }
@@ -1603,6 +1671,7 @@ export type Question =
   | SettingsQuestion
   | PlacesQuestion
   | PreparingQuestion
+  | CareQuestion
   | ToolQuestion
   | GeneralQuestion
   | RoutineQuestion
@@ -2046,6 +2115,39 @@ export type KnownQuestion =
   | { type: 'keepDocument'; attachmentId: string; title?: string }
   | { type: 'documentFiles' }
 
+/** A password kept for a site. Its value never comes back. */
+export type SitePassword = {
+  id: string
+  /** Scheme, host and port. */
+  site: string
+  user: string
+  /** The bots that may use it. */
+  agentIds: string[]
+}
+
+/** What may be shown of the card. */
+export type CardKept = { holder: string; expiry: string; tail: string }
+
+/** The plain details of a person, put into forms. */
+export type PersonalData = { name: string; phone: string; email: string; street: string; city: string; region: string; postcode: string }
+
+/** What a person keeps to be written into pages. */
+export type Kept = { sites: SitePassword[]; card?: CardKept; details: PersonalData }
+
+/** One password read from the file of a browser. */
+export type Brought = { site: string; user: string; password: string }
+
+/** Each of these is answered with what the person keeps after it. */
+export type KeptQuestion =
+  | { type: 'keptForPages' }
+  /** Without a password, the one there is stays. */
+  | { type: 'putSitePassword'; id: string; site: string; user: string; password?: string; agentIds: string[] }
+  | { type: 'removeSitePassword'; id: string }
+  | { type: 'importSitePasswords'; entries: Brought[] }
+  | { type: 'putCard'; number: string; holder: string; expiry: string }
+  | { type: 'removeCard' }
+  | { type: 'putPersonalData'; data: PersonalData }
+
 /** Each of these is answered with how the settings stand after it. */
 export type SettingsQuestion =
   | { type: 'settings' }
@@ -2123,7 +2225,8 @@ type ReplyData = {
   places: Places
   pairing: Pairing
   computer: Computer
-  care: Care
+  upkeep: Upkeep
+  care: CareAnswers[keyof CareAnswers]
   service: ServiceReport
   code: string
   found: Found[]
@@ -2190,6 +2293,7 @@ type ReplyData = {
   toolTrial: ToolTrial
   callId: string
   changedSince: string
+  kept: Kept
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -2237,10 +2341,24 @@ export const ANSWERED_IN = {
   setNetwork: 'places',
   pair: 'pairing',
   computer: 'computer',
-  care: 'care',
-  setAutostart: 'care',
-  setBotsFolder: 'care',
+  upkeep: 'upkeep',
+  setAutostart: 'upkeep',
+  setBotsFolder: 'upkeep',
   setDailyBackup: 'settings',
+  space: 'care',
+  cleanSpace: 'care',
+  moments: 'care',
+  goBack: 'care',
+  toolsInDay: 'care',
+  setToolsInDay: 'care',
+  checkup: 'care',
+  repair: 'care',
+  appKeys: 'care',
+  makeAppKey: 'care',
+  removeAppKey: 'care',
+  appAsks: 'care',
+  connectorUses: 'care',
+  limitConnector: 'care',
   setKey: 'settings',
   connect: 'settings',
   putAccount: 'settings',
@@ -2330,6 +2448,13 @@ export const ANSWERED_IN = {
   quiet: 'quiet',
   newCallAddress: 'callAddress',
   setTerminal: 'settings',
+  keptForPages: 'kept',
+  putSitePassword: 'kept',
+  removeSitePassword: 'kept',
+  importSitePasswords: 'kept',
+  putCard: 'kept',
+  removeCard: 'kept',
+  putPersonalData: 'kept',
   terminals: 'terminals',
   openTerminal: 'terminals',
   closeTerminal: 'terminals',
@@ -2367,7 +2492,11 @@ export const ANSWERED_IN = {
   rename: 'people',
 } as const
 
-export type ReplyTo<T extends Question['type']> = T extends keyof typeof ANSWERED_IN ? ReplyData[(typeof ANSWERED_IN)[T]] : undefined
+export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers
+  ? CareAnswers[T]
+  : T extends keyof typeof ANSWERED_IN
+    ? ReplyData[(typeof ANSWERED_IN)[T]]
+    : undefined
 
 /** A frame from the tab. The server answers each command with a `reply` of the same `request`. */
 export type TabFrame =
@@ -2421,4 +2550,5 @@ export interface Connection {
   onCall?(listener?: CallListener): void
   /** What the microphone of the call took: dropped while there is no connection. */
   callSound?(samples: ArrayBuffer): void
+  linkQuality?(): LinkQuality
 }

@@ -1,11 +1,11 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Doing, Workspace } from '../src/lib/protocol'
 import { botList, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
 import { pictureFillsRoom } from './browserPicture'
 import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
-import { atDrawingHour } from './drawingDay'
+import { atCareHour, atDrawingHour } from './drawingDay'
 import { Server, showCart, workspace } from './imitated'
 import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
@@ -16,6 +16,7 @@ import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
 import { connectAccount, toStep, turnOnHouse } from './preparing'
+import { PASSWORDS } from './sitesFile'
 import { composer, QUIET, say } from './steer'
 import { answeredAloud, holdMic, recorded, TALK, VOICE } from './talking'
 
@@ -61,6 +62,39 @@ const press = async (page: Page, name: string | RegExp) => page.getByRole('butto
 const typeCode = (page: Page) => page.getByRole('textbox', { name: 'Código de 6 números' }).fill('482')
 
 const settingsLoaded = appears('heading', 'Tema')
+/** The cards of the care of the server, each in view, and what they open. */
+function careScreens(): Screen[] {
+  const shown = (name: string, text: string, open?: (card: Locator) => Promise<void>) => async (page: Page) => {
+    const card = page.getByRole('region', { name })
+    await expect(card).toContainText(text)
+    await card.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await open?.(card)
+    if (open) await expect(page.getByRole('dialog')).toBeVisible()
+  }
+  const pressed = (name: string | RegExp) => async (card: Locator) => card.getByRole('button', { name }).first().click()
+  const views = [
+    { name: 'config-espaco', group: 'backup', prepare: shown('Espaço', '38 de 120 GB') },
+    { name: 'config-ferramentas-em-dia', group: 'modelos', prepare: shown('Ferramentas em dia', 'Codex 0.148') },
+    { name: 'config-tudo-certo', group: '', prepare: shown('Tudo certo?', '11 coisas em ordem') },
+    { name: 'config-outros-apps', group: 'acesso', prepare: shown('Outros apps', 'Servidor de casa') },
+    { name: 'config-ligacao', group: 'acesso', prepare: shown('Ligação com o servidor', '38 ms') },
+    { name: 'config-voltar', group: 'backup', prepare: shown('Backup', 'seguidos', pressed('Voltar no tempo')) },
+    { name: 'config-conserto', group: '', prepare: shown('Tudo certo?', '11 coisas', pressed('Consertar')) },
+    { name: 'config-app-pediu', group: 'acesso', prepare: shown('Outros apps', 'Editor', pressed(/^Editor do trabalho/)) },
+    { name: 'config-app-novo', group: 'acesso', prepare: shown('Outros apps', 'Editor', pressed('Dar acesso a um app')) },
+  ]
+  return views.flatMap(({ name, group, prepare }) => {
+    // On a phone each group has its own screen; the last card is at the end of the list.
+    const path = `/?scene=still#/configuracoes${group && `/${group}`}`
+    const shot = { prepare, setup: atCareHour }
+    return [
+      { ...shot, name, path: '/?scene=still#/configuracoes' },
+      { ...shot, name: `tablet-${name}`, path: '/?scene=still#/configuracoes', size: tablet },
+      { ...shot, name: `celular-${name}`, path, size: phone },
+    ]
+  })
+}
+
 /** The card of the addresses in each state, and what it opens. */
 function anywhereScreens(): Screen[] {
   const at = (places: string) => `/?scene=still${places}#/configuracoes/lugar`
@@ -428,6 +462,44 @@ function trustScreens(): Screen[] {
 
 const agendaLoaded = async (page: Page) => expect(page.getByRole('button', { name: /Dentista/ })).toBeVisible()
 const mailLoaded = async (page: Page) => expect(page.getByRole('link', { name: 'Correios', exact: true })).toBeVisible()
+
+/** The screens of the passwords, on a computer and on a phone. */
+function siteScreens(): Screen[] {
+  const settings = '/?scene=sites#/configuracoes'
+  const signing = async (page: Page) => {
+    await page.getByRole('textbox', { name: 'Nome de usuário ou e-mail' }).fill('marina')
+    await page.getByLabel('Senha', { exact: true }).fill('segredo-de-luz')
+  }
+  const listed = (page: Page) => expect(page.getByRole('region', { name: 'Senhas dos sites' })).toContainText('mercadoexemplo.com')
+  const states: Screen[] = [
+    { name: 'senhas', path: `${settings}/senhas`, prepare: listed },
+    { name: 'senhas-dados', path: `${settings}/dados`, prepare: (page) => expect(page.getByText('Rua das Acácias, 120')).toBeVisible() },
+    {
+      name: 'senhas-guardar',
+      path: `${settings}/senhas`,
+      prepare: async (page) => {
+        await listed(page)
+        await press(page, 'Guardar uma senha')
+        await page.getByRole('textbox', { name: 'Site' }).fill('luz.exemplo.com')
+        await signing(page)
+        await page.getByRole('switch', { name: 'Tobias' }).check()
+      },
+    },
+    {
+      name: 'senhas-trazer',
+      path: `${settings}/senhas`,
+      prepare: async (page) => {
+        await listed(page)
+        await page.locator('input[type=file][accept*=".csv"]').setInputFiles(PASSWORDS)
+        await expect(page.getByRole('button', { name: 'Trazer 3' })).toBeVisible()
+      },
+    },
+    { name: 'senhas-entrar', path: '/?scene=sites#/conversa/luz', prepare: signing },
+    { name: 'senhas-pagar', path: '/?scene=sites#/conversa/petshop', prepare: (page) => expect(page.getByText('Cartão final 4021')).toBeVisible() },
+    { name: 'senhas-inicio', path: '/?scene=sites', prepare: (page) => expect(page.getByLabel('Código de trás do cartão')).toBeVisible() },
+  ]
+  return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
+}
 
 /** Each state of talking and listening, on a computer and on a phone. */
 function voiceScreens(): Screen[] {
@@ -885,7 +957,9 @@ const screens: Screen[] = [
     { name: 'celular-origens', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=sources#/conversa/pix', setup: atDrawingHour, prepare: (page) => expect(page.getByText('Reajuste do aluguel')).toBeVisible() })),
   ...anywhereScreens(),
+  ...careScreens(),
   ...voiceScreens(),
+  ...siteScreens(),
   ...callScreens(),
   ...(
     [

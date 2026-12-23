@@ -2,12 +2,12 @@
   import SwitchDialog from '../anywhere/SwitchDialog.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import type { Care } from '../lib/protocol'
+  import type { Upkeep } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
   import Switch from '../ui/Switch.svelte'
 
-  type Props = { care: Care; label: string; onchange: (care: Care) => void }
-  let { care, label, onchange }: Props = $props()
+  type Props = { upkeep: Upkeep; label: string; onchange: (upkeep: Upkeep) => void }
+  let { upkeep, label, onchange }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -22,14 +22,14 @@
   /** The switch only moves once it is done: turning it on waits for the code. */
   function press(event: MouseEvent) {
     event.preventDefault()
-    const on = !care.autostart
+    const on = !upkeep.autostart
     asking.failure = undefined
-    if (on || care.needsCode) turning = on
+    if (on || upkeep.needsCode) turning = on
     else void turn(false)
   }
 </script>
 
-<Switch aria-label={label} checked={care.autostart === true} onclick={press} />
+<Switch aria-label={label} checked={upkeep.autostart === true} onclick={press} />
 {#if asking.failure && turning === undefined}<Alert>{asking.failure}</Alert>{/if}
 {#if turning !== undefined}
   <SwitchDialog

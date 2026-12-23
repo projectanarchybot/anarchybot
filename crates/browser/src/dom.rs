@@ -5,6 +5,8 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use crate::hush::Known;
+
 /// What a field is called when the person has to type in it themselves.
 const SECRET_WORDS: &[&str] = &[
     "password",
@@ -67,7 +69,10 @@ const SENDING_WORDS: &[&str] = &[
     "assinar",
     "transferir",
 ];
+/// The characters of a label that are kept.
 const LONGEST_LABEL: usize = 60;
+/// The characters of a label that are read before it is taken as long enough.
+const LONG_ENOUGH: usize = 500;
 
 #[derive(Debug, Default)]
 struct Node {
@@ -210,7 +215,7 @@ impl<'a> Element<'a> {
                 continue;
             }
             for word in part.node().text.split_whitespace() {
-                if text.len() > LONGEST_LABEL * 2 {
+                if text.len() > LONG_ENOUGH {
                     return text;
                 }
                 if !text.is_empty() {
@@ -235,6 +240,15 @@ impl<'a> Element<'a> {
 
     /// What a person would call it.
     pub(crate) fn label(self) -> String {
+        cut(&self.whole_label())
+    }
+
+    /// The label with what may not be said taken out before it is cut.
+    pub(crate) fn label_without(self, known: &Known) -> String {
+        cut(&known.scrub(&self.whole_label()))
+    }
+
+    fn whole_label(self) -> String {
         let attribute = |name| self.attribute(name).map(str::to_owned);
         let is_field = matches!(self.name(), "INPUT" | "TEXTAREA" | "SELECT");
         let text = || (!is_field).then(|| self.text());
@@ -243,7 +257,7 @@ impl<'a> Element<'a> {
                 .then(|| attribute("value"))
                 .flatten()
         };
-        let label = [
+        [
             attribute("aria-label"),
             text(),
             button_value(),
@@ -256,8 +270,7 @@ impl<'a> Element<'a> {
         .into_iter()
         .flatten()
         .find(|label| !label.trim().is_empty())
-        .unwrap_or_else(|| self.name().to_ascii_lowercase());
-        label.chars().take(LONGEST_LABEL).collect()
+        .unwrap_or_else(|| self.name().to_ascii_lowercase())
     }
 
     fn is_typed_in(self) -> bool {
@@ -363,6 +376,10 @@ impl<'a> Element<'a> {
     pub(crate) fn is_within(self, other: Self) -> bool {
         self.and_ancestors().any(|one| one.index == other.index)
     }
+}
+
+fn cut(label: &str) -> String {
+    label.chars().take(LONGEST_LABEL).collect()
 }
 
 fn has_word(text: &str, words: &[&str]) -> bool {

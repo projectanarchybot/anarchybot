@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 use crate::{
     ProjectId, StoreError,
     backup::{attached_files, check, vacuum},
+    conversations,
     items::{json, written},
     private,
 };
@@ -39,6 +40,10 @@ pub struct ToMove {
 #[serde(rename_all = "camelCase")]
 pub struct TypedAgain {
     pub secrets: Vec<String>,
+    /// Sites the person who moves it kept a password of.
+    pub passwords: Vec<String>,
+    /// The last digits of the card of the person who moves it.
+    pub card: Option<String>,
     /// Services of models that had a key.
     pub services: Vec<String>,
     /// Connectors that had a key or had signed in.
@@ -66,6 +71,7 @@ const LEFT_HERE: &str = "
     DELETE FROM sessions;
     DELETE FROM browsers;
     DELETE FROM invitations;
+    DELETE FROM app_keys;
     DELETE FROM connector_logins;
     DELETE FROM telegram;
     DELETE FROM whatsapp;
@@ -75,6 +81,8 @@ const LEFT_HERE: &str = "
     DELETE FROM chat_seen;
     UPDATE settings SET vapid_nonce = NULL, vapid_key = NULL;
     UPDATE secrets SET nonce = x'', value = x'', tail = '';
+    DELETE FROM site_passwords;
+    DELETE FROM cards;
     UPDATE providers SET nonce = NULL, value = NULL, tail = '';
     UPDATE connectors SET nonce = NULL, value = NULL;
     UPDATE routines SET secret_nonce = NULL, secret = NULL;
@@ -120,6 +128,10 @@ pub fn to_move(database: &Path, forget: Forget) -> Result<ToMove, StoreError> {
         attachments: attached_files(&connection)?,
         typed_again: TypedAgain {
             secrets: names("SELECT name FROM secrets ORDER BY name COLLATE NOCASE")?,
+            passwords: names(
+                "SELECT DISTINCT site FROM site_passwords WHERE owner = 'owner' ORDER BY site",
+            )?,
+            card: names("SELECT tail FROM cards WHERE owner = 'owner'")?.pop(),
             services: names("SELECT name FROM providers WHERE value IS NOT NULL ORDER BY name")?,
             connectors: names(
                 "SELECT name FROM connectors WHERE value IS NOT NULL
@@ -174,6 +186,8 @@ pub fn copy_to_move(
         )?;
     }
     change.execute_batch(LEFT_HERE)?;
+    // What only an app wrote goes with its key.
+    conversations::remove_where(&change, "app_key IS NOT NULL", at)?;
     forget_sealed_fields(&change, forget)?;
     move_folders(&change, &relocate)?;
     change.commit()?;
@@ -296,9 +310,10 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 29] = [
+    const LEFT: [&str; 34] = [
         "accounts.nonce",
         "accounts.value",
+        "app_keys.token_hash",
         "automations.secret",
         "automations.secret_nonce",
         "browsers.token_hash",
@@ -307,6 +322,8 @@ mod tests {
         "calendar_sources.address_nonce",
         "calendar_sources.password",
         "calendar_sources.password_nonce",
+        "cards.nonce",
+        "cards.value",
         "connector_logins.nonce",
         "connector_logins.value",
         "connectors.nonce",
@@ -322,6 +339,8 @@ mod tests {
         "secrets.value",
         "settings.vapid_key",
         "settings.vapid_nonce",
+        "site_passwords.nonce",
+        "site_passwords.value",
         "telegram.nonce",
         "telegram.token",
         "whatsapp.keys",

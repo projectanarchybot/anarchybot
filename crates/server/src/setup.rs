@@ -63,7 +63,7 @@ pub(crate) struct Computer {
 }
 
 #[derive(Debug, Serialize)]
-pub(crate) struct CareReport {
+pub(crate) struct Upkeep {
     /// Whether the program starts with the computer. Absent where it cannot be made to.
     #[serde(skip_serializing_if = "Option::is_none")]
     autostart: Option<bool>,
@@ -77,7 +77,7 @@ pub(crate) struct CareReport {
 impl Session {
     pub(crate) async fn setup(&self, request: u64, command: Command) {
         let done = match command {
-            Command::Computer | Command::Care => return self.ask_computer(request, command),
+            Command::Computer | Command::Upkeep => return self.ask_computer(request, command),
             Command::SetAutostart { on, code } => self.set_autostart(on, code).await,
             Command::SetBotsFolder { path } => {
                 let path = self.app.home.expand(&path);
@@ -88,12 +88,12 @@ impl Session {
             _ => return,
         };
         let done = match done {
-            Ok(()) => care(&self.app, self.needs_code())
+            Ok(()) => upkeep(&self.app, self.needs_code())
                 .await
                 .map_err(Refused::from),
             Err(refused) => Err(refused),
         };
-        self.answer(request, done.map(|care| Some(Payload::Care(care))));
+        self.answer(request, done.map(|kept| Some(Payload::Upkeep(kept))));
     }
 
     /// Reaching the internet and asking the system take a while, and the tab goes on meanwhile.
@@ -103,7 +103,7 @@ impl Session {
         let needs_code = self.needs_code();
         self.app.spawn(async move {
             let done = match command {
-                Command::Care => care(&app, needs_code).await.map(Payload::Care),
+                Command::Upkeep => upkeep(&app, needs_code).await.map(Payload::Upkeep),
                 _ => Ok(Payload::Computer(computer(&app).await)),
             };
             sender.send(reply(request, done.map(Some)));
@@ -126,7 +126,7 @@ impl Session {
     }
 }
 
-async fn care(app: &App, needs_code: bool) -> Result<CareReport, CoreError> {
+async fn upkeep(app: &App, needs_code: bool) -> Result<Upkeep, CoreError> {
     let autostart = match app.autostart {
         Some(_) => {
             let told = spawn_blocking(program::starts_with_computer).await;
@@ -135,7 +135,7 @@ async fn care(app: &App, needs_code: bool) -> Result<CareReport, CoreError> {
         None => None,
     };
     let folder = app.core.bots_folder().await?;
-    Ok(CareReport {
+    Ok(Upkeep {
         autostart,
         folder: app.home.shorten(&folder),
         needs_code,

@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_store::{Connector, ConnectorError, ConnectorId, StoreError};
+use anarchy_store::{Connector, ConnectorError, ConnectorId, ConnectorUse, StoreError};
 use anarchy_tools::{Address, Http, McpError, McpServer, McpTool, Oauth, ToolReply};
 use serde_json::Value;
 use tokio::{
@@ -20,7 +20,7 @@ use tokio::{
 use zeroize::Zeroizing;
 
 use crate::{
-    Core, CoreError, Event, Inner, log, logins::Held, named, signin::Flows, vault::Secret,
+    Core, CoreError, Event, Inner, log, logins::Held, named, now, signin::Flows, vault::Secret,
 };
 
 /// A connector that did not answer is tried again after this.
@@ -322,6 +322,16 @@ impl Inner {
         tool: &str,
         arguments: &Value,
     ) -> ToolReply {
+        match self.store.use_connector(link.id.clone(), now()).await {
+            Ok(true) => {}
+            Ok(false) => {
+                return ToolReply::failed(format!(
+                    "{}: it was used as many times this month as the person allows.",
+                    link.name
+                ));
+            }
+            Err(error) => log("could not count the use of a connector", &error),
+        }
         let seen_token = self.authorize(link, None).await;
         let mut done = link.server.call(tool, arguments).await;
         // Nothing was done, so it is safe to ask again.
@@ -505,6 +515,28 @@ pub(crate) fn address(text: &str) -> Result<Address, CoreError> {
 }
 
 impl Core {
+    /// Every linked app with how often it was used this month, and its limit.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn connector_uses(&self) -> Result<Vec<ConnectorUse>, CoreError> {
+        Ok(self.inner.store.connector_uses(now()).await?)
+    }
+
+    /// The most times a month a linked app is to be used, or any number.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such app.
+    pub async fn limit_connector(
+        &self,
+        id: ConnectorId,
+        limit: Option<u32>,
+    ) -> Result<(), CoreError> {
+        Ok(self.inner.store.limit_connector(id, limit).await?)
+    }
+
     /// Every connector, as last seen.
     ///
     /// # Errors

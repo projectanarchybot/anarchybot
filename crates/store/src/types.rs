@@ -83,6 +83,7 @@ text_ids!(
     BrowserId,
     AutomationId,
     SecretId,
+    SitePasswordId,
     ConnectorId,
     AttachmentId,
     ApprovalId,
@@ -355,6 +356,12 @@ text_enums! {
         Step = "step",
         /// A plan shown before a long work.
         Plan = "plan",
+        /// A name and a password the person writes for a page.
+        SignIn = "signIn",
+        /// A purchase with the card of the person.
+        Pay = "pay",
+        /// The details of the person, written into a page.
+        Details = "details",
     }
     StepStatus {
         Running = "running",
@@ -601,6 +608,8 @@ pub struct Errand {
     pub from: String,
     pub task: String,
     pub ceiling: Ceiling,
+    /// Who asked is another program with a key, and not a teammate.
+    pub outside: bool,
 }
 
 /// The groups of tools an agent has.
@@ -710,6 +719,9 @@ pub struct Message {
     /// The same, of an automation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub automation: Option<String>,
+    /// The same, of another program that asks with a key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
     pub at: i64,
     pub text: String,
     /// Still being written.

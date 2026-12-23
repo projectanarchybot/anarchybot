@@ -15,8 +15,8 @@ use anarchy_platform::files::{create_private_folder, lock_folder, sync, sync_fol
 use rusqlite::{Connection, OpenFlags, params};
 
 use crate::{
-    ConversationId, Store, StoreError, conversations,
-    files::{files_in, link_or_copy},
+    Store, StoreError, conversations,
+    files::{entries, files_in, link_or_copy},
     lock, make_folder, open_to_agents, private, schema,
 };
 
@@ -66,14 +66,8 @@ impl Store {
 ///
 /// Fails when the folder exists and cannot be read.
 pub fn backups(folder: &Path) -> Result<Vec<Backup>, StoreError> {
-    let entries = match fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error.into()),
-    };
     let mut backups = Vec::new();
-    for entry in entries {
-        let entry = entry?;
+    for entry in entries(folder)? {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if !(name.starts_with(PREFIX) && name.ends_with(SUFFIX)) {
@@ -301,13 +295,7 @@ fn drop_unkept(copy: &Path, at: i64) -> Result<(), StoreError> {
     // What is deleted is overwritten, and takes what hangs from it along.
     connection.execute_batch("PRAGMA secure_delete = ON; PRAGMA foreign_keys = ON")?;
     let transaction = connection.transaction()?;
-    let ids: Vec<ConversationId> = transaction
-        .prepare("SELECT id FROM conversations WHERE unkept_of IS NOT NULL")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    for id in ids {
-        conversations::remove(&transaction, &id, at)?;
-    }
+    conversations::remove_where(&transaction, "unkept_of IS NOT NULL", at)?;
     transaction.commit()?;
     Ok(())
 }
@@ -332,6 +320,35 @@ pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = OsString::from(path);
     name.push(suffix);
     name.into()
+}
+
+/// Removes a database no server uses, with what `SQLite` keeps next to it.
+pub(crate) fn remove_database(database: &Path) -> io::Result<()> {
+    for companion in COMPANIONS {
+        remove(&with_suffix(database, companion))?;
+    }
+    Ok(())
+}
+
+/// Gives back every file the database knows of that is gone from `files` and a copy in `folder`
+/// still has.
+pub(crate) fn bring_back_attached(
+    database: &Path,
+    files: &Path,
+    folder: &Path,
+) -> Result<(), StoreError> {
+    let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let missing: Vec<PathBuf> = attached_files(&connection)?
+        .into_iter()
+        .filter(|file| !files.join(file).exists())
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    for backup in backups(folder)?.iter().rev() {
+        bring_back(&files_beside(&backup.path), files)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn remove(path: &Path) -> io::Result<()> {

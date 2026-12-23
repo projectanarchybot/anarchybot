@@ -1,0 +1,323 @@
+//! Putting the database back as it was at a moment, without bringing back who or what was taken
+//! out since.
+
+use std::{fs, path::Path};
+
+use rusqlite::{Connection, params};
+
+use crate::{
+    PersonId, Store, StoreError,
+    backup::{self, back_up, backups, with_suffix},
+    conversations,
+    moments::{moments, moments_folder, rebuild},
+    people, schema,
+};
+
+/// A moment worth a name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RestorePoint {
+    pub at: i64,
+    /// What was deleted right after it.
+    pub name: String,
+}
+
+/// What of the database of today is kept as it is when going back: who may enter, what bots may do
+/// without asking, and every key and link that lets something in or out. Each one that was there at the moment and is not there
+/// today is dropped, and one that was changed since stays changed.
+const AS_TODAY: &str = "
+DELETE FROM main.browsers;
+DELETE FROM main.invitations;
+DELETE FROM main.push_subscriptions;
+
+UPDATE main.people SET role = n.role FROM today.people n WHERE n.id = main.people.id;
+-- The key of push messages: whatever was made of it since stays.
+UPDATE main.settings SET vapid_nonce = n.vapid_nonce, vapid_key = n.vapid_key
+    FROM today.settings n WHERE n.id = main.settings.id;
+
+-- How far each bot goes by itself and the rules of each person: none of it loosens again.
+UPDATE main.agents SET autonomy = n.autonomy FROM today.agents n WHERE n.id = main.agents.id;
+DELETE FROM main.trust;
+INSERT INTO main.trust SELECT * FROM today.trust WHERE agent_id IN (SELECT id FROM main.agents);
+DELETE FROM main.rules;
+INSERT INTO main.rules SELECT * FROM today.rules;
+-- A Codex thread keeps what it was allowed when it began.
+DELETE FROM main.sessions WHERE engine = 'codex';
+
+DELETE FROM main.app_keys WHERE id NOT IN (SELECT id FROM today.app_keys);
+UPDATE main.app_keys SET name = n.name, bots = n.bots, until = n.until
+    FROM today.app_keys n WHERE n.id = main.app_keys.id;
+
+DELETE FROM main.secrets WHERE id NOT IN (SELECT id FROM today.secrets);
+UPDATE main.secrets SET nonce = n.nonce, value = n.value, tail = n.tail
+    FROM today.secrets n WHERE n.id = main.secrets.id;
+DELETE FROM main.secret_agents WHERE (secret_id, agent_id) NOT IN
+    (SELECT secret_id, agent_id FROM today.secret_agents);
+
+-- What is filled into pages for people: nothing forgotten comes back.
+DELETE FROM main.site_passwords WHERE id NOT IN (SELECT id FROM today.site_passwords);
+-- Two may have traded names since, and one name of a site is of one password at every step.
+UPDATE main.site_passwords SET user = id;
+UPDATE main.site_passwords SET site = n.site, user = n.user, nonce = n.nonce, value = n.value,
+    changed_at = n.changed_at FROM today.site_passwords n WHERE n.id = main.site_passwords.id;
+DELETE FROM main.site_password_agents WHERE (password_id, agent_id) NOT IN
+    (SELECT password_id, agent_id FROM today.site_password_agents);
+DELETE FROM main.cards WHERE owner NOT IN (SELECT owner FROM today.cards);
+UPDATE main.cards SET holder = n.holder, expiry = n.expiry, tail = n.tail, nonce = n.nonce,
+    value = n.value FROM today.cards n WHERE n.owner = main.cards.owner;
+DELETE FROM main.personal_data WHERE owner NOT IN (SELECT owner FROM today.personal_data);
+UPDATE main.personal_data SET data = n.data
+    FROM today.personal_data n WHERE n.owner = main.personal_data.owner;
+DELETE FROM main.personal_data_sites WHERE (owner, site) NOT IN
+    (SELECT owner, site FROM today.personal_data_sites);
+
+DELETE FROM main.connectors WHERE id NOT IN (SELECT id FROM today.connectors);
+UPDATE main.connectors SET nonce = n.nonce, value = n.value, enabled = n.enabled
+    FROM today.connectors n WHERE n.id = main.connectors.id;
+DELETE FROM main.agent_connectors WHERE (agent_id, connector_id) NOT IN
+    (SELECT agent_id, connector_id FROM today.agent_connectors);
+DELETE FROM main.connector_logins WHERE connector_id NOT IN
+    (SELECT connector_id FROM today.connector_logins);
+UPDATE main.connector_logins SET nonce = n.nonce, value = n.value, signed_in = n.signed_in
+    FROM today.connector_logins n WHERE n.connector_id = main.connector_logins.connector_id;
+
+DELETE FROM main.accounts WHERE id NOT IN (SELECT id FROM today.accounts);
+UPDATE main.accounts SET nonce = n.nonce, value = n.value, tail = n.tail
+    FROM today.accounts n WHERE n.id = main.accounts.id;
+DELETE FROM main.providers WHERE id NOT IN (SELECT id FROM today.providers);
+UPDATE main.providers SET nonce = n.nonce, value = n.value, tail = n.tail, address = n.address
+    FROM today.providers n WHERE n.id = main.providers.id;
+
+DELETE FROM main.telegram WHERE id NOT IN (SELECT id FROM today.telegram);
+UPDATE main.telegram SET nonce = n.nonce, token = n.token
+    FROM today.telegram n WHERE n.id = main.telegram.id;
+DELETE FROM main.whatsapp WHERE id NOT IN (SELECT id FROM today.whatsapp);
+UPDATE main.whatsapp SET nonce = n.nonce, keys = n.keys
+    FROM today.whatsapp n WHERE n.id = main.whatsapp.id;
+DELETE FROM main.chats WHERE (way, chat, user, person_id) NOT IN
+    (SELECT way, chat, user, person_id FROM today.chats);
+
+DELETE FROM main.page_links WHERE token NOT IN (SELECT token FROM today.page_links);
+DELETE FROM main.calendar_feeds WHERE hash NOT IN (SELECT hash FROM today.calendar_feeds);
+DELETE FROM main.calendar_sources WHERE id NOT IN (SELECT id FROM today.calendar_sources);
+UPDATE main.calendar_sources SET password_nonce = n.password_nonce, password = n.password
+    FROM today.calendar_sources n WHERE n.id = main.calendar_sources.id;
+DELETE FROM main.mail_accounts WHERE id NOT IN (SELECT id FROM today.mail_accounts);
+UPDATE main.mail_accounts SET password_nonce = n.password_nonce, password = n.password
+    FROM today.mail_accounts n WHERE n.id = main.mail_accounts.id;
+
+UPDATE main.routines SET secret_nonce = NULL, secret = NULL
+    WHERE id NOT IN (SELECT id FROM today.routines);
+UPDATE main.routines SET secret_nonce = n.secret_nonce, secret = n.secret
+    FROM today.routines n WHERE n.id = main.routines.id;
+UPDATE main.automations SET secret_nonce = NULL, secret = NULL
+    WHERE id NOT IN (SELECT id FROM today.automations);
+UPDATE main.automations SET secret_nonce = n.secret_nonce, secret = n.secret
+    FROM today.automations n WHERE n.id = main.automations.id;
+";
+
+impl Store {
+    /// The latest moments that have a name, the latest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn restore_points(&self) -> Result<Vec<RestorePoint>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT at, name FROM restore_points ORDER BY seq DESC LIMIT 3";
+            let mut query = connection.prepare_cached(sql)?;
+            let points = query.query_map([], |row| {
+                Ok(RestorePoint {
+                    at: row.get(0)?,
+                    name: row.get(1)?,
+                })
+            })?;
+            Ok(points.collect::<rusqlite::Result<_>>()?)
+        })
+        .await
+    }
+}
+
+/// The earliest time the database kept in `copies` can go back to.
+///
+/// # Errors
+///
+/// Fails when the folder cannot be read.
+pub fn earliest(copies: &Path) -> Result<Option<i64>, StoreError> {
+    let moment = moments(&moments_folder(copies))?.first().copied();
+    let copy = backups(copies)?.first().map(|backup| backup.at);
+    Ok(moment.into_iter().chain(copy).min())
+}
+
+/// Puts the database back as it was at `at`, from the changes kept beside the copies in
+/// `copies`, or from the last copy before it when they do not reach that far. A copy of now is
+/// made first. No server may be using the database.
+///
+/// # Errors
+///
+/// Fails, leaving the database as it was, when nothing reaches back that far, the disk is full or
+/// a server holds it.
+pub fn go_back(
+    database: &Path,
+    files: &Path,
+    copies: &Path,
+    at: i64,
+    now: i64,
+) -> Result<(), StoreError> {
+    let built = with_suffix(database, ".going-back");
+    // What a try cut short left.
+    backup::remove_database(&built)?;
+    let went = (|| {
+        if !rebuild(&moments_folder(copies), at, &built)? {
+            let copy = backups(copies)?.into_iter().rfind(|copy| copy.at <= at);
+            let copy = copy.ok_or(StoreError::NotFound("moment"))?;
+            fs::copy(copy.path, &built)?;
+        }
+        back_up(database, files, copies, now)?;
+        keep_today(&built, database, now)?;
+        backup::restore(database, files, &built, now)?;
+        backup::bring_back_attached(database, files, copies)
+    })();
+    backup::remove_database(&built)?;
+    went
+}
+
+/// Brings the rebuilt database up to date and lays over it what today has to say about who and
+/// what may get in.
+fn keep_today(built: &Path, today: &Path, now: i64) -> Result<(), StoreError> {
+    schema::migrate(&mut Connection::open(today)?)?;
+    let mut connection = Connection::open(built)?;
+    schema::migrate(&mut connection)?;
+    connection.execute_batch("PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON")?;
+    let today = today
+        .to_str()
+        .ok_or_else(|| std::io::Error::other("the folder has no name in UTF-8"))?;
+    connection.execute("ATTACH DATABASE ?1 AS today", params![today])?;
+    let transaction = connection.transaction()?;
+    let gone: Vec<PersonId> = transaction
+        .prepare(
+            "SELECT id FROM main.people WHERE role <> 'owner' AND removed_at IS NULL
+                AND id NOT IN (SELECT id FROM today.people WHERE removed_at IS NULL)",
+        )?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for person in gone {
+        people::take_out(&transaction, &person, now)?;
+    }
+    transaction.execute_batch(AS_TODAY)?;
+    // What only an app wrote goes with its key, as when the person takes it away.
+    // Of no key at all is not the same: with no key left, `NOT IN` is true even of NULL.
+    let without = "app_key IS NOT NULL AND app_key NOT IN (SELECT id FROM main.app_keys)";
+    conversations::remove_where(&transaction, without, now)?;
+    transaction.commit()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{collections::HashSet, path::PathBuf};
+
+    use anyhow::{Result, ensure};
+
+    use super::*;
+
+    const BOTS: &str = "INSERT INTO agents
+        (id, name, role, instructions, engine, model, shape, color, autonomy, created_at)
+        VALUES ('a', 'Nina', '', '', 'claude', 'm', 'leaf', 'blue', 'ask', 1),
+            ('b', 'Rui', '', '', 'claude', 'm', 'arch', 'blue', 'ask', 1);";
+
+    /// A database of `folder` with two bots and these rows.
+    fn database(folder: &Path, name: &str, rows: &str) -> Result<PathBuf> {
+        let path = folder.join(name);
+        let mut connection = Connection::open(&path)?;
+        schema::migrate(&mut connection)?;
+        connection.execute_batch(BOTS)?;
+        connection.execute_batch(rows)?;
+        Ok(path)
+    }
+
+    fn lines(connection: &Connection, sql: &str) -> Result<Vec<String>> {
+        let mut query = connection.prepare(sql)?;
+        let found = query.query_map([], |row| row.get(0))?;
+        Ok(found.collect::<rusqlite::Result<_>>()?)
+    }
+
+    #[test]
+    fn going_back_brings_no_password_card_or_detail_taken_since() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let then = database(
+            folder.path(),
+            "then.db",
+            "INSERT INTO site_passwords (id, owner, site, user, nonce, value, changed_at)
+                VALUES ('kept', 'owner', 'https://loja.test', 'ana', x'01', x'01', 1),
+                    ('changed', 'owner', 'https://loja.test', 'bia', x'02', x'02', 1),
+                    ('forgotten', 'owner', 'https://clube.test', 'ana', x'03', x'03', 1);
+            INSERT INTO site_password_agents (password_id, agent_id)
+                VALUES ('kept', 'a'), ('kept', 'b'), ('changed', 'a'), ('forgotten', 'a');
+            INSERT INTO cards (owner, holder, expiry, tail, nonce, value)
+                VALUES ('owner', 'Ana', '01/30', '1111', x'01', x'01'),
+                    ('guest', 'Bia', '01/30', '3333', x'03', x'03');
+            INSERT INTO personal_data (owner, data) VALUES ('owner', 'old'), ('guest', 'hers');
+            INSERT INTO personal_data_sites (owner, site)
+                VALUES ('owner', 'https://loja.test'), ('owner', 'https://clube.test');",
+        )?;
+        // Since then: one forgotten, two that traded names, a bot that lost one and another
+        // that was given one, and a new password.
+        let today = database(
+            folder.path(),
+            "today.db",
+            "INSERT INTO site_passwords (id, owner, site, user, nonce, value, changed_at)
+                VALUES ('kept', 'owner', 'https://loja.test', 'bia', x'01', x'01', 2),
+                    ('changed', 'owner', 'https://loja.test', 'ana', x'09', x'09', 5),
+                    ('added', 'owner', 'https://novo.test', 'ana', x'04', x'04', 6);
+            INSERT INTO site_password_agents (password_id, agent_id)
+                VALUES ('kept', 'a'), ('changed', 'a'), ('changed', 'b'), ('added', 'a');
+            INSERT INTO cards (owner, holder, expiry, tail, nonce, value)
+                VALUES ('owner', 'Ana', '02/31', '2222', x'02', x'02');
+            INSERT INTO personal_data (owner, data) VALUES ('owner', 'new');
+            INSERT INTO personal_data_sites (owner, site) VALUES ('owner', 'https://loja.test');",
+        )?;
+
+        keep_today(&then, &today, 9)?;
+
+        let went = Connection::open(&then)?;
+        let sql = "SELECT id || ' ' || user || ' ' || hex(value) FROM site_passwords ORDER BY id";
+        assert_eq!(lines(&went, sql)?, ["changed ana 09", "kept bia 01"]);
+        let sql = "SELECT password_id || ' ' || agent_id FROM site_password_agents ORDER BY 1";
+        assert_eq!(lines(&went, sql)?, ["changed a", "kept a"]);
+        let sql = "SELECT owner || ' ' || tail || ' ' || hex(value) FROM cards";
+        assert_eq!(lines(&went, sql)?, ["owner 2222 02"]);
+        let sql = "SELECT owner || ' ' || data FROM personal_data";
+        assert_eq!(lines(&went, sql)?, ["owner new"]);
+        let sql = "SELECT site FROM personal_data_sites";
+        assert_eq!(lines(&went, sql)?, ["https://loja.test"]);
+        Ok(())
+    }
+
+    /// A migration that brings a secret has to say what going back does with it.
+    #[test]
+    fn every_table_with_a_secret_is_named_in_what_stays_as_today() -> Result<()> {
+        let connection = schema::upgraded(0, "")?;
+        let sql = "SELECT t.name, c.name FROM sqlite_schema t
+            JOIN pragma_table_info(t.name) c WHERE t.type = 'table'";
+        let mut query = connection.prepare(sql)?;
+        let columns = query
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+        let apart = |c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.');
+        let named: HashSet<&str> = AS_TODAY.split(apart).collect();
+        let secrets: Vec<_> = columns
+            .iter()
+            .filter(|(_, column)| {
+                let kind = column.rsplit('_').next();
+                matches!(kind, Some("nonce" | "hash" | "token" | "password"))
+            })
+            .collect();
+        ensure!(!secrets.is_empty(), "no secret was seen");
+        let forgotten: Vec<_> = secrets
+            .iter()
+            .filter(|(table, _)| !named.contains(format!("main.{table}").as_str()))
+            .collect();
+        ensure!(forgotten.is_empty(), "not in AS_TODAY: {forgotten:?}");
+        Ok(())
+    }
+}

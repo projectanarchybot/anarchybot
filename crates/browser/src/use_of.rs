@@ -157,7 +157,7 @@ impl Browsers {
 
     async fn open_window(&self, window: &Window, agent: &str) -> Result<Shown, BrowserError> {
         let running = self.running_for(agent).await?;
-        let page = Page::open(running.cdp.clone(), Size::default()).await?;
+        let page = Page::open(running.cdp.clone(), Size::default(), self.hush_of(agent)).await?;
         if window.is_watched() {
             page.cast(true).await?;
         }

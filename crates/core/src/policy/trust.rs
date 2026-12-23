@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use anarchy_browser::allows_site;
-use anarchy_engine::{Action, Deed, Needs};
+use anarchy_engine::{Action, Deed, Needs, SiteDeed};
 use anarchy_store::{Area, Autonomy, ConnectorId, Level, Reach, Trust};
 
 use super::{Verdict, apps, is_harmless};
@@ -84,6 +84,7 @@ impl Doing<'_> {
                 at,
                 ..
             } if deed.changes() => Some(("site", at.clone())),
+            Action::Site { site, .. } => Some(("site", site.clone())),
             _ => None,
         }
     }
@@ -96,7 +97,7 @@ impl Doing<'_> {
                 .app
                 .is_none_or(|(.., tool)| apps::needed(tool) != Reach::Reads),
             Action::Browser { needs, .. } => matches!(needs, Needs::Sends | Needs::Person),
-            Action::Outside { .. } => true,
+            Action::Outside { .. } | Action::Site { .. } => true,
             Action::Command { command, .. } => command
                 .split(|c: char| !c.is_alphanumeric() && c != '-' && c != '>')
                 .any(|word| RISKY.contains(&word.to_ascii_lowercase().as_str())),
@@ -110,6 +111,9 @@ impl Doing<'_> {
             self.action,
             Action::Browser {
                 needs: Needs::Person,
+                ..
+            } | Action::Site {
+                deed: SiteDeed::Pay,
                 ..
             }
         ) || self.app.is_some_and(|(.., tool)| apps::pays(tool))
@@ -129,6 +133,10 @@ impl Doing<'_> {
                 needs: Needs::Sends | Needs::Person,
                 ..
             } => vec![Area::Messages, Area::Purchases],
+            Action::Site {
+                deed: SiteDeed::Pay,
+                ..
+            } => vec![Area::Purchases],
             _ if self.tool.starts_with("calendar_") => vec![Area::Calendar],
             _ if self.tool.starts_with("mail_") => vec![Area::Mail],
             _ => Vec::new(),
@@ -166,6 +174,7 @@ impl Doing<'_> {
                 at,
                 ..
             } => Some(at),
+            Action::Site { site, .. } => Some(site),
             _ => self.watched,
         }
     }
@@ -260,6 +269,7 @@ fn trusted(verdict: Verdict, autonomy: Autonomy, trust: &Trust, doing: &Doing<'_
 
 #[cfg(test)]
 mod tests {
+    use anarchy_engine::SiteAsk;
     use anarchy_store::Level::{Does, Looks, Prepares};
 
     use super::*;
@@ -474,6 +484,31 @@ mod tests {
         assert!(allowed("create_item", &app));
         assert!(!allowed("delete_item", &app));
         assert!(!allowed("contacts", &app));
+    }
+
+    #[test]
+    fn paying_on_a_site_is_asked_each_time_and_a_bot_kept_to_sites_writes_only_there() {
+        let pay = Action::Site {
+            deed: SiteDeed::Pay,
+            site: "https://loja.example".to_owned(),
+            ask: SiteAsk::Form,
+            amount: None,
+        };
+        let doing = doing("site_pay", &pay);
+        assert!(doing.pays());
+        let chosen = |level| Trust {
+            areas: [(Area::Purchases, level)].into(),
+            ..Trust::default()
+        };
+        assert_eq!(trusted(ASK, Autonomy::Act, &chosen(Does), &doing), ASK);
+        let elsewhere = Trust {
+            sites: Some(vec!["banco.example".to_owned()]),
+            ..Trust::default()
+        };
+        for trust in [chosen(Looks), elsewhere] {
+            let verdict = trusted(ASK, Autonomy::Act, &trust, &doing);
+            assert!(matches!(verdict, Verdict::Refuse(_)), "{verdict:?}");
+        }
     }
 
     #[test]

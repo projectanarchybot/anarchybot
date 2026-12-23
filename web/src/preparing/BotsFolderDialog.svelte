@@ -3,12 +3,12 @@
   import { useApp } from '../lib/app.svelte'
   import { wholeFolder } from '../lib/folders'
   import { t } from '../lib/page-texts'
-  import type { Care } from '../lib/protocol'
+  import type { Upkeep } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import FolderField from '../projects/FolderField.svelte'
   import Dialog from '../ui/Dialog.svelte'
 
-  type Props = { folder: string; onclose: () => void; onchange: (care: Care) => void }
+  type Props = { folder: string; onclose: () => void; onchange: (upkeep: Upkeep) => void }
   let { folder, onclose, onchange }: Props = $props()
 
   const app = useApp()

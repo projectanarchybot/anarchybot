@@ -5,6 +5,7 @@ mod acp_tools;
 mod adjusting;
 mod agent_browser;
 mod approvals;
+mod apps;
 mod arranging;
 mod assemble;
 mod assistant;
@@ -34,6 +35,7 @@ mod general;
 mod groups;
 mod history;
 mod import;
+mod in_day;
 mod items;
 mod learning;
 mod limit;
@@ -65,6 +67,7 @@ mod second_look;
 mod secrets;
 mod sharing;
 mod signin;
+mod sites;
 mod skills;
 mod sources;
 mod spent;
@@ -124,6 +127,7 @@ pub use anarchy_voice::{
     ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,
     Status as VoiceStatus,
 };
+pub use apps::AskedForApp;
 pub use assistant::{NewAssistant, NewBot};
 pub use attachments::{LARGEST_FILE, Upload};
 pub use botfile::{BotSource, FileProblem, Warnings};
@@ -136,6 +140,7 @@ pub use defaults::{Account, BotDefaults, BotWays, FileUse, Followers, Way, Ways}
 pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
+pub use in_day::ToolState;
 pub use items::{ItemInput, forget_sealed};
 pub use learning::LearnedSkill;
 pub use limit::Limit;
@@ -154,6 +159,7 @@ pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, 
 pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
 };
+pub use sites::{Brought, Kept};
 pub use skills::import::{FoundSkill, ImportProblem};
 pub use vault::{Secret, Vault};
 pub use warm::Ahead;
@@ -526,6 +532,7 @@ impl Core {
         inner.drop_gone_documents().await;
         // Before the first turn, which may need them.
         inner.load_connectors().await?;
+        inner.take_up_downloaded().await?;
         inner.keep_to(inner.store.pace().await?);
         let watched = inner.events.subscribe();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
@@ -951,6 +958,7 @@ impl Inner {
                 by: message.by,
                 adjustments: Vec::new(),
                 news: None,
+                app: None,
                 sourced: false,
             }),
         });

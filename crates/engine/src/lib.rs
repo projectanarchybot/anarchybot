@@ -26,12 +26,13 @@ pub use event::{
     AccountLimits, EngineEvent, FailureKind, QuotaWindow, TokenUsage, TurnFailure, TurnOutcome,
     TurnStatus,
 };
+pub use mcp::{answer as answer_as_tools, result as tool_result};
 pub use offered::{OfferedTool, ToolReply, text_property, tool_use};
 pub use pool::{ClaudePool, PoolLimits};
 pub use process::{Launch, StderrTail};
 pub use running::{BOT_VARIABLE, Program, programs, stop};
 pub use tool::{ToolOutput, run_tool};
-pub use tool_call::{Action, Decision, Deed, LineChanges, Needs, ToolCall};
+pub use tool_call::{Action, Decision, Deed, LineChanges, Needs, SiteAsk, SiteDeed, ToolCall};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

@@ -82,14 +82,20 @@ export class RealServer {
       { env: { ...process.env, ...(!this.#ownHome && { HOME: this.home, USERPROFILE: this.home }) }, stdio: ['ignore', 'pipe', 'inherit'] },
     )
     this.#process = program
-    for await (const line of createInterface({ input: program.stdout })) {
-      this.link = /^Open (http:\S+)$/.exec(line)?.[1] ?? this.link
-      this.code = /^or enter the code (\d{6})$/.exec(line)?.[1] ?? ''
-      if (this.code === '') continue
-      this.#port = new URL(this.link).port
-      return
-    }
-    throw new Error('the server ended before saying where it is')
+    this.code = ''
+    const said = createInterface({ input: program.stdout })
+    // Read on after that: a program that starts itself again says where it is once more.
+    await new Promise<void>((found, ended) => {
+      said.on('line', (line) => {
+        this.link = /^Open (http:\S+)$/.exec(line)?.[1] ?? this.link
+        const code = /^or enter the code (\d{6})$/.exec(line)?.[1]
+        if (code === undefined) return
+        this.code = code
+        this.#port = new URL(this.link).port
+        found()
+      })
+      said.on('close', () => ended(new Error('the server ended before saying where it is')))
+    })
   }
 
   /** `SIGTERM` asks it to end in order; `SIGKILL` is a crash. */

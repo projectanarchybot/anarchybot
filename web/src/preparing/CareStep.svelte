@@ -19,7 +19,7 @@
 
   const app = $derived(server.app)
   const words = $derived(t.preparing.care)
-  const care = $derived(server.care)
+  const upkeep = $derived(server.upkeep)
   const settings = $derived(app.settings)
   const general = new GeneralSettings()
   const program = $derived(general.now?.program)
@@ -44,10 +44,10 @@
 
 <Step {server} step={4} title={words.title} note={words.note} failure={asking.failure ?? general.asking.failure} next={{ label: words.finish, run: () => void server.go(5) }}>
   <ul class="flex flex-col gap-2.5 max-mid:gap-2">
-    {#if care && care.autostart !== undefined}
+    {#if upkeep && upkeep.autostart !== undefined}
       <PlaceRow tall {...said(words.start)}>
         {#snippet start()}<IconTile icon="play" tone="green" />{/snippet}
-        {#snippet end()}<AutostartSwitch {care} label={words.start.name} onchange={(kept) => (server.care = kept)} />{/snippet}
+        {#snippet end()}<AutostartSwitch {upkeep} label={words.start.name} onchange={(kept) => (server.upkeep = kept)} />{/snippet}
       </PlaceRow>
     {/if}
     {#if settings}
@@ -68,8 +68,8 @@
         {#snippet end()}<Switch aria-label={words.notify.name} bind:checked={() => telling, tell} />{/snippet}
       </PlaceRow>
     {/if}
-    {#if care}
-      <PlaceRow tall title={words.folder} detail={narrow.current ? care.folder : words.folderHelp(care.folder)}>
+    {#if upkeep}
+      <PlaceRow tall title={words.folder} detail={narrow.current ? upkeep.folder : words.folderHelp(upkeep.folder)}>
         {#snippet start()}<IconTile icon="folder" tone="yellow" />{/snippet}
         {#snippet end()}<Button class="h-11 px-4" onclick={() => (choosing = true)}>{words.change}</Button>{/snippet}
       </PlaceRow>
@@ -77,6 +77,6 @@
   </ul>
 </Step>
 
-{#if choosing && care}
-  <BotsFolderDialog folder={care.folder} onclose={() => (choosing = false)} onchange={(kept) => (server.care = kept)} />
+{#if choosing && upkeep}
+  <BotsFolderDialog folder={upkeep.folder} onclose={() => (choosing = false)} onchange={(kept) => (server.upkeep = kept)} />
 {/if}

@@ -11,8 +11,8 @@ use std::{
 };
 
 use anarchy_engine::{
-    Action, Conversation, Decision, EngineError, EngineEvent, TokenUsage, ToolCall, ToolReply,
-    TurnOutcome, TurnStatus,
+    Action, Conversation, Decision, EngineError, EngineEvent, SiteAsk, TokenUsage, ToolCall,
+    ToolReply, TurnOutcome, TurnStatus,
 };
 use anarchy_store::{
     Answer, Approval, ApprovalId, Ask, Autonomy, Cause, Exact, Guard, PersonId, StepKind,
@@ -42,6 +42,7 @@ use crate::{
 const STOP_GRACE: Duration = Duration::from_secs(5);
 
 const TESTING: &str = "This is a test: nothing is changed. Say what you would do instead.";
+const NOT_FOR_APPS: &str = "Another program asked: it may not change anything.";
 const STOPPED: &str = "The person stopped you.";
 const REFUSED: &str = "The person said no. Do not try to do this another way: do something else, \
     or say what you need.";
@@ -525,6 +526,10 @@ fn what_is_allowed(call: &ToolCall) -> String {
         Action::Browser { on, at, .. } => format!("{} {on:?} {at}", call.input),
         // The same words may write another thing once what is there has changed.
         Action::Outside { shown } => format!("{} {shown:?}", call.input),
+        // The tools take nothing: what is allowed is what they would do, and where.
+        Action::Site {
+            deed, site, amount, ..
+        } => format!("{} {deed:?} {site} {amount:?}", call.input),
         _ => call.input.to_string(),
     }
 }
@@ -614,6 +619,18 @@ impl<'a> Draft<'a> {
         };
         wanted.deed = doing.deed();
         let changes = doing.changes();
+        // Another program changes nothing, and the person is not asked anything for it.
+        let outside = self
+            .turn
+            .errand
+            .as_ref()
+            .is_some_and(|errand| errand.outside);
+        let verdict = if outside && (changes || verdict == Verdict::Ask) {
+            self.inner.store.refused_in(self.turn.id);
+            Verdict::Refuse(NOT_FOR_APPS)
+        } else {
+            verdict
+        };
         let guard = self.turn.step.as_ref().and_then(|step| step.guard);
         let verdict = match &mut self.together {
             Some(together) if guarded(Some(Guard::Test), changes, verdict) != Verdict::Allow => {
@@ -635,14 +652,30 @@ impl<'a> Draft<'a> {
                     tool: call.tool.clone(),
                     input: what_is_allowed(&call),
                 };
-                let each_time = matches!(call.action, Action::Outside { .. }) || doing.pays();
-                let allowed = self.inner.store.allowed(
-                    self.turn.conversation_id.clone(),
-                    self.turn.agent.id.clone(),
-                    exact.clone(),
-                    each_time,
-                    Some(self.turn.id),
-                );
+                let each_time = matches!(call.action, Action::Outside { .. } | Action::Site { .. })
+                    || doing.pays();
+                let allowed = async {
+                    // What is written in a form is written each time: no yes stands for it.
+                    if matches!(
+                        call.action,
+                        Action::Site {
+                            ask: SiteAsk::Form,
+                            ..
+                        }
+                    ) {
+                        return Ok(None);
+                    }
+                    self.inner
+                        .store
+                        .allowed(
+                            self.turn.conversation_id.clone(),
+                            self.turn.agent.id.clone(),
+                            exact.clone(),
+                            each_time,
+                            Some(self.turn.id),
+                        )
+                        .await
+                };
                 match allowed.await {
                     Ok(Some(approved)) => {
                         wanted.approved = Some(approved);

@@ -9,6 +9,7 @@ const en: Words = {
   askedBy: (name, task) => `Asked by ${name}: ${task}`,
   insteadOf: (name) => `In place of ${name}, who could not answer`,
   fromRoutine: (name) => `Routine ${name}`,
+  fromApp: (name) => `Asked by ${name}`,
   apps: {
     inicio: 'Home',
     conversas: 'Chats',
@@ -108,6 +109,9 @@ const en: Words = {
     step: ['Beginning', 'Began', 'Begin'],
     adjust: ['Changing', 'Changed', 'Change'],
     plan: ['Planning', 'Planned', 'Plan'],
+    signIn: ['Signing in to', 'Signed in to', 'Sign in to'],
+    pay: ['Paying on', 'Paid on', 'Pay on'],
+    details: ['Filling in your details on', 'Filled in your details on', 'Fill in your details on'],
   },
   requestNames: {
     step: 'Begin the step',
@@ -123,6 +127,9 @@ const en: Words = {
     handover: 'Hand the browser to you',
     adjust: 'Change a setting',
     plan: 'Start a long work',
+    signIn: 'Sign in to a site',
+    pay: 'Pay on a site',
+    details: 'Fill in your details',
   },
   panelNames: { terminal: 'Terminal', preview: 'App preview', browser: 'Browser' },
   refusal: {

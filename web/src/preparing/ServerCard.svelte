@@ -46,7 +46,7 @@
       const others = app.settings?.sessions.filter((session) => !session.current) ?? []
       return others.toSorted((a, b) => b.at - a.at)[0]?.name ?? words.phone.none
     }
-    const kept = [server.care?.autostart && words.care.saidStarts, app.settings?.backup.daily && words.care.saidCopies].filter((part) => typeof part === 'string')
+    const kept = [server.upkeep?.autostart && words.care.saidStarts, app.settings?.backup.daily && words.care.saidCopies].filter((part) => typeof part === 'string')
     return kept.length > 0 ? capitalized(list(kept)) : words.care.asLeft
   }
 </script>

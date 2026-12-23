@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MomentWindow from '../care/MomentWindow.svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { daysWithCopy, streak } from '../lib/backups'
@@ -24,6 +25,7 @@
 
   let restoring = $state(false)
   let movingOut = $state(false)
+  let goingBack = $state(false)
 </script>
 
 <SettingsCard group="backup" {wanted}>
@@ -50,16 +52,18 @@
       set={(on) => void asking.run(() => app.change({ type: 'setDailyBackup', on }))}
     />
   </ul>
-  <div class="flex gap-1">
+  <div class="flex flex-wrap gap-1">
     <Button class="h-10 px-3.5 max-mid:h-11" aria-busy={asking.busy} onclick={() => void asking.run(() => app.change({ type: 'backUp' }))}>
       {t.backup.now}
     </Button>
     <Button look="quiet" class="h-10 px-2.5 max-mid:h-11" aria-expanded={restoring} onclick={() => (restoring = !restoring)}>
       {t.backup.restore}
     </Button>
+    <Button look="quiet" class="h-10 px-2.5 max-mid:h-11" onclick={() => (goingBack = true)}>{t.care.moments.button}</Button>
   </div>
   <Button look="quiet" class="h-10 self-start px-2.5 max-mid:h-11" onclick={() => (movingOut = true)}>{t.move.button}</Button>
   {#if movingOut}<MoveOutDialog onclose={() => (movingOut = false)} />{/if}
+  {#if goingBack}<MomentWindow onclose={() => (goingBack = false)} />{/if}
   {#if restoring}
     <div class="flex flex-col gap-2 text-13">
       <p>{t.backup.how}</p>

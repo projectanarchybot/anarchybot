@@ -8,7 +8,7 @@
   import { timeOfDay } from '../../lib/format'
   import { dayOf } from '../../lib/page-format'
   import { t } from '../../lib/page-texts'
-  import type { Care, ProgramState } from '../../lib/protocol'
+  import type { ProgramState, Upkeep } from '../../lib/protocol'
   import Alert from '../../ui/Alert.svelte'
   import Button from '../../ui/Button.svelte'
   import Tag from '../../ui/Tag.svelte'
@@ -27,11 +27,11 @@
 
   let asking = $state(false)
   /** What the preparing of the server asked about, changed here afterwards. */
-  let care = $state.raw<Care>()
+  let upkeep = $state.raw<Upkeep>()
   let choosing = $state(false)
   // Apart from the changes of the other cards, which are dropped while one of their asking is on its way.
   const looking = new Asking()
-  onMount(() => void looking.run(async () => (care = await app.ask({ type: 'care' }))))
+  onMount(() => void looking.run(async () => (upkeep = await app.ask({ type: 'upkeep' }))))
 
   const updating = $derived(program.busy === 'updating')
   const restarting = $derived(program.busy === 'restarting')
@@ -75,14 +75,14 @@
       />
       <Rule />
     {/if}
-    {#if care}
-      {const known = $derived(care)}
+    {#if upkeep}
+      {const known = $derived(upkeep)}
       {#if known.autostart !== undefined}
         <ItemRow title={words.start.name} detail={words.start.help} wrap>
-          {#snippet end()}<AutostartSwitch care={known} label={words.start.name} onchange={(kept) => (care = kept)} />{/snippet}
+          {#snippet end()}<AutostartSwitch upkeep={known} label={words.start.name} onchange={(kept) => (upkeep = kept)} />{/snippet}
         </ItemRow>
       {/if}
-      <ItemRow title={words.folder} detail={care.folder} wrap>
+      <ItemRow title={words.folder} detail={upkeep.folder} wrap>
         {#snippet end()}{@render small(words.change, () => (choosing = true))}{/snippet}
       </ItemRow>
       <Rule />
@@ -111,8 +111,8 @@
   </ul>
 </SettingsCard>
 
-{#if choosing && care}
-  <BotsFolderDialog folder={care.folder} onclose={() => (choosing = false)} onchange={(kept) => (care = kept)} />
+{#if choosing && upkeep}
+  <BotsFolderDialog folder={upkeep.folder} onclose={() => (choosing = false)} onchange={(kept) => (upkeep = kept)} />
 {/if}
 
 {#if asking}

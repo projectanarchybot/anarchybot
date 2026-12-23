@@ -4,9 +4,9 @@ use anarchy_core::{BotDefaults, Pace, Way};
 
 use crate::updating::{Busy, Problem};
 use anarchy_core::{
-    AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead,
+    AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     CalendarSummary, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm, FoundSkill,
-    ItemInput, LearnedSkill, Look, MailAccountSummary, MailList, MailMessage, Make, NewBot,
+    ItemInput, Kept, LearnedSkill, Look, MailAccountSummary, MailList, MailMessage, Make, NewBot,
     NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem,
     SpokenLanguage, VoiceStatus,
 };
@@ -20,18 +20,20 @@ use anarchy_store::{
     LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
     MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
     NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
-    PersonId, PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role,
-    Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, ShownSource, Skill, SkillDraft,
-    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trust, Verdict,
-    Wait, WaitId,
+    PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet,
+    Role, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, ShownSource, SitePasswordId,
+    Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind,
+    Teamwork, Trust, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     Plan,
+    care::Care,
+    checkup::Check,
     places::{Pairing, Places},
-    setup::{CareReport, Computer},
+    setup::{Computer, Upkeep},
 };
 
 /// From a tab.
@@ -417,6 +419,44 @@ pub(crate) enum Command {
     RemoveSecret {
         id: SecretId,
     },
+    /// What the person keeps to be written into pages.
+    KeptForPages,
+    PutSitePassword {
+        id: SitePasswordId,
+        site: String,
+        user: String,
+        /// Without one, the password stays as it is.
+        password: Option<Secret>,
+        agent_ids: Vec<AgentId>,
+    },
+    RemoveSitePassword {
+        id: SitePasswordId,
+    },
+    ImportSitePasswords {
+        entries: Vec<Brought>,
+    },
+    PutCard {
+        number: Secret,
+        holder: String,
+        /// As MM/YY.
+        expiry: String,
+    },
+    RemoveCard,
+    PutPersonalData {
+        data: PersonalData,
+    },
+    /// The name and password written in the form of a request.
+    WriteSignIn {
+        approval_id: ApprovalId,
+        user: String,
+        password: Secret,
+        keep: bool,
+    },
+    /// The yes to a purchase, with the code on the back of the card.
+    WritePayment {
+        approval_id: ApprovalId,
+        code: Secret,
+    },
     PutConnector {
         id: ConnectorId,
         name: String,
@@ -470,7 +510,7 @@ pub(crate) enum Command {
     /// What the computer of the server has, for the preparing.
     Computer,
     /// What keeps the server running: whether it starts with the computer, and where bots work.
-    Care,
+    Upkeep,
     SetAutostart {
         on: bool,
         /// The code in the window of the program.
@@ -984,6 +1024,53 @@ pub(crate) enum Command {
     /// The general settings, apart so that they are one everywhere else.
     #[serde(untagged)]
     General(GeneralCommand),
+    /// What keeps the server well.
+    #[serde(untagged)]
+    Care(CareCommand),
+}
+
+/// What the owner asks about the care of the server. Each is answered with
+/// [`Care`](crate::care::Care).
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum CareCommand {
+    Space,
+    CleanSpace,
+    Moments,
+    /// Puts everything back as it was at `at`, and starts again.
+    GoBack {
+        at: i64,
+    },
+    ToolsInDay,
+    SetToolsInDay {
+        on: bool,
+    },
+    Checkup,
+    Repair {
+        check: Check,
+    },
+    AppKeys,
+    MakeAppKey {
+        name: String,
+        bots: Vec<AgentId>,
+        until: Option<i64>,
+    },
+    RemoveAppKey {
+        id: String,
+    },
+    /// What the app of a key asked.
+    AppAsks {
+        id: String,
+    },
+    ConnectorUses,
+    LimitConnector {
+        id: ConnectorId,
+        limit: Option<u32>,
+    },
 }
 
 /// What is asked about the general settings. Each is answered with [`General`].
@@ -1236,6 +1323,7 @@ pub(crate) enum Payload {
     Topics(Vec<Topic>),
     Proposals(Vec<Profile>),
     Settings(Box<Settings>),
+    Kept(Kept),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
     Tools(Tools),
@@ -1276,6 +1364,7 @@ pub(crate) enum Payload {
     Revealed(String),
     Quiet(Option<Quiet>),
     General(General),
+    Care(Care),
     Flows(Vec<Flow>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),
@@ -1304,7 +1393,7 @@ pub(crate) enum Payload {
     Places(Places),
     Pairing(Pairing),
     Computer(Computer),
-    Care(CareReport),
+    Upkeep(Upkeep),
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
     Trust(Trust),
