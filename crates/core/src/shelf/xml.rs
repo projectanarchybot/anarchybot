@@ -5,6 +5,7 @@ use std::borrow::Cow;
 
 use quick_xml::{
     Reader, XmlVersion,
+    escape::resolve_predefined_entity,
     events::{BytesStart, Event},
 };
 
@@ -79,18 +80,14 @@ pub(super) fn walk(xml: &str, mut seen: impl FnMut(Piece<'_>)) -> Result<(), Cor
             Event::Text(text) => seen(Piece::Text(&text.xml10_content())),
             Event::CData(data) => seen(Piece::Text(&data.xml10_content())),
             Event::GeneralRef(entity) => {
+                let mut one = [0; 4];
                 let found = match entity.resolve_char_ref().map_err(|_| unreadable())? {
-                    Some(found) => found,
-                    None => match entity.xml10_content().as_ref() {
-                        "amp" => '&',
-                        "lt" => '<',
-                        "gt" => '>',
-                        "quot" => '"',
-                        "apos" => '\'',
-                        _ => return Err(unreadable()),
-                    },
+                    Some(found) => &*found.encode_utf8(&mut one),
+                    None => {
+                        resolve_predefined_entity(&entity.xml10_content()).ok_or_else(unreadable)?
+                    }
                 };
-                seen(Piece::Text(found.encode_utf8(&mut [0; 4])));
+                seen(Piece::Text(found));
             }
             Event::DocType(_) => return Err(unreadable()),
             Event::Eof => return Ok(()),

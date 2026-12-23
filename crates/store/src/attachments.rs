@@ -5,6 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::{
     AgentId, Attached, Attachment, AttachmentId, ConversationId, FILE_ARRIVED, Happening,
     MessageId, PersonId, Store, StoreError, TurnId, automations, conversations::is_removed,
+    moving::column,
 };
 
 const COLUMNS: &str = "id, name, bytes, kind, extension, heard, said_in, pages, made";
@@ -171,9 +172,7 @@ impl Store {
             let sql = "DELETE FROM attachments WHERE at < ?1
                 AND conversation_id NOT IN (SELECT id FROM conversations)";
             connection.execute(sql, [before])?;
-            let mut query = connection.prepare("SELECT id FROM attachments")?;
-            let kept = query.query_map([], |row| row.get(0))?;
-            Ok(kept.collect::<Result<_, _>>()?)
+            Ok(column(connection, "SELECT id FROM attachments")?)
         };
         self.writer.write(change).await
     }

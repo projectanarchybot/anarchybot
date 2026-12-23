@@ -25,6 +25,7 @@ use anarchy_store::{
 use serde::Serialize;
 
 pub use grid::Merge;
+pub(crate) use grid::column_name;
 pub(crate) use sheets::Cache;
 pub use sheets::{CellView, SheetView};
 

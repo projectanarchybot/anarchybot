@@ -263,7 +263,7 @@ impl Written {
 }
 
 /// The letters of a column, from 0.
-pub(super) fn column_name(mut at: u32) -> String {
+pub(crate) fn column_name(mut at: u32) -> String {
     let mut letters = Vec::new();
     loop {
         // Under 26, so it is a letter.

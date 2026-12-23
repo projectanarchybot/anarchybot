@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OpenFlags, params};
+use rusqlite::{Connection, OpenFlags, params, types::FromSql};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -296,7 +296,7 @@ fn move_folders(
     Ok(())
 }
 
-fn column(connection: &Connection, sql: &str) -> rusqlite::Result<Vec<String>> {
+pub(crate) fn column<T: FromSql>(connection: &Connection, sql: &str) -> rusqlite::Result<Vec<T>> {
     let mut query = connection.prepare(sql)?;
     let found = query.query_map([], |row| row.get(0))?;
     found.collect()

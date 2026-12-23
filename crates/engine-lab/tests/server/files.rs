@@ -13,13 +13,8 @@ impl Running {
     }
 
     async fn upload(&self, conversation: &str, name: &str, bytes: &[u8]) -> Result<Answer> {
-        let origin = self.origin();
-        let headers = [
-            ("Origin", origin.as_str()),
-            ("Cookie", self.cookie.as_str()),
-        ];
         let path = format!("/files?conversation={conversation}&name={name}");
-        self.request("POST", &path, &headers, bytes).await
+        self.changing("POST", &path, bytes).await
     }
 
     /// Uploads and returns the attachment the server made.

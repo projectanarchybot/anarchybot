@@ -2,7 +2,7 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{ConversationId, PersonId, Store, StoreError};
+use crate::{ConversationId, PersonId, Store, StoreError, moving::column};
 
 /// A file of which only some pieces arrived.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,9 +84,7 @@ impl Store {
     pub async fn sweep_uploads(&self, before: i64) -> Result<Vec<String>, StoreError> {
         let change = move |connection: &Connection| {
             connection.execute("DELETE FROM uploads WHERE at < ?1", [before])?;
-            let mut query = connection.prepare("SELECT id FROM uploads")?;
-            let kept = query.query_map([], |row| row.get(0))?;
-            Ok(kept.collect::<Result<_, _>>()?)
+            Ok(column(connection, "SELECT id FROM uploads")?)
         };
         self.writer.write(change).await
     }

@@ -255,6 +255,22 @@ impl Inner {
     }
 
     /// The file with one cell replaced, what was there and whether something is lost.
+    /// Puts `bytes` in place of the file and reads it again, for its size and its words.
+    async fn rewritten(
+        &self,
+        cache: &mut Cache,
+        opened: &Opened,
+        tab: u32,
+        comma: bool,
+        bytes: &[u8],
+    ) -> Result<(i64, String), CoreError> {
+        self.replace(opened, bytes).await?;
+        let loaded = self.load(cache, opened, tab, comma).await?;
+        self.refresh_preview(opened, &loaded).await?;
+        let size = i64::try_from(bytes.len()).map_err(|_| CoreError::TooBig)?;
+        Ok((size, Inner::sheet_words(&loaded.grid)))
+    }
+
     fn patched(
         loaded: &Loaded,
         at: (u32, u32),
@@ -435,11 +451,10 @@ impl Core {
             let mut change = hand.change(opened.kept.id.clone(), before, said);
             change.tab = tab;
             change.cell = Some(name_of(at.0, at.1));
-            self.inner.replace(&opened, &bytes).await?;
-            let loaded = self.inner.load(&mut cache, &opened, tab, comma).await?;
-            self.inner.refresh_preview(&opened, &loaded).await?;
-            let size = i64::try_from(bytes.len()).map_err(|_| CoreError::TooBig)?;
-            let words = Inner::sheet_words(&loaded.grid);
+            let (size, words) = self
+                .inner
+                .rewritten(&mut cache, &opened, tab, comma, &bytes)
+                .await?;
             self.inner
                 .store
                 .record_change(change, size, Some(words), crate::now())
@@ -482,14 +497,10 @@ impl Core {
             .load(&mut cache, &opened, change.tab, comma)
             .await?;
         let (bytes, ..) = Inner::patched(&loaded, at, Replacement::Raw(&change.before))?;
-        self.inner.replace(&opened, &bytes).await?;
-        let loaded = self
+        let (size, words) = self
             .inner
-            .load(&mut cache, &opened, change.tab, comma)
+            .rewritten(&mut cache, &opened, change.tab, comma, &bytes)
             .await?;
-        self.inner.refresh_preview(&opened, &loaded).await?;
-        let size = i64::try_from(bytes.len()).map_err(|_| CoreError::TooBig)?;
-        let words = Inner::sheet_words(&loaded.grid);
         self.inner
             .store
             .record_undone(opened.kept.id.clone(), change.seq, size, Some(words))
