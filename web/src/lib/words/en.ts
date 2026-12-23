@@ -116,6 +116,7 @@ const en: Words = {
     signIn: ['Signing in to', 'Signed in to', 'Sign in to'],
     pay: ['Paying on', 'Paid on', 'Pay on'],
     details: ['Filling in your details on', 'Filled in your details on', 'Fill in your details on'],
+    confirm: ['Pressing the last button:', 'Pressed the last button:', 'Press the last button:'],
   },
   requestNames: {
     step: 'Begin the step',
@@ -134,6 +135,7 @@ const en: Words = {
     signIn: 'Sign in to a site',
     pay: 'Pay on a site',
     details: 'Fill in your details',
+    confirm: 'Press the last button',
   },
   panelNames: { terminal: 'Terminal', preview: 'App preview', browser: 'Browser' },
   refusal: {

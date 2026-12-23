@@ -3,7 +3,9 @@
 use std::{fmt::Write as _, io, sync::Arc};
 
 use anarchy_core::{CoreError, LARGEST_FILE, Upload, Who};
-use anarchy_store::{AttachmentId, AttachmentKind, ConversationId, ItemId, PersonId, StoreError};
+use anarchy_store::{
+    ApprovalId, AttachmentId, AttachmentKind, ConversationId, ItemId, PersonId, StoreError,
+};
 use axum::{
     Extension,
     body::Body,
@@ -120,13 +122,21 @@ async fn receive(
     Ok(Some(json(&attachment)?))
 }
 
+#[derive(Deserialize)]
+pub(crate) struct Asked {
+    /// What the screen reads of a made file, not its bytes.
+    read: Option<u8>,
+}
+
 pub(crate) async fn download(
     State(app): State<Arc<App>>,
     Extension(who): Extension<Who>,
     Path(id): Path<AttachmentId>,
+    Query(Asked { read }): Query<Asked>,
 ) -> Response {
     let opened = async {
-        let (attachment, path) = app.core.attachment(&who.person, id).await?;
+        let read = read.is_some();
+        let (attachment, path) = app.core.attachment(&who.person, id, read).await?;
         let file = File::open(path).await?;
         Ok::<_, CoreError>((attachment, file))
     };
@@ -136,6 +146,25 @@ pub(crate) async fn download(
             (attachment.kind, attachment.bytes),
             file,
         ),
+        Err(error) => refuse(&error),
+    }
+}
+
+/// The page a request was made about.
+pub(crate) async fn page_of_request(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<ApprovalId>,
+) -> Response {
+    match app.core.picture_of(&who.person, id).await {
+        Ok(picture) => (
+            [
+                (header::CONTENT_TYPE, "image/jpeg"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            picture,
+        )
+            .into_response(),
         Err(error) => refuse(&error),
     }
 }

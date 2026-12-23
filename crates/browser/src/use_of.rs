@@ -21,9 +21,18 @@ const TAKEN: &str = "The person took the browser over and did things in it, so n
 const STOPPED: &str = "The person took the browser over in the middle of this.";
 const CHANGED: &str =
     "The page changed since this was allowed, so nothing was done. Read it again.";
+const CHANGED_SINCE: &str = "What the page holds changed since the person said yes, so nothing \
+    was pressed. Read it again and press the button again, which asks them again.";
 const TAKEN_AND_SEEN: &str = "The person took the browser over and did things in it before this.";
 const OUTSIDE_SITES: &str = "The person lets you open only some sites, and this is not one of them. \
     Do not try to reach it another way: say what you need.";
+
+/// What a use was allowed to be.
+struct Allowed<'a> {
+    needs: Needs,
+    at: &'a str,
+    stamp: Option<&'a str>,
+}
 
 /// One use of a tool of the browser.
 #[derive(Debug, Clone)]
@@ -55,20 +64,23 @@ impl Browsers {
                     at: String::new(),
                     needs: Needs::Person,
                     site: None,
+                    last: None,
                 }),
         };
         window.needs(found)
     }
 
-    /// Does it, having been allowed what `needs` says for what is at `at`.
-    pub async fn act(&self, using: Use, needs: Needs, at: &str) -> Done {
+    /// Does it, having been allowed what `needs` says for what is at `at`, and, of a last
+    /// button, what the page held when the person said yes.
+    pub async fn act(&self, using: Use, needs: Needs, at: &str, stamp: Option<&str>) -> Done {
         let window = self.window(&using.conversation);
         let mut held = window.held.subscribe();
         // The tools wait while the person has the browser.
         if held.wait_for(|held| !held).await.is_err() {
             return Done::failed(NO_PAGE);
         }
-        let done = self.act_on(&window, &using, needs, at, &mut held).await;
+        let allowed = Allowed { needs, at, stamp };
+        let done = self.act_on(&window, &using, allowed, &mut held).await;
         done.unwrap_or_else(|error| Done::failed(format!("It was not done: {error}.")))
     }
 
@@ -76,8 +88,7 @@ impl Browsers {
         &self,
         window: &Arc<Window>,
         using: &Use,
-        needs: Needs,
-        at: &str,
+        allowed: Allowed<'_>,
         held: &mut watch::Receiver<bool>,
     ) -> Result<Done, BrowserError> {
         let deed = using.request.deed();
@@ -103,9 +114,7 @@ impl Browsers {
         }
         // Until the person has it in their hands: what this begins may load long after it ends.
         shown.page.keep_to(using.sites.as_deref()).await?;
-        let done = self
-            .perform_on(window, &shown, using, needs, at, held)
-            .await;
+        let done = self.perform_on(window, &shown, using, allowed, held).await;
         if left(&shown.page, using).await? {
             return Ok(Done::failed(OUTSIDE_SITES));
         }
@@ -122,8 +131,7 @@ impl Browsers {
         window: &Arc<Window>,
         shown: &Shown,
         using: &Use,
-        needs: Needs,
-        at: &str,
+        Allowed { needs, at, stamp }: Allowed<'_>,
         held: &mut watch::Receiver<bool>,
     ) -> Result<Done, BrowserError> {
         let deed = using.request.deed();
@@ -136,6 +144,9 @@ impl Browsers {
         let another_site = now.needs == Needs::NewSite && now.site != site_of(at);
         if now.needs != Needs::Person && (now.needs > needs || another_site) {
             return Ok(Done::failed(CHANGED));
+        }
+        if now.last.as_ref().map(|last| last.stamp.as_str()) != stamp {
+            return Ok(Done::failed(CHANGED_SINCE));
         }
         if let Some(site) = now.site {
             window.allow(site);

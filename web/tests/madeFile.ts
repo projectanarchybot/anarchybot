@@ -10,3 +10,6 @@ export async function opensWithSources(page: Page, sources: string, link: string
   await page.getByRole('button', { name: sources }).click()
   await expect(page.getByRole('link', { name: link })).toHaveAttribute('href', url)
 }
+
+/** What a test stands for the server with when a sheet of six formats is read: its table. */
+export const SHEET = { contentType: 'text/plain', body: '| Pousada | Preço |\n| --- | --- |\n| Pousada do Sol | R$ 370 |\n' }

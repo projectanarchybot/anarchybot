@@ -31,6 +31,7 @@ use crate::{
     log,
     long_results::{self, LONGEST, Wanted},
     mail::tools::{MailRequest, PostOffice, mail_tools},
+    making::tools::{Delivery, FileRequest, file_tool},
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
     planning::{PLAN, PlanRequest, plan_tool},
     proposing::{ProposeRequest, Proposer, proposing_tools},
@@ -148,6 +149,8 @@ pub(crate) struct Toolbox {
     post: Option<Arc<PostOffice>>,
     waiter: Arc<Waiter>,
     teller: Arc<Teller>,
+    /// Where the files it makes go.
+    delivery: Arc<Delivery>,
     /// Only the main assistant proposes automations and flows.
     proposer: Option<Arc<Proposer>>,
     /// Only the main assistant changes settings.
@@ -238,6 +241,10 @@ pub(crate) enum Use {
         /// What the person was shown, and said yes to.
         agreed: Option<String>,
     },
+    File {
+        request: FileRequest,
+        delivery: Arc<Delivery>,
+    },
     Report {
         request: ReportRequest,
         researcher: Arc<Researcher>,
@@ -316,6 +323,7 @@ impl Use {
                 watcher,
                 agreed,
             } => watcher.run(request, agreed.as_deref()).await,
+            Self::File { request, delivery } => delivery.run(request).await,
             Self::Report {
                 request,
                 researcher,
@@ -459,11 +467,16 @@ impl Toolbox {
                 if let Request::HandOver { task } = using.request {
                     call.reason = Some(task);
                 }
+                let mut last = intent.last;
+                if let Some(last) = &mut last {
+                    call.reason = agent_browser::told(&call.input, last);
+                }
                 call.action = Action::Browser {
                     deed: intent.deed,
                     on: intent.on,
                     at: intent.at,
                     needs: intent.needs,
+                    last,
                 };
             }
             return;
@@ -536,6 +549,10 @@ impl Toolbox {
             })
             .or_else(|| {
                 ReportRequest::parse(&call.tool, &call.input)
+                    .map(|request| request.map(|request| request.about()))
+            })
+            .or_else(|| {
+                FileRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
             })
         {
@@ -619,6 +636,7 @@ impl Toolbox {
                 || ProposeRequest::parse(tool, input).is_some()
                 || WatchRequest::parse(tool, input).is_some()
                 || ReportRequest::parse(tool, input).is_some()
+                || FileRequest::parse(tool, input).is_some()
                 || AdjustRequest::parse(tool, input).is_some())
     }
 
@@ -656,7 +674,10 @@ impl Toolbox {
         if let Some((browsers, using)) = self.browsing(&call.tool, &call.input) {
             let using = using.map_err(|why| agent_browser::misused(&why))?;
             // Described just before, from the same input.
-            let Action::Browser { at, needs, .. } = &call.action else {
+            let Action::Browser {
+                at, needs, last, ..
+            } = &call.action
+            else {
                 return Err(agent_browser::misused("it was not looked at"));
             };
             return Ok(Use::Browse(Box::new(Browse {
@@ -664,6 +685,7 @@ impl Toolbox {
                 using,
                 needs: *needs,
                 at: at.clone(),
+                stamp: last.as_ref().map(|last| last.stamp.clone()),
                 readings: Arc::clone(&self.readings),
             })));
         }
@@ -773,6 +795,12 @@ impl Toolbox {
                 request: request.map_err(ToolReply::failed)?,
                 watcher: Arc::clone(watcher),
                 agreed: agreed_in(&call.action),
+            });
+        }
+        if let Some(request) = FileRequest::parse(&call.tool, &call.input) {
+            return Ok(Use::File {
+                request: request.map_err(ToolReply::failed)?,
+                delivery: Arc::clone(&self.delivery),
             });
         }
         if let Some((_, researcher)) = &self.web
@@ -1043,12 +1071,18 @@ impl Inner {
                 &agent.profile.name,
             ))
         });
+        offered.push(file_tool().rare());
+        // A process started ahead only offers the tools: it uses none before its turn.
+        let answer = turn.map_or_else(MessageId::random, |turn| turn.answer.id.clone());
+        let delivery = Delivery {
+            inner: Arc::clone(self),
+            turn: turn_id,
+            conversation_id: conversation_id.clone(),
+            answer: answer.clone(),
+        };
         let web = (agent.profile.tools.web || agent.profile.tools.browser).then(|| {
             offered.push(watching_tool().rare());
             offered.extend(report_tools().into_iter().map(OfferedTool::rare));
-            let turn_id = turn.map(|turn| turn.id);
-            // A process started ahead only offers the tools: it uses none before its turn.
-            let answer = turn.map_or_else(MessageId::random, |turn| turn.answer.id.clone());
             let watcher = Watcher::new(
                 Arc::clone(self),
                 turn_id,
@@ -1140,6 +1174,7 @@ impl Inner {
             post,
             waiter: Arc::new(waiter),
             teller: Arc::new(Teller::new(Arc::clone(self), turn_id, agent.id.clone())),
+            delivery: Arc::new(delivery),
             proposer,
             adjuster,
             attended,
