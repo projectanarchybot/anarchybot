@@ -332,7 +332,7 @@ fn free_name(
     id: &AgentId,
     owner: &PersonId,
 ) -> Result<(), StoreError> {
-    let used = used("a", 3);
+    let used = used("a", "?3");
     let sql = format!(
         "SELECT EXISTS (SELECT 1 FROM agents a
             WHERE a.name = ?1 AND a.id <> ?2 AND a.removed_at IS NULL AND {used})"
