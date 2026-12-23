@@ -8,6 +8,8 @@ mod backups;
 mod browser;
 #[path = "server/calls.rs"]
 mod calls;
+#[path = "server/care.rs"]
+mod care;
 #[path = "server/chats.rs"]
 mod chats;
 #[path = "server/conversations.rs"]

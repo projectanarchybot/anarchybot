@@ -10,6 +10,7 @@ const pt = {
   askedBy: (name: string, task: string) => `A pedido de ${name}: ${task}`,
   insteadOf: (name: string) => `No lugar de ${name}, que não pôde responder`,
   fromRoutine: (name: string) => `Rotina ${name}`,
+  fromApp: (name: string) => `Pedido por ${name}`,
   apps: {
     inicio: 'Início',
     conversas: 'Conversas',

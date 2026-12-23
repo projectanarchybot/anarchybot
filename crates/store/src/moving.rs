@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 use crate::{
     ProjectId, StoreError,
     backup::{attached_files, check, vacuum},
+    conversations,
     items::{json, written},
     private,
 };
@@ -70,6 +71,7 @@ const LEFT_HERE: &str = "
     DELETE FROM sessions;
     DELETE FROM browsers;
     DELETE FROM invitations;
+    DELETE FROM app_keys;
     DELETE FROM connector_logins;
     DELETE FROM telegram;
     DELETE FROM whatsapp;
@@ -184,6 +186,8 @@ pub fn copy_to_move(
         )?;
     }
     change.execute_batch(LEFT_HERE)?;
+    // What only an app wrote goes with its key.
+    conversations::remove_where(&change, "app_key IS NOT NULL", at)?;
     forget_sealed_fields(&change, forget)?;
     move_folders(&change, &relocate)?;
     change.commit()?;
@@ -300,9 +304,10 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 33] = [
+    const LEFT: [&str; 34] = [
         "accounts.nonce",
         "accounts.value",
+        "app_keys.token_hash",
         "automations.secret",
         "automations.secret_nonce",
         "browsers.token_hash",

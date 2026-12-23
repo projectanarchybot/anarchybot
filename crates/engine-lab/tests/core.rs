@@ -24,6 +24,8 @@ mod cost;
 mod firm;
 #[path = "core/flows.rs"]
 mod flows;
+#[path = "core/in_day.rs"]
+mod in_day;
 #[path = "core/items.rs"]
 mod items;
 #[path = "core/known.rs"]

@@ -1,16 +1,20 @@
 //! Puts the team behind HTTP and a WebSocket.
 
 mod access;
+mod apps;
 mod attachments;
 mod backups;
 mod browsing;
 mod calls;
+mod care;
+mod checkup;
 mod connection;
 mod desk;
 mod entry;
 mod files;
 mod folders;
 mod general;
+mod going_back;
 mod health;
 mod home;
 mod house;
@@ -30,6 +34,7 @@ mod public;
 mod roles;
 mod session;
 mod settings;
+mod space;
 mod tailnet;
 mod talking;
 mod terminal;
@@ -204,6 +209,10 @@ pub(crate) struct App {
     /// Those of the HTTPS of the program, when it serves it.
     certificates: Option<Arc<https::Certificates>>,
     tailnet: Tailnet,
+    /// What takes room on the disk.
+    folders: space::Folders,
+    /// How going back to a moment went, when it was asked before this start.
+    went: Option<going_back::Went>,
     house: House,
 }
 
@@ -234,6 +243,11 @@ impl Server {
         let screen = Screen::new(config.web).context("this program has no screen: use --web")?;
         let address = given_address(config.address.as_deref(), config.https.as_ref())?;
         private_folder(&config.data)?;
+        // Before the database is opened, which going back puts another in the place of.
+        let went = going_back::at_start(
+            &config.data,
+            &kept_in(&config.data, config.files.as_deref()),
+        );
         // Opened first: it also keeps a second server away from the same data.
         let store = Store::open(&config.data.join(DATABASE)).context("could not open the data")?;
         // Only now: what another server is making is its own.
@@ -317,6 +331,13 @@ impl Server {
             home: config.home.clone(),
             added: Vec::new(),
         };
+        let folders = space::Folders {
+            data: data.clone(),
+            files: vec![settings.files.clone(), data.join("documents")],
+            backups: data.join(BACKUPS),
+            voice: data.join("voice"),
+            profiles: settings.browsing.profiles.clone(),
+        };
         settings.voice = config.voice;
         settings.browsing.program = config.browser;
         settings.browsing.sandbox = config.browser_sandbox;
@@ -391,6 +412,8 @@ impl Server {
             seen: general::Seen::default(),
             certificates,
             tailnet,
+            folders,
+            went,
             house,
         });
         let keeping = tokio::spawn(workspace::keep_current(
@@ -404,6 +427,7 @@ impl Server {
         app.tasks
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
         app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
+        app.spawn(care::watch(Arc::clone(&app), stop.clone()));
         if !contained {
             app.spawn(house::follow(Arc::clone(&app)));
         }
