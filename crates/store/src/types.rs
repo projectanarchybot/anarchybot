@@ -886,6 +886,8 @@ pub struct StartedTurn {
     pub wake: Option<String>,
     /// A routine that says nothing when there is no news.
     pub only_news: bool,
+    /// The turns answered in the same request as this one, each in its own conversation.
+    pub joined: Vec<StartedTurn>,
 }
 
 /// What a turn would start with, known ahead of it.
@@ -988,6 +990,19 @@ pub struct TurnEnd {
     pub retried: bool,
     /// Set when it waits for a service to come back.
     pub down: Option<Down>,
+    pub spent: Spent,
+}
+
+/// Where the time of a turn went while it ran, in milliseconds. What is left of it was spent
+/// writing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Spent {
+    /// Opening the engine.
+    pub opened: i64,
+    /// Thinking until the first word.
+    pub thought: i64,
+    /// Using tools.
+    pub tools: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

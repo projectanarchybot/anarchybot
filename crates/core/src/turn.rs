@@ -11,8 +11,8 @@ use anarchy_engine::{
 };
 use anarchy_store::{
     Autonomy, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard, Interrupted,
-    KeptBriefing, Message, MessageId, Next, StartedTurn, Step, StepKind, StepStatus, StoreError,
-    SwitchWhy, Switched, TurnEnd, TurnResult, Usage, Via, is_not_so, model_of,
+    KeptBriefing, Message, MessageId, Next, Spent, StartedTurn, Step, StepKind, StepStatus,
+    StoreError, SwitchWhy, Switched, TurnEnd, TurnResult, Usage, Via, is_not_so, model_of,
 };
 use tokio::{
     task::JoinSet,
@@ -29,7 +29,9 @@ use crate::{
     notices::Happened,
     now, prices,
     prompt::{self, with_answers, with_interruption},
+    spent::{Clock, Phase},
     team,
+    together::Together,
     toolbox::Toolbox,
 };
 
@@ -113,6 +115,9 @@ pub(crate) struct Draft<'a> {
     pub(crate) quota_is_old: bool,
     /// All that was said, over every message, for a teammate that waits for it.
     pub(crate) whole: Option<String>,
+    clock: Clock,
+    /// Present while routines are answered together.
+    pub(crate) together: Option<Together>,
 }
 
 impl<'a> Draft<'a> {
@@ -121,10 +126,27 @@ impl<'a> Draft<'a> {
         Path::new(&self.turn.folder)
     }
 
+    /// Counts the time until now, and says what the agent is at from now on.
+    pub(crate) fn keep_time(&mut self) {
+        let running = |(step, ..): &(Step, Instant, MessageId)| step.status == StepStatus::Running;
+        let phase = if self.steps.values().any(running) {
+            Phase::Tools
+        } else if self.text.is_empty() && self.answer_id == self.turn.answer.id {
+            Phase::Thinking
+        } else {
+            Phase::Writing
+        };
+        self.clock.enter(phase);
+    }
+
     pub(crate) fn add(&mut self, text: String) {
         self.text.push_str(&text);
         if let Some(whole) = &mut self.whole {
             whole.push_str(&text);
+        }
+        // Whose it is shows only once it is whole.
+        if self.together.is_some() {
+            return;
         }
         self.inner.tell(Event::Text {
             conversation_id: self.turn.conversation_id.clone(),
@@ -288,7 +310,14 @@ impl Inner {
         self.tell_activities(conversation_id, None).await;
 
         let signals = self.signals(turn.id).await;
-        let stop = signals.stop.clone();
+        let asked = signals.stop.clone();
+        // A stop of any of those answered together ends the request they share.
+        let stop = if turn.joined.is_empty() {
+            asked.clone()
+        } else {
+            asked.child_token()
+        };
+        let together = self.together(&turn, &stop).await;
         let mut draft = Draft {
             inner: self,
             turn: &turn,
@@ -307,6 +336,8 @@ impl Inner {
             quota: Vec::new(),
             quota_is_old: false,
             whole: turn.errand.is_some().then(String::new),
+            clock: Clock::start(),
+            together,
         };
         let mut answer = self.answer(&turn, &stop, &mut draft).await;
         let spared = self.go_to_spare(&turn, &answer, &stop, &mut draft).await;
@@ -316,7 +347,9 @@ impl Inner {
         // Who in the end was asked, which what it cost and the session it left are of.
         let ran = spared.as_ref().unwrap_or(&turn);
         let resumed = match draft.silent.clone() {
-            Some(at) if !stop.is_cancelled() => self.after_silence(ran, at, &mut draft).await,
+            Some(at) if !stop.is_cancelled() && draft.together.is_none() => {
+                self.after_silence(ran, at, &mut draft).await
+            }
             _ => None,
         };
         if let Some(next) = &resumed {
@@ -328,6 +361,13 @@ impl Inner {
             && !draft.quota_is_old
         {
             self.note_limits(&account.id, &draft.quota).await;
+        }
+        if let Some(together) = draft.together.take() {
+            let (text, spent) = (draft.text, draft.clock.stop());
+            self.end_together(&turn, together, asked.is_cancelled(), answer, text, spent)
+                .await;
+            self.end_watch(watch);
+            return;
         }
         let quiet = draft.toolbox.quiet();
         if let Some(whole) = draft.whole.take() {
@@ -344,6 +384,7 @@ impl Inner {
         let at = now();
         let mut end = conclude(ran, answer, text, at);
         end.briefing = briefing;
+        end.spent = draft.clock.stop();
         if let Some(message) = silent {
             end.result = TurnResult::Failed(Failure {
                 kind: FailureKind::Silent,
@@ -473,8 +514,12 @@ impl Inner {
             self.go_on_with(account, conversation_id, &turn.agent.id)
                 .await;
         }
+        let answered = done.is_some();
         self.tell_activities(conversation_id, done).await;
         self.tell(Event::Workspace);
+        if answered && let Err(error) = self.keep_spare(&turn).await {
+            log("could not keep a tool for the next conversation", &error);
+        }
     }
 
     /// When to try a service that is down again, and the wait it is part of. `None` once it was
@@ -566,7 +611,11 @@ impl Inner {
 
     /// Counts how the run of a routine went, and returns the one notice of the third failure in
     /// a row, which takes the place of the notice of this one.
-    async fn gave_up_routine(&self, turn: &StartedTurn, ended: bool) -> Option<Happened> {
+    pub(crate) async fn gave_up_routine(
+        &self,
+        turn: &StartedTurn,
+        ended: bool,
+    ) -> Option<Happened> {
         if !(turn.routine && ended) {
             return None;
         }
@@ -589,7 +638,11 @@ impl Inner {
 
     /// Tells the pages that the messages of a run with nothing to tell are gone, and takes away
     /// the conversation when it held nothing else.
-    async fn take_away(self: &Arc<Self>, conversation_id: &ConversationId, gone: [MessageId; 2]) {
+    pub(crate) async fn take_away(
+        self: &Arc<Self>,
+        conversation_id: &ConversationId,
+        gone: [MessageId; 2],
+    ) {
         for message_id in gone {
             self.tell(Event::Gone {
                 conversation_id: conversation_id.clone(),
@@ -625,7 +678,11 @@ impl Inner {
             _ => return None,
         };
         // A teammate that fails has another to answer in its place.
-        if draft.did_something() || turn.errand.is_some() || stop.is_cancelled() {
+        if draft.did_something()
+            || draft.together.is_some()
+            || turn.errand.is_some()
+            || stop.is_cancelled()
+        {
             return None;
         }
         let next = self.spare_for(turn, failure).await?;
@@ -659,6 +716,7 @@ impl Inner {
         let files = self.files.of(&turn.conversation_id);
         let interrupted = turn.interrupted.as_ref();
         let told = match (&turn.step, &turn.errand, &turn.wake) {
+            _ if let Some(together) = &draft.together => together.prompt(turn),
             (Some(step), ..) => prompt::step(step),
             (None, Some(errand), _) => prompt::errand(&turn.news, &errand.from, &errand.task),
             (None, None, Some(wake)) => prompt::woken(&turn.news, wake),
@@ -801,7 +859,7 @@ fn service_gone() -> Answer {
     }
 }
 
-fn conclude(
+pub(crate) fn conclude(
     turn: &StartedTurn,
     answer: Result<Answer, EngineError>,
     text: String,
@@ -825,6 +883,7 @@ fn conclude(
                 usage: Usage::default(),
                 retried: false,
                 down: None,
+                spent: Spent::default(),
             };
         }
     };
@@ -849,6 +908,7 @@ fn conclude(
         usage,
         retried: false,
         down: None,
+        spent: Spent::default(),
     }
 }
 

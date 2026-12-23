@@ -6,6 +6,7 @@
 mod accounts;
 mod agents;
 mod approvals;
+mod asked;
 mod asker;
 mod attachments;
 mod automations;
@@ -41,6 +42,7 @@ mod preferences;
 mod proposals;
 mod readers;
 mod resting;
+mod results;
 mod routines;
 mod schema;
 mod search;
@@ -51,6 +53,7 @@ mod steering;
 mod steps;
 mod team;
 mod tidying;
+mod together;
 mod turns;
 mod types;
 mod unkept;
@@ -72,6 +75,7 @@ use rusqlite::Connection;
 
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use approvals::{Ask, Settled};
+pub use asked::counting;
 pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,
     CALLED, Compared, Condition, EVENT_CHANGED, EVENT_SOON, FILE_ARRIVED, HOURLY, Happening,
@@ -138,7 +142,7 @@ pub use types::{
     ItemId, Language, Learned, Line, MailAccountId, MailDraftId, Manner, Message, MessageId,
     NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona, Place, Profile,
     Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState,
-    SecretId, Shape, SkillIcon, SkillId, SourceError, Stage, StartedTurn, Step, StepKind,
+    SecretId, Shape, SkillIcon, SkillId, SourceError, Spent, Stage, StartedTurn, Step, StepKind,
     StepStatus, Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult,
     TurnState, Usage, WaitId, Why,
 };
@@ -193,6 +197,7 @@ impl Store {
         query: impl FnOnce(&Connection) -> Result<T, StoreError> + Send + 'static,
     ) -> Result<T, StoreError> {
         let readers = Arc::clone(&self.readers);
+        asked::note();
         tokio::task::spawn_blocking(move || readers.read(query))
             .await
             .map_err(|_| StoreError::Stopped)?

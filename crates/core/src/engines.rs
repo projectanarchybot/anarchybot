@@ -28,7 +28,7 @@ use crate::{
     prompt,
     toolbox::Toolbox,
     turn::Draft,
-    warm::{Warm, has_room},
+    warm::{WARM_FOR, Warm, has_room},
 };
 
 pub(crate) use access::Access;
@@ -51,9 +51,21 @@ pub(crate) struct Engines {
     codex_home: PathBuf,
     accounts: AccountFolders,
     warm: sync::Mutex<Vec<Warm>>,
+    /// The one kept for the next conversation of an assistant.
+    spare: sync::Mutex<Option<Spare>>,
     claude: ClaudePool,
     /// One process for each account or service in use.
     codex: Mutex<HashMap<String, Arc<CodexServer>>>,
+}
+
+/// A process of a session no conversation has yet.
+#[derive(Debug)]
+struct Spare {
+    agent_id: AgentId,
+    session: Uuid,
+    /// What it was told is kept in memory, which the turn that takes it must still be told.
+    memory: String,
+    since: Instant,
 }
 
 /// What a tool is given to answer, and the session of the tool that goes on.
@@ -83,6 +95,7 @@ impl Engines {
             codex_home,
             accounts,
             warm: sync::Mutex::default(),
+            spare: sync::Mutex::default(),
             claude: ClaudePool::default(),
             codex: Mutex::default(),
         }
@@ -139,7 +152,16 @@ impl Engines {
                     .then(|| self.take_warm(&turn.conversation_id, &turn.agent.id))
                     .flatten();
                 let known = session.and_then(|session| Uuid::parse_str(session).ok());
-                let session_id = known.or(warmed).unwrap_or_else(Uuid::new_v4);
+                let anew = !asked
+                    && known.is_none()
+                    && warmed.is_none()
+                    && !turn.routine
+                    && turn.step.is_none()
+                    && !draft.toolbox.keeps_nothing();
+                let spared = anew
+                    .then(|| self.take_spare(&turn.agent.id, &briefing.memory))
+                    .flatten();
+                let session_id = known.or(warmed).or(spared).unwrap_or_else(Uuid::new_v4);
                 let options = ClaudeOptions {
                     offered: draft.toolbox.offered(),
                     whose: draft.toolbox.whose().to_owned(),
@@ -362,6 +384,55 @@ impl Engines {
         Ok(())
     }
 
+    /// Starts the one kept for a next conversation, in the place of the one before. It is told of
+    /// no folder of attached files, since there is no conversation yet: reading there is asked for
+    /// and allowed.
+    pub(crate) fn keep_spare(
+        &self,
+        access: &Access,
+        agent: &Agent,
+        briefing: Briefing,
+        folder: &str,
+        toolbox: &Toolbox,
+    ) -> Result<(), EngineError> {
+        self.prepare(access)
+            .map_err(|error| self.not_started(access.engine, error))?;
+        let session = Uuid::new_v4();
+        let options = ClaudeOptions {
+            offered: toolbox.offered(),
+            whose: toolbox.whose().to_owned(),
+            session_id: session,
+            read_also: Vec::new(),
+            ..self.claude_options(access, agent, &briefing, folder, Path::new(""))
+        };
+        self.claude.prewarm(options)?;
+        let spare = Spare {
+            agent_id: agent.id.clone(),
+            session,
+            memory: briefing.memory,
+            since: Instant::now(),
+        };
+        if let Some(before) = self.spare().replace(spare) {
+            self.claude.end(before.session);
+        }
+        Ok(())
+    }
+
+    fn take_spare(&self, agent_id: &AgentId, memory: &str) -> Option<Uuid> {
+        let spare = self.spare().take_if(|spare| spare.agent_id == *agent_id)?;
+        if spare.memory == memory && spare.since.elapsed() < WARM_FOR {
+            Some(spare.session)
+        } else {
+            self.claude.end(spare.session);
+            None
+        }
+    }
+
+    fn spare(&self) -> MutexGuard<'_, Option<Spare>> {
+        // Nothing done under this lock can panic.
+        self.spare.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The session opened ahead for this agent, which its turn takes.
     fn take_warm(&self, conversation_id: &ConversationId, agent_id: &AgentId) -> Option<Uuid> {
         let mut warm = self.warmed();
@@ -373,6 +444,9 @@ impl Engines {
 
     /// Ends every process started ahead, when what it was told must no longer be told.
     pub(crate) fn forget_warm(&self) {
+        if let Some(spare) = self.spare().take() {
+            self.claude.end(spare.session);
+        }
         for warm in self.warmed().drain(..) {
             if let Some(session_id) = warm.session {
                 self.claude.end(session_id);

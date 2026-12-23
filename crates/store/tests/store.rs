@@ -67,6 +67,7 @@ fn end(text: &str, result: TurnResult) -> TurnEnd {
         usage: Usage::default(),
         retried: false,
         down: None,
+        spent: Spent::default(),
     }
 }
 

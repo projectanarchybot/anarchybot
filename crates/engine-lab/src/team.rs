@@ -53,6 +53,8 @@ impl Team {
         };
         let data = folder.path().to_owned();
         let mut settings = Settings::new(programs, data, turns_at_once);
+        // No memory to read, so nothing starts before it is asked for unless a test wants it to.
+        settings.ahead.memory = folder.path().join("meminfo");
         adjust(&mut settings);
         let core = core(&folder, settings.clone()).await?;
         let path = project_folder(&folder);
