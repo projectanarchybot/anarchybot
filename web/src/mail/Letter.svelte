@@ -5,7 +5,7 @@
   import type { MailMessage } from '../lib/protocol'
   import IconButton from '../ui/IconButton.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
-  import { writtenAt } from '../lib/format'
+  import { writtenAt } from '../lib/page-format'
   import { roughNow } from '../lib/clock.svelte'
 
   type Props = {

@@ -2,7 +2,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
-  import { writtenAt } from '../lib/format'
+  import { writtenAt } from '../lib/page-format'
   import { latest } from '../lib/latest.svelte'
   import type { Note } from '../lib/protocol'
   import { MEMORY } from '../lib/route'

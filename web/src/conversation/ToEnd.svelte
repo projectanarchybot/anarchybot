@@ -1,8 +1,9 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Icon from '../ui/Icon.svelte'
+  import { more } from '../ui/moreIcons'
   import { requestCard } from './request'
 
   type Props = {
@@ -54,5 +55,5 @@
 >
   {news}
   {#if !request}<span class="sr-only">{t.toEnd}</span>{/if}
-  <Icon name="arrowDown" />
+  <Icon name={more.arrowDown} />
 </button>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
-  import { fileSize } from '../lib/format'
+  import { fileSize } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import type { Workspace } from '../lib/protocol'
   import Button from '../ui/Button.svelte'

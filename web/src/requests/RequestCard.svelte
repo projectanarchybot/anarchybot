@@ -2,7 +2,7 @@
   import { asking, sends } from '../conversation/describe'
   import { narrow, useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
-  import { minutesUntil } from '../lib/format'
+  import { minutesUntil } from '../lib/page-format'
   import type { Request } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'

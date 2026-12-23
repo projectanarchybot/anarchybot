@@ -1,7 +1,8 @@
 <script lang="ts">
   import { TALKS, type Talk } from '../agents/talk'
   import { useApp, wide } from '../lib/app.svelte'
-  import { COLORS, nameProblem, SHAPES, type NameProblem } from '../lib/agents'
+  import { COLORS, SHAPES } from '../lib/agents'
+  import { nameProblem, type NameProblem } from '../lib/page-agents'
   import { Asking } from '../lib/asking.svelte'
   import type { AgentColor, AgentShape, ReadyBot } from '../lib/protocol'
   import { newId } from '../lib/route'

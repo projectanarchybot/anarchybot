@@ -1,7 +1,7 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
   import GrabHandle from '../ui/GrabHandle.svelte'
   import Icon from '../ui/Icon.svelte'

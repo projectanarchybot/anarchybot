@@ -1566,6 +1566,19 @@ const pt = {
   refuse: 'Recusar',
   answers: { once: 'Autorizado', always: 'Autorizado', refuse: 'Recusado', expired: 'Venceu' },
   sendingAnswer: 'Enviando sua resposta',
+  request: 'O que você precisa',
+  folder: 'Pasta',
+  toEnd: 'Ir para o fim',
+  writing: (name: string) => `${name} está escrevendo`,
+  emptyTitle: (project: string) => `O que vamos fazer em ${project}?`,
+  emptyPlaceholder: 'Conte o que precisa. Use @ para chamar alguém.',
+  whoJoins: 'Quem participa',
+  notStarted: (why: string) => `A conversa não começou. ${why}`,
+  files: (n: number) => (n === 1 ? '1 arquivo' : `${n} arquivos`),
+  seeCode: 'Ver código',
+  attachments: 'Anexos',
+  deletedFile: 'apagado',
+  renamedFrom: (path: string) => `antes ${path}`,
 }
 
 export type PageWords = typeof pt

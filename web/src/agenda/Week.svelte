@@ -1,6 +1,6 @@
 <script lang="ts">
   import { roughNow } from '../lib/clock.svelte'
-  import { dateOf } from '../lib/format'
+  import { dateOf } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import { hourOf, hourRange, onDay, sideBySide, TONES, type Entry, type Proposed } from './week'
   import { dayTitle, hoursOf, shortWeekday } from './when'

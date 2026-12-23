@@ -1,4 +1,5 @@
-import { dayOf, timeOfDay } from '../lib/format'
+import { timeOfDay } from '../lib/format'
+import { dayOf } from '../lib/page-format'
 import { t } from '../lib/page-texts'
 import type { AutomationRun } from '../lib/protocol'
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
-  import { fileSize } from '../lib/format'
+  import { fileSize } from '../lib/page-format'
   import type { Attachment } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import IconButton from '../ui/IconButton.svelte'

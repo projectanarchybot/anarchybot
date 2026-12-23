@@ -1,5 +1,6 @@
 /** Days as the things keep them, `YYYY-MM-DD`, and as a person reads them. */
-import { dateOf, longDay, since, startOfDay, weekdayName } from '../lib/format'
+import { since, startOfDay } from '../lib/format'
+import { dateOf, longDay, weekdayName } from '../lib/page-format'
 import { t } from '../lib/page-texts'
 
 export const dayStart = (day: string): number => new Date(`${day}T00:00:00`).getTime()

@@ -1560,6 +1560,19 @@ const en: PageWords = {
   refuse: 'Refuse',
   answers: { once: 'Authorized', always: 'Authorized', refuse: 'Refused', expired: 'Expired' },
   sendingAnswer: 'Sending your answer',
+  request: 'What you need',
+  folder: 'Folder',
+  toEnd: 'Go to the end',
+  writing: (name) => `${name} is writing`,
+  emptyTitle: (project) => `What are we doing in ${project}?`,
+  emptyPlaceholder: 'Say what you need. Use @ to call someone.',
+  whoJoins: 'Who joins',
+  notStarted: (why) => `The conversation did not start. ${why}`,
+  files: (n) => (n === 1 ? '1 file' : `${n} files`),
+  seeCode: 'See the code',
+  attachments: 'Attachments',
+  deletedFile: 'deleted',
+  renamedFrom: (path) => `was ${path}`,
 }
 
 export default en

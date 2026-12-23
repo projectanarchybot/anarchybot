@@ -1,4 +1,5 @@
-import { choosable, newProfile } from '../agents'
+import { choosable } from '../agents'
+import { newProfile } from '../page-agents'
 import { begin } from '../begin'
 import { parentFolder } from '../folders'
 import {
