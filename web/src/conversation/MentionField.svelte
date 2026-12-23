@@ -1,11 +1,17 @@
+<script module lang="ts">
+  import { later } from '../lib/lazy'
+
+  // Only once someone types an @.
+  const mentionMenu = later(() => import('./MentionMenu.svelte'))
+</script>
+
 <script lang="ts">
   import type { HTMLTextareaAttributes, KeyboardEventHandler } from 'svelte/elements'
   import { touch, useApp } from '../lib/app.svelte'
-  import { choices, mentionAt } from '../lib/mention'
+  import { choices, mentionAt, optionId } from '../lib/mention'
   import type { Activity, Agent } from '../lib/protocol'
   import { newAgentHref } from '../lib/route'
   import MessageField from '../ui/MessageField.svelte'
-  import MentionMenu, { optionId } from './MentionMenu.svelte'
 
   type Props = Omit<HTMLTextareaAttributes, 'value'> & {
     value: string
@@ -96,16 +102,18 @@
   {...rest}
 />
 {#if menu}
-  <MentionMenu
-    {id}
-    agents={menu.agents}
-    query={menu.query}
-    {at}
-    {presentIds}
-    {activities}
-    {inline}
-    onpick={pick}
-    oncreate={() => (location.hash = newAgentHref(menu?.query))}
-    onblur={leave}
-  />
+  {#await mentionMenu() then { default: MentionMenu }}
+    <MentionMenu
+      {id}
+      agents={menu?.agents ?? []}
+      query={menu?.query ?? ''}
+      {at}
+      {presentIds}
+      {activities}
+      {inline}
+      onpick={pick}
+      oncreate={() => (location.hash = newAgentHref(menu?.query))}
+      onblur={leave}
+    />
+  {/await}
 {/if}

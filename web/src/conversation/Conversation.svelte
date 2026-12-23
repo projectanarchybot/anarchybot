@@ -9,6 +9,8 @@
   const stopRun = later(() => import('../flows/StopRun.svelte'))
   // Only while two or more requests wait.
   const joinedRequests = later(() => import('./JoinedRequests.svelte'))
+  // Only once what was said is scrolled away from.
+  const toEnd = later(() => import('./ToEnd.svelte'))
   // Only while a file is being sent.
   const uploads = later(() => import('./Uploads.svelte'))
 </script>
@@ -28,8 +30,6 @@
   import IconButton from '../ui/IconButton.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import LineCount from '../ui/LineCount.svelte'
-  import AttachmentsCard from './AttachmentsCard.svelte'
-  import ChangesCard from './ChangesCard.svelte'
   import Composer from './Composer.svelte'
   import { yesOrNo } from './describe'
   import { Follower, whenNear } from './follow.svelte'
@@ -37,7 +37,6 @@
   import MoreMenu from './MoreMenu.svelte'
   import Pills from './Pills.svelte'
   import { requestCard } from './request'
-  import ToEnd from './ToEnd.svelte'
 
   type Props = { conversation: ConversationView }
   let { conversation }: Props = $props()
@@ -212,7 +211,9 @@
           </div>
         </div>
       {/key}
-      {#if follower.away}<ToEnd {conversation} onend={goToEnd} onsee={see} />{/if}
+      {#if follower.away}
+        {#await toEnd() then { default: ToEnd }}<ToEnd {conversation} onend={goToEnd} onsee={see} />{/await}
+      {/if}
     </div>
 
     <footer
@@ -259,15 +260,8 @@
 {:else if beside}
   <aside class="flex w-74 flex-none flex-col gap-3 overflow-y-auto" aria-label={t.live}>
     {#await sideCards() then { default: SideCards }}
-      <SideCards {conversation} oncall={callSomeone} onreview={() => (reviewing = true)} onremove={takeOut} />
+      <SideCards {conversation} {totals} oncall={callSomeone} onreview={() => (reviewing = true)} onadd={attach} onremove={takeOut} />
     {/await}
-    <!-- With everything shown, the changed lines and the files sent each have a card. -->
-    {#if app.advanced}
-      {#if conversation.changes}
-        <ChangesCard changes={conversation.changes} {...totals} onopen={() => (reviewing = true)} />
-      {/if}
-      <AttachmentsCard attachments={conversation.attachments} onadd={attach} onremove={takeOut} />
-    {/if}
   </aside>
 {/if}
 

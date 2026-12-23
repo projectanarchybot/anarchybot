@@ -15,7 +15,7 @@ export const SKILL_ICONS: Record<SkillIcon, IconSource> = {
   flask: more.flask,
   rocket: more.rocket,
   palette: more.palette,
-  book: 'bookOpen',
+  book: more.bookOpen,
   sparkle: 'sparkle',
   terminal: 'squareTerminal',
   globe: 'globe',
