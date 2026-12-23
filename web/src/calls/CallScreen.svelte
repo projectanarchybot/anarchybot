@@ -64,6 +64,8 @@
     conversation.activities.filter((one) => one.state === 'working' && one.agentId !== speaker),
   )
   const answering = $derived(conversation.activities.some((one) => one.agentId === speaker && one.state === 'working'))
+  /** Read again each time the call counts a second. */
+  const now = $derived(call.time >= 0 ? Date.now() : 0)
 
   /** A phone shows what its camera sees, a computer its screen, where the browser can. */
   const shows = $derived(
@@ -129,7 +131,12 @@
           <Bot agent={other} size={40} state="working" />
           <p class="min-w-0 flex-1">
             {#if narrow.current}
-              <span class="block truncate text-13">{describe(activity, (id) => app.agent(id)).title}</span>
+              <span class="flex gap-3 text-13">
+                <span class="min-w-0 flex-1 truncate">{describe(activity, (id) => app.agent(id)).title}</span>
+                {#if activity.state === 'working'}
+                  <span class="text-green-ink tabular-nums">{stopwatch(Math.max(0, now - activity.since))}</span>
+                {/if}
+              </span>
             {:else}
               <span class="block truncate font-semibold">{other.name}</span>
               <span class="block truncate text-13 text-green-ink">

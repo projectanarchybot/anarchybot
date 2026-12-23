@@ -369,7 +369,9 @@ export class DemoServer implements Connection {
     }
     // The group of a meeting is called by itself, with no other conversation beside it.
     if (this.#call && this.#scene !== 'meet') {
-      this.#conversations.set(callConversation.id, callConversation)
+      // The other bot began a moment ago, as the drawing has it.
+      const activities = callConversation.activities.map((one) => ({ ...one, since: Date.now() - 6000 }))
+      this.#conversations.set(callConversation.id, { ...callConversation, activities })
       const { id, title, agentIds } = callConversation
       this.#workspace = { ...this.#workspace, conversations: [{ id, title, agentIds, latest: title }, ...this.#workspace.conversations] }
     }
