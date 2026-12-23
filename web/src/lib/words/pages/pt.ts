@@ -1551,6 +1551,21 @@ const pt = {
   close: 'Fechar',
   notOpened: 'Binário ou grande demais: não é aberto',
   noLines: 'Nenhuma linha mudou',
+  usage: 'Uso',
+  agents: 'Bots',
+  memory: 'Memória',
+  allowedBy: (name: string) => `Autorizado por ${name}`,
+  wants: (name: string, request: string) => `${name} quer ${request.toLowerCase()}`,
+  authorize: 'Autorizar',
+  authorizeAlways: 'Sempre nesta conversa',
+  goOn: 'Seguir',
+  stopHere: 'Parar',
+  chooseWay: 'Escolha o caminho',
+  addForStep: 'Acrescentar algo (opcional)',
+  wentOn: 'Seguiu',
+  refuse: 'Recusar',
+  answers: { once: 'Autorizado', always: 'Autorizado', refuse: 'Recusado', expired: 'Venceu' },
+  sendingAnswer: 'Enviando sua resposta',
 }
 
 export type PageWords = typeof pt

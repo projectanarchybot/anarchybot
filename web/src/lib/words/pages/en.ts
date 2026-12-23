@@ -1545,6 +1545,21 @@ const en: PageWords = {
   close: 'Close',
   notOpened: 'Binary or too big: not opened',
   noLines: 'No line changed',
+  usage: 'Usage',
+  agents: 'Bots',
+  memory: 'Memory',
+  allowedBy: (name) => `Authorized by ${name}`,
+  wants: (name, request) => `${name} wants to ${request.toLowerCase()}`,
+  authorize: 'Authorize',
+  authorizeAlways: 'Always in this conversation',
+  goOn: 'Go on',
+  stopHere: 'Stop',
+  chooseWay: 'Choose the way',
+  addForStep: 'Add something (optional)',
+  wentOn: 'Went on',
+  refuse: 'Refuse',
+  answers: { once: 'Authorized', always: 'Authorized', refuse: 'Refused', expired: 'Expired' },
+  sendingAnswer: 'Sending your answer',
 }
 
 export default en

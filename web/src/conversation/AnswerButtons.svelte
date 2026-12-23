@@ -5,7 +5,7 @@
   import { why } from '../lib/refusal'
   import { browserHref } from '../lib/route'
   import { choicesOf } from '../flows/path'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import ActionButton from '../ui/ActionButton.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
