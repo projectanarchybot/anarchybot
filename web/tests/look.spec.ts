@@ -322,7 +322,7 @@ function callScreens(): Screen[] {
     {
       name: 'call-muted',
       path: call('listening'),
-      // The fake microphone beeps, which is noticed while muted.
+      setup: (page) => page.addInitScript(TALK.hum),
       prepare: async (page) => {
         await answered(page)
         await press(page, 'Microfone')

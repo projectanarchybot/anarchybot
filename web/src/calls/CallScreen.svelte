@@ -111,7 +111,8 @@
       {/if}
     </header>
 
-    <div class="flex min-h-0 flex-1 flex-col items-center gap-5 overflow-y-auto px-7">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
+    <div class="flex min-h-0 flex-1 flex-col items-center gap-5 overflow-y-auto px-7" role="region" aria-label={t.call.title(agent.name)} tabindex="0">
       <div class="my-auto flex w-full flex-col items-center gap-5 py-3">
         <Face {agent} {call} />
         {#if call.problem}
