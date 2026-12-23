@@ -135,8 +135,8 @@ fn known_or_new(
     Ok(draft.id)
 }
 
-/// The name, or the first of "name 2", "name 3" that `taken` does not have. What holds the name
-/// is shortened, so that it stays no longer than it came.
+/// The name, or the first of "name 2", "name 3" that `taken` does not have. The name is only
+/// shortened where the number would not fit what any name may be.
 /// # Errors
 ///
 /// Fails when `taken` does, or there are too many of the same name.
@@ -147,7 +147,7 @@ pub fn free(
     if !taken(name)? {
         return Ok(name.to_owned());
     }
-    let longest = name.chars().count().max(SHORTEST_ROOM);
+    let longest = name.chars().count().max(ROOM);
     for number in 2..=MOST_NAMESAKES {
         let number = format!(" {number}");
         let kept: String = name.chars().take(longest - number.len()).collect();
@@ -159,6 +159,6 @@ pub fn free(
     Err(StoreError::Taken)
 }
 
-/// A numbered name may be at least this long, however short the name was.
-const SHORTEST_ROOM: usize = 12;
+/// The shortest limit a name of the program has, which a numbered one may always reach.
+const ROOM: usize = 40;
 const MOST_NAMESAKES: u32 = 999;
