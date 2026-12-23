@@ -5,6 +5,7 @@ const pt = {
   language: 'pt-BR',
   unreachable: 'Não consegui falar com o programa',
   checkProgram: 'Confira se o anarchy está aberto no computador.',
+  today: 'hoje',
   settings: 'Configurações',
   askedBy: (name: string, task: string) => `A pedido de ${name}: ${task}`,
   insteadOf: (name: string) => `No lugar de ${name}, que não pôde responder`,

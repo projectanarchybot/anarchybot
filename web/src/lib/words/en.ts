@@ -4,6 +4,7 @@ const en: Words = {
   language: 'en-US',
   unreachable: 'Could not reach the program',
   checkProgram: 'Check that anarchy is running on the computer.',
+  today: 'today',
   settings: 'Settings',
   askedBy: (name, task) => `Asked by ${name}: ${task}`,
   insteadOf: (name) => `In place of ${name}, who could not answer`,
