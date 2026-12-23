@@ -17,15 +17,17 @@
     aside?: Snippet
     /** A step on the way to the submit, or another way out, beside it. */
     middle?: Snippet
+    /** Narrower than usual, for a form of a few short lines. */
+    width?: number
     children: Snippet
   }
-  let { title, submitLabel, busy = false, onclose, onsubmit, aside, middle, children }: Props = $props()
+  let { title, submitLabel, busy = false, onclose, onsubmit, aside, middle, width, children }: Props = $props()
 
   const titleId = $props.id()
 </script>
 
 <!-- A form over the page: a title, what is asked, and the two ways out. -->
-<Modal labelledby={titleId} {onclose}>
+<Modal labelledby={titleId} {onclose} {width}>
   <form
     class="flex min-h-0 flex-col"
     onsubmit={(event) => {

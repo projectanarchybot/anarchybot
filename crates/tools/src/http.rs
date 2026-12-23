@@ -51,19 +51,29 @@ impl Address {
         }
     }
 
+    #[must_use]
+    pub fn is_encrypted(&self) -> bool {
+        self.0.scheme_str() == Some("https")
+    }
+
+    /// The port, when one is written.
+    #[must_use]
+    pub fn port(&self) -> Option<u16> {
+        self.0.port_u16()
+    }
+
     /// Whether what is sent there cannot be read on the way: encrypted, or never leaving this
     /// machine.
     #[must_use]
     pub fn is_private(&self) -> bool {
-        self.0.scheme_str() == Some("https")
-            || matches!(self.0.host(), Some("localhost" | "127.0.0.1" | "[::1]"))
+        self.is_encrypted() || matches!(self.0.host(), Some("localhost" | "127.0.0.1" | "[::1]"))
     }
 
     /// Whether a key may be sent there: encrypted, or going no further than this machine or a
     /// private network. A name is judged by what is written, without asking what it stands for.
     #[must_use]
     pub fn may_carry_a_key(&self) -> bool {
-        self.0.scheme_str() == Some("https") || self.reach() != Reach::World
+        self.is_encrypted() || self.reach() != Reach::World
     }
 
     /// How far from this machine it is, by what is written.

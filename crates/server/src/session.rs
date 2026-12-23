@@ -1211,6 +1211,15 @@ impl Session {
             | Command::SetRole { .. }
             | Command::RemovePerson { .. }
             | Command::Rename { .. }) => return self.people(command).await,
+            command @ (Command::KeptForPages
+            | Command::PutSitePassword { .. }
+            | Command::RemoveSitePassword { .. }
+            | Command::ImportSitePasswords { .. }
+            | Command::PutCard { .. }
+            | Command::RemoveCard
+            | Command::PutPersonalData { .. }
+            | Command::WriteSignIn { .. }
+            | Command::WritePayment { .. }) => return self.kept(command).await,
             Command::SkillFolder { path } => {
                 let found = core.read_skill_folder(&app.home.expand(&path)).await?;
                 return Ok(Some(Payload::SkillFolder(found)));

@@ -52,6 +52,8 @@ mod refusals;
 mod routines;
 #[path = "server/settings.rs"]
 mod settings;
+#[path = "server/sites.rs"]
+mod sites;
 #[path = "server/skills.rs"]
 mod skills;
 #[path = "server/team.rs"]

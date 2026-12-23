@@ -96,6 +96,17 @@ impl Inner {
         if answer == Answer::Expired {
             return Err(CoreError::Invalid("this is not an answer"));
         }
+        self.may_answer(&id, answer, by.as_ref()).await?;
+        self.settle_request(id, answer, by).await
+    }
+
+    /// Takes an answer as it is, having been judged who may give it.
+    pub(crate) async fn settle_request(
+        &self,
+        id: ApprovalId,
+        answer: Answer,
+        by: Option<PersonId>,
+    ) -> Result<(), CoreError> {
         // Whoever takes the listener is the one who tells the turn.
         let listener = self.listeners().remove(&id);
         let settled = self

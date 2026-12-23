@@ -35,6 +35,7 @@ use crate::{
     planning::{PLAN, PlanRequest, plan_tool},
     proposing::{ProposeRequest, Proposer, proposing_tools},
     reports::{ReportRequest, Researcher, report_tools},
+    sites::tools::{self as site_tools, SiteDesk, SiteRequest},
     skills::tools::{self as skill, SkillDesk, SkillRequest, skill_tools},
     team::{AskRequest, Envoy, Mates},
     vault::Secret,
@@ -166,6 +167,8 @@ pub(crate) struct Toolbox {
     browsing: Option<(Arc<Browsers>, BrowserOf)>,
     /// What the pages read in this turn said.
     readings: Arc<Readings>,
+    /// What is written into a page for the person, when the agent may change what is in one.
+    sites: Option<Arc<SiteDesk>>,
 }
 
 /// Whose browser a turn uses, and from where.
@@ -253,6 +256,12 @@ pub(crate) enum Use {
         toolbox: Arc<Toolbox>,
     },
     Browse(Box<Browse>),
+    Site {
+        request: SiteRequest,
+        desk: Arc<SiteDesk>,
+        /// What it was judged to do.
+        judged: Action,
+    },
     /// The rest of an answer too long to have gone whole.
     Kept {
         number: u32,
@@ -324,6 +333,11 @@ impl Use {
                 ToolReply::done("Nobody is waiting to approve it. Go on with it.")
             }
             Self::Browse(browse) => browse.run().await,
+            Self::Site {
+                request,
+                desk,
+                judged,
+            } => desk.run(request, judged).await,
             Self::Kept {
                 number,
                 wanted,
@@ -442,7 +456,16 @@ impl Toolbox {
             }
             return;
         }
-        if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {
+        if let Some((desk, request)) = self.site_use(&call.tool, &call.input) {
+            // One that cannot be done at all asks nothing, and says why when it is run.
+            call.action = match request {
+                Ok(request) => desk.judge(&request).await.ok(),
+                Err(_) => None,
+            }
+            .unwrap_or_else(|| Action::Own {
+                about: String::new(),
+            });
+        } else if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {
             let plan = request.map(PlanRequest::plan).unwrap_or_default();
             let shown = (self.attended && !plan.trim().is_empty()).then_some(plan);
             call.action = judged(shown, String::new());
@@ -547,6 +570,17 @@ impl Toolbox {
         Some((browsers, using))
     }
 
+    /// What a tool that writes into a page was asked, when the agent has them.
+    fn site_use(
+        &self,
+        tool: &str,
+        input: &Value,
+    ) -> Option<(&Arc<SiteDesk>, Result<SiteRequest, String>)> {
+        let desk = self.sites.as_ref()?;
+        let request = own_use(&site_tools::TOOLS, tool, input)?;
+        Some((desk, request))
+    }
+
     fn is_request(&self, tool: &str) -> bool {
         tool == REQUEST_TOOL && !self.secrets.is_empty()
     }
@@ -634,6 +668,13 @@ impl Toolbox {
             return Err(ToolReply::failed(
                 "Propose only when the person asks for it. Nothing was kept.",
             ));
+        }
+        if let Some((desk, request)) = self.site_use(&call.tool, &call.input) {
+            return Ok(Use::Site {
+                request: request.map_err(ToolReply::failed)?,
+                desk: Arc::clone(desk),
+                judged: call.action.clone(),
+            });
         }
         if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {
             request.map_err(ToolReply::failed)?;
@@ -1004,6 +1045,16 @@ impl Inner {
             (None, _) => None,
         };
         let has_browser = agent.profile.tools.browser && self.browsers.available();
+        let writes = has_browser && agent.profile.autonomy != Autonomy::Read;
+        let sites = writes.then(|| {
+            offered.extend(site_tools::site_tools());
+            Arc::new(SiteDesk {
+                inner: Arc::clone(self),
+                turn: turn.map(|turn| turn.id),
+                conversation: conversation_id.clone(),
+                agent: agent.id.clone(),
+            })
+        });
         let browsing = has_browser.then(|| {
             let changes = agent.profile.autonomy != Autonomy::Read;
             offered.extend(browser_tools(changes).into_iter().map(OfferedTool::rare));
@@ -1070,6 +1121,7 @@ impl Inner {
             envoy,
             browsing,
             readings: Arc::default(),
+            sites,
         })
     }
 }

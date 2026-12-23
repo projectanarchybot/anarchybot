@@ -8,6 +8,8 @@ use std::{
 
 use serde_json::Value;
 
+use crate::hush::Known;
+
 /// Characters of one part of a page.
 pub(crate) const PART: usize = 12_000;
 const LONGEST_TEXT: usize = 300;
@@ -39,18 +41,80 @@ const PLAIN: &[&str] = &[
     "RootWebArea",
 ];
 const HIDDEN: &str = "(the person types this; it is not shown)";
+const IN_PIECES: &str = "(The page shows a kept value letter by letter, so it is not read.)\n";
+
+/// The nodes of a tree, from first to last.
+fn nodes(tree: &Value) -> &[Value] {
+    tree["nodes"].as_array().map_or(&[], Vec::as_slice)
+}
+
+fn by_id(nodes: &[Value]) -> HashMap<&str, &Value> {
+    nodes
+        .iter()
+        .filter_map(|node| Some((node["nodeId"].as_str()?, node)))
+        .collect()
+}
+
+/// The children of a node, the last first, as a stack takes them.
+fn children<'a>(
+    node: &'a Value,
+    by_id: &HashMap<&str, &'a Value>,
+) -> impl Iterator<Item = &'a Value> {
+    let ids = node["childIds"].as_array().into_iter().flatten().rev();
+    ids.filter_map(|id| by_id.get(id.as_str()?).copied())
+}
+
+/// Whether the loose texts of the page, put together, still say what was taken out of each.
+fn in_pieces(trees: &[Value], known: &Known) -> bool {
+    let texts = trees
+        .iter()
+        .flat_map(nodes)
+        .filter(|node| node["role"]["value"] == "StaticText")
+        .filter_map(|node| node["name"]["value"].as_str());
+    let pieces: String = texts.map(|text| known.scrub(text)).collect();
+    known.is_in_pieces(&pieces)
+}
+
+/// The nodes that say a value, fields of the person aside, which are hidden as they are. What is
+/// inside one of them goes with it. `None` when one cannot be pointed at.
+pub(crate) fn holders(trees: &[Value], secrets: &HashSet<i64>, known: &Known) -> Option<Vec<i64>> {
+    if in_pieces(trees, known) {
+        return None;
+    }
+    let mut found = Vec::new();
+    for tree in trees {
+        let nodes = nodes(tree);
+        let by_id = by_id(nodes);
+        let mut waiting: Vec<&Value> = nodes.first().into_iter().collect();
+        while let Some(node) = waiting.pop() {
+            let backend = node["backendDOMNodeId"].as_i64();
+            if backend.is_some_and(|backend| secrets.contains(&backend)) {
+                continue;
+            }
+            let says = ["name", "value"].into_iter().any(|part| {
+                let text = node[part]["value"].as_str();
+                text.is_some_and(|text| known.is_in(text))
+            });
+            // The page as a whole is named by its title, which is not drawn in it.
+            if says && node["role"]["value"] != "RootWebArea" {
+                found.push(backend?);
+                continue;
+            }
+            waiting.extend(children(node, &by_id));
+        }
+    }
+    Some(found)
+}
 
 /// The trees of the frames of a page, the main one first.
-pub(crate) fn outline(trees: &[Value], secrets: &HashSet<i64>) -> String {
+pub(crate) fn outline(trees: &[Value], secrets: &HashSet<i64>, known: &Known) -> String {
+    if !known.is_empty() && in_pieces(trees, known) {
+        return IN_PIECES.to_owned();
+    }
     let mut text = String::new();
     for tree in trees {
-        let Some(nodes) = tree["nodes"].as_array() else {
-            continue;
-        };
-        let by_id: HashMap<_, _> = nodes
-            .iter()
-            .filter_map(|node| Some((node["nodeId"].as_str()?, node)))
-            .collect();
+        let nodes = nodes(tree);
+        let by_id = by_id(nodes);
         // Node, how deep it is shown, and what was already said of what holds it.
         let mut waiting: Vec<(&Value, usize, &str)> = nodes
             .first()
@@ -58,7 +122,7 @@ pub(crate) fn outline(trees: &[Value], secrets: &HashSet<i64>) -> String {
             .into_iter()
             .collect();
         while let Some((node, depth, said)) = waiting.pop() {
-            let shown = line(node, secrets, said);
+            let shown = line(node, secrets, known, said);
             let (depth, said) = match &shown {
                 Some(line) => {
                     // Writing to a string never fails.
@@ -70,13 +134,7 @@ pub(crate) fn outline(trees: &[Value], secrets: &HashSet<i64>) -> String {
                 }
                 None => (depth, said),
             };
-            let children = node["childIds"].as_array().into_iter().flatten();
-            let mut children: Vec<_> = children
-                .filter_map(|id| by_id.get(id.as_str()?))
-                .map(|child| (*child, depth, said))
-                .collect();
-            children.reverse();
-            waiting.extend(children);
+            waiting.extend(children(node, &by_id).map(|child| (child, depth, said)));
         }
     }
     without_card_numbers(&text)
@@ -111,7 +169,12 @@ struct Line<'a> {
     hides: bool,
 }
 
-fn line<'a>(node: &'a Value, secrets: &HashSet<i64>, said: &str) -> Option<Line<'a>> {
+fn line<'a>(
+    node: &'a Value,
+    secrets: &HashSet<i64>,
+    known: &Known,
+    said: &str,
+) -> Option<Line<'a>> {
     if node["ignored"] == true {
         return None;
     }
@@ -130,10 +193,12 @@ fn line<'a>(node: &'a Value, secrets: &HashSet<i64>, said: &str) -> Option<Line<
     if !secret && !marked && name.is_empty() && role != "image" {
         return None;
     }
+    // Taken out before the text is cut, which would leave a part of it.
+    let said_name = short(&known.scrub(name));
     let mut text = if role == "StaticText" {
-        short(name)
+        said_name
     } else {
-        format!("- {role} \"{}\"", short(name))
+        format!("- {role} \"{said_name}\"")
     };
     if let Some(backend) = backend
         && (marked || secret)
@@ -148,7 +213,7 @@ fn line<'a>(node: &'a Value, secrets: &HashSet<i64>, said: &str) -> Option<Line<
         if let Some(value) = node["value"]["value"].as_str()
             && !value.is_empty()
         {
-            let _ = write!(text, " value \"{}\"", short(value));
+            let _ = write!(text, " value \"{}\"", short(&known.scrub(value)));
         }
         for state in ["checked", "selected", "expanded", "disabled", "required"] {
             match property(node, state) {
@@ -253,15 +318,17 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::hush::Hush;
+
+    fn node(id: &str, backend: i64, role: &str, name: &str, children: &[&str]) -> Value {
+        json!({
+            "nodeId": id, "backendDOMNodeId": backend, "childIds": children,
+            "role": {"value": role}, "name": {"value": name},
+        })
+    }
 
     #[test]
     fn marks_what_can_be_acted_on_and_hides_what_the_person_types() {
-        let node = |id: &str, backend: i64, role: &str, name: &str, children: &[&str]| {
-            json!({
-                "nodeId": id, "backendDOMNodeId": backend, "childIds": children,
-                "role": {"value": role}, "name": {"value": name},
-            })
-        };
         let mut password = node("4", 4, "textbox", "Senha", &["5"]);
         password["value"] = json!({"value": "••••"});
         let tree = json!({"nodes": [
@@ -272,12 +339,47 @@ mod tests {
             node("5", 5, "StaticText", "hunter2", &[]),
         ]});
 
-        let text = outline(&[tree], &HashSet::from([4]));
+        let nothing = Hush::default().known(&[]);
+        let text = outline(std::slice::from_ref(&tree), &HashSet::from([4]), &nothing);
 
         assert_eq!(
             text,
             format!("- button \"Entrar\" [e2]\n- textbox \"Senha\" [e4] {HIDDEN}\n")
         );
+    }
+
+    #[test]
+    fn what_was_written_for_the_person_is_not_read_again() {
+        let hush = Hush::default();
+        hush.add("hunter2 x");
+        let known = hush.known(&[]);
+        let copied = json!({"nodes": [
+            node("1", 1, "RootWebArea", "Loja", &["2", "3"]),
+            node("2", 2, "button", "hunter2 x", &[]),
+            node("3", 3, "StaticText", "is hunter2 x", &[]),
+        ]});
+        let letters: Vec<_> = "hunter2x"
+            .chars()
+            .enumerate()
+            .map(|(at, letter)| {
+                let id = format!("l{at}");
+                node(&id, 10, "StaticText", &letter.to_string(), &[])
+            })
+            .collect();
+        let split = json!({"nodes": letters});
+
+        let text = outline(std::slice::from_ref(&copied), &HashSet::new(), &known);
+
+        assert!(!text.contains("hunter"), "{text}");
+        assert_eq!(
+            holders(&[copied], &HashSet::new(), &known),
+            Some(vec![2, 3])
+        );
+        assert_eq!(
+            outline(std::slice::from_ref(&split), &HashSet::new(), &known),
+            IN_PIECES
+        );
+        assert_eq!(holders(&[split], &HashSet::new(), &known), None);
     }
 
     #[test]

@@ -6,6 +6,7 @@
   import { minutesUntil } from '../lib/page-format'
   import type { Request } from '../lib/protocol'
   import { t } from '../lib/page-texts'
+  import { titleOfForm } from '../sites/title'
   import WaitingCard from '../ui/WaitingCard.svelte'
   import RequestAnswer from './RequestAnswer.svelte'
 
@@ -18,6 +19,7 @@
   const app = useApp()
   const agent = $derived(app.agent(request.agentId))
   const approval = $derived(request.approval)
+  const form = $derived(titleOfForm(approval))
   const out = $derived(sends(approval))
   const minutes = $derived(minutesUntil(approval.expiresAt, now()))
   const left = $derived(minutes < SOON ? t.requests.expiresIn(minutes) : undefined)
@@ -27,11 +29,14 @@
     return left ? `${agent.name}, ${left.toLowerCase()}` : agent.name
   })
   // What will be done is read before saying yes: a phone leaves out only the reason.
-  const what = $derived(approval.change ? lineOf(approval.change) : out ? approval.command : (approval.command ?? approval.target))
+  // A form says what it is about in its heading.
+  const what = $derived(
+    form ? undefined : approval.change ? lineOf(approval.change) : out ? approval.command : (approval.command ?? approval.target),
+  )
   const why = $derived(narrow.current ? undefined : approval.reason)
 </script>
 
-<WaitingCard {agent} title={asking(approval)} {first}>
+<WaitingCard {agent} title={form ?? asking(approval)} {first}>
   {#snippet lines()}
     <p class="truncate text-13 text-muted">{under}</p>
     {#if left && (out || !narrow.current)}<p class="text-13 text-orange-ink">{left}</p>{/if}

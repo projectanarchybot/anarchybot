@@ -15,6 +15,7 @@ import { publicCopy } from './publicCopy'
 import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
+import { PASSWORDS } from './sitesFile'
 import { composer, QUIET, say } from './steer'
 import { answeredAloud, holdMic, recorded, TALK, VOICE } from './talking'
 
@@ -474,6 +475,44 @@ function trustScreens(): Screen[] {
 const agendaLoaded = async (page: Page) => expect(page.getByRole('button', { name: /Dentista/ })).toBeVisible()
 const mailLoaded = async (page: Page) => expect(page.getByRole('link', { name: 'Correios', exact: true })).toBeVisible()
 
+/** The screens of the passwords, on a computer and on a phone. */
+function siteScreens(): Screen[] {
+  const settings = '/?scene=sites#/configuracoes'
+  const signing = async (page: Page) => {
+    await page.getByRole('textbox', { name: 'Nome de usuário ou e-mail' }).fill('marina')
+    await page.getByLabel('Senha', { exact: true }).fill('segredo-de-luz')
+  }
+  const listed = (page: Page) => expect(page.getByRole('region', { name: 'Senhas dos sites' })).toContainText('mercadoexemplo.com')
+  const states: Screen[] = [
+    { name: 'senhas', path: `${settings}/senhas`, prepare: listed },
+    { name: 'senhas-dados', path: `${settings}/dados`, prepare: (page) => expect(page.getByText('Rua das Acácias, 120')).toBeVisible() },
+    {
+      name: 'senhas-guardar',
+      path: `${settings}/senhas`,
+      prepare: async (page) => {
+        await listed(page)
+        await press(page, 'Guardar uma senha')
+        await page.getByRole('textbox', { name: 'Site' }).fill('luz.exemplo.com')
+        await signing(page)
+        await page.getByRole('switch', { name: 'Tobias' }).check()
+      },
+    },
+    {
+      name: 'senhas-trazer',
+      path: `${settings}/senhas`,
+      prepare: async (page) => {
+        await listed(page)
+        await page.locator('input[type=file][accept*=".csv"]').setInputFiles(PASSWORDS)
+        await expect(page.getByRole('button', { name: 'Trazer 3' })).toBeVisible()
+      },
+    },
+    { name: 'senhas-entrar', path: '/?scene=sites#/conversa/luz', prepare: signing },
+    { name: 'senhas-pagar', path: '/?scene=sites#/conversa/petshop', prepare: (page) => expect(page.getByText('Cartão final 4021')).toBeVisible() },
+    { name: 'senhas-inicio', path: '/?scene=sites', prepare: (page) => expect(page.getByLabel('Código de trás do cartão')).toBeVisible() },
+  ]
+  return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
+}
+
 /** Each state of talking and listening, on a computer and on a phone. */
 function voiceScreens(): Screen[] {
   const off = '/?scene=still&voice=off#/conversa/agenda'
@@ -865,6 +904,7 @@ const screens: Screen[] = [
   ...anywhereScreens(),
   ...careScreens(),
   ...voiceScreens(),
+  ...siteScreens(),
   ...callScreens(),
   ...(
     [
