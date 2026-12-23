@@ -411,7 +411,7 @@ impl Core {
         seen: Option<&str>,
         comma: bool,
     ) -> Result<CellSaved, CoreError> {
-        let mut opened = self.file_of(&hand.person, sight, id).await?;
+        let mut opened = self.file_of(&hand.person, sight.clone(), id).await?;
         let mut cache = self.inner.shelf.lock().await;
         let mut saved = CellSaved {
             id: opened.kept.id.clone(),
@@ -444,7 +444,9 @@ impl Core {
             if lossy {
                 let name = copy_name(&opened.kept, comma);
                 let id = self.keep_copy(hand, &opened, name, &bytes).await?;
-                opened = self.file_of(&hand.person, sight, id.clone()).await?;
+                opened = self
+                    .file_of(&hand.person, sight.clone(), id.clone())
+                    .await?;
                 saved.id = id;
                 saved.copy = true;
             }

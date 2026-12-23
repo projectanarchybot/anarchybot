@@ -417,7 +417,7 @@ struct Inner {
     /// Where the files of the documents are.
     documents: PathBuf,
     /// The sheet open at the side, and the order of the saves of files.
-    shelf: std::sync::Arc<shelf::Lock>,
+    shelf: Arc<shelf::Lock>,
     /// The uploads a piece is being written to right now.
     sending: uploads::Busy,
     /// Where the program keeps what is its own, which no bot changes.

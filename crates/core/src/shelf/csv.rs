@@ -24,10 +24,13 @@ pub(super) struct Table {
 fn delimiter_of(text: &str) -> char {
     let mut quoted = false;
     let mut counts = [(';', 0), (',', 0), ('\t', 0)];
-    for one in text.chars().take_while(|one| quoted || *one != '\n') {
+    for one in text.chars() {
         if one == '"' {
             quoted = !quoted;
         } else if !quoted {
+            if one == '\n' {
+                break;
+            }
             for (mark, count) in &mut counts {
                 *count += usize::from(one == *mark);
             }
