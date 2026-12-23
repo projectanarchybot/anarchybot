@@ -173,7 +173,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         } => {
             let mut things = vec![
                 Made(Named::Conversation(conversation_id.clone())),
-                Bots(agent_ids),
+                Bots(agent_ids, None),
             ];
             things.extend(folder_id.iter_mut().map(Folder));
             things
