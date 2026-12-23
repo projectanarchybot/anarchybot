@@ -55,7 +55,7 @@ test('a button says what it does before doing it, and can be left for every day'
   await asked.getByRole('switch', { name: /Fazer todo dia, às 07:00/ }).check()
   await asked.getByRole('button', { name: 'Atualizar', exact: true }).click()
 
-  await expect(page.getByText('Procure de novo os preços da viagem para Recife.')).toBeVisible()
+  await expect(page.getByRole('paragraph').filter({ hasText: 'Procure de novo os preços da viagem para Recife.' })).toBeVisible()
   await page.evaluate(() => (location.hash = '#/rotinas'))
   await expect(page.getByText('Viagem para Recife').first()).toBeVisible()
 })
