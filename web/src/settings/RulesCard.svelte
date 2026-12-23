@@ -53,14 +53,14 @@
   </ul>
   {#if app.participates}
     <form
-      class="flex gap-2"
+      class="flex flex-wrap gap-2"
       onsubmit={(event) => {
         event.preventDefault()
         void add()
       }}
     >
-      <input class="control h-11 min-w-0 flex-1 max-mid:text-16" autocomplete="off" maxlength="300" aria-label={t.rules.title} placeholder={t.rules.placeholder} bind:value={written} />
-      <Button class="h-11 px-4" type="submit" inert={changing.busy}>{t.rules.add}</Button>
+      <input class="control h-11 min-w-56 flex-1 max-mid:text-16" autocomplete="off" maxlength="300" aria-label={t.rules.title} placeholder={t.rules.placeholder} bind:value={written} />
+      <Button class="ml-auto h-11 px-4" type="submit" inert={changing.busy}>{t.rules.add}</Button>
     </form>
   {/if}
 </section>

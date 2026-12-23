@@ -61,7 +61,7 @@
       <Bot agent={app.agent(told.agentId)} size={36} state="done" />
       <div class="min-w-0 flex-1">
         <p class="truncate leading-5 font-semibold">{told.when}</p>
-        <p class="truncate text-13 text-muted">{told.does}</p>
+        <p class="line-clamp-2 text-13 text-muted">{told.does}</p>
       </div>
       <Button class="h-11 px-4" onclick={() => onuse(form!)}>{t.write.use}</Button>
     </div>

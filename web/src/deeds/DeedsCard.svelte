@@ -85,7 +85,7 @@
   }
 </script>
 
-<section class="card flex-none gap-3! rounded-3xl! p-5!" aria-labelledby="deeds-title">
+<section class="card @container flex-none gap-3! rounded-3xl! p-5!" aria-labelledby="deeds-title">
   <div class="flex items-center gap-3">
     <IconTile icon={more.history} tone="violet" />
     <h2 class="flex-1 text-16 font-semibold" id="deeds-title">{t.deeds.title}</h2>
@@ -100,7 +100,8 @@
         <li class="flex min-h-14 items-center gap-3" aria-label={words}>
           <Bot agent={app.agent(deed.agentId)} size={36} state="resting" />
           <div class="min-w-0 flex-1">
-            <p class="truncate leading-5 font-semibold" title={words}>{words}</p>
+            <!-- One line as drawn; where the card is narrower than the drawing, two, so that it can be read. -->
+            <p class="line-clamp-2 leading-5 font-semibold @min-[22rem]:line-clamp-1" title={words}>{words}</p>
             <p class="truncate text-13 text-muted">{under(deed)}</p>
           </div>
           {#if deed.back === 'never'}
