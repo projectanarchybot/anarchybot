@@ -129,8 +129,10 @@ impl Store {
                     WHEN s.kind = 'note' THEN n.id IS NOT NULL
                         AND (n.owner IS NULL OR n.owner = ?3)
                     WHEN s.kind = 'page' THEN p.id IS NOT NULL
+                        AND (p.owner IS NULL OR p.owner = ?3)
                     WHEN i.id IS NOT NULL THEN i.owner IS NULL OR i.owner = ?3
-                    WHEN c.id IS NOT NULL THEN c.unkept_of IS NULL OR c.unkept_of = ?3
+                    WHEN c.id IS NOT NULL THEN c.unkept_of = ?3 OR c.unkept_of IS NULL
+                        AND (c.owner IS NULL OR c.owner = ?3)
                     ELSE s.owner IS NULL OR s.owner = ?3 END
                 ORDER BY s.rowid";
             let shown = connection

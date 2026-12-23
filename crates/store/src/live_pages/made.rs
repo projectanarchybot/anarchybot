@@ -47,6 +47,7 @@ impl Store {
                     FROM changes c
                     JOIN conversations v ON v.id = c.conversation_id
                         AND v.removed_at IS NULL AND v.unkept_of IS NULL
+                        AND (v.owner IS NULL OR v.owner = ?2)
                     JOIN changed_files f ON f.conversation_id = c.conversation_id
                     WHERE c.agent_id = ?1 AND f.mode IS NULL
                 ORDER BY 3 DESC LIMIT ?3";

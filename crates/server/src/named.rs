@@ -416,3 +416,118 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         ) => Vec::new(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use anyhow::{Context, Result};
+    use serde_json::Value;
+
+    use super::*;
+
+    /// Commands whose ids this place does not ask about, each for one of these reasons.
+    const ELSEWHERE: &[&str] = &[
+        // Looked up for the person who asks, by the query that does them: pages, things, mail,
+        // calendars and what is known of each.
+        "livePage",
+        "tickPage",
+        "keepPage",
+        "sharePage",
+        "restorePage",
+        "removePage",
+        "linkPage",
+        "unlinkPage",
+        "itemHistory",
+        "moveItem",
+        "startItem",
+        "finishItem",
+        "removeItem",
+        "undoItem",
+        "revealItemField",
+        "removeCalendar",
+        "removeMailAccount",
+        "mailMessage",
+        "removeMailDraft",
+        "sendMailDraft",
+        "unsubscribeMail",
+        "stopAwaitingMail",
+        "answerProposal",
+        "removeMemoryNote",
+        "correctFact",
+        "restoreFact",
+        "pinFact",
+        "confirmFact",
+        "factHistory",
+        "answerFinding",
+        "arrange",
+        "undoAdjustment",
+        "endSession",
+        "removeRule",
+        "undoDeed",
+        "cancelWait",
+        "callBack",
+        "callHangUp",
+        "callPlayed",
+        // Of everybody.
+        "project",
+        "skill",
+        "skillVersions",
+        "restoreSkillVersion",
+        "removeSkill",
+        "removeGroup",
+        "acceptFlow",
+        "removeFlow",
+        "setAutomation",
+        "removeAutomation",
+        // Made anew.
+        "createAgent",
+        "addBot",
+        // Of the installation, which the role holds.
+        "setRole",
+        "inviteLink",
+        "removeInvite",
+        "removePerson",
+        "putAccount",
+        "useAccount",
+        "removeAccount",
+        "putProvider",
+        "removeProvider",
+        "installTool",
+        "updateTool",
+        "removeTool",
+        "putConnector",
+        "removeConnector",
+        "signIn",
+        "signOut",
+        "removeSecret",
+        "resizeTerminal",
+        "closeTerminal",
+        "connectWhatsapp",
+    ];
+
+    fn carries_an_id(written: &Value) -> bool {
+        match written {
+            Value::Object(fields) => fields.iter().any(|(name, value)| {
+                let id = name == "id" || name.ends_with("Id") || name.ends_with("Ids");
+                (id && !value.is_null()) || carries_an_id(value)
+            }),
+            Value::Array(values) => values.iter().any(carries_an_id),
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn every_command_that_carries_an_id_asks_about_it() -> Result<()> {
+        let table: BTreeMap<String, Vec<Value>> = serde_json::from_str(include_str!("roles.json"))?;
+        for written in table.values().flatten() {
+            let kind = written["type"].as_str().context("no type")?;
+            let mut command: Command = serde_json::from_value(written.clone())?;
+            let asks = !things(&mut command).is_empty();
+            if carries_an_id(written) {
+                assert!(asks || ELSEWHERE.contains(&kind), "{kind} asks nothing");
+            }
+        }
+        Ok(())
+    }
+}

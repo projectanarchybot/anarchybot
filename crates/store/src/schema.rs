@@ -168,6 +168,41 @@ mod tests {
     }
 
     #[test]
+    fn who_was_in_goes_on_seeing_what_they_saw() -> Result<()> {
+        /// The migrations before the one of who sees what.
+        const BEFORE: usize = 46;
+        let connection = upgraded(
+            BEFORE,
+            "INSERT INTO people (id, name, role, joined_at, seen_at)
+                VALUES ('bia', 'Bia', 'member', 1, 1);
+             INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'p', '/p', 1);
+             INSERT INTO conversations (id, project_id, title, updated_at)
+                 VALUES ('c', 'p', 'Oi', 1), ('d', 'p', 'Contas', 2);
+             INSERT INTO agents (id, name, role, instructions, engine, model, shape, color,
+                autonomy, created_at)
+                VALUES ('a', 'Nina', '', '', 'claude', 'm', 'leaf', 'blue', 'ask', 1);
+             INSERT INTO items (id, kind, owner, list, title, text, data, zone, insist, version,
+                made_by, created_at, changed_at)
+                VALUES ('shared', 'entry', NULL, '', 'Arroz', '', '{}', 'UTC', 0, 1, 'bia', 1, 1),
+                       ('own', 'task', 'bia', '', 'Dentista', '', '{}', 'UTC', 0, 1, 'Nina', 1, 1);",
+        )?;
+        let shared: (i64, i64) = connection.query_row(
+            "SELECT (SELECT count(*) FROM conversations WHERE owner IS NULL),
+                (SELECT count(*) FROM agents WHERE owner IS NULL AND audience = 'everybody')",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        assert_eq!(shared, (2, 1), "what was there stays of everybody");
+        let sql = "SELECT group_concat(author, ' ') FROM (SELECT author FROM items ORDER BY id)";
+        let authors: String = connection.query_row(sql, [], |row| row.get(0))?;
+        assert_eq!(authors, "bia bia", "each thing goes back to who it is of");
+        let sql = "SELECT count(*) FROM people WHERE shares = 7 AND answers";
+        let divided: i64 = connection.query_row(sql, [], |row| row.get(0))?;
+        assert_eq!(divided, 2);
+        Ok(())
+    }
+
+    #[test]
     fn the_shapes_of_before_become_bodies() -> Result<()> {
         /// The migrations before the one of the bodies.
         const BEFORE: usize = 23;

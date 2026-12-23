@@ -265,3 +265,155 @@ async fn what_an_agent_may_spend_is_the_owners_to_say() -> Result<()> {
     running.server.shutdown().await;
     Ok(())
 }
+
+/// The kinds whose `id` is of a memory page, of a folder or of a routine.
+const OF_A_PAGE: [&str; 4] = [
+    "memoryPage",
+    "memoryVersions",
+    "removeMemoryPage",
+    "restoreMemoryVersion",
+];
+const OF_A_ROUTINE: [&str; 3] = ["removeRoutine", "runRoutine", "newCallAddress"];
+
+/// These make the thing whose id they carry, so another's is refused: no id can be taken.
+const MAKING: [&str; 6] = [
+    "create",
+    "separate",
+    "createAgent",
+    "startAssistant",
+    "runFlow",
+    "testAutomation",
+];
+
+struct Things {
+    conversation: String,
+    bot: String,
+    page: String,
+    folder: String,
+    routine: String,
+}
+
+/// `written` naming these things, or `None` when it names none of them.
+fn naming(written: &Value, of: &Things) -> Option<Value> {
+    fn swap(value: &mut Value, of: &Things) -> bool {
+        let mut found = false;
+        match value {
+            Value::Object(fields) => {
+                for (name, value) in fields.iter_mut() {
+                    let with = match name.as_str() {
+                        "conversationId" => json!(of.conversation),
+                        "agentId" => json!(of.bot),
+                        "agentIds" => json!([of.bot]),
+                        "folderId" => json!(of.folder),
+                        _ => {
+                            found |= swap(value, of);
+                            continue;
+                        }
+                    };
+                    // What names nothing goes on naming nothing.
+                    if !value.is_null() {
+                        *value = with;
+                        found = true;
+                    }
+                }
+            }
+            Value::Array(values) => {
+                for value in values {
+                    found |= swap(value, of);
+                }
+            }
+            _ => {}
+        }
+        found
+    }
+
+    let mut command = written.clone();
+    let mut found = swap(&mut command, of);
+    let kind = written["type"].as_str()?;
+    let id = match kind {
+        kind if OF_A_PAGE.contains(&kind) => Some(&of.page),
+        kind if OF_A_ROUTINE.contains(&kind) => Some(&of.routine),
+        "removeFolder" => Some(&of.folder),
+        _ => None,
+    };
+    if let Some(id) = id {
+        command["id"] = json!(id);
+        found = true;
+    }
+    found.then_some(command)
+}
+
+/// How a command was answered, leaving out what differs from one request to another.
+async fn answer_to(tab: &mut Tab, command: Value) -> Result<(Value, Value)> {
+    let frames = tab.answered(command).await?;
+    let reply = frames.last().context("no reply")?;
+    Ok((reply["type"].clone(), reply["reason"].clone()))
+}
+
+#[tokio::test]
+async fn what_is_of_another_answers_as_what_does_not_exist() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
+    let hers = Things {
+        conversation: new_id(),
+        bot: bia.new_agent("Dora").await?,
+        page: new_id(),
+        folder: new_id(),
+        routine: new_id(),
+    };
+    bia.done(create(&hers.conversation, &hers.bot, "hello"))
+        .await?;
+    let table: BTreeMap<String, Vec<Value>> = serde_json::from_str(TABLE)?;
+    let written = |kind: &str| {
+        let mut all = table.values().flatten();
+        all.find(|command| command["type"] == kind)
+            .cloned()
+            .with_context(|| format!("no {kind} in the table"))
+    };
+    let mut page = written("putMemoryPage")?;
+    page["page"]["id"] = json!(hers.page);
+    bia.done(page).await?;
+    let mut folder = written("putFolder")?;
+    folder["id"] = json!(hers.folder);
+    folder["projectId"] = owner.workspace["project"]["id"].clone();
+    bia.done(folder).await?;
+
+    let caio = running.joined(&mut owner, "Caio", "member").await?;
+    let (mut caio, _) = running.greeted(&caio).await?;
+    let viewer = running.joined(&mut owner, "Eva", "viewer").await?;
+    let (mut viewer, _) = running.greeted(&viewer).await?;
+
+    let mut asked = 0;
+    for command in table.values().flatten() {
+        let kind = command["type"].as_str().context("no type")?;
+        let nothing = Things {
+            conversation: new_id(),
+            bot: new_id(),
+            page: new_id(),
+            folder: new_id(),
+            routine: new_id(),
+        };
+        let pair = naming(command, &hers).zip(naming(command, &nothing));
+        let Some((of_hers, of_nothing)) = pair else {
+            continue;
+        };
+        if MAKING.contains(&kind) {
+            continue;
+        }
+        for tab in [&mut owner, &mut caio, &mut viewer] {
+            let answer = answer_to(tab, of_hers.clone()).await?;
+            assert_eq!(answer, answer_to(tab, of_nothing.clone()).await?, "{kind}");
+        }
+        asked += 1;
+    }
+    assert!(asked > 40, "only {asked} commands name something");
+    // And hers is still there for her.
+    bia.done(json!({"type": "open", "conversationId": hers.conversation}))
+        .await?;
+    running.server.shutdown().await;
+    Ok(())
+}
