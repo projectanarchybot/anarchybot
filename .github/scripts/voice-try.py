@@ -7,6 +7,7 @@ import re
 import struct
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 import wave
@@ -79,7 +80,7 @@ def peak_memory():
 
 
 started = time.monotonic()
-answer(ask(ask="install"))
+answer(ask(ask="install", english=True))
 installed = time.monotonic() - started
 status, _ = answer(ask(ask="status"))
 report = [f"Downloaded in {installed:.0f} s: state {status['state']}, parts {status['parts']}"]
@@ -127,6 +128,48 @@ for number, (text, language, expected) in enumerate(SENTENCES, 1):
         f"written down in {hearing:.1f} s, {wrong} words wrong of {len(words(expected))}: “{heard}” "
         f"(loudness {loud:.0f}; without names: “{plain['texts'][0]}”)"
     )
+
+# A call: the first sentence as a microphone would take it, at its own pace, then quiet.
+FRAME = 3200
+with wave.open(os.path.abspath(f"{data}/said-1.wav"), "rb") as file:
+    spoken = file.readframes(file.getnframes())
+listening = ask(ask="listen", language="pt")
+heard = []
+
+
+def read_heard():
+    while True:
+        reply, _ = answer(listening)
+        if reply["tell"] == "said":
+            heard.append((time.monotonic(), reply["text"]))
+            return
+
+
+# Read as the sound goes, so that the time of what is told is true.
+reader = threading.Thread(target=read_heard, daemon=True)
+reader.start()
+ended = None
+sound = spoken + bytes(FRAME * 30)
+for at in range(0, len(sound), FRAME):
+    frame = sound[at : at + FRAME]
+    request = json.dumps({"id": last + 1, "ask": "frames", "of": listening, "bytes": len(frame)})
+    process.stdin.write(request.encode() + b"\n" + frame)
+    process.stdin.flush()
+    time.sleep(len(frame) / 32_000)
+    if ended is None and at + FRAME >= len(spoken):
+        ended = time.monotonic()
+reader.join(timeout=60)
+if not heard:
+    sys.exit("the live hearing told of nothing said")
+said, text = heard[0]
+ask(ask="stop", of=listening)
+speaking = ask(ask="speak", text="Pronto, anotei.", language="pt")
+answer(speaking)
+first = time.monotonic()
+report.append(
+    f"In a call: heard “{text}” {said - ended:.2f} s after the end of speech, "
+    f"first sound of a reply {first - said:.2f} s later, without the time the bot takes to answer"
+)
 
 report.append(f"Word error over all: {100 * missed / total:.1f}%")
 report.append(f"Most memory held, MB: {peak_memory()}")
