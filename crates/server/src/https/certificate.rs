@@ -19,6 +19,7 @@ use rustls::{
     client::verify_server_name,
     pki_types::{CertificateDer, PrivateKeyDer, ServerName, pem::PemObject},
     server::ParsedCertificate,
+    sign::{CertifiedKey, SingleCertAndKey},
 };
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
@@ -118,7 +119,10 @@ impl Certificates {
         let key = KeyPair::generate()?;
         let certificate = params.self_signed(&key)?;
         let key = PrivateKeyDer::try_from(key.serialize_der()).map_err(anyhow::Error::msg)?;
-        let config = configured(vec![certificate.der().clone()], key, PROVING)?;
+        // Put together unchecked: the check of `from_der` refuses the critical extension of ACME.
+        let key = provider().key_provider.load_private_key(key)?;
+        let shown = CertifiedKey::new(vec![certificate.der().clone()], key);
+        let config = configured(shown, PROVING)?;
         write(&self.proving, Some(Arc::new(config)));
         Ok(())
     }
@@ -136,7 +140,9 @@ impl Certificates {
         let (starts, ends) = validity(first).context("a certificate with no dates")?;
         let named = self.covers(first);
         let key = PrivateKeyDer::from_pem_slice(key).context("not a key")?;
-        let config = configured(chain, key, HTTP).context("the key is not of the certificate")?;
+        let config = CertifiedKey::from_der(chain, key, &provider())
+            .and_then(|shown| configured(shown, HTTP))
+            .context("the key is not of the certificate")?;
         let config = Arc::new(config);
         write(
             &self.serving,
@@ -297,15 +303,11 @@ pub(super) fn keep_certificate(folder: &Path, key: &str, chain: &str) -> Result<
 }
 
 /// TLS 1.2 and 1.3, speaking `protocol`.
-fn configured(
-    chain: Vec<CertificateDer<'static>>,
-    key: PrivateKeyDer<'static>,
-    protocol: &[u8],
-) -> Result<ServerConfig, rustls::Error> {
+fn configured(shown: CertifiedKey, protocol: &[u8]) -> Result<ServerConfig, rustls::Error> {
     let mut config = ServerConfig::builder_with_provider(Arc::new(provider()))
         .with_safe_default_protocol_versions()?
         .with_no_client_auth()
-        .with_single_cert(chain, key)?;
+        .with_cert_resolver(Arc::new(SingleCertAndKey::from(shown)));
     config.alpn_protocols = vec![protocol.to_vec()];
     Ok(config)
 }

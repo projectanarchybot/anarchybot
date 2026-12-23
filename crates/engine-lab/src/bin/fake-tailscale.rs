@@ -30,7 +30,7 @@ fn main() -> io::Result<()> {
             let domains = state["certificates"]
                 .as_bool()
                 .unwrap_or(true)
-                .then(|| [name.as_str()]);
+                .then_some([name.as_str()]);
             println!(
                 "{}",
                 json!({
