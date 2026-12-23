@@ -38,7 +38,8 @@ test('a password is kept for a site, changed and forgotten', async ({ page }) =>
   await expect(passwords).toContainText('marina.souza, usada por Tobias')
 
   await passwords.getByRole('button', { name: 'Mais em agua.exemplo.com' }).click()
-  await page.getByRole('button', { name: 'Esquecer' }).click()
+  // Of this card: the settings have other things to forget.
+  await passwords.getByRole('button', { name: 'Esquecer' }).click()
   await dialog(page, 'Esquecer a senha de agua.exemplo.com?').getByRole('button', { name: 'Esquecer' }).click()
   await expect(passwords).not.toContainText('agua.exemplo.com')
 })
