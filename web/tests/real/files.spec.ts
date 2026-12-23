@@ -18,7 +18,7 @@ test('a sheet a bot makes is read in the conversation and downloaded as a file o
   await createAgent(page, 'Nina')
   await begin(page, `tool file_make ${JSON.stringify(SHEET)}`)
 
-  await expect(page.getByText(SHEET.about)).toBeVisible()
+  await expect(page.getByText(SHEET.about, { exact: true })).toBeVisible()
   await opensWithSources(page, 'De onde veio: 1 site', 'Guia', 'https://exemplo.example/guia')
   const downloading = page.waitForEvent('download')
   await page.getByRole('link', { name: 'Baixar Pousadas em Recife' }).click()
