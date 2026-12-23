@@ -143,9 +143,10 @@ export const go = (page: Page, hash: string) => page.evaluate((to) => (location.
 
 export const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 
-export async function createAgent(page: Page, name: string): Promise<void> {
+export async function createAgent(page: Page, name: string, { web = false } = {}): Promise<void> {
   await page.evaluate(() => (location.hash = '#/agentes/novo'))
   await page.getByRole('textbox', { name: 'Nome' }).fill(name)
+  if (web) await page.getByRole('switch', { name: /Abrir páginas/ }).check()
   await page.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
 }
