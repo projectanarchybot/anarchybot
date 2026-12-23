@@ -248,7 +248,8 @@ impl Turn<'_> {
     /// teaches a skill, and any other text split at its full stops. A chat is named only when
     /// what it says asks for it.
     fn short_request(&self, data: &str) {
-        if (self.offered)().iter().any(|name| name == "judge") {
+        let offered = (self.offered)();
+        if offered.iter().any(|name| name == "judge") {
             return self.judge(data);
         }
         if data.starts_with(NAMING) {
@@ -274,6 +275,11 @@ impl Turn<'_> {
         } else if data.starts_with("Pair 0:") {
             let pair = json!({"n": 0, "kind": "repeated", "joined": "Junto"});
             ("report_pairs", json!({"pairs": [pair]}))
+        } else if offered.iter().any(|name| name == "report_call") {
+            (
+                "report_call",
+                json!({"summary": "Falaram da conta de luz."}),
+            )
         } else if data.contains("Bot: ") {
             let skill = json!({"name": "Conferir a conta de luz", "about": "Confere a conta",
                 "steps": ["Entrar na página da luz", "Comparar com os três últimos meses"]});

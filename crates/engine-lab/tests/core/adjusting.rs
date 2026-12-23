@@ -381,7 +381,7 @@ async fn who_asked_changes_only_what_their_role_reaches() -> Result<()> {
     Ok(())
 }
 
-fn look(theme: &str) -> Look {
+pub(super) fn look(theme: &str) -> Look {
     Look {
         theme: theme.to_owned(),
         language: "pt".to_owned(),

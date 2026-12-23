@@ -7,6 +7,8 @@ use anarchy_core::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller}
 use anarchy_store::{BrowserId, CallId, MeetingState, Voice};
 use anarchy_voice::Language;
 use engine_lab::Team;
+use jiff::Timestamp;
+use serde_json::json;
 use tokio::{
     sync::mpsc,
     time::{sleep, timeout},
@@ -455,17 +457,21 @@ impl Call {
 
     /// Waits until some message of the conversation holds `part`.
     async fn written(&self, part: &str) -> Result<()> {
-        timeout(PATIENCE, async {
-            loop {
-                let messages = messages(&self.team, &self.conversation).await?;
-                if messages.iter().any(|one| one.text.contains(part)) {
-                    return Ok(());
-                }
-                sleep(Duration::from_millis(50)).await;
-            }
-        })
-        .await?
+        written_in(&self.team, &self.conversation, part).await
     }
+}
+
+async fn written_in(team: &Team, conversation: &ConversationId, part: &str) -> Result<()> {
+    timeout(PATIENCE, async {
+        loop {
+            let messages = messages(team, conversation).await?;
+            if messages.iter().any(|one| one.text.contains(part)) {
+                return Ok(());
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await?
 }
 
 #[tokio::test]
@@ -527,5 +533,234 @@ async fn what_goes_on_beside_ends_after_the_call() -> Result<()> {
     call.control(CallControl::HangUp).await?;
     assert_eq!(call.ended().await?, CallEnd::HungUp);
     call.written("rested").await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_yes_said_aloud_allows_what_only_reads() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    let mut events = call.team.core.watch();
+    call.will_say("use read /etc/hosts")?;
+    call.speak();
+    let asked = asked_of_person(&mut events).await?;
+    call.until(says("Diga sim")).await?;
+    call.control(CallControl::CardShown(asked.id.clone()))
+        .await?;
+    call.will_say("Sim.")?;
+    call.speak();
+    events_until(&mut events, |event| {
+        matches!(event, Event::Approval { approval, .. }
+            if approval.id == asked.id && approval.answer.is_some())
+    })
+    .await?;
+    until_done(&mut events, &call.conversation, &call.nina).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_call_where_much_was_said_is_summed_up() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    let mut events = call.team.core.watch();
+    let long = "palavra ".repeat(25);
+    call.will_say(&format!("echo {long}"))?;
+    call.speak();
+    until_done(&mut events, &call.conversation, &call.nina).await?;
+    call.control(CallControl::HangUp).await?;
+    assert_eq!(call.ended().await?, CallEnd::HungUp);
+    let summary = timeout(PATIENCE, async {
+        loop {
+            let open = open(&call.team, &call.conversation).await?;
+            if let Some(summary) = open.calls.first().and_then(|kept| kept.summary.clone()) {
+                return anyhow::Ok(summary);
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await??;
+    assert_eq!(summary, "Falaram da conta de luz.");
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_was_noted_during_a_call_is_listed_with_it() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    let mut events = call.team.core.watch();
+    call.will_say(&super::items::put("Comprar o presente"))?;
+    call.speak();
+    until_done(&mut events, &call.conversation, &call.nina).await?;
+    call.control(CallControl::HangUp).await?;
+    let open = call.kept(1).await?;
+    assert_eq!(open.calls[0].arranged, ["Comprar o presente"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_limit_of_use_reached_in_a_call_leaves_it_listening() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.state(CallState::Listening).await?;
+    call.will_say("spent fake")?;
+    call.speak();
+    call.state(CallState::Thinking).await?;
+    call.state(CallState::Listening).await?;
+    call.control(CallControl::HangUp).await?;
+    assert_eq!(call.ended().await?, CallEnd::HungUp);
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_is_shown_goes_with_what_is_said_in_a_copy_of_the_session() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    let picture = [0xFF, 0xD8, 0xFF, 7];
+    call.team.core.show_in_call(&call.id, TAB, &picture);
+    call.will_say("echo sim")?;
+    call.speak();
+    call.sound().await?;
+    let seen = call.team.folder().join("seen-pictures");
+    assert_eq!(fs::read_to_string(seen)?, "copy /9j/Bw==\n");
+    Ok(())
+}
+
+/// A call taken up on a phone of the same person.
+fn on_a_phone(holder: &BrowserId, tab: u64) -> Caller {
+    Caller {
+        tab,
+        phone: true,
+        ..caller(holder)
+    }
+}
+
+#[tokio::test]
+async fn a_call_is_taken_to_another_device_as_its_line_falls() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.state(CallState::Listening).await?;
+    call.news = mpsc::channel(1).1;
+    let phone = BrowserId::random();
+    call.news = call.team.core.take_call(&call.id, on_a_phone(&phone, 2))?;
+    call.state(CallState::Listening).await?;
+    let core = &call.team.core;
+    let back = core.return_to_call(&call.id, &call.holder, TAB).await;
+    assert!(back.is_err());
+    let ongoing = core.phone(&PersonId::owner()).ongoing.context("no call")?;
+    assert!(ongoing.phone);
+    call.holder = phone;
+    call.control(CallControl::HangUp).await?;
+    assert_eq!(call.ended().await?, CallEnd::HungUp);
+    Ok(())
+}
+
+#[tokio::test]
+async fn of_two_devices_that_take_a_call_only_the_last_has_it() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    let (first, second) = (BrowserId::random(), BrowserId::random());
+    let core = &call.team.core;
+    let mut lost = core.take_call(&call.id, on_a_phone(&first, 2))?;
+    let kept = core.take_call(&call.id, on_a_phone(&second, 3))?;
+    call.until(|news| *news == CallNews::Moved).await?;
+    timeout(PATIENCE, async {
+        while lost.recv().await.context("the line ended")? != CallNews::Moved {}
+        anyhow::Ok(())
+    })
+    .await??;
+    call.news = kept;
+    let refused = call
+        .team
+        .core
+        .control_call(&call.id, &first, CallControl::HangUp);
+    assert!(refused.await.is_err());
+    call.holder = second;
+    call.control(CallControl::HangUp).await?;
+    assert_eq!(call.ended().await?, CallEnd::HungUp);
+    Ok(())
+}
+
+/// The person has a tab of the app open.
+fn open_app(team: &Team, person: &PersonId) {
+    let browser = BrowserId::random();
+    let look = super::adjusting::look("light");
+    team.core.device(person.clone(), browser, TAB, look);
+}
+
+/// A reminder the person marked to be called about, whose time has come.
+async fn reminded(team: &Team, person: &PersonId) -> Result<()> {
+    let input = json!({"kind": "reminder", "title": "Tomar água", "date": "2099-01-01T09:00",
+        "ring": true});
+    let input = serde_json::from_value(input)?;
+    team.core.save_item(person.clone(), input).await?;
+    let at: Timestamp = "2099-01-02T00:00:00Z".parse()?;
+    Ok(team.core.remind_due(at.as_millisecond()).await?)
+}
+
+/// A team with one bot, its owner there to be called.
+async fn reachable(times: CallTimes) -> Result<Team> {
+    let team = voiced(times).await?;
+    team.agent("Nina", Engine::Claude).await?;
+    open_app(&team, &PersonId::owner());
+    Ok(team)
+}
+
+#[tokio::test]
+async fn a_bot_calls_about_a_reminder_and_says_why_once_answered() -> Result<()> {
+    let team = reachable(CallTimes::default()).await?;
+    let owner = PersonId::owner();
+    reminded(&team, &owner).await?;
+    let ringing = team.core.phone(&owner).ringing.context("does not ring")?;
+    let holder = BrowserId::random();
+    let (id, news) = team.core.answer_ring(&ringing.id, caller(&holder)).await?;
+    let mut call = Call {
+        nina: ringing.agent_id,
+        conversation: ringing.conversation_id,
+        team,
+        id,
+        holder,
+        news,
+    };
+    call.until(says("Estou ligando para lembrar: Tomar água."))
+        .await?;
+    call.written("Tomar água").await
+}
+
+#[tokio::test]
+async fn a_call_nobody_takes_becomes_a_message_and_does_not_ring_again() -> Result<()> {
+    let times = CallTimes {
+        ring_for: Duration::from_millis(300),
+        ..CallTimes::default()
+    };
+    let team = reachable(times).await?;
+    let owner = PersonId::owner();
+    reminded(&team, &owner).await?;
+    let ringing = team.core.phone(&owner).ringing.context("does not ring")?;
+    written_in(&team, &ringing.conversation_id, "Tomar água").await?;
+    let at: Timestamp = "2099-01-03T00:00:00Z".parse()?;
+    team.core.remind_due(at.as_millisecond()).await?;
+    assert!(team.core.phone(&owner).ringing.is_none());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_bot_calls_two_people_of_the_house_each_on_their_own() -> Result<()> {
+    let team = reachable(CallTimes::default()).await?;
+    let (owner, bia) = (PersonId::owner(), joined(&team, "Bia").await?);
+    open_app(&team, &bia);
+    reminded(&team, &owner).await?;
+    reminded(&team, &bia).await?;
+    let mine = team.core.phone(&owner).ringing.context("does not ring")?;
+    let theirs = team.core.phone(&bia).ringing.context("does not ring")?;
+    assert_ne!(mine.conversation_id, theirs.conversation_id);
+    // Only who it rings for can take it.
+    assert!(team.core.decline_ring(&mine.id, &bia).await.is_err());
+    team.core.decline_ring(&mine.id, &owner).await?;
+    assert!(team.core.phone(&owner).ringing.is_none());
+    assert!(team.core.phone(&bia).ringing.is_some());
+    Ok(())
+}
+
+#[tokio::test]
+async fn who_is_on_a_call_is_not_rung() -> Result<()> {
+    let call = called(CallTimes::default()).await?;
+    let owner = PersonId::owner();
+    open_app(&call.team, &owner);
+    reminded(&call.team, &owner).await?;
+    let phone = call.team.core.phone(&owner);
+    assert!(phone.ringing.is_none() && phone.ongoing.is_some());
     Ok(())
 }
