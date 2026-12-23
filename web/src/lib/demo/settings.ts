@@ -64,6 +64,7 @@ export const demoSettings: Settings = {
   ],
   notices: demoNotices,
   terminal: { on: true, needsCode: false },
+  linkCards: true,
 }
 
 /** A computer where nothing was set up yet. */
@@ -84,6 +85,7 @@ export const emptySettings: Settings = {
   sessions: demoSettings.sessions.slice(0, 1),
   notices: { ...demoNotices, subscribed: false, bot: undefined },
   terminal: demoSettings.terminal,
+  linkCards: true,
 }
 
 /** The same, on a server that takes only API keys. */
@@ -234,6 +236,8 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
         backup: { ...backup, at: made.at, bytes: made.bytes, days: [made.at, ...backup.days], copies: [made, ...backup.copies] },
       }
     }
+    case 'setLinkCards':
+      return { ...settings, linkCards: question.on }
     case 'setTerminal':
       return { ...settings, terminal: { ...settings.terminal, on: question.on } }
     case 'endSession':

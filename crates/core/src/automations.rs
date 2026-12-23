@@ -275,6 +275,7 @@ impl Inner {
             text: told(&plan.name, data),
             answered: None,
             by: (!person_id.is_owner()).then(|| person_id.clone()),
+            quotes: Vec::new(),
         };
         Ok(Opened {
             project_id,

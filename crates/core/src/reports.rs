@@ -285,6 +285,8 @@ impl Researcher {
             extension: file.extension.to_owned(),
             heard: None,
             said_in: None,
+            message_id: None,
+            pages: None,
             made: Some(MadeFile {
                 message: self.answer.clone(),
                 detail: file.detail,

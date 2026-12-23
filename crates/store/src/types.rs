@@ -6,7 +6,7 @@ use rusqlite::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
-use crate::{Adjustment, KeptBriefing, News, Over, Recalled, StepBrief, Via};
+use crate::{Adjustment, KeptBriefing, News, Over, Quote, Reaction, Recalled, StepBrief, Via};
 
 const LONGEST_ID: usize = 64;
 
@@ -753,6 +753,15 @@ pub struct Message {
     /// What was changed of the program in this answer, and the rows that go with it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub adjustments: Vec<Adjustment>,
+    /// The pieces of earlier messages it is about.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub quotes: Vec<Quote>,
+    /// The signs the people gave it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reactions: Vec<Reaction>,
+    /// What it suggests the person ask next.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
     /// Of an answer of a watch, the change that began it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub news: Option<Box<News>>,
@@ -857,6 +866,8 @@ pub struct NewMessage {
     pub answered: Option<Chosen>,
     /// Who of the people wrote it, when it was not the owner.
     pub by: Option<PersonId>,
+    /// The pieces of earlier messages it is about.
+    pub quotes: Vec<Quote>,
 }
 
 /// Messages in order, the latest last.
@@ -998,6 +1009,12 @@ pub struct Attachment {
     /// The message it is the voice of, when the person spoke instead of writing.
     #[serde(rename = "saidIn", skip_serializing_if = "Option::is_none")]
     pub said_in: Option<MessageId>,
+    /// The message of the person it went with. Absent while none followed it.
+    #[serde(rename = "messageId", skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<MessageId>,
+    /// How many pages a PDF has, when that can be told.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pages: Option<u32>,
     /// Of a file a bot made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub made: Option<MadeFile>,

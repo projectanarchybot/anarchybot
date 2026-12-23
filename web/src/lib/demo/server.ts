@@ -19,6 +19,8 @@ import {
   type Engine,
   type Folder,
   type Message,
+  type Sign,
+  type Trip,
   type Profile,
   type Item,
   type ItemQuestion,
@@ -85,6 +87,7 @@ import { DemoLife, lifeThings, lifeWorkspace } from './life'
 import { DemoKept, sitesConversations, sitesWorkspace } from './sites'
 import { DemoThings, thingsWorkspace } from './things'
 import { DemoTools } from './tools'
+import { demoCards, talkConversations, talkWorkspace } from './talk'
 import { DemoTrust } from './trust'
 import { offersSignIn } from '../../engines/signIn'
 import {
@@ -123,8 +126,8 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `away` as the one of who comes back after long, `watch` with what is watched and compared, `sites` as the one of the passwords, `sources` as an answer that says where it came from, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources' | 'sites'
+/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `away` as the one of who comes back after long, `watch` with what is watched and compared, `sites` as the one of the passwords, `talk` as what is done with a message, `sources` as an answer that says where it came from, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources' | 'sites' | 'talk'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -207,7 +210,9 @@ export class DemoServer implements Connection {
                     ? drawnConversations
                     : scene === 'asks'
                       ? askingConversations
-                      : conversations
+                      : scene === 'talk'
+                        ? talkConversations
+                        : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     const isNew = scene === 'first' || scene === 'keys'
     this.#board = new DemoBoard(isNew || scene === 'away' ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
@@ -222,6 +227,12 @@ export class DemoServer implements Connection {
     if (scene === 'board') this.#automations = drawnAutomations
     if (scene === 'day' || scene === 'asks' || scene === 'board') {
       this.#workspace = scene === 'day' ? dayWorkspace : scene === 'asks' ? askingWorkspace : boardWorkspace
+      this.#flows = []
+      this.#routines = dayRoutines
+      return
+    }
+    if (scene === 'talk') {
+      this.#workspace = talkWorkspace
       this.#flows = []
       this.#routines = dayRoutines
       return
@@ -369,6 +380,12 @@ export class DemoServer implements Connection {
         return rentSources
       case 'older':
         return olderThan(question.before, question.until)
+      case 'takeAside':
+        return this.#takeAside(question)
+      case 'bringBack':
+        return this.#bringBack(question)
+      case 'linkCard':
+        return this.#settings.linkCards ? (demoCards[question.url] ?? null) : null
       // Nothing is kept here of subjects, and none is offered apart.
       case 'topics':
         return { topics: [] }
@@ -988,6 +1005,24 @@ export class DemoServer implements Connection {
     setTimeout(() => running.read(message.id), READ_AFTER_MS)
   }
 
+  stopAndSend(conversationId: string, message: Message, agentId: string): void {
+    this.stop(conversationId, agentId)
+    this.send(conversationId, message)
+  }
+
+  react(conversationId: string, messageId: string, sign?: Sign, say?: NewMessage): void {
+    const message = this.#conversations.get(conversationId)?.messages.find((one) => one.id === messageId)
+    if (!message || message.approval) return
+    const mine = this.#workspace.me?.id
+    const others = (message.reactions ?? []).filter((one) => one.by !== mine)
+    message.reactions = sign ? [...others, { sign, ...(mine && { by: mine }) }] : others
+    this.#emit({ type: 'reacted', conversationId, messageId, reactions: message.reactions })
+    const last = this.#conversations.get(conversationId)?.messages.at(-1)
+    if (say && last === message && /\?\W*$/.test(message.text)) {
+      this.send(conversationId, { ...say, at: Date.now(), quotes: [{ messageId, piece: message.text }] })
+    }
+  }
+
   reassign(conversationId: string, messageId: string, agentId: string): void {
     this.#emit({ type: 'marked', conversationId, messageId })
     const before = this.#running.get(conversationId)?.agentId
@@ -1225,6 +1260,39 @@ export class DemoServer implements Connection {
     this.#emit({ type: 'activities', conversationId, activities })
   }
 
+  #takeAside({ conversationId, messageId, newConversationId }: Extract<Question, { type: 'takeAside' }>): void {
+    const parent = this.#conversations.get(conversationId)
+    const message = parent?.messages.find((one) => one.id === messageId)
+    if (!parent || !message) throw new Refusal('missing')
+    const title = message.text.split('\n')[0]!.slice(0, 60)
+    const trip = { kind: 'left' as const, conversationId: newConversationId, title, at: Date.now(), after: messageId }
+    this.#conversations.set(newConversationId, {
+      ...parent,
+      id: newConversationId,
+      title,
+      messages: [{ ...message, id: this.#newId() }],
+      activities: [],
+      trips: [],
+      from: { id: conversationId, title: parent.title },
+    })
+    this.#putTrips(parent, [...(parent.trips ?? []), trip])
+  }
+
+  #bringBack({ conversationId, messageId }: Extract<Question, { type: 'bringBack' }>): void {
+    const child = this.#conversations.get(conversationId)
+    const parent = child?.from && this.#conversations.get(child.from.id)
+    const message = child?.messages.find((one) => one.id === messageId)
+    if (!child || !parent || !message) throw new Refusal('missing')
+    const summary = message.text.split('\n')[0]!
+    const trip = { kind: 'back' as const, conversationId, title: child.title, at: Date.now(), after: parent.messages.at(-1)?.id, summary }
+    this.#putTrips(parent, [...(parent.trips ?? []), trip])
+  }
+
+  #putTrips(conversation: Conversation, trips: Trip[]): void {
+    this.#conversations.set(conversation.id, { ...conversation, trips })
+    this.#emit({ type: 'trips', conversationId: conversation.id, trips })
+  }
+
   #arrange(order: Arrangement): void {
     this.#order = order
     this.#emit({ type: 'arranged', order })
@@ -1246,7 +1314,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources', 'sites']
+const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources', 'sites', 'talk']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

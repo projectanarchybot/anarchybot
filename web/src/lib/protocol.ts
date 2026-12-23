@@ -503,7 +503,24 @@ export type Message = {
   switched?: Switched
   /** Set on an answer a teammate asked for. `insteadOf` is who was asked and could not answer. */
   asked?: { agentId: string; task: string; insteadOf?: string }
+  /** The pieces of earlier messages it is about. */
+  quotes?: Quote[]
+  /** The signs people gave it. */
+  reactions?: Reaction[]
+  /** What it suggests the person ask next. */
+  next?: string
 }
+
+export type Quote = { messageId: string; piece: string }
+/** The signs a message can be given. */
+export const SIGNS = ['👍', '🎉', '😂', '🤔', '👎'] as const
+export type Sign = (typeof SIGNS)[number]
+/** `by` is absent for the owner. */
+export type Reaction = { by?: string; sign: Sign }
+/** A line that says a piece went to a side subject (`left`) or came back. It sits under `after`. */
+export type Trip = { kind: 'left' | 'back'; conversationId: string; title: string; at: number; after?: string; summary?: string }
+/** What a page says of itself. */
+export type LinkCard = { title: string; description: string }
 
 /** `last` was asked last, `role` is who the words call for, `only` is alone in the conversation. */
 /** The answer is the first of another account than the one before, whose session does not go along. */
@@ -561,6 +578,10 @@ export type Attachment = {
   heard?: string
   /** The message that is this recording written down. */
   saidIn?: string
+  /** The message it went with. */
+  messageId?: string
+  /** Of a PDF. */
+  pages?: number
   /** Of a file a bot made: the answer it is under, what is in it and where it came from. */
   made?: { message: string; detail: string; sources: { url: string; title: string }[] }
 }
@@ -583,6 +604,7 @@ export type Beside = {
   offer?: string
   /** The conversation this one was separated from. */
   from?: { id: string; title: string }
+  trips?: Trip[]
 }
 
 export type Conversation = Beside & {
@@ -1173,7 +1195,7 @@ export class Refusal extends Error {
 }
 
 /** A message the server did not take, given back so that nothing typed is lost. */
-export type Refused = { type: 'refused'; command: 'create' | 'send' | 'steer'; conversationId: string; message: NewMessage; reason: Reason }
+export type Refused = { type: 'refused'; command: 'create' | 'send' | 'steer' | 'stopAndSend'; conversationId: string; message: NewMessage; reason: Reason }
 
 export type EngineInfo = {
   engine: CliEngine
@@ -1459,6 +1481,8 @@ export type Settings = {
   notices: Notices
   /** `needsCode`: turning it on takes the code of the program. */
   terminal: { on: boolean; needsCode: boolean }
+  /** Whether the cards of links are made. */
+  linkCards: boolean
 }
 
 /** What changes inside one conversation. */
@@ -1476,7 +1500,10 @@ export type ConversationEvent =
   | { type: 'text'; conversationId: string; messageId: string; text: string }
   | { type: 'step'; conversationId: string; messageId: string; step: Step }
   | { type: 'approval'; conversationId: string; messageId: string; approval: Approval }
-  | { type: 'closed'; conversationId: string; messageId: string }
+  | { type: 'closed'; conversationId: string; messageId: string; next?: string }
+  | { type: 'reacted'; conversationId: string; messageId: string; reactions: Reaction[] }
+  /** Every line: it replaces the ones before. */
+  | { type: 'trips'; conversationId: string; trips: Trip[] }
   /** How a message of the person stands now: both replace what was there. */
   | { type: 'marked'; conversationId: string; messageId: string; answered?: Chosen; readBy?: string }
   /** A row under a message: what a bot changed, a place to open or things to ask for, or a change undone. */
@@ -1509,7 +1536,7 @@ export type Adjustment = { id: string; setting: string; name?: string; before?: 
 export type Proposed = { setting: string; name?: string; before: string; after: string }
 
 /** What can be put in order. */
-export type Arrangeable = 'bot' | 'group' | 'app' | 'made'
+export type Arrangeable = 'bot' | 'group' | 'app' | 'made' | 'unread'
 
 /** The order of one person, each list in it. */
 export type Arrangement = {
@@ -1521,6 +1548,8 @@ export type Arrangement = {
   apps: string[]
   /** What was pinned of what the bots made. */
   made?: string[]
+  /** The conversations the person marked as not read. */
+  unread?: string[]
 }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
@@ -1547,10 +1576,15 @@ export type ServerFrame =
   | Appearance
   | (ConversationEvent & { seq: number })
 
-export type NewMessage = Pick<Message, 'id' | 'text'>
+export type NewMessage = Pick<Message, 'id' | 'text' | 'quotes'>
 
 /** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
 export type Question =
+  /** A piece of an answer goes to a side subject, a new conversation. */
+  | { type: 'takeAside'; conversationId: string; messageId: string; newConversationId: string }
+  /** What a side subject found goes back to the conversation it left. */
+  | { type: 'bringBack'; conversationId: string; messageId: string }
+  | { type: 'linkCard'; conversationId: string; messageId: string; url: string }
   /** Where an answer came from. */
   | { type: 'sources'; conversationId: string; messageId: string }
   /** `until` is an older message that has to come, with everything in between. */
@@ -2107,6 +2141,8 @@ export type KeptQuestion =
 /** Each of these is answered with how the settings stand after it. */
 export type SettingsQuestion =
   | { type: 'settings' }
+  /** Whether links are looked at for their cards. */
+  | { type: 'setLinkCards'; on: boolean }
   /** Without a key, removes the one there is. */
   | { type: 'setKey'; engine: CliEngine; key?: string }
   /** Opens the login of the tool on the computer of the server; answered when it ends. */
@@ -2157,6 +2193,10 @@ export type Order =
   | { type: 'renameConversation'; conversationId: string; title: string }
   | { type: 'removeConversation'; conversationId: string }
   | { type: 'removeAttachment'; conversationId: string; id: string }
+  /** `sign` absent takes it back. With `say`, a 👍 on a plain question is sent as that message. */
+  | { type: 'react'; conversationId: string; messageId: string; sign?: Sign; say?: NewMessage }
+  /** The bot stops and is told this in the place of what it was doing. */
+  | { type: 'stopAndSend'; conversationId: string; agentId: string; message: NewMessage }
   /** The person began to write: whoever is going to answer gets ready. */
   | { type: 'typing'; conversationId: string; text: string }
 
@@ -2247,6 +2287,8 @@ type ReplyData = {
   callId: string
   changedSince: string
   kept: Kept
+  /** Null when there is nothing to show. */
+  linkCard: LinkCard | null
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -2403,6 +2445,8 @@ export const ANSWERED_IN = {
   putCard: 'kept',
   removeCard: 'kept',
   putPersonalData: 'kept',
+  setLinkCards: 'settings',
+  linkCard: 'linkCard',
   terminals: 'terminals',
   openTerminal: 'terminals',
   closeTerminal: 'terminals',
@@ -2470,6 +2514,10 @@ export interface Connection {
   steer(conversationId: string, message: Message, agentId: string): void
   reassign(conversationId: string, messageId: string, agentId: string): void
   stop(conversationId: string, agentId: string): void
+  /** Stops the bot at work and says this in its place. */
+  stopAndSend(conversationId: string, message: Message, agentId: string): void
+  /** Without `sign` the one given is taken back. */
+  react(conversationId: string, messageId: string, sign?: Sign, say?: NewMessage): void
   resume(conversationId: string, agentId: string): void
   /** Lets a turn stopped by a limit go on by itself when the limit resets. */
   waitReset(conversationId: string, agentId: string): void

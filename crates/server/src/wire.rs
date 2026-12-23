@@ -6,7 +6,7 @@ use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     CalendarSummary, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm, FoundSkill,
-    ItemInput, Kept, LearnedSkill, Look, MailAccountSummary, MailList, MailMessage, Make,
+    ItemInput, Kept, LearnedSkill, LinkCard, Look, MailAccountSummary, MailList, MailMessage, Make,
     NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem,
     SpokenLanguage, VoiceStatus,
 };
@@ -21,9 +21,9 @@ use anarchy_store::{
     MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
     NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
     PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet,
-    Role, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, ShownSource, SitePasswordId,
-    Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind,
-    Teamwork, Trust, Verdict, Wait, WaitId,
+    Quote, Reaction, Role, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, ShownSource,
+    Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
+    Step, StepKind, Teamwork, Trip, Trust, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -149,6 +149,39 @@ pub(crate) enum Command {
         conversation_id: ConversationId,
         message_id: MessageId,
         agent_id: AgentId,
+    },
+    /// Gives, changes or takes back a sign. `say` is the yes a 👍 sends on a plain question.
+    React {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        sign: Option<Sign>,
+        say: Option<Written>,
+    },
+    /// Stops the bot at work and says this in its place.
+    StopAndSend {
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        message: Written,
+    },
+    /// Takes an answer to a side conversation.
+    TakeAside {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        new_conversation_id: ConversationId,
+    },
+    /// Brings a message of a side conversation back to the one it left.
+    BringBack {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
+    /// What the page at an address written in an answer says of itself.
+    LinkCard {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        url: String,
+    },
+    SetLinkCards {
+        on: bool,
     },
     RenameConversation {
         conversation_id: ConversationId,
@@ -1133,6 +1166,21 @@ impl Command {
             | Self::Reassign {
                 conversation_id, ..
             }
+            | Self::React {
+                conversation_id, ..
+            }
+            | Self::StopAndSend {
+                conversation_id, ..
+            }
+            | Self::TakeAside {
+                conversation_id, ..
+            }
+            | Self::BringBack {
+                conversation_id, ..
+            }
+            | Self::LinkCard {
+                conversation_id, ..
+            }
             | Self::RenameConversation {
                 conversation_id, ..
             }
@@ -1214,6 +1262,9 @@ pub(crate) struct Shown {
 pub(crate) struct Written {
     pub(crate) id: MessageId,
     pub(crate) text: String,
+    /// The pieces of earlier messages it is about.
+    #[serde(default)]
+    pub(crate) quotes: Vec<Quote>,
 }
 
 /// To a tab, outside the numbered changes of the conversations.
@@ -1307,6 +1358,8 @@ pub(crate) enum Payload {
     Persona(Persona),
     Handoffs(Vec<Handoff>),
     Topics(Vec<Topic>),
+    /// Absent when there is nothing to show of the page.
+    LinkCard(Option<LinkCard>),
     Proposals(Vec<Profile>),
     Settings(Box<Settings>),
     Kept(Kept),
@@ -1523,6 +1576,9 @@ pub(crate) struct Settings {
     pub(crate) kept_percent: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) spare: Option<Spare>,
+    /// Whether links are looked at for their cards.
+    #[serde(rename = "linkCards")]
+    pub(crate) link_cards: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -2029,6 +2085,8 @@ pub(crate) struct Conversation {
     /// The conversation this one was separated from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) from: Option<CameFrom>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) trips: Vec<Trip>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2251,6 +2309,8 @@ pub(crate) enum Change {
     Closed {
         conversation_id: ConversationId,
         message_id: MessageId,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        next: Option<String>,
     },
     /// Who was chosen for a message of the person, and who read it, as it stands now.
     Marked {
@@ -2275,6 +2335,15 @@ pub(crate) enum Change {
     },
     Removed {
         conversation_id: ConversationId,
+    },
+    Reacted {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        reactions: Vec<Reaction>,
+    },
+    Trips {
+        conversation_id: ConversationId,
+        trips: Vec<Trip>,
     },
     Gone {
         conversation_id: ConversationId,
@@ -2394,11 +2463,35 @@ impl Change {
             Event::Closed {
                 conversation_id,
                 message_id,
+                next,
             } => (
                 conversation_id.clone(),
                 Self::Closed {
                     conversation_id,
                     message_id,
+                    next,
+                },
+            ),
+            Event::Reacted {
+                conversation_id,
+                message_id,
+                reactions,
+            } => (
+                conversation_id.clone(),
+                Self::Reacted {
+                    conversation_id,
+                    message_id,
+                    reactions,
+                },
+            ),
+            Event::Trips {
+                conversation_id,
+                trips,
+            } => (
+                conversation_id.clone(),
+                Self::Trips {
+                    conversation_id,
+                    trips,
                 },
             ),
             Event::Marked {

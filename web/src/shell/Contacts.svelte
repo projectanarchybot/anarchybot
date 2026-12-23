@@ -16,7 +16,7 @@
   import { foldersOf, keptIn } from '../folders/folders'
   import NewGroupButton from '../folders/NewGroupButton.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
-  import { choosable } from '../lib/agents'
+  import { choosable, conversationWith } from '../lib/agents'
   import { inOrder } from '../lib/arranged'
   import type { Workspace } from '../lib/protocol'
   import { newAgentHref, NEW_CONVERSATION } from '../lib/route'
@@ -93,7 +93,7 @@
           <li class="relative flex flex-col gap-0.5" data-arrange={moves ? agent.id : undefined} data-pinned={pinned.has(agent.id) ? '' : undefined}>
             <BotContact {workspace} {agent} pinned={pinned.has(agent.id)} />
             {#if moves}
-              {#await arrange() then { default: Arrange }}<Arrange kind="bot" id={agent.id} name={agent.name} />{/await}
+              {#await arrange() then { default: Arrange }}<Arrange kind="bot" id={agent.id} name={agent.name} conversationId={conversationWith(workspace, agent.id)?.id} />{/await}
             {/if}
           </li>
         {/each}
@@ -111,7 +111,7 @@
         {#each groups as conversation (conversation.id)}
           <li class="relative flex flex-col gap-0.5" data-arrange={conversation.id} data-pinned={pinned.has(conversation.id) ? '' : undefined}>
             <GroupContact {conversation} pinned={pinned.has(conversation.id)} />
-            {#await arrange() then { default: Arrange }}<Arrange kind="group" id={conversation.id} name={conversation.title} />{/await}
+            {#await arrange() then { default: Arrange }}<Arrange kind="group" id={conversation.id} name={conversation.title} conversationId={conversation.id} />{/await}
           </li>
         {/each}
       </ul>

@@ -28,6 +28,7 @@ mod checks;
 mod connector_use;
 mod connectors;
 mod conversations;
+mod conversing;
 mod day;
 mod deeds;
 mod documents;
@@ -117,6 +118,7 @@ pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumb
 pub use connector_use::ConnectorUse;
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
+pub use conversing::{Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed};
 pub use day::{Around, DayKept};
 pub use deeds::{Back, Deed, DeedDone};
 pub use documents::{Document, DocumentFound};

@@ -1,6 +1,7 @@
 use anarchy_store::{
     Adjustment, AgentId, AgentTurn, Approval, Arrangement, Attachment, BrowserId, Call, Chosen,
-    ConversationId, Failure, FailureKind, Message, MessageId, PersonId, Step, StepKind, TurnState,
+    ConversationId, Failure, FailureKind, Message, MessageId, PersonId, Reaction, Step, StepKind,
+    Trip, TurnState,
 };
 
 use crate::{Changes, Offer};
@@ -77,6 +78,19 @@ pub enum Event {
     Closed {
         conversation_id: ConversationId,
         message_id: MessageId,
+        /// What the answer suggests the person ask next.
+        next: Option<String>,
+    },
+    /// The signs a message has now.
+    Reacted {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        reactions: Vec<Reaction>,
+    },
+    /// Every line of what left the conversation and came back.
+    Trips {
+        conversation_id: ConversationId,
+        trips: Vec<Trip>,
     },
     /// A message was taken away: its run found nothing to tell.
     Gone {

@@ -9,7 +9,7 @@ use crate::{
     agents::agent,
     approvals, apps, asker, attachments, automations, board, briefing,
     conversations::{is_removed, touch},
-    flows, limits, resting, routines, spending, steering, team, together, watches,
+    conversing, flows, limits, resting, routines, spending, steering, team, together, watches,
 };
 
 /// Times a turn cut by the server going down goes on by itself.
@@ -741,6 +741,9 @@ pub(crate) fn begin(
             switched,
             asked: team::asked_by(connection, answer_seq)?,
             adjustments: Vec::new(),
+            quotes: Vec::new(),
+            reactions: Vec::new(),
+            next: None,
             news: watches::news_in(connection, id)?.map(Box::new),
             app: None,
             sourced: false,
@@ -975,7 +978,7 @@ pub(crate) fn news(
     // A person is named only while more than one ever entered; NULL is the owner.
     // What an app wrote is signed with its name, and is no word of a person.
     let sql = "SELECT ifnull(a.name, ifnull(m.app, nullif(p.name, ''))),
-            a.id IS NULL AND m.app IS NULL, m.text
+            a.id IS NULL AND m.app IS NULL, m.text, m.seq
         FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
             LEFT JOIN people p ON m.agent_id IS NULL AND p.id = ifnull(m.person_id, 'owner')
                 AND EXISTS (SELECT 1 FROM people WHERE role <> 'owner')
@@ -990,11 +993,15 @@ pub(crate) fn news(
         .query_map(
             params![conversation_id, agent_id, seen, until, CATCH_UP, after],
             |row| {
-                Ok(Line {
+                let mut line = Line {
                     author: row.get(0)?,
                     by_person: row.get(1)?,
                     text: row.get(2)?,
-                })
+                };
+                if line.by_person {
+                    conversing::with_asides(connection, row.get(3)?, &mut line.text)?;
+                }
+                Ok(line)
             },
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;

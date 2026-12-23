@@ -67,6 +67,10 @@ pub struct Fetcher {
     http: Http,
     public_only: bool,
     redirects: usize,
+    patience: Duration,
+    largest: usize,
+    /// What is past `largest` is left out instead of refusing the whole.
+    keeps_start: bool,
 }
 
 impl Fetcher {
@@ -85,6 +89,9 @@ impl Fetcher {
             http,
             public_only,
             redirects: REDIRECTS,
+            patience: PATIENCE,
+            largest: LARGEST,
+            keeps_start: false,
         })
     }
 
@@ -93,6 +100,17 @@ impl Fetcher {
     pub fn without_redirects(&self) -> Self {
         Self {
             redirects: 0,
+            ..self.clone()
+        }
+    }
+
+    /// The same, for a look at how something begins: little time, and only the start of it.
+    #[must_use]
+    pub fn glancing(&self, patience: Duration, largest: usize) -> Self {
+        Self {
+            patience,
+            largest,
+            keeps_start: true,
             ..self.clone()
         }
     }
@@ -146,14 +164,14 @@ impl Fetcher {
             let exchange = async {
                 let answer = self.http.send(request).await;
                 let (parts, body) = answer.map_err(|_| FetchError::Unreachable)?.into_parts();
-                let read = read_body(body, LARGEST).await;
+                let read = read_body(body, self.largest).await;
                 let (body, cut) = read.map_err(|_| FetchError::Unreachable)?;
-                if cut {
+                if cut && !self.keeps_start {
                     return Err(FetchError::Unreadable);
                 }
                 Ok((parts, body))
             };
-            let (parts, body) = timeout(PATIENCE, exchange)
+            let (parts, body) = timeout(self.patience, exchange)
                 .await
                 .map_err(|_| FetchError::Unreachable)??;
             let text = |name| {
