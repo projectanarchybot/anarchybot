@@ -9,7 +9,8 @@ const PAGE = 100
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const inDays = (days: number): string => dateOf(Date.now() + days * DAY)
 
-function card(id: string, title: string, stage: Stage, agentId?: string, more: Partial<Item> = {}): Item {
+/** A thing as the server tells it. */
+export function thing(id: string, title: string, more: Partial<Item> = {}): Item {
   return {
     id,
     kind: 'task',
@@ -23,11 +24,12 @@ function card(id: string, title: string, stage: Stage, agentId?: string, more: P
     madeBy: 'owner',
     createdAt: at(8, 0),
     changedAt: at(8, 0),
-    stage,
-    agentId,
     ...more,
   }
 }
+
+const card = (id: string, title: string, stage: Stage, agentId?: string, more: Partial<Item> = {}): Item =>
+  thing(id, title, { stage, agentId, ...more })
 
 const finished = (id: string, title: string, agentId: string, doneAt: number): Item => card(id, title, 'done', agentId, { doneAt })
 
@@ -108,6 +110,11 @@ export class DemoBoard {
     return this.#items.find((one) => one.id === id)
   }
 
+  /** The things with a date in these days. */
+  dated(from: string, to: string): Item[] {
+    return this.#items.filter((one) => one.day !== undefined && one.day >= from && one.day <= to && one.doneAt === undefined)
+  }
+
   /** The cards of a stage, as the server gives them: in their order. */
   list({ stage, agentId, doneSince, page = 0 }: Extract<ItemQuestion, { type: 'items' }>): Item[] {
     return this.#items
@@ -151,7 +158,8 @@ export class DemoBoard {
       ...(input.title !== undefined && { title: input.title }),
       ...(input.text !== undefined && { text: input.text }),
       agentId,
-      day,
+      day: day?.slice(0, 10),
+      dueAt: day?.includes('T') ? new Date(day).getTime() : input.date === undefined ? known?.dueAt : undefined,
       version: (known?.version ?? 0) + 1,
     }
     this.#items = replaced(this.#items, next)

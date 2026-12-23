@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { pictureFillsRoom } from './browserPicture'
 import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
+import { atDrawingHour } from './drawingDay'
 import { makeFolder, saveGroup } from './organize'
 import { signedOut } from './signedOut'
 import { composer, QUIET, say } from './steer'
@@ -119,12 +120,6 @@ const connecting = async (page: Page) => {
   await choosingHelpers(page)
   await press(page, 'Continuar com 4 bots')
   await expect(page.getByRole('heading', { name: 'Conecte a conta da IA' })).toBeVisible()
-}
-
-/** The hour of the drawings, on a device that has not yet seen what the bots ended. */
-const drawingDay = async (page: Page) => {
-  await page.clock.setFixedTime(new Date('2026-12-22T09:41:00-03:00'))
-  await page.addInitScript(() => localStorage.setItem('anarchy.seen', JSON.stringify({ since: 0, agents: [] })))
 }
 
 const callInDialog = async (page: Page) => {
@@ -260,6 +255,9 @@ const choosingLastStep = async (page: Page) => {
 
 const joinedRequests = (page: Page) => expect(page.getByRole('group', { name: '3 pedidos esperam você' })).toBeVisible()
 
+const agendaLoaded = async (page: Page) => expect(page.getByRole('button', { name: /^Dentista/ })).toBeVisible()
+const mailLoaded = async (page: Page) => expect(page.getByRole('link', { name: 'Correios', exact: true })).toBeVisible()
+
 const screens: Screen[] = [
   // The day of the drawings, to be compared with them.
   ...[
@@ -285,15 +283,24 @@ const screens: Screen[] = [
       path: '/?scene=board#/automacoes',
       prepare: (page: Page) => expect(page.getByRole('link', { name: /Chega e-mail da escola/ })).toBeVisible(),
     },
+    { name: 'agenda', path: '/?scene=life#/agenda', prepare: agendaLoaded },
+    { name: 'correio', path: '/?scene=life#/email', prepare: mailLoaded },
+    { name: 'ligar-agenda', path: '/?scene=day#/agenda', prepare: appears('heading', 'Ligar a agenda') },
+    { name: 'ligar-correio', path: '/?scene=day#/email', prepare: appears('heading', 'Ligar o e-mail') },
   ].flatMap((screen): Screen[] => [
-    { ...screen, setup: drawingDay },
-    { ...screen, name: `celular-${screen.name}`, size: phone, setup: drawingDay },
+    { ...screen, setup: atDrawingHour },
+    { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
   ]),
-  { name: 'tablet-quadro', path: '/?scene=board#/quadro', size: tablet, setup: drawingDay },
-  { name: 'tablet-automacoes', path: '/?scene=board#/automacoes', size: tablet, setup: drawingDay },
-  { name: 'celular-automacoes-frase', path: '/?scene=board#/automacoes/escola', size: phone, setup: drawingDay },
-  { name: 'tablet-dia-rotinas', path: '/?scene=hours#/rotinas', size: tablet, setup: drawingDay },
-  { name: 'tablet-dia-fluxos', path: '/?scene=paths#/fluxos/viagem', size: tablet, setup: drawingDay, prepare: choosingLastStep },
+  { name: 'tablet-quadro', path: '/?scene=board#/quadro', size: tablet, setup: atDrawingHour },
+  { name: 'tablet-automacoes', path: '/?scene=board#/automacoes', size: tablet, setup: atDrawingHour },
+  { name: 'tablet-agenda', path: '/?scene=life#/agenda', size: tablet, setup: atDrawingHour, prepare: agendaLoaded },
+  { name: 'tablet-correio', path: '/?scene=life#/email', size: tablet, setup: atDrawingHour, prepare: mailLoaded },
+  { name: 'celular-carta', path: '/?scene=life#/email/escola', size: phone, setup: atDrawingHour, prepare: appears('heading', 'Confirmação do passeio') },
+  { name: 'agenda-marcar', path: '/?scene=life#/agenda', setup: atDrawingHour, prepare: opening('Marcar algo') },
+  { name: 'correio-escrever', path: '/?scene=life#/email', setup: atDrawingHour, prepare: opening('Escrever') },
+  { name: 'celular-automacoes-frase', path: '/?scene=board#/automacoes/escola', size: phone, setup: atDrawingHour },
+  { name: 'tablet-dia-rotinas', path: '/?scene=hours#/rotinas', size: tablet, setup: atDrawingHour },
+  { name: 'tablet-dia-fluxos', path: '/?scene=paths#/fluxos/viagem', size: tablet, setup: atDrawingHour, prepare: choosingLastStep },
   { name: 'fluxo-proposto', path: '/?scene=still#/fluxos/semana', prepare: appears('textbox', 'Nome do fluxo') },
   { name: 'celular-fluxo-proposto', path: '/?scene=still#/fluxos/semana', size: phone, prepare: appears('textbox', 'Nome do fluxo') },
   { name: 'conversa', path: '/?scene=still#/conversas' },

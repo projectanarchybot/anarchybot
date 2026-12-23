@@ -29,6 +29,10 @@ export type Route =
   | { page: 'panel'; name: PanelName }
   /** The bots and groups to talk to: a screen of its own on a phone, beside the latest elsewhere. */
   | { page: 'chats' }
+  /** `id` is absent on the week alone, and `LINK_ID` where a calendar is linked. */
+  | { page: 'agenda'; id?: string }
+  /** `id` is a message or a draft, and `LINK_ID` where an account is linked. */
+  | { page: 'email'; id?: string }
   /** Every app, and which are in the bar. */
   | { page: 'apps' }
   /** `group` is one screen on the phone, and the card to show on a wide one. */
@@ -50,6 +54,10 @@ export const BOARD = '#/quadro'
 export const NEW_TASK_ID = 'nova'
 export const AUTOMATIONS = '#/automacoes'
 export const NEW_AUTOMATION_ID = 'nova'
+export const AGENDA = '#/agenda'
+export const EMAIL = '#/email'
+/** In the place of an id: where a calendar or an account is linked. */
+export const LINK_ID = 'ligar'
 export const MEMORY = '#/memoria'
 export const NEW_PAGE_ID = 'nova'
 export const SKILLS = '#/skills'
@@ -74,6 +82,7 @@ export const conversationHref = (id: string): string => `#/conversa/${encodeURIC
 export const browserHref = (id: string): string => `#/navegador/${encodeURIComponent(id)}`
 export const folderHref = (id: string): string => `#/pasta/${encodeURIComponent(id)}`
 export const routineHref = (id: string): string => `${ROUTINES}/${encodeURIComponent(id)}`
+export const mailHref = (id: string): string => `${EMAIL}/${encodeURIComponent(id)}`
 export const flowHref = (id: string): string => `${FLOWS}/${encodeURIComponent(id)}`
 export const taskHref = (id: string): string => `${BOARD}/${encodeURIComponent(id)}`
 export const automationHref = (id: string): string => `${AUTOMATIONS}/${encodeURIComponent(id)}`
@@ -105,6 +114,8 @@ export function readRoute(hash: string): Route {
   if (routines) return { page: 'routines', id: routines[1] && decodeURIComponent(routines[1]) }
   const flows = /^#\/fluxos(?:\/(.+))?$/.exec(hash)
   if (flows) return { page: 'flows', id: flows[1] && decodeURIComponent(flows[1]) }
+  const own = /^#\/(agenda|email)(?:\/(.+))?$/.exec(hash)
+  if (own) return { page: own[1] as 'agenda' | 'email', id: own[2] && decodeURIComponent(own[2]) }
   const board = /^#\/quadro(?:\/(.+))?$/.exec(hash)
   if (board) return { page: 'board', id: board[1] && decodeURIComponent(board[1]) }
   const automations = /^#\/automacoes(?:\/(.+))?$/.exec(hash)

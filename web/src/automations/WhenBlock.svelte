@@ -44,7 +44,7 @@
     delete draft.with
   }
 
-  const icon = $derived(draft.event === 'mail_arrived' ? more.mail : 'zap')
+  const icon = $derived(draft.event === 'mail_arrived' ? 'mail' : 'zap')
 
   /** The choices of a field that is not written. The value it has is always among them. */
   function options(field: Field): [string, string][] | undefined {

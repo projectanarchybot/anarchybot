@@ -1,0 +1,62 @@
+<script lang="ts">
+  import { useApp } from '../lib/app.svelte'
+  import { Asking } from '../lib/asking.svelte'
+  import { t } from '../lib/page-texts'
+  import type { MailAccount, MailServer, NewMailAccount } from '../lib/protocol'
+  import { APPS, EMAIL } from '../lib/route'
+  import Input from './Input.svelte'
+  import LinkPage from './LinkPage.svelte'
+  import PasswordHelp from './PasswordHelp.svelte'
+
+  type Props = { accounts: MailAccount[] }
+  let { accounts }: Props = $props()
+
+  const app = useApp()
+  const linking = new Asking()
+
+  let other = $state(false)
+  let address = $state('')
+  let password = $state('')
+  let imapHost = $state('')
+  let imapPort = $state('993')
+  let smtpHost = $state('')
+  let smtpPort = $state('465')
+
+  const server = (host: string, port: string): MailServer => ({ host: host.trim(), port: Number(port) })
+
+  async function link() {
+    const servers = other ? { imap: server(imapHost, imapPort), smtp: server(smtpHost, smtpPort) } : {}
+    const account: NewMailAccount = { address: address.trim(), password, ...servers }
+    const linked = await linking.run(() => app.ask({ type: 'addMailAccount', account }))
+    if (linked) location.hash = EMAIL
+  }
+</script>
+
+<LinkPage
+  app="email"
+  title={t.linking.mailTitle}
+  note={t.linking.mailNote}
+  linked={accounts.map((one) => ({ id: one.id, name: one.name, detail: one.address, error: one.error }))}
+  busy={linking.busy}
+  failure={linking.failure && t.linking.failed}
+  back={accounts.length > 0 ? EMAIL : APPS}
+  bind:other
+  onlink={() => void link()}
+  onunlink={(id) => void linking.run(() => app.ask({ type: 'removeMailAccount', id }))}
+  onretry={() => void linking.run(() => app.ask({ type: 'refreshMail' }))}
+>
+  <Input label={t.linking.mail} bind:value={address} type="email" autocomplete="email" required />
+  <Input label={t.linking.password} bind:value={password} type="password" autocomplete="off" required help={t.linking.passwordHelp} />
+  {#if other}
+    {#snippet serverFields(group: string, host: string, port: string, set: (host: string, port: string) => void)}
+      <fieldset class="flex gap-3">
+        <legend class="mb-2 font-semibold">{group}</legend>
+        <div class="min-w-0 flex-1"><Input label={t.linking.host} bind:value={() => host, (next) => set(next, port)} required /></div>
+        <div class="w-24 flex-none"><Input label={t.linking.port} bind:value={() => port, (next) => set(host, next)} inputmode="numeric" required /></div>
+      </fieldset>
+    {/snippet}
+    {@render serverFields(t.linking.reading, imapHost, imapPort, (host, port) => ([imapHost, imapPort] = [host, port]))}
+    {@render serverFields(t.linking.sending, smtpHost, smtpPort, (host, port) => ([smtpHost, smtpPort] = [host, port]))}
+  {/if}
+  <PasswordHelp />
+</LinkPage>

@@ -4,7 +4,9 @@ import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
 import bookHeart from 'lucide-static/icons/book-heart.svg?raw'
 import bookOpen from 'lucide-static/icons/book-open.svg?raw'
+import calendar from 'lucide-static/icons/calendar.svg?raw'
 import calendarClock from 'lucide-static/icons/calendar-clock.svg?raw'
+import mail from 'lucide-static/icons/mail.svg?raw'
 import chartColumn from 'lucide-static/icons/chart-column.svg?raw'
 import check from 'lucide-static/icons/check.svg?raw'
 import chevronDown from 'lucide-static/icons/chevron-down.svg?raw'
@@ -60,7 +62,9 @@ export const icons = {
   arrowUp,
   bookHeart,
   bookOpen,
+  calendar,
   calendarClock,
+  mail,
   chartColumn,
   check,
   chevronDown,

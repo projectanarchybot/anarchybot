@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline'
 import { test as base, expect, type Page } from '@playwright/test'
 
 /** Where cargo leaves the programs. */
-const PROGRAMS = resolve(process.env.PROGRAMS ?? '../target/debug')
+export const PROGRAMS = resolve(process.env.PROGRAMS ?? '../target/debug')
 
 /** The program people run, with the fake tools in place of Claude Code and Codex, in a home folder of its own. */
 export class RealServer {

@@ -4,8 +4,9 @@ import { inBar } from './apps'
 const keys = (advanced: boolean, chosen?: string[]) => inBar(advanced, chosen).map((one) => one.key)
 
 test('the bar starts with the apps of the mode on screen', () => {
-  expect(keys(false)).toEqual(['inicio', 'conversas', 'quadro', 'rotinas', 'automacoes', 'fluxos', 'apps'])
-  expect(keys(true)).toEqual(['inicio', 'conversas', 'quadro', 'rotinas', 'automacoes', 'fluxos', 'agentes', 'uso', 'apps'])
+  // Agenda is chosen from the start, and the bar draws it only once a calendar is linked.
+  expect(keys(false)).toEqual(['inicio', 'conversas', 'quadro', 'rotinas', 'automacoes', 'fluxos', 'agenda', 'apps'])
+  expect(keys(true)).toEqual(['inicio', 'conversas', 'quadro', 'rotinas', 'automacoes', 'fluxos', 'agenda', 'agentes', 'uso', 'apps'])
 })
 
 test('the person chooses what stays, and the fixed ones stay anyway', () => {

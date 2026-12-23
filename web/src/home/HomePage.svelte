@@ -28,7 +28,7 @@
   /** What was last seen here, shown at once while the server is asked. */
   const KEPT = 'anarchy.home'
   /** Beside each suggestion, in the order of the words. */
-  const SUGGESTED = [more.plane, more.mail, more.receipt]
+  const SUGGESTED = [more.plane, 'mail', more.receipt] as const
 
   const today = $derived(dateOf(roughNow()))
   const last = kept()

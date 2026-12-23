@@ -112,6 +112,11 @@ export class App {
   /** What the person likes to be called, or else the name they entered with. */
   myName = $derived(this.#mode?.callsMe || this.workspace?.people?.find((one) => one.id === (this.workspace?.me?.id ?? OWNER))?.name || '')
   bar = $state.raw<string[] | undefined>(readBar())
+  /** What this person has linked: the apps that need it are in the bar only then. */
+  linked = $derived.by(() => {
+    const me = this.workspace?.me?.id ?? OWNER
+    return { calendar: this.workspace?.calendarOf?.includes(me) ?? false, mail: this.workspace?.mailOf?.includes(me) ?? false }
+  })
 
   constructor(connection: Connection) {
     markVisited()
@@ -341,6 +346,13 @@ export class App {
   #written(text: string): Message {
     const by = this.workspace?.me?.id
     return { id: newId(), at: Date.now(), text, ...(by && { by }) }
+  }
+
+  /** Says something in a conversation from another screen, whether or not it was opened here. */
+  say(conversationId: string, text: string): void {
+    const known = this.#conversations.get(conversationId)
+    if (known) this.send(known, text)
+    else this.#connection.send(conversationId, this.#written(text))
   }
 
   reassign(conversation: ConversationView, message: MessageView, agentId: string): void {

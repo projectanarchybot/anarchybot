@@ -65,6 +65,7 @@ import { DemoSkills } from './skills'
 import { changeAutomations, demoAutomations, drawnAutomations } from './automations'
 import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
+import { DemoLife, lifeThings, lifeWorkspace } from './life'
 import {
   changeSettings,
   demoSettings,
@@ -92,8 +93,8 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, and `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths'
+/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -118,6 +119,7 @@ export class DemoServer implements Connection {
     { id: 'volta', conversationId: 'agenda', agentId: 'nina', note: 'Ver se o boleto chegou.', until: at(18, 0), createdAt: at(9, 0) },
   ]
   #desk = new DemoDesk()
+  #life: DemoLife
   #board: DemoBoard
   #browser = new DemoBrowser()
   #memory: DemoMemory
@@ -142,7 +144,7 @@ export class DemoServer implements Connection {
         ? [{ ...hostile, id: pix.id }]
         : scene === 'team'
           ? [teamwork]
-          : scene === 'day' || scene === 'board' || scene === 'hours'
+          : scene === 'day' || scene === 'board' || scene === 'hours' || scene === 'life'
             ? dayConversations
             : scene === 'paths'
               ? drawnConversations
@@ -151,12 +153,19 @@ export class DemoServer implements Connection {
                 : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     const isNew = scene === 'first' || scene === 'keys'
-    this.#board = new DemoBoard(isNew ? [] : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
+    this.#board = new DemoBoard(isNew ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
+    this.#life = new DemoLife(scene === 'life')
     this.#memory = new DemoMemory(isNew)
     this.#skills = new DemoSkills(isNew)
     if (scene === 'board') this.#automations = drawnAutomations
     if (scene === 'day' || scene === 'asks' || scene === 'board') {
       this.#workspace = scene === 'day' ? dayWorkspace : scene === 'asks' ? askingWorkspace : boardWorkspace
+      this.#flows = []
+      this.#routines = dayRoutines
+      return
+    }
+    if (scene === 'life') {
+      this.#workspace = lifeWorkspace
       this.#flows = []
       this.#routines = dayRoutines
       return
@@ -391,14 +400,17 @@ export class DemoServer implements Connection {
       }
       case 'startItem':
         return this.#startItem(question.id)
-      // No screen of the calendar or of the e-mail yet: none of them changes here.
       case 'calendars':
       case 'addCalendar':
       case 'removeCalendar':
       case 'refreshCalendars':
+      case 'putEvent': {
+        const calendars = this.#life.calendar(question)
+        if (question.type !== 'calendars' && question.type !== 'refreshCalendars') this.#lifeChanged('calendar')
+        return calendars
+      }
       case 'agenda':
-      case 'newCalendarFeed':
-      case 'endCalendarFeed':
+        return { items: this.#board.dated(question.from, question.to), events: this.#life.eventsBetween(question.from, question.to) }
       case 'mailAccounts':
       case 'addMailAccount':
       case 'removeMailAccount':
@@ -413,7 +425,13 @@ export class DemoServer implements Connection {
       case 'undoMailSort':
       case 'unsubscribeMail':
       case 'mailAwaited':
-      case 'stopAwaitingMail':
+      case 'stopAwaitingMail': {
+        const answer = this.#life.mail(question)
+        if (!/^mail(Accounts|List|Message|Drafts|Awaited)$/.test(question.type)) this.#lifeChanged('mail')
+        return answer
+      }
+      case 'newCalendarFeed':
+      case 'endCalendarFeed':
       case 'undoItem':
       case 'itemHistory':
       case 'revealItemField':
@@ -429,6 +447,16 @@ export class DemoServer implements Connection {
         }
         return this.#settings
     }
+  }
+
+  /** Another revision, and who has something linked. */
+  #lifeChanged(which: 'calendar' | 'mail'): void {
+    const owner = (linked: boolean) => (linked ? ['owner'] : undefined)
+    this.#setWorkspace(
+      which === 'calendar'
+        ? { calendarRev: (this.#workspace.calendarRev ?? 0) + 1, calendarOf: owner(this.#life.calendars.length > 0) }
+        : { mailRev: (this.#workspace.mailRev ?? 0) + 1, mailOf: owner(this.#life.accounts.length > 0) },
+    )
   }
 
   #itemsChanged(): void {
@@ -607,6 +635,7 @@ export class DemoServer implements Connection {
   }
 
   send(id: string, message: Message): void {
+    if (this.#life.rewrite(message.text)) this.#lifeChanged('mail')
     this.#reply(id, message, (answered) => this.#emit({ type: 'message', conversationId: id, message: { ...message, answered } }))
   }
 
@@ -845,7 +874,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['board', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths']
+const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

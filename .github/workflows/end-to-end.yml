@@ -31,7 +31,7 @@ jobs:
       - run: npm run build
         working-directory: web
       # The screen goes inside the program, as in what people install.
-      - run: cargo build --locked --bin anarchy-bot --bin fake-cli
+      - run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers
         env:
           ANARCHY_WEB: ${{ github.workspace }}/web/dist
       - run: npm run real

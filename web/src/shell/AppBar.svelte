@@ -8,7 +8,7 @@
   import Logo from '../ui/Logo.svelte'
 
   const app = useApp()
-  const shown = $derived(inBar(app.advanced, app.bar))
+  const shown = $derived(inBar(app.advanced, app.bar).filter((one) => !one.needs || app.linked[one.needs]))
   const current = $derived(appOfPage(app.route.page)?.key)
   const me = $derived(app.myName || t.owner)
 </script>

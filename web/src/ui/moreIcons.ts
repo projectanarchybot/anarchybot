@@ -18,10 +18,10 @@ import gift from 'lucide-static/icons/gift.svg?raw'
 import history from 'lucide-static/icons/history.svg?raw'
 import languages from 'lucide-static/icons/languages.svg?raw'
 import mapPin from 'lucide-static/icons/map-pin.svg?raw'
-import mail from 'lucide-static/icons/mail.svg?raw'
 import plane from 'lucide-static/icons/plane.svg?raw'
 import lock from 'lucide-static/icons/lock-keyhole.svg?raw'
 import receipt from 'lucide-static/icons/receipt.svg?raw'
+import smile from 'lucide-static/icons/smile.svg?raw'
 import minus from 'lucide-static/icons/minus.svg?raw'
 import mousePointer from 'lucide-static/icons/mouse-pointer-2.svg?raw'
 import server from 'lucide-static/icons/server.svg?raw'
@@ -34,7 +34,6 @@ export const more = {
   archive: { svg: archive },
   funnel: { svg: funnel },
   gift: { svg: gift },
-  mail: { svg: mail },
   plane: { svg: plane },
   mapPin: { svg: mapPin },
   receipt: { svg: receipt },
@@ -55,6 +54,7 @@ export const more = {
   languages: { svg: languages },
   lock: { svg: lock },
   minus: { svg: minus },
+  smile: { svg: smile },
   mousePointer: { svg: mousePointer },
   server: { svg: server },
   smartphone: { svg: smartphone },
