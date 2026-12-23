@@ -119,7 +119,7 @@ pub use turns::Next;
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, Answered, Approval, ApprovalId,
     AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, AutomationId,
-    AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, Ceiling, Changed,
+    AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, Care, Ceiling, Changed,
     Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary,
     CutBy, DEEPEST, Down, Engine, Errand, Exact, Failure, FailureKind, FlowId, FlowRunId, FolderId,
     GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId, Language, Line, MailAccountId,
