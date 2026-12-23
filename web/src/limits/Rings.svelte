@@ -5,6 +5,10 @@
   import Icon from '../ui/Icon.svelte'
   import { ringsOf } from './limits'
 
+  /** One next to the other, where the bar is short of height. */
+  type Props = { beside: boolean }
+  let { beside }: Props = $props()
+
   const app = useApp()
   /** The server is not asked again sooner than this. */
   const EVERY_MS = 60_000
@@ -31,11 +35,11 @@
   const rings = $derived(ringsOf(app.limits ?? []))
 </script>
 
-<ul class="mb-1.5 flex w-full flex-none flex-col gap-1">
+<ul class={['mb-1.5 flex w-full flex-none', beside ? '' : 'flex-col gap-1']}>
   <!-- The name comes first in the page, so that what is said of the button begins with what is seen in it. -->
   {#each rings as ring (ring.engine)}
     {const name = $derived(engineNames[ring.engine])}
-    <li>
+    <li class="min-w-0 flex-1">
       <button
         type="button"
         class="flex h-16 w-full flex-col-reverse items-center justify-center gap-1 rounded-[18px]"

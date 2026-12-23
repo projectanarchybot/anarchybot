@@ -52,6 +52,13 @@ test('the rings at the foot of the bar tell what is least left, and open the win
   await expect(limitsWindow(page)).toBeVisible()
 })
 
+test('the way to every app stays whole in a low window, with the bar full and the rings under it', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await open(page, '/?scene=still#/')
+  await expect(page.getByRole('button', { name: 'Codex: chegou no limite' })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('navigation', { name: 'Seções' }).getByRole('link', { name: 'Apps' })).toBeInViewport({ ratio: 1 })
+})
+
 test('on the phone the limits are a screen of their own, with the way back to the month', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '/?scene=still#/uso')

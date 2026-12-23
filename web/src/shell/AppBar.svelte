@@ -18,17 +18,21 @@
   const shown = $derived(inBar(app.advanced, app.bar))
   const current = $derived(appOfPage(app.route.page)?.key)
   const me = $derived(app.myName || t.owner)
+  /** More apps than a common screen has room for at the full size. */
+  const tight = $derived(shown.length > 8)
 </script>
 
 <nav class="flex w-21 flex-none flex-col items-center gap-1 py-1" aria-label={t.sections}>
   <Logo size={40} />
   <ul class="mt-3 flex w-full min-h-0 flex-col gap-1 overflow-y-auto">
     {#each shown as one (one.key)}
-      <li>
+      <!-- The way to every other app stays in view when the rest scrolls. -->
+      <li class={['flex-none', one.key === 'apps' && 'sticky bottom-0 bg-window']}>
         <a
           href={one.href}
           class={[
-            'relative flex h-16 w-full flex-col items-center justify-center gap-[3px] rounded-[18px] text-12',
+            'relative flex w-full flex-col items-center justify-center gap-[3px] rounded-[18px] text-12',
+            tight ? 'h-13' : 'h-16',
             one.key === current ? 'bg-card font-semibold shadow-[0_1px_3px_#0000001a]' : 'font-medium text-muted hover:text-ink',
           ]}
           aria-current={one.key === current ? 'page' : undefined}
@@ -43,7 +47,7 @@
   </ul>
   <span class="flex-1"></span>
   {#if app.owns}
-    {#await rings() then { default: Rings }}<Rings />{/await}
+    {#await rings() then { default: Rings }}<Rings beside={tight} />{/await}
   {/if}
   <span class="text-muted"><IconButton icon="settings" label={t.settings} size={44} iconSize={20} href={SETTINGS} /></span>
   <a class="flex size-10 flex-none items-center justify-center rounded-full bg-strong font-semibold text-on-strong" href={SETTINGS} aria-label={me} title={me}>
