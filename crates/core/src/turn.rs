@@ -11,8 +11,8 @@ use anarchy_engine::{
 };
 use anarchy_store::{
     Autonomy, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard, Interrupted,
-    KeptBriefing, Message, MessageId, Next, Spent, StartedTurn, Step, StepKind, StepStatus,
-    StoreError, SwitchWhy, Switched, TurnEnd, TurnResult, Usage, Via, is_not_so, model_of,
+    KeptBriefing, Message, MessageId, Next, StartedTurn, Step, StepKind, StepStatus, StoreError,
+    SwitchWhy, Switched, Times, TurnEnd, TurnResult, Usage, Via, is_not_so, model_of,
 };
 use tokio::{
     task::JoinSet,
@@ -883,7 +883,7 @@ pub(crate) fn conclude(
                 usage: Usage::default(),
                 retried: false,
                 down: None,
-                spent: Spent::default(),
+                spent: Times::default(),
             };
         }
     };
@@ -908,7 +908,7 @@ pub(crate) fn conclude(
         usage,
         retried: false,
         down: None,
-        spent: Spent::default(),
+        spent: Times::default(),
     }
 }
 

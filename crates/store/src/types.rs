@@ -990,13 +990,13 @@ pub struct TurnEnd {
     pub retried: bool,
     /// Set when it waits for a service to come back.
     pub down: Option<Down>,
-    pub spent: Spent,
+    pub spent: Times,
 }
 
 /// Where the time of a turn went while it ran, in milliseconds. What is left of it was spent
 /// writing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Spent {
+pub struct Times {
     /// Opening the engine.
     pub opened: i64,
     /// Thinking until the first word.

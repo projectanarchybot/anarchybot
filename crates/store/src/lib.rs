@@ -142,8 +142,8 @@ pub use types::{
     ItemId, Language, Learned, Line, MailAccountId, MailDraftId, Manner, Message, MessageId,
     NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona, Place, Profile,
     Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState,
-    SecretId, Shape, SkillIcon, SkillId, SourceError, Spent, Stage, StartedTurn, Step, StepKind,
-    StepStatus, Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult,
+    SecretId, Shape, SkillIcon, SkillId, SourceError, Stage, StartedTurn, Step, StepKind,
+    StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult,
     TurnState, Usage, WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

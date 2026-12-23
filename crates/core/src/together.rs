@@ -5,7 +5,7 @@
 use std::{fmt::Write, iter::once, sync::Arc};
 
 use anarchy_engine::EngineError;
-use anarchy_store::{MessageId, Spent, StartedTurn, TurnEnd, TurnResult, Usage};
+use anarchy_store::{MessageId, StartedTurn, Times, TurnEnd, TurnResult, Usage};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
@@ -142,7 +142,7 @@ impl Inner {
         stopped: bool,
         answer: Result<Answer, EngineError>,
         text: String,
-        spent: Spent,
+        spent: Times,
     ) {
         let at = now();
         let end = conclude(lead, answer, text, at);

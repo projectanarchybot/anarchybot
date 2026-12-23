@@ -2,7 +2,7 @@
 
 use std::mem::replace;
 
-use anarchy_store::Spent;
+use anarchy_store::Times;
 use tokio::time::Instant;
 
 #[derive(Debug, Clone, Copy)]
@@ -16,7 +16,7 @@ pub(crate) enum Phase {
 pub(crate) struct Clock {
     since: Instant,
     phase: Phase,
-    spent: Spent,
+    spent: Times,
 }
 
 impl Clock {
@@ -24,7 +24,7 @@ impl Clock {
         Self {
             since: Instant::now(),
             phase: Phase::Opening,
-            spent: Spent::default(),
+            spent: Times::default(),
         }
     }
 
@@ -42,7 +42,7 @@ impl Clock {
         }
     }
 
-    pub(crate) fn stop(mut self) -> Spent {
+    pub(crate) fn stop(mut self) -> Times {
         self.enter(Phase::Writing);
         self.spent
     }
