@@ -554,6 +554,14 @@ impl Session {
             Command::Answered => {
                 return Ok(Some(Payload::Answered(core.answered().await?)));
             }
+            Command::Sources {
+                conversation_id,
+                message_id,
+            } => {
+                let person = self.who.person.clone();
+                let sources = core.sources(conversation_id, message_id, person).await?;
+                return Ok(Some(Payload::Sources(sources)));
+            }
             Command::Search { text, project_id } => {
                 return Ok(Some(Payload::Found(core.search(&text, project_id).await?)));
             }

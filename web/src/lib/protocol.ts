@@ -406,6 +406,21 @@ export type Home = {
   away?: { days: number; routines: number; pausesAt: number }
 }
 
+/** A piece an answer was read from, as the one looking may see it now. */
+export type AnswerSource = {
+  kind: 'document' | 'mail' | 'conversation' | 'thing' | 'event' | 'page' | 'note'
+  /** What it points to. */
+  id: string
+  title: string
+  /** `YYYY-MM-DD`, when the piece has a date. */
+  day?: string
+  /** Of a thing: its kind and list, which say where it lives. */
+  itemKind?: string
+  list?: string
+  /** It was deleted after. */
+  gone?: boolean
+}
+
 export type Message = {
   id: string
   /** Absent when the person wrote it. */
@@ -418,6 +433,8 @@ export type Message = {
   steps?: Step[]
   approval?: Approval
   adjustments?: Adjustment[]
+  /** The answer read something of somebody, asked for with the `sources` question. */
+  sourced?: boolean
   /** Still being written. */
   open?: boolean
   /** Who the server chose to answer a message that named nobody. */
@@ -1219,6 +1236,7 @@ export type ConversationEvent =
   | { type: 'marked'; conversationId: string; messageId: string; answered?: Chosen; readBy?: string }
   /** A row under a message: what a bot changed, a place to open or things to ask for, or a change undone. */
   | { type: 'adjusted'; conversationId: string; messageId: string; adjustment: Adjustment }
+  | { type: 'sourced'; conversationId: string; messageId: string }
   /** The whole list: it replaces the one before. */
   | { type: 'activities'; conversationId: string; activities: Activity[] }
   | { type: 'changes'; conversationId: string; changes?: Changes }
@@ -1286,6 +1304,8 @@ export type NewMessage = Pick<Message, 'id' | 'text'>
 
 /** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
 export type Question =
+  /** Where an answer came from. */
+  | { type: 'sources'; conversationId: string; messageId: string }
   /** `until` is an older message that has to come, with everything in between. */
   | { type: 'older'; conversationId: string; before: string; until?: string }
   | { type: 'search'; text: string; projectId?: string }
@@ -1700,6 +1720,7 @@ type ReplyData = {
   mailAccounts: MailAccount[]
   mail: MailList
   mailMessage: MailMessage
+  sources: AnswerSource[]
   mailDrafts: MailDraft[]
   mailDraft: MailDraft
   mailAwaited: MailAwaited[]
@@ -1821,6 +1842,7 @@ export const ANSWERED_IN = {
   removeMailDraft: 'mailDrafts',
   sendMailDraft: 'mailDrafts',
   mailAwaited: 'mailAwaited',
+  sources: 'sources',
   stopAwaitingMail: 'mailAwaited',
   automations: 'automations',
   waits: 'waits',

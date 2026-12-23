@@ -51,6 +51,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Skill { .. }
         | Command::SkillVersions { .. }
         | Command::Skills
+        | Command::Sources { .. }
         | Command::Persona
         | Command::ReadyBots
         | Command::Start { .. }

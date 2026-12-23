@@ -1,6 +1,6 @@
 //! Finds messages by their words, and keeps what the other searches share with it.
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::{
@@ -42,6 +42,20 @@ pub struct Found {
     pub matched: String,
     pub after: String,
 }
+
+/// The end of a conversation, as a bot reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transcript {
+    pub title: String,
+    /// When its last message was written.
+    pub at: i64,
+    /// Who wrote each, the person having no name, and what, oldest first.
+    pub lines: Vec<(Option<String>, String)>,
+}
+
+/// Messages of a conversation read at once, and characters of each.
+const READ_MESSAGES: u32 = 30;
+const READ_OF_EACH: u32 = 1_000;
 
 /// Which conversations a search looks in.
 #[derive(Debug, Clone, Default)]
@@ -176,6 +190,52 @@ impl Store {
                 )?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(found)
+        })
+        .await
+    }
+
+    /// The last messages of a conversation a search could have found: one of those `within`
+    /// reaches. `None` for any other.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn transcript(
+        &self,
+        conversation_id: ConversationId,
+        within: Within,
+    ) -> Result<Option<Transcript>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT title FROM conversations c
+                WHERE id = ?1 AND (?2 IS NULL OR project_id = ?2)
+                    AND removed_at IS NULL AND unkept_of IS NULL
+                    AND (?3 IS NULL OR EXISTS (SELECT 1 FROM participants
+                        WHERE conversation_id = c.id AND agent_id = ?3))";
+            let title: Option<String> = connection
+                .prepare_cached(sql)?
+                .query_row(
+                    params![conversation_id, within.project_id, within.of],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let Some(title) = title else {
+                return Ok(None);
+            };
+            let sql = "SELECT a.name, substr(m.text, 1, ?2), m.at
+                FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
+                WHERE m.conversation_id = ?1 AND m.text <> ''
+                ORDER BY m.seq DESC LIMIT ?3";
+            let mut statement = connection.prepare_cached(sql)?;
+            let mut rows =
+                statement.query(params![conversation_id, READ_OF_EACH, READ_MESSAGES])?;
+            let mut at = 0;
+            let mut lines = Vec::new();
+            while let Some(row) = rows.next()? {
+                at = at.max(row.get(2)?);
+                lines.push((row.get(0)?, row.get(1)?));
+            }
+            lines.reverse();
+            Ok(Some(Transcript { title, at, lines }))
         })
         .await
     }

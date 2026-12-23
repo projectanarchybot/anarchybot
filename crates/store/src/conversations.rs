@@ -187,7 +187,8 @@ impl Store {
                             'name', a.name, 'before', a.before, 'after', a.after, 'undone',
                             json(iif(a.undone_at IS NULL, 'false', 'true'))))
                         FROM (SELECT * FROM adjustments WHERE message = m.seq
-                            ORDER BY at, id) a)
+                            ORDER BY at, id) a),
+                    EXISTS (SELECT 1 FROM answer_sources WHERE message = m.seq)
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -224,6 +225,7 @@ impl Store {
                     read_by: row.get(9)?,
                     switched: switched(row.get(10)?, row.get(11)?),
                     asked: team::asked_by(connection, seq)?,
+                    sourced: row.get(15)?,
                     by: row.get(12)?,
                     adjustments: serde_json::from_str(&row.get::<_, String>(14)?).map_err(
                         |error| {

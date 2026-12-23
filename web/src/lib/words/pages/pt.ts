@@ -1601,6 +1601,13 @@ const pt = {
     versionChange: 'Diferença entre esta versão e a de agora',
     restore: 'Restaurar',
   },
+  sources: {
+    label: 'De onde veio',
+    more: 'Ver mais',
+    gone: 'Apagado',
+    thing: 'Coisa',
+    kinds: { document: 'Documento', mail: 'E-mail', conversation: 'Conversa', event: 'Compromisso', page: 'Página', note: 'Lembrança' },
+  },
   things: {
     today: 'Hoje',
     tomorrow: 'Amanhã',

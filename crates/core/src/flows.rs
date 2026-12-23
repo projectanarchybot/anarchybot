@@ -237,6 +237,7 @@ impl Inner {
                 asked: None,
                 by: None,
                 adjustments: Vec::new(),
+                sourced: false,
             }),
         });
         self.tell_approval(asked).await;

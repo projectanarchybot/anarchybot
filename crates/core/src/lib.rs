@@ -53,6 +53,7 @@ mod routines;
 mod secrets;
 mod signin;
 mod skills;
+mod sources;
 mod spent;
 mod steering;
 mod steps;
@@ -876,6 +877,7 @@ impl Inner {
                 asked: None,
                 by: message.by,
                 adjustments: Vec::new(),
+                sourced: false,
             }),
         });
         if let Some(agent_ids) = team {

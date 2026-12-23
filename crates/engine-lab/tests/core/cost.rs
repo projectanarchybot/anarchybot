@@ -15,7 +15,7 @@ use tokio::time::sleep;
 
 use super::{
     ENGINES, asked_of_person, converse_and_wait, fake, joined, last_text, send_and_wait,
-    team_of_one, until_done,
+    team_of_one, unkept, until_done,
 };
 
 const NOTE: &str = "What you were told at the start of this conversation changed since.";
@@ -405,18 +405,7 @@ async fn a_process_started_for_one_person_answers_no_other_with_their_memory() -
 #[tokio::test]
 async fn a_conversation_that_keeps_nothing_is_never_summarized() -> Result<()> {
     let (team, nina) = restless("Nina", 100).await?;
-    let id = ConversationId::random();
-    let mut events = team.core.watch();
-    team.core
-        .create_unkept_conversation(
-            id.clone(),
-            team.project_id.clone(),
-            vec![nina.clone()],
-            request("big 50000"),
-            PersonId::owner(),
-        )
-        .await?;
-    until_done(&mut events, &id, &nina).await?;
+    let id = unkept(&team, &nina, "big 50000").await?;
     sleep(Duration::from_millis(600)).await;
 
     let told = say(&team, &nina, &id, "recite").await?;

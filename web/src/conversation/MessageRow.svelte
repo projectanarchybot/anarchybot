@@ -12,6 +12,8 @@
   // Only where something was recorded, or the voice is on.
   const audioMessage = later(() => import('../voice/AudioMessage.svelte'))
   const listen = later(() => import('../voice/Listen.svelte'))
+  // Only under an answer that read something of somebody.
+  const sourceRows = lazy(() => import('./Sources.svelte'))
   // Only under a message whose answerer the server chose.
   const chosenLine = lazy(() => import('./ChosenLine.svelte'))
   /** Characters under which no answer is folded, so that nothing is downloaded to say so. */
@@ -119,6 +121,9 @@
       {/if}
       {#if listens}
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} />{/await}
+      {/if}
+      {#if message.sourced && !message.open}
+        {#await sourceRows() then { default: Sources }}<Sources {conversation} {message} />{/await}
       {/if}
       {#if steps.length > 0}<Steps {steps} />{/if}
       {#if shares}

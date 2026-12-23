@@ -29,6 +29,8 @@
     href?: string
     /** A box of its own on a phone, taller. */
     card?: boolean
+    /** Touching anywhere in the row is touching its words, where the row opens one thing only. */
+    covers?: boolean
     /** The title in as many lines as it takes, where it is a sentence with nowhere else to be read. */
     whole?: boolean
     /** Marks or unmarks; absent for who only reads. */
@@ -38,7 +40,7 @@
     /** At the end of the line, after the word that ends it. */
     end?: Snippet
   }
-  let { view, onopen, href, card = false, whole = false, onmark, edge, end }: Props = $props()
+  let { view, onopen, href, card = false, covers = false, whole = false, onmark, edge, end }: Props = $props()
 
   const lead = $derived(view.lead)
   const check = $derived(lead && 'check' in lead ? lead : undefined)
@@ -60,6 +62,7 @@
           : 'min-h-15 rounded-[18px] bg-field px-3.5',
     // Room above and under a title that took a second line.
     whole && 'py-2',
+    covers && 'relative',
   ]}
 >
   {#if check}
@@ -86,7 +89,7 @@
       {href}
       target={href ? '_blank' : undefined}
       rel={href ? 'noopener' : undefined}
-      class="flex min-h-11 min-w-0 items-center gap-3 text-left"
+      class={['flex min-h-11 min-w-0 items-center gap-3 text-left', covers && 'after:absolute after:inset-0 after:rounded-[18px]']}
       onclick={onopen}
     >
       <span class="flex min-w-0 flex-1 flex-col">

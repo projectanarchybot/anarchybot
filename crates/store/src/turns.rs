@@ -725,6 +725,7 @@ pub(crate) fn begin(
             switched,
             asked: team::asked_by(connection, answer_seq)?,
             adjustments: Vec::new(),
+            sourced: false,
         },
         errand,
         step,

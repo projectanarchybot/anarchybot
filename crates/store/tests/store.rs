@@ -16,6 +16,8 @@ mod known;
 mod long;
 #[path = "store/memory.rs"]
 mod memory;
+#[path = "store/sources.rs"]
+mod sources;
 #[path = "store/team.rs"]
 mod team;
 

@@ -6,6 +6,7 @@ import type {
   Activity,
   Agent,
   AnsweredRequest,
+  AnswerSource,
   Approval,
   Conversation,
   ConversationSummary,
@@ -444,6 +445,23 @@ export const replies: Record<string, string> = {
 }
 
 /** An answer that tries to run code and to call another site. */
+/** An answer as the drawing of "Perguntar sobre tudo" shows it, with where it came from. */
+export const rent: Conversation = {
+  id: 'aluguel',
+  title: 'Aluguel',
+  agentIds: ['nina'],
+  hasOlder: false,
+  messages: [
+    { id: 'rent-1', at: at(9, 4), text: 'Quando vence o aluguel, e quando foi o último reajuste?' },
+    { id: 'rent-2', agentId: 'nina', at: at(9, 5), text: 'O aluguel vence no dia 5, e o último reajuste foi em julho, de 4%.', sourced: true },
+  ],
+}
+
+export const rentSources: AnswerSource[] = [
+  { kind: 'document', id: 'aluguel', title: 'Contrato do aluguel' },
+  { kind: 'mail', id: 'casa.i.1.7', title: 'Reajuste do aluguel', day: `${new Date().getFullYear()}-07-02` },
+]
+
 export const hostile: Conversation = {
   ...dependencias,
   messages: [
