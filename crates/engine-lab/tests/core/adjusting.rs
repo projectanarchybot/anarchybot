@@ -1,6 +1,6 @@
 //! Changing the program by talking to the main bot.
 
-use anarchy_core::{Look, Request};
+use anarchy_core::Look;
 use anarchy_store::{Adjustment, Answer, BrowserId, Manner, StepKind, When};
 use anyhow::Context;
 use serde_json::{Value, json};
@@ -21,11 +21,15 @@ struct Assistant {
 
 async fn assistant() -> Result<Assistant> {
     let (team, new) = started().await?;
-    Ok(Assistant {
+    let at = Assistant {
         team,
         lia: new.agent_id,
         id: new.conversation_id,
-    })
+    };
+    // The first turn reads the greeting too. After it, a message is read by itself, which is
+    // what the imitated engine takes a command from.
+    at.say("oi").await?;
+    Ok(at)
 }
 
 fn change(what: &str, to: &str) -> String {
@@ -258,16 +262,18 @@ async fn a_bot_that_only_reads_changes_nothing() -> Result<()> {
 async fn who_asked_changes_only_what_their_role_reaches() -> Result<()> {
     let at = assistant().await?;
     let bia = joined(&at.team, "Bia").await?;
+    // Run by her, as a message of another person is read with her name around it, where the
+    // imitated engine takes no command from.
+    let routine = plan(&at.lia, &change("manner", "formal"), When::Call);
+    save(&at.team, &routine).await?;
     let mut events = at.team.core.watch();
 
-    let asked = Request {
-        by: Some(bia.clone()),
-        ..request(&change("manner", "formal"))
-    };
-    at.team.core.send(at.id.clone(), asked).await?;
-    until_done(&mut events, &at.id, &at.lia).await?;
+    at.team.core.run_routine(routine.id, bia.clone()).await?;
+    let run = kept(&at.team).await?.conversation_id;
+    let run = run.context("no conversation")?;
+    until_done(&mut events, &run, &at.lia).await?;
 
-    let said = last_text(&at.team, &at.id).await?;
+    let said = last_text(&at.team, &run).await?;
     assert!(said.contains("role"), "{said}");
     assert_eq!(at.manner().await?, Manner::Close);
 

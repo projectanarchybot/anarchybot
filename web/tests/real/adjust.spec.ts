@@ -6,6 +6,9 @@ test('the main bot changes the theme of this browser when asked, and it is undon
   const problems = problemsOf(page)
   await meetAssistant(page, server)
 
+  // The first turn reads the greeting too. After it, a message is read by itself, which is what
+  // the imitated engine takes a command from.
+  await say(page, 'echo oi')
   await say(page, 'tool settings_change {"what":"theme","to":"dark"}')
 
   const root = page.locator('html')

@@ -121,8 +121,7 @@ mod tests {
             BEFORE,
             "INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'p', '/p', 1);
              INSERT INTO conversations (id, project_id, title, updated_at)
-                 VALUES ('c', 'p', 'Oi', 1);
-             INSERT INTO messages (id, conversation_id, at, text) VALUES ('m', 'c', 1, 'oi');",
+                 VALUES ('c', 'p', 'Oi', 1);",
         )?;
         connection.execute_batch(
             "INSERT INTO adjustments (id, person, conversation_id, message, setting, at)
