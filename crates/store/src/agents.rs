@@ -229,11 +229,11 @@ pub(crate) fn insert_agent(
     insert.raw_bind_parameter(22, id)?;
     insert.raw_bind_parameter(23, at)?;
     insert.raw_bind_parameter(24, owner)?;
-    let audience = match owner.map(|owner| owner_of_new(connection, owner)) {
-        Some(kept) if kept?.is_some() => "mine",
-        _ => "everybody",
+    let kept = match owner {
+        Some(owner) => owner_of_new(connection, owner)?.is_some(),
+        None => false,
     };
-    insert.raw_bind_parameter(25, audience)?;
+    insert.raw_bind_parameter(25, if kept { "mine" } else { "everybody" })?;
     let made = insert.raw_execute()? > 0;
     if made {
         equip(connection, id, &profile.tools)?;
