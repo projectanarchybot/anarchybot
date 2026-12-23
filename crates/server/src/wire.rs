@@ -486,6 +486,9 @@ pub(crate) enum Command {
         p256dh: String,
         auth: String,
         language: Language,
+        /// The app of a telephone, whose deliverer is not the push service of a browser.
+        #[serde(default)]
+        app: bool,
     },
     Unsubscribe,
     SetNotices {

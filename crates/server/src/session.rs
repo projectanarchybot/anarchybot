@@ -289,6 +289,7 @@ impl Session {
                 p256dh,
                 auth,
                 language,
+                app,
             } => {
                 let subscription = PushSubscription {
                     browser_id: self.who.browser.clone(),
@@ -297,7 +298,11 @@ impl Session {
                     auth,
                     language,
                 };
-                let done = core.subscribe(subscription).await;
+                let done = if app {
+                    core.subscribe_app(subscription).await
+                } else {
+                    core.subscribe(subscription).await
+                };
                 return self.settings_later(request, false, ready(done));
             }
             Command::Unsubscribe => {

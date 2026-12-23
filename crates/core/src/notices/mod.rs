@@ -272,6 +272,8 @@ pub(crate) struct Notices {
     /// The bot was connected or forgotten.
     reconnected: Notify,
     http: Http,
+    /// For the address an app gave, which may be any public one.
+    public_only: Http,
     telegram_api: String,
     whatsapp_api: String,
     /// Where the screen is, when the server has an address.
@@ -283,6 +285,7 @@ pub(crate) struct Notices {
 impl Notices {
     pub(crate) fn new(
         http: Http,
+        public_only: Http,
         telegram_api: String,
         whatsapp_api: String,
         address: Option<String>,
@@ -298,6 +301,7 @@ impl Notices {
             settling: tokio::sync::Mutex::default(),
             reconnected: Notify::new(),
             http,
+            public_only,
             telegram_api,
             whatsapp_api,
             address,
@@ -625,8 +629,13 @@ impl Inner {
             ..
         } = subscription;
         let extra = self.notices.push_service.as_deref();
-        let Ok(to) = Subscription::new(&endpoint, &p256dh, &auth, extra) else {
-            return;
+        // What is not of a browser was taken as an app's, and is asked only out on the web.
+        let (to, http) = match Subscription::new(&endpoint, &p256dh, &auth, extra) {
+            Ok(to) => (to, &self.notices.http),
+            Err(_) => match Subscription::of_app(&endpoint, &p256dh, &auth) {
+                Ok(to) => (to, &self.notices.public_only),
+                Err(_) => return,
+            },
         };
         let message = PushMessage {
             payload: payload.as_bytes(),
@@ -637,7 +646,7 @@ impl Inner {
                 LASTING
             },
         };
-        match self.notices.http.push(key, &to, message).await {
+        match http.push(key, &to, message).await {
             Ok(Delivery::Gone) => {
                 if let Err(error) = self.store.forget_endpoint(endpoint).await {
                     log("could not forget a subscription that is gone", &error);
@@ -824,6 +833,23 @@ impl Core {
         } = &subscription;
         Subscription::new(endpoint, p256dh, auth, extra)
             .map_err(|_| CoreError::Invalid("this is not the subscription of a browser"))?;
+        Ok(self.inner.store.subscribe(subscription, now()).await?)
+    }
+
+    /// Tells an app from now on, through whatever delivers to its phone.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the address is not a public one, or the keys are not of a subscription.
+    pub async fn subscribe_app(&self, subscription: PushSubscription) -> Result<(), CoreError> {
+        let PushSubscription {
+            endpoint,
+            p256dh,
+            auth,
+            ..
+        } = &subscription;
+        Subscription::of_app(endpoint, p256dh, auth)
+            .map_err(|_| CoreError::Invalid("this is not a subscription of an app"))?;
         Ok(self.inner.store.subscribe(subscription, now()).await?)
     }
 
