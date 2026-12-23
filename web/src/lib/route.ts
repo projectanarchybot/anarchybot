@@ -50,6 +50,8 @@ export type Route =
   | { page: 'lists'; id?: string }
   /** Every app, and which are in the bar. */
   | { page: 'apps' }
+  /** The bots, routines and flows made ready by us. */
+  | { page: 'prontos' }
   /** What was shared to the program, waiting to be told what to do with, over home. */
   | { page: 'share' }
   /** `group` is one screen on the phone, and the card to show on a wide one. */
@@ -87,6 +89,7 @@ export const USAGE = '#/uso'
 export const LIMITS = '#/limites'
 export const CHATS = '#/conversas'
 export const APPS = '#/apps'
+export const READY = '#/prontos'
 export const PAGES = '#/paginas'
 export const livePageHref = (id: string): string => `${PAGES}/${encodeURIComponent(id)}`
 export const MONEY = '#/dinheiro'
@@ -148,6 +151,7 @@ export function readRoute(hash: string): Route {
   if (hash === LIMITS) return { page: 'limits' }
   if (hash === CHATS) return { page: 'chats' }
   if (hash === APPS) return { page: 'apps' }
+  if (hash === READY) return { page: 'prontos' }
   if (hash === MONEY) return { page: 'money' }
   if (hash === HEALTH) return { page: 'health' }
   const lists = /^#\/listas(?:\/(.+))?$/.exec(hash)

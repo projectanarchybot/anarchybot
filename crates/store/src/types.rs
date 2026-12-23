@@ -390,6 +390,8 @@ text_enums! {
         Pay = "pay",
         /// The details of the person, written into a page.
         Details = "details",
+        /// The last button of something: what sends, buys, books or signs.
+        Confirm = "confirm",
     }
     StepStatus {
         Running = "running",

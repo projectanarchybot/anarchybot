@@ -66,32 +66,34 @@ impl Core {
         let meeting = self.meeting_of(&id, &by).await?;
         let inner = &self.inner;
         let language = inner.language_of(by.clone()).await?;
-        let title = agenda::title(language, edit.every, edit.weekday, &meeting.zone)?;
+        let every = edit.every;
+        let title = agenda::title(language, every, edit.weekday, &meeting.zone)?;
         inner
             .store
             .edit_meeting(id.clone(), edit, title, now())
             .await?;
         if meeting.state == MeetingState::Planned {
-            self.set_clock(&id, by).await?;
+            self.set_clock(&id, every, by).await?;
         }
         inner.wake.notify_one();
         inner.tell_meetings(&meeting.conversation_id).await;
         Ok(())
     }
 
-    /// Makes the routine of a meeting what its hour says, or takes it away.
-    async fn set_clock(&self, id: &MeetingId, by: PersonId) -> Result<(), CoreError> {
+    /// Makes the routine of a meeting what its hour says, or takes it away. `every` is what was
+    /// asked: a meeting that has no routine yet reads as one of a single time.
+    async fn set_clock(&self, id: &MeetingId, every: Every, by: PersonId) -> Result<(), CoreError> {
         let inner = &self.inner;
         let (meeting, kept) = tokio::try_join!(
             inner.store.meeting(id.clone()),
             inner.store.routine_of_meeting(id.clone()),
         )?;
         // Today with no hour is when the person says.
-        if meeting.every == Every::Once && meeting.at.is_empty() {
+        if every == Every::Once && meeting.at.is_empty() {
             return self.unset_clock(id, kept).await;
         }
         let routine = kept.clone().unwrap_or_else(RoutineId::random);
-        let (days, until) = match meeting.every {
+        let (days, until) = match every {
             Every::Day => ((1..=7).collect(), None),
             Every::Week => (vec![meeting.weekday], None),
             Every::Once => {
@@ -264,6 +266,8 @@ impl Inner {
             let id = task.id.parse();
             inputs.push(ItemInput {
                 id: Some(id.map_err(|_| CoreError::Invalid("there is no such task"))?),
+                // It is new, under the id of its point.
+                version: Some(0),
                 kind: Some("task".to_owned()),
                 title: Some(task.text),
                 date: task.due,

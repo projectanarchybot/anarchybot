@@ -17,8 +17,9 @@
    * What was picked, from reading it to having it here. A folder of another program first asks
    * what to bring; then everything chosen is shown whole before it is accepted.
    */
-  type Props = { picked: BotSource[] | FileProblem; folder?: boolean; onclose: () => void; ondone?: () => void }
-  let { picked, folder = false, onclose, ondone = onclose }: Props = $props()
+  /** `ready` names the ready thing it is, and `note` says what that one may do. */
+  type Props = { picked: BotSource[] | FileProblem; folder?: boolean; ready?: string; note?: string; onclose: () => void; ondone?: () => void }
+  let { picked, folder = false, ready, note, onclose, ondone = onclose }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -51,7 +52,7 @@
   const accept = () =>
     void asking.run(async () => {
       const agentId = newId()
-      if (chosen.length > 0) await app.ask({ type: 'acceptBots', files, chosen, agentId })
+      if (chosen.length > 0) await app.ask({ type: 'acceptBots', files, chosen, agentId, ready })
       if (memories && read?.memories) await app.ask({ type: 'importMemory', text: read.memories })
       ondone()
       if (chosen.some((at) => at < (read?.bots.length ?? 0))) location.hash = agentHref(agentId)
@@ -76,7 +77,7 @@
     </div>
     <p class="text-13 text-muted">{t.sharing.allOff}</p>
   {:else}
-    <Received {read} {chosen} />
+    <Received {read} {chosen} {note} />
     {#if memories && read.memories}
       <p class="text-13 text-muted">{t.sharing.memories(notes)}. {t.sharing.reviewEach}.</p>
     {/if}

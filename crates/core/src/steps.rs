@@ -179,6 +179,17 @@ pub(crate) fn command_of(call: &ToolCall, folder: &Path) -> Option<String> {
             deed: Deed::HandOver,
             ..
         } => Some(at.clone()),
+        // What was filled in, a line for each.
+        Action::Browser {
+            last: Some(last), ..
+        } => {
+            let line = |(label, value): &(String, String)| {
+                let one = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+                format!("{}: {}", one(label), one(value))
+            };
+            let rows = last.rows.iter().map(line).collect::<Vec<_>>().join("\n");
+            (!rows.is_empty()).then(|| clean(&rows).into_owned())
+        }
         // Where it is done, and what would be sent there.
         Action::Browser { at, .. } => {
             Some(format!("{at}\n{}", clean(&format!("{:#}", call.input))))

@@ -241,11 +241,15 @@ export type Persona = {
   subjects: string[]
 }
 
+/** How a ready bot is kept among the ready things: its face there and the only things it arrives able to do. */
+export type Shelf = { shape: AgentShape; color: AgentColor; web: boolean; files: boolean; calendar: boolean; mail: boolean }
+
 /** A bot offered ready to whoever makes one. Its name and job are words of the screen. */
 export type ReadyBot = {
   key: 'agenda' | 'money' | 'mail' | 'home' | 'research' | 'study' | 'language' | 'trip' | 'menu' | 'health'
   shape: AgentShape
   color: AgentColor
+  shelf?: Shelf
 }
 
 /** How one person has the program. Whoever is not listed has the simple screens. */
@@ -330,7 +334,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details' | 'confirm'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -2231,8 +2235,8 @@ export type SharingQuestion =
   | { type: 'botFile'; agentId: string; skills: boolean; tasks: boolean }
   | { type: 'duplicateBot'; agentId: string; newId: string; skills: boolean; tasks: boolean }
   | { type: 'readBots'; files: BotSource[] }
-  /** `chosen` counts over the bots first and then the skills of nobody. `agentId` is of the first bot. */
-  | { type: 'acceptBots'; files: BotSource[]; chosen: number[]; agentId: string }
+  /** `chosen` counts over the bots first and then the skills of nobody. `agentId` is of the first bot, and `ready` names the ready thing it is. */
+  | { type: 'acceptBots'; files: BotSource[]; chosen: number[]; agentId: string; ready?: string }
   | { type: 'learnFrom'; conversationId: string; messageId: string }
 
 export type SkillQuestion =

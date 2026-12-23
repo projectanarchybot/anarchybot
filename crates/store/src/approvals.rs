@@ -23,6 +23,8 @@ pub struct Ask {
     pub exact: Exact,
     /// Still without an answer.
     pub approval: Approval,
+    /// The page a last button is on, as JPEG in base64.
+    pub picture: Option<String>,
     pub at: i64,
 }
 
@@ -50,6 +52,7 @@ impl Store {
                 turn,
                 exact,
                 approval,
+                picture,
                 at,
             } = ask;
             let sql = "UPDATE approvals SET answer = 'expired', answered_at = ?6
@@ -64,8 +67,8 @@ impl Store {
                 at
             ])?;
             let sql = "INSERT INTO approvals (id, message, conversation_id, agent_id, turn, folder,
-                    tool, input, kind, target, command, reason, asked_at, expires_at)
-                SELECT ?1, seq, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14
+                    tool, input, kind, target, command, reason, asked_at, expires_at, picture)
+                SELECT ?1, seq, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15
                 FROM messages WHERE id = ?2";
             connection.prepare_cached(sql)?.execute(params![
                 approval.id,
@@ -82,11 +85,33 @@ impl Store {
                 approval.reason,
                 at,
                 approval.expires_at,
+                picture,
             ])?;
             board::settle(connection, at)?;
             one(connection, &approval.id)
         };
         self.writer.write(change).await
+    }
+
+    /// The picture of a request still waiting, and the conversation it is of.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn approval_picture(
+        &self,
+        id: ApprovalId,
+    ) -> Result<Option<(ConversationId, String)>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT conversation_id, picture FROM approvals
+                WHERE id = ?1 AND picture IS NOT NULL";
+            let found = connection
+                .prepare_cached(sql)?
+                .query_row(params![id], |row| Ok((row.get(0)?, row.get(1)?)))
+                .optional()?;
+            Ok(found)
+        })
+        .await
     }
 
     /// A request still waiting for its answer, with the turn that made it.

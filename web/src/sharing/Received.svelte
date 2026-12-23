@@ -7,9 +7,9 @@
   import ShownLine from './ShownLine.svelte'
   import TaskList from './TaskList.svelte'
 
-  /** `chosen` counts over the bots first and then the skills of nobody. */
-  type Props = { read: BotsRead; chosen: number[] }
-  let { read, chosen }: Props = $props()
+  /** `chosen` counts over the bots first and then the skills of nobody. `note` says what may be done, where it is not nothing. */
+  type Props = { read: BotsRead; chosen: number[]; note?: string }
+  let { read, chosen, note }: Props = $props()
 
   const bots = $derived(read.bots.filter((_, at) => chosen.includes(at)))
   const loose = $derived(read.skills.filter((_, at) => chosen.includes(read.bots.length + at)))
@@ -69,5 +69,5 @@
 {#if read.ignored.length > 0}<p class="text-13 text-muted [overflow-wrap:anywhere]">{t.sharing.ignored(read.ignored.join(', '))}</p>{/if}
 {#if bots.length > 0}
   {const only = $derived(bots.length === 1 ? bots[0] : undefined)}
-  <LockNote text={only ? t.sharing.noPermission(only.name) : t.sharing.noPermissions} />
+  <LockNote text={note ?? (only ? t.sharing.noPermission(only.name) : t.sharing.noPermissions)} />
 {/if}

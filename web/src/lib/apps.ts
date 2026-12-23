@@ -4,7 +4,7 @@
  */
 import type { IconName } from '../ui/icons'
 import type { AgentColor } from './protocol'
-import { ABOUT, AGENDA, APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, EMAIL, FLOWS, HEALTH, LISTS, MEMORY, MONEY, PAGES, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
+import { ABOUT, AGENDA, APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, EMAIL, FLOWS, HEALTH, LISTS, MEMORY, MONEY, PAGES, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, READY, type Route } from './route'
 
 export type AppKey =
   | 'inicio'
@@ -19,6 +19,7 @@ export type AppKey =
   | 'listas'
   | 'saude'
   | 'paginas'
+  | 'prontos'
   | 'apps'
   | 'sobre'
   | 'memoria'
@@ -53,6 +54,7 @@ export const apps: readonly AppEntry[] = [
   { key: 'rotinas', icon: 'alarmClock', color: 'blue', group: 'work', href: ROUTINES, pages: ['routines'], starts: true },
   { key: 'automacoes', icon: 'zap', color: 'orange', group: 'work', href: AUTOMATIONS, pages: ['automations'], starts: true },
   { key: 'fluxos', icon: 'waypoints', color: 'pink', group: 'work', href: FLOWS, pages: ['flows'], starts: true },
+  { key: 'prontos', icon: 'shoppingBasket', color: 'green', group: 'work', href: READY, pages: ['prontos'] },
   { key: 'agenda', icon: 'calendar', color: 'red', group: 'life', href: AGENDA, pages: ['agenda'], starts: true, needs: 'calendar' },
   { key: 'email', icon: 'mail', color: 'blue', group: 'life', href: EMAIL, pages: ['email'], needs: 'mail' },
   { key: 'dinheiro', icon: 'wallet', color: 'green', group: 'life', href: MONEY, pages: ['money'] },

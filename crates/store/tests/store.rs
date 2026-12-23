@@ -639,6 +639,7 @@ impl Fixture {
         let asked = self
             .store
             .ask(Ask {
+                picture: None,
                 message_id: turn.answer.id.clone(),
                 conversation_id: turn.conversation_id.clone(),
                 agent_id: turn.agent.id.clone(),

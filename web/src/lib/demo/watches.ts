@@ -1,5 +1,5 @@
 /** What is watched and what was compared, as the drawings show them. */
-import type { Conversation, Price, Routine } from '../protocol'
+import type { Attachment, Conversation, Price, Routine } from '../protocol'
 import { at, yesterday } from './data'
 import { dayConversations } from './day'
 import { routine } from './routines'
@@ -26,6 +26,22 @@ export const drawnWatches = (): Routine[] => [
   }),
 ]
 
+/** The comparison of the inns, as a file a bot made. */
+export const inns: Attachment = {
+  id: 'pousadas',
+  name: 'Pousadas em Recife.csv',
+  bytes: 1240,
+  kind: 'text',
+  made: {
+    message: 'olho-2',
+    detail: 'Planilha, 9 pousadas com preço e nota',
+    sources: ['Pousadas perto da praia', 'Guia de Boa Viagem', 'Notas de quem ficou', 'Preços de fevereiro'].map((title, n) => ({
+      title,
+      url: `https://exemplo.example/${n + 1}`,
+    })),
+  },
+}
+
 const comparison: Conversation = {
   id: 'viagem',
   title: 'Viagem para Recife',
@@ -49,22 +65,7 @@ const comparison: Conversation = {
       news: { routineId: 'passagem', name: 'Passagem para Recife', watch: TICKET, address: PAGE, before: reais(612), after: reais(534), beforeAt: yesterday(9) },
     },
   ],
-  attachments: [
-    {
-      id: 'pousadas',
-      name: 'Pousadas em Recife.csv',
-      bytes: 1240,
-      kind: 'text',
-      made: {
-        message: 'olho-2',
-        detail: 'Planilha, 9 pousadas com preço e nota',
-        sources: ['Pousadas perto da praia', 'Guia de Boa Viagem', 'Notas de quem ficou', 'Preços de fevereiro'].map((title, n) => ({
-          title,
-          url: `https://exemplo.example/${n + 1}`,
-        })),
-      },
-    },
-  ],
+  attachments: [inns],
 }
 
 export const watchConversations = dayConversations.map((one) => (one.id === comparison.id ? comparison : one))

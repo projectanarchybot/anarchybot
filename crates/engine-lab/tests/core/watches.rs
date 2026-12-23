@@ -165,7 +165,7 @@ async fn made_file(team: &Team, id: &ConversationId) -> Result<(Attachment, Stri
     };
     let (file, path) = team
         .core
-        .attachment(&PersonId::owner(), file.id.clone())
+        .attachment(&PersonId::owner(), file.id.clone(), false)
         .await?;
     Ok((file, fs::read_to_string(path)?))
 }

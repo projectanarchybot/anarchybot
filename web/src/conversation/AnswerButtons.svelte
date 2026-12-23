@@ -100,8 +100,8 @@
   <p class="text-muted" role="status">{t.answers.expired}</p>
 {:else if !app.participates}
   {@render more?.()}
-{:else if approval.kind === 'signIn' || approval.kind === 'pay'}
-  {#await requestForm() then { default: RequestForm }}<RequestForm {approval} />{/await}
+{:else if approval.kind === 'signIn' || approval.kind === 'pay' || approval.kind === 'confirm'}
+  {#await requestForm() then { default: RequestForm }}<RequestForm {approval} {conversationId} />{/await}
   {@render more?.()}
 {:else if choices.length > 0 && !approval.answer}
   {@render word()}
