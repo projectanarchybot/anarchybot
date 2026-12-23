@@ -57,6 +57,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Unsubscribe
         | Command::Usage { .. }
         | Command::Voice
+        | Command::General
+        | Command::SetTimeZone { .. }
         | Command::Waits
         | Command::SetDevice { .. }
         // The order of one's own lists, which changes nothing of the others: who only reads
@@ -205,7 +207,15 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::UseAccount { .. }
         | Command::VoiceCancel
         | Command::VoiceInstall { .. }
-        | Command::VoiceRemove => Role::Owner,
+        | Command::VoiceRemove
+        | Command::SetPace { .. }
+        | Command::LookProgram
+        | Command::UpdateProgram
+        | Command::SetSelfUpdate { .. }
+        | Command::Restart { .. }
+        | Command::StopProgram { .. }
+        | Command::SetBotDefault { .. }
+        | Command::UndoBotDefault => Role::Owner,
     }
 }
 
@@ -251,7 +261,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 191);
+        assert_eq!(kinds.len(), 201);
         Ok(())
     }
 }

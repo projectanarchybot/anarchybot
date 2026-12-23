@@ -3,7 +3,7 @@
 
 use std::sync::atomic::Ordering;
 
-use anarchy_store::{Pace, PersonId, PersonTime};
+use anarchy_store::{AgentId, Looking, Pace, PersonId, PersonTime};
 use jiff::tz::TimeZone;
 
 use crate::{Core, CoreError, Event};
@@ -17,6 +17,30 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn pace(&self) -> Result<Pace, CoreError> {
         Ok(self.inner.store.pace().await?)
+    }
+
+    /// The bots at work now, each with the name of its conversation. One that waits for the
+    /// person is not.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn at_work(&self) -> Result<Vec<(AgentId, String)>, CoreError> {
+        Ok(self.inner.store.at_work().await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn looking(&self) -> Result<Looking, CoreError> {
+        Ok(self.inner.store.looking().await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_looking(&self, looking: Looking) -> Result<(), CoreError> {
+        Ok(self.inner.store.set_looking(looking).await?)
     }
 
     /// How many work at once when the person picked no number.

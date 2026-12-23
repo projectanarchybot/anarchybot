@@ -100,6 +100,7 @@ use tokio_util::{
 pub use accounts::{AccountStatus, Models};
 pub use adjusting::{Look, Setting};
 pub use agent_browser::Browsing;
+pub use anarchy_store::{Looking, Pace};
 pub use anarchy_tools::ServiceProblem;
 pub use anarchy_voice::{
     ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,

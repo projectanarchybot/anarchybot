@@ -161,6 +161,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         browser: app.core.has_browser(),
         voice: app.core.voice_on().map(|on| if on { "on" } else { "off" }),
         calls: app.core.calls_on(),
+        loads_outside: app.loads_outside.load(Ordering::Relaxed),
         project: listing(shown).project,
         projects: common.projects.iter().map(listing).collect(),
         agents: common

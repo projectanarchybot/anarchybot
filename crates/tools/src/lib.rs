@@ -22,7 +22,7 @@ mod wall;
 
 pub use anarchy_engine::{OfferedTool, ToolReply};
 pub use caldav::{Dav, DavCollection, DavResource};
-pub use download::{DownloadError, Wanted, download};
+pub use download::{DownloadError, Wanted, download, read};
 pub use fetch::{FetchError, Fetched, Fetcher, Login};
 pub use http::{Address, BadAddress, Http};
 pub use mail::{

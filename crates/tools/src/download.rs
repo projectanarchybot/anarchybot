@@ -16,7 +16,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::{Address, Http};
+use crate::{Address, Http, http::read_body};
 
 const REDIRECTS: usize = 5;
 const PIECE: usize = 64 * 1024;
@@ -33,6 +33,8 @@ pub struct Wanted<'a> {
 pub enum DownloadError {
     #[error("the download did not come through")]
     Network,
+    #[error("there is nothing at this address")]
+    Missing,
     #[error("what was downloaded is not what was expected")]
     Checksum,
     #[error("the download was cancelled")]
@@ -122,6 +124,19 @@ pub async fn download(
     Ok(())
 }
 
+/// What is at an address, following where it points, when it is not longer than `limit` bytes.
+///
+/// # Errors
+///
+/// Fails when it does not arrive whole.
+pub async fn read(http: &Http, address: &str, limit: usize) -> Result<Vec<u8>, DownloadError> {
+    let (_, body) = open(http, address, 0).await?;
+    match read_body(body, limit).await {
+        Ok((read, false)) => Ok(read),
+        _ => Err(DownloadError::Network),
+    }
+}
+
 /// The sum of what is already there, to be continued.
 async fn summed(part: &Path) -> io::Result<(Sha256, u64)> {
     let mut sum = Sha256::new();
@@ -176,6 +191,7 @@ async fn open(
         }
         return match status {
             StatusCode::OK | StatusCode::PARTIAL_CONTENT => Ok((status, response.into_body())),
+            StatusCode::NOT_FOUND => Err(DownloadError::Missing),
             _ => Err(DownloadError::Network),
         };
     }

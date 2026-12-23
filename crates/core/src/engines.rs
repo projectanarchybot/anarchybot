@@ -9,8 +9,8 @@ use std::{
 };
 
 use anarchy_engine::{
-    ClaudePool, EngineError, FailureKind, OfferedTool, TokenUsage, TurnFailure, TurnOutcome,
-    TurnStatus,
+    BOT_VARIABLE, ClaudePool, EngineError, FailureKind, OfferedTool, TokenUsage, TurnFailure,
+    TurnOutcome, TurnStatus,
     claude::{ClaudeConversation, ClaudeOptions},
     codex::{CodexAccess, CodexOptions, CodexServer},
 };
@@ -478,8 +478,13 @@ impl Engines {
         files: &Path,
     ) -> ClaudeOptions {
         let profile = &agent.profile;
+        let mut launch = self.claude_launch(access, folder);
+        // What it leaves running is told as this bot's.
+        launch
+            .env
+            .push((BOT_VARIABLE.into(), agent.id.to_string().into()));
         ClaudeOptions {
-            launch: self.claude_launch(access, folder),
+            launch,
             model: profile.model.clone(),
             system_prompt: briefing.rules.clone(),
             memory: briefing.memory.clone(),

@@ -10,6 +10,7 @@ mod desk;
 mod entry;
 mod files;
 mod folders;
+mod general;
 mod health;
 mod home;
 mod http;
@@ -20,6 +21,7 @@ mod moving;
 mod oauth;
 mod people;
 mod preview;
+mod program;
 mod roles;
 mod session;
 mod settings;
@@ -33,7 +35,7 @@ use std::{
     future::Future,
     net::{IpAddr, SocketAddr},
     path::{self, Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, atomic::AtomicBool},
     time::Duration,
 };
 
@@ -67,8 +69,8 @@ const DATABASE: &str = "anarchy.db";
 const VAULT_KEY: &str = "vault.key";
 /// Where Codex keeps its own things, apart from the person's.
 const BACKUPS: &str = "backups";
-/// Turns running together. Each one may hold a process of its own.
-const TURNS_AT_ONCE: usize = 4;
+/// What each turn may need of the memory of the machine, to say how many run together.
+const MEMORY_PER_TURN: u64 = 2 * 1024 * 1024 * 1024;
 /// How long the connections have to end when the server stops.
 const GOODBYE: Duration = Duration::from_secs(3);
 
@@ -128,6 +130,18 @@ pub struct Config {
     pub browser_sandbox: bool,
     /// The program that hears and speaks. Without one, nothing is offered to talk with.
     pub voice: Option<PathBuf>,
+    pub updates: Updates,
+}
+
+/// How the program changes itself.
+#[derive(Debug, Clone, Default)]
+pub struct Updates {
+    /// The file of this program. The one that runs when absent.
+    pub program: Option<PathBuf>,
+    /// Another place that tells of the releases, of this machine, to test with.
+    pub releases: Option<String>,
+    /// Inside a container the program is changed with its image.
+    pub contained: bool,
 }
 
 /// What the parts of a running server share.
@@ -156,6 +170,11 @@ pub(crate) struct App {
     /// Held while a workspace is read and handed over.
     showing: Mutex<()>,
     ping_every: Duration,
+    /// Where the database is, and where a new version is made ready.
+    data: PathBuf,
+    program: program::Program,
+    /// Pictures from outside are loaded without a touch.
+    loads_outside: AtomicBool,
 }
 
 impl App {
@@ -207,7 +226,7 @@ impl Server {
         let access = Access::new(port, address)?;
         // Absolute, because the tools run from other folders.
         let data = path::absolute(&config.data)?;
-        let mut settings = Settings::new(config.programs, data.clone(), TURNS_AT_ONCE);
+        let mut settings = Settings::new(config.programs, data.clone(), turns_at_once());
         if let Some(api) = config.telegram_api {
             settings.telegram_api = api;
         }
@@ -254,6 +273,13 @@ impl Server {
             .context("could not open the key of the vault")?;
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
         first_project(&core, &config.project).await?;
+        let loads_outside = AtomicBool::new(!core.pace().await?.outside_on_touch);
+        let program = match config.updates.program {
+            Some(program) => program,
+            None => std::env::current_exe()?,
+        };
+        let program =
+            program::Program::new(program, config.updates.releases, config.updates.contained)?;
 
         let preview_port = bound_to(previews.as_ref())?;
         let pairs = preview_port.map_or_else(Vec::new, |preview_port| {
@@ -295,6 +321,9 @@ impl Server {
             stop: stop.clone(),
             showing: Mutex::default(),
             ping_every: config.ping_every,
+            data,
+            program,
+            loads_outside,
         });
         let keeping = tokio::spawn(workspace::keep_current(
             Arc::clone(&app),
@@ -306,6 +335,7 @@ impl Server {
         // Not given up halfway when the server stops: it ends by itself once between copies.
         app.tasks
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
+        app.spawn(program::by_itself(Arc::clone(&app), stop.clone()));
 
         let previewing = previews.map(|listener| {
             let router = preview::router(Arc::clone(&app.preview));
@@ -337,6 +367,11 @@ impl Server {
         self.app.access.link()
     }
 
+    /// Ends once the person, or a new version, asks for the server to be started again.
+    pub fn restart_asked(&self) -> impl Future<Output = ()> + 'static {
+        self.app.program.restart.clone().cancelled_owned()
+    }
+
     /// Tells the open tabs to close, cuts the running turns and closes the database.
     pub async fn shutdown(mut self) {
         self.app.hub.close();
@@ -366,6 +401,28 @@ impl Server {
             app.core.shutdown().await;
         }
     }
+}
+
+/// How many turns run together when the person picked no number: what the processor and the
+/// memory can take.
+fn turns_at_once() -> usize {
+    let cores = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
+    let held = anarchy_platform::machine::memory()
+        .and_then(|memory| usize::try_from(memory / MEMORY_PER_TURN).ok());
+    held.map_or(cores, |held| held.min(cores)).clamp(2, 8)
+}
+
+/// Opens the data of `data` as the server would, to try a new version on a copy of it.
+///
+/// # Errors
+///
+/// Fails when this program cannot use it.
+pub fn try_out(data: &Path) -> Result<()> {
+    Screen::new(None).context("this program has no screen")?;
+    Store::open(&data.join(DATABASE))
+        .context("could not open the data")?
+        .close();
+    Ok(())
 }
 
 /// Without it, small frames wait for one another.
