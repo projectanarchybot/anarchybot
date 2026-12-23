@@ -328,7 +328,7 @@ impl Store {
         let change = move |connection: &Connection| {
             if keep {
                 let sql = "SELECT agent_id, text, subject FROM memory_proposals
-                    WHERE owner = ?1 AND origin = 'imported' ORDER BY rowid";
+                    WHERE owner = ?1 AND origin = 'imported' ORDER BY at, id";
                 let notes = connection
                     .prepare_cached(sql)?
                     .query_map([&person], |row| {
@@ -389,7 +389,7 @@ impl Store {
                     let conversation: Option<ConversationId> = row.get(0)?;
                     let base: u32 = row.get(1)?;
                     let key: Option<String> = row.get(2)?;
-                    let owner: Option<PersonId> = row.get(15)?;
+                    let owner: Option<PersonId> = row.get(13)?;
                     Ok((conversation, base, key, owner, read_proposal(row)?))
                 })
                 .optional()?;
