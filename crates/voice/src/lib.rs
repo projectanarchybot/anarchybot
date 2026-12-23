@@ -26,3 +26,11 @@ pub use protocol::{
 };
 pub use serve::{IDLE, program, serve};
 pub use wav::{Wav, WavError};
+
+/// The processors a model that hears is given: more make it no quicker.
+#[cfg(feature = "sherpa")]
+fn model_threads() -> i32 {
+    const MOST: usize = 4;
+    let there = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    i32::try_from(there.min(MOST)).unwrap_or(1)
+}

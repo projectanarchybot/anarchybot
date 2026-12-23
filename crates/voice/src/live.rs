@@ -13,7 +13,6 @@ use tokio::sync::mpsc::{Receiver, Sender};
 use crate::protocol::{Failure, HEARD_RATE, Heard, Language};
 
 const RATE: i32 = HEARD_RATE as i32;
-const MOST_THREADS: usize = 4;
 /// The window the detector works on.
 const WINDOW: i32 = 512;
 /// Silence after which what was being said ended.
@@ -39,14 +38,13 @@ impl std::fmt::Debug for Live {
 impl Live {
     pub(crate) fn load(folder: &Path) -> Result<Self, Failure> {
         let at = |name: &str| Some(folder.join(name).to_string_lossy().into_owned());
-        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
         let mut config = OnlineRecognizerConfig::default();
         let model = &mut config.model_config;
         model.transducer.encoder = at("live-encoder.int8.onnx");
         model.transducer.decoder = at("live-decoder.int8.onnx");
         model.transducer.joiner = at("live-joiner.int8.onnx");
         model.tokens = at("live-tokens.txt");
-        model.num_threads = i32::try_from(threads.min(MOST_THREADS)).unwrap_or(1);
+        model.num_threads = crate::model_threads();
         let model = OnlineRecognizer::create(&config).ok_or(Failure::Broken)?;
         Ok(Self {
             model,
