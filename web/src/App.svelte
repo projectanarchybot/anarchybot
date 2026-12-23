@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import ActivityPill from './conversation/ActivityPill.svelte'
   import Conversation from './conversation/Conversation.svelte'
   import LinkPill from './conversation/LinkPill.svelte'
   import { choosable } from './lib/agents'
@@ -241,7 +240,7 @@
       {:else if app.route.page === 'browser'}
         {#if app.current}
           {#await browserPage() then { default: BrowserPage }}
-            {#key app.current}<BrowserPage conversation={app.current} Pill={ActivityPill} />{/key}
+            {#key app.current}<BrowserPage conversation={app.current} />{/key}
           {/await}
         {/if}
       {:else if app.route.page === 'call' && app.call && app.current}
