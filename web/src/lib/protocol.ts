@@ -1307,6 +1307,32 @@ export type MovePlan = {
   needsCode: boolean
 }
 
+/** Why the private network is not as asked. */
+export type NetworkTrouble = 'missing' | 'signedOut' | 'httpsOff' | 'denied' | 'taken' | 'gone' | 'failed'
+
+/** Why the certificate of the server is not being replaced. */
+export type CertificateProblem = 'port' | 'name' | 'refused' | 'unreachable' | 'files'
+
+/** Where the server is reached from. */
+export type Places = {
+  /** At its own computer. */
+  local: string
+  /** `name`: the address in the private network, when it can be told. */
+  private: { on: boolean; name?: string; trouble?: NetworkTrouble }
+  /** The name given at the start, of a server of one's own. */
+  own?: string
+  /** Of the certificate the program takes care of. `days` until it ends. */
+  certificate?: { days?: number; problem?: CertificateProblem }
+  /** Turning the private network off takes the code of the program. */
+  needsCode: boolean
+}
+
+/** What brings another device in, once. `url` only when it can reach the server. */
+export type Pairing = { code: string; seconds: number; url?: string }
+
+/** Turning the private network on takes the code of the program, always. */
+export type PlacesQuestion = { type: 'places' } | { type: 'setPrivate'; on: boolean; code?: string } | { type: 'pair' }
+
 export type Settings = {
   engines: EngineInfo[]
   accounts: AccountInfo[]
@@ -1486,6 +1512,7 @@ export type Question =
   | { type: 'assemble'; goal: string; engine: Engine; model: string }
   | { type: 'stopAssembly' }
   | SettingsQuestion
+  | PlacesQuestion
   | ToolQuestion
   | GeneralQuestion
   | RoutineQuestion
@@ -1943,6 +1970,8 @@ type ReplyData = {
   readyBots: ReadyBot[]
   settings: Settings
   general: General
+  places: Places
+  pairing: Pairing
   service: ServiceReport
   code: string
   found: Found[]
@@ -2044,6 +2073,9 @@ export const ANSWERED_IN = {
   stopProgram: 'general',
   setBotDefault: 'general',
   undoBotDefault: 'general',
+  places: 'places',
+  setPrivate: 'places',
+  pair: 'pairing',
   setKey: 'settings',
   connect: 'settings',
   putAccount: 'settings',

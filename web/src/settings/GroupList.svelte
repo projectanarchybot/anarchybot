@@ -41,6 +41,7 @@
     backup: settings.backup.at === undefined ? t.backup.none : `${dayOf(settings.backup.at, now())}, ${timeOfDay(settings.backup.at)}`,
     pessoas: t.people.note,
     acesso: t.access.count(settings.sessions.length),
+    lugar: t.places.note,
   })
 </script>
 
@@ -67,4 +68,4 @@
 <LanguageCard />
 <VoiceCard />
 {@render general()}
-{@render group(['pessoas', 'acesso'])}
+{@render group(['pessoas', 'acesso', 'lugar'])}

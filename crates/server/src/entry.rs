@@ -4,6 +4,7 @@ use std::{sync::Arc, time::Instant};
 
 use anarchy_core::CoreError;
 use axum::{
+    Extension,
     body::Bytes,
     extract::State,
     http::{HeaderMap, StatusCode, Uri, header},
@@ -13,9 +14,12 @@ use serde::Deserialize;
 
 use crate::{
     App,
-    access::{self, Attempt},
+    access::{self, Attempt, Place},
     links,
 };
+
+/// Says how the certificate of the program's own HTTPS is, for whoever watches over the server.
+pub(crate) const CERTIFICATE: &str = "x-certificate";
 
 pub(crate) const CLOSED: (StatusCode, &str) = (
     StatusCode::UNAUTHORIZED,
@@ -35,15 +39,23 @@ enum Typed {
     },
 }
 
-/// Follows the printed link, or one made beside the server.
-pub(crate) async fn enter(State(app): State<Arc<App>>, uri: Uri, headers: HeaderMap) -> Response {
-    if !app.access.is_link(uri.query()) && !links::spend(&app.links, uri.query()) {
+/// Follows the printed link, one made to bring another device in, or one made beside the server.
+pub(crate) async fn enter(
+    State(app): State<Arc<App>>,
+    Extension(at): Extension<Place>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    let good = app.access.is_link(uri.query())
+        || app.access.spend_pair(uri.query(), Instant::now())
+        || links::spend(&app.links, uri.query());
+    if !good {
         return CLOSED.into_response();
     }
     match access::browser(&app.core, &headers).await {
         // Opening the link again adds nothing.
         Ok(Some(_)) => Redirect::to("/").into_response(),
-        Ok(None) => match access::admit(&app, &headers).await {
+        Ok(None) => match access::admit(&app, &headers, &at).await {
             Ok(cookie) => ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response(),
             Err(error) => failed(error.as_ref()),
         },
@@ -63,6 +75,7 @@ pub(crate) async fn session(State(app): State<Arc<App>>, headers: HeaderMap) -> 
 /// Enters with the code of this run, or with an invitation.
 pub(crate) async fn sign_in(
     State(app): State<Arc<App>>,
+    Extension(at): Extension<Place>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -76,11 +89,13 @@ pub(crate) async fn sign_in(
     }
     let code = match serde_json::from_slice(&body) {
         Ok(Typed::Code { code }) => code,
-        Ok(Typed::Invite { invite, name }) => return accept(&app, &headers, &invite, &name).await,
+        Ok(Typed::Invite { invite, name }) => {
+            return accept(&app, &headers, &at, &invite, &name).await;
+        }
         Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
     match app.access.try_code(&code, Instant::now()) {
-        Attempt::Accepted => match access::admit(&app, &headers).await {
+        Attempt::Accepted => match access::admit(&app, &headers, &at).await {
             Ok(cookie) => (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response(),
             Err(error) => failed(error.as_ref()),
         },
@@ -96,13 +111,13 @@ pub(crate) async fn sign_in(
 
 /// Spends an invitation. Whoever is already in stays who they are, and nothing is spent. One
 /// answer for a token that ended, was used or never was: 32 random bytes need no lockout.
-async fn accept(app: &App, headers: &HeaderMap, invite: &str, name: &str) -> Response {
+async fn accept(app: &App, headers: &HeaderMap, at: &Place, invite: &str, name: &str) -> Response {
     match access::browser(&app.core, headers).await {
         Ok(Some(_)) => return StatusCode::CONFLICT.into_response(),
         Ok(None) => {}
         Err(error) => return failed(&error),
     }
-    match access::join(app, headers, invite, name).await {
+    match access::join(app, headers, at, invite, name).await {
         Ok(Some(cookie)) => {
             (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
         }
@@ -113,13 +128,20 @@ async fn accept(app: &App, headers: &HeaderMap, invite: &str, name: &str) -> Res
 }
 
 /// Whether the server can do its work: it runs and its data can be read.
-pub(crate) async fn health(State(app): State<Arc<App>>) -> StatusCode {
-    match app.core.projects().await {
+pub(crate) async fn health(State(app): State<Arc<App>>) -> Response {
+    let status = match app.core.projects().await {
         Ok(_) => StatusCode::NO_CONTENT,
         Err(error) => {
             tracing::error!(error = &error as &dyn std::error::Error, "not healthy");
             StatusCode::SERVICE_UNAVAILABLE
         }
+    };
+    // A certificate that is not renewed does not make the server unwell: a restart mends nothing.
+    match &app.certificates {
+        Some(certificates) => {
+            (status, [(CERTIFICATE, certificates.report().to_string())]).into_response()
+        }
+        None => status.into_response(),
     }
 }
 

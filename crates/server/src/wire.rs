@@ -26,7 +26,10 @@ use anarchy_store::{
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
 
-use crate::Plan;
+use crate::{
+    Plan,
+    places::{Pairing, Places},
+};
 
 /// From a tab.
 #[derive(Debug, Deserialize)]
@@ -425,6 +428,16 @@ pub(crate) enum Command {
         id: BrowserId,
     },
     NewCode,
+    /// Where the server is reached from.
+    Places,
+    /// Turns the address of the private network on or off.
+    SetPrivate {
+        on: bool,
+        /// The code in the window of the program.
+        code: Option<String>,
+    },
+    /// A code and a link that bring another device in, once.
+    Pair,
     /// The conversation a visible tab shows. None while the tab is out of sight.
     Watching {
         conversation_id: Option<ConversationId>,
@@ -1204,6 +1217,8 @@ pub(crate) enum Payload {
     People(PeopleReport),
     Link(String),
     ExportPlan(Plan),
+    Places(Places),
+    Pairing(Pairing),
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
 }

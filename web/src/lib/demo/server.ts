@@ -99,6 +99,7 @@ import { drawnWatches, watchConversations } from './watches'
 import { changeFlows, demoFlows, startedRun } from './flows'
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
+import { DemoPlaces, type PlacesStart } from './places'
 import { DemoVoice, HEARD, type VoiceStart } from './voice'
 
 const READY_BOTS: ReadyBot[] = [
@@ -163,10 +164,12 @@ export class DemoServer implements Connection {
   /** Recordings kept for conversations that do not exist yet. */
   #kept = new Map<string, Attachment[]>()
 
+  #places: DemoPlaces
   #call: DemoCall | undefined
 
-  constructor(scene: Scene, voice?: VoiceStart, call?: CallScene) {
+  constructor(scene: Scene, voice?: VoiceStart, call?: CallScene, places?: PlacesStart) {
     this.#scene = scene
+    this.#places = new DemoPlaces(places)
     if (call) this.#call = new DemoCall(call)
     if (voice) this.#voice = new DemoVoice(voice, (voice) => this.#setWorkspace({ voice }))
     const shownFirst = scene === 'states' ? states : scene === 'limits' ? limits : undefined
@@ -303,6 +306,10 @@ export class DemoServer implements Connection {
   /** What each question gets back. Refusals are thrown, in the words of the server. */
   #respond(question: Question): unknown {
     switch (question.type) {
+      case 'places':
+      case 'setPrivate':
+      case 'pair':
+        return this.#places.ask(question)
       case 'voice':
       case 'voiceInstall':
       case 'voiceCancel':
