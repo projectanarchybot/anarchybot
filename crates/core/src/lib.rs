@@ -1,6 +1,7 @@
 //! Decides who answers, runs the turns and tells what happens. It knows nothing about HTTP.
 
 mod accounts;
+mod acp_tools;
 mod agent_browser;
 mod approvals;
 mod assemble;
@@ -92,6 +93,9 @@ use tokio_util::{
 };
 
 pub use accounts::{AccountStatus, Models};
+pub use acp_tools::{
+    AddedTool, InstallFailure, InstallStep, Installation, ToolOffer, ToolTrial, ToolsStatus,
+};
 pub use agent_browser::Browsing;
 pub use anarchy_tools::ServiceProblem;
 pub use anarchy_voice::{
@@ -124,11 +128,12 @@ pub use vault::{Secret, Vault};
 pub use warm::Ahead;
 
 use accounts::Accounts;
+use acp_tools::AcpTools;
 use attachments::Files;
 use browsers::IDLE_END;
 use changes::Tracking;
 use connectors::Connectors;
-use engines::Engines;
+use engines::{Engines, ToolsRun};
 use notices::Notices;
 
 /// Events a watcher may leave unread before it loses the oldest and has to read everything again.
@@ -195,6 +200,14 @@ pub struct Settings {
     pub browsing: Browsing,
     /// The voice program. Without it, nothing is heard nor spoken.
     pub voice: Option<PathBuf>,
+    /// Where the other tools are installed.
+    pub tools: PathBuf,
+    /// Starts the other tools as the user of the agents, where the server runs as another.
+    pub tool_runner: Option<PathBuf>,
+    /// The program that carries our tools to the other ones: this one, when it is the server.
+    pub tool_bridge: Option<PathBuf>,
+    /// Where the files of the other tools are asked for. Another than the makers only to test with.
+    pub tool_site: Option<String>,
     /// The server is reached from the web, so the addresses people type may only be of the web.
     pub public_only: bool,
     /// An origin of this machine taken for a page of the web, to test waiting for one with.
@@ -226,6 +239,7 @@ impl Settings {
             files: files_in(&data),
             assistant: data.join("assistant"),
             browsing: Browsing::none(&data),
+            tools: data.join("tools"),
             data,
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
@@ -240,6 +254,9 @@ impl Settings {
             telegram_api: TELEGRAM_API.to_owned(),
             push_service: None,
             voice: None,
+            tool_runner: None,
+            tool_bridge: None,
+            tool_site: None,
             public_only: false,
             watched_origin: None,
         }
@@ -291,6 +308,7 @@ struct Inner {
     people: sync::RwLock<Arc<[PersonName]>>,
     engines: Engines,
     accounts: Accounts,
+    acp: AcpTools,
     connectors: Connectors,
     browsers: Arc<anarchy_browser::Browsers>,
     notices: Notices,
@@ -391,8 +409,13 @@ impl Core {
                     path: std::path::absolute(&settings.accounts.path)?,
                     ..settings.accounts
                 },
+                ToolsRun {
+                    runner: settings.tool_runner,
+                    bridge: settings.tool_bridge,
+                },
                 settings.search_tools,
             ),
+            acp: AcpTools::new(std::path::absolute(&settings.tools)?, settings.tool_site),
             accounts: Accounts::new(vault, settings.sign_in_with, settings.keys_only),
             connectors: Connectors::new(
                 http,
@@ -936,10 +959,14 @@ async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
     {
         return Err(CoreError::Invalid("this model cannot be used"));
     }
-    if model_of(&profile.model).0.is_some() && profile.engine != Engine::Codex {
-        return Err(CoreError::Invalid(
-            "the models of a service run through Codex",
-        ));
+    match (model_of(&profile.model).0.is_some(), profile.engine) {
+        (true, Engine::Claude) => {
+            return Err(CoreError::Invalid(
+                "the models of a service run through Codex",
+            ));
+        }
+        (false, Engine::Acp) => return Err(CoreError::Invalid("this model names no tool")),
+        _ => {}
     }
     if profile.role.chars().count() > LONGEST_ROLE
         || profile.instructions.chars().count() > LONGEST_INSTRUCTIONS

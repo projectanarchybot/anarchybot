@@ -171,6 +171,7 @@ dependencies = [
  "anarchy-platform",
  "anyhow",
  "base64",
+ "flate2",
  "http-body-util",
  "hyper",
  "hyper-rustls",
@@ -182,6 +183,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sysinfo",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -190,6 +192,7 @@ dependencies = [
  "tower-service",
  "webpki-roots 1.0.12",
  "zeroize",
+ "zip",
 ]
 
 [[package]]
@@ -199,19 +202,16 @@ dependencies = [
  "anarchy-platform",
  "anarchy-tools",
  "anyhow",
- "flate2",
  "http-body-util",
  "serde",
  "serde_json",
  "sherpa-onnx",
- "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "tracing",
  "tracing-subscriber",
- "zip",
 ]
 
 [[package]]

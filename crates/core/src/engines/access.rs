@@ -2,17 +2,21 @@
 //! A key is given only to the process that uses it, never in its command line or in a file.
 
 use std::{
+    ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
+use tokio::process::Command;
+
 use anarchy_engine::{
     EngineError, Launch,
+    acp::AcpOptions,
     codex::{CodexProvider, CodexServer, PROVIDER_KEY, clean_home, private_home},
 };
 use anarchy_platform::files;
-use anarchy_store::{AccountId, Engine};
+use anarchy_store::{AccountId, Engine, model_of};
 
 use super::Engines;
 use crate::vault::Secret;
@@ -38,7 +42,23 @@ pub(crate) struct Access {
     home: Home,
     pub(crate) key: Option<Secret>,
     pub(crate) provider: Option<CodexProvider>,
+    /// Of another tool, how it is started.
+    started: Option<Arc<Started>>,
 }
+
+/// How the program of another tool is started.
+#[derive(Debug, Default)]
+pub(crate) struct Started {
+    pub(crate) program: PathBuf,
+    pub(crate) args: Vec<String>,
+    /// Where it keeps its things, and how it behaves.
+    pub(crate) env: Vec<(OsString, OsString)>,
+    /// It changed something without asking before.
+    pub(crate) unasked: bool,
+}
+
+/// Variables of the server that are of the other programs, which another tool must not see.
+const NOT_FOR_TOOLS: [&str; 3] = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", CLAUDE_KEY];
 
 #[derive(Debug, Clone)]
 enum Home {
@@ -78,7 +98,25 @@ impl Engines {
             home,
             key,
             provider: None,
+            started: None,
         }
+    }
+
+    /// Another tool, which keeps its things in a folder of its own.
+    pub(crate) fn tool_access(&self, id: &str, started: Started) -> Access {
+        Access {
+            id: id.to_owned(),
+            engine: Engine::Acp,
+            home: Home::Own(self.folder_of(id)),
+            key: None,
+            provider: None,
+            started: Some(Arc::new(started)),
+        }
+    }
+
+    /// Whether the tools run as another user, who is kept apart from what the server keeps.
+    pub(crate) fn is_held(&self) -> bool {
+        !self.accounts.owned
     }
 
     /// A service of models runs through Codex, in a folder that holds nobody's sign-in: none may
@@ -100,6 +138,7 @@ impl Engines {
                 has_key: key.is_some(),
             }),
             key,
+            started: None,
         }
     }
 
@@ -115,7 +154,7 @@ impl Engines {
                 files::create_private_folder(folder)?;
                 match access.engine {
                     Engine::Codex => clean_home(folder),
-                    Engine::Claude => Ok(()),
+                    Engine::Claude | Engine::Acp => Ok(()),
                 }
             }
             Home::Own(_) | Home::Inherited => Ok(()),
@@ -127,12 +166,45 @@ impl Engines {
         let (program, variable) = match access.engine {
             Engine::Claude => (&self.programs.claude, "CLAUDE_CONFIG_DIR"),
             Engine::Codex => (&self.programs.codex, "CODEX_HOME"),
+            Engine::Acp => return self.tool_launch(access, cwd.into()),
         };
         let mut launch = Launch::new(program, cwd);
         if let Home::Own(folder) = &access.home {
             launch.env.push((variable.into(), folder.clone().into()));
         }
         launch
+    }
+
+    /// Where the program of another tool starts: by the runner, where tools run as another user.
+    fn tool_launch(&self, access: &Access, cwd: PathBuf) -> Launch {
+        let program = access.started.as_ref().map(|started| &started.program);
+        let program = program.map_or(Path::new(""), PathBuf::as_path);
+        let mut launch = Launch::new(self.runner.as_deref().unwrap_or(program), cwd);
+        launch.without = &NOT_FOR_TOOLS;
+        let env = access.started.iter().flat_map(|started| &started.env);
+        launch.env.extend(env.cloned());
+        launch
+    }
+
+    /// How a conversation in another tool is started. Its program comes first of the words where
+    /// a runner is what starts it.
+    pub(crate) fn acp_options(&self, access: &Access, cwd: &str, model: &str) -> AcpOptions {
+        let started = access.started.as_deref();
+        let program = started.filter(|_| self.runner.is_some());
+        let program = program.map(|started| started.program.to_string_lossy().into_owned());
+        let args = started.into_iter().flat_map(|started| started.args.clone());
+        AcpOptions {
+            launch: self.tool_launch(access, cwd.into()),
+            args: program.into_iter().chain(args).collect(),
+            bridge: self.bridge.clone(),
+            offered: Arc::default(),
+            instructions: String::new(),
+            resume: None,
+            model: model_of(model).1.to_owned(),
+            read_only: !self.is_held() && started.is_some_and(|started| started.unasked),
+            // Where tools run as another user, the server cannot write what they can.
+            serve_client: !self.is_held(),
+        }
     }
 
     /// Where a Claude Code turn starts, with the key when there is one.
@@ -187,12 +259,38 @@ impl Engines {
         match engine {
             Engine::Claude => self.claude.clear(),
             Engine::Codex => drop(self.codex.lock().await.remove(id)),
+            Engine::Acp => self.discard_tools(),
         }
     }
 
     /// Ends the process of a service that was changed or removed.
     pub(crate) async fn discard_service(&self, id: &str) {
         self.discard(Engine::Codex, id).await;
+    }
+
+    /// Ends every waiting process of another tool.
+    pub(crate) fn discard_tools(&self) {
+        self.acp.clear();
+    }
+
+    /// Removes what a tool kept, by the runner where the server cannot.
+    pub(crate) async fn remove_tool_folder(&self, id: &str) -> io::Result<()> {
+        let folder = self.folder_of(id);
+        match &self.runner {
+            Some(runner) if !self.accounts.owned => {
+                let removed = Command::new(runner)
+                    .args(["rm", "-rf"])
+                    .arg(folder)
+                    .kill_on_drop(true)
+                    .status()
+                    .await?;
+                removed
+                    .success()
+                    .then_some(())
+                    .ok_or_else(|| io::Error::other("could not remove what a tool kept"))
+            }
+            _ => self.remove_folder(&folder),
+        }
     }
 
     /// Removes the folder of an account, when that is for the server to do.

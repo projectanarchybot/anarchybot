@@ -35,6 +35,8 @@ impl Inner {
         let model = match engine {
             _ if own.starts_with('@') => own.clone(),
             Engine::Claude => "haiku".to_owned(),
+            // Its model is named with it, above.
+            Engine::Acp => own.clone(),
             Engine::Codex => self
                 .accounts
                 .codex_models

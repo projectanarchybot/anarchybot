@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::{AccountId, Engine, ProviderId, Sealed, Store, StoreError, limits};
+use crate::{AccountId, AcpTool, Engine, ProviderId, Sealed, Store, StoreError, acp_tools, limits};
 
 const SELECT_ACCOUNTS: &str = "SELECT id, engine, name, nonce, value, tail, chosen, limited_at,
     resets_at FROM accounts";
@@ -50,7 +50,8 @@ pub struct Provider {
 pub enum Via {
     Account(Account),
     Provider(Provider),
-    /// The model names a service that was removed.
+    Tool(AcpTool),
+    /// The model names a service or a tool that was removed.
     Gone,
 }
 
@@ -61,13 +62,15 @@ impl Via {
         match self {
             Self::Account(account) => Some(account.id.to_string()),
             Self::Provider(provider) => Some(provider.id.to_string()),
+            Self::Tool(tool) => Some(tool.id.to_string()),
             Self::Gone => None,
         }
     }
 }
 
-/// The service a model is of, when it is not the tool's own, and its name there. Written as
-/// `@<service>:<model>`, which no model of a tool can be taken for.
+/// The service or tool a model is of, when it is not one of Claude Code or Codex, and its name
+/// there. Written as `@<service>:<model>`, which no model of theirs can be taken for. A tool that
+/// chooses by itself has no name after it.
 #[must_use]
 pub fn model_of(model: &str) -> (Option<ProviderId>, &str) {
     let service = model
@@ -304,7 +307,15 @@ impl Store {
 
 /// What a turn of this engine and model works with.
 pub(crate) fn via(connection: &Connection, engine: Engine, model: &str) -> rusqlite::Result<Via> {
-    let (Some(id), _) = model_of(model) else {
+    let (id, _) = model_of(model);
+    if engine == Engine::Acp {
+        let tool = match id {
+            Some(id) => acp_tools::find(connection, &id)?,
+            None => None,
+        };
+        return Ok(tool.map_or(Via::Gone, Via::Tool));
+    }
+    let Some(id) = id else {
         return chosen(connection, engine).map(Via::Account);
     };
     let sql = format!("{SELECT_PROVIDERS} WHERE id = ?1");

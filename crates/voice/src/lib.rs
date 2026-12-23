@@ -2,7 +2,6 @@
 //! and speaks with what was downloaded after the person said yes. Nothing listens on the
 //! network: the two talk over the pipes of the program, which ends by itself when left alone.
 
-mod archive;
 mod catalogue;
 mod client;
 mod engine;

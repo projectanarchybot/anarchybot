@@ -42,6 +42,7 @@ RUN mkdir /usr/local/agent \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/codex \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/bash \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/find \
+    && ln -s /usr/local/bin/as-agent /usr/local/agent/run \
     && if command -v chromium > /dev/null; then ln -s /usr/local/bin/as-agent /usr/local/agent/chromium; fi
 COPY --from=program /source/target/release/anarchy-bot /source/target/release/anarchy-voice /usr/local/bin/
 COPY LICENSE.md /usr/share/doc/anarchy-bot/

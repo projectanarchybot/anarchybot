@@ -11,6 +11,18 @@ pub fn own_home(folder: &Path) -> impl Iterator<Item = (&'static str, OsString)>
         .chain(system)
 }
 
+/// What moves every folder a program keeps its things in into `folder`, over what it inherits.
+pub fn moved_home(folder: &Path) -> impl Iterator<Item = (&'static str, OsString)> {
+    [
+        ("HOME", ""),
+        ("USERPROFILE", ""),
+        ("APPDATA", r"AppData\Roaming"),
+        ("LOCALAPPDATA", r"AppData\Local"),
+    ]
+    .into_iter()
+    .map(|(name, below)| (name, folder.join(below).into()))
+}
+
 pub(crate) const OWN: &[&str] = &[
     "USERPROFILE",
     "USERNAME",

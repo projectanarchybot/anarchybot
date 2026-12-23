@@ -10,6 +10,7 @@ publish.workspace = true
 anarchy-engine.workspace = true
 anarchy-platform.workspace = true
 base64.workspace = true
+flate2.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-rustls.workspace = true
@@ -20,6 +21,7 @@ rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tar.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "net"] }
 tokio-util.workspace = true
@@ -27,6 +29,7 @@ tokio-rustls.workspace = true
 tower-service.workspace = true
 webpki-roots.workspace = true
 zeroize.workspace = true
+zip.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # Which folder a process works in, for the ports of the preview.

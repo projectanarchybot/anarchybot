@@ -140,7 +140,7 @@ impl Store {
             let sql = "UPDATE messages SET switched_to = ?2, switched_why = 'spare'
                 WHERE seq = (SELECT answer FROM turns WHERE id = ?1)";
             connection.execute(sql, params![turn.0, name])?;
-            let unpriced = matches!(via, Via::Provider(_));
+            let unpriced = matches!(via, Via::Provider(_) | Via::Tool(_));
             let sql = "UPDATE turns SET account = ?2, unpriced = ?3, spare = 1 WHERE id = ?1";
             connection.execute(sql, params![turn.0, via.id(), unpriced])?;
             Ok(name)
@@ -156,8 +156,11 @@ pub(crate) fn label(via: &Via) -> String {
         Via::Account(account) => match account.engine {
             Engine::Claude => "Claude".to_owned(),
             Engine::Codex => "Codex".to_owned(),
+            // No account is of the other tools: each is named by itself.
+            Engine::Acp => String::new(),
         },
         Via::Provider(provider) => provider.name.clone(),
+        Via::Tool(tool) => tool.name.clone(),
         Via::Gone => String::new(),
     }
 }

@@ -159,20 +159,32 @@ pub fn default_data() -> Option<PathBuf> {
         .map(|base| base.join("anarchy-bot"))
 }
 
-/// A line for the person to type in PowerShell: a variable set for what comes next, a program
+/// A line for the person to type in PowerShell: variables set for what comes next, a program
 /// and its words.
 #[must_use]
-pub fn command_line(variable: Option<(&str, &str)>, program: &str, words: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || r"\/._-:".contains(c);
-    let program = if !program.is_empty() && program.chars().all(plain) {
-        program.to_owned()
-    } else {
-        format!("& {}", quoted(program))
+pub fn command_line(variables: &[(&str, &str)], program: &str, words: &[&str]) -> String {
+    let plain = |word: &str| {
+        let plain = |c: char| c.is_ascii_alphanumeric() || r"\/._-:".contains(c);
+        !word.is_empty() && word.chars().all(plain)
     };
-    match variable {
-        Some((name, value)) => format!("$env:{name}={}; {program} {words}", quoted(value)),
-        None => format!("{program} {words}"),
+    let mut line: String = variables
+        .iter()
+        .map(|(name, value)| format!("$env:{name}={}; ", quoted(value)))
+        .collect();
+    if plain(program) {
+        line.push_str(program);
+    } else {
+        line.extend(["& ", &quoted(program)]);
     }
+    for word in words {
+        line.push(' ');
+        if plain(word) {
+            line.push_str(word);
+        } else {
+            line.push_str(&quoted(word));
+        }
+    }
+    line
 }
 
 /// As PowerShell reads it back.
@@ -245,9 +257,9 @@ mod tests {
     #[test]
     fn a_line_to_type_keeps_every_character() {
         let line = command_line(
-            Some(("CODEX_HOME", r"C:\Ana's")),
+            &[("CODEX_HOME", r"C:\Ana's")],
             r"C:\Program Files\c.exe",
-            "login",
+            &["login"],
         );
 
         assert_eq!(
@@ -255,7 +267,7 @@ mod tests {
             r"$env:CODEX_HOME='C:\Ana''s'; & 'C:\Program Files\c.exe' login"
         );
         assert_eq!(
-            command_line(None, "claude", "auth login"),
+            command_line(&[], "claude", &["auth", "login"]),
             "claude auth login"
         );
     }

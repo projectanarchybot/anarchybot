@@ -23,11 +23,10 @@ use crate::{
     ToolReply, TurnFailure, TurnOutcome, TurnStatus,
     conversation::InterruptTarget,
     lines::{LineWriter, encode},
+    mcp::{self, SERVER},
     process::CliProcess,
 };
 
-/// The name our server of tools goes by.
-const SERVER: &str = "team";
 /// The tool of Claude Code that finds the ones it was not told of.
 const TOOL_SEARCH: &str = "ToolSearch";
 /// The lengths of the windows of a subscription, in minutes.
@@ -348,11 +347,7 @@ impl Conversation for ClaudeConversation {
         let Some(id) = self.parser.called.remove(request) else {
             return Ok(());
         };
-        let mut content = vec![json!({"type": "text", "text": reply.text})];
-        if let Some(picture) = reply.picture {
-            content.push(json!({"type": "image", "data": picture, "mimeType": "image/jpeg"}));
-        }
-        let result = json!({"content": content, "isError": !reply.ok});
+        let result = mcp::result(reply);
         let line = encode(&mcp_response(request, &json!({"id": id, "result": result})))?;
         self.process.stdin.send(line).await
     }
@@ -673,43 +668,22 @@ impl Parser {
     /// Our side of the protocol of tools. A use of one waits for [`Conversation::reply`].
     fn serve(&mut self, request_id: String, message: McpMessage) -> Option<Vec<u8>> {
         let McpMessage { id, method, params } = message;
-        let result = match method.as_str() {
-            "initialize" => json!({
-                "protocolVersion": params["protocolVersion"],
-                "capabilities": {"tools": {}},
-                "serverInfo": {"name": SERVER, "version": env!("CARGO_PKG_VERSION")},
-            }),
-            "tools/list" => {
-                let tools: Vec<_> = self
-                    .offered
-                    .iter()
-                    .map(|tool| {
-                        let mut told = json!({
-                            "name": tool.name,
-                            "description": tool.description,
-                            "inputSchema": tool.input_schema,
-                        });
-                        if self.search_tools && !tool.rare {
-                            told["_meta"] = json!({"anthropic/alwaysLoad": true});
-                        }
-                        told
-                    })
-                    .collect();
-                json!({"tools": tools})
+        let loaded = |tool: &OfferedTool, told: &mut Value| {
+            if self.search_tools && !tool.rare {
+                told["_meta"] = json!({"anthropic/alwaysLoad": true});
             }
-            "tools/call" => {
-                let name = params["name"].as_str().unwrap_or_default().to_owned();
-                let used = params["_meta"]["claudecode/toolUseId"].as_str();
-                let used = used.unwrap_or(&request_id).to_owned();
-                let call = tool_call(used, name, params["arguments"].clone(), None);
-                self.called.insert(request_id.clone(), id);
-                self.events.push_back(EngineEvent::ToolRequest {
-                    request: request_id,
-                    call,
-                });
-                return None;
-            }
-            _ => json!({}),
+        };
+        let Some(result) = mcp::answer(&method, &params, &self.offered, loaded) else {
+            let name = params["name"].as_str().unwrap_or_default().to_owned();
+            let used = params["_meta"]["claudecode/toolUseId"].as_str();
+            let used = used.unwrap_or(&request_id).to_owned();
+            let call = tool_call(used, name, params["arguments"].clone(), None);
+            self.called.insert(request_id.clone(), id);
+            self.events.push_back(EngineEvent::ToolRequest {
+                request: request_id,
+                call,
+            });
+            return None;
         };
         // A notice has no id, and takes any answer.
         let id = if id.is_null() { json!(0) } else { id };

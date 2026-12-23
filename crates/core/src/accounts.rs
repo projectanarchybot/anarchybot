@@ -80,6 +80,27 @@ pub(crate) struct Accounts {
 }
 
 impl Accounts {
+    pub(crate) fn keys_only(&self) -> bool {
+        self.keys_only
+    }
+
+    /// A line for the person to type where the tools run.
+    pub(crate) fn typed(
+        &self,
+        variables: &[(&str, &str)],
+        program: &str,
+        words: &[&str],
+    ) -> String {
+        let line = command_line(variables, program, words);
+        match &self.sign_in_with {
+            Some(prefix) => {
+                let with = if variables.is_empty() { "" } else { " env" };
+                format!("{prefix}{with} {line}")
+            }
+            None => line,
+        }
+    }
+
     pub(crate) fn new(vault: Option<Vault>, sign_in_with: Option<String>, keys_only: bool) -> Self {
         Self {
             vault,
@@ -125,7 +146,7 @@ impl Inner {
         opened.ok()
     }
 
-    /// What a turn starts its tool with. None when its service of models was removed.
+    /// What a turn starts its tool with. None when its service of models or its tool is gone.
     pub(crate) fn access_of(&self, via: &Via) -> Option<Access> {
         match via {
             Via::Account(account) => Some(self.account_access(account)),
@@ -139,6 +160,7 @@ impl Inner {
                     key,
                 ))
             }
+            Via::Tool(tool) => self.tool_access(tool),
             Via::Gone => None,
         }
     }
@@ -222,22 +244,31 @@ impl Inner {
     /// The command that signs an account in, for the person to run.
     fn sign_in_command(&self, account: &Account) -> String {
         let engines = &self.engines;
-        let (program, variable, login) = match account.engine {
-            Engine::Claude => (&engines.programs.claude, "CLAUDE_CONFIG_DIR", "auth login"),
-            Engine::Codex => (&engines.programs.codex, "CODEX_HOME", "login"),
+        let (program, variable, login): (_, _, &[&str]) = match account.engine {
+            Engine::Claude => (
+                &engines.programs.claude,
+                "CLAUDE_CONFIG_DIR",
+                &["auth", "login"],
+            ),
+            Engine::Codex => (&engines.programs.codex, "CODEX_HOME", &["login"]),
+            // No account is of the other tools.
+            Engine::Acp => return String::new(),
         };
         let folder = engines
             .own_folder(&account.id, account.engine)
             .map(|folder| folder.to_string_lossy().into_owned());
-        let variable = folder.as_deref().map(|folder| (variable, folder));
-        match &self.accounts.sign_in_with {
-            Some(prefix) => {
-                let line = command_line(variable, account.engine.name(), login);
-                let with = if variable.is_some() { " env" } else { "" };
-                format!("{prefix}{with} {line}")
-            }
-            None => command_line(variable, &program.to_string_lossy(), login),
-        }
+        let variables: Vec<_> = folder
+            .as_deref()
+            .map(|folder| (variable, folder))
+            .into_iter()
+            .collect();
+        let path = program.to_string_lossy();
+        // Where the tools run elsewhere, they are known there by their names.
+        let program = match self.accounts.sign_in_with {
+            Some(_) => account.engine.name(),
+            None => &path,
+        };
+        self.accounts.typed(&variables, program, login)
     }
 }
 
@@ -294,6 +325,7 @@ impl Core {
         name: Option<String>,
         key: Option<Secret>,
     ) -> Result<(), CoreError> {
+        slot(engine)?;
         let inner = &self.inner;
         let sealed = inner
             .accounts
@@ -334,7 +366,7 @@ impl Core {
         let launch = inner.engines.launch(&access, env::temp_dir());
         let args: &[&str] = match engine {
             Engine::Claude => &["auth", "logout"],
-            Engine::Codex => &["logout"],
+            Engine::Codex | Engine::Acp => &["logout"],
         };
         // The folder goes anyway: one that was never signed in has nothing to leave.
         if let Err(error) = run_tool(&launch, args, LOOK).await {
@@ -381,7 +413,7 @@ impl Core {
         if self.inner.accounts.keys_only {
             return Err(CoreError::Invalid("only API keys are taken here"));
         }
-        let Ok(_alone) = self.inner.accounts.signing_in[slot(engine)].try_lock() else {
+        let Ok(_alone) = self.inner.accounts.signing_in[slot(engine)?].try_lock() else {
             return Err(CoreError::Invalid("a sign-in is already open"));
         };
         let first = AccountId::first(engine);
@@ -394,7 +426,7 @@ impl Core {
         }
         let args: &[&str] = match engine {
             Engine::Claude => &["auth", "login"],
-            Engine::Codex => &["login"],
+            Engine::Codex | Engine::Acp => &["login"],
         };
         let ended = run_tool(&launch, args, SIGN_IN).await;
         self.inner.accounts.probes.lock().await.remove(&first);
@@ -464,6 +496,7 @@ async fn probe(engine: Engine, launch: Launch) -> Probe {
         Engine::Codex => ask(&["login", "status"])
             .await
             .is_some_and(|output| output.success),
+        Engine::Acp => false,
     };
     Probe {
         installed: true,
@@ -472,10 +505,12 @@ async fn probe(engine: Engine, launch: Launch) -> Probe {
     }
 }
 
-fn slot(engine: Engine) -> usize {
+/// Which of the two programs with accounts an engine is. The other tools have none.
+fn slot(engine: Engine) -> Result<usize, CoreError> {
     match engine {
-        Engine::Claude => 0,
-        Engine::Codex => 1,
+        Engine::Claude => Ok(0),
+        Engine::Codex => Ok(1),
+        Engine::Acp => Err(CoreError::Invalid("no account is of the other tools")),
     }
 }
 

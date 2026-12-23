@@ -10,6 +10,17 @@ for folder in "$CLAUDE_CONFIG_DIR" "$CODEX_HOME"; do
         "$HOME"/.anarchy-accounts/*) $become mkdir -p -m 700 "$folder" ;;
     esac
 done
+# Another tool, started by the server with its whole command. One of our list keeps its things in
+# a folder of its own.
+if [ "$tool" = run ]; then
+    case $ANARCHY_TOOL_HOME in
+        "$HOME"/.anarchy-accounts/*)
+            $become mkdir -p -m 700 "$ANARCHY_TOOL_HOME"
+            export HOME=$ANARCHY_TOOL_HOME
+            ;;
+    esac
+    exec $become "$@"
+fi
 if [ "$tool" = codex ]; then
     # Otherwise the server points to a folder of its own, which this user cannot open.
     case $CODEX_HOME in

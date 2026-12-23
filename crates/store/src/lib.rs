@@ -4,6 +4,7 @@
 //! rule that keeps the queue right lives in the database itself: see `migrations`.
 
 mod accounts;
+mod acp_tools;
 mod agents;
 mod approvals;
 mod asked;
@@ -74,6 +75,7 @@ use anarchy_platform::files::private_options;
 use rusqlite::Connection;
 
 pub use accounts::{Account, Choices, Provider, Via, model_of};
+pub use acp_tools::{AcpRelease, AcpTool};
 pub use approvals::{Ask, Settled};
 pub use asked::counting;
 pub use automations::{

@@ -13,12 +13,11 @@ use std::{
 };
 
 use anarchy_platform::{files, machine};
-use anarchy_tools::{DownloadError, Http, download};
+use anarchy_tools::{DownloadError, Http, archive::entry, download};
 use tokio::sync::mpsc::Sender;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    archive,
     catalogue::{File, HEARING, PROGRAM, SPEAKING},
     engine::Engine,
     protocol::{Failure, Part, PartKind, State, Status, Unable},
@@ -140,13 +139,13 @@ fn written(error: &io::Error) -> Failure {
 
 /// Takes the one program out of its archive, under a name of ours: no path comes from it.
 fn unpack(archive: &Path, into: &Path) -> io::Result<()> {
-    archive::entry(archive, PROGRAM_NAME, &mut |entry| {
+    entry(archive, PROGRAM_NAME, &mut |packed| {
         let mut program = files::private_options()
             .write(true)
             .create(true)
             .truncate(true)
             .open(into)?;
-        io::copy(&mut entry.take(LARGEST_PROGRAM), &mut program)?;
+        io::copy(&mut packed.take(LARGEST_PROGRAM), &mut program)?;
         files::set_mode(into, 0o700)?;
         program.flush()
     })

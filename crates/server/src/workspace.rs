@@ -32,6 +32,7 @@ struct Common {
     free_since: HashMap<AgentId, i64>,
     models: Models,
     providers: Vec<ProviderModels>,
+    tools: Vec<ProviderModels>,
     requests: Vec<Asked>,
     groups: Vec<Group>,
     folders: Vec<ConversationFolder>,
@@ -57,6 +58,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         modes,
         calendar_of,
         mail_of,
+        tools,
     ) = tokio::try_join!(
         app.core.project_uses(),
         app.core.agents(),
@@ -71,6 +73,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.modes(),
         app.core.calendar_people(),
         app.core.mail_people(),
+        app.core.ready_tools(),
     )?;
     Ok(Common {
         projects,
@@ -86,6 +89,14 @@ async fn common(app: &App) -> Result<Common, CoreError> {
                 id: provider.id,
                 name: provider.name,
                 models: provider.models,
+            })
+            .collect(),
+        tools: tools
+            .into_iter()
+            .map(|tool| ProviderModels {
+                id: tool.id,
+                name: tool.name,
+                models: tool.models,
             })
             .collect(),
         requests,
@@ -179,6 +190,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
             claude: common.models.claude,
             codex: &common.models.codex,
             providers: &common.providers,
+            tools: &common.tools,
         },
         conversations,
         groups: &common.groups,

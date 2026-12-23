@@ -191,7 +191,15 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::UseAccount { .. }
         | Command::VoiceCancel
         | Command::VoiceInstall
-        | Command::VoiceRemove => Role::Owner,
+        | Command::VoiceRemove
+        | Command::Tools { .. }
+        | Command::InstallTool { .. }
+        | Command::UpdateTool { .. }
+        | Command::StopInstalling
+        | Command::RemoveTool { .. }
+        | Command::TryTool { .. }
+        | Command::SaveTool { .. }
+        | Command::SetNewBot { .. } => Role::Owner,
     }
 }
 
@@ -237,7 +245,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 181);
+        assert_eq!(kinds.len(), 189);
         Ok(())
     }
 }

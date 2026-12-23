@@ -2,6 +2,7 @@
 //! request that uses secrets the agent never sees, and the notices to push services and to
 //! Telegram. It knows nothing of where any of it is kept.
 
+pub mod archive;
 mod caldav;
 mod download;
 mod fetch;
@@ -22,7 +23,7 @@ mod wall;
 
 pub use anarchy_engine::{OfferedTool, ToolReply};
 pub use caldav::{Dav, DavCollection, DavResource};
-pub use download::{DownloadError, Wanted, download};
+pub use download::{DownloadError, Wanted, download, read};
 pub use fetch::{FetchError, Fetched, Fetcher, Login};
 pub use http::{Address, BadAddress, Http};
 pub use mail::{

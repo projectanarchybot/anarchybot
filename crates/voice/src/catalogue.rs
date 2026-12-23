@@ -17,8 +17,8 @@ impl File {
     pub(crate) fn wanted(self) -> Wanted<'static> {
         Wanted {
             address: self.address,
-            bytes: self.bytes,
-            sha256: self.sha256,
+            bytes: Some(self.bytes),
+            sha256: Some(self.sha256),
         }
     }
 }
