@@ -199,6 +199,16 @@ mod tests {
                 speak("lia"),
             ),
             (
+                "ten hands up go in the order they were raised",
+                Box::new(|floor| {
+                    let ten = ["b0", "b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8", "b9"];
+                    floor.topic = topic(None, true);
+                    floor.present = agents(&ten);
+                    floor.hands = hands(&ten.map(|name| (name, false)));
+                }),
+                speak("b0"),
+            ),
+            (
                 "what the person said with no name is for the owner",
                 Box::new(|floor| {
                     floor.topic = topic(Some("ivo"), true);

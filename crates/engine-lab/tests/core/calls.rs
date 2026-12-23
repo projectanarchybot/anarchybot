@@ -4,7 +4,7 @@
 use std::{fs, time::Duration};
 
 use anarchy_core::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller};
-use anarchy_store::{BrowserId, CallId};
+use anarchy_store::{BrowserId, CallId, MeetingState};
 use anarchy_voice::Language;
 use engine_lab::Team;
 use tokio::{
@@ -207,8 +207,8 @@ async fn what_is_said_is_answered_aloud_and_kept() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn a_meeting_by_voice_waits_for_each_to_be_heard_and_ends_the_call() -> Result<()> {
+/// A call of a group, which begins the meeting marked in it.
+async fn met() -> Result<Call> {
     let team = voiced(CallTimes::default()).await?;
     let nina = team.agent("Nina", Engine::Claude).await?;
     let ivo = team.agent("Ivo", Engine::Claude).await?;
@@ -223,14 +223,40 @@ async fn a_meeting_by_voice_waits_for_each_to_be_heard_and_ends_the_call() -> Re
     let (id, news) = core
         .start_call(conversation.clone(), caller(&holder))
         .await?;
-    let mut call = Call {
+    Ok(Call {
         team,
         nina,
         conversation,
         id,
         holder,
         news,
+    })
+}
+
+#[tokio::test]
+async fn a_meeting_left_in_the_middle_goes_on_in_writing() -> Result<()> {
+    let mut call = met().await?;
+    call.until(|news| matches!(news, CallNews::Sentence { .. }))
+        .await?;
+    let mut events = call.team.core.watch();
+
+    call.control(CallControl::HangUp).await?;
+
+    let over = |event: &Event| {
+        matches!(event, Event::Meetings { meetings, .. }
+            if meetings.iter().any(|one| one.state == MeetingState::Ended))
     };
+    events_until(&mut events, over).await?;
+    // Whoever opens the group, on whatever device, finds how it ended.
+    let open = open(&call.team, &call.conversation).await?;
+    let held = open.meetings.iter().find(|one| one.turns == 3);
+    assert_eq!(held.context("it did not go on")?.state, MeetingState::Ended);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_meeting_by_voice_waits_for_each_to_be_heard_and_ends_the_call() -> Result<()> {
+    let mut call = met().await?;
 
     // Ivo, then Nina on the next steps, then the record.
     for spoken in 1..=3_u32 {

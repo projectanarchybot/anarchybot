@@ -291,23 +291,70 @@ async fn whoever_the_person_names_speaks_next() -> Result<()> {
     assert_spoke(&group, &meeting, &[&nina, &ivo, &nina]).await
 }
 
-#[tokio::test]
-async fn the_hour_begins_it_without_the_person() -> Result<()> {
-    let mut group = group().await?;
+/// When the clock begins the only meeting there is.
+async fn hour(group: &Group) -> Result<i64> {
+    let project = group.team.project_id.clone();
+    let routines = group.team.core.routines(project).await?;
+    let next = routines.first().and_then(|one| one.next);
+    next.context("no hour")
+}
+
+/// Marks a meeting of every week with one topic, and returns it with the hour of the first.
+async fn weekly(group: &Group, topic: &str) -> Result<(Meeting, i64)> {
     let meeting = planned(&group.team, &group.id).await?;
-    let mut weekly = edit(&meeting, &[(ASKS_THE_PERSON, None)]);
+    let mut weekly = edit(&meeting, &[(topic, None)]);
     weekly.every = Every::Week;
     weekly.at = "09:00".to_owned();
     let owner = PersonId::owner();
     let core = &group.team.core;
     core.save_meeting(meeting.id.clone(), weekly, owner).await?;
-    let routines = core.routines(group.team.project_id.clone()).await?;
-    let next = routines
-        .first()
-        .and_then(|one| one.next)
-        .context("no hour")?;
+    Ok((meeting, hour(group).await?))
+}
 
-    core.run_due_routines(next).await?;
+#[tokio::test]
+async fn an_hour_missed_with_the_program_off_waits_for_the_next() -> Result<()> {
+    let group = group().await?;
+    let (meeting, next) = weekly(&group, "echo um").await?;
+    let day = 24 * 60 * 60 * 1000;
+
+    group.team.core.run_due_routines(next + 2 * day).await?;
+
+    let marked = planned(&group.team, &group.id).await?;
+    assert_eq!(
+        (marked.id, marked.state),
+        (meeting.id, MeetingState::Planned)
+    );
+    assert_eq!(hour(&group).await?, next + 7 * day);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_limit_of_spending_ends_it_with_what_there_was() -> Result<()> {
+    let group = group().await?;
+    let ivo = group.ivo.clone();
+    let topics = [(NOTES_A_TASK, Some(&ivo)), ("wait", Some(&ivo))];
+    let meeting = marked(&group, &topics).await?;
+    start(&group, &meeting).await?;
+    let mut events = group.events;
+    until_meeting(&mut events, |one| one.turns == 2).await?;
+
+    let core = &group.team.core;
+    core.set_limit(Some(0.000_1)).await?;
+    core.pass_meeting(meeting.id, PersonId::owner()).await?;
+    let ended = until_ended(&mut events).await?;
+
+    let noted: Vec<_> = ended.points.iter().map(|point| &point.text).collect();
+    assert_eq!(noted, ["Pedir café"]);
+    assert_eq!(ended.summary, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_hour_begins_it_without_the_person() -> Result<()> {
+    let mut group = group().await?;
+    let (_, next) = weekly(&group, ASKS_THE_PERSON).await?;
+
+    group.team.core.run_due_routines(next).await?;
     let ended = until_ended(&mut group.events).await?;
 
     assert!(ended.alone);
