@@ -1,7 +1,15 @@
-import { expect } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { makeFolder, saveGroup } from '../organize'
 import { problemsOf } from '../problems'
 import { begin, createAgent, test, enter, startNew, composer } from './server'
+
+/** Runs the flow on screen with what is asked of it. */
+async function runNow(page: Page, request: string) {
+  await page.getByRole('button', { name: 'Fazer agora' }).click()
+  const asking = page.getByRole('dialog', { name: 'Fazer agora' })
+  await asking.getByRole('textbox', { name: 'O que você quer pedir' }).fill(request)
+  await asking.getByRole('button', { name: 'Começar' }).click()
+}
 
 test('a group, a folder and a flow of three steps that waits', async ({ page, server }) => {
   const problems = problemsOf(page)
@@ -34,10 +42,7 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
   }
   await page.getByRole('radio', { name: 'Perguntar' }).check()
 
-  await page.getByRole('button', { name: 'Fazer agora' }).click()
-  const asking = page.getByRole('dialog', { name: 'Fazer agora' })
-  await asking.getByRole('textbox', { name: 'O que você quer pedir' }).fill('Publique a correção')
-  await asking.getByRole('button', { name: 'Começar' }).click()
+  await runNow(page, 'Publique a correção')
 
   const card = page.getByRole('region', { name: 'Publicar' })
   await expect(card.locator('[aria-current="step"]')).toContainText('Aprovar')
@@ -75,10 +80,7 @@ test('the flow a bot proposed is accepted, and the person chooses its way', asyn
   await page.evaluate(() => (location.hash = '#/fluxos'))
   await expect(page.getByText('Um bot propôs este fluxo')).toBeVisible()
   await page.getByRole('button', { name: 'Aceitar' }).click()
-  await page.getByRole('button', { name: 'Fazer agora' }).click()
-  const asking = page.getByRole('dialog', { name: 'Fazer agora' })
-  await asking.getByRole('textbox', { name: 'O que você quer pedir' }).fill('Recife no feriado')
-  await asking.getByRole('button', { name: 'Começar' }).click()
+  await runNow(page, 'Recife no feriado')
 
   const ways = page.getByRole('group', { name: 'Escolha o caminho' })
   await ways.getByRole('button', { name: 'Se passar' }).click()

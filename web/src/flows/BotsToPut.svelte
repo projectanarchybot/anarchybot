@@ -22,7 +22,7 @@
       </li>
     {/each}
     <li class="flex">
-      <button type="button" class="finger rounded-full" aria-label={t.flows.putYou} disabled={full} onclick={() => onput(undefined)}>
+      <button type="button" class="finger rounded-full" aria-label={t.flows.put(t.you)} disabled={full} onclick={() => onput(undefined)}>
         <You size={36} class="text-12" />
       </button>
     </li>

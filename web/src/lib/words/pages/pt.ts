@@ -88,7 +88,6 @@ const pt = {
     leads: (ways: [string | undefined, number][]) => `Depois: ${ways.map(([when, step]) => (when ? `${when}, passo ${step}` : `passo ${step}`)).join('; ')}`,
     putOnPath: 'Pôr no caminho',
     put: (name: string) => `Pôr ${name} no caminho`,
-    putYou: 'Pôr um passo seu no caminho',
     takeStep: 'Tirar passo',
     help: 'Arraste um bot para o caminho, ou me conte o que precisa e eu monto.',
     ready: 'Pronto',

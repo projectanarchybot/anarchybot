@@ -6,7 +6,7 @@
   import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
-  import Switch from '../ui/Switch.svelte'
+  import RoutineSwitch from './RoutineSwitch.svelte'
   import { briefWhen, cardStanding } from './words'
 
   type Props = { routines: Routine[]; selected?: string; onturn: (routine: Routine, on: boolean) => void }
@@ -43,12 +43,7 @@
           </span>
         </a>
         <span class="absolute top-7 right-4.5 flex">
-          <Switch
-            disabled={!app.participates}
-            aria-label={t.routinesPage.turn(routine.name)}
-            checked={routine.on}
-            onchange={(event) => onturn(routine, event.currentTarget.checked)}
-          />
+          <RoutineSwitch {routine} {onturn} />
         </span>
       </li>
     {/each}

@@ -52,7 +52,7 @@ export function arrange(moments: Moment[], now: number, room: number): { placed:
   const width = Math.max(room, NARROWEST, Math.ceil(moments.length / 2) * SLOT)
   const x = (minutes: number) => MARGIN + ((Math.max(minutes, begins) - begins) / (ENDS - begins)) * (width - MARGIN)
   const past = moments.filter((one) => one.minutes <= now).length
-  const sides = moments.map((one, index) => (index < past ? past - 1 - index : index - past) % 2 === 0)
+  const sides = moments.map((_, index) => (index < past ? past - 1 - index : index - past) % 2 === 0)
   const placed: Placed[] = moments.map((one, index) => ({ ...one, above: sides[index]!, x: x(one.minutes) }))
   for (const above of [true, false]) {
     const row = placed.filter((one) => one.above === above)

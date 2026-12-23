@@ -88,7 +88,6 @@ const en: PageWords = {
     leads: (ways: [string | undefined, number][]) => `Then: ${ways.map(([when, step]) => (when ? `${when}, step ${step}` : `step ${step}`)).join('; ')}`,
     putOnPath: 'Put on the path',
     put: (name: string) => `Put ${name} on the path`,
-    putYou: 'Put a step of yours on the path',
     takeStep: 'Take step out',
     help: 'Drag a bot to the path, or tell me what you need and I make it.',
     ready: 'Done',

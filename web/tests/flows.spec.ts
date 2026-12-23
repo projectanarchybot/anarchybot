@@ -7,7 +7,7 @@ const node = (page: Page, title: string) => path(page).getByRole('button', { nam
 
 test('a flow going on is drawn step by step, with its ifs', async ({ page }) => {
   await page.goto('/?scene=paths#/fluxos')
-  await expect(page.getByRole('navigation', { name: 'Fluxos' }).getByRole('link')).toContainText(['Viagem para RecifePasso 2 de 4', 'Espera você', 'Dia 31'])
+  await expect(page.getByRole('navigation', { name: 'Fluxos' }).getByRole('link')).toContainText([/Viagem para Recife\s*Passo 2 de 4/, /Espera você/, /Dia 31/])
   await expect(node(page, 'Comparar hotéis')).toContainText('Pronto')
   await expect(node(page, 'Conferir o preço')).toContainText('Fazendo')
   await expect(node(page, 'Escolher o hotel')).toContainText('Se couber no valor')
@@ -60,7 +60,8 @@ test('what a bot proposed is read, then accepted or refused', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Fazer agora' })).toBeVisible()
   await expect(task(page, 1)).toBeEnabled()
 
-  await page.goto('/?scene=still#/fluxos/semana')
+  // What the demonstration was told is forgotten, so that it is proposed again.
+  await page.reload()
   await page.getByRole('button', { name: 'Recusar' }).click()
   await expect(page.getByRole('navigation', { name: 'Fluxos' }).getByRole('link', { name: /Semana em ordem/ })).toHaveCount(0)
 })

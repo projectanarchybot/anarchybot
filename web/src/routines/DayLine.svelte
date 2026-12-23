@@ -40,7 +40,7 @@
           </li>
         {/each}
       </ol>
-      <span class="absolute top-[86px] flex h-6.5 w-14 -translate-x-1/2 items-center justify-center rounded-full bg-blue text-13 font-semibold text-white tabular-nums" style:left="{here}px">
+      <span class="absolute top-[86px] flex h-6.5 w-14 -translate-x-1/2 items-center justify-center rounded-full bg-blue text-13 font-semibold text-on-strong tabular-nums" style:left="{here}px">
         {timeOfDay(time)}
       </span>
     </div>
