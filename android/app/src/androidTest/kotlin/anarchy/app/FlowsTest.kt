@@ -9,6 +9,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -95,8 +96,22 @@ class FlowsTest {
 
     private fun node(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).also { await(matcher) }.onFirst()
 
-    /** A button is off until what it needs was read, and pressing it then does nothing. */
-    private fun tap(matcher: SemanticsMatcher) = node(matcher and isEnabled()).performClick()
+    /**
+     * A button is off until what it needs was read, and pressing it then does nothing. One that the
+     * keyboard or the size of the letters is still moving slips from under the finger.
+     */
+    private fun tap(matcher: SemanticsMatcher) {
+        val button = node(matcher and isEnabled())
+        var before: Rect? = null
+        compose.waitUntil(PATIENCE_MS) {
+            val now = button.fetchSemanticsNode().boundsInRoot
+            val still = now == before
+            before = now
+            if (!still) SystemClock.sleep(LOOK_MS)
+            still
+        }
+        button.performClick()
+    }
 
     /** By the arrow on the screen: the back of the system first closes the keyboard, when there is one. */
     private fun goBack() = tap(hasContentDescription(words.back))
