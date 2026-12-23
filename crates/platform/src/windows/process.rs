@@ -1,7 +1,13 @@
 //! A program and everything it starts, ended together: here, a Job Object that kills what is in
 //! it when closed. The program is in the job before it runs, so nothing it starts escapes.
 
-use std::{io, os::windows::process::CommandExt, process::ExitStatus};
+use std::{
+    ffi::OsString,
+    io,
+    os::windows::process::CommandExt,
+    path::Path,
+    process::{ExitStatus, Stdio},
+};
 
 use process_wrap::tokio::{ChildWrapper, CommandWrap, CreationFlags, JobObject, KillOnDrop};
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
