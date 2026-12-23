@@ -841,6 +841,17 @@ impl Session {
                 };
                 core.arrange(self.who.person.clone(), moved).await?;
             }
+            Command::Mute { kind, id, lasting } => {
+                core.mute(self.who.person.clone(), kind, id, lasting)
+                    .await?;
+            }
+            Command::Shelve {
+                agent_id,
+                folder_id,
+            } => {
+                core.shelve(self.who.person.clone(), agent_id, folder_id)
+                    .await?;
+            }
             Command::StartMenu { keys } => {
                 core.start_menu(self.who.person.clone(), keys).await?;
             }
@@ -1400,8 +1411,6 @@ impl Session {
         }
     }
 
-    /// Whether this changes of an agent what only the owner decides: what it may spend, and which
-    /// folders of the machine are worked in.
     /// Asks the one rule about everything of somebody's the command names. What may not be seen
     /// is made to name nothing, so that it answers as what does not exist. `true` when it is a bot
     /// the person uses and may not change.
@@ -1437,6 +1446,8 @@ impl Session {
         Ok(false)
     }
 
+    /// Whether this changes of an agent what only the owner decides: what it may spend, and which
+    /// folders of the machine are worked in.
     async fn beyond_member(&self, command: &Command) -> Result<bool, CoreError> {
         let (agent_id, profile) = match command {
             Command::CreateAgent { profile, .. } => (None, profile),

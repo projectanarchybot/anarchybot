@@ -284,6 +284,14 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             things
         }
         Command::RefuseSkillProposal { id } => vec![SkillProposal(id)],
+        Command::Shelve {
+            agent_id,
+            folder_id,
+        } => {
+            let mut things = vec![Bot(agent_id)];
+            things.extend(folder_id.iter_mut().map(Folder));
+            things
+        }
         Command::General(GeneralCommand::SetBotDefault { agents, .. }) => {
             vec![Bots(agents, None)]
         }
@@ -305,6 +313,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::AnswerProposal { .. }
         | Command::Answered
         | Command::Arrange { .. }
+        | Command::Mute { .. }
         | Command::Assemble { .. }
         | Command::Automations
         | Command::BackUp
@@ -582,6 +591,7 @@ mod tests {
         "factHistory",
         "answerFinding",
         "arrange",
+        "mute",
         "lineUp",
         "undoAdjustment",
         "endSession",

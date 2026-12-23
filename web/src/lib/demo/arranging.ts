@@ -5,6 +5,20 @@ import type { Arrangement, Question, Workspace } from '../protocol'
 
 type Asked = Extract<Question, { type: 'arrange' }>
 
+const HOUR = 60 * 60_000
+
+export function muted(order: Arrangement, { id, lasting }: Extract<Question, { type: 'mute' }>, now: number): Arrangement {
+  const others = (order.muted ?? []).filter((one) => one.id !== id)
+  if (!lasting) return { ...order, muted: others }
+  const until = { hour: now + HOUR, today: new Date(now).setHours(24, 0, 0, 0), always: undefined }[lasting]
+  return { ...order, muted: [...others, { id, until }] }
+}
+
+export function shelved(order: Arrangement, { agentId, folderId }: Extract<Question, { type: 'shelve' }>): Arrangement {
+  const others = (order.shelved ?? []).filter((one) => one.id !== agentId)
+  return { ...order, shelved: folderId ? [...others, { id: agentId, folder: folderId }] : others }
+}
+
 export function arranged(order: Arrangement, workspace: Workspace, { kind, id, pinned, before }: Asked): Arrangement {
   const main = workspace.modes?.find((one) => one.personId === (workspace.me?.id ?? 'owner'))?.assistantId
   const bots = choosable(workspace.agents).filter((one) => one.id !== main)

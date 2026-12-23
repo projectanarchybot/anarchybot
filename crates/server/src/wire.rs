@@ -7,8 +7,8 @@ use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     CalendarSummary, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm, FoundSkill,
     ItemInput, Kept, LearnedSkill, LinkCard, Look, MailAccountSummary, MailList, MailMessage, Make,
-    NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem,
-    SpokenLanguage, VoiceStatus,
+    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret,
+    ServiceProblem, SpokenLanguage, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
@@ -19,12 +19,12 @@ use anarchy_store::{
     Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language,
     ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
     MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage,
-    NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound,
-    PageId, PageVersion, PathStep, PersonId, PersonName, Persona, PersonalData, Profile, ProjectId,
-    ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan,
-    Rule, SecretId, Shape, Share, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId,
-    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, UsesBot,
-    Verdict, Wait, WaitId,
+    MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
+    PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, PersonalData, Profile,
+    ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine, RoutineId,
+    RoutinePlan, Rule, SecretId, Shape, Share, ShownSource, Sign, SitePasswordId, Skill,
+    SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork,
+    Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -722,6 +722,17 @@ pub(crate) enum Command {
         id: String,
         pinned: bool,
         before: Option<String>,
+    },
+    /// Turns the notices of a bot or a group off for whoever asks, or without `lasting` back on.
+    Mute {
+        kind: MutedKind,
+        id: String,
+        lasting: Option<MuteSpan>,
+    },
+    /// Keeps a bot of whoever asks in a folder, or without one out of every folder.
+    Shelve {
+        agent_id: AgentId,
+        folder_id: Option<FolderId>,
     },
     /// The menu a browser already had, taken when whoever asks has none here.
     StartMenu {

@@ -1,5 +1,7 @@
 {
   "viewer": [
+    {"type": "mute", "kind": "bot", "id": "a", "lasting": "hour"},
+    {"type": "shelve", "agentId": "a", "folderId": null},
     {"type": "hide", "agentIds": ["a"], "hidden": true},
     {"type": "boardLine"},
     {"type": "persona"},

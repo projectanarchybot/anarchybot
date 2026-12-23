@@ -4,6 +4,8 @@
 mod arranged;
 #[path = "store/automations.rs"]
 mod automations;
+#[path = "store/contacts.rs"]
+mod contacts;
 #[path = "store/firm.rs"]
 mod firm;
 #[path = "store/going_back.rs"]

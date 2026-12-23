@@ -2,6 +2,7 @@
   import { later, lazy } from '../lib/lazy'
 
   // Only for who keeps folders.
+  const botFolders = later(() => import('./BotFolders.svelte'))
   const folderList = later(() => import('../folders/FolderList.svelte'))
   const folderCards = later(() => import('../folders/FolderCards.svelte'))
   // Only for who turned the advanced mode on.
@@ -19,15 +20,15 @@
   import { foldersOf, keptIn } from '../folders/folders'
   import NewGroupButton from '../folders/NewGroupButton.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
-  import { choosable, conversationWith } from '../lib/agents'
-  import { inOrder } from '../lib/arranged'
+  import { choosable } from '../lib/agents'
+  import { inOrder, shelvesOf } from '../lib/arranged'
   import type { Workspace } from '../lib/protocol'
   import { newAgentHref, NEW_CONVERSATION } from '../lib/route'
   import { t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { arrange } from './arrange'
-  import BotContact from './BotContact.svelte'
+  import BotRow from './BotRow.svelte'
   import GroupContact from './GroupContact.svelte'
   import Tabs from './Tabs.svelte'
 
@@ -42,6 +43,15 @@
       (a, b) => Number(b.id === app.assistantId) - Number(a.id === app.assistantId),
     ),
   )
+  /** The folders the person keeps a bot of the list in, with their bots, and the bots in none. */
+  const kept = $derived.by(() => {
+    const of = shelvesOf(app.order)
+    const shelves = folders
+      .map((folder) => ({ folder, bots: bots.filter((one) => one.id !== app.assistantId && of.get(one.id) === folder.id) }))
+      .filter((shelf) => shelf.bots.length > 0)
+    const shelved = new Set(shelves.flatMap((shelf) => shelf.bots))
+    return { shelves, loose: bots.filter((one) => !shelved.has(one)) }
+  })
   const pinned = $derived(new Set([...app.order.bots.filter((one) => one.pinned).map((one) => one.id), ...app.order.groups]))
   const loose = $derived(keptIn(workspace))
   const away = $derived(Boolean(app.order.hidden?.length) || workspace.agents.some((one) => one.retired))
@@ -94,19 +104,17 @@
         {/if}
         {#if app.participates}<IconButton icon="plus" label={t.createBot} size={32} iconSize={17} href={newAgentHref()} />{/if}
       </div>
-      <ul class="flex flex-none flex-col gap-0.5" aria-labelledby="bots">
-        {#each bots as agent (agent.id)}
-          {const moves = $derived(agent.id !== app.assistantId)}
-          <li class="relative flex flex-col gap-0.5" data-arrange={moves ? agent.id : undefined} data-pinned={pinned.has(agent.id) ? '' : undefined}>
-            <BotContact {workspace} {agent} pinned={pinned.has(agent.id)} />
-            {#if moves}
-              {#await arrange() then { default: Arrange }}<Arrange kind="bot" id={agent.id} name={agent.name} conversationId={conversationWith(workspace, agent.id)?.id} />{/await}
-            {/if}
-          </li>
+      <!-- A bot let go here comes out of its folder. -->
+      <ul class="flex flex-none flex-col gap-0.5" aria-labelledby="bots" data-folder="">
+        {#each kept.loose as agent (agent.id)}
+          <BotRow {workspace} {agent} pinned={pinned.has(agent.id)} />
         {:else}
-          <li class="px-2.5 py-1 text-13 text-muted">{t.noBots}</li>
+          {#if bots.length === 0}<li class="px-2.5 py-1 text-13 text-muted">{t.noBots}</li>{/if}
         {/each}
       </ul>
+      {#if kept.shelves.length > 0}
+        {#await botFolders() then { default: BotFolders }}<BotFolders {workspace} shelves={kept.shelves} {pinned} />{/await}
+      {/if}
 
       {#if away}
         {#await keptAway() then { default: KeptAway }}<KeptAway {workspace} />{/await}
