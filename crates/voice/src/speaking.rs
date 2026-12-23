@@ -12,14 +12,13 @@ use tokio::{
     time::{Instant, sleep},
 };
 
-use crate::{installed::CONFIG, protocol::Failure};
+use crate::protocol::Failure;
 
 pub(crate) const PROGRAM_NAME: &str = if cfg!(windows) {
     "pocket-tts.exe"
 } else {
     "pocket-tts"
 };
-const VOICE: &str = "eve.safetensors";
 /// Loading the model takes a few seconds on a small server.
 const START_WITHIN: Duration = Duration::from_secs(60);
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -34,7 +33,8 @@ pub(crate) struct Speaker {
 }
 
 impl Speaker {
-    pub(crate) async fn start(folder: &Path) -> Result<Self, Failure> {
+    /// `config` and `voice` are files of the folder, of one language.
+    pub(crate) async fn start(folder: &Path, config: &str, voice: &str) -> Result<Self, Failure> {
         // The port is free at this moment, which is all that can be asked for.
         let port = TcpListener::bind("127.0.0.1:0")
             .and_then(|listener| listener.local_addr())
@@ -45,7 +45,7 @@ impl Speaker {
         let child = command
             .args(["serve", "--quantize", "--host", "127.0.0.1", "--port"])
             .arg(port.to_string())
-            .args(["--config", CONFIG, "--default-voice", VOICE])
+            .args(["--config", config, "--default-voice", voice])
             .current_dir(folder)
             .env_clear()
             .envs(env::own_home(folder))

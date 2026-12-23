@@ -8,6 +8,7 @@
   import { refuseStrayFiles } from './lib/files'
   import { fetchRest, later, lazy } from './lib/lazy'
   import { panelPart } from './panels/load'
+  import { conversationHref } from './lib/route'
   import { t } from './lib/texts'
   import { appOfPage } from './lib/apps'
   import AppBar from './shell/AppBar.svelte'
@@ -57,7 +58,15 @@
   const healthPage = lazy(() => import('./things/HealthPage.svelte'))
   const quickNote = lazy(() => import('./things/QuickNote.svelte'))
 
+  const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
+  const callBar = lazy(() => import('./calls/CallBar.svelte'))
+
   onMount(fetchRest)
+
+  // The call of an address that was kept, or loaded again, is no longer there.
+  $effect(() => {
+    if (app.route.page === 'call' && !app.call) location.replace(conversationHref(app.route.id))
+  })
 
   /** Home and the conversations ask who the person talks to first. The other pages stay reachable. */
   const starting = $derived(
@@ -231,6 +240,9 @@
             {#key app.current}<BrowserPage conversation={app.current} Pill={ActivityPill} />{/key}
           {/await}
         {/if}
+      {:else if app.route.page === 'call' && app.call && app.current}
+        {const call = $derived(app.call!)}
+        {#await callScreen() then { default: CallScreen }}<CallScreen conversation={app.current} {call} />{/await}
       {:else if app.current}
         <Conversation conversation={app.current} />
       {:else if workspace.project && workspace.conversations.length === 0 && app.participates}
@@ -246,6 +258,13 @@
     </div>
   {/if}
 
+  <!-- Pages with no field of their own still say a call is on. -->
+  {#if app.call && !['call', 'conversation'].includes(app.route.page)}
+    {const call = $derived(app.call!)}
+    <div class="fixed inset-x-3 bottom-3 z-10 mx-auto max-w-105">
+      {#await callBar() then { default: CallBar }}<CallBar {call} />{/await}
+    </div>
+  {/if}
   {#if app.route.page === 'share' && app.participates}
     {#await shareSheet() then { default: ShareSheet }}<ShareSheet {workspace} />{/await}
   {/if}

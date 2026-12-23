@@ -19,12 +19,14 @@ use tokio::{
     sync::mpsc,
 };
 
-use crate::protocol::{Ask, Failure, Language, Reply, Request, Status, Tell};
+use crate::protocol::{Ask, Failure, Heard, Language, Reply, Request, Status, Tell};
 
 /// More than any piece of sound the program sends.
 const LARGEST_PIECE: usize = 1024 * 1024;
 /// Pieces the reader may be ahead of who takes them.
 const WAITING: usize = 16;
+/// Frames of sound that may wait for the program. Beyond them, the sound is lost rather than late.
+const FRAMES: usize = 64;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
@@ -89,8 +91,36 @@ impl Drop for Speech {
             };
             lock(&running.waiting).remove(&of);
             if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move { write(&running, &stop).await });
+                handle.spawn(async move { write(&running, &stop, &[]).await });
             }
+        }
+    }
+}
+
+/// Where the sound to be heard goes. Dropped, the program stops listening.
+#[derive(Debug, Clone)]
+pub struct Microphone(mpsc::Sender<Vec<u8>>);
+
+impl Microphone {
+    /// A frame of 16-bit samples. One that would have to wait is lost.
+    pub fn feed(&self, frame: Vec<u8>) {
+        let _ = self.0.try_send(frame);
+    }
+}
+
+/// What the program understands of the sound.
+#[derive(Debug)]
+pub struct Listening(mpsc::Receiver<Told>);
+
+impl Listening {
+    /// The next thing understood, or none once the microphone was let go.
+    pub async fn next(&mut self) -> Option<Result<Heard, ClientError>> {
+        match self.0.recv().await? {
+            (Tell::Speech, _) => Some(Ok(Heard::Speech)),
+            (Tell::Partial { text }, _) => Some(Ok(Heard::Partial(text))),
+            (Tell::Said { text }, _) => Some(Ok(Heard::Said(text))),
+            (Tell::Failed { why }, _) => Some(Err(why.into())),
+            _ => None,
         }
     }
 }
@@ -122,8 +152,8 @@ impl Client {
     /// # Errors
     ///
     /// Fails when it does not come through.
-    pub async fn install(&self) -> Result<(), ClientError> {
-        self.done(Ask::Install).await
+    pub async fn install(&self, english: bool) -> Result<(), ClientError> {
+        self.done(Ask::Install { english }).await
     }
 
     /// # Errors
@@ -166,6 +196,36 @@ impl Client {
         })
     }
 
+    /// Hears as the person speaks.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the program cannot be run.
+    pub async fn listen(&self, language: Language) -> Result<(Microphone, Listening), ClientError> {
+        let (running, id, answers) = self.ask(Ask::Listen { language }).await?;
+        let stop = self.number();
+        let (frames, mut queue) = mpsc::channel::<Vec<u8>>(FRAMES);
+        tokio::spawn(async move {
+            while let Some(frame) = queue.recv().await {
+                let bytes = frame.len();
+                let request = Request {
+                    id: stop,
+                    ask: Ask::Frames { of: id, bytes },
+                };
+                if write(&running, &request, &frame).await.is_err() {
+                    break;
+                }
+            }
+            let request = Request {
+                id: stop,
+                ask: Ask::Stop { of: id },
+            };
+            let _ = write(&running, &request, &[]).await;
+            lock(&running.waiting).remove(&id);
+        });
+        Ok((Microphone(frames), Listening(answers)))
+    }
+
     async fn done(&self, ask: Ask) -> Result<(), ClientError> {
         match self.one(ask).await? {
             Tell::Done => Ok(()),
@@ -196,7 +256,7 @@ impl Client {
             let running = self.running().await?;
             let (sender, answers) = mpsc::channel(WAITING);
             lock(&running.waiting).insert(id, sender);
-            if write(&running, &request).await.is_ok() {
+            if write(&running, &request, &[]).await.is_ok() {
                 return Ok((running, id, answers));
             }
             self.0.running.lock().await.take();
@@ -241,9 +301,10 @@ impl Client {
     }
 }
 
-async fn write(running: &Running, request: &Request) -> io::Result<()> {
+async fn write(running: &Running, request: &Request, sound: &[u8]) -> io::Result<()> {
     let mut line = serde_json::to_vec(request)?;
     line.push(b'\n');
+    line.extend_from_slice(sound);
     let mut input = running.input.lock().await;
     input.write_all(&line).await?;
     input.flush().await

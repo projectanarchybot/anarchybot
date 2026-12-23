@@ -9,7 +9,6 @@ use crate::{protocol::Failure, wav::Wav};
 /// Beyond these, more names only make the hearing of everything else worse.
 const MOST_NAMES: usize = 40;
 const NAME_WEIGHT: f32 = 1.5;
-const MOST_THREADS: usize = 4;
 
 pub(crate) struct Ears(OfflineRecognizer);
 
@@ -22,7 +21,6 @@ impl std::fmt::Debug for Ears {
 impl Ears {
     pub(crate) fn load(folder: &Path) -> Result<Self, Failure> {
         let at = |name: &str| Some(folder.join(name).to_string_lossy().into_owned());
-        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
         let mut config = OfflineRecognizerConfig::default();
         let model = &mut config.model_config;
         model.transducer.encoder = at("encoder.int8.onnx");
@@ -32,7 +30,7 @@ impl Ears {
         model.bpe_vocab = at("bpe.vocab");
         model.modeling_unit = Some("bpe".to_owned());
         model.model_type = Some("nemo_transducer".to_owned());
-        model.num_threads = i32::try_from(threads.min(MOST_THREADS)).unwrap_or(1);
+        model.num_threads = crate::model_threads();
         // The one that takes the names to listen for.
         config.decoding_method = Some("modified_beam_search".to_owned());
         config.hotwords_score = NAME_WEIGHT;

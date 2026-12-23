@@ -1,7 +1,10 @@
 name: Voice
 
-# By hand only: it downloads the real models, which the ordinary checks never do.
+# Only by hand or by pushing to `vozes`: it downloads the real models, which the ordinary checks
+# never do.
 on:
+  push:
+    branches: [vozes]
   workflow_dispatch:
 
 permissions:

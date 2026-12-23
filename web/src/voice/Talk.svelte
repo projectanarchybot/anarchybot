@@ -18,8 +18,8 @@
 
   type Props = {
     ondictate: (text: string) => void
-    /** `false` when nothing was understood. */
-    onspeak: (recording: File) => Promise<boolean>
+    /** `false` when nothing was understood. Absent where only writing is wanted, as in a call. */
+    onspeak?: (recording: File) => Promise<boolean>
     /**
      * Draws the field and hides it while a recording takes its place. Its end is what is given
      * first, told whether nothing is written.
@@ -29,15 +29,16 @@
   let { ondictate, onspeak, children }: Props = $props()
 
   const app = useApp()
+  const voice = $derived(onspeak && app.voice)
   let talking = $state<Talking>()
   let asking = $state(false)
   let pressedAt = 0
 
   // Asked by the shortcut of the installed program. The address goes back to home, so it is asked once.
   $effect(() => {
-    if (location.hash !== TALK || !app.voice) return
+    if (location.hash !== TALK || !voice) return
     history.replaceState(null, '', '#/')
-    if (app.voice === 'on') talking = 'dictate'
+    if (voice === 'on') talking = 'dictate'
     else asking = true
   })
 
@@ -61,17 +62,17 @@
 <svelte:window onpointerup={release} onpointercancel={release} />
 
 {#snippet end(empty: boolean)}
-  {#if app.voice}
+  {#if voice}
     <IconButton icon="mic" label={t.talk} look="field" size={44} onpointerdown={press} onclick={click} />
   {/if}
   <!-- On a phone, the microphone takes the place of the arrow while there is nothing to send. -->
-  {#if !app.voice || !narrow.current || !empty}
+  {#if !voice || !narrow.current || !empty}
     <IconButton icon="arrowUp" label={t.send} look="strong" type="submit" size={44} />
   {/if}
 {/snippet}
 
 {@render children(end, talking !== undefined)}
-{#if talking}
+{#if talking && onspeak}
   {#await recorder() then { default: Recorder }}
     <Recorder mode={talking} {ondictate} {onspeak} onsend={() => (talking = 'send')} onclose={() => (talking = undefined)} />
   {/await}

@@ -223,6 +223,8 @@ export type Workspace = {
   browser?: true
   /** The server can hear and speak, once its voice is on. Absent where it cannot. */
   voice?: 'off' | 'on'
+  /** What a call needs is there. */
+  calls?: true
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -503,12 +505,49 @@ export type Conversation = {
   activities: Activity[]
   changes?: Changes
   attachments?: Attachment[]
+  /** The ended calls, the oldest first. */
+  calls?: Call[]
 }
+
+/** A call that ended, as its conversation shows it. */
+export type Call = {
+  id: string
+  agentId: string
+  startedAt: number
+  endedAt: number
+  /** Absent when too little was said for one. */
+  summary?: string
+  /** The titles of what was made during it. */
+  arranged?: string[]
+}
+
+export type CallState = 'calling' | 'listening' | 'thinking' | 'speaking' | 'asking' | 'onHold'
+export type CallEnd = 'hungUp' | 'silence' | 'tooLong' | 'lost' | 'gone'
+
+/** What the server tells of the call of this tab. Its sound comes apart, in binary frames. */
+export type CallNews = { type: 'call'; callId: string } & (
+  | { news: 'state'; state: CallState }
+  | { news: 'heard'; text: string; done: boolean }
+  /** The sentence whose sound follows, numbered through the call. */
+  | { news: 'sentence'; number: number; text: string }
+  /** What of the answer is for reading, as markdown, all of it so far. */
+  | { news: 'shown'; markdown: string }
+  | { news: 'hush' }
+  | { news: 'endingSoon'; minutes: number }
+  | { news: 'ended'; why: CallEnd }
+)
+
+/** What takes the frames of the call of this tab. */
+export type CallListener = { news(news: CallNews): void; sound(samples: ArrayBuffer): void }
+
+/** The first byte of a binary frame says what the rest is. */
+export const MICROPHONE_FRAME = 1
+export const SPEECH_FRAME = 2
 
 /** The messages right before the ones the screen has. */
 export type VoiceStatus = {
   /** What is downloaded, and what each part weighs. */
-  parts: { kind: 'hearing' | 'speaking'; bytes: number }[]
+  parts: { kind: 'hearing' | 'speaking' | 'live' | 'english'; bytes: number; there: boolean }[]
 } & (
   | { state: 'off'; failed?: VoiceFailure }
   | { state: 'installing'; done: number; total: number }
@@ -1153,6 +1192,7 @@ export type ConversationEvent =
   | { type: 'activities'; conversationId: string; activities: Activity[] }
   | { type: 'changes'; conversationId: string; changes?: Changes }
   | { type: 'attachments'; conversationId: string; attachments: Attachment[] }
+  | { type: 'calls'; conversationId: string; calls: Call[] }
 
 type WorkspaceEvent = { type: 'workspace'; workspace: Workspace }
 
@@ -1181,6 +1221,7 @@ export type ServerFrame =
   | { type: 'welcome'; run: string; me?: Me }
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason } & Partial<ReplyData>)
   | WorkspaceEvent
+  | CallNews
   | Appearance
   | (ConversationEvent & { seq: number })
 
@@ -1195,7 +1236,15 @@ export type Question =
   | { type: 'usage'; month: string; offset: number }
   /** Asks the tools what they have not been asked lately, which spends nothing. */
   | { type: 'accountLimits' }
-  | { type: 'voice' | 'voiceInstall' | 'voiceCancel' | 'voiceRemove' }
+  | { type: 'voice' | 'voiceCancel' | 'voiceRemove' }
+  /** `english`: the voice of English too. */
+  | { type: 'voiceInstall'; english: boolean }
+  | { type: 'callStart'; conversationId: string; language: 'pt' | 'en' }
+  | { type: 'callBack' | 'callHangUp'; callId: string }
+  /** The latest sentence that began to sound, and whether all the sound has played. */
+  | { type: 'callPlayed'; callId: string; sentence: number; done: boolean }
+  /** The card of a request is on the screen. */
+  | { type: 'callCardShown'; callId: string; approvalId: string }
   | { type: 'folders'; path: string }
   /** `client` is typed when the server registers nobody by itself. */
   | { type: 'signIn'; id: string; client?: { id: string; secret?: string } }
@@ -1622,6 +1671,7 @@ type ReplyData = {
   link: string
   exportPlan: MovePlan
   voice: VoiceStatus
+  callId: string
   changedSince: string
 }
 
@@ -1631,6 +1681,7 @@ export const ANSWERED_IN = {
   voiceInstall: 'voice',
   voiceCancel: 'voice',
   voiceRemove: 'voice',
+  callStart: 'callId',
   older: 'older',
   search: 'found',
   usage: 'usage',
@@ -1799,4 +1850,11 @@ export interface Connection {
   /** The samples of something that can be listened to, as they arrive. */
   sound?(of: Sound, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>
   wholeFile?(conversationId: string, path: string): Promise<DiffLine[]>
+  /**
+   * Who takes the frames of this tab's call, until there is none. While there is one, a fallen
+   * connection is tried again sooner.
+   */
+  onCall?(listener?: CallListener): void
+  /** What the microphone of the call took: dropped while there is no connection. */
+  callSound?(samples: ArrayBuffer): void
 }

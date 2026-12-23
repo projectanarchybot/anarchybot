@@ -2,11 +2,16 @@
 
 use std::{
     path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use anarchy_store::{Attachment, MessageId, PersonId};
-use anarchy_voice::{Client, ClientError, Failure, Language, Speech, State, Status};
+use anarchy_voice::{
+    Client, ClientError, Failure, Language, PartKind, Speech, State, Status, spoken,
+};
 
 use crate::{Core, CoreError, Event, Inner, Upload, log};
 
@@ -15,6 +20,8 @@ pub(crate) struct Voice {
     client: Option<Client>,
     /// Whether it was last seen on, which the first screen asks without starting anything.
     on: AtomicBool,
+    /// The same, of what a call needs.
+    live: AtomicBool,
 }
 
 impl Voice {
@@ -22,12 +29,13 @@ impl Voice {
         Self {
             client: program.map(|program| Client::new(program, data)),
             on: AtomicBool::new(false),
+            live: AtomicBool::new(false),
         }
     }
 }
 
 impl Inner {
-    fn voice_client(&self) -> Result<&Client, CoreError> {
+    pub(crate) fn voice_client(&self) -> Result<&Client, CoreError> {
         let client = self.voice.client.as_ref();
         client.ok_or(CoreError::Voice(Failure::Off.into()))
     }
@@ -35,11 +43,56 @@ impl Inner {
     /// Asks how it stands, and tells the screens when it came on or went off.
     pub(crate) async fn voice_status(&self) -> Result<Status, CoreError> {
         let status = self.voice_client()?.status().await?;
-        let on = status.state == State::On;
-        if self.voice.on.swap(on, Ordering::Relaxed) != on {
+        let on = status.ready;
+        let live = status
+            .parts
+            .iter()
+            .any(|part| part.kind == PartKind::Live && part.there);
+        let came_or_went = self.voice.on.swap(on, Ordering::Relaxed) != on;
+        if self.voice.live.swap(live, Ordering::Relaxed) != live || came_or_went {
             self.tell(Event::Workspace);
         }
         Ok(status)
+    }
+
+    /// Downloads what is missing, and goes on by itself. Returns how it stood before.
+    async fn download_voice(self: &Arc<Self>, english: bool) -> Result<Status, CoreError> {
+        let client = self.voice_client()?.clone();
+        let inner = Arc::clone(self);
+        let before = client.status().await?;
+        self.spawn(async move {
+            // Why it did not come is part of how it stands.
+            if let Err(error) = client.install(english).await {
+                log("the voice was not downloaded", &error);
+            }
+            inner.notice_voice().await;
+        });
+        Ok(before)
+    }
+
+    /// Who is answered in English gets its voice too, once calls have what they need: until it
+    /// arrives, the one there is reads it.
+    pub(crate) async fn want_voice_of(self: &Arc<Self>, text: &str) {
+        if spoken::language_of(text) != Some(Language::En) {
+            return;
+        }
+        let Ok(status) = self.voice_status().await else {
+            return;
+        };
+        let there = |kind| {
+            status
+                .parts
+                .iter()
+                .any(|part| part.kind == kind && part.there)
+        };
+        let idle = !matches!(status.state, State::Installing { .. });
+        if idle
+            && there(PartKind::Live)
+            && !there(PartKind::English)
+            && let Err(error) = self.download_voice(true).await
+        {
+            log("could not download the voice of English", &error);
+        }
     }
 
     pub(crate) async fn notice_voice(&self) {
@@ -62,6 +115,13 @@ impl Core {
             .then(|| voice.on.load(Ordering::Relaxed))
     }
 
+    /// Whether what a call needs is there.
+    #[must_use]
+    pub fn calls_on(&self) -> bool {
+        let voice = &self.inner.voice;
+        voice.on.load(Ordering::Relaxed) && voice.live.load(Ordering::Relaxed)
+    }
+
     /// # Errors
     ///
     /// Fails when the voice program cannot be run.
@@ -69,23 +129,14 @@ impl Core {
         self.inner.voice_status().await
     }
 
-    /// Starts to download what the voice needs, and goes on by itself.
+    /// Starts to download what the voice needs, with that of English for who reads in it, and
+    /// goes on by itself.
     ///
     /// # Errors
     ///
     /// Fails when the voice program cannot be run.
-    pub async fn voice_install(&self) -> Result<Status, CoreError> {
-        let client = self.inner.voice_client()?.clone();
-        let inner = std::sync::Arc::clone(&self.inner);
-        let before = client.status().await?;
-        self.inner.spawn(async move {
-            // Why it did not come is part of how it stands.
-            if let Err(error) = client.install().await {
-                log("the voice was not downloaded", &error);
-            }
-            inner.notice_voice().await;
-        });
-        Ok(before)
+    pub async fn voice_install(&self, english: bool) -> Result<Status, CoreError> {
+        self.inner.download_voice(english).await
     }
 
     /// # Errors
@@ -157,6 +208,7 @@ impl Core {
     ) -> Result<Speech, CoreError> {
         let (conversation_id, text) = self.inner.store.message_text(id).await?;
         self.reach(&person, &conversation_id)?;
+        self.inner.want_voice_of(&text).await;
         let client = self.inner.voice_client()?;
         Ok(client.speak(text, language).await?)
     }

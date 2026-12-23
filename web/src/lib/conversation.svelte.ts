@@ -1,7 +1,7 @@
 import type { Token } from 'marked'
 import { onNextFrame } from './frames'
 import { MarkdownStream } from './markdown'
-import type { Activity, Adjustment, Approval, Attachment, Changes, Conversation, Message, Reason, Step, Upload } from './protocol'
+import type { Activity, Adjustment, Approval, Attachment, Call, Changes, Conversation, Message, Reason, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
@@ -114,6 +114,7 @@ export class ConversationView {
   activities = $state.raw<Activity[]>([])
   changes = $state.raw<Changes | undefined>()
   attachments = $state.raw<Attachment[]>([])
+  calls = $state.raw<Call[]>([])
   /** Files being sent from this tab, and the ones refused until the person has seen why. */
   uploads = $state.raw<Upload[]>([])
   /** What the person was writing, kept while they look at another conversation. */
@@ -135,6 +136,7 @@ export class ConversationView {
     this.setActivities(conversation.activities)
     this.changes = conversation.changes
     this.attachments = conversation.attachments ?? []
+    this.calls = conversation.calls ?? []
   }
 
   /** One that arrived is listed with the attachments, by the server. */
