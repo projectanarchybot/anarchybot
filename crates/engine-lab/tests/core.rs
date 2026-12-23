@@ -36,6 +36,8 @@ mod long;
 mod mail;
 #[path = "core/memory.rs"]
 mod memory;
+#[path = "core/notes.rs"]
+mod notes;
 #[path = "core/oauth.rs"]
 mod oauth;
 #[path = "core/paths.rs"]

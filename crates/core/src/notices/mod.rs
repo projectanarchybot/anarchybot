@@ -28,7 +28,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc};
 
 pub(crate) use inbound::listen;
-pub(crate) use words::{away_words, news_words};
+pub(crate) use words::{away_words, news_words, note_words};
 
 use crate::{
     Core, CoreError, Inner, Limit,

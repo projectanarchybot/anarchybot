@@ -408,7 +408,7 @@ impl PostOffice {
 }
 
 /// Without the person's yes to exactly this, nothing goes.
-fn agreed_to(agreed: Option<&str>, shown: &str) -> Result<(), CoreError> {
+pub(crate) fn agreed_to(agreed: Option<&str>, shown: &str) -> Result<(), CoreError> {
     let agreed = agreed.ok_or(CoreError::Invalid("the person could not be asked"))?;
     // It may have changed while they thought about it.
     if agreed != shown {

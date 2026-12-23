@@ -27,6 +27,7 @@ mod documents;
 mod engines;
 mod error;
 mod event;
+mod family_note;
 mod flows;
 mod folders;
 mod gate;
@@ -939,23 +940,11 @@ impl Inner {
         self.tell(Event::Message {
             conversation_id: conversation_id.clone(),
             message: Box::new(anarchy_store::Message {
-                id: message.id,
-                agent_id: None,
                 routine,
                 automation,
-                at: message.at,
-                text: message.text,
-                open: false,
-                steps: Vec::new(),
-                approval: None,
                 answered: message.answered,
-                read_by: None,
-                switched: None,
-                asked: None,
                 by: message.by,
-                adjustments: Vec::new(),
-                news: None,
-                sourced: false,
+                ..anarchy_store::Message::plain(message.id, None, message.at, message.text)
             }),
         });
         if let Some(agent_ids) = team {

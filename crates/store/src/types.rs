@@ -755,6 +755,32 @@ pub struct Message {
     pub news: Option<Box<News>>,
 }
 
+impl Message {
+    /// One that is whole, with words alone.
+    #[must_use]
+    pub fn plain(id: MessageId, agent_id: Option<AgentId>, at: i64, text: String) -> Self {
+        Self {
+            id,
+            agent_id,
+            routine: None,
+            automation: None,
+            at,
+            text,
+            open: false,
+            steps: Vec::new(),
+            approval: None,
+            answered: None,
+            read_by: None,
+            asked: None,
+            switched: None,
+            sourced: false,
+            by: None,
+            adjustments: Vec::new(),
+            news: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Switched {
     /// The name of the account it goes on with, empty when the person gave it none.

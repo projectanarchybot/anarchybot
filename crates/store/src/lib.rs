@@ -33,6 +33,7 @@ mod deeds;
 mod documents;
 mod error;
 mod facts;
+mod family_notes;
 mod files;
 mod flows;
 mod folders;
@@ -118,6 +119,7 @@ pub use deeds::{Back, Deed, DeedDone};
 pub use documents::{Document, DocumentFound};
 pub use error::StoreError;
 pub use facts::{Fact, Former, PIN_ROOM};
+pub use family_notes::FamilyNote;
 pub use files::{make_folder, open_to_agents};
 pub use flows::{
     Flow, FlowRun, FlowStep, NOT_SO, PathStep, RunStep, Starting, StepBrief, StepState, Way,

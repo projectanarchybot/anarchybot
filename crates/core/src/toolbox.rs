@@ -25,6 +25,7 @@ use crate::{
     agent_browser::{self, Browse, Readings},
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     connectors::Link,
+    family_note::{Messenger, NoteRequest, note_tool},
     flows::tools::{ChoiceRequest, Chooser, choose_tool},
     items::tools::{Counter, ThingsRequest, thing_tools},
     live_pages::tools::{Binder, PageRequest, page_tools},
@@ -139,6 +140,8 @@ pub(crate) struct Toolbox {
     diary: Option<Arc<Diary>>,
     /// The same of the e-mail.
     post: Option<Arc<PostOffice>>,
+    /// Absent when there is nobody to leave a note for.
+    messenger: Option<Arc<Messenger>>,
     waiter: Arc<Waiter>,
     /// Only the main assistant proposes automations and flows.
     proposer: Option<Arc<Proposer>>,
@@ -207,6 +210,12 @@ pub(crate) enum Use {
     Mail {
         request: MailRequest,
         post: Arc<PostOffice>,
+        /// What the person was shown, and said yes to.
+        agreed: Option<String>,
+    },
+    Note {
+        request: NoteRequest,
+        messenger: Arc<Messenger>,
         /// What the person was shown, and said yes to.
         agreed: Option<String>,
     },
@@ -288,6 +297,11 @@ impl Use {
                 post,
                 agreed,
             } => post.run(request, agreed.as_deref(), cause).await,
+            Self::Note {
+                request,
+                messenger,
+                agreed,
+            } => messenger.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
             Self::Watch {
@@ -465,6 +479,13 @@ impl Toolbox {
         {
             call.action = match request {
                 Ok(request) => judged(post.would_send(&request).await, request.about()),
+                Err(_) => judged(None, String::new()),
+            };
+        } else if let Some(messenger) = &self.messenger
+            && let Some(request) = NoteRequest::parse(&call.tool, &call.input)
+        {
+            call.action = match request {
+                Ok(request) => judged(messenger.would_leave(&request).await, request.about()),
                 Err(_) => judged(None, String::new()),
             };
         } else if let Some((watcher, _)) = &self.web
@@ -688,6 +709,15 @@ impl Toolbox {
             return Ok(Use::Mail {
                 request: request.map_err(ToolReply::failed)?,
                 post: Arc::clone(post),
+                agreed: agreed_in(&call.action),
+            });
+        }
+        if let Some(messenger) = &self.messenger
+            && let Some(request) = NoteRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Note {
+                request: request.map_err(ToolReply::failed)?,
+                messenger: Arc::clone(messenger),
                 agreed: agreed_in(&call.action),
             });
         }
@@ -951,6 +981,27 @@ impl Inner {
                 conversation_id.clone(),
             ))
         });
+        // Only where there is someone else to write to, who uses this bot.
+        let targets = match &whose_bots {
+            Some(person) => {
+                let targets = self.store.note_targets(person.clone(), agent.id.clone());
+                targets.await.unwrap_or_else(|error| {
+                    log("could not read who can be written to", &error);
+                    Vec::new()
+                })
+            }
+            None => Vec::new(),
+        };
+        let messenger = (!targets.is_empty()).then(|| {
+            offered.push(note_tool(&targets).rare());
+            let turn = turn.map(|turn| turn.id);
+            Arc::new(Messenger::new(
+                Arc::clone(self),
+                turn,
+                agent.id.clone(),
+                conversation_id.clone(),
+            ))
+        });
         let proposer = agent.persona.is_some().then(|| {
             offered.extend(proposing_tools().into_iter().map(OfferedTool::rare));
             let turn = turn.map(|turn| turn.id);
@@ -1050,6 +1101,7 @@ impl Inner {
             pages: Arc::new(pages),
             diary,
             post,
+            messenger,
             waiter: Arc::new(waiter),
             proposer,
             adjuster,
