@@ -21,6 +21,7 @@ const en: Words = {
     email: 'E-mail',
     dinheiro: 'Money',
     listas: 'Lists',
+    arquivos: 'Files',
     saude: 'Health',
     paginas: 'Pages',
     prontos: 'Ready-made',

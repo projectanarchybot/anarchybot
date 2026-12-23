@@ -309,6 +309,8 @@ export type Workspace = {
   pagesRev?: number
   /** Another one means the things are to be asked for again. */
   itemsRev?: number
+  /** The same for the files. */
+  filesRev?: number
   /** Another one means the events are to be asked for again. */
   calendarRev?: number
   /** Another one means the mail, the drafts and what waits are to be asked for again. */
@@ -1030,6 +1032,72 @@ export const PIN_ROOM = 600
 
 /** The file of a document the person keeps, served at `/documents/{itemId}`. */
 export type KeptFile = { itemId: string; name: string; extension: string; kind: Attachment['kind']; bytes: number }
+
+/** A file as the app of the files lists it: one of a conversation, or a document. */
+export type FileEntry = {
+  id: string
+  /** As it was given, with its ending. */
+  name: string
+  extension: string
+  kind: Attachment['kind']
+  bytes: number
+  /** When it was last changed, or given. */
+  at: number
+  pages?: number
+  /** Absent for a document. */
+  conversationId?: string
+  /** The bot that made or changed it, or the one of its conversation. */
+  agentId?: string
+  made: boolean
+  changedBy?: { person?: string; agent?: string }
+  folder?: string
+}
+
+export type FileFolder = { id: string; name: string; parent?: string; count: number }
+
+/** `total` counts every file the person sees, whatever was asked. */
+export type FileList = { folders: FileFolder[]; total: number; files: FileEntry[] }
+
+export type FileChange = { seq: number; at: number; person?: string; agent?: string; tab: number; cell?: string; before: string; after: string }
+
+export type SheetCell = { shown: string; typed?: string; number?: boolean }
+
+/** The rows of a tab that were asked for, and what surrounds them. */
+export type SheetView = {
+  id: string
+  name: string
+  tabs: string[]
+  tab: number
+  total: number
+  from: number
+  /** In pixels, one for each column. */
+  widths: number[]
+  merges: { row: number; column: number; rows: number; columns: number }[]
+  rows: SheetCell[][]
+  changed?: FileChange
+  /** The next change is saved as a copy. */
+  copies: boolean
+}
+
+/** `id` is another file when the change went to a copy, and `over` what someone else had written there. */
+export type CellSaved = { id: string; copy: boolean; over?: string }
+
+/** A text as it is now. `version` is what a save is made over. */
+export type TextFile = { id: string; name: string; text: string; version: number; merged: boolean; history: FileChange[] }
+
+export type FilesQuestion =
+  | { type: 'files'; folder?: string; search?: string }
+  | { type: 'putFileFolder'; id: string; name: string; parent?: string }
+  | { type: 'removeFileFolder'; id: string }
+  | { type: 'moveFile'; fileId: string; folderId?: string }
+  | { type: 'sheet'; fileId: string; tab: number; from: number; count: number; comma: boolean }
+  /** `seen` is what the cell showed when the person began. */
+  | { type: 'setCell'; fileId: string; tab: number; row: number; column: number; value: string; seen?: string; comma: boolean }
+  | { type: 'undoCell'; fileId: string; comma: boolean }
+  | { type: 'fileText'; fileId: string }
+  | { type: 'saveText'; fileId: string; text: string; base: number }
+  | { type: 'restoreText'; fileId: string; seq: number }
+  | { type: 'fileChanges'; fileId: string }
 
 /** What a sentence was, and between when. */
 export type Former = { text: string; since: number; until: number }
@@ -1764,6 +1832,7 @@ export type Question =
   | { type: 'export'; code?: string }
   | PeopleQuestion
   | DeskQuestion
+  | FilesQuestion
 
 /** The owner's alone. Each is answered with how the people stand after it, or with a link. */
 /** About the other tools. All but `tryTool` are answered with how they stand. */
@@ -2355,6 +2424,11 @@ type ReplyData = {
   facts: Fact[]
   former: Former[]
   documentFiles: KeptFile[]
+  fileList: FileList
+  sheet: SheetView
+  cellSaved: CellSaved
+  textFile: TextFile
+  fileChanges: FileChange[]
   imported: number
   findings: Findings
   skills: Skills
@@ -2564,6 +2638,13 @@ export const ANSWERED_IN = {
   memoryFindings: 'findings',
   keepDocument: 'item',
   documentFiles: 'documentFiles',
+  files: 'fileList',
+  sheet: 'sheet',
+  setCell: 'cellSaved',
+  fileText: 'textFile',
+  saveText: 'textFile',
+  restoreText: 'textFile',
+  fileChanges: 'fileChanges',
   skills: 'skills',
   skill: 'skill',
   putSkill: 'skill',

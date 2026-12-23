@@ -22,6 +22,7 @@ const pt = {
     email: 'E-mail',
     dinheiro: 'Dinheiro',
     listas: 'Listas',
+    arquivos: 'Arquivos',
     saude: 'Saúde',
     paginas: 'Páginas',
     prontos: 'Prontos',

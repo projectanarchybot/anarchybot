@@ -53,7 +53,7 @@ const goUp = async (page: Page) => {
   }).toPass()
 }
 
-const appears = (role: 'dialog' | 'textbox' | 'heading', name: string) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
+const appears = (role: 'dialog' | 'textbox' | 'heading' | 'link' | 'gridcell', name: string | RegExp) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
 const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
 
@@ -741,6 +741,14 @@ const screens: Screen[] = [
   { name: 'habitos', path: '/?scene=things#/listas/@habit', setup: atDrawingHour, prepare: appears('heading', 'Hábitos') },
   { name: 'gasto-novo', path: '/?scene=things#/dinheiro', setup: atDrawingHour, prepare: opening('Anotar um gasto') },
   { name: 'remedio-novo', path: '/?scene=things#/saude', setup: atDrawingHour, prepare: opening('Anotar') },
+  ...[
+    { name: 'arquivos', size: undefined },
+    { name: 'tablet-arquivos', size: tablet },
+    { name: 'celular-arquivos', size: phone },
+  ].flatMap(({ name, size }): Screen[] => [
+    { name, size, path: '/?scene=things#/arquivos', setup: atDrawingHour, prepare: appears('link', /^Pousadas em Recife/) },
+    { name: `${name}-planilha`, size, path: '/?scene=things#/arquivos/pousadas', setup: atDrawingHour, prepare: appears('gridcell', '640') },
+  ]),
   { name: 'nota', path: '/?scene=things#/listas', setup: atDrawingHour, prepare: noting },
   { name: 'celular-nota', path: '/?scene=things#/listas', size: phone, setup: atDrawingHour, prepare: noting },
   { name: 'tablet-quadro', path: '/?scene=board#/quadro', size: tablet, setup: atDrawingHour },

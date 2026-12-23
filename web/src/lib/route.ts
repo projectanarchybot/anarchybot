@@ -43,6 +43,8 @@ export type Route =
   /** `id` is a message or a draft, and `LINK_ID` where an account is linked. */
   | { page: 'email'; id?: string }
   | { page: 'money' }
+  /** `id` is the file open beside the list, a screen of its own on a phone. */
+  | { page: 'files'; id?: string }
   | { page: 'health' }
   /** `id` is a list of the person, or `@` and a kind for one of the ready ones; absent for the lists. */
   | { page: 'lists'; id?: string }
@@ -93,6 +95,8 @@ export const livePageHref = (id: string): string => `${PAGES}/${encodeURICompone
 export const MONEY = '#/dinheiro'
 export const LISTS = '#/listas'
 export const HEALTH = '#/saude'
+export const FILES = '#/arquivos'
+export const fileHref = (id: string): string => `${FILES}/${encodeURIComponent(id)}`
 /** Before the kind of a list that comes ready, so that it is none of the person's. */
 export const READY_LIST = '@'
 export const listHref = (id: string): string => `${LISTS}/${encodeURIComponent(id)}`
@@ -151,6 +155,8 @@ export function readRoute(hash: string): Route {
   if (hash === HEALTH) return { page: 'health' }
   const lists = /^#\/listas(?:\/(.+))?$/.exec(hash)
   if (lists) return { page: 'lists', id: lists[1] && decodeURIComponent(lists[1]) }
+  const files = /^#\/arquivos(?:\/(.+))?$/.exec(hash)
+  if (files) return { page: 'files', id: files[1] && decodeURIComponent(files[1]) }
   if (hash === SHARE) return { page: 'share' }
   if (hash === panelHref('terminal')) return { page: 'panel', name: 'terminal' }
   if (hash === panelHref('preview')) return { page: 'panel', name: 'preview' }

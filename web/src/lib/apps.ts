@@ -4,7 +4,7 @@
  */
 import type { IconName } from '../ui/icons'
 import type { AgentColor } from './protocol'
-import { ABOUT, AGENDA, APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, EMAIL, FLOWS, HEALTH, LISTS, MEMORY, MONEY, PAGES, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, READY, type Route } from './route'
+import { ABOUT, AGENDA, APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, EMAIL, FILES, FLOWS, HEALTH, LISTS, MEMORY, MONEY, PAGES, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, READY, type Route } from './route'
 
 export type AppKey =
   | 'inicio'
@@ -17,6 +17,7 @@ export type AppKey =
   | 'email'
   | 'dinheiro'
   | 'listas'
+  | 'arquivos'
   | 'saude'
   | 'paginas'
   | 'prontos'
@@ -59,6 +60,7 @@ export const apps: readonly AppEntry[] = [
   { key: 'email', icon: 'mail', color: 'blue', group: 'life', href: EMAIL, pages: ['email'], needs: 'mail' },
   { key: 'dinheiro', icon: 'wallet', color: 'green', group: 'life', href: MONEY, pages: ['money'] },
   { key: 'listas', icon: 'listChecks', color: 'yellow', group: 'life', href: LISTS, pages: ['lists'] },
+  { key: 'arquivos', icon: 'folder', color: 'blue', group: 'life', href: FILES, pages: ['files'] },
   { key: 'saude', icon: 'heartPulse', color: 'red', group: 'life', href: HEALTH, pages: ['health'] },
   { key: 'paginas', icon: 'appWindow', color: 'orange', group: 'life', href: PAGES, pages: ['paginas'] },
   { key: 'sobre', icon: 'bookHeart', color: 'pink', group: 'life', href: ABOUT, pages: ['about'] },
