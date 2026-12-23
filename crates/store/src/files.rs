@@ -48,7 +48,8 @@ pub(crate) fn files_in(root: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-fn entries(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
+/// What a folder has. One that does not exist has nothing.
+pub(crate) fn entries(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
     match fs::read_dir(folder) {
         Ok(entries) => entries.collect(),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),

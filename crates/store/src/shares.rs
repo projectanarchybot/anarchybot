@@ -45,6 +45,22 @@ impl Share {
     }
 }
 
+/// Gives back to them, in a database of an earlier moment, what is no longer there today of what a
+/// person has stopped dividing since. The database of today is attached as `today`.
+pub(crate) fn give_back_gone(connection: &Connection) -> rusqlite::Result<()> {
+    let sql = "UPDATE main.items SET owner = author
+        WHERE owner IS NULL AND kind = ?1 AND id NOT IN (SELECT id FROM today.items)
+            AND EXISTS (SELECT 1 FROM main.people p JOIN today.people n ON n.id = p.id
+                WHERE p.id = main.items.author AND p.shares & ?2 AND NOT n.shares & ?2)";
+    let mut update = connection.prepare(sql)?;
+    for share in Share::ALL {
+        for kind in share.kinds() {
+            update.execute(params![kind, share.bit()])?;
+        }
+    }
+    Ok(())
+}
+
 impl Store {
     /// What a person divides.
     ///

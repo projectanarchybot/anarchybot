@@ -1,11 +1,11 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Doing, Workspace } from '../src/lib/protocol'
 import { botList, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
 import { pictureFillsRoom } from './browserPicture'
 import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
-import { atDrawingHour } from './drawingDay'
+import { atCareHour, atDrawingHour } from './drawingDay'
 import { Server, showCart, workspace } from './imitated'
 import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
@@ -60,6 +60,39 @@ const press = async (page: Page, name: string | RegExp) => page.getByRole('butto
 const typeCode = (page: Page) => page.getByRole('textbox', { name: 'Código de 6 números' }).fill('482')
 
 const settingsLoaded = appears('heading', 'Tema')
+/** The cards of the care of the server, each in view, and what they open. */
+function careScreens(): Screen[] {
+  const shown = (name: string, text: string, open?: (card: Locator) => Promise<void>) => async (page: Page) => {
+    const card = page.getByRole('region', { name })
+    await expect(card).toContainText(text)
+    await card.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await open?.(card)
+    if (open) await expect(page.getByRole('dialog')).toBeVisible()
+  }
+  const pressed = (name: string | RegExp) => async (card: Locator) => card.getByRole('button', { name }).first().click()
+  const views = [
+    { name: 'config-espaco', group: 'backup', prepare: shown('Espaço', '38 de 120 GB') },
+    { name: 'config-ferramentas-em-dia', group: 'modelos', prepare: shown('Ferramentas em dia', 'Codex 0.148') },
+    { name: 'config-tudo-certo', group: '', prepare: shown('Tudo certo?', '11 coisas em ordem') },
+    { name: 'config-outros-apps', group: 'acesso', prepare: shown('Outros apps', 'Servidor de casa') },
+    { name: 'config-ligacao', group: 'acesso', prepare: shown('Ligação com o servidor', '38 ms') },
+    { name: 'config-voltar', group: 'backup', prepare: shown('Backup', 'seguidos', pressed('Voltar no tempo')) },
+    { name: 'config-conserto', group: '', prepare: shown('Tudo certo?', '11 coisas', pressed('Consertar')) },
+    { name: 'config-app-pediu', group: 'acesso', prepare: shown('Outros apps', 'Editor', pressed(/^Editor do trabalho/)) },
+    { name: 'config-app-novo', group: 'acesso', prepare: shown('Outros apps', 'Editor', pressed('Dar acesso a um app')) },
+  ]
+  return views.flatMap(({ name, group, prepare }) => {
+    // On a phone each group has its own screen; the last card is at the end of the list.
+    const path = `/?scene=still#/configuracoes${group && `/${group}`}`
+    const shot = { prepare, setup: atCareHour }
+    return [
+      { ...shot, name, path: '/?scene=still#/configuracoes' },
+      { ...shot, name: `tablet-${name}`, path: '/?scene=still#/configuracoes', size: tablet },
+      { ...shot, name: `celular-${name}`, path, size: phone },
+    ]
+  })
+}
+
 /** The card of the addresses in each state, and what it opens. */
 function anywhereScreens(): Screen[] {
   const at = (places: string) => `/?scene=still${places}#/configuracoes/lugar`
@@ -848,6 +881,7 @@ const screens: Screen[] = [
     { name: 'celular-origens', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=sources#/conversa/pix', setup: atDrawingHour, prepare: (page) => expect(page.getByText('Reajuste do aluguel')).toBeVisible() })),
   ...anywhereScreens(),
+  ...careScreens(),
   ...voiceScreens(),
   ...callScreens(),
   ...(

@@ -1092,6 +1092,11 @@ impl Inner {
                 connected.insert(name, (Arc::clone(&link), tool.name.clone()));
             }
         }
+        // Another program reads what is answered: no tool of ours reaches what is the person's.
+        if lent.is_some_and(|errand| errand.outside) {
+            offered.clear();
+            brief.clear();
+        }
         Arc::new(Toolbox {
             offered: offered.into(),
             desk: Arc::new(desk),

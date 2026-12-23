@@ -15,6 +15,16 @@ pub fn free_space(folder: &Path) -> io::Result<u64> {
     Ok(found.blocks_available() * found.fragment_size())
 }
 
+/// All the room of the disk that holds `folder`.
+///
+/// # Errors
+///
+/// Fails when the system does not say.
+pub fn total_space(folder: &Path) -> io::Result<u64> {
+    let found = nix::sys::statvfs::statvfs(folder)?;
+    Ok(found.blocks() * found.fragment_size())
+}
+
 /// All the memory of the machine, where it can be told.
 #[must_use]
 pub fn memory() -> Option<u64> {

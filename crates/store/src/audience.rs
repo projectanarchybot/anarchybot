@@ -89,15 +89,7 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn barred_turns(&self) -> Result<Vec<(ConversationId, AgentId)>, StoreError> {
         self.read(|connection| {
-            let used = used("a", "t.asker");
-            let sql = format!(
-                "SELECT DISTINCT t.conversation_id, t.agent_id
-                    FROM turns t JOIN agents a ON a.id = t.agent_id
-                    WHERE t.state IN ('queued', 'running', 'waiting', 'limit', 'paused')
-                        AND t.asker <> ''
-                        AND (NOT {used} OR NOT EXISTS (SELECT 1 FROM people p
-                            WHERE p.id = t.asker AND p.removed_at IS NULL AND p.role <> 'viewer'))"
-            );
+            let sql = format!("SELECT DISTINCT t.conversation_id, t.agent_id {}", barred());
             Ok(connection
                 .prepare_cached(&sql)?
                 .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
@@ -105,6 +97,17 @@ impl Store {
         })
         .await
     }
+}
+
+/// The turns those are, as the end of a query, each as `t`.
+pub(crate) fn barred() -> String {
+    let used = used("a", "t.asker");
+    format!(
+        "FROM turns t JOIN agents a ON a.id = t.agent_id
+            WHERE t.state IN ('queued', 'running', 'waiting', 'limit', 'paused') AND t.asker <> ''
+                AND (NOT {used} OR NOT EXISTS (SELECT 1 FROM people p
+                    WHERE p.id = t.asker AND p.removed_at IS NULL AND p.role <> 'viewer'))"
+    )
 }
 
 /// Turns off the routines that would have a bot work for someone kept from it.

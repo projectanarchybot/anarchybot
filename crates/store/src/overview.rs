@@ -80,7 +80,7 @@ impl Store {
                     max(p.used_at, ifnull(max(c.updated_at), 0))
                 FROM projects p LEFT JOIN conversations c
                     ON c.project_id = p.id AND c.removed_at IS NULL AND c.unkept_of IS NULL
-                        AND {seen}
+                        AND c.app_key IS NULL AND {seen}
                 GROUP BY p.id ORDER BY p.name COLLATE NOCASE, p.path"
             );
             let mut query = connection.prepare_cached(&sql)?;
@@ -121,7 +121,7 @@ impl Store {
                     SELECT id FROM turns WHERE conversation_id = c.id AND state = 'done'
                     ORDER BY ended_at DESC, id DESC LIMIT 1)
                 WHERE c.project_id = ?1 AND c.removed_at IS NULL AND c.unkept_of IS NULL
-                    AND {seen_conversation}
+                    AND c.app_key IS NULL AND {seen_conversation}
                 ORDER BY t.ended_at DESC LIMIT ?2"
             );
             let mut query = connection.prepare_cached(&sql)?;

@@ -329,6 +329,18 @@ impl Turn<'_> {
             self.short_request(data);
             return End::Completed;
         }
+        // What another program asked is done as told, to show what it cannot do.
+        if self
+            .prompt
+            .contains("another program the person gave a key to")
+            && let Some(data) = outside(self.prompt)
+        {
+            return Turn {
+                prompt: data,
+                ..*self
+            }
+            .run();
+        }
         if self.prompt.contains("requests came due at the same time") {
             return self.answer_each();
         }

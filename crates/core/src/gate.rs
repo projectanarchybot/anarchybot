@@ -42,6 +42,7 @@ use crate::{
 const STOP_GRACE: Duration = Duration::from_secs(5);
 
 const TESTING: &str = "This is a test: nothing is changed. Say what you would do instead.";
+const NOT_FOR_APPS: &str = "Another program asked: it may not change anything.";
 const STOPPED: &str = "The person stopped you.";
 const REFUSED: &str = "The person said no. Do not try to do this another way: do something else, \
     or say what you need.";
@@ -614,6 +615,18 @@ impl<'a> Draft<'a> {
         };
         wanted.deed = doing.deed();
         let changes = doing.changes();
+        // Another program changes nothing, and the person is not asked anything for it.
+        let outside = self
+            .turn
+            .errand
+            .as_ref()
+            .is_some_and(|errand| errand.outside);
+        let verdict = if outside && (changes || verdict == Verdict::Ask) {
+            self.inner.store.refused_in(self.turn.id);
+            Verdict::Refuse(NOT_FOR_APPS)
+        } else {
+            verdict
+        };
         let guard = self.turn.step.as_ref().and_then(|step| step.guard);
         let verdict = match &mut self.together {
             Some(together) if guarded(Some(Guard::Test), changes, verdict) != Verdict::Allow => {

@@ -94,6 +94,8 @@ pub(crate) enum Happened {
     },
     /// A turn cost this much, in dollars.
     Spent(f64),
+    /// The disk of the server is nearly full.
+    DiskFilling,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +111,7 @@ enum Kind {
     Away,
     NearLimit,
     LimitReached,
+    DiskFilling,
     Reminder,
     /// What quiet hours held, told once: how many.
     Held(u32),
@@ -125,7 +128,7 @@ impl Kind {
             | Self::TooOften
             | Self::GaveUp(_)
             | Self::Away => kinds.routines,
-            Self::NearLimit | Self::LimitReached => kinds.limit,
+            Self::NearLimit | Self::LimitReached | Self::DiskFilling => kinds.limit,
             Self::Reminder => kinds.reminders,
             // Each of them was wanted when it was held.
             Self::Held(_) => true,
@@ -209,6 +212,7 @@ impl Notice {
                 ("automations".to_owned(), "#/automacoes".to_owned())
             }
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
+            (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
             // One that fails to start has no conversation.
             (None, _) => ("routines".to_owned(), "#/rotinas".to_owned()),
         }
@@ -421,6 +425,7 @@ impl Inner {
                 };
                 Notice::of(kind, PROGRAM)
             }
+            Happened::DiskFilling => Notice::of(Kind::DiskFilling, PROGRAM),
         };
         // One that keeps nothing is told of nowhere else: the notice would carry what was said.
         let quiet = notice
@@ -725,6 +730,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::Away => words.away,
         Kind::NearLimit => words.near_limit,
         Kind::LimitReached => words.limit_reached,
+        Kind::DiskFilling => words.disk_filling,
         Kind::Reminder => words.reminder,
         Kind::Held(count) => return words.held_back(count),
     };

@@ -30,7 +30,7 @@ const DELIVERY_IDS: [&str; 3] = ["idempotency-key", "webhook-id", "x-github-deli
 const SIGNATURES: [&str; 2] = ["x-signature-256", "x-hub-signature-256"];
 
 /// Counts one more use of the address told apart by `id`, or answers that there were too many.
-fn limited(app: &App, id: &str) -> Result<(), Response> {
+pub(crate) fn limited(app: &App, id: &str) -> Result<(), Response> {
     app.calls.admit(id, Instant::now()).map_err(|wait| {
         let headers = [(header::RETRY_AFTER, (wait.as_secs() + 1).to_string())];
         (StatusCode::TOO_MANY_REQUESTS, headers).into_response()

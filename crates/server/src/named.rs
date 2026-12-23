@@ -7,7 +7,7 @@ use anarchy_store::{
     ProposalId, RoutineId,
 };
 
-use crate::wire::{Command, GeneralCommand};
+use crate::wire::{CareCommand, Command, GeneralCommand};
 
 pub(crate) enum Thing<'a> {
     Conversation(&'a mut ConversationId),
@@ -239,6 +239,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         }
         Command::RefuseSkillProposal { id } => vec![SkillProposal(id)],
         Command::General(GeneralCommand::SetBotDefault { agents, .. }) => vec![Bots(agents)],
+        // A key reaches only bots its maker uses.
+        Command::Care(CareCommand::MakeAppKey { bots, .. }) => vec![Bots(bots)],
         // What these name is theirs who asks by the query that does them, is everybody's, or is
         // made anew.
         // By name, so that a new one finds its place.
@@ -421,6 +423,21 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::VoiceRemove
         | Command::Waits
         | Command::WriteFrom { .. }
+        | Command::Care(
+            CareCommand::Space
+            | CareCommand::CleanSpace
+            | CareCommand::Moments
+            | CareCommand::GoBack { .. }
+            | CareCommand::ToolsInDay
+            | CareCommand::SetToolsInDay { .. }
+            | CareCommand::Checkup
+            | CareCommand::Repair { .. }
+            | CareCommand::AppKeys
+            | CareCommand::RemoveAppKey { .. }
+            | CareCommand::AppAsks { .. }
+            | CareCommand::ConnectorUses
+            | CareCommand::LimitConnector { .. },
+        )
         | Command::General(
             GeneralCommand::Read
             | GeneralCommand::SetPace { .. }
@@ -523,6 +540,10 @@ mod tests {
         "resizeTerminal",
         "closeTerminal",
         "connectWhatsapp",
+        // Made by who takes care of the installation, whose alone these commands are.
+        "removeAppKey",
+        "appAsks",
+        "limitConnector",
     ];
 
     fn carries_an_id(written: &Value) -> bool {

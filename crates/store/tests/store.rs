@@ -6,6 +6,8 @@ mod arranged;
 mod automations;
 #[path = "store/firm.rs"]
 mod firm;
+#[path = "store/going_back.rs"]
+mod going_back;
 #[path = "store/history.rs"]
 mod history;
 #[path = "store/items.rs"]

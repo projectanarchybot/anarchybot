@@ -241,6 +241,7 @@ impl Inner {
                 by: None,
                 adjustments: Vec::new(),
                 news: None,
+                app: None,
                 sourced: false,
             }),
         });

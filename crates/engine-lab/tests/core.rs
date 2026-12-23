@@ -26,6 +26,8 @@ mod firm;
 mod flows;
 #[path = "core/house.rs"]
 mod house;
+#[path = "core/in_day.rs"]
+mod in_day;
 #[path = "core/items.rs"]
 mod items;
 #[path = "core/known.rs"]

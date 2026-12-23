@@ -63,3 +63,21 @@ UPDATE items SET author =
 -- A link for several: how many it lets in, and how many it did.
 ALTER TABLE invitations ADD COLUMN places INTEGER NOT NULL DEFAULT 1 CHECK (places > 0);
 ALTER TABLE invitations ADD COLUMN used INTEGER NOT NULL DEFAULT 0;
+
+-- A moment named after a thing is shown to who takes care of the installation: what another keeps
+-- to themselves does not name one.
+DROP TRIGGER restore_point_of_conversation;
+CREATE TRIGGER restore_point_of_conversation AFTER UPDATE OF removed_at ON conversations
+WHEN new.removed_at IS NOT NULL AND old.removed_at IS NULL AND old.title <> ''
+    AND old.unkept_of IS NULL AND old.app_key IS NULL AND ifnull(old.owner, 'owner') = 'owner'
+BEGIN
+    INSERT INTO restore_points (at, name) VALUES (new.removed_at - 1, old.title);
+END;
+
+DROP TRIGGER restore_point_of_bot;
+CREATE TRIGGER restore_point_of_bot AFTER UPDATE OF removed_at ON agents
+WHEN new.removed_at IS NOT NULL AND old.removed_at IS NULL
+    AND (old.audience = 'everybody' OR ifnull(old.owner, 'owner') = 'owner')
+BEGIN
+    INSERT INTO restore_points (at, name) VALUES (new.removed_at - 1, old.name);
+END;

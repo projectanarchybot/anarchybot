@@ -13,13 +13,26 @@ pub const V6_TAKES_V4: bool = false;
 ///
 /// Fails when the folder is on no disk the system lists.
 pub fn free_space(folder: &Path) -> io::Result<u64> {
+    disk_of(folder, sysinfo::Disk::available_space)
+}
+
+/// All the room of the disk that holds `folder`.
+///
+/// # Errors
+///
+/// Fails when the system does not say.
+pub fn total_space(folder: &Path) -> io::Result<u64> {
+    disk_of(folder, sysinfo::Disk::total_space)
+}
+
+fn disk_of(folder: &Path, told: fn(&sysinfo::Disk) -> u64) -> io::Result<u64> {
     let folder = super::files::canonicalize(folder)?;
     Disks::new_with_refreshed_list()
         .map_err(io::Error::other)?
         .iter()
         .filter(|disk| folder.starts_with(disk.mount_point()))
         .max_by_key(|disk| disk.mount_point().as_os_str().len())
-        .map(sysinfo::Disk::available_space)
+        .map(told)
         .ok_or_else(|| io::ErrorKind::NotFound.into())
 }
 

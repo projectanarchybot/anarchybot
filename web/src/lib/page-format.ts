@@ -71,5 +71,6 @@ export const minutesSince = (then: number, now: number): number => Math.max(1, M
 export function fileSize(bytes: number): string {
   if (bytes < 1000) return `${bytes} B`
   if (bytes < 1_000_000) return `${whole.format(bytes / 1000)} KB`
-  return `${oneDecimal.format(bytes / 1_000_000)} MB`
+  if (bytes < 1_000_000_000) return `${oneDecimal.format(bytes / 1_000_000)} MB`
+  return `${oneDecimal.format(bytes / 1_000_000_000)} GB`
 }

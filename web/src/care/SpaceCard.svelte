@@ -1,0 +1,63 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { useApp } from '../lib/app.svelte'
+  import { Asking } from '../lib/asking.svelte'
+  import { oneDecimal } from '../lib/format'
+  import { fileSize } from '../lib/page-format'
+  import { t } from '../lib/page-texts'
+  import type { Space } from '../lib/protocol'
+  import SettingsCard from '../settings/SettingsCard.svelte'
+  import Alert from '../ui/Alert.svelte'
+  import Button from '../ui/Button.svelte'
+  import Meter from '../ui/Meter.svelte'
+  import Spinner from '../ui/Spinner.svelte'
+
+  const app = useApp()
+  const asking = new Asking()
+  let space = $state.raw<Space>()
+
+  onMount(() => void asking.run(async () => (space = await app.ask({ type: 'space' }))))
+
+  const parts = $derived(
+    space && [
+      { name: t.care.space.files, bytes: space.files, color: 'var(--blue)' },
+      { name: t.care.space.backups, bytes: space.backups, color: 'var(--green)' },
+      { name: t.care.space.voice, bytes: space.voice, color: 'var(--violet)' },
+      { name: t.care.space.cleanable, bytes: space.cleanable, color: 'var(--orange)' },
+    ],
+  )
+  // Each bar is of what the program itself keeps, not of the whole disk.
+  const kept = $derived((parts ?? []).reduce((sum, part) => sum + part.bytes, 0))
+</script>
+
+<SettingsCard group="espaco">
+  {#snippet action()}
+    {#if space}<span class="text-13 text-muted tabular-nums">{t.care.space.of(oneDecimal.format(space.used / 1e9), fileSize(space.total))}</span>{/if}
+  {/snippet}
+  {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
+  {#if !space}
+    {#if asking.busy}<Spinner label={t.settingsPage.loading} />{/if}
+  {:else}
+    <ul class="flex flex-col gap-3">
+      {#each parts ?? [] as part (part.name)}
+        <li class="flex flex-col gap-1.5">
+          <p class="flex gap-2">
+            <span class="flex-1">{part.name}</span>
+            <span class="font-medium tabular-nums">{fileSize(part.bytes)}</span>
+          </p>
+          <Meter value={kept === 0 ? 0 : part.bytes / kept} bars={40} height={10} color={part.color} />
+        </li>
+      {/each}
+    </ul>
+    {#if space.cleanable > 0}
+      <Button
+        class="h-11 w-full px-4"
+        aria-busy={asking.busy}
+        onclick={() => void asking.run(async () => (space = await app.ask({ type: 'cleanSpace' })))}
+      >
+        {t.care.space.clean(fileSize(space.cleanable))}
+      </Button>
+    {/if}
+    <p class="text-13 text-muted">{t.care.space.note}</p>
+  {/if}
+</SettingsCard>

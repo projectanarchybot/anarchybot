@@ -1,5 +1,6 @@
 use std::{
     fs::File,
+    path::PathBuf,
     sync::{Arc, mpsc},
     thread::{self, JoinHandle},
 };
@@ -7,7 +8,10 @@ use std::{
 use rusqlite::{Connection, Transaction};
 use tokio::sync::oneshot;
 
-use crate::{StoreError, asked};
+use crate::{
+    StoreError, asked,
+    moments::{self, Keeping},
+};
 
 /// Changes saved together at most, so that the first one never waits long for the last.
 const BATCH: usize = 256;
@@ -16,13 +20,19 @@ const BATCH: usize = 256;
 type Job = Box<dyn FnOnce(&mut Transaction<'_>) -> Reply + Send>;
 type Reply = Box<dyn FnOnce(Result<(), Arc<rusqlite::Error>>)>;
 
+enum Work {
+    Change(Job),
+    /// Begins a moment in this folder, from which the database can be put back.
+    Keep(PathBuf, oneshot::Sender<Result<(), StoreError>>),
+}
+
 /// The only one that changes the database: a thread that owns the connection.
 ///
 /// Whatever arrives while it is saving goes together in the next transaction. Alone, a change
 /// is saved at once.
 #[derive(Debug)]
 pub(crate) struct Writer {
-    jobs: mpsc::Sender<Job>,
+    jobs: mpsc::Sender<Work>,
     thread: JoinHandle<()>,
 }
 
@@ -78,7 +88,17 @@ impl Writer {
             let result = apply(transaction, change);
             Box::new(move |saved| answer(saved.map_err(StoreError::NotSaved).and(result)))
         });
-        self.jobs.send(job).map_err(|_| StoreError::Stopped)
+        self.jobs
+            .send(Work::Change(job))
+            .map_err(|_| StoreError::Stopped)
+    }
+
+    pub(crate) async fn keep(&self, folder: PathBuf) -> Result<(), StoreError> {
+        let (sender, answer) = oneshot::channel();
+        self.jobs
+            .send(Work::Keep(folder, sender))
+            .map_err(|_| StoreError::Stopped)?;
+        answer.await.map_err(|_| StoreError::Stopped)?
     }
 
     /// Waits for everything already asked for, and closes the database.
@@ -101,30 +121,66 @@ fn apply<T>(
     Ok(value)
 }
 
-fn write_all(mut connection: Connection, waiting: &mpsc::Receiver<Job>) {
-    while let Ok(first) = waiting.recv() {
-        // Dropping the jobs tells whoever waits that they were not done.
-        if let Err(error) = write_batch(&mut connection, first, waiting) {
-            tracing::error!(%error, "could not begin to save");
+fn write_all(mut connection: Connection, waiting: &mpsc::Receiver<Work>) {
+    let mut keeping = None;
+    let mut next = None;
+    while let Some(work) = next.take().or_else(|| waiting.recv().ok()) {
+        match work {
+            Work::Keep(folder, answer) => {
+                // Whoever asked may have given up waiting.
+                drop(answer.send(keep(&mut connection, &mut keeping, folder)));
+            }
+            Work::Change(first) => {
+                let at = moments::now();
+                // Dropping the jobs tells whoever waits that they were not done.
+                match write_batch(&mut connection, first, waiting) {
+                    Ok(left) => next = left,
+                    Err(error) => tracing::error!(%error, "could not begin to save"),
+                }
+                // After whoever waited was answered.
+                if let Some(keeping) = &mut keeping {
+                    keeping.follow(&connection, at);
+                }
+            }
         }
     }
 }
 
+fn keep(
+    connection: &mut Connection,
+    keeping: &mut Option<Keeping>,
+    folder: PathBuf,
+) -> Result<(), StoreError> {
+    let keeping = match keeping {
+        Some(keeping) => keeping,
+        None => keeping.insert(Keeping::start(connection, folder)?),
+    };
+    keeping.begin(connection)
+}
+
+/// Saves what waits, and returns what came in between that is not a change.
 fn write_batch(
     connection: &mut Connection,
     first: Job,
-    waiting: &mpsc::Receiver<Job>,
-) -> rusqlite::Result<()> {
+    waiting: &mpsc::Receiver<Work>,
+) -> rusqlite::Result<Option<Work>> {
     let mut transaction = connection.transaction()?;
     let mut replies = vec![first(&mut transaction)];
+    let mut left = None;
     while replies.len() < BATCH
-        && let Ok(job) = waiting.try_recv()
+        && let Ok(work) = waiting.try_recv()
     {
-        replies.push(job(&mut transaction));
+        match work {
+            Work::Change(job) => replies.push(job(&mut transaction)),
+            other => {
+                left = Some(other);
+                break;
+            }
+        }
     }
     let saved = transaction.commit().map_err(Arc::new);
     for reply in replies {
         reply(saved.clone());
     }
-    Ok(())
+    Ok(left)
 }
