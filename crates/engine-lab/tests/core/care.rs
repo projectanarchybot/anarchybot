@@ -84,14 +84,15 @@ async fn what_is_asked_during_a_pause_waits_even_after_a_restart() -> Result<()>
 #[tokio::test]
 async fn ten_things_that_waited_are_all_done_after() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 1).await?;
-    pause(&team, &nina).await?;
+    pause(&team, &nina).await.context("pausing")?;
     let mut waiting = Vec::new();
-    for _ in 0..10 {
-        waiting.push(team.converse(&[&nina], "echo sim").await?);
+    for number in 0..10 {
+        let asked = team.converse(&[&nina], "echo sim").await;
+        waiting.push(asked.with_context(|| format!("asking number {number}"))?);
     }
 
     let mut events = team.core.watch();
-    go_on(&team, &nina).await?;
+    go_on(&team, &nina).await.context("going on")?;
 
     for id in &waiting {
         until_done(&mut events, id, &nina).await?;
