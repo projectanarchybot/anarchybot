@@ -119,6 +119,8 @@ export class KeyedForm {
   }
 
   write(read?: Read): void {
+    // What was already written whole is not lost to the one being changed.
+    if (this.draft?.brings.trim() && this.draft.path.trim()) this.keepDraft()
     if (read) this.reads = this.reads.filter((one) => one !== read)
     this.wrongDraft = {}
     this.draft = { brings: read?.brings ?? '', path: read?.path ?? '' }

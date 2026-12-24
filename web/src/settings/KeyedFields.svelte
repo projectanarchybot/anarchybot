@@ -45,6 +45,11 @@
     }
   }
 
+  function rewrite(read: Read): void {
+    writing = true
+    form.write(read)
+  }
+
   function typed(change: () => void): void {
     change()
     form.changed()
@@ -126,7 +131,7 @@
                 label={words.moreOn(read.brings)}
                 size={44}
                 items={[
-                  { name: words.edit, chosen: () => ((writing = true), form.write(read)) },
+                  { name: words.edit, chosen: () => rewrite(read) },
                   { name: words.drop, danger: true, chosen: () => form.drop(read) },
                 ]}
               />
@@ -138,12 +143,12 @@
         <div class="flex flex-col gap-4" {@attach (node) => (writing ? node.querySelector('input')?.focus() : undefined)}>
           <Field label={words.readName} error={form.wrongDraft.brings} marked>
             {#snippet children(field)}
-              <input class="control h-12 max-mid:text-16" autocomplete="off" maxlength="200" placeholder={words.readNameExample} {...field} bind:value={form.draft!.brings} />
+              <input class="control h-12 max-mid:text-16" autocomplete="off" maxlength="200" placeholder={words.readNameExample} {...field} bind:value={() => form.draft?.brings ?? '', (value) => form.draft && (form.draft.brings = value)} />
             {/snippet}
           </Field>
           <Field label={words.readPath} error={form.wrongDraft.path} marked>
             {#snippet children(field)}
-              <input class="control h-12 max-mid:text-16" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300" placeholder={words.readPathExample} {...field} bind:value={form.draft!.path} />
+              <input class="control h-12 max-mid:text-16" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300" placeholder={words.readPathExample} {...field} bind:value={() => form.draft?.path ?? '', (value) => form.draft && (form.draft.path = value)} />
             {/snippet}
           </Field>
         </div>

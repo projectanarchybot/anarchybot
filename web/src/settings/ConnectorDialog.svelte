@@ -85,7 +85,7 @@
   const submitLabel = $derived.by(() => {
     if (picking) return null
     if (!form) return undefined
-    if (asking.busy) return words.testing
+    if (form.testing || (asking.busy && form.looked)) return words.testing
     return form.failure && form.failure !== 'refused' ? words.retry : undefined
   })
 </script>

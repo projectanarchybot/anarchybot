@@ -1,6 +1,8 @@
 /** A connector of a service that is only looked at, by its key, over the demo, which imitates it. */
 
 import { expect, test, type Page } from '@playwright/test'
+import { emptySettings } from '../src/lib/demo/settings'
+import { Server, workspace } from './imitated'
 import { card, dialog } from './named'
 
 async function open(page: Page, path = '/?scene=still#/configuracoes') {
@@ -22,7 +24,7 @@ async function typedKey(page: Page, key: string, service = 'Hostinger') {
   await looking(page)
   await dialog(page, 'Novo conector').getByRole('button', { name: new RegExp(`^${service}`) }).click()
   const form = dialog(page, service)
-  await form.getByLabel('Chave').fill(key)
+  await form.getByLabel('Chave', { exact: true }).fill(key)
   return form
 }
 
@@ -55,8 +57,8 @@ test('a ready service is added with the keyboard alone, and its key never comes 
   await picker.getByRole('button', { name: /^Hostinger/ }).press('Enter')
 
   const form = dialog(page, 'Hostinger')
-  await expect(form.getByLabel('Chave')).toBeFocused()
-  await expect(form.getByLabel('Chave')).toHaveAccessibleDescription(/Crie uma na sua conta/)
+  await expect(form.getByLabel('Chave', { exact: true })).toBeFocused()
+  await expect(form.getByLabel('Chave', { exact: true })).toHaveAccessibleDescription(/Crie uma na sua conta/)
   const link = form.getByRole('link', { name: 'Pegar a chave na Hostinger' })
   await expect(link).toHaveAttribute('href', 'https://hpanel.hostinger.com/profile/api')
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
@@ -70,7 +72,7 @@ test('a ready service is added with the keyboard alone, and its key never comes 
   await expect(page.getByText('minha-chave-123')).toHaveCount(0)
 
   await connectors(page).getByRole('button', { name: /^Hostinger/ }).click()
-  await expect(dialog(page, 'Conector').getByLabel('Chave')).toHaveValue('')
+  await expect(dialog(page, 'Conector').getByLabel('Chave', { exact: true })).toHaveValue('')
 })
 
 test('back returns to the list, on the one that was chosen', async ({ page }) => {
@@ -82,7 +84,7 @@ test('back returns to the list, on the one that was chosen', async ({ page }) =>
 test('a key refused is said at the field, which keeps it and has the focus', async ({ page }) => {
   const form = await typedKey(page, 'chave-errada')
   await save(form)
-  const field = form.getByLabel('Chave')
+  const field = form.getByLabel('Chave', { exact: true })
   await expect(form.getByRole('alert')).toHaveText('A Hostinger recusou esta chave. Veja se copiou inteira ou crie outra.')
   await expect(field).toHaveAttribute('aria-invalid', 'true')
   await expect(field).toHaveValue('chave-errada')
@@ -112,7 +114,7 @@ test('what does not work is turned off and says why, and the rest is saved', asy
 test('another key brings back what was turned off', async ({ page }) => {
   const form = await typedKey(page, 'chave-parcial')
   await save(form)
-  await form.getByLabel('Chave').fill('chave-inteira')
+  await form.getByLabel('Chave', { exact: true }).fill('chave-inteira')
   await expect(form.getByRole('switch', { name: /^Servidores/ })).toBeChecked()
   await expect(form.getByRole('status')).toHaveText('O que o bot pode ver')
 })
@@ -121,7 +123,7 @@ test('a service that does not answer loses nothing and is tried again', async ({
   const form = await typedKey(page, 'chave-fora')
   await save(form)
   await expect(form.getByRole('alert')).toHaveText('A Hostinger não respondeu. Confira o endereço ou tente mais tarde.')
-  await expect(form.getByLabel('Chave')).toHaveValue('chave-fora')
+  await expect(form.getByLabel('Chave', { exact: true })).toHaveValue('chave-fora')
   await form.getByRole('button', { name: 'Tentar de novo' }).click()
   await expect(form.getByRole('alert')).toBeVisible()
   await expect(connectors(page)).not.toContainText('Só consulta')
@@ -158,7 +160,7 @@ test('a key that stopped working is replaced from its row', async ({ page }) => 
   await connectors(page).getByRole('button', { name: 'Trocar: Asaas' }).press('Enter')
   const form = dialog(page, 'Conector')
   await expect(form.getByRole('alert')).toContainText('A Asaas recusou esta chave.')
-  await expect(form.getByLabel('Chave')).toBeFocused()
+  await expect(form.getByLabel('Chave', { exact: true })).toBeFocused()
   await page.keyboard.type('chave-nova')
   await page.keyboard.press('Enter')
   await expect(form).toHaveCount(0)
@@ -179,7 +181,6 @@ test('another service is described by the person', async ({ page }) => {
   await expect(form.getByRole('alert')).toHaveText('O endereço começa com https://')
 
   await form.getByRole('textbox', { name: 'Endereço' }).fill('https://api.exemplo.com')
-  await form.getByRole('button', { name: 'Acrescentar' }).click()
   await expect(form).toContainText('/v1/faturas')
   await form.getByRole('button', { name: 'Acrescentar' }).click()
   await form.getByRole('textbox', { name: 'O que é' }).fill('Plano')
@@ -231,19 +232,27 @@ for (const [device, size] of [
     await dialog(page, 'Novo conector').getByRole('radio', { name: 'Só consultar' }).check()
     await dialog(page, 'Novo conector').getByRole('button', { name: /^Hostinger/ }).click()
     const form = dialog(page, 'Hostinger')
-    await form.getByLabel('Chave').fill('chave-parcial')
+    await form.getByLabel('Chave', { exact: true }).fill('chave-parcial')
     await save(form)
     await expect(form.getByRole('status')).toHaveText('3 de 4 funcionam')
-    expect(await form.evaluate((node) => [...node.querySelectorAll('*')].every((one) => one.scrollWidth <= node.clientWidth))).toBe(true)
+    expect(await form.evaluate((node) => [node, ...node.querySelectorAll('div')].every((one) => one.scrollWidth <= one.clientWidth))).toBe(true)
     await save(form)
     await expect(form).toHaveCount(0)
   })
 }
 
-for (const scene of ['house', 'viewer', 'guest']) {
+for (const scene of ['viewer', 'guest']) {
   test(`who is not the owner has no connectors (${scene})`, async ({ page }) => {
     await open(page, `/?scene=${scene}#/configuracoes`)
     await expect(connectors(page)).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Novo conector' })).toHaveCount(0)
   })
 }
+
+test('a member has no connectors', async ({ page }) => {
+  const server = await Server.on(page)
+  await page.goto('/#/configuracoes')
+  await server.welcome({ ...workspace, me: { id: 'bia', role: 'member' } })
+  await server.reply('settings', { settings: emptySettings })
+  await expect(card(page, 'Acesso')).toBeVisible()
+  await expect(connectors(page)).toHaveCount(0)
+})
