@@ -22,6 +22,8 @@ const ABSENT: f64 = 0.5;
 const CLEAR: f64 = 1.6;
 const AHEAD: f64 = 1.3;
 const OF_THE_WORDS: f64 = 0.4;
+/// Letters a word needs to be taken for a mistyped one: there is little else to go by here.
+const MENDED_FROM: usize = 6;
 /// A word in more than one in this many skills tells none apart, when there are enough of them.
 const COMMON_ONE_IN: usize = 4;
 const FEWEST_COMMON: usize = 3;
@@ -70,7 +72,7 @@ fn having(skills: &[Said], word: &Word) -> Vec<(usize, bool)> {
             .collect()
     };
     let exact = find(&|one| word.forms.contains(one));
-    if exact.is_empty() {
+    if exact.is_empty() && word.typed.chars().count() >= MENDED_FROM {
         find(&|one| mistyped(&word.typed, one))
     } else {
         exact

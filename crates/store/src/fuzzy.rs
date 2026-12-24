@@ -18,6 +18,8 @@ const GUESSED_FROM: usize = 4;
 const TWO_FROM: usize = 8;
 /// Close words taken for one, the most used first.
 const CLOSE: usize = 5;
+/// Ways of writing a word that begin with this many letters alike are read from the index at once.
+const ALIKE_FROM: usize = 3;
 
 /// The index whose words are looked among.
 #[derive(Debug, Clone, Copy)]
@@ -116,6 +118,36 @@ fn known(
     connection
         .prepare_cached(&sql)?
         .query_row(params![word, end], |row| row.get(0))
+}
+
+/// Those of these ways of writing a word that the index has. Asking a search for one it does not
+/// have costs as much as for one it has, and a word has many: those that begin alike are read in
+/// one pass.
+pub(crate) fn held(
+    connection: &Connection,
+    vocabulary: Vocabulary,
+    forms: &[String],
+) -> rusqlite::Result<Vec<String>> {
+    let mut sorted: Vec<&str> = forms.iter().map(String::as_str).collect();
+    sorted.sort_unstable();
+    let table = vocabulary.table();
+    let sql = format!("SELECT term FROM {table} WHERE term >= ?1 AND term <= ?2");
+    let mut statement = connection.prepare_cached(&sql)?;
+    let mut held = Vec::new();
+    let begins = |one: &str, other: &str| {
+        let other = other.chars().take(ALIKE_FROM);
+        one.chars().take(ALIKE_FROM).eq(other)
+    };
+    for alike in sorted.chunk_by(|one, other| begins(one, other)) {
+        let mut rows = statement.query(params![alike[0], alike[alike.len() - 1]])?;
+        while let Some(row) = rows.next()? {
+            let term: &str = row.get_ref(0)?.as_str()?;
+            if alike.binary_search(&term).is_ok() {
+                held.push(term.to_owned());
+            }
+        }
+    }
+    Ok(held)
 }
 
 /// The close words of each of these, and none for one the index has or too short to be guessed
@@ -217,6 +249,10 @@ fn allowed(letters: usize) -> usize {
 /// Whether `term` is at most `allowed` mistakes from the word: a letter wrong, missing, extra, or
 /// two swapped.
 fn close_enough(word: &[char], term: &str, allowed: usize) -> bool {
+    // Each letter more or less is a mistake: most are ruled out before anything is laid out.
+    if term.chars().count().abs_diff(word.len()) > allowed {
+        return false;
+    }
     let term: Vec<char> = term.chars().collect();
     // Three rows of the table of distances: the one two back is for swapped letters.
     let mut before: Vec<usize> = Vec::new();
@@ -279,5 +315,23 @@ mod tests {
         assert!(close("cobtanxa", "cobranca", 2));
         assert!(!close("pix", "cobranca", 2));
         assert_eq!(folded("Cobrança,"), "cobranca");
+    }
+
+    #[test]
+    fn only_the_ways_the_index_has_are_asked_for() -> rusqlite::Result<()> {
+        let connection = Connection::open_in_memory()?;
+        connection.execute_batch(
+            "CREATE VIRTUAL TABLE memory_note_words USING fts5(text);
+            CREATE VIRTUAL TABLE memory_note_vocabulary
+                USING fts5vocab(memory_note_words, 'row');
+            INSERT INTO memory_note_words VALUES ('Cobranças do carro, cobra e cobrador');",
+        )?;
+        let forms = ["veiculo", "cobranca", "carro", "cobrancas", "cobrar", "car"];
+        let forms = forms.map(str::to_owned);
+
+        let held = held(&connection, Vocabulary::Notes, &forms)?;
+
+        assert_eq!(held, ["carro", "cobrancas"]);
+        Ok(())
     }
 }

@@ -9,6 +9,10 @@ const APART: usize = 6;
 const TIES: [&str; 8] = [
     "e", "chama", "chamado", "chamada", "is", "named", "called", "era",
 ];
+/// Words that leave a kind and a name side by side, as in "my sister Nell".
+const POSSESSIVE: [&str; 6] = ["meu", "minha", "nosso", "nossa", "my", "our"];
+/// Words that put someone else between them: who is looked after "by" a doctor is not one.
+const APART_FROM: [&str; 6] = ["pela", "pelo", "por", "com", "by", "with"];
 /// Words before a name that say it owns what follows, so it does not name it.
 const OF: [&str; 4] = ["do", "da", "de", "of"];
 
@@ -33,12 +37,15 @@ pub(crate) fn given_in(text: &str) -> Vec<(usize, String)> {
                 continue;
             }
             let between = &words[at.min(other) + 1..at.max(other)];
-            let tied = between
+            let has = |words: &[&str]| {
+                let mut between = between.iter();
+                between.any(|(word, _)| words.contains(&word.as_str()))
+            };
+            let beside = between
                 .iter()
-                .any(|(word, _)| TIES.contains(&word.as_str()));
-            // "My sister Nell": side by side needs no verb.
+                .all(|(word, _)| POSSESSIVE.contains(&word.as_str()));
             let pair = (kind, name.clone());
-            if (tied || between.is_empty()) && !named.contains(&pair) {
+            if (beside || has(&TIES) && !has(&APART_FROM)) && !named.contains(&pair) {
                 named.push(pair);
             }
         }
@@ -61,5 +68,7 @@ mod tests {
         assert_eq!(names("Minha irmã Carol mora longe"), ["carol"]);
         assert_eq!(names("O pediatra do Bento é o Dr. Ramos"), ["ramos"]);
         assert_eq!(names("O Bento tem um cachorro"), Vec::<String>::new());
+        assert_eq!(names("A Carol, minha irmã, mora em Lisboa"), ["carol"]);
+        assert_eq!(names("A Alice é acompanhada pela Dra. Sônia"), ["sonia"]);
     }
 }

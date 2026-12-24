@@ -32,10 +32,10 @@ const TITLED: f64 = 0.5;
 /// Less than this is a word too usual to bring anything.
 const LEAST: f64 = 0.45;
 /// How much of what the words tell apart a match has to have, with one word and with more.
-const WITH_ONE: f64 = 0.5;
+const WITH_ONE: f64 = 0.46;
 const WITH_MORE: f64 = 0.3;
 /// A match this far below the best one is not brought beside it.
-const BESIDE: f64 = 0.65;
+const BESIDE: f64 = 0.55;
 
 /// What a message is looked for with.
 #[derive(Debug, Clone, Copy)]

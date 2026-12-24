@@ -35,7 +35,8 @@ const USUAL: &str = "a o as os um uma uns umas de do da dos das em no na nos nas
     let please thanks thank hi hello good morning night ok okay now then always never other each \
     some any all every thing time some one up out over again back \
     continua continuar continue repete repetir repeat gostei adorei perfeito perfect acho think \
-    mind";
+    mind pago paga pagar pagou pay paid hora horas toma tomo tomar take maior menor melhor bigger \
+    best curto curta longo longa shorter longer";
 
 /// Words that stand for the same thing.
 const ALIKE: &[&str] = &[
@@ -53,7 +54,7 @@ const ALIKE: &[&str] = &[
     "dentista odontologista dentist",
     "professor professora prof teacher tutor",
     "remedio medicamento comprimido medicine medication pill meds tablet",
-    "casa apartamento apto lar house home flat apartment",
+    "apartamento apto flat apartment",
     "trabalho emprego servico escritorio job work office",
     "escola colegio school",
     "cachorro cao cadela cachorrinho dog puppy pup",
@@ -118,7 +119,14 @@ pub(crate) struct Word {
 /// The words of a message, without the usual ones. `today` is the day of who wrote it.
 pub(crate) fn of(text: &str, today: Date) -> Vec<Word> {
     let mut found: Vec<Word> = Vec::new();
+    let mut asked_to = false;
     for typed in tokens(text).map(|(word, _)| word) {
+        // "Me conta" asks to be told: no bill nor account is meant.
+        let told = asked_to && typed == "conta";
+        asked_to = typed == "me";
+        if told {
+            continue;
+        }
         let word = match days_from(&typed) {
             Some(days) => day_of(typed, today, days),
             None if typed.chars().count() < 2 || usual(&typed) => None,

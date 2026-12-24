@@ -12,7 +12,7 @@ use crate::{
 };
 
 /// A word in more than one of so many of what is kept tells nothing apart.
-const COMMON_ONE_IN: u32 = 20;
+const COMMON_ONE_IN: u32 = 10;
 /// However little is kept, a word in this many of it is not yet common.
 const FEWEST_COMMON: u32 = 8;
 /// However much is kept, a word in this many of it is common, so that reading where it is never
@@ -76,13 +76,18 @@ fn reached() -> String {
     )
 }
 
-/// The words as FTS asks for any of them. They are letters and digits only, and quoted.
-fn any_of(forms: &[String]) -> String {
-    let quoted: Vec<String> = forms
+/// The ways of writing a word that the index has, as FTS asks for any of them: they are letters
+/// and digits only, and quoted. `None` when it has none, and there is nothing to ask.
+fn any_held(
+    connection: &Connection,
+    vocabulary: Vocabulary,
+    forms: &[String],
+) -> rusqlite::Result<Option<String>> {
+    let quoted: Vec<String> = fuzzy::held(connection, vocabulary, forms)?
         .iter()
         .map(|form| format!("\"{}\"", form.replace('"', "\"\"")))
         .collect();
-    quoted.join(" OR ")
+    Ok((!quoted.is_empty()).then(|| quoted.join(" OR ")))
 }
 
 fn rows(connection: &Connection, sql: &str, asked: impl Params) -> rusqlite::Result<Vec<i64>> {
@@ -120,22 +125,27 @@ fn found(
     let most = common + 1;
     let mut found = Vec::with_capacity(words.len());
     for forms in words {
-        let any = any_of(forms);
-        let notes = rows(
-            connection,
-            &notes,
-            params![sight, agent_id, today, any, most],
-        )?;
+        let notes = match any_held(connection, Vocabulary::Notes, forms)? {
+            Some(any) => rows(
+                connection,
+                &notes,
+                params![sight, agent_id, today, any, most],
+            )?,
+            None => Vec::new(),
+        };
         let in_pages = |wanted: &str| {
             let asked = params![wanted, sight, project_id, most];
             rows(connection, &pages, asked)
         };
-        let pages = in_pages(&any)?;
+        let any = any_held(connection, Vocabulary::Pages, forms)?;
+        let pages = match &any {
+            Some(any) => in_pages(any)?,
+            None => Vec::new(),
+        };
         // Asked only when some page has it at all.
-        let titled = if pages.is_empty() {
-            Vec::new()
-        } else {
-            in_pages(&format!("title : ({any})"))?
+        let titled = match &any {
+            Some(any) if !pages.is_empty() => in_pages(&format!("title : ({any})"))?,
+            _ => Vec::new(),
         };
         found.push(Having {
             notes,
