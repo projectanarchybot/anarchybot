@@ -102,12 +102,14 @@ async fn only_the_tab_of_the_call_is_heard_and_only_its_browser_commands_it() ->
 
     // The line of the first falls, and another tab of the same browser takes the call up.
     drop(tab);
-    second
+    let mut frames = second
         .done(json!({"type": "callBack", "callId": id}))
         .await?;
-    let frames = second
-        .until(|frame| frame["news"] == "state" && frame["state"] == "listening")
-        .await?;
+    // The line is told beside the reply, so it may already be here.
+    let listening = |frame: &Value| frame["news"] == "state" && frame["state"] == "listening";
+    if !frames.iter().any(listening) {
+        frames.extend(second.until(listening).await?);
+    }
     assert!(
         !frames.iter().any(|frame| frame["news"] == "heard"),
         "{frames:?}"

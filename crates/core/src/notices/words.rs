@@ -15,8 +15,22 @@ pub(crate) struct NoteWords {
     pub(crate) someone: &'static str,
 }
 
+/// What the person is told when only they can sign in on a site, and why.
+pub(crate) struct CallWords {
+    /// What the notice says happened.
+    pub(super) needed: &'static str,
+    /// Before the site.
+    pub(crate) enter: &'static str,
+    pub(crate) refused: &'static str,
+    pub(crate) code: &'static str,
+    pub(crate) code_refused: &'static str,
+    pub(crate) two_codes: &'static str,
+    pub(crate) no_code: &'static str,
+}
+
 pub(super) struct Words {
     note: NoteWords,
+    pub(super) call: CallWords,
     pub(super) request: &'static str,
     pub(super) answered: &'static str,
     pub(super) failed: &'static str,
@@ -29,6 +43,9 @@ pub(super) struct Words {
     was: &'static str,
     pub(super) automation_off: &'static str,
     pub(super) no_access: &'static str,
+    /// A step past its deadline, the first item of a list ready and a list done, in the order
+    /// of [`FlowNews`](super::FlowNews).
+    pub(super) flow: [&'static str; 4],
     pub(super) too_often: &'static str,
     pub(super) near_limit: &'static str,
     pub(super) limit_reached: &'static str,
@@ -77,6 +94,8 @@ pub(super) struct Words {
     pub(super) all_marked: &'static str,
     /// What only the person at the screen does, and how to get there without an address.
     pub(super) needs_you: &'static str,
+    /// What a call for a proof of being human asks, whatever the bot wrote of it.
+    pub(super) proof: &'static str,
     pub(super) open_the_program: &'static str,
     /// What opens a list of choices where the service shows one.
     pub(super) pick: &'static str,
@@ -189,6 +208,11 @@ pub(crate) fn news_words(language: Language, news: &News) -> (String, Option<Str
     )
 }
 
+/// What a call to sign in on a site is said with.
+pub(crate) fn call_words(language: Language) -> &'static CallWords {
+    &of(language).call
+}
+
 /// The title and the question asked of who has not come for long.
 pub(crate) fn note_words(language: Language) -> &'static NoteWords {
     &of(language).note
@@ -214,6 +238,12 @@ const PT: Words = Words {
     was: "Era",
     automation_off: "A automação foi desligada: um bot ou uma pasta dela não existe mais",
     no_access: "Parou: você não usa mais um dos bots",
+    flow: [
+        "Um passo atrasou",
+        "O primeiro item está pronto para você ver",
+        "A lista terminou",
+        "Chegou pelo formulário",
+    ],
     too_often: "A automação foi desligada: rodou vezes demais em uma hora",
     near_limit: "O time já gastou 80% do limite do mês",
     limit_reached: "O limite do mês acabou. Ninguém começa outra resposta.",
@@ -243,6 +273,16 @@ const PT: Words = Words {
         "A rotina falhou três vezes e foi desligada: a conversa ficou longa demais. Peça uma conversa nova a cada vez.",
         "A rotina falhou três vezes e foi desligada. O motivo está na conversa.",
     ],
+    call: CallWords {
+        needed: "Precisa de você para entrar em um site. Abra o navegador e entre.",
+        enter: "Entrar em",
+        refused: "o site recusou a senha guardada. Entre pelo navegador e salve a senha certa em \
+            Configurações.",
+        code: "o site pede um código de entrada. Abra o navegador e escreva o código.",
+        code_refused: "o site recusou o código de entrada. Abra o navegador e entre.",
+        two_codes: "chegou mais de um código por e-mail. Abra o navegador e escreva o certo.",
+        no_code: "o código não chegou por e-mail. Abra o navegador e entre.",
+    },
     note: NoteWords {
         from: "Recado de",
         to: "Recado para",
@@ -266,6 +306,7 @@ const PT: Words = Words {
     listed: "O que falta. Toque para marcar.",
     all_marked: "Tudo marcado.",
     needs_you: "Isto precisa de você na tela.",
+    proof: "Marque a caixinha e o trabalho continua.",
     open_the_program: "Abra o programa para continuar.",
     pick: "Ver opções",
     spoken: "resposta.wav",
@@ -347,6 +388,12 @@ const EN: Words = Words {
     was: "It was",
     automation_off: "The automation was turned off: one of its bots or folders is gone",
     no_access: "Stopped: you no longer use one of its bots",
+    flow: [
+        "A step is late",
+        "The first item is ready for you to see",
+        "The list is done",
+        "Arrived by the form",
+    ],
     too_often: "The automation was turned off: it ran too many times in an hour",
     near_limit: "The team already spent 80% of the limit of the month",
     limit_reached: "The limit of the month is over. Nobody starts another answer.",
@@ -376,6 +423,16 @@ const EN: Words = Words {
         "The routine failed three times and was turned off: the conversation grew too long. Ask for a new one each time.",
         "The routine failed three times and was turned off. The conversation says why.",
     ],
+    call: CallWords {
+        needed: "Needs you to sign in to a site. Open the browser and sign in.",
+        enter: "Sign in to",
+        refused: "the site refused the password kept. Sign in through the browser and save the \
+            right password in Settings.",
+        code: "the site asks for a sign-in code. Open the browser and type the code.",
+        code_refused: "the site refused the sign-in code. Open the browser and sign in.",
+        two_codes: "more than one code came by e-mail. Open the browser and type the right one.",
+        no_code: "the code did not arrive by e-mail. Open the browser and sign in.",
+    },
     note: NoteWords {
         from: "A note from",
         to: "Note to",
@@ -399,6 +456,7 @@ const EN: Words = Words {
     listed: "What is left. Press to mark.",
     all_marked: "All marked.",
     needs_you: "This needs you at the screen.",
+    proof: "Tick the box and the work goes on.",
     open_the_program: "Open the program to go on.",
     pick: "See options",
     spoken: "answer.wav",

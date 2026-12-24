@@ -9,7 +9,7 @@ use serde_json::json;
 
 use super::*;
 
-fn draft(name: &str, text: &str, agent_ids: &[&AgentId]) -> SkillDraft {
+pub(super) fn draft(name: &str, text: &str, agent_ids: &[&AgentId]) -> SkillDraft {
     SkillDraft {
         id: SkillId::random(),
         name: name.to_owned(),

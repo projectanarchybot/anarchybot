@@ -1,8 +1,18 @@
 //! The general settings: changing the program to a newer version, and restarting.
 
-use std::{fs, process::Command, sync::Arc};
+use std::{
+    fs,
+    process::Command,
+    sync::{Arc, Mutex, PoisonError},
+};
 
+use anyhow::anyhow;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use engine_lab::sha256_hex;
+use ring::{
+    rand::SystemRandom,
+    signature::{Ed25519KeyPair, KeyPair},
+};
 use tokio::net::TcpListener;
 
 use super::*;
@@ -19,7 +29,7 @@ const PACKAGE: &str = if cfg!(windows) {
 };
 const OLD: &str = "the program there is";
 
-/// How a release is wrong.
+/// How a release is wrong, or what is special about it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Flaw {
     /// The published sum is of something else.
@@ -28,14 +38,47 @@ enum Flaw {
     Cut,
     /// It never comes.
     Stuck,
-    /// It comes whole, and what is in it does not start.
+    /// It comes whole, and what is in it does not start. Signed by the spare key.
     Broken,
     Older,
+    /// Signed by a key the program does not carry.
+    Stranger,
+    /// One byte of the file of the release changed after it was signed.
+    Changed,
+    /// The newest version is one not to be taken.
+    Stopped,
+}
+
+/// A key to sign releases with, made for one test.
+fn key() -> Result<Ed25519KeyPair> {
+    let made = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
+        .map_err(|_| anyhow!("no key was made"))?;
+    Ed25519KeyPair::from_pkcs8(made.as_ref()).map_err(|_| anyhow!("the key was not read"))
+}
+
+/// The line of the public key, as `openssl pkey -pubout` writes it.
+fn public(key: &Ed25519KeyPair) -> String {
+    let before = [48, 42, 48, 5, 6, 3, 43, 101, 112, 3, 33, 0];
+    STANDARD.encode([&before[..], key.public_key().as_ref()].concat())
+}
+
+/// A file and its signature, as a release tells them.
+fn signed(told: &Value, key: &Ed25519KeyPair) -> (Vec<u8>, Vec<u8>) {
+    let told = told.to_string().into_bytes();
+    let signature = key.sign(&told).as_ref().to_vec();
+    (told, signature)
 }
 
 /// A page of releases of this machine, with one release.
 struct Releases {
     address: String,
+    /// The public keys the program is to take as ours.
+    keys: String,
+    main: Ed25519KeyPair,
+    /// What `stable.json` says, to be told again in another way.
+    told: Value,
+    /// The file of the release and its signature, as served now.
+    file: Arc<Mutex<(Vec<u8>, Vec<u8>)>>,
 }
 
 impl Releases {
@@ -55,32 +98,59 @@ impl Releases {
             _ => sha256_hex(&package),
         };
 
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
-        let here = format!("http://{}", listener.local_addr()?);
-        let tag = if flaw == Flaw::Older {
-            "v0.0.0"
+        let (main, spare, stranger) = (key()?, key()?, key()?);
+        let version = if flaw == Flaw::Older {
+            "0.0.0"
         } else {
-            "v99.0.0"
+            "99.0.0"
         };
-        let asset = |name: &str, size: usize| json!({"name": name, "size": size, "browser_download_url": format!("{here}/{name}")});
-        let told = json!({"tag_name": tag, "assets": [asset(PACKAGE, package.len()), asset("SHA256SUMS", 100)]});
-        let told = told.to_string().into_bytes();
-        let sums = format!("{sum}  {PACKAGE}\n").into_bytes();
-        let pages = Arc::new((told, sums, package));
+        let stopped: &[&str] = match flaw {
+            Flaw::Stopped => &["99.0.0"],
+            _ => &[],
+        };
+        let told = json!({
+            "channel": "stable",
+            "version": version,
+            "serial": 7,
+            "share": 100,
+            "stopped": stopped,
+            "packages": [{"name": PACKAGE, "size": package.len(), "sha256": sum}],
+        });
+        let signer = match flaw {
+            Flaw::Broken => &spare,
+            Flaw::Stranger => &stranger,
+            _ => &main,
+        };
+        let mut file = signed(&told, signer);
+        if flaw == Flaw::Changed {
+            // Still a file that reads well, of another number.
+            let serial = String::from_utf8(file.0)?.replace("\"serial\":7", "\"serial\":8");
+            file.0 = serial.into_bytes();
+        }
+        let file = Arc::new(Mutex::new(file));
+
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let address = format!("http://{}", listener.local_addr()?);
+        let served = Arc::clone(&file);
         tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
-                let pages = Arc::clone(&pages);
+                let served = Arc::clone(&served);
+                let package = package.clone();
                 tokio::spawn(async move {
                     let mut asked = [0; 4096];
                     let read = socket.read(&mut asked).await?;
                     let asked = String::from_utf8_lossy(&asked[..read]);
-                    let (told, sums, package) = &*pages;
-                    let body = match asked.split(' ').nth(1).unwrap_or_default() {
-                        "/latest" => told,
-                        "/SHA256SUMS" => sums,
+                    let path = asked.split(' ').nth(1).unwrap_or_default();
+                    let (told, signature) = served
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .clone();
+                    let is_package = path.ends_with(PACKAGE);
+                    let body = match path {
+                        "/latest/download/stable.json" => told,
+                        "/latest/download/stable.json.sig" => signature,
                         _ => package,
                     };
-                    let is_package = body.len() == package.len() && body == package;
                     if is_package && flaw == Flaw::Stuck {
                         std::future::pending::<()>().await;
                     }
@@ -99,8 +169,19 @@ impl Releases {
             }
         });
         Ok(Self {
-            address: format!("{here}/latest"),
+            address,
+            keys: format!("{}\n{}\n", public(&main), public(&spare)),
+            main,
+            told,
+            file,
         })
+    }
+
+    /// Serves from now on the same release under another number, well signed.
+    fn numbered(&self, serial: u64) {
+        let mut told = self.told.clone();
+        told["serial"] = json!(serial);
+        *self.file.lock().unwrap_or_else(PoisonError::into_inner) = signed(&told, &self.main);
     }
 }
 
@@ -116,6 +197,7 @@ async fn updating(releases: &Releases) -> Result<(Running, Tab, PathBuf)> {
     config.updates = Updates {
         program: Some(program.clone()),
         releases: Some(releases.address.clone()),
+        keys: Some(releases.keys.clone()),
         contained: false,
     };
     let running = Running::configured(folders, config).await?;
@@ -163,6 +245,8 @@ async fn left_as_it_was(flaw: Flaw) -> Result<Value> {
 async fn what_does_not_come_as_published_or_does_not_start_changes_nothing() -> Result<()> {
     for (flaw, problem) in [
         (Flaw::Sum, "checksum"),
+        (Flaw::Stranger, "checksum"),
+        (Flaw::Changed, "checksum"),
         (Flaw::Cut, "unreachable"),
         (Flaw::Broken, "start"),
     ] {
@@ -172,14 +256,32 @@ async fn what_does_not_come_as_published_or_does_not_start_changes_nothing() -> 
 }
 
 #[tokio::test]
-async fn an_older_release_is_not_taken() -> Result<()> {
-    let told = left_as_it_was(Flaw::Older).await?;
+async fn an_older_release_or_a_stopped_one_is_not_taken() -> Result<()> {
+    for flaw in [Flaw::Older, Flaw::Stopped] {
+        let told = left_as_it_was(flaw).await?;
 
-    assert!(
-        told["latest"].is_null() && told["problem"].is_null(),
-        "{told}"
-    );
-    assert!(told["lookedAt"].is_i64());
+        assert!(
+            told["latest"].is_null() && told["problem"].is_null(),
+            "{told}"
+        );
+        assert!(told["lookedAt"].is_i64());
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_file_of_a_lower_number_than_one_seen_is_refused() -> Result<()> {
+    let releases = Releases::serving(Flaw::Stuck).await?;
+    let (running, mut tab, program) = updating(&releases).await?;
+    tab.done(json!({"type": "lookProgram"})).await?;
+    assert_eq!(tab.settled().await?["latest"], "99.0.0");
+
+    releases.numbered(6);
+    tab.done(json!({"type": "lookProgram"})).await?;
+
+    assert_eq!(tab.settled().await?["problem"], "checksum");
+    assert_eq!(fs::read_to_string(&program)?, OLD);
+    running.server.shutdown().await;
     Ok(())
 }
 

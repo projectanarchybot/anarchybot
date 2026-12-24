@@ -72,8 +72,10 @@ import {
   workspace,
   at,
 } from './data'
+import { askKeyed } from './keyed'
 import { askingConversations, askingWorkspace, dayConversations, dayHome, dayWorkspace } from './day'
 import { boardItems, boardWorkspace, crowdItems, DemoBoard } from './board'
+import { drawnPerformance, partsItems, partsWorkspace } from './parts'
 import { changedProfiles, DemoBrowser } from './browser'
 import { DemoCare } from './care'
 import { DemoComputer } from './computer'
@@ -85,15 +87,17 @@ import { DemoMeetings, meetingCall, meetingConversations, meetingWorkspace } fro
 import { DemoNoting } from './noting'
 import { DemoMemory } from './memory'
 import { asHouse, asViewer, DemoPeople } from './people'
+import { asProving } from './proof'
 import { bringing, DOWNLOAD, LEARNED } from './sharing'
 import { DemoSkills } from './skills'
 import { changeAutomations, demoAutomations, drawnAutomations } from './automations'
 import { arranged, muted, shelved } from './arranging'
 import { contactsConversations, contactsOrder, contactsWorkspace } from './contacts'
 import { DemoPages, pagesConversations, pagesOrder, pagesWorkspace } from './pages'
+import { learnedConversations, learnedRoutines, learnedWorkspace } from './learned'
 import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
-import { DemoLife, lifeThings, lifeWorkspace } from './life'
+import { ACCOUNTS, DemoLife, lifeThings, lifeWorkspace } from './life'
 import { DemoKept, nearbyConversations, nearbyProfiles, nearbyWorkspace, sitesConversations, sitesWorkspace } from './sites'
 import { DemoFiles } from './files'
 import { DemoThings, thingsWorkspace } from './things'
@@ -115,10 +119,11 @@ import {
   TYPED_CLIENT_ADDRESS,
   without,
 } from './settings'
-import { awayWorkspace, drawnAway, drawnConversations, drawnFlows, drawnMonthly, drawnRoutines, drawnWaits, drawnWorkspace, ruledRoutines, ruledWorkspace } from './drawings'
+import { DemoForms, drawnForm } from './forms'
+import { awayWorkspace, drawnAway, drawnConversations, drawnFlows, drawnMonthly, drawnRoutines, drawnTogether, drawnTrouble, drawnWaits, drawnWorkspace, ruledRoutines, ruledWorkspace } from './drawings'
 import { drawnWatches, watchConversations } from './watches'
 import { bookingConversations, bookingWorkspace } from './booking'
-import { changeFlows, demoFlows, startedRun } from './flows'
+import { changeBatches, changeFlows, demoFlows, demoSources, mended, startedRun, versionsOf, type Versions } from './flows'
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
 import { DemoPlaces, type PlacesStart, WINDOW_CODE } from './places'
@@ -145,8 +150,8 @@ type Started = Extract<Question, { type: 'startAssistant' }>
 /** How long after its code is shown a phone comes in, while the server is being prepared. */
 const PHONE_AFTER_MS = 1500
 
-/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is a new server, before any choice, `keys` the same where only API keys are taken, `nobody` one prepared and with no bot yet, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `away` as the one of who comes back after long, `watch` with what is watched and compared, `sites` as the one of the passwords, `talk` as what is done with a message, `nearby` as those of the browser that ask where the person is and list its profiles, `care` as looking after the bots, `booking` as a page filled in up to its last button, `meet` as the meeting of a group, `sources` as an answer that says where it came from, `house` with the people of the drawings, who divide things and use a bot, `life` with a calendar and e-mail linked, as those of Agenda and E-mail, `teams` with the team of the drawing of the panel, `guest` as someone from outside sees its group, `offers` as `day` with something offered, an app that stopped and the numbers of a week, and `contacts` with bots kept by subject and conversations left to read. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'nobody' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources' | 'sites' | 'nearby' | 'house' | 'care' | 'talk' | 'booking' | 'inside' | 'contacts' | 'meet' | 'teams' | 'guest' | 'offers'
+/** `together` has a flow with steps at once and its versions, `trouble` flows with a step that failed, one past its deadline and one done for each item of a list, `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is a new server, before any choice, `keys` the same where only API keys are taken, `nobody` one prepared and with no bot yet, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `away` as the one of who comes back after long, `watch` with what is watched and compared, `sites` as the one of the passwords, `talk` as what is done with a message, `nearby` as those of the browser that ask where the person is and list its profiles, `care` as looking after the bots, `booking` as a page filled in up to its last button, `meet` as the meeting of a group, `sources` as an answer that says where it came from, `house` with the people of the drawings, who divide things and use a bot, `life` with a calendar and e-mail linked, as those of Agenda and E-mail, `teams` with the team of the drawing of the panel, `guest` as someone from outside sees its group, `offers` as `day` with something offered, an app that stopped and the numbers of a week, and `contacts` with bots kept by subject and conversations left to read, and `parts` as the drawing of a task in parts. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'nobody' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources' | 'sites' | 'nearby' | 'house' | 'care' | 'talk' | 'booking' | 'inside' | 'contacts' | 'meet' | 'teams' | 'guest' | 'offers' | 'learned' | 'together' | 'trouble' | 'parts' | 'form' | 'tidy' | 'proof'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -162,6 +167,7 @@ export class DemoServer implements Connection {
   #noting = new DemoNoting()
   #emit: (event: ServerEvent) => void = () => {}
   #flows = demoFlows
+  #versions: Versions = new Map()
   #workspace: Workspace = workspace
   #order: Arrangement = { bots: [], groups: [], apps: [] }
   #settings: Settings = demoSettings
@@ -185,6 +191,7 @@ export class DemoServer implements Connection {
   #pages: DemoPages
   #teams: DemoTeams
   #offers: DemoOffers
+  #forms: DemoForms
   #things: DemoThings
   #files: DemoFiles
   #forPages: DemoKept
@@ -216,6 +223,7 @@ export class DemoServer implements Connection {
   constructor(scene: Scene, voice?: VoiceStart, call?: CallScene, places?: PlacesStart) {
     this.#scene = scene
     this.#offers = new DemoOffers(scene === 'offers')
+    this.#forms = new DemoForms(scene === 'form')
     this.#places = new DemoPlaces(places)
     this.#people = new DemoPeople(scene === 'house')
     if (call) this.#call = new DemoCall(call, scene === 'meet' ? meetingCall : undefined)
@@ -227,9 +235,11 @@ export class DemoServer implements Connection {
         ? [{ ...hostile, id: pix.id }]
         : scene === 'sources'
         ? [{ ...rent, id: pix.id }]
+        : scene === 'learned'
+          ? learnedConversations
         : scene === 'team'
           ? [teamwork]
-          : scene === 'day' || scene === 'offers' || scene === 'board' || scene === 'hours' || scene === 'life' || scene === 'things' || scene === 'rules' || scene === 'away'
+          : scene === 'day' || scene === 'offers' || scene === 'board' || scene === 'hours' || scene === 'life' || scene === 'things' || scene === 'rules' || scene === 'away' || scene === 'parts'
             ? dayConversations
             : scene === 'sites'
               ? sitesConversations
@@ -260,8 +270,10 @@ export class DemoServer implements Connection {
                           : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     const isNew = scene === 'first' || scene === 'keys' || scene === 'nobody'
-    this.#board = new DemoBoard(isNew || scene === 'away' ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
+    this.#board = new DemoBoard(isNew || scene === 'away' ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : scene === 'parts' ? partsItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
     this.#life = new DemoLife(scene === 'life')
+    // The drawing of the passwords has a mailbox connected, for the codes that come to it.
+    if (scene === 'sites') this.#life.accounts = ACCOUNTS
     this.#pages = new DemoPages(scene === 'pages')
     this.#teams = new DemoTeams(scene === 'teams')
     this.#things = new DemoThings(scene === 'things')
@@ -271,10 +283,11 @@ export class DemoServer implements Connection {
     this.#general = new DemoGeneral(scene === 'day' ? 'rui' : 'nina')
     this.#memory = new DemoMemory(isNew, scene === 'day', scene === 'inside' ? 12 : undefined)
     this.#inside = new DemoInside(this.#conversations, scene === 'inside')
-    this.#skills = new DemoSkills(isNew)
+    this.#skills = new DemoSkills(isNew, scene === 'tidy')
     if (scene === 'board') this.#automations = drawnAutomations
-    if (scene === 'day' || scene === 'offers' || scene === 'asks' || scene === 'board') {
-      this.#workspace = scene === 'day' || scene === 'offers' ? dayWorkspace : scene === 'asks' ? askingWorkspace : boardWorkspace
+    if (scene === 'day' || scene === 'offers' || scene === 'asks' || scene === 'board' || scene === 'parts') {
+      this.#workspace =
+        scene === 'day' || scene === 'offers' ? dayWorkspace : scene === 'asks' ? askingWorkspace : scene === 'parts' ? partsWorkspace() : boardWorkspace
       this.#flows = []
       this.#routines = dayRoutines
       return
@@ -372,11 +385,33 @@ export class DemoServer implements Connection {
       this.#routines = [...dayRoutines, ...drawnWatches()]
       return
     }
+    if (scene === 'learned') {
+      this.#workspace = learnedWorkspace
+      this.#flows = []
+      this.#routines = learnedRoutines()
+      return
+    }
     if (scene === 'away') {
       this.#workspace = awayWorkspace
       this.#flows = []
       this.#routines = dayRoutines
       this.#away = drawnAway()
+      return
+    }
+    if (scene === 'form') {
+      const drawn = drawnForm()
+      this.#conversations = new Map(drawn.conversations.map((conversation) => [conversation.id, conversation]))
+      this.#workspace = drawn.workspace
+      this.#flows = drawn.flows
+      this.#routines = []
+      return
+    }
+    if (scene === 'together' || scene === 'trouble') {
+      const drawn = scene === 'together' ? drawnTogether() : drawnTrouble()
+      this.#workspace = drawn.workspace
+      this.#flows = drawn.flows
+      this.#versions = drawn.versions
+      this.#routines = []
       return
     }
     if (scene === 'hours' || scene === 'paths') {
@@ -387,7 +422,7 @@ export class DemoServer implements Connection {
       return
     }
     if (!isNew) {
-      this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer), ...(scene === 'house' && asHouse) }
+      this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer), ...(scene === 'house' && asHouse), ...(scene === 'proof' && asProving) }
       return
     }
     const { models, modes } = workspace
@@ -456,6 +491,7 @@ export class DemoServer implements Connection {
       case 'places':
       case 'setPrivate':
       case 'setNetwork':
+      case 'linkExtension':
         return this.#places.ask(question)
       case 'pair':
         if (this.#workspace.preparing === undefined) return this.#places.ask(question)
@@ -767,9 +803,27 @@ export class DemoServer implements Connection {
       case 'putFlow':
       case 'acceptFlow':
       case 'removeFlow':
-        this.#flows = changeFlows(this.#flows, question)
+      case 'restoreFlow':
+        this.#flows = changeFlows(this.#flows, question, this.#versions)
         this.#setWorkspace({ flowsRev: (this.#workspace.flowsRev ?? 0) + 1 })
         return this.#flows
+      case 'flowForm':
+      case 'putFlowForm':
+      case 'switchFlowForm':
+      case 'newFlowFormLink':
+        return this.#forms.answer(question)
+      case 'flowVersions': {
+        const flow = this.#flows.find((one) => one.id === question.id)
+        return flow ? versionsOf(this.#versions, flow) : []
+      }
+      case 'flowSources':
+        return demoSources
+      case 'mendStep':
+        return this.#setWorkspace({ runs: mended(this.#workspace.runs ?? [], question) })
+      case 'runFlowItems':
+      case 'stopFlowItems':
+      case 'goFlowItems':
+        return this.#setWorkspace({ batches: changeBatches(this.#workspace.batches ?? [], question) })
       case 'runFlow':
         return this.#runFlow(question.id, question.conversationId, question.message)
       case 'stopFlow':
@@ -780,6 +834,7 @@ export class DemoServer implements Connection {
       case 'putRoutine':
       case 'removeRoutine':
       case 'runRoutine':
+      case 'answerRecipe':
         this.#routines = changeRoutines(this.#routines, question)
         return { list: this.#routines, public: false }
       // The demo has no bot: the conversation only says what was asked of it.
@@ -867,11 +922,14 @@ export class DemoServer implements Connection {
       case 'skill':
       case 'skillVersions':
       case 'skillFolder':
+      case 'skillFindings':
+      case 'joinSkills':
         return this.#skills.answer(question)
       case 'putSkill':
       case 'removeSkill':
       case 'restoreSkillVersion':
-      case 'refuseSkillProposal': {
+      case 'refuseSkillProposal':
+      case 'answerSkillFinding': {
         const answer = this.#skills.answer(question)
         this.#skillsChanged()
         return answer
@@ -886,6 +944,9 @@ export class DemoServer implements Connection {
         return { url: `http://127.0.0.1:4173/call/${question.id}`, secret: 'demo-secret' }
       case 'testProvider':
         return triedService(question.address)
+      case 'testConnector':
+      case 'readyServices':
+        return askKeyed(question)
       case 'people':
       case 'invite':
       case 'inviteLink':
@@ -900,7 +961,10 @@ export class DemoServer implements Connection {
       case 'shares':
       case 'setShare':
         return this.#people.answer(question)
+      case 'performance':
+        return drawnPerformance(question.conversationId === undefined ? undefined : this.#conversations.get(question.conversationId)?.agentIds)
       case 'items':
+        if (question.parts) return this.#board.parts()
         if (question.stage) return this.#board.list(question)
         if (question.kind === 'task') return this.#board.tasks()
         if (question.kind === undefined && question.text === undefined) return dueToday
@@ -1040,10 +1104,12 @@ export class DemoServer implements Connection {
 
   #startItem(id: string): void {
     const item = this.#board.find(id)
-    if (!item?.agentId) throw new Refusal('invalid')
+    // Whoever is free takes a task nobody was given: here, the first bot.
+    const agentId = item?.agentId ?? choosable(this.#workspace.agents)[0]?.id
+    if (!item || !agentId) throw new Refusal('invalid')
     const conversationId = this.#newId()
-    this.create(conversationId, [item.agentId], { id: this.#newId(), at: Date.now(), text: item.title })
-    this.#board.start(id, conversationId)
+    this.create(conversationId, [agentId], { id: this.#newId(), at: Date.now(), text: item.title })
+    this.#board.start(id, conversationId, agentId)
     this.#itemsChanged()
   }
 
@@ -1606,7 +1672,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'nobody', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources', 'sites', 'nearby', 'house', 'care', 'talk', 'booking', 'inside', 'contacts', 'meet', 'teams', 'guest', 'offers']
+const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'nobody', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources', 'sites', 'nearby', 'house', 'care', 'talk', 'booking', 'inside', 'contacts', 'meet', 'teams', 'guest', 'offers', 'learned', 'together', 'trouble', 'parts', 'form', 'tidy', 'proof']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

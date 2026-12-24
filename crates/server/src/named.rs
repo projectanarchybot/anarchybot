@@ -2,9 +2,10 @@
 //! it is done. A thing one may not see answers exactly as one that does not exist: its id is
 //! changed for one nothing has.
 
+use anarchy_core::ItemSource;
 use anarchy_store::{
     AgentId, ApprovalId, AttachmentId, BotList, BotTableId, ConversationId, FlowRunId, FolderId,
-    Named, PageId, ProposalId, RoutineId,
+    Mend, Named, PageId, ProposalId, RoutineId,
 };
 
 use crate::{
@@ -80,7 +81,7 @@ pub(crate) fn out_of_sight(ids: &mut Vec<AgentId>, unused: &[AgentId]) {
 pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
     use Thing::{
         Approval, Attachment, Bot, Bots, ChangedBot, Conversation, FlowRun, Folder, Made, Page,
-        Routine, SkillProposal,
+        Routine, SkillProposal, Table,
     };
     match command {
         Command::Open { conversation_id }
@@ -244,6 +245,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         ],
         Command::RemoveRoutine { id }
         | Command::RunRoutine { id }
+        | Command::AnswerRecipe { id, .. }
         | Command::NewCallAddress { id } => vec![Routine(id)],
         Command::Answer { approval_id, .. }
         | Command::AnswerSaid { approval_id, .. }
@@ -254,6 +256,17 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             vec![Approval(approval_id)]
         }
         Command::StopFlow { run_id } => vec![FlowRun(run_id)],
+        Command::MendStep { run_id, mend, .. } => {
+            let mut things = vec![FlowRun(run_id)];
+            if let Mend::Hand { agent_id } = mend {
+                things.push(Bot(agent_id));
+            }
+            things
+        }
+        Command::RunFlowItems { source, .. } => match source {
+            ItemSource::Table { id } => vec![Table(id)],
+            ItemSource::List { .. } | ItemSource::Rows { .. } => Vec::new(),
+        },
         Command::PutFolder { id, .. } => vec![Made(Named::Folder(id.clone()))],
         Command::RemoveFolder { id } => vec![Folder(id)],
         Command::MemoryPage { id }
@@ -276,6 +289,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::MadeBy { agent_id }
         | Command::MemoryNotes { agent_id }
         | Command::Trust { agent_id } => vec![Bot(agent_id)],
+        Command::Performance {
+            conversation_id, ..
+        } => conversation_id.iter_mut().map(Conversation).collect(),
         Command::Deeds { agent_id } | Command::Items { agent_id, .. } => {
             agent_id.iter_mut().map(Bot).collect()
         }
@@ -375,6 +391,15 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::FinishItem { .. }
         | Command::FinishSignIn { .. }
         | Command::Flows
+        | Command::FlowSources { .. }
+        | Command::FlowVersions { .. }
+        | Command::GoFlowItems { .. }
+        | Command::RestoreFlow { .. }
+        | Command::FlowForm { .. }
+        | Command::PutFlowForm { .. }
+        | Command::SwitchFlowForm { .. }
+        | Command::NewFlowFormLink { .. }
+        | Command::StopFlowItems { .. }
         | Command::Folders { .. }
         | Command::Handoffs { .. }
         | Command::Home
@@ -405,6 +430,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::OpenPreview { .. }
         | Command::OpenTerminal { .. }
         | Command::Pair
+        | Command::LinkExtension
         | Command::People
         | Command::Persona
         | Command::PinFact { .. }
@@ -414,6 +440,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Project { .. }
         | Command::PutAccount { .. }
         | Command::PutConnector { .. }
+        | Command::TestConnector { .. }
+        | Command::ReadyServices
         | Command::PutEvent { .. }
         | Command::PutMailDraft { .. }
         | Command::PutProvider { .. }
@@ -501,6 +529,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SkillFolder { .. }
         | Command::SkillVersions { .. }
         | Command::Skills
+        | Command::SkillFindings
+        | Command::JoinSkills { .. }
+        | Command::AnswerSkillFinding { .. }
         | Command::SortMail { .. }
         | Command::Start { .. }
         | Command::StartItem { .. }
@@ -639,6 +670,8 @@ mod tests {
 
     /// Commands whose ids this place does not ask about, each for one of these reasons.
     const ELSEWHERE: &[&str] = &[
+        // Of whoever asks, and of nothing anyone else has.
+        "linkExtension",
         // Calls of whoever asks: the core looks for them among that person's.
         "callAnswer",
         "callDecline",
@@ -703,9 +736,22 @@ mod tests {
         "skillVersions",
         "restoreSkillVersion",
         "removeSkill",
+        "joinSkills",
+        "answerSkillFinding",
         "removeGroup",
         "acceptFlow",
         "removeFlow",
+        // Of a flow, which the session first finds among those the person is shown.
+        "flowSources",
+        "flowVersions",
+        "restoreFlow",
+        "flowForm",
+        "putFlowForm",
+        "switchFlowForm",
+        "newFlowFormLink",
+        // Lists of whoever asks: the store looks for them among that person's.
+        "stopFlowItems",
+        "goFlowItems",
         "setAutomation",
         "removeAutomation",
         // Made anew.
@@ -727,6 +773,7 @@ mod tests {
         "updateTool",
         "removeTool",
         "putConnector",
+        "testConnector",
         "removeConnector",
         "signIn",
         "signOut",

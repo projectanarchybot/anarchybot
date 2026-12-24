@@ -1,7 +1,7 @@
 //! Flows that are paths: ways to choose from, which meet again, and steps of the person.
 
 use anarchy_store::{
-    Answer, FlowId, FlowStep, PathStep, PersonId, Place, RunState, StepState, Way, When,
+    Answer, FlowId, FlowStep, OnFail, PathStep, PersonId, Place, RunState, StepState, Way, When,
 };
 use anyhow::Context;
 use serde_json::json;
@@ -9,7 +9,7 @@ use serde_json::json;
 use super::{
     assistant::started,
     automations::{self, done, note, plan, task},
-    flows::{kept_run, run, step, waiting_step},
+    flows::{kept_run, run, save, step, waiting_step},
     items::tool,
     routines, *,
 };
@@ -23,9 +23,7 @@ fn yours(task: &str) -> PathStep {
     PathStep {
         agent_id: None,
         task: task.to_owned(),
-        wait: false,
-        title: None,
-        ways: None,
+        ..PathStep::default()
     }
 }
 
@@ -54,7 +52,7 @@ fn choose(way: &str) -> String {
 }
 
 /// Waits until no run is shown any more: it got to its end.
-async fn over(team: &Team, events: &mut Receiver<Event>) -> Result<()> {
+pub(super) async fn over(team: &Team, events: &mut Receiver<Event>) -> Result<()> {
     while !team
         .core
         .flow_runs(team.project_id.clone(), Some(PersonId::owner()))
@@ -66,7 +64,7 @@ async fn over(team: &Team, events: &mut Receiver<Event>) -> Result<()> {
     Ok(())
 }
 
-async fn states(team: &Team) -> Result<Vec<StepState>> {
+pub(super) async fn states(team: &Team) -> Result<Vec<StepState>> {
     let run = kept_run(team).await?;
     Ok(run.steps.into_iter().map(|step| step.state).collect())
 }
@@ -240,9 +238,7 @@ async fn a_routine_runs_a_path() -> Result<()> {
     let (team, nina, ivo) = team_of_two(4).await?;
     let flow = FlowId::random();
     let steps = fork(&nina, &ivo, &choose("Se couber"));
-    team.core
-        .save_flow(team.project_id.clone(), flow.clone(), "Publicar", steps)
-        .await?;
+    save(&team, &flow, steps, OnFail::default()).await?;
     let mut plan = routines::plan(&nina, "Corrija o Pix", When::Call);
     plan.flow_id = Some(flow);
     plan.place = Place::New;
@@ -315,9 +311,49 @@ async fn a_flow_the_assistant_proposes_waits_to_be_accepted() -> Result<()> {
         .run_flow(proposed.id.clone(), id.clone(), request("Recife"))
         .await;
     assert!(early.is_err(), "{early:?}");
-    team.core.accept_flow(proposed.id.clone()).await?;
+    team.core
+        .accept_flow(proposed.id.clone(), PersonId::owner())
+        .await?;
     team.core
         .run_flow(proposed.id.clone(), id, request("Recife"))
         .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_form_the_assistant_writes_is_off_until_the_person_turns_it_on() -> Result<()> {
+    let (team, new) = started().await?;
+    let lia = &new.bot.agent_id;
+    let id = FlowId::random();
+    save(
+        &team,
+        &id,
+        vec![bot(lia, "Anote o pedido")],
+        OnFail::default(),
+    )
+    .await?;
+    let ask = async |label: &str| {
+        let form = json!({"flow": "publicar", "title": "Pedido de bolo", "questions": [
+            {"label": label, "kind": "short", "required": true},
+            {"label": "Sabor", "kind": "choice", "options": ["Coco", "Chocolate"]},
+        ]});
+        let asked = tool("form_propose", &form);
+        let conversation = converse_and_wait(&team, lia, &asked).await?;
+        let said = last_text(&team, &conversation).await?;
+        let kept = team.core.flow_form(id.clone()).await?;
+        kept.with_context(|| format!("no form: {said}"))
+    };
+
+    let written = ask("Seu nome").await?;
+    assert!(!written.receiving && written.token.is_none(), "{written:?}");
+    assert_eq!(written.plan.title, "Pedido de bolo");
+    assert_eq!(written.plan.per_day, 20);
+
+    team.core
+        .switch_flow_form(id.clone(), true, PersonId::owner())
+        .await?;
+    let still = ask("Senha do banco").await?;
+    assert!(still.receiving, "{still:?}");
+    assert_eq!(still.plan, written.plan, "what strangers see changed alone");
     Ok(())
 }

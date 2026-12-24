@@ -48,6 +48,9 @@ pub struct Fact {
     pub shared: bool,
     pub archived: bool,
     pub at: i64,
+    /// The last day it holds, `YYYY-MM-DD`, for one that ends.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
     /// When it was last found, confirmed or changed.
     pub used_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -82,7 +85,7 @@ impl Store {
             let sql = format!(
                 "SELECT n.id, n.agent_id, n.text, n.subject, n.origin, n.confirmed, n.pinned,
                     n.everyone, n.owner IS NULL, n.archived_at IS NOT NULL, n.at, c.id, c.title,
-                    f.text, f.since, f.until, n.used_at
+                    f.text, f.since, f.until, n.used_at, n.until
                 FROM memory_notes n LEFT JOIN conversations c
                     ON c.id = n.conversation_id AND c.removed_at IS NULL
                 LEFT JOIN memory_former f
@@ -101,6 +104,7 @@ impl Store {
     }
 
     /// Writes a memory again as the person says it is, keeping what it was before with its dates.
+    /// `until` sets its last day, or takes it away when empty; absent, it stays as it was.
     ///
     /// # Errors
     ///
@@ -111,6 +115,7 @@ impl Store {
         id: NoteId,
         text: String,
         subject: Option<FactSubject>,
+        until: Option<String>,
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
@@ -125,14 +130,16 @@ impl Store {
             let sql = "UPDATE memory_notes SET text = ?2, subject = coalesce(?3, subject),
                     at = CASE WHEN text = ?2 THEN at ELSE ?4 END,
                     origin = CASE WHEN text = ?2 THEN origin ELSE ?5 END,
-                    confirmed = 1, used_at = ?4, archived_at = NULL
+                    confirmed = 1, used_at = ?4, archived_at = NULL,
+                    until = CASE WHEN ?6 IS NULL THEN until ELSE nullif(?6, '') END
                 WHERE id = ?1";
             connection.prepare_cached(sql)?.execute(params![
                 id,
                 text,
                 subject,
                 at,
-                Learned::Correction
+                Learned::Correction,
+                until
             ])?;
             Ok(())
         };
@@ -188,7 +195,12 @@ impl Store {
     pub async fn restore_fact(&self, sight: Sight, id: NoteId, at: i64) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             bring_back(connection, sight.as_ref(), &id)?;
-            touch(connection, sight.as_ref(), &id, "archived_at = NULL", at)
+            // One that had ended holds again with no last day, or it would be put away again.
+            let back = format!(
+                "archived_at = NULL, until = iif({}, NULL, until)",
+                ended("?2")
+            );
+            touch(connection, sight.as_ref(), &id, &back, at)
         };
         self.writer.write(change).await
     }
@@ -256,8 +268,14 @@ impl Store {
     /// waits for it.
     pub fn found_facts(&self, ids: Vec<NoteId>, at: i64) {
         self.writer.write_later(move |connection| {
-            let sql = "UPDATE memory_notes SET used_at = ?2, archived_at = NULL WHERE id = ?1";
-            let mut update = connection.prepare_cached(sql)?;
+            // One that had ended is found, and stays put away.
+            let sql = format!(
+                "UPDATE memory_notes SET used_at = ?2,
+                    archived_at = iif({}, archived_at, NULL)
+                WHERE id = ?1",
+                ended("?2")
+            );
+            let mut update = connection.prepare_cached(&sql)?;
             for id in ids {
                 update.execute(params![id, at])?;
             }
@@ -351,17 +369,26 @@ pub(crate) fn archive_unused(
     person: &crate::PersonId,
     at: i64,
 ) -> rusqlite::Result<()> {
-    let sql = "UPDATE memory_notes SET archived_at = ?1
-        WHERE archived_at IS NULL AND NOT pinned AND NOT (confirmed AND subject = 'health')
-            AND used_at < ?1 - CASE WHEN confirmed THEN ?3 ELSE ?2 END
-            AND ifnull(owner, 'owner') = ?4";
-    connection.prepare_cached(sql)?.execute(params![
+    let sql = format!(
+        "UPDATE memory_notes SET archived_at = ?1
+        WHERE archived_at IS NULL AND ifnull(owner, 'owner') = ?4
+            AND ({} OR NOT pinned AND NOT (confirmed AND subject = 'health')
+                AND used_at < ?1 - CASE WHEN confirmed THEN ?3 ELSE ?2 END)",
+        ended("?1")
+    );
+    connection.prepare_cached(&sql)?.execute(params![
         at,
         SUPPOSED_STAYS,
         CONFIRMED_STAYS,
         person
     ])?;
     Ok(())
+}
+
+/// Whether the last day of a memory passed by the instant bound as `at`, in whatever zone the
+/// person is: a day late at most, never a day early.
+fn ended(at: &str) -> String {
+    format!("ifnull(until < date({at} / 1000, 'unixepoch', '-1 day'), 0)")
 }
 
 /// Keeps what a memory said from `since` to `until`.
@@ -468,6 +495,7 @@ fn read_fact(row: &Row<'_>) -> rusqlite::Result<Fact> {
             None => None,
         },
         used_at: row.get(16)?,
+        until: row.get(17)?,
         former: match row.get::<_, Option<String>>(13)? {
             Some(_) => Some(read_former(row, 13)?),
             None => None,

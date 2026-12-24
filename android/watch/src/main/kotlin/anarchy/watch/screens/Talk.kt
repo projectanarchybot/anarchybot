@@ -1,4 +1,4 @@
-// Speaking to a bot: the watch hears, the server writes it down, and it goes as a message.
+// Speaking: the watch hears and the server writes it down, to go as a message or to be noted.
 package anarchy.watch.screens
 
 import anarchy.shared.generated.Words
@@ -41,7 +41,6 @@ private fun Problem.said(words: Words) =
 @Composable
 fun Here.Talk(page: Page.Talk) {
     val w = LocalWords.current
-    val scope = rememberCoroutineScope()
     val agentId =
         page.agentId
             ?: state.workspace
@@ -54,10 +53,6 @@ fun Here.Talk(page: Page.Talk) {
         return
     }
     val bot = state.agent(agentId)
-    var capture by remember { mutableStateOf<Capture?>(null) }
-    var recording by remember { mutableStateOf<ByteArray?>(null) }
-    var problem by remember { mutableStateOf<Problem?>(null) }
-    var understanding by remember { mutableStateOf(false) }
 
     fun send(text: String) {
         val conversationId = page.conversationId ?: talkWith(agentId)
@@ -74,6 +69,26 @@ fun Here.Talk(page: Page.Talk) {
         }
     }
 
+    Hearing(w.askMe, { listening -> Face(bot, 92.dp, if (listening) "listening" else "thinking") }, ::send)
+}
+
+/**
+ * Listens as soon as it opens and gives `taken` what was said, or written. `face` is drawn above,
+ * told whether it still listens, and `label` heads the keyboard.
+ */
+@Composable
+fun Here.Hearing(
+    label: String,
+    face: @Composable (listening: Boolean) -> Unit,
+    taken: (String) -> Unit,
+) {
+    val w = LocalWords.current
+    val scope = rememberCoroutineScope()
+    var capture by remember { mutableStateOf<Capture?>(null) }
+    var recording by remember { mutableStateOf<ByteArray?>(null) }
+    var problem by remember { mutableStateOf<Problem?>(null) }
+    var understanding by remember { mutableStateOf(false) }
+
     fun understand(heard: ByteArray) {
         understanding = true
         problem = null
@@ -86,7 +101,7 @@ fun Here.Talk(page: Page.Talk) {
                     problem = Problem.Nothing
                     recording = null
                 }
-                else -> send(understood.text)
+                else -> taken(understood.text)
             }
         }
     }
@@ -97,7 +112,7 @@ fun Here.Talk(page: Page.Talk) {
         capture = Capture.open()
     }
 
-    val write = typing(w.askMe, ::send)
+    val write = typing(label, taken)
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) listen() }
     val voice = state.workspace?.voice == "on"
     LaunchedEffect(voice) {
@@ -131,11 +146,11 @@ fun Here.Talk(page: Page.Talk) {
             }
         }
     Screen(gap = 10.dp, tap = finish, tapLabel = w.app_watch_tapToSend) {
-        Face(bot, 92.dp, if (understanding) "thinking" else "listening")
+        face(!understanding)
         val failed = problem
         when {
             hearing != null -> {
-                Strong(w.call_states_listening, 17f, 23f)
+                Strong(w.call_states["listening"].orEmpty(), 17f, 23f)
                 Wave()
                 Small(w.app_watch_tapToSend)
             }

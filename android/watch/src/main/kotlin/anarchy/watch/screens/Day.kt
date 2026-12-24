@@ -33,11 +33,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** Does something to a thing on the server, and reads the day again. */
 fun Here.change(command: Command) = graph.tell { ask(command) { graph.day.ask(this) } }
+
+/** Keeps new things: they wait for the network, and the day is read again. */
+fun Here.keep(things: List<JsonObject>) =
+    graph.tell {
+        things.forEach { write(Commands.saveItem(it)) }
+        graph.day.ask(this)
+    }
 
 @Composable
 fun Here.Today() {

@@ -87,6 +87,9 @@ sealed interface Page {
     ) : Page
 
     data object Record : Page
+
+    /** Something said to be kept: a task, a reminder, an expense or a note of a list. */
+    data object Note : Page
 }
 
 class Pages {

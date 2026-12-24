@@ -10,6 +10,16 @@ plugins {
     alias(libs.plugins.ktlint) apply false
 }
 
+// The number of the release, written once, in the workspace of Cargo, and as one whole number that
+// only grows: what Android compares.
+val release =
+    Regex("(?m)^version = \"(\\d+)\\.(\\d+)\\.(\\d+)\"")
+        .find(providers.fileContents(layout.projectDirectory.file("../Cargo.toml")).asText.get())!!
+        .destructured
+        .let { (major, minor, patch) ->
+            "$major.$minor.$patch" to major.toInt() * 1_000_000 + minor.toInt() * 1_000 + patch.toInt()
+        }
+
 subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
 
@@ -21,7 +31,7 @@ subprojects {
     dependencyLocking { lockAllConfigurations() }
 
     // The app of the phone and that of the watch are one app to the system, built and signed alike.
-    // Each says only its namespace, its least version of the system and its number.
+    // Each says only its namespace and its least version of the system.
     plugins.withId("com.android.application") {
         // The key that signs a version for people is not in the repository: whoever releases gives it
         // in the environment. Without it the release build is left unsigned.
@@ -33,7 +43,9 @@ subprojects {
                 // The same in both, which is how the system lets the two talk.
                 applicationId = "io.github.projectanarchybot.anarchybot"
                 targetSdk = 36
-                versionName = "0.1.0"
+                versionName = release.first
+                // A store takes one number for each file of an app: the watch has its own.
+                versionCode = release.second * 10 + if (project.name == "watch") 2 else 1
                 testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
             }
             signingConfigs {

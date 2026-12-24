@@ -49,6 +49,11 @@ pub enum Action {
         connector: String,
         tool: String,
     },
+    /// A read of a service by its key: it cannot change anything there.
+    Lookup {
+        connector: String,
+        tool: String,
+    },
     /// A web request of ours with secrets of the person put in.
     SecretRequest {
         /// The method and the address.

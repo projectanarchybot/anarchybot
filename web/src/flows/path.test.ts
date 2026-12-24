@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { FlowRun, PathStep } from '../lib/protocol'
 import { layOut } from './layout'
-import { addStep, addWay, choicesOf, columnsOf, removeStep, removeWay, spelled, swapSteps, written } from './path'
+import { addBeside, addStep, addWay, awaitedBy, canBeside, choicesOf, columnsOf, goesBackTo, groupsOf, removeStep, removeWay, spelled, swapSteps, written } from './path'
 
 const step = (task: string, more: Partial<PathStep> = {}): PathStep => ({ agentId: 'nina', task, wait: false, ...more })
 const line = [step('um'), step('dois'), step('três')]
@@ -67,4 +67,42 @@ test('the person chooses at a step of theirs, and where a bot did not say', () =
   // Asked before it begins: there is nothing to choose yet.
   expect(choicesOf(run({}))).toEqual([])
   expect(choicesOf(run({ agentId: undefined }, false))).toEqual([])
+})
+
+test('one more beside a step begins with it and meets it again', () => {
+  const beside = addBeside(spelled(line), 1, step('junto'))
+  expect(tasks(beside)).toEqual(['um', 'dois', 'junto', 'três'])
+  expect(targets(beside)).toEqual([[1, 2], [3], [3], []])
+  expect(groupsOf(beside)).toEqual([{ from: 0, members: [1, 2], to: 3 }])
+  expect(awaitedBy(beside, 3)).toBe(2)
+  const { boxes, spots, wires } = layOut(beside)
+  expect(boxes).toHaveLength(1)
+  expect(spots[1]!.x).toBe(spots[2]!.x)
+  // One way into the box and one out of it.
+  expect(wires.map((wire) => [wire.from, wire.to])).toEqual([
+    [[0], [1, 2]],
+    [[1, 2], [3]],
+  ])
+})
+
+test('nothing goes beside the first step, nor where a way is chosen', () => {
+  expect(canBeside(spelled(line), 0)).toBe(false)
+  expect(canBeside(fork, 1)).toBe(false)
+  expect(groupsOf(fork)).toEqual([])
+})
+
+test('a step of those at once is taken out without a way left over', () => {
+  const beside = addBeside(spelled(line), 1, step('junto'))
+  expect(targets(removeStep(beside, 2))).toEqual([[1], [2], []])
+})
+
+test('going back is kept by the step it names, and dropped where it says nothing', () => {
+  const back = spelled([step('um'), step('dois'), step('três', { back: { to: 1, times: 2 } })])
+  expect(goesBackTo(back, 2)).toEqual([0, 1])
+  expect(addStep(back, 0, step('meio'))[3]!.back).toEqual({ to: 2, times: 2 })
+  expect(removeStep(back, 0)[1]!.back).toEqual({ to: 0, times: 2 })
+  expect(removeStep(back, 1)[1]!.back).toBeUndefined()
+  // Changed places, the step it names moves and the one that goes back now comes before it.
+  expect(written(swapSteps(back, 1, 2)).map((one) => one.back)).toEqual([undefined, undefined, undefined])
+  expect(layOut(back).loops).toHaveLength(1)
 })

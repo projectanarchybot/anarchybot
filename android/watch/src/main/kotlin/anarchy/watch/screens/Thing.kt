@@ -7,17 +7,20 @@ import anarchy.shared.generated.Words
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.named
+import anarchy.shared.things.Understood
+import anarchy.shared.things.missingFor
+import anarchy.shared.things.shoppingList
+import anarchy.shared.things.things
+import anarchy.watch.data.billLine
 import anarchy.watch.data.dayName
 import anarchy.watch.data.doses
 import anarchy.watch.data.due
 import anarchy.watch.data.field
 import anarchy.watch.data.look
 import anarchy.watch.data.marked
-import anarchy.watch.data.money
 import anarchy.watch.data.thisWeek
 import anarchy.watch.data.time
 import anarchy.watch.data.today
-import anarchy.watch.data.words
 import anarchy.watch.ui.Both
 import anarchy.watch.ui.Colors
 import anarchy.watch.ui.Pill
@@ -50,12 +53,21 @@ private fun said(
     val minutes = item.dueAt?.let { (it - now + MINUTE_MS - 1) / MINUTE_MS }
     return when (item.kind) {
         "medicine" -> item.title to listOfNotNull(item.doses().firstOrNull(), item.field("dose")).joinToString(", ")
-        "bill" -> item.title to listOfNotNull(money(item), due(item, words)).joinToString(", ")
+        "bill" -> item.title to billLine(item, words)
         "parcel" -> {
-            val title = if (item.day == today()) words.app_watch_arrivesToday else item.title
-            title to (item.field("last_state") ?: item.title)
+            val state = item.field("last_state")
+            if (item.day == today()) {
+                // Under a title that names no parcel, what is said of it names it.
+                val told = state?.let { "${item.title} ${it.replaceFirstChar(Char::lowercaseChar)}" }
+                words.app_watch_arrivesToday to (told ?: item.title)
+            } else {
+                item.title to state
+            }
         }
-        "meal" -> item.title to item.words("ingredients").joinToString(", ")
+        "meal" -> {
+            val title = if (item.day == today()) words.app_todayAt(item.title.replaceFirstChar(Char::lowercaseChar)) else item.title
+            title to null
+        }
         "contact" -> words.app_watch_birthdayToday(item.title) to null
         "appointment" -> {
             val title =
@@ -108,7 +120,16 @@ fun Here.Thing(id: String) {
         Icon(icon, Colors.named(tone), size = 46.dp, lit = true)
         val (title, sub) = said(item, w, rememberNow())
         Strong(title)
-        sub?.takeIf { it.isNotEmpty() }?.let { Small(it) }
+        val missing = if (item.kind == "meal") missingAtHome() else emptyList()
+        val lacks = missing.takeIf { it.isNotEmpty() }?.let { w.app_missing(it.joinToString(", ").lowercase()) }
+        (lacks ?: sub)?.takeIf { it.isNotEmpty() }?.let { Small(it) }
+        if (missing.isNotEmpty()) {
+            Pill(w.app_addToList, strong = true, width = 140.dp) {
+                val list = shoppingList(graph.day.items.filter { it.kind == "entry" }, w)
+                keep(Understood.Entries(missing, list).things(list, { null }, spoken = false))
+                pages.back()
+            }
+        }
         when (item.kind) {
             "medicine" ->
                 Both {
@@ -127,6 +148,12 @@ fun Here.Thing(id: String) {
                 }
         }
     }
+}
+
+/** What the menu of the week lacks, neither on the list nor marked there. */
+private fun Here.missingAtHome(): List<String> {
+    val items = graph.day.items
+    return missingFor(items.filter { it.kind == "meal" }, items.filter { it.kind == "entry" }, LocalDate.now())
 }
 
 /** A habit counts once a day: the ring is the days of this week it was done. */

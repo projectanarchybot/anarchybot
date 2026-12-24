@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    iter::once,
     path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
@@ -33,6 +34,8 @@ use crate::{
     notices::{Happened, news_words},
     now, prices,
     prompt::{self, with_answers, with_interruption},
+    proofs::ProofsAsked,
+    recall::turns::Holds,
     spent::{Clock, Phase},
     team,
     together::Together,
@@ -118,6 +121,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) writing: HashMap<String, Vec<String>>,
     /// The files written where the agent works, for who waits for them in a chat.
     pub(crate) made: Vec<PathBuf>,
+    /// The sites that called for a proof of being human in this answer.
+    pub(crate) proofs: ProofsAsked,
     /// The person did not answer in time: the answer ends waiting for them.
     pub(crate) gave_up: bool,
     /// What the engine was at when it was ended for saying nothing.
@@ -127,7 +132,7 @@ pub(crate) struct Draft<'a> {
     /// Our own tools this turn offers.
     pub(crate) toolbox: Arc<Toolbox>,
     /// What the session is told it is, kept with it.
-    briefing: Option<KeptBriefing>,
+    pub(crate) briefing: Option<KeptBriefing>,
     /// How much of the usage limits was used, when the tool said.
     pub(crate) quota: Vec<QuotaWindow>,
     /// It was said before this turn, by a process that serves many.
@@ -275,7 +280,12 @@ impl Inner {
             let order = self.order.lock().await;
             match self
                 .store
-                .next_turn(MessageId::random(), now(), self.turns_of_one_bot())
+                .next_turn(
+                    MessageId::random(),
+                    now(),
+                    self.turns_of_one_bot(),
+                    self.accounts.codex_models.get().cloned(),
+                )
                 .await?
             {
                 Some(Next::Started(turn)) => {
@@ -335,8 +345,9 @@ impl Inner {
             let resume = self.store.next_resume(now()).await?;
             let resting = self.next_resting().await?;
             let preparing = self.store.next_preparing(now(), PREPARED_AHEAD).await?;
+            let deadline = self.store.next_deadline().await?;
             let due = expiry.into_iter().chain(resume).chain(resting);
-            Ok::<_, StoreError>(due.chain(preparing).min())
+            Ok::<_, StoreError>(due.chain(preparing).chain(deadline).min())
         };
         match next.await {
             Ok(at) => {
@@ -354,6 +365,7 @@ impl Inner {
     async fn attend(self: &Arc<Self>) {
         self.expire().await;
         self.end_pauses().await;
+        self.overdue().await;
         self.rest();
         match self.store.prepare_meetings(now(), PREPARED_AHEAD).await {
             Ok(true) => self.wake.notify_one(),
@@ -446,6 +458,7 @@ impl Inner {
             steps: HashMap::new(),
             writing: HashMap::new(),
             made: Vec::new(),
+            proofs: ProofsAsked::default(),
             gave_up: false,
             silent: None,
             unasked: false,
@@ -596,9 +609,6 @@ impl Inner {
         // with it.
         let ends = matches!(end.result, TurnResult::Done | TurnResult::Failed(_));
         end.retried = switch_to.is_some();
-        // Of a flow, the person hears of the end and of what goes wrong, not of each step.
-        let between =
-            end.result == TurnResult::Done && turn.step.as_ref().is_some_and(|step| !step.last);
         // What was not so does not trouble the person, and a test is watched by who asked for it.
         let unseen = guard == Some(Guard::Test)
             || turn
@@ -608,7 +618,6 @@ impl Inner {
                 && is_not_so(&end.text);
         // A meeting tells of itself, at its end.
         let worth = ends
-            && !between
             && !unseen
             && switch_to.is_none()
             && turn.errand.is_none()
@@ -646,6 +655,13 @@ impl Inner {
         }
         let engine = ran.agent.profile.engine;
         let session = end.session.clone();
+        // Read before the end takes away what a run with nothing to tell wrote.
+        let compared = match turn.routine && turn.joined.is_empty() {
+            true => self.store.turn_routine(turn.id).await.ok().flatten(),
+            false => None,
+        };
+        let compared = compared.map(|routine| (routine, end.text.clone(), quiet.is_some()));
+        let done_well = end.result == TurnResult::Done;
         // So that the next answer of this conversation is never told before the end of this one.
         let order = self.order.lock().await;
         let finished = self.store.finish_turn(turn.id, engine, end).await;
@@ -664,6 +680,8 @@ impl Inner {
             log("could not save the end of a turn", &error);
         } else {
             let spent = (cost > 0.0).then_some(Happened::Spent(cost));
+            let between = turn.step.is_some() && self.between_steps(&turn, done_well).await;
+            let ended = ended.filter(|_| !between);
             let ended = match self.gave_up_routine(&turn, ends && !between).await {
                 Some(gave_up) => Some(gave_up),
                 None => ended.filter(|_| quiet.is_none()),
@@ -722,6 +740,15 @@ impl Inner {
         }
         self.advance_line().await;
         let answered = done.is_some();
+        if let Some((routine, answer, quiet)) = compared.filter(|_| answered) {
+            let (inner, turn, began) = (Arc::clone(self), turn.id, turn.answer.at);
+            self.spawn(async move {
+                let done = inner.compare_recipe(routine, turn, began, quiet, answer, cost);
+                if let Err(error) = done.await {
+                    log("could not compare a recipe with its bot", &error);
+                }
+            });
+        }
         self.tell_activities(conversation_id, done).await;
         self.tell(Event::Workspace);
         if answered && let Err(error) = self.keep_spare(&turn).await {
@@ -841,6 +868,21 @@ impl Inner {
         }
     }
 
+    /// Of a flow, the person hears of the end and of what goes wrong, not of each step, nor of
+    /// one that is tried again. An item of a list is told of with the whole list.
+    async fn between_steps(&self, turn: &StartedTurn, done_well: bool) -> bool {
+        if turn.step.as_ref().is_some_and(|step| step.each.is_some()) {
+            return true;
+        }
+        match self.store.goes_on(turn.id).await {
+            Ok((running, again)) => again || done_well && running,
+            Err(error) => {
+                log("could not read how a run goes on", &error);
+                false
+            }
+        }
+    }
+
     /// Counts how the run of a routine went, and returns the one notice of the third failure in
     /// a row, which takes the place of the notice of this one.
     pub(crate) async fn gave_up_routine(
@@ -881,10 +923,7 @@ impl Inner {
                 message_id,
             });
         }
-        let left = self.store.messages(conversation_id.clone(), None, None, 1);
-        if left.await.is_ok_and(|page| page.messages.is_empty())
-            && let Err(error) = self.remove_conversation(conversation_id.clone()).await
-        {
+        if let Err(error) = self.remove_empty(conversation_id).await {
             log("could not take away an empty conversation", &error);
         }
     }
@@ -966,8 +1005,27 @@ impl Inner {
         let session = turn.session.as_deref().filter(|_| !anew);
         let files = self.files.of(&turn.conversation_id);
         let interrupted = turn.interrupted.as_ref();
+        let current = prompt::briefing(&turn.agent, draft.toolbox.brief());
+        let kept = session.and(turn.briefing.as_ref());
+        let (began, changes) = match kept {
+            Some(kept) => (kept.began.clone(), prompt::changes(&kept.heard, &current)),
+            None => (current.clone(), String::new()),
+        };
         let told = match (&turn.step, &turn.errand, &turn.wake) {
-            _ if let Some(together) = &draft.together => together.prompt(turn),
+            _ if let Some(together) = &draft.together => {
+                let mut found = Vec::new();
+                if !draft.toolbox.guested {
+                    // The session holds none of the others and goes on from none of them.
+                    for one in once(turn).chain(&turn.joined) {
+                        let holds = Holds {
+                            anew: true,
+                            told: &current.memory,
+                        };
+                        found.push(self.go_with(one, holds).await);
+                    }
+                }
+                together.prompt(turn, &found)
+            }
             _ if let Some(meeting) = &turn.meeting => meetings::prompt(meeting),
             (Some(step), ..) => prompt::step(step),
             (None, Some(errand), _) if errand.outside => {
@@ -983,12 +1041,6 @@ impl Inner {
             Some(errand) if errand.outside => String::new(),
             _ if draft.toolbox.guested => String::new(),
             _ => self.day_line(turn).await,
-        };
-        let current = prompt::briefing(&turn.agent, draft.toolbox.brief());
-        let kept = session.and(turn.briefing.as_ref());
-        let (began, changes) = match kept {
-            Some(kept) => (kept.began.clone(), prompt::changes(&kept.heard, &current)),
-            None => (current.clone(), String::new()),
         };
         draft.briefing = Some(KeptBriefing {
             began: began.clone(),
@@ -1009,11 +1061,24 @@ impl Inner {
         }
         let picture = picture.as_deref();
         // What ends every request, whether the tool has the conversation or is told it again.
-        let last = self.driving.note(&turn.conversation_id).to_owned()
+        let tab = self.tab_note(turn.id, &turn.conversation_id, &turn.agent.id);
+        let ending = self.driving.note(&turn.conversation_id).to_owned()
+            + tab.await
             + &day
             + &call
             + &prompt::beside(&turn.beside)
             + &prompt::waiting(&turn.waiting);
+        // What goes with the message of a person, never with an answer to another.
+        let looks = !draft.toolbox.guested && draft.together.is_none();
+        let holds = Holds {
+            anew: session.is_none(),
+            told: &format!("{}{}", began.memory, current.memory),
+        };
+        let found = match looks {
+            true => self.go_with(turn, holds).await,
+            false => String::new(),
+        };
+        let last = ending.clone() + &found;
         // A turn of a meeting is told its part whole, with or without a session.
         let news = match anew && turn.meeting.is_none() {
             true => self.story(turn, &last).await,
@@ -1049,7 +1114,15 @@ impl Inner {
             return answer;
         }
         // The tool forgot the conversation, but we did not.
-        let Some(story) = self.story(turn, &last).await else {
+        let holds = Holds {
+            anew: true,
+            told: &current.memory,
+        };
+        let found = match looks {
+            true => self.go_with(turn, holds).await,
+            false => String::new(),
+        };
+        let Some(story) = self.story(turn, &(ending + &found)).await else {
             return answer;
         };
         draft.briefing = Some(KeptBriefing {

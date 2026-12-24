@@ -37,7 +37,8 @@ const METHODS: [Method; 6] = [
     Method::DELETE,
 ];
 /// These say where the request goes and how long it is, which are not for the model to say.
-const OWN_HEADERS: [&str; 4] = ["host", "content-length", "transfer-encoding", "connection"];
+pub(crate) const OWN_HEADERS: [&str; 4] =
+    ["host", "content-length", "transfer-encoding", "connection"];
 const MOST_HEADERS: usize = 32;
 const LARGEST_BODY: usize = 64 * 1024;
 const LARGEST_ANSWER: usize = 1024 * 1024;

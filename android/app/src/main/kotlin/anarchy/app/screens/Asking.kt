@@ -18,6 +18,7 @@ import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.GeistMono
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -46,11 +47,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** A sign in, a payment or a confirmation is written in a form, and a place told, in what the app does not have. */
-private val WRITTEN = setOf("signIn", "pay", "confirm", "location")
+/** A sign in, a payment or a confirmation is written in a form the app does not have. */
+private val WRITTEN = setOf("signIn", "pay", "confirm")
 
 /** What only the person does, by writing it or by taking over the browser: never just allowed. */
-private val BY_HAND = WRITTEN + "handover"
+private val BY_HAND = WRITTEN + "handover" + "location"
 
 /** Nothing to allow for good: there is no identical request to come. */
 private val ONCE = BY_HAND + setOf("step", "details", "adjust", "plan")
@@ -119,6 +120,10 @@ fun Answers(
     }
 
     Failure(failed)
+    if (approval.kind == "location" && read == null) {
+        Whereabouts(activity, approval, !sent) { reply("refuse") }
+        return
+    }
     if (pair != null) {
         val (yes, no) = pair
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -209,7 +214,8 @@ fun ApprovalCard(
     Card(edge = colors.orange) {
         Column {
             Say(w.wants(name, w.requestNames[approval.kind] ?: approval.kind), size = LetterSizes.s16, weight = FontWeight.SemiBold)
-            approval.reason?.let { Say(it, size = LetterSizes.s13, color = colors.muted) }
+            val why = if (approval.proof) pageWords().browser_proof else approval.reason
+            why?.let { Say(it, size = LetterSizes.s13, color = colors.muted) }
         }
         val what = approval.command ?: approval.target
         if (what.isNotEmpty()) Command(what)

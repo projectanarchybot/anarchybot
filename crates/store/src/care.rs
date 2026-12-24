@@ -6,9 +6,11 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::{
     AgentId, ApprovalId, ConversationId, FlowRunId, ItemId, MessageId, PersonId, ProjectId,
     Removal, Store, StoreError, TurnId, access::seen, approvals, audience::turn_off_barred, board,
-    conversations, team,
+    conversations, recipes, team,
 };
 
+/// The order a line begins in, for a query that joins its card as `i`.
+const LINE_ORDER: &str = "i.working DESC, i.priority DESC, l.place";
 /// More than the question is ever about.
 const MOST_RECORDS: u32 = 30;
 
@@ -53,6 +55,20 @@ pub struct Retired {
     pub missions: Vec<ConversationId>,
 }
 
+/// The cards to begin that a query of who, where and which finds.
+pub(crate) fn cards(connection: &Connection, sql: &str) -> rusqlite::Result<Vec<NextCard>> {
+    connection
+        .prepare_cached(sql)?
+        .query_map([], |row| {
+            Ok(NextCard {
+                person: row.get(0)?,
+                project: row.get(1)?,
+                item: row.get(2)?,
+            })
+        })?
+        .collect()
+}
+
 impl Store {
     /// Holds bots back until `until`, or lets them go on without one. What one was doing stops
     /// and is put back in line, where it stays until then.
@@ -76,6 +92,7 @@ impl Store {
                 conversations_of(connection, agent, &mut held.conversations)?;
                 if until.is_some() {
                     hold(connection, "agent_id = ?1", agent.as_str(), &mut held)?;
+                    recipes::leave_those_of(connection, agent)?;
                 }
             }
             board::settle(connection, 0)?;
@@ -89,12 +106,25 @@ impl Store {
     /// # Errors
     ///
     /// Fails when no run of that id is going on.
-    pub async fn pause_run(&self, run: FlowRunId, paused: bool) -> Result<Held, StoreError> {
+    pub async fn pause_run(
+        &self,
+        run: FlowRunId,
+        paused: bool,
+        at: i64,
+    ) -> Result<Held, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE flow_runs SET paused = ?2 WHERE id = ?1 AND state = 'running'
-                RETURNING conversation_id";
+            // What the person holds does not count against the deadline of a step.
+            if !paused {
+                let sql = "UPDATE flow_run_steps SET extra = extra + max(0, ?2 - r.held_at)
+                    FROM flow_runs r WHERE r.id = flow_run_steps.run_id AND r.id = ?1
+                        AND r.held_at IS NOT NULL AND flow_run_steps.state = 'on'";
+                connection.execute(sql, params![run, at])?;
+            }
+            let sql = "UPDATE flow_runs SET paused = ?2,
+                    held_at = iif(?2, coalesce(held_at, ?3), NULL)
+                WHERE id = ?1 AND state = 'running' RETURNING conversation_id";
             let conversation = connection
-                .query_row(sql, params![run, paused], |row| row.get(0))
+                .query_row(sql, params![run, paused, at], |row| row.get(0))
                 .optional()?
                 .ok_or(StoreError::NotFound("run"))?;
             let mut held = Held {
@@ -268,7 +298,7 @@ impl Store {
                     JOIN conversations v ON v.id = t.conversation_id
                     JOIN messages m ON m.seq = (SELECT max(seq) FROM messages
                         WHERE conversation_id = t.conversation_id AND seq <= t.seen
-                            AND agent_id IS NULL AND routine IS NULL)
+                            AND agent_id IS NULL AND routine IS NULL AND form IS NULL)
                     WHERE t.agent_id = ?1 AND t.run IS NULL AND t.asked = 0
                         AND (v.unkept_of IS NULL OR v.unkept_of = ?2) AND {seen}
             ) ORDER BY at DESC LIMIT ?3",
@@ -320,22 +350,27 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// The cards a person has in line, the next first.
+    /// The cards a person has in line, in the order they will begin: the one being done, then the
+    /// urgent ones.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
     pub async fn board_line(&self, person: PersonId) -> Result<Vec<ItemId>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT item FROM board_line WHERE person = ?1 ORDER BY place";
-            let mut query = connection.prepare_cached(sql)?;
+            let sql = format!(
+                "SELECT l.item FROM board_line l JOIN items i ON i.id = l.item
+                WHERE l.person = ?1 ORDER BY {LINE_ORDER}"
+            );
+            let mut query = connection.prepare_cached(&sql)?;
             let items = query.query_map([&person], |row| row.get(0))?;
             Ok(items.collect::<Result<_, _>>()?)
         })
         .await
     }
 
-    /// The first card of each line that has not begun.
+    /// The first card of each line that has not begun, the urgent first. What a bot is doing is
+    /// never cut.
     ///
     /// # Errors
     ///
@@ -350,17 +385,11 @@ impl Store {
             )?;
             let sql = "SELECT l.person, l.project, l.item FROM board_line l
                 JOIN items i ON i.id = l.item
-                WHERE i.stage = 'todo' AND NOT i.working AND l.place =
-                    (SELECT min(place) FROM board_line WHERE person = l.person)";
-            let mut query = connection.prepare_cached(sql)?;
-            let cards = query.query_map([], |row| {
-                Ok(NextCard {
-                    person: row.get(0)?,
-                    project: row.get(1)?,
-                    item: row.get(2)?,
-                })
-            })?;
-            Ok(cards.collect::<Result<_, _>>()?)
+                WHERE i.stage = 'todo' AND NOT i.working AND l.item =
+                    (SELECT first.item FROM board_line first JOIN items c ON c.id = first.item
+                        WHERE first.person = l.person
+                        ORDER BY c.working DESC, c.priority DESC, first.place LIMIT 1)";
+            Ok(cards(connection, sql)?)
         };
         self.writer.write(change).await
     }
@@ -564,11 +593,11 @@ fn switch_off(
 ) -> Result<Vec<ConversationId>, StoreError> {
     let sql = "SELECT DISTINCT r.conversation_id FROM flow_runs r
         JOIN flow_run_steps s ON s.run_id = r.id
-        WHERE r.state = 'running' AND s.agent_id = ?1 AND s.position >= r.step";
+        WHERE r.state = 'running' AND s.agent_id = ?1 AND s.state IN ('wait', 'on')";
     let missions = ids(connection, sql, agent)?;
     let sql = "UPDATE flow_runs SET state = 'stopped', ended_at = ?2 WHERE state = 'running'
         AND id IN (SELECT r.id FROM flow_runs r JOIN flow_run_steps s ON s.run_id = r.id
-            WHERE s.agent_id = ?1 AND s.position >= r.step)";
+            WHERE s.agent_id = ?1 AND s.state IN ('wait', 'on'))";
     connection.execute(sql, params![agent, at])?;
     for sql in [
         "UPDATE routines SET enabled = 0, off_reason = 'retired', next_at = NULL

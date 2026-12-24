@@ -5,21 +5,37 @@ package anarchy.watch
 
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
+import anarchy.shared.contract.Ringing
 import anarchy.shared.contract.Wire
 import anarchy.shared.link.Address
 import anarchy.shared.link.Entry
 import anarchy.shared.link.Paired
+import anarchy.shared.link.Rung
 import anarchy.shared.link.Told
 import anarchy.shared.link.addressOf
 import anarchy.shared.state.newId
+import anarchy.testing.OtherDevice
+import anarchy.testing.RINGS_MS
 import anarchy.testing.Walk
+import anarchy.testing.argument
+import anarchy.testing.dueSoon
+import anarchy.testing.keep
+import anarchy.testing.shell
 import anarchy.testing.tellServer
 import anarchy.watch.data.today
 import anarchy.watch.glance.DayTile
 import anarchy.watch.notify.FromPhone
+import anarchy.watch.notify.TakeActivity
 import android.Manifest
+import android.app.Activity
+import android.app.Instrumentation
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.RemoteInput
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.test.SemanticsMatcher
@@ -35,14 +51,20 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.LocalDate
 import java.util.Locale
 
 /** What the fake voice hears in any recording. */
@@ -51,6 +73,11 @@ private const val HEARD = "Lembra de pagar a conta de luz sexta."
 /** Long enough for the microphone to have something. */
 private const val SOUND_MS = 1_500L
 private const val TILE_MS = 4_000L
+
+/** What the imitated engine does in a meeting, told as the name of the topic. */
+private const val NOTES_A_TASK = """tool meeting_note {"kind":"task","text":"Fechar o contrato"}"""
+private const val ASKS_THE_PERSON =
+    """tool meeting_note {"kind":"open","text":"Qual fornecedor?","options":["O mais barato","O mais rápido"]}"""
 
 /** For what was on its way to end, and then longer than the link takes between two signs of life. */
 private const val SETTLE_MS = 5_000L
@@ -82,8 +109,14 @@ class WatchWalkTest : Walk() {
             answeringARequest()
             tooMuchForTheWrist()
             theDay()
+            things()
             theRest()
+            noting()
+            working()
+            mission()
+            draft()
             calling()
+            ringing()
             recording()
             largeLetters()
             noticesOfThePhone()
@@ -106,7 +139,15 @@ class WatchWalkTest : Walk() {
 
     private fun open(page: Page) = screen.onActivity { it.pages.go(page) }
 
-    private fun back() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+    /** A key goes to who has the screen, which just after the watch starts may be the system. */
+    private fun back() {
+        waitOnScreen("the screen was not given back to the app") {
+            var ours = false
+            screen.onActivity { ours = it.hasWindowFocus() }
+            ours
+        }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+    }
 
     /** Brought into the circle first, since the screen scrolls. */
     private fun press(matcher: SemanticsMatcher) {
@@ -261,10 +302,11 @@ class WatchWalkTest : Walk() {
             thing("reminder", "Ligar para a Ana", "${day}T00:01"),
             thing("task", "Comprar presente", day),
             thing("entry", "Leite"),
+            thing("meal", "Frango assado", day) { putJsonArray("ingredients") { add("Batata") } },
             Commands.saveItem(card),
         )
         graph.tell { graph.day.ask(this) }
-        waitOnScreen("the things of the day were not read") { graph.day.items.size == 9 }
+        waitOnScreen("the things of the day were not read") { graph.day.items.size == 10 }
         open(Page.Home)
         press(hasText(words.app_watch_label_day))
         await(hasText("Dentista"))
@@ -292,9 +334,44 @@ class WatchWalkTest : Walk() {
         await(hasText("Leite"))
         seen("compras")
         back()
+        dinner()
         press(hasText(words.app_heardSummary))
         await(hasText(words.app_watch_goodMorning))
         seen("resumo")
+    }
+
+    /** One thing of each kind that had no picture. */
+    private fun things() {
+        val day = today()
+        // Half an hour from now.
+        val soon = dueSoon(29)
+        tell(
+            thing("upkeep", "Troca de óleo", LocalDate.now().minusDays(1).toString()),
+            thing("contact", "Marina", day),
+            thing("appointment", "Consulta", soon),
+        )
+        graph.tell { graph.day.ask(this) }
+        // The thing, what its screen says of it and the name of the picture.
+        val pictures =
+            listOf(
+                Triple("Fone novo", "Fone novo saiu para entrega", "encomenda"),
+                Triple("Troca de óleo", "Troca de óleo", "carro-e-casa"),
+                Triple("Marina", "Marina", "aniversario"),
+                Triple("Consulta", "Consulta", "compromisso"),
+            )
+        for ((title, shown, picture) in pictures) {
+            waitOnScreen("$title was not read") { graph.day.items.any { it.title == title } }
+            open(
+                Page.Thing(
+                    graph.day.items
+                        .first { it.title == title }
+                        .id,
+                ),
+            )
+            await(hasText(shown, substring = true))
+            seen(picture)
+        }
+        open(Page.Home)
     }
 
     private fun medicine() {
@@ -303,6 +380,161 @@ class WatchWalkTest : Walk() {
         seen("remedio")
         press(hasText(words.app_watch_taken))
         await(hasText("Dentista"))
+    }
+
+    private fun kept(
+        kind: String,
+        title: String,
+    ) = graph.day.items.count { it.kind == kind && it.title == title }
+
+    private fun dinner() {
+        press(hasText("Frango assado"))
+        await(hasText(words.app_missing("batata")))
+        seen("cardapio")
+        press(hasText(words.app_addToList))
+        waitOnScreen("what was missing is not on the list") { kept("entry", "Batata") == 1 }
+    }
+
+    /** Said, shown before it is kept, and kept once. */
+    private fun noting() {
+        open(Page.More)
+        press(hasText(words.things_note))
+        say()
+        seen("anotar")
+        press(hasText(words.app_watch_right))
+        waitOnScreen("what was said was not kept") { kept("reminder", "Pagar a conta de luz") == 1 }
+        // Gone from the screen, or opening it again would find it as it was left.
+        awaitGone(hasText(words.app_watch_right))
+        expense()
+    }
+
+    /** Written by the keyboard of the system, since the fake voice hears only one thing. */
+    private fun expense() {
+        val typed = Intent()
+        RemoteInput.addResultsToIntent(
+            arrayOf(RemoteInput.Builder("typed").build()),
+            typed,
+            Bundle().apply { putCharSequence("typed", "gastei R$ 32,50 na padaria") },
+        )
+        val keyboard =
+            instrumentation.addMonitor(
+                IntentFilter("android.support.wearable.input.action.REMOTE_INPUT"),
+                Instrumentation.ActivityResult(Activity.RESULT_OK, typed),
+                true,
+            )
+        open(Page.Note)
+        say()
+        press(hasText(words.app_watch_change))
+        await(hasText("Padaria", substring = true))
+        seen("gasto")
+        press(hasText(words.app_watch_right))
+        instrumentation.removeMonitor(keyboard)
+    }
+
+    private fun working() {
+        fun busy() = workspace()?.live?.any { it.conversationId == talk && it.activity.state == "working" } == true
+        graph.tell { send(talk, "wait") }
+        waitOnScreen("the bot did not begin") { busy() }
+        open(Page.Working(talk, nina))
+        await(hasText(words.app_watch_stop))
+        seen("trabalhando")
+        press(hasText(words.app_watch_stop))
+        waitOnScreen("the bot was not stopped") { !busy() }
+        open(Page.Home)
+    }
+
+    private fun mission() {
+        val flow = newId()
+        tell(
+            Command(
+                "putFlow",
+                buildJsonObject {
+                    put("id", flow)
+                    put("name", "Festa da Marina")
+                    putJsonArray("steps") {
+                        addJsonObject {
+                            put("agentId", nina)
+                            put("task", "wait")
+                            put("wait", false)
+                        }
+                    }
+                },
+            ),
+        )
+        tell(
+            Command(
+                "runFlow",
+                buildJsonObject {
+                    put("id", flow)
+                    put("conversationId", newId())
+                    putJsonObject("message") {
+                        put("id", newId())
+                        put("text", "vai")
+                    }
+                },
+            ),
+        )
+
+        fun run() = workspace()?.runs?.find { it.state == "running" }
+        waitOnScreen("the flow did not run") { run() != null }
+        open(Page.Mission)
+        await(hasText("Festa da Marina"))
+        seen("missao")
+        val id = requireNotNull(run()).id
+        tell(Command("stopFlow", buildJsonObject { put("runId", id) }))
+        waitOnScreen("the flow was not stopped") { run() == null }
+        open(Page.Home)
+    }
+
+    /** The account is of the fake e-mail server, and the draft of the person. */
+    private fun draft() {
+        fun server(name: String) =
+            buildJsonObject {
+                put("host", "127.0.0.1")
+                put("port", argument(name).toInt())
+            }
+        tell(
+            Command(
+                "addMailAccount",
+                buildJsonObject {
+                    putJsonObject("account") {
+                        put("address", "ana@example.com")
+                        put("password", "senha-do-app")
+                        put("imap", server("imap"))
+                        put("smtp", server("smtp"))
+                    }
+                },
+            ),
+        )
+        val put =
+            Command(
+                "putMailDraft",
+                buildJsonObject {
+                    putJsonObject("draft") {
+                        putJsonArray("to") { add("rita@example.com") }
+                        put("subject", "Domingo")
+                        put("text", "Oi, Rita! Vou sim, chego ao meio-dia.")
+                    }
+                },
+            )
+        val answer = OtherDevice(requireNotNull(graph.session).server).use { it.tell(put) }.single()
+        val id =
+            requireNotNull(answer["mailDraft"])
+                .jsonObject
+                .getValue("id")
+                .jsonPrimitive.content
+        open(Page.Draft(id))
+        await(hasText("chego ao meio-dia", substring = true))
+        seen("rascunho")
+        open(Page.Home)
+    }
+
+    /** Speaks to the screen that listens, until it shows what it understood. */
+    private fun say() {
+        await(hasText(words.app_watch_tapToSend))
+        SystemClock.sleep(SOUND_MS)
+        tap(hasText(words.app_watch_tapToSend))
+        await(hasText(words.app_watch_right))
     }
 
     /** One of the screens of "Mais", and back to it. */
@@ -333,10 +565,15 @@ class WatchWalkTest : Walk() {
         fromMore(words.app_watch_howAreYou, "como-esta", hasText(words.app_watch_well))
     }
 
-    private fun calling() {
+    private fun makeGroup(): String {
         val group = newId()
         tell(Commands.create(group, listOf(nina, bento), newId(), "echo oi"))
         waitOnScreen("the group did not show") { workspace()?.conversations?.any { it.id == group } == true }
+        return group
+    }
+
+    private fun calling() {
+        val group = makeGroup()
         open(Page.Calls)
         await(hasText(words.app_watch_meeting))
         seen("ligar")
@@ -344,6 +581,7 @@ class WatchWalkTest : Walk() {
         await(hasContentDescription(words.app_watch_hangUp))
         waitOnScreen("the server did not take the call") { graph.live?.since != null }
         seen("ligacao")
+        aFingerFits(hasContentDescription(words.app_watch_mute))
         press(hasContentDescription(words.app_watch_mute))
         await(hasContentDescription(words.app_watch_unmute))
         press(hasContentDescription(words.app_watch_hangUp))
@@ -351,6 +589,223 @@ class WatchWalkTest : Walk() {
         press(hasText(words.app_watch_meeting))
         await(hasText(words.call_phone))
         seen("grupo")
+        meeting(group)
+        unplanned()
+    }
+
+    private fun held(group: String) =
+        graph.session
+            ?.state
+            ?.value
+            ?.conversations
+            ?.get(group)
+            ?.meetings
+            ?.lastOrNull()
+
+    private fun hangUp() {
+        press(hasContentDescription(words.app_watch_hangUp))
+        awaitGone(hasContentDescription(words.app_watch_hangUp))
+    }
+
+    /** "Ligar" of a group with no meeting on the way marks one and calls. */
+    private fun unplanned() {
+        val group = makeGroup()
+        open(Page.Team(group))
+        press(hasText(words.call_phone))
+        await(hasContentDescription(words.app_watch_hangUp))
+        waitOnScreen("the server did not take the call") { graph.live?.since != null }
+        hangUp()
+        assertTrue("no meeting was marked", held(group) != null)
+        open(Page.Home)
+    }
+
+    /** What is drawn small is still touched as wide as a finger, which is 48 dp of the system. */
+    private fun aFingerFits(matcher: SemanticsMatcher) {
+        val least = 48 * context.resources.displayMetrics.density
+        val touched = node(matcher).fetchSemanticsNode().touchBoundsInRoot
+        assertTrue("touched in $touched, under $least px", touched.width >= least - 1 && touched.height >= least - 1)
+    }
+
+    /** The meeting of a group, where the floor is passed on by the raised hand. */
+    private fun meeting(group: String) {
+        tell(
+            Command(
+                "meetingPlan",
+                buildJsonObject {
+                    put("conversationId", group)
+                    put("zone", "UTC")
+                },
+            ),
+        )
+
+        waitOnScreen("the meeting was not marked") { held(group) != null }
+        val id = requireNotNull(held(group)).id
+        tell(agenda(id))
+        press(hasText(words.call_phone))
+        await(hasText("Qual fornecedor?"))
+        await(hasContentDescription(words.meetings_pass))
+        seen("reuniao")
+        press(hasText("Qual fornecedor?"))
+        await(hasText("O mais rápido"))
+        seen("decidir")
+        back()
+        press(hasContentDescription(words.meetings_pass))
+        hangUp()
+        tell(Command("meetingEnd", buildJsonObject { put("id", id) }))
+        open(Page.Team(group))
+        await(hasText(words.app_watch_onPhone))
+        seen("ata")
+        // Its meeting over, "Ligar" marks the next one.
+        press(hasText(words.call_phone))
+        await(hasContentDescription(words.app_watch_hangUp))
+        waitOnScreen("no call after the meeting was over") { graph.live?.since != null }
+        hangUp()
+    }
+
+    /**
+     * The imitated engine does what a topic says. The last ones nobody finishes: bots that answer at
+     * once end the meeting before the hand is up.
+     */
+    private fun agenda(meetingId: String) =
+        Command(
+            "meetingSave",
+            buildJsonObject {
+                put("id", meetingId)
+                putJsonObject("edit") {
+                    putJsonArray("bots") { listOf(nina, bento).forEach { add(it) } }
+                    putJsonArray("topics") {
+                        listOf(
+                            bento to NOTES_A_TASK,
+                            nina to ASKS_THE_PERSON,
+                            nina to "wait",
+                            bento to "wait",
+                        ).forEach { (bot, title) ->
+                            addJsonObject {
+                                put("title", title)
+                                put("agentId", bot)
+                                put("minutes", 3)
+                            }
+                        }
+                    }
+                    put("toBoard", false)
+                    put("every", "once")
+                    put("weekday", 1)
+                    put("at", "")
+                }
+            },
+        )
+
+    private fun ringingNow() =
+        graph.session
+            ?.state
+            ?.value
+            ?.phone
+            ?.ringing
+
+    private fun phoneRings(id: String) =
+        FromPhone.heard(
+            context,
+            Paired.RING,
+            Wire.encodeToString(Rung.serializer(), Rung(Ringing(id, nina, talk), "Nina")).encodeToByteArray(),
+        )
+
+    /** Things the server calls about, one a minute, so that one walk waits once for them all. */
+    private fun markedToRing(vararg bots: String) {
+        val commands =
+            bots.mapIndexed { index, bot ->
+                val at = dueSoon(index.toLong())
+                Commands.saveItem(
+                    buildJsonObject {
+                        put("kind", "task")
+                        put("title", "Regar as plantas ${index + 1}")
+                        put("agent", bot)
+                        put("date", at)
+                        put("remind", at)
+                        put("ring", true)
+                    },
+                )
+            }
+        tell(*commands.toTypedArray())
+    }
+
+    private fun rings(): Ringing {
+        compose.waitUntil(RINGS_MS) { ringingNow() != null }
+        await(hasText(words.app_watch_isCalling))
+        return requireNotNull(ringingNow())
+    }
+
+    private fun ringing() {
+        val take = ComponentName(context, TakeActivity::class.java)
+        assertFalse("another app can take the call", context.packageManager.getActivityInfo(take, 0).exported)
+        rungByThePhone()
+        rungDuringACall()
+
+        val lia = newId()
+        tell(Commands.addBot(lia, "Lia", "Cuida das plantas", "leaf", "violet"))
+        open(Page.Home)
+        markedToRing("Nina", "Lia", "Nina")
+        refusedWithoutNetwork()
+        rungByARemovedBot(lia)
+        takenFromTheNotice()
+    }
+
+    /** The app closed: the notice the phone asks for, which its word takes away. */
+    private fun rungByThePhone() {
+        screen.moveToState(Lifecycle.State.CREATED)
+        phoneRings("r1")
+        waitOnScreen("no notice of the ring") { noticeOf("ringing") != null }
+        assertEquals(2, NotificationCompat.getActionCount(requireNotNull(noticeOf("ringing"))))
+        assertTrue("ringing opened the call", graph.live == null)
+        FromPhone.heard(context, Paired.RING_OVER, "r1".encodeToByteArray())
+        waitOnScreen("the notice stayed after the phone answered") { noticeOf("ringing") == null }
+        screen.moveToState(Lifecycle.State.RESUMED)
+    }
+
+    private fun rungDuringACall() {
+        open(Page.Calls)
+        press(hasText("Nina"))
+        waitOnScreen("the server did not take the call") { graph.live?.since != null }
+        screen.moveToState(Lifecycle.State.CREATED)
+        phoneRings("r2")
+        SystemClock.sleep(SETTLE_MS)
+        assertTrue("it rang over a call", noticeOf("ringing") == null)
+        screen.moveToState(Lifecycle.State.RESUMED)
+        hangUp()
+    }
+
+    private fun refusedWithoutNetwork() {
+        rings()
+        seen("chamada")
+        assertTrue("ringing opened the call", graph.live == null)
+        aFingerFits(hasContentDescription(words.call_answer))
+        wall.shut()
+        await(hasText(words.call_states.getValue("onHold")))
+        seen("chamada-sem-rede")
+        wall.open()
+        graph.tell { retryNow() }
+        await(hasText(words.app_watch_isCalling))
+        press(hasContentDescription(words.call_notNow))
+        waitOnScreen("it still rings") { ringingNow() == null }
+        assertTrue("refusing opened the call", graph.live == null)
+    }
+
+    private fun rungByARemovedBot(bot: String) {
+        rings()
+        tell(Command("removeAgent", buildJsonObject { put("agentId", bot) }))
+        press(hasContentDescription(words.call_answer))
+        await(hasText(words.call_failed))
+        seen("chamada-recusada")
+        waitOnScreen("it still rings") { ringingNow() == null }
+        open(Page.Home)
+    }
+
+    private fun takenFromTheNotice() {
+        val id = rings().id
+        val taken = Intent(context, TakeActivity::class.java).putExtra(TakeActivity.RING, id)
+        context.startActivity(taken.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        await(hasContentDescription(words.app_watch_hangUp))
+        waitOnScreen("the server did not take the call") { graph.live?.since != null }
+        hangUp()
     }
 
     private fun conversations() = workspace()?.conversations?.size ?: 0
@@ -392,6 +847,11 @@ class WatchWalkTest : Walk() {
         open(Page.Today)
         keepScreen("hoje-letras-grandes")
         node(hasText(words.app_watch_talk)).performScrollTo().assertIsDisplayed()
+        open(Page.Note)
+        say()
+        node(hasText(words.app_watch_right)).performScrollTo().assertIsDisplayed()
+        keepScreen("anotar-letras-grandes")
+        open(Page.Home)
         shell("settings put system font_scale 1.0")
         portuguese()
     }

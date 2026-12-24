@@ -12,7 +12,8 @@ pub(super) fn may_be_spoken(call: &ToolCall) -> bool {
         Action::Read { .. }
         | Action::Search { .. }
         | Action::Ask { .. }
-        | Action::WebSearch { .. } => true,
+        | Action::WebSearch { .. }
+        | Action::Lookup { .. } => true,
         Action::Own { .. } => toolbox::only_reads(&call.tool),
         Action::Browser { deed, needs, .. } => !deed.changes() && matches!(needs, Needs::Nothing),
         Action::Write { .. }

@@ -13,6 +13,16 @@ sealed interface Tap {
         val act: Act,
     ) : Tap
 
+    /** A summary spoken by the server, only ever on a touch. */
+    data class Hear(
+        val piece: String,
+    ) : Tap
+
+    /** A call to a bot, which only the button of a widget of the app may ask for: no address does. */
+    data class Call(
+        val bot: String,
+    ) : Tap
+
     /** The choices of the widget itself. */
     data object Choose : Tap
 }
@@ -96,6 +106,8 @@ sealed interface Scene {
         val name: String,
         val line: String,
         val open: Tap,
+        /** The same conversation, already listening. */
+        val talk: Tap,
         val shortcuts: List<Shortcut>,
     ) : Scene
 
@@ -112,12 +124,16 @@ sealed interface Scene {
         val waiting: String,
     ) : Scene
 
-    data class Request(
+    /** A bot, what it says in two lines and the buttons under it: a request, or the morning. */
+    data class Said(
         val face: Face,
         val title: String,
         val line: String,
         val open: Tap,
         val keys: List<Key>,
+        /** A request stands out: its line and the edge of the card are orange. */
+        val waits: Boolean = false,
+        override val since: String? = null,
     ) : Scene
 
     data class Next(
@@ -214,4 +230,32 @@ sealed interface Scene {
         val stages: List<Stage>,
         val open: Tap,
     ) : Scene
+
+    data class Money(
+        val title: String,
+        val amount: String,
+        val note: String,
+        /** Over the ceiling: said by the words, and by their colour. */
+        val over: Boolean,
+        /** Nothing without a ceiling, and so no bar. */
+        val part: Float?,
+        val open: Tap,
+        override val since: String? = null,
+    ) : Scene
+
+    data class Week(
+        val title: String,
+        val line: String,
+        val numbers: List<Measure>,
+        val open: Tap,
+        override val since: String? = null,
+    ) : Scene
 }
+
+/** A number of the week and how far it got. */
+data class Measure(
+    val label: String,
+    val value: String,
+    val part: Float,
+    val color: String,
+)

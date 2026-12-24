@@ -19,6 +19,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true
+sha2.workspace = true
 tempfile.workspace = true
 
 # Says whether two names are one file, which the standard library tells only on Unix.

@@ -10,6 +10,7 @@ import anarchy.shared.contract.Pairing
 import anarchy.shared.contract.Wire
 import anarchy.shared.link.Invitation
 import anarchy.shared.link.Paired
+import anarchy.shared.link.Rung
 import anarchy.shared.link.Told
 import android.app.KeyguardManager
 import android.content.Context
@@ -33,6 +34,17 @@ object Watch {
         context: Context,
         tag: String,
     ) = Paired.send(context, Paired.GONE, tag.encodeToByteArray())
+
+    /** The watch may be asleep, with no link of its own to hear of it. */
+    fun rings(
+        context: Context,
+        rung: Rung,
+    ) = Paired.send(context, Paired.RING, Wire.encodeToString(Rung.serializer(), rung).encodeToByteArray())
+
+    fun rangOver(
+        context: Context,
+        ringId: String,
+    ) = Paired.send(context, Paired.RING_OVER, ringId.encodeToByteArray())
 
     /** What the watch sends, which arrives away from the screen. */
     fun heard(

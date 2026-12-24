@@ -47,17 +47,13 @@ pub async fn program<E: Engine>(name: &str, engine: impl FnOnce(PathBuf) -> E) -
         return ExitCode::FAILURE;
     };
     let engine = Arc::new(engine(PathBuf::from(data)));
-    let done = serve(engine, tokio::io::stdin(), tokio::io::stdout(), IDLE).await;
-    // The process has to be ended here: the thread that reads the input cannot be stopped, and the
-    // runtime would wait for it. A program left alone would stay until the next request woke that
-    // read, take it with it and leave it unanswered.
-    match done {
-        Ok(()) => process::exit(0),
-        Err(error) => {
-            eprintln!("{name}: {error}");
-            process::exit(1)
-        }
+    let served = serve(engine, tokio::io::stdin(), tokio::io::stdout(), IDLE).await;
+    if let Err(error) = &served {
+        eprintln!("{name}: {error}");
     }
+    // The read that waits for the next request cannot be cut short: the program would stay only to
+    // take that request and lose it. Ended here, the server finds it gone and starts another.
+    process::exit(i32::from(served.is_err()))
 }
 
 /// # Errors

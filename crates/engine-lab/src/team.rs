@@ -11,7 +11,8 @@ use std::{
 
 use anarchy_core::{Core, Event, Programs, Request, Settings, Vault};
 use anarchy_store::{
-    AgentId, Color, ConversationId, Engine, MessageId, Profile, ProjectId, Shape, Store,
+    AgentId, Color, ConversationId, Engine, FactSubject, Learned, MessageId, NewNote, PersonId,
+    Profile, ProjectId, Shape, Store,
 };
 use anyhow::{Context, Result};
 use tempfile::TempDir;
@@ -116,6 +117,22 @@ impl Team {
         Ok(Self { core, ..self })
     }
 
+    /// Stops the core, has `seed` write straight into the database, which only one server holds
+    /// at a time, and starts another on it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `seed` does, or the database cannot be opened.
+    pub async fn seeded(self, seed: impl AsyncFnOnce(&Store) -> Result<()>) -> Result<Self> {
+        let database = self.database();
+        self.core.shutdown().await;
+        let store = Store::open(&database)?;
+        seed(&store).await?;
+        store.close();
+        let core = core(&self.folder, self.settings.clone()).await?;
+        Ok(Self { core, ..self })
+    }
+
     /// # Errors
     ///
     /// Fails when the core refuses the agent.
@@ -216,4 +233,33 @@ async fn core(folder: &TempDir, settings: Settings) -> Result<Core> {
     let vault = Vault::open(&folder.path().join("vault.key"))?;
     let (core, _) = Core::start_watched(store, settings, Some(vault)).await?;
     Ok(core)
+}
+
+/// Keeps what a person told a bot, however little room the bot has for it. `at` orders it among
+/// the others.
+///
+/// # Errors
+///
+/// Fails when the database does not take it.
+pub async fn keep_note(
+    store: &Store,
+    project_id: &ProjectId,
+    agent: &AgentId,
+    from: &ConversationId,
+    person: &PersonId,
+    text: &str,
+    at: i64,
+) -> Result<()> {
+    let note = NewNote {
+        agent_id: agent.clone(),
+        owner: Some(person.clone()),
+        text: text.to_owned(),
+        subject: FactSubject::Other,
+        origin: Learned::Told,
+        until: None,
+    };
+    store
+        .propose_note(project_id.clone(), from.clone(), note, true, at)
+        .await?;
+    Ok(())
 }

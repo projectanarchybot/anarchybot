@@ -153,6 +153,24 @@ pub(crate) fn word_set(text: &str, looked_at: usize) -> HashSet<String> {
     found
 }
 
+/// What part of `whole` is `some`, counts of words.
+pub(crate) fn part(some: usize, whole: usize) -> f32 {
+    #[expect(clippy::cast_precision_loss, reason = "a few hundred words at most")]
+    let part = some as f32 / whole.max(1) as f32;
+    part
+}
+
+/// How many words two texts have in common, and how many the shorter and both together have.
+pub(crate) fn overlap(one: &str, other: &str, looked_at: usize) -> (usize, usize, usize) {
+    let (one, other) = (word_set(one, looked_at), word_set(other, looked_at));
+    let both = one.intersection(&other).count();
+    (
+        both,
+        one.len().min(other.len()),
+        one.len() + other.len() - both,
+    )
+}
+
 /// Words too common, in Portuguese or in English, to tell one agent from another.
 #[rustfmt::skip]
 fn is_common(word: &str) -> bool {

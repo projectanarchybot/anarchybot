@@ -2,6 +2,8 @@
 FROM node:24-bookworm-slim AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
+# Where the screen reads the number of the release.
+COPY Cargo.toml /
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY web .
 RUN npm run build
@@ -14,7 +16,10 @@ COPY docker/sherpa-lib docker/notices docker/
 RUN docker/sherpa-lib /sherpa > /sherpa.dir
 COPY crates crates
 RUN --mount=type=bind,from=web,source=/web/node_modules,target=/modules docker/notices /modules > /NOTICES.txt
+# What the program takes inside from the folder of the screen, by its place there.
 COPY web/content-security-policy.txt web/
+# The page of a form is drawn with the colours of the screen.
+COPY web/src/app.css web/src/
 COPY --from=web /web/dist /screen
 RUN SHERPA_ONNX_LIB_DIR=$(cat /sherpa.dir) ANARCHY_WEB=/screen cargo build --release --locked \
     --bin anarchy-bot --bin anarchy-voice --features anarchy-voice/sherpa \

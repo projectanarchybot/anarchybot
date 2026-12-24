@@ -1,36 +1,38 @@
 //! The program itself: looking for a newer one in our page of releases, changing to it, and
-//! asking to be started again. What is run is only ever what matches the sum published there, and
-//! it is tried against a copy of the database before it takes the place of this one.
+//! asking to be started again. What is run is only ever what matches the sum of the file a release
+//! is signed by (see [`channel`]), and it is tried against a copy of the database before it takes
+//! the place of this one.
+
+mod channel;
 
 use std::{
     env::consts::EXE_SUFFIX,
     fs, io,
     path::{Path, PathBuf},
     process::Stdio,
-    sync::{Arc, Mutex, PoisonError, atomic::AtomicU64},
+    sync::{Arc, Mutex, Once, PoisonError, atomic::AtomicU64},
     time::Duration,
 };
 
 use anarchy_core::{Core, CoreError, now};
 use anarchy_store::{Looking, backups};
 use anarchy_tools::{DownloadError, Http, Wanted, download, read};
-use anyhow::{Context, Result, bail};
-use serde::Deserialize;
+use anyhow::{Context, Result, bail, ensure};
+use axum::{extract, http::StatusCode};
 use tokio::{process::Command, time::timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::{App, DATABASE, wire::ProgramState};
 
-/// Where the releases are told of. Only a test takes another, and only of this machine.
-const RELEASES: &str = "https://api.github.com/repos/projectanarchybot/anarchybot/releases/latest";
-/// What the files of a release begin with.
-const FILES: &str = "https://github.com/projectanarchybot/anarchybot/releases/download/";
-const SUMS: &str = "SHA256SUMS";
+/// Where the releases are. Only a test takes another, and only of this machine.
+const RELEASES: &str = "https://github.com/projectanarchybot/anarchybot/releases";
+/// The public keys that sign them, the main one and the spare.
+const KEYS: &str = include_str!("../release-keys.txt");
 /// The programs a release brings, without what the system ends them with.
 const PROGRAMS: [&str; 3] = ["anarchy-bot", "anarchy-voice", "anarchy-botw"];
-/// Far more than an answer about one release takes.
+/// Far more than the file of one release and its signature take.
 const LONGEST_ANSWER: usize = 1024 * 1024;
-const LARGEST_PACKAGE: u64 = 512 * 1024 * 1024;
+const LONGEST_SIGNATURE: usize = 1024;
 const DOWNLOAD_WITHIN: Duration = Duration::from_secs(30 * 60);
 /// How long a new program has to open a copy of the database and say it is well.
 const TRY_WITHIN: Duration = Duration::from_secs(60);
@@ -49,6 +51,18 @@ fn package() -> &'static str {
         ("macos", "x86_64") => "anarchy-bot-macos-x64.tar.gz",
         ("windows", "x86_64") => "anarchy-bot-windows-x64.zip",
         _ => "",
+    }
+}
+
+/// Where the owner asks to update with no socket, which is closed to an app too old for this server:
+/// a post of nothing, answered `202` or, when it cannot be done now, `409`. It never changes.
+pub(crate) const PATH: &str = "/program/update";
+
+/// Asks to update, as `updateProgram` does.
+pub(crate) async fn asked(extract::State(app): extract::State<Arc<App>>) -> StatusCode {
+    match app.update_program() {
+        true => StatusCode::ACCEPTED,
+        false => StatusCode::CONFLICT,
     }
 }
 
@@ -95,8 +109,11 @@ pub(crate) struct Program {
     /// This program, as a file.
     path: PathBuf,
     releases: String,
-    /// What the files of a release have to begin with.
-    files: String,
+    keys: Vec<channel::Key>,
+    /// Where what a change needs is put, and the last good file of a release is kept.
+    folder: PathBuf,
+    /// Said once: that with no key nothing is taken.
+    unsigned: Once,
     /// Inside a container the program is changed with the image.
     contained: bool,
     state: Mutex<State>,
@@ -106,40 +123,34 @@ pub(crate) struct Program {
     at_once: Mutex<CancellationToken>,
 }
 
-#[derive(Deserialize)]
-struct Told {
-    tag_name: String,
-    #[serde(default)]
-    assets: Vec<Asset>,
-}
-
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    size: u64,
-    browser_download_url: String,
-}
-
 impl Program {
     /// # Errors
     ///
-    /// Fails when another place of releases is given that is not of this machine.
-    pub(crate) fn new(path: PathBuf, releases: Option<String>, contained: bool) -> Result<Self> {
-        let (releases, files) = match releases {
-            None => (RELEASES.to_owned(), FILES.to_owned()),
+    /// Fails when another place of releases is given that is not of this machine, or when a key
+    /// cannot be read. Keys are only given with such another place, to test with.
+    pub(crate) fn new(
+        path: PathBuf,
+        releases: Option<String>,
+        keys: Option<String>,
+        contained: bool,
+        folder: PathBuf,
+    ) -> Result<Self> {
+        let (releases, keys) = match releases {
+            None => (RELEASES.to_owned(), KEYS.to_owned()),
             Some(other) => {
-                let here = other
-                    .strip_prefix("http://127.0.0.1:")
-                    .and_then(|rest| rest.split('/').next())
-                    .context("releases are only taken from GitHub or from this machine")?;
-                let files = format!("http://127.0.0.1:{here}/");
-                (other, files)
+                ensure!(
+                    other.starts_with("http://127.0.0.1:"),
+                    "releases are only taken from GitHub or from this machine"
+                );
+                (other, keys.unwrap_or_else(|| KEYS.to_owned()))
             }
         };
         Ok(Self {
             path,
             releases,
-            files,
+            keys: channel::keys(&keys)?,
+            folder,
+            unsigned: Once::new(),
             contained,
             state: Mutex::default(),
             restart: CancellationToken::new(),
@@ -189,36 +200,43 @@ impl Program {
 
     /// The release that is newer than this program and has a package of this computer.
     async fn newer(&self) -> Result<Option<Release>, DownloadError> {
+        if self.keys.is_empty() {
+            self.unsigned.call_once(|| {
+                tracing::warn!("this program carries no key of releases: it takes no update");
+            });
+            return Ok(None);
+        }
         let http = Http::new().map_err(|_| DownloadError::Network)?;
-        let told = match read(&http, &self.releases, LONGEST_ANSWER).await {
+        let told = format!("{}/latest/download/{}", self.releases, channel::FILE);
+        let bytes = match read(&http, &told, LONGEST_ANSWER).await {
             // Nothing was released yet.
             Err(DownloadError::Missing) => return Ok(None),
-            told => told?,
+            bytes => bytes?,
         };
-        let told: Told = serde_json::from_slice(&told).map_err(|_| DownloadError::Network)?;
-        let version = told.tag_name.trim_start_matches('v');
-        // Never an older one, nor the same again.
-        if !is_newer(version, env!("CARGO_PKG_VERSION")) {
-            return Ok(None);
-        }
-        let ours = |name: &str| {
-            let found = told.assets.iter().find(|asset| asset.name == name);
-            found.filter(|asset| asset.browser_download_url.starts_with(&self.files))
+        let signature = match read(&http, &format!("{told}.sig"), LONGEST_SIGNATURE).await {
+            Err(DownloadError::Missing) => return Err(DownloadError::Checksum),
+            signature => signature?,
         };
-        let (Some(packed), Some(sums)) = (ours(package()), ours(SUMS)) else {
-            return Ok(None);
-        };
-        let sums = read(&http, &sums.browser_download_url, LONGEST_ANSWER).await?;
-        let sha256 =
-            sum_of(&String::from_utf8_lossy(&sums), &packed.name).ok_or(DownloadError::Checksum)?;
-        if packed.size > LARGEST_PACKAGE {
+        let told =
+            channel::signed(&bytes, &signature, &self.keys).ok_or(DownloadError::Checksum)?;
+        // An older file than one already seen may name a version found to be bad since.
+        if told.serial < channel::seen(&self.folder) {
             return Err(DownloadError::Checksum);
         }
-        Ok(Some(Release {
-            version: version.to_owned(),
-            address: packed.browser_download_url.clone(),
-            bytes: packed.size,
-            sha256,
+        channel::keep(&self.folder, &bytes, &signature)?;
+        let offer = told
+            .offer(env!("CARGO_PKG_VERSION"), package())
+            .map_err(|_| DownloadError::Checksum)?;
+        Ok(offer.map(|offer| Release {
+            address: format!(
+                "{}/download/v{}/{}",
+                self.releases,
+                offer.version,
+                package()
+            ),
+            version: offer.version,
+            bytes: offer.bytes,
+            sha256: offer.sha256,
         }))
     }
 }
@@ -284,7 +302,7 @@ impl App {
         let Some(release) = self.program.state().newer.clone() else {
             return Ok(false);
         };
-        let beside = self.data.join("update");
+        let beside = &self.program.folder;
         let trial = beside.join("try");
         let new = beside.join("new");
         // What a try before left is of no use.
@@ -488,29 +506,6 @@ fn with_end(path: &Path, end: &str) -> PathBuf {
     named.into()
 }
 
-/// `1.2.3` against `1.2.0`. What is not three numbers is never newer.
-fn is_newer(found: &str, ours: &str) -> bool {
-    let numbers = |version: &str| {
-        let mut parts = version.split('.').map(|part| part.parse::<u64>().ok());
-        let numbers = (parts.next()??, parts.next()??, parts.next()??);
-        parts.next().is_none().then_some(numbers)
-    };
-    match (numbers(found), numbers(ours)) {
-        (Some(found), Some(ours)) => found > ours,
-        _ => false,
-    }
-}
-
-/// The sum of a file in what `sha256sum` writes.
-fn sum_of(sums: &str, name: &str) -> Option<String> {
-    sums.lines().find_map(|line| {
-        let (sum, file) = line.split_once(char::is_whitespace)?;
-        let file = file.trim_start().trim_start_matches('*');
-        let written = sum.len() == 64 && sum.bytes().all(|byte| byte.is_ascii_hexdigit());
-        (file == name && written).then(|| sum.to_ascii_lowercase())
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use anyhow::Result;
@@ -518,31 +513,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_later_version_is_newer() {
-        assert!(is_newer("1.0.0", "0.9.9"));
-        assert!(is_newer("0.0.10", "0.0.9"));
-        assert!(!is_newer("0.0.0", "0.0.0"));
-        assert!(!is_newer("0.9.0", "1.0.0"));
-        assert!(!is_newer("1.0", "0.9.0"));
-        assert!(!is_newer("1.0.0-beta", "0.9.0"));
-    }
-
-    #[test]
-    fn reads_the_sum_of_one_file() {
-        let sum = "A".repeat(64);
-        let sums = format!("{sum}  one.tar.gz\nabc  two.zip\n");
-
-        assert_eq!(sum_of(&sums, "one.tar.gz"), Some("a".repeat(64)));
-        assert_eq!(sum_of(&sums, "two.zip"), None);
-        assert_eq!(sum_of(&sums, "three"), None);
-    }
-
-    #[test]
     fn releases_are_only_taken_from_github_or_this_machine() {
-        let elsewhere = Some("https://example.com/latest".to_owned());
+        let of = |releases: Option<&str>| {
+            let releases = releases.map(str::to_owned);
+            Program::new(PathBuf::new(), releases, None, false, PathBuf::new())
+        };
 
-        assert!(Program::new(PathBuf::new(), elsewhere, false).is_err());
-        assert!(Program::new(PathBuf::new(), None, false).is_ok());
+        assert!(of(Some("https://example.com/releases")).is_err());
+        assert!(of(Some("http://127.0.0.1:1")).is_ok());
+        assert!(of(None).is_ok());
+    }
+
+    #[test]
+    fn carries_no_key_or_the_main_and_the_spare() -> Result<()> {
+        let carried = channel::keys(KEYS)?.len();
+
+        assert!(carried == 0 || carried == 2, "{carried} keys");
+        Ok(())
     }
 
     #[test]

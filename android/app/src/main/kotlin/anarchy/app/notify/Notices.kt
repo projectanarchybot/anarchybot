@@ -5,6 +5,7 @@ package anarchy.app.notify
 
 import anarchy.app.EXTRA_PLACE
 import anarchy.app.MainActivity
+import anarchy.app.call.RingActivity
 import anarchy.app.graph
 import anarchy.app.wear.Watch
 import anarchy.shared.contract.Agent
@@ -14,13 +15,17 @@ import anarchy.shared.generated.Words
 import anarchy.shared.glance.ANSWERED_FROM_OUTSIDE
 import anarchy.shared.look.facePicture
 import anarchy.shared.look.named
+import anarchy.shared.look.pageWordsOf
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.Bundle
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -34,6 +39,7 @@ private const val REQUESTS = "requests"
 private const val ANSWERS = "answers"
 const val OPEN_CHANNEL = "open"
 private const val CALLS = "calls"
+private const val RINGING = "ringing"
 private const val SAID_BACK = "saidBack"
 
 /** Those a voice may allow, as far as the app can tell: the server has the last word. */
@@ -41,6 +47,9 @@ private val BY_VOICE = setOf("read", "search", "web", "ask")
 
 private const val FACE_PX = 128
 private const val CONVERSATION = "#/conversa/"
+
+/** The browser of a conversation, which the app opens on the web. */
+const val BROWSER_PLACE = "#/navegador/"
 
 class Notice(
     /** Two notices with the same tag take each other's place. */
@@ -59,7 +68,8 @@ class Notice(
     /** What a locked device that hides the words says in their place. */
     val locked: String? = null,
 ) {
-    val conversationId: String? get() = place.removePrefix(CONVERSATION).takeIf { it != place }
+    val conversationId: String?
+        get() = listOf(CONVERSATION, BROWSER_PLACE).firstOrNull(place::startsWith)?.let(place::removePrefix)
 
     fun with(
         body: String = this.body,
@@ -76,8 +86,13 @@ fun noticeOf(
 ) = Notice(
     tag = request.conversationId,
     title = words.wants(name, words.requestNames[request.approval.kind] ?: request.approval.kind),
-    body = request.approval.command ?: request.approval.target,
-    place = "$CONVERSATION${request.conversationId}",
+    body =
+        if (request.approval.proof) {
+            pageWordsOf(words.language).browser_proof
+        } else {
+            request.approval.command ?: request.approval.target
+        },
+    place = "${if (request.approval.proof) BROWSER_PLACE else CONVERSATION}${request.conversationId}",
     approvalId = request.approval.id.takeIf { request.approval.kind in ANSWERED_FROM_OUTSIDE },
     spoken = request.approval.kind in BY_VOICE,
     locked = words.app_waitsForYou(name),
@@ -128,10 +143,19 @@ object Notices {
                 NotificationChannel(ANSWERS, words.app_channelAnswers, NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(OPEN_CHANNEL, words.app_channelOpen, NotificationManager.IMPORTANCE_MIN),
                 NotificationChannel(CALLS, words.app_channelCall, NotificationManager.IMPORTANCE_DEFAULT),
+                ringingChannel(words),
                 NotificationChannel(WORKING_CHANNEL, words.app_channelWorking, NotificationManager.IMPORTANCE_LOW),
             ),
         )
     }
+
+    /** A call that comes in sounds as the phone does. */
+    private fun ringingChannel(words: Words) =
+        NotificationChannel(RINGING, words.app_channelRinging, NotificationManager.IMPORTANCE_HIGH).apply {
+            val usage = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build()
+            setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), usage)
+            enableVibration(true)
+        }
 
     fun allowed(context: Context) =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -227,39 +251,82 @@ object Notices {
         if (shown?.notification?.extras?.getBoolean(SAID_BACK) != true) cancel(context, tag)
     }
 
-    /** The call of the car, with the button that hangs it up. */
+    /** The address of the screen of a call, as in the web. */
+    fun callPlace(conversationId: String) = "#/ligacao/$conversationId"
+
+    /** The notice of a call going on, with the button that hangs it up. */
+    fun ongoing(
+        context: Context,
+        words: Words,
+        name: String,
+        place: String,
+    ): Notification =
+        NotificationCompat
+            .Builder(context, CALLS)
+            .setSmallIcon(Shared.drawable.notice_mark)
+            .setContentText(words.app_inCall)
+            .setStyle(NotificationCompat.CallStyle.forOngoingCall(caller(name), act(context, AnswerReceiver.HANG_UP)))
+            // The system takes the style of a call only with this, and it opens nothing by itself.
+            .setFullScreenIntent(open(context, place), false)
+            .setContentIntent(open(context, place))
+            .setOngoing(true)
+            .build()
+
+    /** The call of the car, or one the system let no service hold. */
     fun calling(
         context: Context,
         words: Words,
         name: String,
     ) {
         if (!allowed(context)) return
-        val hangUp =
-            PendingIntent.getBroadcast(
-                context,
-                0,
-                Intent(context, AnswerReceiver::class.java).setAction(AnswerReceiver.HANG_UP),
-                PendingIntent.FLAG_IMMUTABLE,
-            )
-        val person =
-            Person
-                .Builder()
-                .setName(name)
-                .build()
-        val notice =
-            NotificationCompat
-                .Builder(context, CALLS)
-                .setSmallIcon(Shared.drawable.notice_mark)
-                .setContentText(words.app_inCall)
-                .setStyle(NotificationCompat.CallStyle.forOngoingCall(person, hangUp))
-                // The system takes the style of a call only with this, and it opens nothing by itself.
-                .setFullScreenIntent(open(context, "#/"), false)
-                .setOngoing(true)
-                .build()
-        context.getSystemService(NotificationManager::class.java).notify(CALLS, 0, notice)
+        context.getSystemService(NotificationManager::class.java).notify(CALLS, 0, ongoing(context, words, name, "#/"))
     }
 
     fun hungUp(context: Context) = cancel(context, CALLS)
+
+    /** A bot calls: it sounds until it is taken or left, and takes the screen of a locked phone. */
+    fun ringing(
+        context: Context,
+        words: Words,
+        name: String,
+    ) {
+        if (!allowed(context)) return
+        val shown = PendingIntent.getActivity(context, 0, ring(context), PendingIntent.FLAG_IMMUTABLE)
+        val answer =
+            PendingIntent.getActivity(context, 1, ring(context).setAction(RingActivity.ANSWER), PendingIntent.FLAG_IMMUTABLE)
+        val notice =
+            NotificationCompat
+                .Builder(context, RINGING)
+                .setSmallIcon(Shared.drawable.notice_mark)
+                .setContentText(words.call_ringing(name))
+                .setStyle(
+                    NotificationCompat.CallStyle.forIncomingCall(caller(name), act(context, AnswerReceiver.HANG_UP), answer),
+                ).setCategory(NotificationCompat.CATEGORY_CALL)
+                .setFullScreenIntent(shown, true)
+                .setContentIntent(shown)
+                .setOngoing(true)
+                .build()
+        notice.flags = notice.flags or Notification.FLAG_INSISTENT
+        context.getSystemService(NotificationManager::class.java).notify(RINGING, 0, notice)
+    }
+
+    /** Stops the ringing. */
+    fun rang(context: Context) = cancel(context, RINGING)
+
+    private fun caller(name: String) = Person.Builder().setName(name).build()
+
+    private fun ring(context: Context) = Intent(context, RingActivity::class.java)
+
+    private fun act(
+        context: Context,
+        action: String,
+    ): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, AnswerReceiver::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
 
     fun cancel(
         context: Context,

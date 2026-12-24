@@ -3,6 +3,7 @@
 package anarchy.app.screens
 
 import anarchy.app.MainActivity
+import anarchy.app.call.From
 import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
@@ -11,13 +12,17 @@ import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.Strip
+import anarchy.shared.contract.FolderCommands
 import anarchy.shared.contract.Message
+import anarchy.shared.contract.PageCommands
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
+import anarchy.shared.state.rows
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import anarchy.shared.state.Card as Held
+import anarchy.shared.state.Row as Told
 
 @Composable
 fun ChatScreen(
@@ -61,18 +68,25 @@ fun ChatScreen(
     // One still to be begun has its id at once, for a picture taken before the first message.
     val early = rememberSaveable(place) { newId() }
     val target = id ?: early
-    val photo = id == null && place.start == "foto"
+    val photo = id == null && (place.start == "foto" || place.start == "recibo")
     val begun =
         when (place.start) {
             "gasto" -> w.app_draftExpense
+            "recibo" -> pageWords().things_photoRequest
             "tarefa" -> w.app_draftTask
             "lista" -> w.app_draftList
+            "semana" -> w.offering_changeAsk
             else -> ""
         }
-    var draft by rememberSaveable(id) { mutableStateOf(if (id == null) begun else "") }
+    var draft by rememberSaveable(id) { mutableStateOf(if (id == null) begun.ifEmpty { place.asking } else "") }
     var after by rememberSaveable(id) { mutableStateOf(false) }
     var attaching by rememberSaveable(id) { mutableStateOf(photo) }
     var listing by rememberSaveable(id) { mutableStateOf(false) }
+    // The cards of calls and meetings whose words are shown.
+    var opened by rememberSaveable(id) { mutableStateOf(emptyList<String>()) }
+    val call = rememberCaller(activity) { way.go(Place.Call(it)) }
+    val going = conversation?.meetings?.find { it.state == "going" }
+    var keeping by rememberSaveable { mutableStateOf(false) }
 
     // What the server does not give without being asked, and who is looking.
     DisposableEffect(id) {
@@ -127,15 +141,54 @@ fun ChatScreen(
     Column(Modifier.fillMaxSize()) {
         val names = agents.joinToString(", ") { it.name }
         val attachments = conversation?.attachments.orEmpty()
-        Header(conversation?.title?.ifEmpty { null } ?: names.ifEmpty { w.newConversation }, way::back, under = names) {
+        // The one bot of a conversation is opened from its title, as the web opens it from there.
+        val itsBot = agents.singleOrNull()?.let { one -> { way.go(Place.Page("agentes", one.id)) } }
+        val title = conversation?.title?.ifEmpty { null } ?: names.ifEmpty { w.newConversation }
+        Header(title, way::back, under = names, open = itsBot) {
+            if (id != null && !state.watches) {
+                val calls = state.workspace?.calls == true
+                when {
+                    agentIds.size == 1 -> {
+                        if (calls) IconButton(Icons.phone, w.call_phone, { call(id, agentIds.first(), From.New) })
+                    }
+
+                    agentIds.size > 1 && going == null -> {
+                        IconButton(Icons.phone, w.meetings_start, { way.go(Place.Meeting(id)) })
+                    }
+
+                    going != null && calls && graph.call == null -> {
+                        IconButton(Icons.phone, w.meetings_join, { call(id, going.chair, From.New) })
+                    }
+                }
+            }
             if (attachments.isNotEmpty()) {
                 IconButton(Icons.paperclip, "${w.conversationMenu_attachments}, ${attachments.size}", { listing = !listing })
             }
-            if (working != null && id != null) {
+            if (state.participates && id != null && !state.workspace?.folders.isNullOrEmpty()) {
+                IconButton(Icons.ellipsis, w.conversationMenu_more, { keeping = true })
+            }
+            val run = state.workspace?.runs?.find { it.conversationId == id && it.state == "running" }
+            if (run != null && state.participates) {
+                Button(
+                    w.stopHere,
+                    { graph.tell { askOnce(PageCommands.stopFlow(run.id)) {} } },
+                    Modifier.testTag("stopFlow"),
+                    height = 40.dp,
+                )
+            } else if (working != null && id != null) {
                 Button(w.stopHere, { graph.tell { stop(id, working.agentId) } }, Modifier.testTag("stop"), height = 40.dp)
             }
         }
+        if (keeping && id != null) {
+            val current =
+                state.workspace
+                    ?.conversations
+                    ?.find { it.id == id }
+                    ?.folderId
+            KeepIn(state, current, { keeping = false }) { graph.tell { write(FolderCommands.move(id, it)) } }
+        }
         Line(state, Modifier.padding(horizontal = 16.dp)) { graph.tell { retryNow() } }
+        going?.let { MeetingStrip(activity, state, it) }
         if (listing) {
             Card(Modifier.padding(horizontal = 16.dp)) {
                 attachments.forEach { Say(it.name, lines = 2) }
@@ -143,6 +196,7 @@ fun ChatScreen(
         }
 
         val messages = conversation?.messages.orEmpty()
+        val rows = conversation?.rows(opened.toSet()).orEmpty()
         val recordings = attachments.mapNotNull { file -> file.saidIn?.let { it to file } }.toMap()
         // The answers to what was asked aloud show their button to be heard.
         val answeringAloud =
@@ -155,6 +209,10 @@ fun ChatScreen(
                     }.map { it.id }
                     .toSet()
             }
+
+        fun toggle(card: String) {
+            opened = if (card in opened) opened - card else opened + card
+        }
         val list = rememberLazyListState()
         val nearOldest by remember(list) {
             derivedStateOf {
@@ -195,16 +253,39 @@ fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
             contentPadding = PaddingValues(16.dp),
         ) {
-            items(messages.asReversed(), key = { it.id }, contentType = { it.agentId == null }) { message ->
-                MessageRow(
-                    activity,
-                    state,
-                    id.orEmpty(),
-                    message,
-                    queued = message.id in state.queued,
-                    recording = recordings[message.id],
-                    spoken = message.id in answeringAloud,
-                )
+            items(
+                rows.asReversed(),
+                key = {
+                    when (it) {
+                        is Told.Said -> it.message.id
+                        is Told.Stood -> it.card.id
+                    }
+                },
+                contentType = { (it as? Told.Said)?.message?.agentId == null },
+            ) { row ->
+                when (row) {
+                    is Told.Said -> {
+                        val message = row.message
+                        MessageRow(
+                            activity,
+                            state,
+                            id.orEmpty(),
+                            message,
+                            queued = message.id in state.queued,
+                            recording = recordings[message.id],
+                            spoken = message.id in answeringAloud,
+                        )
+                    }
+
+                    is Told.Stood -> {
+                        val card = row.card
+                        val open = card.id in opened
+                        when (card) {
+                            is Held.OfCall -> CallCard(card.call, open) { toggle(card.id) }
+                            is Held.OfMeeting -> RecordCard(activity, state, card.meeting, open) { toggle(card.id) }
+                        }
+                    }
+                }
             }
         }
 
@@ -218,6 +299,7 @@ fun ChatScreen(
                     }
                 }
             }
+            OnCall(activity, state, way)
             refused?.let { Failure(w.notDelivered(w.refusal[it.first] ?: it.first)) }
             activities.forEach { doing -> Pill(state, doing) { graph.tell { if (id != null) stopOrResume(id, doing) } } }
             if (working != null) {

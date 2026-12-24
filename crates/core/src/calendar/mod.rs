@@ -165,6 +165,35 @@ pub(crate) fn events_of(
         .collect()
 }
 
+/// Whether an event leaves its person free: marked as free time, or declined by who signs in to
+/// its calendar. A cancelled one has no times at all.
+pub(crate) fn leaves_free(kept: &KeptObject, user: &str) -> bool {
+    let Some(calendar) = ical::parse(&kept.text) else {
+        return false;
+    };
+    let user = user.to_lowercase();
+    // Of one that repeats, what is said of the whole of it: one time declined frees only itself,
+    // and is not told apart here.
+    let whole = calendar
+        .events()
+        .find(|event| event.value("RECURRENCE-ID").is_none())
+        .or_else(|| calendar.events().next());
+    whole.is_some_and(|event| {
+        let free = event
+            .value("TRANSP")
+            .is_some_and(|transp| transp.eq_ignore_ascii_case("TRANSPARENT"));
+        let declined = !user.is_empty()
+            && event.properties.iter().any(|one| {
+                one.name == "ATTENDEE"
+                    && one.value.to_lowercase().ends_with(&format!(":{user}"))
+                    && one
+                        .parameter("PARTSTAT")
+                        .is_some_and(|state| state.eq_ignore_ascii_case("DECLINED"))
+            });
+        free || declined
+    })
+}
+
 /// The instant a day begins in the zone.
 fn start_of(zone: &TimeZone, day: Date) -> Option<i64> {
     schedule::instant(zone, day.to_datetime(jiff::civil::Time::midnight()))

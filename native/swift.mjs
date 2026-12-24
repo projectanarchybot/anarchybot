@@ -12,7 +12,7 @@ const HEADER = '// Made from the web by native/from-web.mjs. Never edit it here.
 const text = (value) => JSON.stringify(value).replace(/\\u([0-9a-f]{4})/g, '\\u{$1}')
 const list = (values) => `[${values.map(text).join(', ')}]`
 
-const SWIFT_TYPES = { string: 'String', number: 'Int', boolean: 'Bool' }
+const SWIFT_TYPES = { string: 'String', number: 'Int', boolean: 'Bool', list: '[String]' }
 
 // A name of the web may be a word of Swift, which takes it only between backticks.
 const KEYWORDS = new Set(
@@ -34,6 +34,12 @@ const SWIFT = {
   divided: (left, right) => `Int((Double(${left}) / Double(${right})).rounded())`,
   round: (code) => `Int(Double(${code}).rounded())`,
   lower: (code) => `(${code}).lowercased()`,
+  upper: (code) => `(${code}).uppercased()`,
+  first: (code) => `String((${code}).prefix(1))`,
+  rest: (code) => `String((${code}).dropFirst())`,
+  joined: (items, between) => `(${items}).joined(separator: ${between})`,
+  found: (pattern, code) => `((${code}).range(of: ${text(pattern)}, options: .regularExpression) != nil)`,
+  grouped: (code, locale) => `(${code}).formatted(.number.locale(Locale(identifier: ${locale})))`,
   when: (test, then, other) => `(${test} ? ${then} : ${other})`,
   pick: (items, at) => `picked([${items}], ${at})`,
   orText: (left, right) => `either(${left}, ${right})`,
@@ -74,7 +80,7 @@ function words({ pt, en }) {
     `public struct ${type}: Words {\n  public init() {}\n${Object.entries(said)
       .map(([name, word]) => definition(name, word))
       .join('\n')}\n}\n`
-  return `${HEADER}public protocol Words: Sendable {\n${contract.join('\n')}\n}\n\n${language('PtWords', pt)}\n${language('EnWords', en)}\n${HELPERS}`
+  return `${HEADER}import Foundation\n\npublic protocol Words: Sendable {\n${contract.join('\n')}\n}\n\n${language('PtWords', pt)}\n${language('EnWords', en)}\n${HELPERS}`
 }
 
 const camel = (name) => name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())

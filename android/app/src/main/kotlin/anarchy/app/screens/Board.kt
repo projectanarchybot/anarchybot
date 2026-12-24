@@ -53,7 +53,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,7 +69,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
@@ -201,6 +199,7 @@ fun BoardScreen(
                             color = if (one == stage) tone else colors.muted,
                             weight = FontWeight.Medium,
                             lines = 1,
+                            fitted = true,
                         )
                     }
                 }
@@ -429,7 +428,7 @@ private fun BoardCard(
                 when {
                     stage == "done" -> item.doneAt?.let { finishedAt(it) }
                     stage == "todo" -> item.day?.let(w::dayFor)
-                    stage == "doing" && activityNow?.state == "working" -> activityNow.since?.let { since(it) }
+                    stage == "doing" && activityNow?.state == "working" -> activityNow.since?.let { stopwatch(rememberNow() - it) }
                     else -> null
                 }
             if (time != null) Say(time, size = LetterSizes.s13, color = colors.muted)
@@ -441,19 +440,6 @@ private fun BoardCard(
             }
         }
     }
-}
-
-/** The time since `from`, counted while it is on screen. */
-@Composable
-private fun since(from: Long): String {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(SECOND_MS)
-            now = System.currentTimeMillis()
-        }
-    }
-    return stopwatch(now - from)
 }
 
 /** Where a bot is needed and there is none: every one of them is made by the person. */

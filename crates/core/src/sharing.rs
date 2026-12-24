@@ -542,6 +542,7 @@ fn arriving(
                     check: None,
                     watch: None,
                     ring: false,
+                    model: None,
                 },
             };
             routines.push(routines::checked(plan)?.0);

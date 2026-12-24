@@ -33,5 +33,9 @@ export default defineConfig({
     // The same program took 30 ms on one machine of GitHub and 48 ms on another: what goes over is measured again.
     { name: 'speed', testMatch: 'speed.spec.ts', fullyParallel: false, workers: 1, retries: 1, use: { trace: withoutPictures } },
   ],
-  webServer: { command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173' },
+  webServer: [
+    { command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173' },
+    // The panel of the extension, as `npm run extension` leaves it.
+    { command: 'npx vite preview -c vite.extension.config.ts --host 127.0.0.1 --port 4175 --strictPort', url: 'http://127.0.0.1:4175/panel.html' },
+  ],
 })

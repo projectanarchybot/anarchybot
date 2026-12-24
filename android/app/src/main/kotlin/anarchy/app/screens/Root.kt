@@ -1,32 +1,48 @@
 // Which screen is on, and the way back through them.
 package anarchy.app.screens
 
+import anarchy.app.Graph
 import anarchy.app.MainActivity
+import anarchy.app.R
+import anarchy.app.call.From
 import anarchy.app.graph
+import anarchy.app.notify.BROWSER_PLACE
+import anarchy.app.ui.Button
+import anarchy.app.ui.Opening
+import anarchy.shared.contract.CallCommands
 import anarchy.shared.link.LinkState
 import anarchy.shared.look.AnarchyTheme
 import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
 import android.graphics.Color
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 
 sealed interface Place {
     data object Home : Place
@@ -54,15 +70,33 @@ sealed interface Place {
 
     data object Board : Place
 
+    /** A page opened from the apps: which app, and what of it is open. */
+    data class Page(
+        val app: String,
+        val arg: String = "",
+    ) : Place
+
     data object Agenda : Place
 
     /** A conversation, or one still to be begun with these bots. `seek` is a message to be shown. */
     data class Chat(
         val id: String?,
         val agentIds: List<String> = emptyList(),
-        /** What a widget asked to begin with: `foto`, `gasto`, `tarefa` or `lista`. */
+        /** What a widget asked to begin with: `foto`, `gasto`, `tarefa`, `lista`, `falar` or `semana`. */
         val start: String = "",
+        /** A request already written in the box, for the person to send. */
+        val asking: String = "",
         val seek: String? = null,
+    ) : Place
+
+    /** The call of a conversation. */
+    data class Call(
+        val conversationId: String,
+    ) : Place
+
+    /** Where the meeting of a group is marked. */
+    data class Meeting(
+        val conversationId: String,
     ) : Place
 }
 
@@ -91,11 +125,20 @@ class Way(
     fun replace(place: Place) {
         stack[stack.lastIndex] = place
     }
+
+    /** Leaves a screen of a conversation for the conversation, without it twice on the way back. */
+    fun toChat(conversationId: String) {
+        val before = stack.getOrNull(stack.lastIndex - 1)
+        if (before is Place.Chat && before.id == conversationId) back() else replace(Place.Chat(conversationId))
+    }
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun Root(activity: MainActivity) {
+fun Root(
+    activity: MainActivity,
+    cold: Boolean,
+) {
     val graph = activity.graph
     val choices = graph.choices
     AnarchyTheme(choices.theme, graph.words()) {
@@ -125,18 +168,30 @@ fun Root(activity: MainActivity) {
                 }
                 if (graph.locked) Locked(activity)
             }
+            var opening by remember { mutableStateOf(cold) }
+            if (opening) Opening({ graph.firstScreen() }) { opening = false }
         }
+        // The window had the logo until the app drew: from here on it is only its colour.
+        LaunchedEffect(Unit) { activity.window.setBackgroundDrawableResource(R.color.first_window) }
     }
+}
+
+/** Waits for the first screen to have what it shows. */
+private suspend fun Graph.firstScreen() {
+    session?.state?.first { it.workspace != null || it.link != LinkState.Connecting }
 }
 
 /** The screen an address leads to, over the first one. */
 private fun placeOf(address: String): Place? {
     val parts = address.removePrefix("#/").split('/')
     return when (parts.first()) {
-        "conversa" -> Place.Chat(parts[1])
+        // The app has no browser of its own: its conversation shows behind the one opened on the web.
+        "conversa", "navegador" -> Place.Chat(parts[1])
+        "ligacao" -> Place.Call(parts[1])
         "nova" -> if (parts.size == 1) Place.New() else Place.Chat(null, listOf(parts[1]), parts.getOrElse(2) { "" })
         "pedidos" -> Place.Requests
         "novo-bot" -> Place.NewBot
+        "rotinas" -> Place.Page("rotinas")
         else -> null
     }
 }
@@ -152,29 +207,136 @@ fun Inside(
         if (asked == null) return@LaunchedEffect
         way.tab(Place.Home)
         // The box of the first screen listens.
-        if (asked == "#/falar") activity.talking = true
+        if (asked.endsWith("/falar")) activity.talking = true
         placeOf(asked)?.let(way::go)
+        val server = activity.graph.session?.server
+        if (server != null && asked.startsWith(BROWSER_PLACE)) open(activity, "${server.origin}/$asked")
         activity.asked = null
     }
     BackHandler(way.canGoBack) { way.back() }
-    when (val place = way.here) {
-        Place.Home -> HomeScreen(activity, state, way)
-        Place.Chats -> ChatsScreen(activity, state, way)
-        Place.Apps -> AppsScreen(activity, state, way)
-        Place.Requests -> RequestsScreen(activity, state, way)
-        Place.Settings -> SettingsScreen(activity, way)
-        Place.NewBot -> NewBotScreen(activity, state, way)
-        Place.Search -> SearchScreen(activity, state, way)
-        is Place.Folder -> FolderScreen(state, way, place.id)
-        is Place.New -> NewTalkScreen(activity, state, way, place)
-        Place.Board -> BoardScreen(activity, state, way)
-        Place.Agenda -> AgendaScreen(activity, state, way)
-        is Place.Chat -> ChatScreen(activity, state, way, place)
+    val graph = activity.graph
+    val call = graph.call
+    val answer = rememberCaller(activity) { way.go(Place.Call(it)) }
+    // "Ligar" of a widget: the call of the latest talk with that bot, once it is known whether the
+    // server is there. A bot never spoken to has no conversation to call in yet, so it is opened.
+    val dialing = graph.dialing
+    val reaching = state.link != LinkState.Online && state.link !is LinkState.Offline
+    LaunchedEffect(dialing, reaching, state.workspace == null) {
+        val bot = dialing ?: return@LaunchedEffect
+        val conversations = state.workspace?.conversations
+        if (reaching || conversations == null) return@LaunchedEffect
+        graph.dialing = null
+        way.tab(Place.Home)
+        val talk = conversations.filter { it.agentIds == listOf(bot) }.maxByOrNull { it.updatedAt }
+        if (talk == null) {
+            way.go(Place.Chat(null, listOf(bot)))
+        } else {
+            answer(talk.id, bot, From.New)
+        }
+    }
+    // Who rings takes the screen until the person says, as long as the server rings.
+    val ringing = state.phone.ringing
+    val held = call?.view?.collectAsState()?.value
+    if (ringing != null && (call == null || held?.ringing == true)) {
+        RingingScreen(
+            activity,
+            state,
+            ringing,
+            { answer(ringing.conversationId, ringing.agentId, From.Ring(ringing.id, answered = true)) },
+            { call?.hangUp() ?: graph.tell { ask(CallCommands.decline(ringing.id)) } },
+        )
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        // A column: a screen puts its header and what is under it one after the other.
+        Column(Modifier.weight(1f)) {
+            when (val place = way.here) {
+                Place.Home -> HomeScreen(activity, state, way)
+                Place.Chats -> ChatsScreen(activity, state, way)
+                Place.Apps -> AppsScreen(activity, state, way)
+                Place.Requests -> RequestsScreen(activity, state, way)
+                Place.Settings -> SettingsScreen(activity, way)
+                Place.NewBot -> NewBotScreen(activity, state, way)
+                Place.Search -> SearchScreen(activity, state, way)
+                is Place.Folder -> FolderScreen(activity, state, way, place.id)
+                is Place.New -> NewTalkScreen(activity, state, way, place)
+                Place.Board -> BoardScreen(activity, state, way)
+                Place.Agenda -> AgendaScreen(activity, state, way)
+                is Place.Chat -> ChatScreen(activity, state, way, place)
+                is Place.Call -> CallPlace(activity, state, way, place.conversationId)
+                is Place.Meeting -> MeetingScreen(activity, state, way, place.conversationId)
+                is Place.Page -> PageScreen(activity, state, way, place)
+            }
+        }
+        // The call that goes on follows the person through the other screens.
+        if (way.here !is Place.Call && way.here !is Place.Chat) {
+            OnCall(activity, state, way, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+        }
     }
     // It waits while the bot it needs is being made.
     val shared = activity.shared
-    if (shared != null && way.here != Place.NewBot && !activity.graph.locked) {
+    if (shared != null && way.here != Place.NewBot && !graph.locked) {
         // Who only reads here cannot send anything, as in the web.
         if (state.watches) activity.shared = null else ShareSheet(activity, state, way, shared)
+    }
+}
+
+/** The pill of the call that goes on here, or else of the one the person has on another device. */
+@Composable
+fun OnCall(
+    activity: MainActivity,
+    state: anarchy.shared.state.TeamState,
+    way: Way,
+    modifier: Modifier = Modifier,
+) {
+    val call = activity.graph.call
+    val answer = rememberCaller(activity) { way.go(Place.Call(it)) }
+    val ongoing = state.phone.ongoing
+    if (call != null) {
+        CallBar(state, call, { way.go(Place.Call(call.conversationId)) }, modifier)
+    } else if (ongoing != null && !state.watches) {
+        Elsewhere(state, ongoing, {
+            answer(ongoing.conversationId, ongoing.agentId, From.Elsewhere(ongoing.id, ongoing.since))
+        }, modifier)
+    }
+}
+
+/** The screen of the call, while there is one; else why it could not be made, or the way out. */
+@Composable
+private fun CallPlace(
+    activity: MainActivity,
+    state: anarchy.shared.state.TeamState,
+    way: Way,
+    conversationId: String,
+) {
+    val w = LocalWords.current
+    val graph = activity.graph
+    val call = graph.call?.takeIf { it.conversationId == conversationId }
+    val problem = graph.callProblem?.takeIf { it.first == conversationId }
+    KeepOut(activity, state, conversationId)
+    DisposableEffect(conversationId) {
+        graph.tell {
+            open(conversationId)
+            watching(conversationId)
+        }
+        onDispose { graph.tell { watching(null) } }
+    }
+    if (problem != null) {
+        Column(
+            Modifier.fillMaxSize().padding(32.dp),
+            Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            Alignment.CenterHorizontally,
+        ) {
+            Failure(problem.second)
+            Button(w.back, {
+                graph.callProblem = null
+                way.toChat(conversationId)
+            })
+        }
+    } else if (call != null) {
+        CallScreen(activity, state, call, { way.toChat(conversationId) })
+    } else {
+        // It ended. A notice may have led elsewhere since, while the screen was not drawn.
+        LaunchedEffect(Unit) { if (way.here == Place.Call(conversationId)) way.toChat(conversationId) }
     }
 }

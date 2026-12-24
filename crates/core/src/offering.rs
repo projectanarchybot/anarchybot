@@ -3,6 +3,7 @@
 //! Here too: what a date they said leaves for later, a linked app that stopped, and the numbers
 //! that make a week good.
 
+mod clashes;
 pub(crate) mod tools;
 mod week;
 
@@ -25,7 +26,7 @@ use crate::{
 const LOOKS_FROM: i8 = 8;
 const LOOKS_UNTIL: i8 = 21;
 /// The part of a limit of spending from which the looks stop: the first thing to stop.
-const NEAR_LIMIT: f64 = 0.8;
+pub(crate) const NEAR_LIMIT: f64 = 0.8;
 /// What the looks of one person may cost in a day, in dollars.
 const MOST_SPENT_A_DAY: f64 = 0.5;
 /// The farthest day something said may be offered for.
@@ -47,6 +48,57 @@ fn pace_of(reach: Often) -> (u32, u32) {
 pub struct OfferingState {
     pub on: bool,
     pub reach: Often,
+}
+
+/// The words of an offer about two plans that clash.
+struct ClashWords {
+    same_time: &'static str,
+    no_road: &'static str,
+    button: &'static str,
+    /// A title that cannot be shown.
+    unnamed: &'static str,
+    time: &'static str,
+    clash: fn(&str, &str) -> String,
+    road: fn(&str, &str, u32) -> String,
+}
+
+const fn words_of_clash(language: Language) -> ClashWords {
+    match language {
+        Language::Pt => ClashWords {
+            same_time: "Dois compromissos no mesmo horário",
+            no_road: "Pouco tempo entre dois compromissos",
+            button: "Sugerir horário",
+            unnamed: "um compromisso",
+            time: "%d/%m %H:%M",
+            clash: |one, other| {
+                format!(
+                    "{one} e {other} se chocam. Quer que eu sugira outro horário para um deles?"
+                )
+            },
+            road: |one, other, minutes| {
+                format!(
+                    "Entre {one} e {other} não dá os {minutes} min de caminho. Quer que eu \
+                     sugira outro horário para um deles?"
+                )
+            },
+        },
+        Language::En => ClashWords {
+            same_time: "Two plans at the same time",
+            no_road: "Too little time between two plans",
+            button: "Suggest a time",
+            unnamed: "a plan",
+            time: "%b %-d %H:%M",
+            clash: |one, other| {
+                format!("{one} and {other} clash. Should I suggest another time for one of them?")
+            },
+            road: |one, other, minutes| {
+                format!(
+                    "Between {one} and {other} there is not the {minutes} min of the road. Should \
+                     I suggest another time for one of them?"
+                )
+            },
+        },
+    }
 }
 
 /// What an offer says, as the tool was asked.
@@ -185,14 +237,25 @@ impl Core {
         // The key of a stopped app names its kind; the id of an offer has no colon.
         if id.contains(':') {
             if !yes {
-                store.refuse_stopped(person, id, now()).await?;
+                store.refuse_stopped(person.clone(), id, now()).await?;
             }
         } else {
-            store.answer_offer(person, id, yes, now()).await?;
+            store.answer_offer(person.clone(), id, yes, now()).await?;
         }
+        // What waited for this answer may be offered now.
+        store.put_off_clashes(person, 0).await?;
+        self.inner.rescheduled.notify_one();
         self.inner.tell(Event::Workspace);
         Ok(())
     }
+}
+
+/// The hour of the next day at which offers begin again.
+fn next_morning(zone: &TimeZone, at: i64) -> i64 {
+    let tomorrow = schedule::local(zone, at).and_then(|here| here.date().tomorrow().ok());
+    tomorrow
+        .and_then(|day| schedule::instant(zone, day.at(LOOKS_FROM, 0, 0, 0)))
+        .unwrap_or(at + 24 * 60 * 60 * 1000)
 }
 
 impl Inner {
@@ -238,12 +301,7 @@ impl Inner {
         };
         let day_start = schedule::instant(&zone, here.date().to_datetime(civil::Time::midnight()))
             .unwrap_or(at);
-        let quiet = self.quiet_of_until(&person, at).await?.is_some()
-            || !(LOOKS_FROM..LOOKS_UNTIL).contains(&here.hour())
-            // One offer waiting is enough.
-            || self.store.open_offer(person.clone(), at).await?.is_some()
-            || self.store.offers_on(person.clone(), here.date().to_string()).await?
-                >= pace_of(reach).0
+        let quiet = self.offer_waits(&person, at, reach).await?.is_some()
             || self
                 .store
                 .is_near_limit(routine.plan.agent_id.clone(), at, NEAR_LIMIT)
@@ -263,6 +321,41 @@ impl Inner {
             data,
             ..Found::default()
         })))
+    }
+
+    /// Until when the person is offered nothing, when now is not a time for it: quiet hours, the
+    /// night, an offer still waiting or as many as a day holds.
+    pub(crate) async fn offer_waits(
+        &self,
+        person: &PersonId,
+        at: i64,
+        reach: Often,
+    ) -> Result<Option<i64>, CoreError> {
+        if let Some(until) = self.quiet_of_until(person, at).await? {
+            return Ok(Some(until));
+        }
+        let (zone, _) = self.zone_of(Some(person.clone())).await?;
+        let Some(here) = schedule::local(&zone, at) else {
+            return Ok(Some(at + 60 * 60 * 1000));
+        };
+        if here.hour() < LOOKS_FROM {
+            let morning = here.date().at(LOOKS_FROM, 0, 0, 0);
+            return Ok(Some(
+                schedule::instant(&zone, morning).unwrap_or(at + 60 * 60 * 1000),
+            ));
+        }
+        if here.hour() >= LOOKS_UNTIL {
+            return Ok(Some(next_morning(&zone, at)));
+        }
+        // One offer waiting is enough.
+        if self.store.open_offer(person.clone(), at).await?.is_some() {
+            return Ok(Some(at + 60 * 60 * 1000));
+        }
+        let today = here.date().to_string();
+        if self.store.offers_on(person.clone(), today).await? >= pace_of(reach).0 {
+            return Ok(Some(next_morning(&zone, at)));
+        }
+        Ok(None)
     }
 
     /// Keeps what a bot offers a person, and says what happened.

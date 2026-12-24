@@ -127,6 +127,7 @@ fun SettingsScreen(
                 Say(w.app_lockNote, size = LetterSizes.s13, color = colors.muted)
             }
             CarCard(activity)
+            ServerCards(activity, state, way)
             if (leaving) {
                 Card(edge = colors.red) {
                     Title(w.app_leaveTitle, size = LetterSizes.s16)
@@ -178,7 +179,7 @@ private fun CarCard(activity: MainActivity) {
 
 /** One of a few, side by side; they go on to the next line when the letters are large. */
 @Composable
-private fun Choice(
+fun Choice(
     options: List<Pair<String, String>>,
     chosen: String,
     choose: (String) -> Unit,

@@ -1,5 +1,5 @@
 import { expect, type Page, type WebSocketRoute } from '@playwright/test'
-import type { Activity, ConversationEvent, ServerFrame, TabFrame, Workspace } from '../src/lib/protocol'
+import { CONTRACT, LEAST_CONTRACT, type Activity, type ConversationEvent, type ServerFrame, type TabFrame, type Workspace } from '../src/lib/protocol'
 
 export const workspace: Workspace = {
   project: { id: 'loja', name: 'loja', path: '~/loja' },
@@ -74,6 +74,11 @@ export class Server {
     return frame
   }
 
+  /** Answers, with nothing, all that was asked, so that the tab waits for nothing. */
+  answerAll(): void {
+    for (const frame of this.#received) if ('request' in frame) this.send({ type: 'reply', request: frame.request })
+  }
+
   async drop(): Promise<void> {
     await this.#socket?.close()
   }
@@ -99,7 +104,7 @@ export async function showCart(server: Server, page: Page, at = Date.now()): Pro
 export async function openConversation(page: Page): Promise<Server> {
   const server = await Server.on(page)
   await page.goto('/#/conversas')
-  expect(await server.welcome()).toEqual({ type: 'start', zone: expect.any(String), open: [] })
+  expect(await server.welcome()).toEqual({ type: 'start', zone: expect.any(String), contract: CONTRACT, least: LEAST_CONTRACT, open: [] })
   await showCart(server, page)
   return server
 }

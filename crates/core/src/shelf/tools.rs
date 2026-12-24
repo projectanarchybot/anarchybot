@@ -4,11 +4,11 @@
 use std::{fmt::Write as _, sync::Arc};
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::{Attachment, ConversationId, FileId, TurnId};
+use anarchy_store::{Attachment, ConversationId, FileId, StoreError, TurnId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Content, Hand, grid, sheets};
+use super::{CellView, Content, Hand, grid, sheets, zipped};
 use crate::{
     CoreError, Inner,
     prompt::marked,
@@ -18,19 +18,24 @@ use crate::{
 const OPEN: &str = "file_open";
 const CHANGE: &str = "file_change";
 /// Rows of a sheet one call reads.
-const ROWS_AT_ONCE: u32 = 100;
+pub(super) const ROWS_AT_ONCE: u32 = 100;
 
 pub(crate) fn shelf_tools() -> [OfferedTool; 2] {
     [
         OfferedTool::new(
             OPEN,
             "Reads a file of this conversation: a sheet (xlsx, csv) as cells, from a row, or a \
-             text (txt, md) with its version.",
+             text (txt, md) with its version. Of a .zip: what is in it, or with `inside` one of \
+             its files.",
             &[
                 ("name", text_property("The name of the file")),
                 (
                     "from",
-                    json!({"type": "integer", "description": "First row"}),
+                    json!({"type": "integer", "description": "First row, or file of a .zip"}),
+                ),
+                (
+                    "inside",
+                    text_property("The name of a file inside the .zip"),
                 ),
             ],
             &["name"],
@@ -60,6 +65,7 @@ pub(crate) struct Opening {
     name: String,
     #[serde(default)]
     from: u32,
+    inside: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -152,6 +158,25 @@ impl Bench {
             ))
     }
 
+    /// What is in a `.zip` of the conversation, or one file of it.
+    async fn in_zip(
+        &self,
+        attachment: &Attachment,
+        inside: Option<String>,
+        from: u32,
+    ) -> Result<String, CoreError> {
+        let files = &self.inner.files;
+        let archive = files.path(&self.conversation_id, attachment);
+        let folder = files.unpacked(&self.conversation_id, &attachment.id);
+        let inside = inside.filter(|inside| !inside.is_empty());
+        tokio::task::spawn_blocking(move || match inside {
+            None => zipped::listing(&archive, from),
+            Some(inside) => zipped::one(&archive, &folder, &inside, from),
+        })
+        .await
+        .map_err(|_| StoreError::Stopped)?
+    }
+
     async fn done(&self, request: ShelfRequest) -> Result<String, CoreError> {
         let person = asker_of(&self.inner, self.turn, "nobody is known to have asked").await?;
         let core = self.inner.as_core();
@@ -162,8 +187,12 @@ impl Bench {
         // A conversation that is reached holds only what everybody who reaches it sees.
         let sight = Some(person);
         match request {
-            ShelfRequest::Open(Opening { name, from }) => {
-                let id = id_of(&self.file(&name).await?)?;
+            ShelfRequest::Open(Opening { name, from, inside }) => {
+                let attachment = self.file(&name).await?;
+                if zipped::is_zip(&name) {
+                    return self.in_zip(&attachment, inside, from).await;
+                }
+                let id = id_of(&attachment)?;
                 if sheets::kind_of(&name).is_none() {
                     let text = core.file_text(&hand.person, sight, id).await?;
                     let version = text.version;
@@ -173,17 +202,7 @@ impl Bench {
                 let sheet = core
                     .sheet(&hand, sight, id, 0, (from, ROWS_AT_ONCE), false)
                     .await?;
-                let mut cells = String::new();
-                for (row, line) in (from..).zip(&sheet.rows) {
-                    for (column, cell) in (0..).zip(line) {
-                        let said = cell.typed.as_ref().unwrap_or(&cell.shown);
-                        if !said.is_empty() {
-                            // Writing to a string never fails.
-                            let _ = writeln!(cells, "{}: {said}", grid::name_of(row, column));
-                        }
-                    }
-                }
-                Ok(format!("{} rows.\n{}", sheet.total, marked(&cells)))
+                Ok(cells_told(sheet.total, from, &sheet.rows))
             }
             ShelfRequest::Change(changing) => {
                 let id = id_of(&self.file(&changing.name).await?)?;
@@ -220,6 +239,21 @@ impl Bench {
             }
         }
     }
+}
+
+/// The cells of a sheet that hold something, by their names, from the row `from`.
+pub(super) fn cells_told(total: u32, from: u32, rows: &[Vec<CellView>]) -> String {
+    let mut cells = String::new();
+    for (row, line) in (from..).zip(rows) {
+        for (column, cell) in (0..).zip(line) {
+            let said = cell.typed.as_ref().unwrap_or(&cell.shown);
+            if !said.is_empty() {
+                // Writing to a string never fails.
+                let _ = writeln!(cells, "{}: {said}", grid::name_of(row, column));
+            }
+        }
+    }
+    format!("{total} rows.\n{}", marked(&cells))
 }
 
 fn id_of(attachment: &Attachment) -> Result<FileId, CoreError> {

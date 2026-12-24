@@ -74,6 +74,20 @@ async fn run_script(ground: &Ground, script: &str) -> Result<String> {
     Ok(found["value"].as_str().unwrap_or_default().to_owned())
 }
 
+/// The left button of the person at a point.
+pub(super) fn pointer(kind: MouseKind, x: f64, y: f64) -> Input {
+    Input::Mouse {
+        kind,
+        x,
+        y,
+        button: MouseButton::Left,
+        dx: 0.0,
+        dy: 0.0,
+        count: 1,
+        modifiers: 0,
+    }
+}
+
 /// Presses, as the person, on the middle of the last of `path`, each inside the frame before it.
 async fn press(ground: &Ground, viewer: &mut Viewer, path: &[&str]) -> Result<()> {
     let script = format!(
@@ -87,18 +101,7 @@ async fn press(ground: &Ground, viewer: &mut Viewer, path: &[&str]) -> Result<()
     let (x, y) = said.split_once(' ').context("no place")?;
     let (x, y) = (x.parse()?, y.parse()?);
     for kind in [MouseKind::Down, MouseKind::Up] {
-        viewer
-            .input(Input::Mouse {
-                kind,
-                x,
-                y,
-                button: MouseButton::Left,
-                dx: 0.0,
-                dy: 0.0,
-                count: 1,
-                modifiers: 0,
-            })
-            .await?;
+        viewer.input(pointer(kind, x, y)).await?;
     }
     sleep(Duration::from_millis(200)).await;
     Ok(())
@@ -185,7 +188,13 @@ async fn tabs_are_listed_frozen_when_unseen_and_the_bot_keeps_its_own() -> Resul
     assert!(viewer.new_tab().await?);
     viewer.next().await;
     viewer.go(&ground.url("/still")).await?;
-    sleep(Duration::from_secs(1)).await;
+    timeout(Duration::from_secs(20), async {
+        while view_of(&ground).await.tabs[1].title != "Still" {
+            sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await?;
+    sleep(Duration::from_millis(500)).await;
     // A third: the second is seen by nobody and is not the one the bot works in.
     assert!(viewer.new_tab().await?);
     viewer.next().await;

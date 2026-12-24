@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use anarchy_store::{
-    Agent, AgentId, Autonomy, FlowRunId, ItemId, PausedTurns, PersonId, ProjectId, Tools,
+    Agent, AgentId, Autonomy, FlowRunId, ItemId, NextCard, PausedTurns, PersonId, ProjectId, Tools,
 };
 use serde::{Deserialize, Serialize};
 
@@ -87,7 +87,7 @@ impl Core {
     ///
     /// Fails when it is not going on.
     pub async fn pause_run(&self, run: FlowRunId, paused: bool) -> Result<(), CoreError> {
-        let held = self.inner.store.pause_run(run, paused).await?;
+        let held = self.inner.store.pause_run(run, paused, now()).await?;
         self.inner.carry_out(held).await;
         Ok(())
     }
@@ -263,24 +263,49 @@ impl Core {
 }
 
 impl Inner {
-    /// Begins the next card of each line whose turn has come.
+    /// Begins the next card of each line whose turn has come, and the parts that may.
     pub(crate) async fn advance_line(self: &Arc<Self>) {
-        let cards = match self.store.next_cards().await {
-            Ok(cards) => cards,
-            Err(error) => return log("could not read the line of the board", &error),
-        };
-        let core = self.as_core();
-        for card in cards {
-            let (person, project) = (card.person.clone(), card.project.clone());
-            let started = core.start_item(card.project, card.person, card.item).await;
-            // What cannot begin stops the line, as what does not end well does.
-            if let Err(error) = started {
-                log("could not begin the next task", &error);
-                if let Err(error) = self.store.line_up(person, project, Vec::new()).await {
-                    log("could not empty the line of the board", &error);
+        match self.store.next_cards().await {
+            Ok(cards) => {
+                for card in cards {
+                    let (person, project) = (card.person.clone(), card.project.clone());
+                    // What cannot begin stops the line, as what does not end well does.
+                    if !self.begin_card(card).await
+                        && let Err(error) = self.store.line_up(person, project, Vec::new()).await
+                    {
+                        log("could not empty the line of the board", &error);
+                    }
                 }
             }
+            Err(error) => log("could not read the line of the board", &error),
         }
+        self.advance_parts().await;
+    }
+
+    /// Begins the parts of the tasks under way that wait for nothing.
+    pub(crate) async fn advance_parts(self: &Arc<Self>) {
+        let parts = match self.store.ready_parts().await {
+            Ok(parts) => parts,
+            Err(error) => return log("could not read the parts to begin", &error),
+        };
+        for part in parts {
+            let item = part.item.clone();
+            // One that cannot begin is left undone, not tried again on its own.
+            if !self.begin_card(part).await
+                && let Err(error) = self.store.leave_part(item, now()).await
+            {
+                log("could not leave the part undone", &error);
+            }
+        }
+    }
+
+    async fn begin_card(self: &Arc<Self>, card: NextCard) -> bool {
+        let core = self.as_core();
+        let started = core.begin_item(card.project, card.person, card.item).await;
+        if let Err(error) = &started {
+            log("could not begin the next task", error);
+        }
+        started.is_ok()
     }
 
     /// Stops what a pause or a held mission found running, and tells what changed.

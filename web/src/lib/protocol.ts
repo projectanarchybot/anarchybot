@@ -226,9 +226,19 @@ export type FlowStep = {
   wait: boolean
 }
 
-/** From a step of a flow to a later one, by its position from 0. `if` says when, where there is
- * more than one. */
+/** From a step of a flow to a later one, by its position from 0. Where there is more than one,
+ * those with `if` are one to choose between, and those without are all taken at once. */
 export type Way = { to: number; if?: string }
+
+/** From a step to an earlier one, to be done again with what is wrong, at most `times`. */
+export type SendBack = { to: number; times: number }
+
+/** How long a step may take, and what is done when it passes. */
+export type Deadline = { minutes: number; then: 'remind' | 'hand' | 'tell' }
+
+/** What is done when a step fails: how many times it is tried again by itself, and whether
+ * another bot then takes it over. */
+export type OnFail = { retries: number; hand: boolean }
 
 /** A step of a flow. */
 export type PathStep = Omit<FlowStep, 'agentId'> & {
@@ -237,6 +247,8 @@ export type PathStep = Omit<FlowStep, 'agentId'> & {
   title?: string
   /** Absent: on to the step after it, when there is one. Empty: the path ends here. */
   ways?: Way[]
+  back?: SendBack
+  deadline?: Deadline
 }
 
 export type Flow = {
@@ -244,18 +256,28 @@ export type Flow = {
   projectId: string
   name: string
   steps: PathStep[]
+  onFail?: OnFail
   /** A bot proposed it: it does not run until the person accepts it. */
   proposed?: true
 }
 
 export type RunStep = Omit<PathStep, 'ways'> & {
   ways: Way[]
-  state: 'done' | 'doing' | 'waiting' | 'next' | 'notTaken'
+  /** `lined`: its bot is on another step of the run, and does this one after it. */
+  state: 'done' | 'doing' | 'lined' | 'waiting' | 'failed' | 'next' | 'notTaken'
   /** The way the run left it by. */
   taken?: number
   tookMs?: number
   /** When it was done. */
   doneAt?: number
+  /** Past its deadline. */
+  late?: true
+  /** Why the step that failed did. */
+  why?: FailureKind
+  /** It was already tried again by itself. */
+  tried?: true
+  /** Another bot that could take over a step that failed or is late. */
+  heir?: string
 }
 
 /** A run of a flow as its conversation shows it. */
@@ -272,6 +294,61 @@ export type FlowRun = {
   /** The person holds it where it is. */
   paused?: boolean
   steps: RunStep[]
+  /** Of the list whose item it is done for: its card is the list's. */
+  batch?: string
+}
+
+/** An item of a list, as the screens show it. */
+export type BatchItem = {
+  label: string
+  state: 'wait' | 'on' | 'done' | 'off' | 'failed' | 'stopped'
+  /** Why it was passed over. */
+  why?: string
+  conversationId?: string
+  /** What is being done for it. */
+  step?: string
+}
+
+/** A flow being done for each item of a list. `shown`: the first one waits to be seen. */
+export type Batch = {
+  id: string
+  flowId: string
+  /** What the list is called. */
+  name: string
+  state: 'running' | 'shown' | 'done' | 'stopped'
+  total: number
+  done: number
+  passed: number
+  failed: number
+  itemMs?: number
+  costUsd?: number
+  atOnce: number
+  items: BatchItem[]
+}
+
+/** Where the items of a list are read from. */
+export type ItemSource =
+  | { of: 'table'; id: string }
+  | { of: 'list'; kind: string; list: string }
+  | { of: 'rows'; name: string; columns: string[]; rows: string[][] }
+
+/** What a list may be read from, and what the flow cost the last time. */
+export type FlowSources = {
+  tables: { id: string; agentId: string; name: string; rows: number }[]
+  lists: KindCount[]
+  costUsd?: number
+}
+
+/** A flow as one save of it left it. */
+export type FlowVersion = {
+  number: number
+  at: number
+  /** The name of who saved it, when it is known. */
+  by?: string
+  mine: boolean
+  name: string
+  steps: PathStep[]
+  onFail?: OnFail
 }
 
 /** How the assistant of a person behaves with them, as they chose it. */
@@ -392,6 +469,8 @@ export type Workspace = {
   flowsRev?: number
   /** The runs the conversations of the project show. */
   runs?: FlowRun[]
+  /** The lists this person is doing with a flow of the project. */
+  batches?: Batch[]
   /** Another one means the memory is to be asked for again. */
   memoryRev?: number
   /** Another one means the settings are to be asked for again. */
@@ -522,6 +601,8 @@ export type Approval = Doing & {
   change?: Proposed
   /** Asked every time, so "always" is not offered. */
   eachTime?: true
+  /** A call for a proof of being human: the browser is opened already in the hands of the person. */
+  proof?: true
 }
 
 /** A request, with where it was made. */
@@ -608,6 +689,8 @@ export type Message = {
   app?: string
   /** The name of the automation whose event it tells. */
   automation?: string
+  /** What a form opened by a link brought: the answers, shown as a card. */
+  form?: ArrivedForm
   switched?: Switched
   /** Set on an answer a teammate asked for. `insteadOf` is who was asked and could not answer. */
   asked?: { agentId: string; task: string; insteadOf?: string }
@@ -981,6 +1064,26 @@ export type LivePageQuestion =
   /** `password` absent keeps the one there is, and empty takes it off. */
   | { type: 'linkPage'; id: string; password?: string; days: number }
 
+/** What a routine learned to do without its bot. */
+export type RoutineLearned = {
+  state: 'trial' | 'active' | 'left' | 'undone'
+  /** The latest comparisons of the trial, the oldest first. */
+  checks: { at: number; same: boolean }[]
+  free: number
+  called: number
+  /** `YYYY-MM` of `monthFree`. */
+  month: string
+  monthFree: number
+  /** What one run with the bot cost, on average. */
+  costUsd?: number
+  /** When the bot is compared with it again. */
+  checkAt?: number
+  /** The person was not yet told that it learned. */
+  notice: boolean
+  /** What it reads is a page of the web. */
+  page: boolean
+}
+
 /** What the person decides about a routine. */
 export type RoutinePlan = {
   id: string
@@ -1005,7 +1108,11 @@ export type RoutinePlan = {
   check?: { when: WaitCondition; of: string }
   /** Looks, remembers what it saw and only tells what changed. A page or a price goes with `check`. */
   watch?: Watch
+  /** Without one, its runs are of the model of the bot. */
+  model?: ModelOfRoutine
 }
+
+export type ModelOfRoutine = { engine: Engine; model: string }
 
 export type Price = { cents: number; currency: string }
 
@@ -1062,6 +1169,7 @@ export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 
 export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string; quiet?: true }
 
 export type Routine = RoutinePlan & {
+  learned?: RoutineLearned
   projectId: string
   conversationId?: string
   next?: number
@@ -1250,6 +1358,8 @@ export type Fact = {
   shared: boolean
   archived: boolean
   at: number
+  /** The last day it holds, `YYYY-MM-DD`, for one that ends. */
+  until?: string
   /** When it was last found, confirmed or changed. */
   usedAt: number
   conversation?: { id: string; title: string }
@@ -1500,10 +1610,13 @@ export type MailQuestion =
 export type CallAddress = { url: string; secret: string }
 
 /** `signedOut` asks for the code of the program. `expired` says this browser was in before. */
-export type Link = { state: 'online' } | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
+export type Link =
+  /** `renew`: the server is another one than this page came from, of this version when it says it. */
+  | { state: 'online'; renew?: string }
+  | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'unknown'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -1562,6 +1675,23 @@ export type Connector = {
   error?: 'offline' | 'refused' | 'signIn' | 'signInAgain'
   /** It signed in, and can leave. */
   signedIn?: true
+  /** Of a service that is only looked at, by its key, which is never sent. */
+  byKey?: ByKey
+}
+
+/** How a service is read by its key: in `header`, or as `Authorization: Bearer` without one. */
+export type ByKey = { header?: string; reads: KeyedRead[] }
+
+/** One thing that may be read, under the address of the service. */
+export type KeyedRead = { name: string; path: string; brings: string }
+
+/** A service offered ready, with everything but its key. */
+export type ReadyService = ByKey & { key: string; name: string; address: string; keysAt?: string }
+
+/** What one read gave when it was tried: nothing wrong without `problem`. */
+export type TriedRead = {
+  name: string
+  problem?: 'offline' | 'slow' | 'refused' | 'forbidden' | 'busy' | 'moved' | 'missing' | 'failing' | 'shape'
 }
 
 /** What the person does next to sign in to a connector: follows `path` to `host`, or types a client registered to come back to `redirect`. */
@@ -1583,8 +1713,8 @@ export type Backup = {
   copies: { name: string; at: number; bytes: number }[]
 }
 
-/** `by` is whose browser it is, absent for the owner. */
-export type Session = { id: string; name: string; at: number; current?: true; by?: string }
+/** `by` is whose browser it is, absent for the owner. `extension` marks the extension in a browser, which only gives tabs. */
+export type Session = { id: string; name: string; at: number; current?: true; by?: string; extension?: true }
 
 export type NoticeWay = 'push' | 'telegram' | 'whatsapp'
 
@@ -1764,7 +1894,12 @@ export type Places = {
 export type Pairing = { code: string; seconds: number; url?: string }
 
 /** Turning the private network or the one of the house on takes the code of the program, always. */
-export type PlacesQuestion = { type: 'places' } | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string } | { type: 'pair' }
+export type PlacesQuestion =
+  | { type: 'places' }
+  | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string }
+  | { type: 'pair' }
+  /** A code for the extension, typed in it with the address it is answered with. */
+  | { type: 'linkExtension' }
 
 /** What the computer of the server has. */
 export type Computer = {
@@ -1989,7 +2124,7 @@ export type ServerEvent =
 
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
 export type ServerFrame =
-  | { type: 'welcome'; run: string; me?: Me }
+  | { type: 'welcome'; run: string; me?: Me; version?: string; contract?: number; least?: number }
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason } & Partial<ReplyData>)
   | WorkspaceEvent
   | CallNews
@@ -2143,6 +2278,9 @@ export type Question =
   | { type: 'setPersona'; persona: Persona }
   /** Tries a service of models without keeping anything. */
   | { type: 'testProvider'; id?: string; address: string; key?: string }
+  /** Reads, once and keeping nothing, a service read by its key. */
+  | { type: 'testConnector'; id?: string; address: string; key?: string; byKey: ByKey }
+  | { type: 'readyServices' }
   /** What agents asked of one another since `since`, newest first. */
   | { type: 'handoffs'; since: number }
   | { type: 'topics'; conversationId: string }
@@ -2168,6 +2306,8 @@ export type Question =
   | MailQuestion
   | OrganizeQuestion
   | FlowQuestion
+  | FlowAsked
+  | FlowFormQuestion
   | RunQuestion
   | MemoryQuestion
   | KnownQuestion
@@ -2320,15 +2460,47 @@ export type OrganizeQuestion =
 /** Each of these is answered with the flows of the project as they stand after it. */
 export type FlowQuestion =
   | { type: 'flows' }
-  | { type: 'putFlow'; id: string; name: string; steps: PathStep[] }
+  | { type: 'putFlow'; id: string; name: string; steps: PathStep[]; onFail?: OnFail }
   | { type: 'acceptFlow'; id: string }
   | { type: 'removeFlow'; id: string }
+  /** Saves again what a version held. */
+  | { type: 'restoreFlow'; id: string; number: number }
 
 /** About a run of a flow, which the workspace tells. */
 export type RunQuestion =
   /** Runs it with what is asked, in a conversation made for it. */
   | { type: 'runFlow'; id: string; conversationId: string; message: NewMessage }
   | { type: 'stopFlow'; runId: string }
+  | { type: 'mendStep'; runId: string; step: number; mend: { how: 'again' | 'skip' | 'more' } | { how: 'hand'; agentId: string } }
+  | { type: 'runFlowItems'; id: string; flowId: string; source: ItemSource; atOnce: number; firstAlone: boolean }
+  | { type: 'stopFlowItems'; id: string }
+  | { type: 'goFlowItems'; id: string }
+
+/** Each of these is answered with what it asks about a flow. */
+export type FlowAsked = { type: 'flowSources'; flowId: string } | { type: 'flowVersions'; id: string }
+
+/** Each of these is answered with the form of the flow as it stands after it. */
+export type FlowFormQuestion =
+  | { type: 'flowForm'; id: string }
+  | { type: 'putFlowForm'; id: string; form: FlowFormPlan }
+  /** Turns receiving on or off. */
+  | { type: 'switchFlowForm'; id: string; on: boolean }
+  /** Ends the link of the form and makes another. */
+  | { type: 'newFlowFormLink'; id: string }
+
+export type FormKind = 'short' | 'long' | 'number' | 'day' | 'choice' | 'picture'
+
+/** `options` are what one of several is chosen from. */
+export type FormQuestion = { label: string; kind: FormKind; required: boolean; options?: string[] }
+
+/** What the person decides of the form of a flow. `perDay`: arrivals a day, at most. */
+export type FlowFormPlan = { title: string; line: string; questions: FormQuestion[]; perDay: number }
+
+/** `form` is absent while the flow has none. `linkable`: people of other machines reach the program. */
+export type FlowForm = { flowId: string; form?: FlowFormPlan; receiving: boolean; link?: string; linkable: boolean }
+
+/** What a form brought, on the message that opens its run. `agentId` is the bot of the first step. */
+export type ArrivedForm = { title: string; from?: string; agentId: string; answers: { label: string; kind: FormKind; value: string }[] }
 
 /** How a thing comes again. Weekdays go from 1, Monday, and `monthDay` past the end of a month is its last. */
 export type Repeat = {
@@ -2378,11 +2550,46 @@ export type Item = {
   progress?: Progress
   /** Why the agent's work did not finish it. */
   reason?: string
+  priority?: Priority
+  /** The task this one is a part of, and the part of it that it waits for. */
+  parent?: string
+  waitsFor?: string
+  /** A part a bot suggested and the person has not taken yet. */
+  proposed?: boolean
 }
 
 export type Stage = 'todo' | 'doing' | 'waiting' | 'done'
 
 export type Progress = { done: number; total: number }
+
+export type Priority = 'low' | 'normal' | 'urgent'
+
+/** What one bot did in a time. What is absent is not known yet. */
+export type BotPerformance = {
+  agentId: string
+  delivered: number
+  /** Of those delivered, the ones that had a day, and the ones delivered by it. */
+  withDay: number
+  inTime: number
+  redone: number
+  millis?: number
+  costUsd?: number
+  estimated: boolean
+  line: number
+}
+
+/** One bot with too much in hand, and another that can take some of it. */
+export type Advice = { busy: string; free: string; late: number; withDay: number; line: number; freeLine: number }
+
+export type Performance = {
+  from: number
+  bots: BotPerformance[]
+  /** Deliveries of each day of the time, from its first. */
+  days: number[]
+  today: number
+  before: number
+  advice?: Advice
+}
 
 /** A thing as it is written: what is left out stays as it was. */
 export type ItemInput = {
@@ -2406,6 +2613,13 @@ export type ItemInput = {
   /** The name of who does it, or `none`. */
   agent?: string
   progress?: Progress
+  priority?: Priority
+  /** Of a new part: the task it is a part of. */
+  partOf?: string
+  /** Of a part: the part it waits for, or empty for none. */
+  waitsFor?: string
+  /** `false` takes a part a bot suggested. */
+  proposed?: boolean
   /** A null field is removed. */
   data?: Record<string, unknown>
   /** The one it was written from, 0 for a new one with an id of the tab. */
@@ -2439,7 +2653,7 @@ export type KindCount = { kind: string; list: string; open: number; total: numbe
 export type ListChange = { id: string; title: string; what: 'added' | 'done' | 'undone' | 'removed' | 'changed'; at: number; by: string; latest: boolean }
 
 export type ItemQuestion =
-  | { type: 'items'; kind?: string; list?: string; text?: string; from?: string; to?: string; done?: boolean; stage?: Stage; agentId?: string; doneSince?: number; page?: number }
+  | { type: 'items'; kind?: string; list?: string; text?: string; from?: string; to?: string; done?: boolean; stage?: Stage; agentId?: string; doneSince?: number; parts?: boolean; page?: number }
   | { type: 'saveItem'; item: ItemInput }
   /** Puts a card in a stage, above `before` or at the end. */
   | { type: 'moveItem'; id: string; stage: Stage; before?: string }
@@ -2447,6 +2661,8 @@ export type ItemQuestion =
   | { type: 'startItem'; id: string }
   /** `at` says which dose of a medicine, `HH:MM`. */
   | { type: 'finishItem'; id: string; done: boolean; at?: string }
+  /** How the bots did this week or month, only those of the team of a group when given. */
+  | { type: 'performance'; period: 'week' | 'month'; conversationId?: string }
   /** What was spent in a month, `YYYY-MM`, and what is paid every month. */
   | { type: 'money'; month: string }
   | { type: 'itemLists' }
@@ -2558,6 +2774,8 @@ export type RoutineQuestion =
   | { type: 'putRoutine'; routine: RoutinePlan }
   | { type: 'removeRoutine'; id: string }
   | { type: 'runRoutine'; id: string }
+  /** What the person says of what a routine learned: with `keep` that they saw it, without that its bot is to do it again. */
+  | { type: 'answerRecipe'; id: string; keep: boolean }
 
 /** What the bots left for later, and the answer to whether to keep the routines on. */
 export type WaitQuestion =
@@ -2611,6 +2829,10 @@ export type BotDownload = { name: string; text: string; skills: number; tasks: n
 /** A proposal of skill from an answer. */
 export type LearnedSkill = { name: string; about: string; steps: string[] }
 
+export type SkillFinding = { id: string; kind: 'unused' | 'orphan' | 'similar'; skillId: string; otherId?: string }
+export type JoinedSkill = { name: string; about: string; text: string; version: number }
+export type SkillVerdict = { verdict: 'remove' } | { verdict: 'keep' } | ({ verdict: 'join' } & JoinedSkill)
+
 /** Taking a bot elsewhere, receiving one and learning from an answer. */
 export type SharingQuestion =
   /** `skills` and `tasks` say what goes along. */
@@ -2630,6 +2852,10 @@ export type SkillQuestion =
   | { type: 'skillVersions'; id: string }
   | { type: 'restoreSkillVersion'; id: string; version: number }
   | { type: 'refuseSkillProposal'; id: string }
+  | { type: 'skillFindings' }
+  /** Asks a model once to write the two skills of a finding as one. Nothing is kept. */
+  | { type: 'joinSkills'; id: string }
+  | { type: 'answerSkillFinding'; id: string; answer: SkillVerdict }
   | { type: 'skillFolder'; path: string }
 
 export type MemoryQuestion =
@@ -2652,7 +2878,7 @@ export type KnownQuestion =
   | { type: 'privateConversations' }
   /** A page of 100 sentences, or of the archive. */
   | { type: 'facts'; archived?: boolean; page?: number }
-  | { type: 'correctFact'; id: string; text: string; subject?: FactSubject }
+  | { type: 'correctFact'; id: string; text: string; subject?: FactSubject; until?: string }
   | { type: 'restoreFact'; id: string }
   | { type: 'pinFact'; id: string; pinned: boolean }
   | { type: 'confirmFact'; id: string }
@@ -2675,6 +2901,10 @@ export type SitePassword = {
   user: string
   /** The bots that may use it. */
   agentIds: string[]
+  /** The key of an authenticator app is kept; the key itself never comes back. */
+  hasKey: boolean
+  /** The code that comes by e-mail is read. */
+  byMail: boolean
 }
 
 /** What may be shown of the card. */
@@ -2692,8 +2922,8 @@ export type Brought = { site: string; user: string; password: string }
 /** Each of these is answered with what the person keeps after it. */
 export type KeptQuestion =
   | { type: 'keptForPages' }
-  /** Without a password, the one there is stays. */
-  | { type: 'putSitePassword'; id: string; site: string; user: string; password?: string; agentIds: string[] }
+  /** Without a password, the one there is stays; so does the key, which an empty one takes away. */
+  | { type: 'putSitePassword'; id: string; site: string; user: string; password?: string; agentIds: string[]; codeKey?: string; byMail?: boolean }
   | { type: 'removeSitePassword'; id: string }
   | { type: 'importSitePasswords'; entries: Brought[] }
   | { type: 'putCard'; number: string; holder: string; expiry: string }
@@ -2722,7 +2952,8 @@ export type SettingsQuestion =
   | { type: 'setDayLimit'; limitUsd?: number }
   | { type: 'setKeptPercent'; percent: number }
   | { type: 'setSpare'; spare?: Spare }
-  | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean }
+  /** With `byKey`, a service that is only looked at, by its key. Without it, one stays as it was. */
+  | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean; byKey?: ByKey }
   | { type: 'removeConnector'; id: string }
   /** The address the browser stopped at, when it could not reach the server. */
   | { type: 'finishSignIn'; address: string }
@@ -2818,6 +3049,8 @@ type ReplyData = {
   botDownload: BotDownload
   botsRead: BotsRead
   learnedSkill: LearnedSkill
+  skillFindings: SkillFinding[]
+  joinedSkill: JoinedSkill
   settings: Settings
   general: General
   places: Places
@@ -2826,12 +3059,17 @@ type ReplyData = {
   upkeep: Upkeep
   care: CareAnswers[keyof CareAnswers]
   service: ServiceReport
+  tried: TriedRead[]
+  readyServices: ReadyService[]
   code: string
   found: Found[]
   usage: MonthUsage
   accountLimits: AccountLimit[]
   browserProfiles: BrowserProfile[]
   flows: Flow[]
+  flowSources: FlowSources
+  flowVersions: FlowVersion[]
+  flowForm: FlowForm
   routines: Routines
   livePages: LivePageLine[]
   livePage: LivePage
@@ -2851,6 +3089,7 @@ type ReplyData = {
   items: Item[]
   item: Item
   itemHistory: ItemChange[]
+  performance: Performance
   money: Money
   itemLists: KindCount[]
   itemChanges: ListChange[]
@@ -2971,6 +3210,7 @@ export const ANSWERED_IN = {
   setPrivate: 'places',
   setNetwork: 'places',
   pair: 'pairing',
+  linkExtension: 'pairing',
   computer: 'computer',
   upkeep: 'upkeep',
   setAutostart: 'upkeep',
@@ -2999,6 +3239,8 @@ export const ANSWERED_IN = {
   putProvider: 'settings',
   removeProvider: 'settings',
   testProvider: 'service',
+  testConnector: 'tried',
+  readyServices: 'readyServices',
   setLimit: 'settings',
   setDayLimit: 'settings',
   setKeptPercent: 'settings',
@@ -3036,9 +3278,17 @@ export const ANSWERED_IN = {
   putFlow: 'flows',
   removeFlow: 'flows',
   acceptFlow: 'flows',
+  restoreFlow: 'flows',
+  flowSources: 'flowSources',
+  flowVersions: 'flowVersions',
+  flowForm: 'flowForm',
+  putFlowForm: 'flowForm',
+  switchFlowForm: 'flowForm',
+  newFlowFormLink: 'flowForm',
   putRoutine: 'routines',
   removeRoutine: 'routines',
   runRoutine: 'routines',
+  answerRecipe: 'routines',
   calendars: 'calendars',
   addCalendar: 'calendars',
   removeCalendar: 'calendars',
@@ -3076,6 +3326,7 @@ export const ANSWERED_IN = {
   keptServers: 'keptServers',
   deeds: 'deeds',
   writeFrom: 'filledForm',
+  performance: 'performance',
   money: 'money',
   itemLists: 'itemLists',
   itemChanges: 'itemChanges',
@@ -3128,6 +3379,8 @@ export const ANSWERED_IN = {
   putSkill: 'skill',
   restoreSkillVersion: 'skill',
   skillVersions: 'skillVersions',
+  skillFindings: 'skillFindings',
+  joinSkills: 'joinedSkill',
   skillFolder: 'skillFolder',
   handoffs: 'handoffs',
   topics: 'topics',
@@ -3153,10 +3406,17 @@ export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers
     ? ReplyData[(typeof ANSWERED_IN)[T]]
     : undefined
 
+/**
+ * The contract this screen speaks with the server, and the oldest one it still takes of a server.
+ * The server says the same of itself in `contract.rs`. An app that says nothing speaks the first.
+ */
+export const CONTRACT = 1
+export const LEAST_CONTRACT = 1
+
 /** A frame from the tab. The server answers each command with a `reply` of the same `request`. */
 export type TabFrame =
   /** `seq` is the last event seen of each conversation, counted in that `run` of the server. */
-  | { type: 'start'; run?: string; projectId?: string; zone?: string; open: { id: string; seq?: number }[] }
+  | { type: 'start'; run?: string; projectId?: string; zone?: string; contract?: number; least?: number; open: { id: string; seq?: number }[] }
   | (Command & { request: number })
   /** The conversation a visible tab shows. Nothing is sent about it meanwhile. */
   | { type: 'watching'; request: number; conversationId?: string }
@@ -3166,6 +3426,8 @@ export type TabFrame =
 /** The way to the server. */
 export interface Connection {
   start(onEvent: (event: ServerEvent) => void): void
+  /** Whether nothing asked or being sent is left to be done. */
+  settled?(): boolean
   /** Rejects with the reason the server gave. */
   ask<Q extends Question>(question: Q): Promise<ReplyTo<Q['type']>>
   open(conversationId: string): void
@@ -3218,3 +3480,69 @@ export interface Connection {
   callPicture?(jpeg: Uint8Array): void
   linkQuality?(): LinkQuality
 }
+
+/** What the extension says on its own channel, `/extension`, which only its key or a code opens. */
+export type ExtensionSaid =
+  | { type: 'link'; code: string; contract?: number }
+  | { type: 'hello'; key: string; contract?: number }
+  /** Gives the tab at `url` to the bot, with what is wanted of it, in the words of the person. */
+  | { type: 'give'; url: string; text: string }
+  | { type: 'keep'; url: string; title: string }
+  /** Learns that the person visited the page, on a site they chose, into their list `list`. */
+  | { type: 'learn'; list: string; url: string; title: string }
+  /** `person`: "Take over", or the tab was closed. `touched`: the person used the page. `left`: it went elsewhere. */
+  | { type: 'take'; why: 'person' | 'touched' | 'left' }
+  | { type: 'answer'; id: number; value: TabPage | TabDone | TabShot | TabVideo | LastPressed | null }
+
+export type ExtensionBot = { name: string; shape: AgentShape; color: AgentColor }
+
+export type ExtensionTold =
+  | { type: 'linked'; key: string }
+  /** The key or the code is not good: the extension forgets what it has. */
+  | { type: 'refused' }
+  | { type: 'ready'; bot: ExtensionBot | null }
+  | { type: 'given'; bot: ExtensionBot; conversation: string }
+  | { type: 'doing'; activity: Activity | null }
+  | { type: 'ask'; id: number; wanted: TabWanted }
+  | { type: 'ended' }
+  | { type: 'kept' }
+  | { type: 'failed'; why: 'noBot' | 'page' | 'other' }
+
+/** What the server asks of the tab that was given. A `node` is one of the last snapshot. */
+export type TabWanted =
+  | { kind: 'snapshot'; styles: string[] }
+  | { kind: 'click'; node: number }
+  | { kind: 'type'; node: number; text: string; submit: boolean }
+  | { kind: 'choose'; node: number; option: string }
+  | { kind: 'press'; key: string }
+  | { kind: 'scroll'; down: boolean }
+  | { kind: 'back' }
+  | { kind: 'open'; url: string }
+  | { kind: 'last'; node: number }
+  | { kind: 'picture'; hide: number[] }
+  /** The script of the server that reads the video of the page, told what of it is wanted. */
+  | { kind: 'video'; spec: object }
+
+/** A node of the page, after the one that holds it, which `parent` places in the list. */
+export type TabNode = {
+  id: number
+  parent?: number
+  name: string
+  /** Names and values, one after the other. */
+  attributes?: string[]
+  text?: string
+  /** Never of a field only the person types in. */
+  value?: string
+  states?: ('checked' | 'disabled' | 'required' | 'expanded' | 'selected')[]
+  /** The values of the styles asked for. */
+  style?: string[]
+  bounds?: [number, number, number, number]
+}
+export type TabPage = { url: string; title: string; nodes: TabNode[]; focused?: number }
+export type TabDone = { done: true } | { done: false; why?: 'covered' | 'hidden' | 'secret' | 'field' | 'back' | 'gone'; options?: string[] }
+/** What that script found, or the part of the sound asked for: see `crates/browser/src/video.rs`. */
+export type TabVideo = { state: string }
+/** A JPEG in base64, or nothing when the tab could not be pictured. */
+export type TabShot = { data?: string }
+/** What pressing a button would send, read by the same script the browser of a bot runs. */
+export type LastPressed = { fields: [string, string][]; totals: string[]; state: string }

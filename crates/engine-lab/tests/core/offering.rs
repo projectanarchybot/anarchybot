@@ -20,7 +20,7 @@ async fn home(team: &Team) -> Result<Home> {
     Ok(team.core.home(project, PersonId::owner()).await?)
 }
 
-async fn turned(team: &Team, on: bool) -> Result<OfferingState> {
+pub(super) async fn turned(team: &Team, on: bool) -> Result<OfferingState> {
     let project = team.project_id.clone();
     let state = team
         .core
@@ -30,7 +30,7 @@ async fn turned(team: &Team, on: bool) -> Result<OfferingState> {
 }
 
 /// Noon of tomorrow, when the routine may look.
-fn noon() -> Result<i64> {
+pub(super) fn noon() -> Result<i64> {
     let tomorrow = ZonedDateTime::now()
         .with_time_zone(TimeZone::system())
         .date();

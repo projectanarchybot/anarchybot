@@ -34,6 +34,7 @@ mod driving;
 mod engines;
 mod error;
 mod event;
+mod extension;
 mod family_note;
 mod flows;
 mod folders;
@@ -46,6 +47,7 @@ mod in_day;
 mod included;
 mod items;
 mod kept_servers;
+mod keyed;
 mod learning;
 mod limit;
 mod limits;
@@ -63,11 +65,13 @@ mod mention;
 mod model_changes;
 mod next_ask;
 mod notices;
+mod noticing;
 mod noting;
 mod offered;
 mod offering;
 mod patience;
 mod people;
+mod performance;
 mod pins;
 mod planning;
 mod policy;
@@ -75,11 +79,15 @@ mod preparing;
 mod prices;
 mod projects;
 mod prompt;
+mod proofs;
 mod proposing;
 mod providers;
 mod quotas;
 mod ready_bots;
+mod ready_services;
 mod ready_teams;
+pub mod recall;
+mod recipes;
 mod repeating;
 mod reports;
 mod resting;
@@ -92,6 +100,7 @@ mod shelf;
 mod shortcuts;
 mod signin;
 mod sites;
+mod skill_tidying;
 mod skills;
 mod sources;
 mod spent;
@@ -110,6 +119,7 @@ mod turn;
 mod unkept;
 mod uploads;
 mod vault;
+mod video_words;
 mod voice;
 mod waiting;
 mod warm;
@@ -151,8 +161,9 @@ pub use acp_tools::{
 };
 pub use adjusting::{Look, Setting};
 pub use agent_browser::{Browsing, bot_of_profile};
+pub use anarchy_browser::{Ask, Ending, Tab, Wanted};
 pub use anarchy_store::{Looking, Pace};
-pub use anarchy_tools::{LinkCard, ServiceProblem};
+pub use anarchy_tools::{ByKey, KeyedProblem, KeyedRead, LinkCard, ServiceProblem};
 pub use anarchy_voice::{
     ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,
     Status as VoiceStatus,
@@ -175,6 +186,12 @@ pub use defaults::{Account, BotDefaults, BotWays, FileUse, Followers, Way, Ways}
 pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
+pub use extension::Shared;
+pub use flows::each::{ItemSource, ListPace, SourceTable, Sources};
+pub use flows::form::{
+    Closed, Filled, FormShown, LARGEST_PICTURE, LONGEST_LONG, LONGEST_NUMBER, LONGEST_SHORT,
+    MOST_PICTURES, OpenForm, Submitted, Wrong,
+};
 pub use in_day::ToolState;
 pub use included::Included;
 pub use items::{ItemInput, forget_sealed};
@@ -191,9 +208,11 @@ pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};
 pub use patience::{Patience, Retries, Summaries};
 pub use people::Several;
+pub use performance::{Advice, BotPerformance, Performance};
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
+pub use ready_services::{READY_SERVICES, ReadyRead, ReadyService};
 pub use ready_teams::{READY_TEAMS, ReadyTeam, TeamBot};
 pub use routines::Proof;
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
@@ -204,7 +223,8 @@ pub use shelf::{
 pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
 };
-pub use sites::{Brought, Kept};
+pub use sites::{Brought, Kept, PutPassword};
+pub use skill_tidying::{JoinedText, SkillVerdict};
 pub use skills::import::{FoundSkill, ImportProblem};
 pub use teams::{TeamMember, TeamRequest};
 pub use uploads::{DEFAULT_LARGEST, Piece, Received, Sending};
@@ -265,6 +285,8 @@ pub struct Settings {
     pub approval_wait: Duration,
     /// How long a request can be answered.
     pub approval_lifetime: Duration,
+    /// How long a sign-in code sent by e-mail is waited for before the person is called.
+    pub code_wait: Duration,
     /// How long the person has to come back from signing in to a connector.
     pub sign_in_lasts: Duration,
     /// A list of the tools of a connector older than this is asked for again.
@@ -306,6 +328,8 @@ pub struct Settings {
     pub public_only: bool,
     /// An origin of this machine taken for a page of the web, to test waiting for one with.
     pub watched_origin: Option<String>,
+    /// An origin of this machine taken for a service read by its key, to test with.
+    pub keyed_origin: Option<String>,
 }
 
 /// Where the attached files are kept when no other folder is given, inside the data folder.
@@ -338,6 +362,7 @@ impl Settings {
             data,
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
+            code_wait: Duration::from_secs(2 * 60),
             sign_in_lasts: Duration::from_secs(10 * 60),
             patience: Patience::default(),
             retries: Retries::default(),
@@ -357,6 +382,7 @@ impl Settings {
             call_times: CallTimes::default(),
             public_only: false,
             watched_origin: None,
+            keyed_origin: None,
         }
     }
 }
@@ -395,6 +421,8 @@ struct Signals {
     stop: CancellationToken,
     /// Something was said to it, waiting in the database.
     said: Arc<Notify>,
+    /// Its step passed its deadline, and it has not been told.
+    late: Arc<AtomicBool>,
 }
 
 /// The team at work. Dropping it cuts whatever is running; [`Core::shutdown`] also waits.
@@ -478,10 +506,13 @@ struct Inner {
     quotas: quotas::Quotas,
     /// Running turns that wait for the person.
     waiting: AtomicUsize,
+    /// Where passwords were written lately, for the codes asked after them.
+    entries: sites::entering::Entries,
     /// The questions asked apart, and the answers that may still be kept.
     apart: sync::Mutex<apart::Held>,
     approval_wait: Duration,
     approval_lifetime: Duration,
+    code_wait: Duration,
     patience: Patience,
     retries: Retries,
     summaries: Summaries,
@@ -522,7 +553,7 @@ impl Core {
         let public_only = Http::public().map_err(|_| CoreError::Crypto)?;
         let (notices, happened) = Notices::new(
             http.clone(),
-            public_only,
+            public_only.clone(),
             settings.telegram_api,
             settings.whatsapp_api,
             settings.address,
@@ -562,6 +593,8 @@ impl Core {
             connectors: Connectors::new(
                 http,
                 Http::guarded().map_err(|_| CoreError::Crypto)?,
+                public_only,
+                settings.keyed_origin,
                 settings.connector_stale_after,
                 settings.connector_kept_for,
                 settings.sign_in_lasts,
@@ -597,6 +630,8 @@ impl Core {
             apart: sync::Mutex::default(),
             approval_wait: settings.approval_wait,
             approval_lifetime: settings.approval_lifetime,
+            code_wait: settings.code_wait,
+            entries: sites::entering::Entries::default(),
             patience: settings.patience,
             retries: settings.retries,
             summaries: settings.summaries,
@@ -1275,6 +1310,21 @@ fn forges(letter: char) -> bool {
     matches!(letter, '@' | '<' | '>' | '"')
 }
 
+/// Whether a model is written as one a tool may run.
+fn check_model(engine: Engine, model: &str) -> Result<(), CoreError> {
+    // One that begins with a hyphen would be read as an option of the command line tool.
+    if model.is_empty() || model.len() > LONGEST_MODEL || model.starts_with('-') {
+        return Err(CoreError::Invalid("this model cannot be used"));
+    }
+    match (model_of(model).0.is_some(), engine) {
+        (true, Engine::Claude) => Err(CoreError::Invalid(
+            "the models of a service run through Codex",
+        )),
+        (false, Engine::Acp) => Err(CoreError::Invalid("this model names no tool")),
+        _ => Ok(()),
+    }
+}
+
 async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
     profile.name = profile.name.trim().to_owned();
     let is_name = (1..=LONGEST_NAME).contains(&profile.name.chars().count())
@@ -1283,22 +1333,7 @@ async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
     if !is_name {
         return Err(CoreError::Invalid("this name cannot be used"));
     }
-    // One that begins with a hyphen would be read as an option of the command line tool.
-    if profile.model.is_empty()
-        || profile.model.len() > LONGEST_MODEL
-        || profile.model.starts_with('-')
-    {
-        return Err(CoreError::Invalid("this model cannot be used"));
-    }
-    match (model_of(&profile.model).0.is_some(), profile.engine) {
-        (true, Engine::Claude) => {
-            return Err(CoreError::Invalid(
-                "the models of a service run through Codex",
-            ));
-        }
-        (false, Engine::Acp) => return Err(CoreError::Invalid("this model names no tool")),
-        _ => {}
-    }
+    check_model(profile.engine, &profile.model)?;
     if profile.role.chars().count() > LONGEST_ROLE
         || profile.instructions.chars().count() > LONGEST_INSTRUCTIONS
     {

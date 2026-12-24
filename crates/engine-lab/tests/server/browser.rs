@@ -1,7 +1,7 @@
 //! The browser of an agent through the whole server: the agent asks to open a page, the person
 //! allows it, watches it, takes it over and gives it back.
 
-use engine_lab::{Browser, serve_folder};
+use engine_lab::{Browser, Watching, serve_folder};
 use tokio::process::Child;
 
 use super::*;
@@ -45,6 +45,17 @@ async fn opened(tab: &mut Tab, url: &str) -> Result<(String, Value)> {
         .await
         .context("the opening did not end")?;
     Ok((conversation, approval_id))
+}
+
+/// The same, with the person already watching the page, whose title is `title`.
+async fn watched(page: &str, title: &str) -> Result<(Running, Child, Tab, String, Watching)> {
+    let (running, site, url) = with_site(page).await?;
+    let mut tab = running.tab().await?;
+    let (conversation, _) = opened(&mut tab, &url).await?;
+    let watcher = Browser::open(&running.server).await?;
+    let mut watching = watcher.watch(&conversation).await?;
+    watching.state(|state| state["title"] == title).await?;
+    Ok((running, site, tab, conversation, watching))
 }
 
 /// The status with which the window of a conversation refuses to open.
@@ -165,25 +176,23 @@ async fn who_only_looks_knows_the_bot_browses_and_receives_nothing_of_the_page()
     Ok(())
 }
 
+/// The left button of the person at a point, as their screen says it.
+fn pointer(kind: &str, x: u32, y: u32) -> Value {
+    json!({"type": "input", "input":
+        {"type": "mouse", "kind": kind, "x": x, "y": y, "button": "left", "count": 1}})
+}
+
 /// A button that takes all of the corner, so that where to press it is known.
 const BUTTON: &str = "<title>Orders</title><body style='margin:0'>\
     <button style='width:200px;height:100px' onclick=\"document.title = 'Pressed'; location.hash = 'pressed'\">Greet</button>";
 
 #[tokio::test]
 async fn what_the_person_shows_is_kept_repeated_and_forgotten() -> Result<()> {
-    let (running, _site, url) = with_site(BUTTON).await?;
-    let mut tab = running.tab().await?;
-    let (conversation, _) = opened(&mut tab, &url).await?;
-    let watcher = Browser::open(&running.server).await?;
-    let mut watching = watcher.watch(&conversation).await?;
-    watching.state(|state| state["title"] == "Orders").await?;
+    let (running, _site, _tab, _, mut watching) = watched(BUTTON, "Orders").await?;
 
     watching.say(json!({"type": "teach"})).await?;
     watching.told("teaching").await?;
-    let press = |kind: &str| {
-        json!({"type": "input", "input":
-            {"type": "mouse", "kind": kind, "x": 100, "y": 50, "button": "left", "count": 1}})
-    };
+    let press = |kind: &str| pointer(kind, 100, 50);
     watching.say(press("down")).await?;
     let noted = watching.told("teaching").await?;
     assert_eq!(noted["steps"][1]["target"]["name"], "Greet", "{noted}");
@@ -307,6 +316,67 @@ async fn where_the_person_is_is_asked_in_their_browser_and_rounded() -> Result<(
         answer.contains("-23.6") && !answer.contains("23.55"),
         "{answer}"
     );
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// A box of proof at the corner, which goes once it is marked.
+const PROOF: &str = "<title>Check</title><input type=\"checkbox\" class=\"captcha\" \
+    style=\"position:fixed;left:0;top:0;width:100px;height:100px;margin:0\" \
+    onclick=\"setTimeout(() => { this.remove(); document.title = 'Passed' })\">";
+
+#[tokio::test]
+async fn a_proof_is_the_persons_and_the_bot_goes_on_by_itself() -> Result<()> {
+    let (running, _site, mut tab, conversation, mut watching) = watched(PROOF, "Check").await?;
+    let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "handover";
+    let hand = |task: &str| {
+        let input = json!({"task": task, "proof": true});
+        format!("tool browser_hand_over {input}")
+    };
+
+    tab.done(send(&conversation, &hand("Mark the box"))).await?;
+    let workspace = tab.workspace_where(asked).await.context("not asked")?;
+    assert_eq!(workspace["requests"][0]["approval"]["proof"], true);
+    watching.say(json!({"type": "take"})).await?;
+    let taken = watching.state(|state| state["held"] == true).await;
+    taken.context("it was not taken")?;
+    for kind in ["down", "up"] {
+        watching.say(pointer(kind, 50, 50)).await?;
+    }
+    // Nobody presses the button that gives it back.
+    let back = watching.state(|state| state["held"] == false).await;
+    back.context("it did not go back by itself")?;
+    // The end of the answer may be told before the list without the request: waited for first.
+    tab.until(|told| told["activities"][0]["state"] == "done")
+        .await
+        .context("the bot did not go on")?;
+    tab.workspace_where(|it| it["requests"] == json!([]))
+        .await
+        .context("the request stayed")?;
+
+    // Asked a third time in one answer, the person is not called.
+    let thrice = format!(
+        "all {} && {} && {}",
+        hand("One"),
+        hand("Two"),
+        hand("Three")
+    );
+    tab.done(send(&conversation, &thrice)).await?;
+    for task in ["One", "Two"] {
+        tab.workspace_where(|it| it["requests"][0]["approval"]["reason"] == task)
+            .await
+            .context("not called")?;
+        watching.say(json!({"type": "take"})).await?;
+        let taken = watching.state(|state| state["held"] == true).await;
+        taken.context("it was not taken again")?;
+        watching.say(json!({"type": "give"})).await?;
+        let given = watching.state(|state| state["held"] == false).await;
+        given.context("it was not given back")?;
+    }
+    // Were the third put to them, the answer would be waiting.
+    tab.until(|told| told["activities"][0]["state"] == "done")
+        .await
+        .context("called a third time")?;
     running.server.shutdown().await;
     Ok(())
 }

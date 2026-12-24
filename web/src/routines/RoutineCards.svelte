@@ -2,9 +2,11 @@
   import { useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
   import type { Routine } from '../lib/protocol'
+  import { t } from '../lib/page-texts'
   import { routineHref } from '../lib/route'
   import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
+  import Tag from '../ui/Tag.svelte'
   import { stateOf } from './day'
   import RoutineSwitch from './RoutineSwitch.svelte'
   import { briefWhen, cardStanding } from './words'
@@ -39,6 +41,7 @@
             <span class={['flex h-7.5 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-12 font-medium', routine.on ? 'bg-blue-soft text-blue-ink' : 'bg-field']}>
               <Icon name="alarmClock" size={14} class="flex-none" /><span class="truncate tabular-nums">{briefWhen(routine.when)}</span>
             </span>
+            {#if routine.learned?.state === 'active'}<Tag tone="green" tall>{t.routinesPage.learned.tag}</Tag>{/if}
             <span class={['ml-auto text-right text-13', said.tone]}>{said.text}</span>
           </span>
         </a>

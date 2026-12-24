@@ -10,7 +10,7 @@
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
-  import IconTile from '../ui/IconTile.svelte'
+  import FindingCard from '../ui/FindingCard.svelte'
   import SwitchLine from '../ui/SwitchLine.svelte'
   import { originOf } from './origin'
 
@@ -36,31 +36,20 @@
   /** The ones to be told only to the bot that proposed them. */
   const onlyOne = new SvelteSet<string>()
 
-  const row = 'flex min-h-15 w-full items-center gap-3 rounded-[18px] bg-field px-3.5 text-left'
-
   const answer = (question: MemoryQuestion) => void answering.run(() => app.ask(question))
   const decide = (id: string, verdict: 'join' | 'one' | 'other' | 'neither') => void answering.run(() => app.ask({ type: 'answerFinding', id, verdict }))
 
   /** Both are sentences kept, so that one of them may be chosen or the two become one. */
   const kept = ({ one, other }: Finding): boolean => one.noteId !== undefined && other.noteId !== undefined
 
-  const eitherOf = ({ one, other }: Finding) => [
-    { side: one, verdict: 'one' as const },
-    { side: other, verdict: 'other' as const },
-  ]
+  const lines = (finding: Finding) =>
+    [finding.one, finding.other].map((side, at) => ({ key: at === 0 ? 'one' : 'other', text: side.text, note: from(side) }))
 
   function from({ noteId, agentId = '', origin, at }: FindingSide): string | undefined {
     if (noteId === undefined) return t.about.rules(app.agent(agentId).name)
     return origin && at !== undefined ? originOf({ origin, at, agentId }, app, now) : undefined
   }
 </script>
-
-{#snippet said(side: FindingSide)}
-  <span class="flex min-w-0 flex-1 flex-col py-2">
-    <span class="font-semibold [overflow-wrap:anywhere]">{side.text}</span>
-    {#if from(side) !== undefined}<span class="text-13 text-muted">{from(side)}</span>{/if}
-  </span>
-{/snippet}
 
 {#if memory.failure ?? findings.failure ?? answering.failure}<Alert>{memory.failure ?? findings.failure ?? answering.failure}</Alert>{/if}
 
@@ -96,32 +85,24 @@
 {/each}
 
 {#each findings.value?.list ?? [] as finding (finding.id)}
-  <article class="aside-card">
-    <div class="flex items-center gap-3">
-      <IconTile icon={finding.kind === 'clash' ? 'waypoints' : 'layoutGrid'} tone={finding.kind === 'clash' ? 'orange' : 'blue'} />
-      <h2 class="min-w-0 flex-1 text-16 font-semibold">{finding.kind === 'clash' ? t.about.which : t.about.joinThese}</h2>
-    </div>
-    {#if finding.kind === 'clash'}
-      {#each eitherOf(finding) as { side, verdict } (verdict)}
-        <button type="button" class={row} disabled={!kept(finding)} onclick={() => decide(finding.id, verdict)}>
-          <span class="size-4.5 flex-none rounded-full border-2 border-muted" aria-hidden="true"></span>
-          {@render said(side)}
-        </button>
-      {/each}
+  {#if finding.kind === 'clash'}
+    <FindingCard
+      icon="waypoints"
+      tone="orange"
+      title={t.about.which}
+      lines={lines(finding)}
+      choose={{ run: (verdict) => decide(finding.id, verdict === 'one' ? 'one' : 'other'), disabled: !kept(finding) }}
+    >
       <Button look="quiet" class="h-11 self-end px-3" onclick={() => decide(finding.id, 'neither')}>{t.about.both}</Button>
-    {:else}
-      <ul class="flex flex-col gap-3">
-        {#each [finding.one, finding.other] as side (side)}
-          <li class={row}>
-            <span class="size-1 flex-none rounded-full bg-muted" aria-hidden="true"></span>
-            {@render said(side)}
-          </li>
-        {/each}
-      </ul>
-      <div class="flex gap-2">
-        <Button class="h-11 flex-1" onclick={() => decide(finding.id, 'neither')}>{t.about.leave}</Button>
-        {#if kept(finding)}<Button look="strong" class="h-11 flex-1" onclick={() => decide(finding.id, 'join')}>{t.about.join}</Button>{/if}
-      </div>
-    {/if}
-  </article>
+    </FindingCard>
+  {:else}
+    <FindingCard
+      icon="layoutGrid"
+      tone="blue"
+      title={t.about.joinThese}
+      lines={lines(finding)}
+      keep={{ label: t.about.leave, run: () => decide(finding.id, 'neither') }}
+      act={kept(finding) ? { label: t.about.join, run: () => decide(finding.id, 'join') } : undefined}
+    />
+  {/if}
 {/each}

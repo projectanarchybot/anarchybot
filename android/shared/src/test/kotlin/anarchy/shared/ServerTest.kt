@@ -2,10 +2,25 @@
 // ANARCHY_ORIGIN and ANARCHY_CODE say where it is.
 package anarchy.shared
 
+import anarchy.shared.contract.AccountLimit
 import anarchy.shared.contract.Arrangement
+import anarchy.shared.contract.Automation
 import anarchy.shared.contract.Command
+import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Conversation
+import anarchy.shared.contract.Flow
 import anarchy.shared.contract.Home
+import anarchy.shared.contract.KindCount
+import anarchy.shared.contract.ListChange
+import anarchy.shared.contract.Listed
+import anarchy.shared.contract.MoneyOfMonth
+import anarchy.shared.contract.MonthUsage
+import anarchy.shared.contract.PageCommands
+import anarchy.shared.contract.PathStep
+import anarchy.shared.contract.People
+import anarchy.shared.contract.Routine
+import anarchy.shared.contract.ServerSettings
+import anarchy.shared.contract.SettingsCommands
 import anarchy.shared.contract.Workspace
 import anarchy.shared.link.Address
 import anarchy.shared.link.Door
@@ -14,9 +29,15 @@ import anarchy.shared.link.LinkState
 import anarchy.shared.link.Server
 import anarchy.shared.link.addressOf
 import anarchy.shared.state.Kept
+import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.Session
 import anarchy.shared.state.Store
 import anarchy.shared.state.TeamState
+import anarchy.shared.state.newId
+import anarchy.shared.things.newAutomation
+import anarchy.shared.things.newRoutine
+import anarchy.shared.things.planOf
+import anarchy.shared.things.stepsOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +48,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -38,6 +60,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
 
 private const val PATIENCE_MS = 30_000L
 
@@ -159,6 +183,8 @@ class ServerTest {
                         .map { it.text }
                 assertEquals(listOf("echo bom dia", "use bash make", "slow", "echo depois"), said)
 
+                thePagesAreAnswered(session)
+
                 session.run { attach(talk, listOf("nota.txt" to "uma nota".toByteArray().toRequestBody())) }
                 // The server may tell of the file before it answers who sent it.
                 session.until("attached") { state ->
@@ -170,23 +196,180 @@ class ServerTest {
             }
         }
 
+    /** What the pages write and read is taken and answered by the server as the app reads it. */
+    private suspend fun thePagesAreAnswered(session: Session) {
+        val entry =
+            buildJsonObject {
+                put("id", newId())
+                put("version", 0)
+                put("kind", "entry")
+                put("title", "Café")
+                put("list", "Mercado")
+            }
+        session.run {
+            write(Commands.saveItem(entry))
+            read(PageQuestions.lists)
+            read(PageQuestions.things("entry", "Mercado"))
+            read(PageQuestions.changes("entry", "Mercado"))
+        }
+        val read =
+            session.until("read what was noted") { state ->
+                state.denied == null &&
+                    state.things("things:entry:Mercado").any { it.title == "Café" } &&
+                    "itemLists" in state.read &&
+                    "changes:entry:Mercado" in state.read
+            }
+        val counted = read.readAs("itemLists", ListSerializer(KindCount.serializer()))
+        assertEquals(listOf("Mercado"), counted.orEmpty().filter { it.kind == "entry" }.map { it.list })
+        val changes = read.readAs("changes:entry:Mercado", ListSerializer(ListChange.serializer()))
+        assertEquals(
+            "added",
+            changes
+                .orEmpty()
+                .single()
+                .what,
+        )
+        thePagesOfTheLifeAreAnswered(session)
+        theRoutinesAreAnswered(session)
+    }
+
+    private suspend fun thePagesOfTheLifeAreAnswered(session: Session) {
+        val spent =
+            buildJsonObject {
+                put("id", newId())
+                put("version", 0)
+                put("kind", "expense")
+                put("title", "Padaria")
+                put(
+                    "data",
+                    buildJsonObject {
+                        put(
+                            "amount",
+                            buildJsonObject {
+                                put("cents", 1250)
+                                put("currency", "BRL")
+                            },
+                        )
+                    },
+                )
+                put("date", LocalDate.now().toString())
+            }
+        val month = PageQuestions.money(YearMonth.now().toString())
+        val asked =
+            listOf(
+                month,
+                PageQuestions.facts(false),
+                PageQuestions.memory,
+                PageQuestions.findings,
+                PageQuestions.documentFiles,
+                PageQuestions.files,
+                PageQuestions.mailAccounts,
+            )
+        session.run {
+            write(Commands.saveItem(spent))
+            asked.forEach(::read)
+            write(PageCommands.putFileFolder(newId(), "Contas"))
+        }
+        val read =
+            session.until("read the pages of the life") { state ->
+                state.denied == null && asked.all { it.name in state.read }
+            }
+        val money = read.readAs(month.name, MoneyOfMonth.serializer())
+        assertEquals(1250L, money?.months?.firstOrNull()?.total)
+    }
+
+    private suspend fun theRoutinesAreAnswered(session: Session) {
+        val bot =
+            session.state.value.bots
+                .first()
+        val routine = newRoutine(newId(), "America/Sao_Paulo").copy(name = "Resumo", agentId = bot.id, task = "echo resumo")
+        session.run {
+            write(PageCommands.putRoutine(planOf(routine)))
+            read(PageQuestions.routines)
+            read(PageQuestions.waits)
+            read(PageQuestions.flows)
+        }
+        val read =
+            session.until("read the routines") { state ->
+                state.denied == null && listOf("routines", "waits", "flows").all { it in state.read }
+            }
+        val kept =
+            read
+                .readAs("routines", Listed.serializer(Routine.serializer()))
+                ?.list
+                .orEmpty()
+                .single()
+        assertEquals(planOf(routine), planOf(kept))
+        theAutomationsAreAnswered(session, bot.id)
+    }
+
+    private suspend fun theAutomationsAreAnswered(
+        session: Session,
+        bot: String,
+    ) {
+        val automation =
+            newAutomation(newId()).copy(name = "Avisar", steps = listOf(PathStep(agentId = bot, task = "echo chegou")))
+        val steps = listOf(PathStep(agentId = bot, task = "echo um"), PathStep(task = "conferir"))
+        val flow = newId()
+        session.run {
+            write(PageCommands.putAutomation(planOf(automation)))
+            write(PageCommands.putFlow(flow, "Viagem", stepsOf(steps)))
+            read(PageQuestions.automations)
+            read(PageQuestions.flows)
+        }
+        val read =
+            session.until("read the automations and the flows") { state ->
+                state.denied == null &&
+                    "automations" in state.read &&
+                    state.readAs("flows", ListSerializer(Flow.serializer())).orEmpty().isNotEmpty()
+            }
+        val kept =
+            read
+                .readAs("automations", Listed.serializer(Automation.serializer()))
+                ?.list
+                .orEmpty()
+                .single()
+        assertEquals(planOf(automation), planOf(kept))
+        assertEquals(
+            steps,
+            read
+                .readAs("flows", ListSerializer(Flow.serializer()))
+                .orEmpty()
+                .single()
+                .steps,
+        )
+        theSettingsAreAnswered(session)
+    }
+
+    private suspend fun theSettingsAreAnswered(session: Session) {
+        val month = YearMonth.now().toString()
+        val usage = PageQuestions.usage(month, 0)
+        val asked = listOf(usage, PageQuestions.accountLimits, PageQuestions.people)
+        session.run {
+            ask(SettingsCommands.setLimit(20.0)) { read(PageQuestions.settings) }
+            asked.forEach(::read)
+        }
+        val read =
+            session.until("read the settings") { state ->
+                state.denied == null && (asked.map { it.name } + "settings").all { it in state.read }
+            }
+        assertEquals(20.0, read.readAs("settings", ServerSettings.serializer())?.limitUsd)
+        assertEquals(20.0, read.readAs(usage.name, MonthUsage.serializer())?.limitUsd)
+        read.readAs("accountLimits", ListSerializer(AccountLimit.serializer()))
+        val people = read.readAs("people", People.serializer())?.people.orEmpty()
+        assertEquals(1, people.count { it.role == "owner" })
+    }
+
     @Test
     fun whoOnlyReadsIsToldNoAndTheAppKnowsIt(): Unit =
         runBlocking {
             val owner = joined((door.enter(address, code) as Entry.In).server)
             var viewer: Session? = null
             try {
-                // The app invites nobody: the invitation is made as the web makes it.
                 val link = CompletableDeferred<String>()
-                val invite =
-                    Command(
-                        "invite",
-                        buildJsonObject {
-                            put("label", "Bia")
-                            put("role", "viewer")
-                        },
-                    )
-                owner.run { ask(invite) { link.complete(it.body["link"]!!.jsonPrimitive.content) } }
+                owner.run {
+                    ask(SettingsCommands.invite("Bia", "viewer")) { link.complete(it.body["link"]!!.jsonPrimitive.content) }
+                }
                 val token = withTimeout(PATIENCE_MS) { link.await() }.substringAfter("#invite=")
                 val joining =
                     Request

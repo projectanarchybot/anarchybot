@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# What runs while an emulator is up: `flows`, with their pictures, `measures`, with the profile of
-# the start, or `watch`, the walk on the round screen. GRADLE_FLAGS, FLOWS_CODE, MEASURE_CODE,
-# WATCH_CODE and CALENDAR come from the workflow. Each run of Gradle has a limit of its own, short of
-# the one of the step, so that the script ends and says what held it.
+# What runs while an emulator is up: `flows`, with their pictures, `calls`, with theirs and, when
+# MEASURE_CALLS is true, what a call costs, `measures`, with the profile of the start, or `watch`,
+# the walk on the round screen. GRADLE_FLAGS, FLOWS_CODE, PAGES_CODE, CALLS_CODE, MEASURE_CODE,
+# WATCH_CODE, MEASURE_CALLS, CALENDAR, IMAP and SMTP come from the workflow. Each run of Gradle has a
+# limit of its own, short of the one of the step, so that the script ends and says what held it.
 set -uo pipefail
 cd android || exit 1
 failed=0
 runner=-Pandroid.testInstrumentationRunnerArguments
 read -r -a flags <<< "${GRADLE_FLAGS:-}"
-out=build/ci
+out=build/ci/$1
 mkdir -p "$out"
 # A system app that is slow on the emulator must not put its box over what is being tried.
 adb shell settings put global hide_error_dialogs 1
@@ -27,13 +28,37 @@ try() {
   timeout 60s adb pull /sdcard/Android/media "$name-media"
 }
 
+# Each run of the tests clears what the one before it left: kept apart, under a name that is gathered.
+keep() {
+  cp -r app/build/outputs/connected_android_test_additional_output "app/build/outputs/additional-$1"
+}
+
 case $1 in
   flows)
     # The flows listen at 4111 on the device themselves, and reach the server behind it at 9111.
     adb reverse tcp:9111 tcp:4111
-    try 15 :app:connectedDebugAndroidTest "$runner.port=4111" "$runner.behind=9111" \
+    adb reverse tcp:9151 tcp:4151
+    try 22 :app:connectedDebugAndroidTest "$runner.port=4111" "$runner.behind=9111" \
       "$runner.code=$FLOWS_CODE" "$runner.calendar=$CALENDAR" \
-      "$runner.timeout_msec=420000"
+      "$runner.pagesPort=4151" "$runner.pagesBehind=9151" "$runner.pagesCode=$PAGES_CODE" \
+      "$runner.timeout_msec=420000" \
+      "$runner.notClass=anarchy.app.CallFlowsTest,anarchy.app.CallMeasures"
+    keep flows
+    ;;
+  calls)
+    call=("$runner.port=4141" "$runner.code=$CALLS_CODE" "$runner.timeout_msec=900000")
+    # As the flows, through a wall on the device, which they shut.
+    adb reverse tcp:9141 tcp:4141
+    try 20 :app:connectedDebugAndroidTest "${call[@]}" "$runner.behind=9141" \
+      "$runner.class=anarchy.app.CallFlowsTest"
+    keep calls
+    if [ "${MEASURE_CALLS:-}" = true ]; then
+      # Ten minutes of a call, with no wall between.
+      adb reverse tcp:4141 tcp:4141
+      try 18 :app:connectedDebugAndroidTest "${call[@]}" "$runner.class=anarchy.app.CallMeasures"
+      find app/build/outputs/connected_android_test_additional_output -name calls-measures.md \
+        -exec cat {} + | tee -a "$GITHUB_STEP_SUMMARY"
+    fi
     ;;
   watch)
     adb reverse tcp:9111 tcp:4131
@@ -46,7 +71,7 @@ case $1 in
       sleep 2
     done
     try 22 :watch:connectedDebugAndroidTest "$runner.port=4131" "$runner.behind=9111" \
-      "$runner.code=$WATCH_CODE" "$runner.timeout_msec=900000"
+      "$runner.code=$WATCH_CODE" "$runner.imap=$IMAP" "$runner.smtp=$SMTP" "$runner.timeout_msec=900000"
     ;;
   measures)
     # A system just booted is still busy with its own work, and the app would pay for it in what is
@@ -61,11 +86,18 @@ case $1 in
     measure=("$runner.port=4121" "$runner.code=$MEASURE_CODE" "$runner.timeout_msec=900000")
     try 14 :app:generateReleaseBaselineProfile "${measure[@]}"
     try 18 :benchmark:connectedBenchmarkReleaseAndroidTest "${measure[@]}"
+    # How fast this machine is, told by an app that is not ours: what is held against the cold
+    # start of ours is read beside it.
+    for _ in $(seq 5); do
+      adb shell am force-stop com.android.settings
+      sleep 1
+      timeout 30s adb shell am start -W -a android.settings.SETTINGS | tr -d '\r' | sed -n 's/^TotalTime: //p'
+    done | sort -n | sed -n 3p > "$out/reference"
     ;;
   *)
-    echo "flows, measures or watch" >&2
+    echo "flows, calls, measures or watch" >&2
     failed=2
     ;;
 esac
-timeout 60s adb logcat -d -v time > "$out/logcat-$1.txt"
+timeout 60s adb logcat -d -v time > "$out/logcat.txt"
 exit "$failed"

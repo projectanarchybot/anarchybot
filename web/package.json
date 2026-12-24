@@ -11,6 +11,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run",
     "build": "vite build && vite build -c vite.share.config.ts",
+    "extension": "vite build -c vite.extension.config.ts && vite build -c vite.extension.config.ts --mode page",
     "size": "node tests/size.js",
     "browser": "playwright test --project screen",
     "real": "playwright test --project real",

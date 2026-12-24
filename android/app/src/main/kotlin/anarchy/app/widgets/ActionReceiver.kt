@@ -18,6 +18,8 @@ private const val SERVER = "server"
 private const val PERSON = "person"
 private const val ACT = "act"
 private const val STOP = "stop"
+private const val HEAR = "hear"
+private const val PIECE = "piece"
 private const val CONVERSATION = "conversation"
 private const val AGENT = "agent"
 
@@ -42,6 +44,15 @@ class ActionReceiver : BroadcastReceiver() {
             graph.scope.launch {
                 session.stop(conversation, agent)
                 letGo()
+                done.finish()
+            }
+            return
+        }
+        if (intent.action == HEAR) {
+            val piece = intent.getStringExtra(PIECE) ?: return
+            val done = goAsync()
+            graph.scope.launch {
+                hear(context, piece)
                 done.finish()
             }
             return
@@ -74,6 +85,13 @@ class ActionReceiver : BroadcastReceiver() {
             person: String,
             act: Act,
         ): Intent = of(context, server, person).putExtra(ACT, Wire.encodeToString(Act.serializer(), act))
+
+        fun hear(
+            context: Context,
+            server: String,
+            person: String,
+            piece: String,
+        ): Intent = of(context, server, person).setAction(HEAR).putExtra(PIECE, piece)
 
         fun stop(
             context: Context,

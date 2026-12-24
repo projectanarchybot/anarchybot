@@ -71,6 +71,17 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/054_offers.sql"),
     include_str!("../migrations/064_talking.sql"),
     include_str!("../migrations/076_leftovers.sql"),
+    include_str!("../migrations/063_extension.sql"),
+    include_str!("../migrations/072_recipes.sql"),
+    include_str!("../migrations/073_flows_together.sql"),
+    include_str!("../migrations/074_parts.sql"),
+    include_str!("../migrations/078_keyed.sql"),
+    include_str!("../migrations/075_flow_forms.sql"),
+    include_str!("../migrations/077_codes.sql"),
+    include_str!("../migrations/081_noticing.sql"),
+    include_str!("../migrations/080_recall.sql"),
+    include_str!("../migrations/084_clashes.sql"),
+    include_str!("../migrations/088_proofs.sql"),
 ];
 
 /// The version this program writes, which is how many steps there are.
@@ -124,8 +135,46 @@ pub(crate) fn known(found: usize) -> Result<(), StoreError> {
 #[cfg(test)]
 mod tests {
     use anyhow::Result;
+    use sha2::{Digest, Sha256};
 
     use super::*;
+
+    /// The sum of a step as `published/migrations` keeps it, whatever the system checked it out on.
+    fn sum(step: &str) -> String {
+        let step = step.replace("\r\n", "\n");
+        let sum = Sha256::digest(step);
+        sum.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    /// The first line of the `ledger` whose step is not there as it went out.
+    fn changed<'a>(ledger: &'a str, steps: &[&str]) -> Option<&'a str> {
+        let mut steps = steps.iter();
+        let mut published = ledger.lines().filter(|line| !line.starts_with('#'));
+        published.find(|line| {
+            let found = steps.next().map(|step| sum(step));
+            line.split_whitespace().next() != found.as_deref()
+        })
+    }
+
+    #[test]
+    fn no_published_step_changed_moved_or_went_away() {
+        let ledger = include_str!("../../../published/migrations");
+
+        assert_eq!(changed(ledger, MIGRATIONS), None);
+    }
+
+    #[test]
+    fn a_step_that_is_not_there_as_it_went_out_is_found() {
+        let one = "CREATE TABLE a (b);\n";
+        let line = format!("{}  001.sql", sum(one));
+        let ledger = format!("# published\n{line}\n");
+
+        assert_eq!(changed(&ledger, &[one, "added later"]), None);
+        assert_eq!(changed(&ledger, &["CREATE TABLE a (b);\r\n"]), None);
+        for steps in [&["CREATE TABLE a (c);\n"][..], &["added before", one], &[]] {
+            assert_eq!(changed(&ledger, steps), Some(line.as_str()));
+        }
+    }
 
     #[test]
     fn what_was_remembered_before_gets_an_owner_and_a_confirmation() -> Result<()> {

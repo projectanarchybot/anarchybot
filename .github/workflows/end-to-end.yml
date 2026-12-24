@@ -2,8 +2,8 @@ name: End to end
 
 on:
   push:
-    # What is pushed to these was tried where it came from: two of them only start a workflow of their own.
-    branches-ignore: [empacotar, vozes, servidor-nucleo]
+    # What is pushed to these was tried where it came from: `main` only moves to a commit that passed here, and the others start a workflow of their own.
+    branches-ignore: [empacotar, vozes, servidor-nucleo, main]
     paths-ignore: ['android/**', 'native/**', '.github/workflows/android.yml', 'ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
@@ -37,6 +37,8 @@ jobs:
         working-directory: web
       - run: npm run build
         working-directory: web
+      - run: npm run extension
+        working-directory: web
       # The screen goes inside the program, as in what people install.
       - run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice --bin fake-tailscale
         env:
@@ -49,8 +51,11 @@ jobs:
       - run: npm run real
         working-directory: web
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: end-to-end-${{ matrix.os }}
-          path: web/test-results
+          path: |
+            web/shots
+            web/test-results
+          if-no-files-found: ignore
           retention-days: 7

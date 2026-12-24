@@ -22,12 +22,9 @@ val COMMANDS_SENT =
         "resume",
         "answer",
         "answerSaid",
+        "shareLocation",
         "listening",
         "arrange",
-        "callStart",
-        "callBack",
-        "callHangUp",
-        "callPlayed",
         "home",
         "addBot",
         "settings",
@@ -41,6 +38,7 @@ val COMMANDS_SENT =
         "removeItem",
         "boardLine",
         "lineUp",
+        "money",
         "agenda",
         "calendars",
         "putEvent",
@@ -56,19 +54,11 @@ val COMMANDS_SENT =
         "voiceInstall",
         "voiceCancel",
         "project",
-        "routines",
-        "runRoutine",
-        "automations",
-        "setAutomation",
-        "mailList",
-        "mailDrafts",
-        "sendMailDraft",
-        "accountLimits",
-        "pause",
         "checkup",
         "undoAdjustment",
         "pair",
-    )
+        "setDevice",
+    ) + CALL_COMMANDS + PAGE_COMMANDS
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
 class Command(
@@ -89,7 +79,7 @@ class Command(
         JsonObject(fields + ("type" to JsonPrimitive(type)) + ("request" to JsonPrimitive(request))).toString()
 }
 
-private fun written(
+internal fun written(
     id: String,
     text: String,
     driving: Boolean = false,
@@ -99,10 +89,10 @@ private fun written(
     if (driving) put("driving", true)
 }
 
-private fun texts(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
+internal fun texts(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
 
 /** A command about no conversation in particular. */
-private fun plain(
+internal fun plain(
     type: String,
     build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {},
 ) = Command(type, buildJsonObject(build))
@@ -121,6 +111,25 @@ private fun of(
 )
 
 object Commands {
+    /** How the app looks here. It also tells the server the person has it open: only then may a bot call. */
+    fun device(
+        theme: String,
+        language: String,
+    ) = Command(
+        "setDevice",
+        buildJsonObject {
+            put(
+                "look",
+                buildJsonObject {
+                    put("theme", theme)
+                    put("language", language)
+                    // The app follows the size of the letters of the phone.
+                    put("letters", "normal")
+                },
+            )
+        },
+    )
+
     fun open(conversationId: String) = of("open", conversationId)
 
     fun older(
@@ -184,6 +193,17 @@ object Commands {
         way?.let { put("way", it) }
     }
 
+    /** Where the device is, for the request that asked; rounded to what it needs. */
+    fun shareLocation(
+        approvalId: String,
+        latitude: Double,
+        longitude: Double,
+    ) = plain("shareLocation") {
+        put("approvalId", approvalId)
+        put("latitude", latitude)
+        put("longitude", longitude)
+    }
+
     /** A yes or a no said, judged by the server by the rule of the yes of a call. */
     fun answerSaid(
         approvalId: String,
@@ -199,31 +219,6 @@ object Commands {
 
     /** Takes off the mark the person put on a conversation to see it later: it was read. */
     fun markRead(conversationId: String) = arrange("unread", conversationId, pinned = false)
-
-    fun callStart(
-        conversationId: String,
-        language: String,
-    ) = plain("callStart") {
-        put("conversationId", conversationId)
-        put("language", language)
-        put("phone", true)
-    }
-
-    /** The line of this app's call came back. */
-    fun callBack(callId: String) = plain("callBack") { put("callId", callId) }
-
-    fun callHangUp(callId: String) = plain("callHangUp") { put("callId", callId) }
-
-    /** The latest sentence that began to sound, and whether all the sound has played. */
-    fun callPlayed(
-        callId: String,
-        sentence: Int,
-        done: Boolean,
-    ) = plain("callPlayed") {
-        put("callId", callId)
-        put("sentence", sentence)
-        put("done", done)
-    }
 
     fun home() = plain("home")
 
@@ -268,8 +263,12 @@ object Commands {
         done: Boolean? = null,
         doneSince: Long? = null,
         kind: String? = null,
+        list: String? = null,
+        text: String? = null,
     ) = plain("items") {
         kind?.let { put("kind", it) }
+        list?.let { put("list", it) }
+        text?.let { put("text", it) }
         stage?.let { put("stage", it) }
         from?.let { put("from", it) }
         to?.let { put("to", it) }
@@ -315,6 +314,9 @@ object Commands {
         put("projectId", projectId)
         put("ids", texts(ids))
     }
+
+    /** What a month spent, in `YYYY-MM`. */
+    fun money(month: String) = plain("money") { put("month", month) }
 
     fun agenda(
         from: String,
@@ -418,18 +420,20 @@ object Commands {
 
     fun mailDrafts() = plain("mailDrafts")
 
-    /** `changedAt` is of the draft the person saw. */
+    /** `changedAt` is that of the draft as seen: one changed since is not sent. */
     fun sendMailDraft(
         id: String,
         changedAt: Long,
+        chaseDays: Int? = null,
     ) = plain("sendMailDraft") {
         put("id", id)
         put("changedAt", changedAt)
+        chaseDays?.let { put("chaseDays", it) }
     }
 
     fun accountLimits() = plain("accountLimits")
 
-    /** Without `until` they stay paused. */
+    /** Until when they start nothing; without it, they stay paused. */
     fun pause(
         agentIds: List<String>,
         until: Long? = null,

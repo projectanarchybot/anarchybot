@@ -3,7 +3,8 @@
 
 use anarchy_browser::{Fill, Unfilled, site_of_address};
 use anarchy_store::{
-    Answer, ApprovalId, Asked, PersonId, SitePassword, SitePasswordId, StepKind, StoreError,
+    Answer, ApprovalId, Asked, PersonId, SecondChange, SitePassword, SitePasswordId, StepKind,
+    StoreError,
 };
 
 use super::{check_password, password_id, user_of};
@@ -127,6 +128,7 @@ impl Inner {
             site: form.site.clone(),
             user,
             agent_ids: Vec::new(),
+            second: Default::default(),
         });
         if !entry.agent_ids.contains(&form.asked.agent_id) {
             entry.agent_ids.push(form.asked.agent_id.clone());
@@ -135,10 +137,16 @@ impl Inner {
             .accounts
             .vault()?
             .seal(&password_id(&entry.id), password)?;
-        let at = crate::now();
-        Ok(self
-            .store
-            .put_site_password(form.person.clone(), entry, Some(sealed), at)
+        let second = SecondChange::default();
+        let store = &self.store;
+        Ok(store
+            .put_site_password(
+                form.person.clone(),
+                entry,
+                Some(sealed),
+                second,
+                crate::now(),
+            )
             .await?)
     }
 }
@@ -166,6 +174,7 @@ impl Core {
         let fill = Fill::SignIn {
             user: &user,
             password: password.expose(),
+            code: None,
         };
         inner.write_form(&form, fill).await?;
         if keep && !inner.unkept.has(&form.asked.conversation_id) {

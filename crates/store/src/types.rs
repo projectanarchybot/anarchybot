@@ -7,7 +7,7 @@ use rusqlite::{
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
 use crate::{
-    Adjustment, KeptBriefing, MeetingBrief, News, Over, Picked, Quote, Reaction, Recalled,
+    Adjustment, Arrived, KeptBriefing, MeetingBrief, News, Over, Picked, Quote, Reaction, Recalled,
     StepBrief, Via,
 };
 
@@ -108,6 +108,7 @@ text_ids!(
     FolderId,
     FlowId,
     FlowRunId,
+    BatchId,
     ItemId,
     CalendarId,
     MailAccountId,
@@ -214,6 +215,19 @@ impl Engine {
 }
 
 text_enums! {
+    /// Where a routine is in learning to run without its bot.
+    #[derive(Default)]
+    LearnedState {
+        /// Runs beside the bot, which still answers.
+        #[default]
+        Trial = "trial",
+        /// Takes the place of the bot.
+        Active = "active",
+        /// Gave the routine back to the bot, which may learn it again.
+        Left = "left",
+        /// The person wants the bot to do it.
+        Undone = "undone",
+    }
     /// What a bot speaks with in a call: only voices whose licence lets them be used, never a copy
     /// of a person's.
     #[derive(Default)]
@@ -245,6 +259,12 @@ text_enums! {
         Health = "health",
         Money = "money",
         Other = "other",
+    }
+    /// What a tidying found about a skill, or about two.
+    SkillFindingKind {
+        Unused = "unused",
+        Orphan = "orphan",
+        Similar = "similar",
     }
     /// What a tidying found about two sentences.
     FindingKind {
@@ -283,6 +303,14 @@ text_enums! {
     }
     /// Where a task stands on the board.
     Stage { Todo = "todo", Doing = "doing", Waiting = "waiting", Done = "done" }
+    /// How urgent a task is. The names sort as the urgency does, which the queries rely on.
+    #[derive(Default)]
+    Priority {
+        Low = "low",
+        #[default]
+        Normal = "normal",
+        Urgent = "urgent",
+    }
 
     Engine {
         Claude = "claude",
@@ -370,6 +398,34 @@ text_enums! {
         Done = "done",
         Stopped = "stopped",
         Failed = "failed",
+    }
+    /// Where a step of a run stands, as it is kept.
+    Stand {
+        /// Not reached.
+        Wait = "wait",
+        /// Under way, or asking the person.
+        On = "on",
+        Done = "done",
+        /// No way reaches it any more.
+        Off = "off",
+        Failed = "failed",
+        /// The person stopped its bot.
+        Stopped = "stopped",
+    }
+    /// What is done when a step is past its deadline.
+    Late {
+        Remind = "remind",
+        /// It goes to another bot that may do it.
+        Hand = "hand",
+        Tell = "tell",
+    }
+    /// Where a flow done once for each item of a list stands.
+    BatchState {
+        Running = "running",
+        /// The first item is ready, and the person is to say whether the others go.
+        Shown = "shown",
+        Done = "done",
+        Stopped = "stopped",
     }
     MeetingState {
         Planned = "planned",
@@ -754,6 +810,31 @@ pub struct Tools {
     pub skills: Vec<SkillId>,
 }
 
+impl Tools {
+    /// Whether whoever has these can do what was done with `other`.
+    #[must_use]
+    pub fn covers(&self, other: &Self) -> bool {
+        let flags = |tools: &Self| {
+            [
+                tools.files,
+                tools.commands,
+                tools.web,
+                tools.browser,
+                tools.calendar,
+                tools.mail,
+            ]
+        };
+        flags(self)
+            .iter()
+            .zip(flags(other))
+            .all(|(has, needs)| *has || !needs)
+            && other
+                .connectors
+                .iter()
+                .all(|one| self.connectors.contains(one))
+    }
+}
+
 impl Default for Tools {
     fn default() -> Self {
         Self {
@@ -899,6 +980,9 @@ pub struct Message {
     /// Where the time of an answer that ended went.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spent: Option<AnswerTimes>,
+    /// What a form brought, on the message that opens its run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form: Option<Box<Arrived>>,
 }
 
 /// Where the time of one answer went, in milliseconds.
@@ -943,6 +1027,7 @@ impl Message {
             news: None,
             app: None,
             spent: None,
+            form: None,
         }
     }
 }
@@ -1018,6 +1103,9 @@ pub struct Approval {
     /// Asked every time: no answer of "always" stands for the next one.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub each_time: bool,
+    /// A call for the person that is for a proof of being human.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub proof: bool,
 }
 
 /// A request and where it was made, for the lists of all projects.

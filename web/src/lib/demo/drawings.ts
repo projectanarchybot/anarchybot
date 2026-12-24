@@ -3,6 +3,7 @@
 import { nextInLine } from '../../flows/path'
 import type { Approval, Conversation, Flow, FlowRun, Home, Routine, Wait, Workspace } from '../protocol'
 import { at, DAY } from './data'
+import type { Versions } from './flows'
 import { dayConversations, dayWorkspace } from './day'
 import { ran, routine } from './routines'
 
@@ -164,4 +165,99 @@ export const drawnWorkspace: Workspace = {
     { conversationId: 'aniversario', projectId: 'casa', title: 'Aniversário do Théo', messageId: 'festa-2', agentId: 'dora', at: at(9, 3), approval: whichParty },
   ],
   runs: [running(drawnFlows[0]!, 'viagem', 1, false), running(drawnFlows[1]!, 'aniversario', 1, true)],
+}
+
+type Drawn = { workspace: Workspace; flows: Flow[]; versions: Versions }
+
+const party: Flow = {
+  id: 'festa',
+  projectId: 'casa',
+  name: 'Festa do Théo',
+  steps: [
+    { agentId: 'nina', title: 'Escolher o dia', task: 'Veja na agenda um sábado livre.', wait: false, ways: [{ to: 1 }, { to: 2 }, { to: 3 }] },
+    { agentId: 'rui', title: 'Preço do salão', task: 'Veja o preço do salão.', wait: false, ways: [{ to: 4 }] },
+    { agentId: 'dora', title: 'Comida e bolo', task: 'Peça o preço da comida e do bolo.', wait: false, ways: [{ to: 4 }] },
+    { agentId: 'ivo', title: 'Lista de convidados', task: 'Monte a lista de convidados.', wait: false, ways: [{ to: 4 }] },
+    { agentId: 'lia', title: 'Juntar tudo', task: 'Junte preços e convidados numa conta só.', wait: false },
+    {
+      agentId: 'tobias',
+      title: 'Conferir a conta',
+      task: 'Veja se tudo cabe em R$ 1.500.',
+      wait: false,
+      back: { to: 4, times: 3 },
+      deadline: { minutes: 120, then: 'tell' },
+    },
+  ],
+}
+
+/** The drawing of steps at once, with the party going on and how it was saved before. */
+export function drawnTogether(): Drawn {
+  const [trip, , month] = drawnFlows
+  const state = ['done', 'doing', 'doing', 'done', 'next', 'next'] as const
+  const run: FlowRun = {
+    id: 'run-festa',
+    flowId: party.id,
+    conversationId: 'festa',
+    name: party.name,
+    state: 'running',
+    step: 1,
+    waiting: false,
+    steps: party.steps.map((one, position) => ({ ...one, ways: one.ways ?? nextInLine(position, party.steps.length), state: state[position]! })),
+  }
+  const at = (agentId: string, seconds: number) => ({ conversationId: 'festa', activity: { agentId, state: 'working' as const, since: Date.now() - seconds * 1000 } })
+  /** The party as a plain line of some of its steps, as it was before. */
+  const line = (...kept: number[]) => kept.map((position) => ({ ...party.steps[position]!, ways: undefined, back: undefined, deadline: undefined }))
+  const saved = (number: number, days: number, steps: Flow['steps'], by?: string) => ({ number, at: Date.now() - days * DAY, mine: by === undefined, by, name: party.name, steps })
+  return {
+    workspace: { ...drawnWorkspace, requests: [], runs: [run], live: [at('rui', 46), at('dora', 31)] },
+    flows: [party, trip!, month!],
+    versions: new Map([
+      [party.id, [saved(4, 0, party.steps), saved(3, 1, line(0, 1, 2, 3, 4, 5), 'Lia'), saved(2, 3, line(0, 1, 2, 3, 4)), saved(1, 3, line(0, 1, 2, 4))]],
+    ]),
+  }
+}
+
+/** A step that failed, one past its deadline and a flow done for each client. */
+export function drawnTrouble(): Drawn {
+  const single = (id: string, name: string, step: Flow['steps'][number]): Flow => ({ id, projectId: 'casa', name, steps: [step] })
+  const hall = single('salao', 'Festa da Bia', { agentId: 'rui', title: 'Preço do salão', task: 'Veja o preço do salão.', wait: false })
+  const food = single('comida', 'Almoço de domingo', { agentId: 'dora', title: 'Comida e bolo', task: 'Peça o preço.', wait: false, deadline: { minutes: 120, then: 'tell' } })
+  const clients = single('clientes', 'Cobrar clientes', { agentId: 'ivo', title: 'Escrever a mensagem', task: 'Escreva a mensagem de cobrança.', wait: false })
+  const stopped = (flow: Flow, state: FlowRun['state'], more: Partial<FlowRun['steps'][number]>): FlowRun => ({
+    id: `run-${flow.id}`,
+    flowId: flow.id,
+    conversationId: flow.id,
+    name: flow.name,
+    state,
+    step: 0,
+    waiting: false,
+    steps: [{ ...flow.steps[0]!, ways: [], state: 'doing', ...more }],
+  })
+  return {
+    workspace: {
+      ...drawnWorkspace,
+      requests: [],
+      runs: [stopped(hall, 'failed', { state: 'failed', why: 'overloaded', tried: true, heir: 'tobias' }), stopped(food, 'running', { late: true, heir: 'rui' })],
+      batches: [
+        {
+          id: 'lote',
+          flowId: clients.id,
+          name: 'Clientes de dezembro',
+          state: 'running',
+          total: 24,
+          done: 13,
+          passed: 1,
+          failed: 0,
+          itemMs: 135_000,
+          atOnce: 3,
+          items: [
+            { label: 'Padaria do Zé', state: 'on', conversationId: 'padaria', step: 'Escrever a mensagem' },
+            { label: 'Ótica Luz', state: 'off', why: 'Sem telefone na linha' },
+          ],
+        },
+      ],
+    },
+    flows: [hall, food, clients],
+    versions: new Map(),
+  }
 }

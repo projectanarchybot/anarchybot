@@ -10,6 +10,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { MOST_SKILLS } from './drafts'
+  import Findings from './Findings.svelte'
   import ImportDialog from './ImportDialog.svelte'
   import { latestSkills } from './latest'
   import SkillCards from './SkillCards.svelte'
@@ -67,7 +68,10 @@
             <p class="text-muted">{t.skills.noneHelp}</p>
           </div>
         {/if}
-        {#if overview}<SkillCards {overview} selected={id} />{/if}
+        {#if overview}
+          {#if app.participates}<Findings {overview} revision={workspace.skillsRev} />{/if}
+          <SkillCards {overview} selected={id} />
+        {/if}
       </div>
     </SectionPage>
   {/if}

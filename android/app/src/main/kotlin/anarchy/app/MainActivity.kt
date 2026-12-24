@@ -5,6 +5,7 @@ import anarchy.app.notify.Working
 import anarchy.app.screens.Root
 import anarchy.app.widgets.redraw
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -17,12 +18,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Where a notice, a widget or a shortcut of the icon may lead: a screen, a conversation or one to
- * begin with a bot, as the addresses of the web.
+ * Where a notice, a widget or a shortcut of the icon may lead: a screen, a conversation, its call or
+ * one to begin with a bot, as the addresses of the web.
  */
 private val PLACE =
     Regex(
-        "#/(novo-bot|falar|pedidos|nova(/[A-Za-z0-9_-]{1,64}(/(foto|gasto|tarefa|lista))?)?|conversa/[A-Za-z0-9_-]{1,64})?",
+        "#/(novo-bot|falar|pedidos|rotinas|(conversa|ligacao|navegador)/[A-Za-z0-9_-]{1,64}" +
+            "|nova(/[A-Za-z0-9_-]{1,64}(/(foto|gasto|tarefa|lista|falar|semana))?)?)?",
     )
 
 const val EXTRA_PLACE = "place"
@@ -43,9 +45,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // What the system shows first is what the app draws first: it goes at once, or the logo would leave twice.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { it.remove() }
         if (savedInstanceState == null) take(intent)
         guard()
-        setContent { Root(this) }
+        // Only out of nothing: not coming back, nor when this screen is made again. A lock covers it all.
+        val opening = graph.cold && savedInstanceState == null && !graph.locked
+        graph.cold = false
+        setContent { Root(this, opening) }
     }
 
     override fun onNewIntent(intent: Intent) {

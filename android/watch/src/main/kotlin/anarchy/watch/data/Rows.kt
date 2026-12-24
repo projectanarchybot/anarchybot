@@ -8,6 +8,7 @@ import anarchy.shared.generated.Icons
 import anarchy.shared.generated.Words
 import anarchy.watch.Page
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.util.Currency
 
 /** The icon and the colour of each kind of thing, as the web draws it. */
@@ -27,11 +28,25 @@ fun look(kind: String): Pair<Art, String> =
         else -> Icons.alarmClock to "blue"
     }
 
-fun money(item: Item): String? {
-    val (cents, currency) = item.amount() ?: return null
+fun money(item: Item): String? = item.amount()?.let { (cents, currency) -> money(cents, currency) }
+
+fun money(
+    cents: Long,
+    currency: String,
+): String {
     val format = NumberFormat.getCurrencyInstance()
     runCatching { Currency.getInstance(currency) }.getOrNull()?.let { format.currency = it }
     return format.format(cents / 100.0)
+}
+
+/** The money of a bill and when it is due, in one line. */
+fun billLine(
+    item: Item,
+    words: Words,
+): String {
+    val money = money(item)
+    val due = due(item, words)
+    return listOfNotNull(money, if (money == null) due else due?.replaceFirstChar(Char::lowercaseChar)).joinToString(", ")
 }
 
 /** When a thing with a day is due, as said of it. */
@@ -43,7 +58,10 @@ fun due(
     val of = item.day ?: return null
     return when {
         of == day -> words.app_watch_dueToday
-        of < day -> words.app_watch_wasDueOn(dayName(of))
+        of < day -> {
+            val yesterday = LocalDate.parse(day).minusDays(1).toString()
+            words.app_watch_wasDueOn(if (of == yesterday) words.yesterday else dayName(of))
+        }
         else -> words.app_watch_dueOn(dayName(of))
     }
 }
@@ -62,11 +80,13 @@ private fun rowOf(
     val sub =
         when (item.kind) {
             "medicine" -> listOfNotNull(item.doses().firstOrNull(), item.field("dose")).joinToString(", ")
-            "bill" -> listOfNotNull(money(item), due(item, words)).joinToString(", ")
+            "bill" -> billLine(item, words)
             "parcel" -> item.field("last_state")
             "habit" -> words.app_watch_ofCount(item.thisWeek(), item.field("per_week")?.toIntOrNull() ?: 1)
             "contact" -> words.app_watch_birthdayToday(item.title)
             "reminder" -> item.dueAt?.let(::time)
+            // A dinner is not due.
+            "meal" -> null
             else -> due(item, words)
         }
     return Row(item.title, sub, item.kind, Page.Thing(item.id))

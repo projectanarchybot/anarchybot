@@ -8,6 +8,7 @@ import anarchy.app.car.Library
 import anarchy.app.notify.AnswerReceiver
 import anarchy.shared.contract.Command
 import anarchy.shared.link.Server
+import anarchy.testing.VOICE_ON
 import anarchy.testing.tellServer
 import anarchy.testing.until
 import android.app.Instrumentation
@@ -41,7 +42,7 @@ private fun prepareSomethingToHear(server: Server) {
                 put("title", KEPT)
             }
         }
-    tellServer(server, Command("voiceInstall", buildJsonObject { put("english", false) }), Command("saveItem", item))
+    tellServer(server, VOICE_ON, Command("saveItem", item))
 }
 
 class FromTheCar(
@@ -59,14 +60,28 @@ class FromTheCar(
         semantic: Int,
     ) = notice(tag)?.let { made -> NotificationCompat.getInvisibleActions(made).find { it.semanticAction == semantic } }
 
-    private fun lastSaid(tag: String) =
+    private fun told(tag: String) =
         notice(tag)
             ?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
             ?.messages
-            ?.lastOrNull()
-            ?.text
-            ?.toString()
             .orEmpty()
+            .map { it.text?.toString().orEmpty() }
+
+    private fun lastSaid(tag: String) = told(tag).lastOrNull().orEmpty()
+
+    /**
+     * Told by itself: a notice that was answered keeps the end from before under what was said, and
+     * another end may still come while the bot is at work.
+     */
+    private fun endTold(tag: String) =
+        told(tag).singleOrNull() == words.botState["done"] &&
+            graph.session
+                ?.state
+                ?.value
+                ?.workspace
+                ?.live
+                .orEmpty()
+                .none { it.conversationId == tag }
 
     /** The action as it was seen: the notice may be posted again between two looks. */
     private fun awaitAction(
@@ -117,7 +132,7 @@ class FromTheCar(
 
         notices.cancelAll()
         graph.tell { send(talk, "echo pronto de novo") }
-        until("no notice of the answer") { lastSaid(talk) == words.botState["done"] }
+        until("no notice of the answer") { endTold(talk) }
         answerByVoice(talk, "echo do carro")
         until("what was said by voice did not reach the bot") {
             graph.session
@@ -129,11 +144,14 @@ class FromTheCar(
                 ?.any { it.agentId != null && it.text.startsWith("do carro") } == true
         }
         // The end of that answer is a notice of its own, which would come after the one read here.
-        until("the end of what was asked by voice was not told") { lastSaid(talk) == words.botState["done"] }
+        until("the end of what was asked by voice was not told") { endTold(talk) }
 
-        val read = awaitAction("no action to mark as read", talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
-        requireNotNull(read.actionIntent).send()
-        until("the notice read in the car stayed") { notice(talk) == null }
+        awaitAction("no action to mark as read", talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+        // An end of the same work may still be told after the notice was read: it is read as well.
+        until("the notice read in the car stayed") {
+            action(talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)?.actionIntent?.send()
+            notice(talk) == null
+        }
     }
 
     private fun <T> onMain(deed: () -> T): T {
@@ -189,7 +207,7 @@ class FromTheCar(
         var failed = false
         assertTrue("the call did not start", CarCall.start(context, talk, name) { failed = true })
         until("no notice of the call") { notice("calls") != null }
-        graph.carCall?.hangUp()
+        graph.call?.hangUp()
         until("the call did not end") { notice("calls") == null }
         assertTrue("the server did not take the call", !failed)
     }

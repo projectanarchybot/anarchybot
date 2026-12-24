@@ -1,6 +1,7 @@
 //! The e-mail of each person: linking accounts, and the one connection kept for each while it is
 //! in use. An account is a person's own, and nobody else reaches it.
 
+mod arriving;
 mod compose;
 mod drafts;
 mod reading;
@@ -23,6 +24,7 @@ use tokio::{sync::OwnedMutexGuard, time::sleep};
 
 use crate::{Core, CoreError, Event, Inner, named, vault::Secret};
 
+pub(crate) use arriving::InboxEnd;
 pub use drafts::DraftInput;
 pub use reading::{Contact, MailHead, MailList, MailMessage};
 

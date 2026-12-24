@@ -7,7 +7,8 @@ export function translate({ parameters, body }, types, dialect) {
   for (const one of parameters) held.set(one.name, one.type)
 
   const kindOf = (node) => {
-    if ('text' in node || 'join' in node || 'show' in node || 'lower' in node) return 'string'
+    if (['text', 'join', 'show', 'lower', 'upper', 'first', 'rest', 'joined', 'grouped'].some((key) => key in node)) return 'string'
+    if ('found' in node) return 'boolean'
     if ('number' in node || 'round' in node) return 'number'
     if ('name' in node) return held.get(node.name) ?? 'string'
     if ('group' in node) return kindOf(node.group)
@@ -36,6 +37,12 @@ export function translate({ parameters, body }, types, dialect) {
     if (node.round?.op === '/') return dialect.divided(expression(node.round.left), expression(node.round.right))
     if ('round' in node) return dialect.round(expression(node.round))
     if ('lower' in node) return dialect.lower(expression(node.lower))
+    if ('upper' in node) return dialect.upper(expression(node.upper))
+    if ('first' in node) return dialect.first(expression(node.first))
+    if ('rest' in node) return dialect.rest(expression(node.rest))
+    if ('joined' in node) return dialect.joined(expression(node.joined), expression(node.with))
+    if ('found' in node) return dialect.found(node.found.pattern, expression(node.in))
+    if ('grouped' in node) return dialect.grouped(expression(node.grouped), expression(node.locale))
     if ('if' in node) return dialect.when(truth(node.if), expression(node.then), expression(node.else))
     if ('pick' in node) return dialect.pick(node.pick.map(expression).join(', '), expression(node.at))
     if ('call' in node) return `${dialect.id(node.call)}(${node.args.map(expression).join(', ')})`

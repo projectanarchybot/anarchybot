@@ -32,11 +32,12 @@ dependencies = [
 
 [[package]]
 name = "anarchy-browser"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anarchy-engine",
  "anarchy-platform",
  "anarchy-tools",
+ "anarchy-voice",
  "anyhow",
  "axum",
  "base64 0.22.1",
@@ -56,7 +57,7 @@ dependencies = [
 
 [[package]]
 name = "anarchy-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anarchy-browser",
  "anarchy-engine",
@@ -88,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "anarchy-engine"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anarchy-platform",
  "jiff",
@@ -104,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "anarchy-platform"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "dunce",
@@ -119,7 +120,7 @@ dependencies = [
 
 [[package]]
 name = "anarchy-server"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anarchy-browser",
  "anarchy-core",
@@ -129,6 +130,7 @@ dependencies = [
  "anarchy-tools",
  "anyhow",
  "axum",
+ "base64 0.22.1",
  "flate2",
  "futures-util",
  "getrandom 0.4.4",
@@ -141,6 +143,7 @@ dependencies = [
  "portable-pty",
  "pty-process",
  "rcgen",
+ "ring",
  "rustls",
  "serde",
  "serde_json",
@@ -159,7 +162,7 @@ dependencies = [
 
 [[package]]
 name = "anarchy-store"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anarchy-platform",
  "anyhow",
@@ -168,6 +171,7 @@ dependencies = [
  "same-file",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -177,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "anarchy-tools"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anarchy-engine",
  "anarchy-platform",
@@ -209,7 +213,7 @@ dependencies = [
 
 [[package]]
 name = "anarchy-voice"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anarchy-platform",
  "anarchy-tools",
@@ -717,7 +721,7 @@ dependencies = [
 
 [[package]]
 name = "engine-lab"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anarchy-browser",
  "anarchy-core",
@@ -735,6 +739,7 @@ dependencies = [
  "hmac",
  "jiff",
  "rcgen",
+ "ring",
  "rusqlite",
  "rustls",
  "serde_json",

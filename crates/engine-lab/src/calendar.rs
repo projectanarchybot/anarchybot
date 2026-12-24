@@ -4,7 +4,7 @@
 use std::{
     collections::BTreeMap,
     fmt::Write,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex},
 };
 
 use anyhow::Result;
@@ -17,7 +17,7 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
-use crate::serving::Serving;
+use crate::serving::{Serving, locked};
 
 const USER: &str = "ana";
 const PASSWORD: &str = "senha-do-app";
@@ -41,10 +41,6 @@ struct Kept {
 pub struct FakeCalendar {
     kept: Arc<Mutex<Kept>>,
     serving: Serving,
-}
-
-fn lock(kept: &Mutex<Kept>) -> MutexGuard<'_, Kept> {
-    kept.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Events, written as in a file, inside a calendar.
@@ -84,14 +80,14 @@ impl FakeCalendar {
 
     /// The file now holds these events, each the lines between its beginning and end.
     pub fn serve(&self, events: &[String]) {
-        let mut kept = lock(&self.kept);
+        let mut kept = locked(&self.kept);
         kept.feed = events.to_vec();
         kept.version += 1;
     }
 
     /// Puts an object in the calendar of the account, as another program would.
     pub fn put(&self, name: &str, event: &str) {
-        let mut kept = lock(&self.kept);
+        let mut kept = locked(&self.kept);
         kept.version += 1;
         let etag = format!("\"{}\"", kept.version);
         let text = file(&[event.to_owned()]);
@@ -101,13 +97,13 @@ impl FakeCalendar {
 
     /// Every answer fails until told otherwise.
     pub fn break_down(&self, broken: bool) {
-        lock(&self.kept).broken = broken;
+        locked(&self.kept).broken = broken;
     }
 
     /// The texts of the objects of the account.
     #[must_use]
     pub fn objects(&self) -> Vec<String> {
-        let kept = lock(&self.kept);
+        let kept = locked(&self.kept);
         kept.objects
             .values()
             .map(|(_, text)| text.clone())
@@ -117,7 +113,7 @@ impl FakeCalendar {
     /// What was asked to be written or removed.
     #[must_use]
     pub fn writes(&self) -> Vec<String> {
-        lock(&self.kept).writes.clone()
+        locked(&self.kept).writes.clone()
     }
 }
 
@@ -148,7 +144,7 @@ async fn answer(State(kept): State<Arc<Mutex<Kept>>>, request: Request) -> Respo
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     };
     let body = String::from_utf8_lossy(&body);
-    let mut kept = lock(&kept);
+    let mut kept = locked(&kept);
     if kept.broken {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }

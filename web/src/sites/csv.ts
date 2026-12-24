@@ -1,30 +1,5 @@
+import { csvRows } from '../lib/csv'
 import type { Brought } from '../lib/protocol'
-
-/** The rows of a file of values split by commas, with quotes around the ones that need them. */
-function rows(text: string): string[][] {
-  const all: string[][] = []
-  let row: string[] = []
-  let cell = ''
-  let quoted = false
-  for (let at = 0; at < text.length; at++) {
-    const one = text.charAt(at)
-    if (quoted) {
-      if (one !== '"') cell += one
-      else if (text[at + 1] === '"') cell += text[at++]
-      else quoted = false
-    } else if (one === '"') quoted = true
-    else if (one === ',') {
-      row.push(cell)
-      cell = ''
-    } else if (one === '\n') {
-      all.push([...row, cell])
-      row = []
-      cell = ''
-    } else if (one !== '\r') cell += one
-  }
-  if (cell || row.length > 0) all.push([...row, cell])
-  return all
-}
 
 /** The address as the screens say it, or nothing where a password would travel unprotected. */
 function hostOf(address: string): string | undefined {
@@ -41,7 +16,7 @@ function hostOf(address: string): string | undefined {
  * name. Nothing where the file is none of those.
  */
 export function passwordsIn(text: string): Brought[] | undefined {
-  const [head, ...lines] = rows(text.replace(/^\uFEFF/, ''))
+  const [head, ...lines] = csvRows(text.replace(/^\uFEFF/, ''))
   const names = head?.map((name) => name.trim().toLowerCase()) ?? []
   const address = names.indexOf('url')
   const user = names.indexOf('username')

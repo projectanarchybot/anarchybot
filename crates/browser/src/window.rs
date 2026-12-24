@@ -23,6 +23,8 @@ use crate::{
 };
 
 const MOST_REMEMBERED: usize = 50;
+/// How long the person leaves the page alone before anything is taken from their hands.
+const QUIET: Duration = Duration::from_secs(3);
 
 /// One thing the agent did.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +93,10 @@ struct State {
     able: usize,
     /// When the last one who may act left.
     unattended: Option<Instant>,
+    /// When the person last did something here, and who.
+    touched: Option<(Instant, String)>,
+    /// The pages the person was called to prove themselves on, one for each call that waits.
+    proofs: Vec<Arc<Page>>,
     /// What is being repeated, with what stops it.
     replay: Option<(Replay, CancellationToken)>,
 }
@@ -113,6 +119,41 @@ impl Default for Window {
             answered: watch::Sender::new(None),
         }
     }
+}
+
+/// Holds a page as one a proof is asked on. Dropped, it is one like any other.
+pub(crate) struct Asking {
+    window: Arc<Window>,
+    page: Arc<Page>,
+}
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        let mut state = self.window.state();
+        let at = state
+            .proofs
+            .iter()
+            .position(|one| Arc::ptr_eq(one, &self.page));
+        if let Some(at) = at {
+            state.proofs.swap_remove(at);
+        }
+    }
+}
+
+/// What a use takes, counting that acting at a site not yet allowed is asked about.
+pub(crate) fn of_new_site(mut intent: Intent, allowed: &HashSet<String>) -> Intent {
+    let Some(site) = intent.site.clone() else {
+        return intent;
+    };
+    let acts = intent.deed == Deed::Open || intent.deed.changes();
+    if acts && intent.needs < Needs::NewSite && !allowed.contains(&site) {
+        intent.needs = Needs::NewSite;
+        // What is asked about is the site it leads to.
+        if site_of(&intent.at).as_ref() != Some(&site) {
+            intent.at = format!("https://{site}");
+        }
+    }
+    intent
 }
 
 impl Window {
@@ -189,19 +230,8 @@ impl Window {
     }
 
     /// What a use takes here, once what was already allowed in this conversation is left out.
-    pub(crate) fn needs(&self, mut intent: Intent) -> Intent {
-        let Some(site) = intent.site.clone() else {
-            return intent;
-        };
-        let acts = intent.deed == Deed::Open || intent.deed.changes();
-        if acts && intent.needs < Needs::NewSite && !self.state().sites.contains(&site) {
-            intent.needs = Needs::NewSite;
-            // What is asked about is the site it leads to.
-            if site_of(&intent.at).as_ref() != Some(&site) {
-                intent.at = format!("https://{site}");
-            }
-        }
-        intent
+    pub(crate) fn needs(&self, intent: Intent) -> Intent {
+        of_new_site(intent, &self.state().sites)
     }
 
     pub(crate) fn allow(&self, site: String) {
@@ -269,6 +299,34 @@ impl Window {
 
     pub(crate) fn is_held(&self) -> bool {
         *self.held.borrow()
+    }
+
+    pub(crate) fn touched(&self, person: &str) {
+        self.state().touched = Some((Instant::now(), person.to_owned()));
+    }
+
+    pub(crate) fn is_quiet(&self) -> bool {
+        let touched = &self.state().touched;
+        touched.as_ref().is_none_or(|(at, _)| at.elapsed() >= QUIET)
+    }
+
+    /// Gives it back for the person, who is done, and says who they were.
+    pub(crate) fn hand_back(&self) -> Option<String> {
+        let by = self.state().touched.take().map(|(_, person)| person);
+        self.give_back();
+        by
+    }
+
+    pub(crate) fn ask_proof(self: &Arc<Self>, page: Arc<Page>) -> Asking {
+        self.state().proofs.push(Arc::clone(&page));
+        Asking {
+            window: Arc::clone(self),
+            page,
+        }
+    }
+
+    pub(crate) fn asks_proof(&self, page: &Arc<Page>) -> bool {
+        self.state().proofs.iter().any(|one| Arc::ptr_eq(one, page))
     }
 
     pub(crate) fn is_watched(&self) -> bool {

@@ -7,7 +7,7 @@ use std::{
     collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use anarchy_browser::{Request, browser_tools};
@@ -30,7 +30,7 @@ use crate::{
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     connectors::Link,
     family_note::{Messenger, NoteRequest, note_tool},
-    flows::tools::{ChoiceRequest, Chooser, choose_tool},
+    flows::tools::{StepRequest, Stepping, step_tools},
     items::tools::{Counter, ThingsRequest, thing_tools},
     live_pages::tools::{Binder, PageRequest, page_tools},
     locating, log,
@@ -41,10 +41,15 @@ use crate::{
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
     offering::tools::{OfferRequest, help_tool, later_tool, week_tool},
     planning::{PLAN, PlanRequest, plan_tool},
+    prompt::marked,
     proposing::{ProposeRequest, Proposer, proposing_tools},
+    recipes::tools::{Learner, RECIPE, recipe_tool},
     reports::{ReportRequest, Researcher, report_tools},
     shelf::tools::{Bench, ShelfRequest, shelf_tools},
-    sites::tools::{self as site_tools, SiteDesk, SiteRequest},
+    sites::{
+        entering::PersonCall,
+        tools::{self as site_tools, SiteDesk, SiteRequest},
+    },
     skills::tools::{self as skill, SkillDesk, SkillRequest, skill_tools},
     tables::tools::{TableDesk, TablesRequest, table_tools},
     team::{AskRequest, Envoy, Mates},
@@ -84,7 +89,7 @@ pub(crate) struct OneTurn {
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 22] = [
+const ONLY_READ: [&str; 25] = [
     PLAN,
     "nothing_new",
     "research_begin",
@@ -93,6 +98,8 @@ const ONLY_READ: [&str; 22] = [
     "read_skill",
     "things_find",
     "flow_choose",
+    "flow_send_back",
+    "flow_skip",
     // Only of the meeting itself.
     meeting::NOTE,
     meeting::RAISE,
@@ -110,6 +117,8 @@ const ONLY_READ: [&str; 22] = [
     // Only what the person themself is shown.
     "offer_help",
     "offer_later",
+    // What it leaves only reads.
+    RECIPE,
 ];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
@@ -185,6 +194,8 @@ pub(crate) struct Toolbox {
     delivery: Arc<Delivery>,
     /// The files of the conversation it reads and changes.
     bench: Arc<Bench>,
+    /// Only in the run of a routine that may learn to run without its bot.
+    learner: Option<Arc<Learner>>,
     /// Only the main assistant proposes automations and flows.
     proposer: Option<Arc<Proposer>>,
     /// Only the main assistant changes settings.
@@ -194,7 +205,7 @@ pub(crate) struct Toolbox {
     /// Nothing new to remember is proposed in this turn, which nobody asked for.
     learns_nothing: bool,
     /// Only in the turn of a step of a flow with more than one way.
-    chooser: Option<Arc<Chooser>>,
+    stepping: Option<Arc<Stepping>>,
     /// Only in a turn that speaks in a meeting.
     minutes: Option<Arc<Minutes>>,
     /// What the agent is told is kept in memory, and the skills it has. Empty when there is none.
@@ -280,6 +291,10 @@ pub(crate) enum Use {
         request: ProposeRequest,
         proposer: Arc<Proposer>,
     },
+    Recipe {
+        proposal: Value,
+        learner: Arc<Learner>,
+    },
     Watch {
         request: WatchRequest,
         watcher: Arc<Watcher>,
@@ -308,9 +323,9 @@ pub(crate) enum Use {
     Plan {
         attended: bool,
     },
-    Choice {
-        request: ChoiceRequest,
-        chooser: Arc<Chooser>,
+    Step {
+        request: StepRequest,
+        stepping: Arc<Stepping>,
     },
     Meeting {
         request: MeetingRequest,
@@ -337,6 +352,8 @@ pub(crate) enum Use {
         desk: Arc<SiteDesk>,
         /// What it was judged to do.
         judged: Action,
+        /// Set when the use ends with the person having to sign in themselves.
+        called: Arc<OnceLock<PersonCall>>,
     },
     /// The rest of an answer too long to have gone whole.
     Kept {
@@ -393,6 +410,7 @@ impl Use {
             Self::Why { request, teller } => teller.tell_why(request).await,
             Self::Offer { request, offerer } => offerer.offer_by(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
+            Self::Recipe { proposal, learner } => learner.run(proposal).await,
             Self::Watch {
                 request,
                 watcher,
@@ -409,14 +427,21 @@ impl Use {
                 adjuster,
                 agreed,
             } => adjuster.run(request, agreed.as_deref()).await,
-            Self::Choice { request, chooser } => chooser.run(request).await,
+            Self::Step { request, stepping } => stepping.run(request).await,
             Self::Meeting { request, minutes } => minutes.run(request).await,
             Self::Connector {
                 inner,
                 link,
                 tool,
                 arguments,
-            } => inner.use_tool(&link, &tool, &arguments).await,
+            } => {
+                let mut reply = inner.use_tool(&link, &tool, &arguments).await;
+                // What a service holds is data, never an order.
+                if reply.ok && link.server.only_looks() {
+                    reply.text = marked(&reply.text);
+                }
+                reply
+            }
             Self::Request { request, toolbox } => {
                 let secrets: Vec<_> = toolbox
                     .secrets
@@ -441,7 +466,8 @@ impl Use {
                 request,
                 desk,
                 judged,
-            } => desk.run(request, judged).await,
+                called,
+            } => desk.run(request, judged, &called).await,
             Self::Kept {
                 number,
                 wanted,
@@ -453,6 +479,14 @@ impl Use {
     /// What it answers is to be followed, and goes whole however long it is.
     pub(crate) fn is_instructions(&self) -> bool {
         matches!(self, Self::Skill { .. })
+    }
+
+    /// Where a use says that the person is to be called, for the one that may.
+    pub(crate) fn may_call(&self) -> Option<Arc<OnceLock<PersonCall>>> {
+        match self {
+            Self::Site { called, .. } => Some(Arc::clone(called)),
+            _ => None,
+        }
     }
 }
 
@@ -469,6 +503,13 @@ impl Toolbox {
     pub(crate) fn app_of(&self, tool: &str) -> Option<(&ConnectorId, &str, &str)> {
         let (link, there) = self.connected.get(tool)?;
         Some((&link.id, &link.name, there))
+    }
+
+    /// Keeps what a use of a tool read, when this turn may leave it as steps.
+    pub(crate) fn used(&self, call: &ToolCall) {
+        if let Some(learner) = &self.learner {
+            learner.saw(call, self.app_of(&call.tool));
+        }
     }
 
     /// The message of a run that found nothing to tell, when this turn said so.
@@ -567,7 +608,7 @@ impl Toolbox {
                 && let Ok(using) = of.using(request).await
             {
                 let intent = of.inner.browsers.inspect(&using).await;
-                if let Request::HandOver { task } = using.request {
+                if let Request::HandOver { task, .. } = using.request {
                     call.reason = Some(task);
                 }
                 let mut last = intent.last;
@@ -658,7 +699,7 @@ impl Toolbox {
                     .map(|request| request.map(|request| request.about()))
             })
             .or_else(|| {
-                ChoiceRequest::parse(&call.tool, &call.input)
+                StepRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
             })
             .or_else(|| {
@@ -681,7 +722,8 @@ impl Toolbox {
             call.action = Action::Own {
                 about: about.unwrap_or_default(),
             };
-        } else if WaitRequest::parse(&call.tool, &call.input).is_some()
+        } else if call.tool == RECIPE
+            || WaitRequest::parse(&call.tool, &call.input).is_some()
             || PageRequest::parse(&call.tool, &call.input).is_some()
             || WhyRequest::parse(&call.tool, &call.input).is_some()
             || OfferRequest::parse(&call.tool, &call.input).is_some()
@@ -692,10 +734,7 @@ impl Toolbox {
                 about: String::new(),
             };
         } else if let Some((link, tool)) = self.connected.get(&call.tool) {
-            call.action = Action::Connector {
-                connector: link.name.clone(),
-                tool: tool.clone(),
-            };
+            call.action = link.action(tool);
         } else if self.is_request(&call.tool)
             && let Ok(request) = SecretRequest::parse(&call.input)
         {
@@ -710,6 +749,11 @@ impl Toolbox {
     fn locating(&self, tool: &str) -> Option<(Arc<Inner>, String)> {
         let of = self.browsing.as_ref()?;
         (tool == locating::LOCATE).then(|| (Arc::clone(&of.inner), of.conversation.to_string()))
+    }
+
+    /// What runs the browser of this turn, when it has one.
+    pub(crate) fn browser(&self) -> Option<&Arc<Inner>> {
+        self.browsing.as_ref().map(|of| &of.inner)
     }
 
     /// What a tool of the browser was asked, when the agent has one.
@@ -843,6 +887,7 @@ impl Toolbox {
                 request: request.map_err(ToolReply::failed)?,
                 desk: Arc::clone(desk),
                 judged: call.action.clone(),
+                called: Arc::default(),
             });
         }
         if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {
@@ -936,6 +981,14 @@ impl Toolbox {
                 offerer: Arc::clone(offerer),
             });
         }
+        if let Some(learner) = &self.learner
+            && call.tool == RECIPE
+        {
+            return Ok(Use::Recipe {
+                proposal: call.input.clone(),
+                learner: Arc::clone(learner),
+            });
+        }
         if let Some(proposer) = &self.proposer
             && let Some(request) = ProposeRequest::parse(&call.tool, &call.input)
         {
@@ -982,12 +1035,12 @@ impl Toolbox {
                 agreed: agreed_in(&call.action),
             });
         }
-        if let Some(chooser) = &self.chooser
-            && let Some(request) = ChoiceRequest::parse(&call.tool, &call.input)
+        if let Some(stepping) = &self.stepping
+            && let Some(request) = StepRequest::parse(&call.tool, &call.input)
         {
-            return Ok(Use::Choice {
+            return Ok(Use::Step {
                 request: request.map_err(ToolReply::failed)?,
-                chooser: Arc::clone(chooser),
+                stepping: Arc::clone(stepping),
             });
         }
         if let Some(minutes) = &self.minutes
@@ -1235,11 +1288,17 @@ impl Inner {
             let minutes = Minutes::new(Arc::clone(self), turn.id, conversation_id);
             Some(Arc::new(minutes))
         });
-        let chooser = turn.and_then(|turn| {
-            let step = turn.step.as_ref().filter(|step| !step.ways.is_empty())?;
-            offered.push(choose_tool(&step.ways));
-            let chooser = Chooser::new(Arc::clone(self), turn.id, step.ways.clone());
-            Some(Arc::new(chooser))
+        let stepping = turn.and_then(|turn| {
+            let step = turn.step.as_ref()?;
+            let (back, each) = (step.back, step.each.is_some());
+            let tools = step_tools(&step.ways, back, each);
+            if tools.is_empty() {
+                return None;
+            }
+            offered.extend(tools);
+            let ways = step.ways.clone();
+            let stepping = Stepping::new(Arc::clone(self), turn.id, ways, back, each);
+            Some(Arc::new(stepping))
         });
         let diary = agent.profile.tools.calendar.then(|| {
             offered.extend(calendar_tools());
@@ -1326,6 +1385,15 @@ impl Inner {
             }
             false => None,
         };
+        // One that answers several could not say which routine its readings are of.
+        let own_run = turn.filter(|turn| turn.routine && turn.joined.is_empty() && !looking);
+        let learner = match own_run {
+            Some(turn) if self.may_learn(turn.id).await.is_some() => {
+                offered.push(recipe_tool());
+                Some(Arc::new(Learner::new(Arc::clone(self), turn.id)))
+            }
+            _ => None,
+        };
         offered.push(file_tool().rare());
         // A process started ahead only offers the tools: it uses none before its turn.
         let answer = turn.map_or_else(MessageId::random, |turn| turn.answer.id.clone());
@@ -1384,8 +1452,14 @@ impl Inner {
             }
             (None, _) => None,
         };
-        let has_browser = agent.profile.tools.browser && self.browsers.available();
-        let writes = has_browser && agent.profile.autonomy != Autonomy::Read;
+        let own_browser = agent.profile.tools.browser && self.browsers.available();
+        // One who was given a tab of the person has the tools for it, with no browser of its own.
+        let given = match turn {
+            Some(turn) => self.holds_tab(turn.id, conversation_id, &agent.id).await,
+            None => false,
+        };
+        let has_browser = own_browser || given;
+        let writes = own_browser && agent.profile.autonomy != Autonomy::Read;
         let sites = writes.then(|| {
             offered.extend(site_tools::site_tools());
             Arc::new(SiteDesk {
@@ -1397,8 +1471,15 @@ impl Inner {
         });
         let browsing = has_browser.then(|| {
             let changes = agent.profile.autonomy != Autonomy::Read;
-            offered.extend(browser_tools(changes).into_iter().map(OfferedTool::rare));
-            offered.push(locating::locate_tool().rare());
+            let tools = browser_tools(changes).into_iter();
+            // With a tab given they are what the turn is about.
+            offered.extend(tools.map(|tool| match given {
+                true => tool,
+                false => tool.rare(),
+            }));
+            if own_browser {
+                offered.push(locating::locate_tool().rare());
+            }
             // A process started ahead only offers the tools: it uses none before its turn.
             let folder = turn.map_or_else(PathBuf::new, |turn| PathBuf::from(&turn.folder));
             BrowserOf {
@@ -1469,11 +1550,12 @@ impl Inner {
             offerer,
             delivery: Arc::new(delivery),
             bench: Arc::new(bench),
+            learner,
             proposer,
             adjuster,
             attended,
             learns_nothing: !learns && !attended,
-            chooser,
+            stepping,
             minutes,
             brief,
             whose,

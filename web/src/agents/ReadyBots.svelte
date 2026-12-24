@@ -24,6 +24,7 @@
   const app = useApp()
   const making = new Asking()
   let ready = $state.raw<ReadyBot[]>([])
+  let made = $state.raw<{ agentId: string; first: string }>()
 
   app.ask({ type: 'readyBots' }).then(
     (bots) => (ready = bots),
@@ -41,13 +42,19 @@
     const { name, job, instructions, first } = t.laterBots.bots[bot.key]
     if (onpick) return onpick({ ...bot, name, job, instructions })
     const agentId = newId()
-    const made = await making.run(() =>
+    const added = await making.run(() =>
       app.ask({ type: 'addBot', agentId, ready: bot.key, name, role: job, instructions, shape: bot.shape, color: bot.color }),
     )
-    if (!made) return
-    app.newRequest = first
-    location.hash = newConversationHref(agentId)
+    if (added) made = { agentId, first }
   }
+
+  // The answer may come before the team that has it, and without the bot there nothing would be sent.
+  $effect(() => {
+    if (!made || !workspace.agents.some((one) => one.id === made!.agentId)) return
+    app.newRequest = made.first
+    location.hash = newConversationHref(made.agentId)
+    made = undefined
+  })
 </script>
 
 {#if offered.length > 0}

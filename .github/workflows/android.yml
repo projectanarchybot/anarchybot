@@ -2,8 +2,9 @@ name: Android
 
 on:
   push:
-    # It takes long, so only where the app is changed, where work is joined and in what is out.
-    branches: ['android*', 'juntar-*', main]
+    # It takes long, so only where the app is changed, where work is joined: `main` only moves to what passed there.
+    # A commit with nothing in it matches no path: only a change under these runs it again.
+    branches: ['android*', 'juntar-*']
     paths:
       - 'android/**'
       - 'native/**'
@@ -12,6 +13,7 @@ on:
       - 'web/src/lib/protocol.ts'
       - 'web/src/app.css'
       - 'web/src/ui/**'
+      - 'web/src/opening/**'
       - 'web/public/icon.svg'
       - 'crates/server/src/wire.rs'
       - '.github/workflows/android.yml'
@@ -73,23 +75,25 @@ jobs:
         run: |
           # Ten apart, because each server also takes the port after its own. One at a time, so
           # that a server that does not start stops the run here.
-          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 WATCH:4131; do
+          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 WATCH:4131 CALLS:4141 PAGES:4151; do
             # The walks talk, so their servers have the imitated voice. The measures stay without it, to
             # be of the same screens as before.
             voice=()
-            case "${try%:*}" in FLOWS | WATCH) voice=(--voice "$PWD/target/debug/fake-voice") ;; esac
+            case "${try%:*}" in FLOWS | WATCH | CALLS) voice=(--voice "$PWD/target/debug/fake-voice") ;; esac
             code=$(android/ci/serve "${try#*:}" "${voice[@]}")
             echo "${try%:*}_CODE=$code" >> "$GITHUB_ENV"
           done
-          # The calendar the walk links, which says where it is once it listens.
+          # The calendar and the e-mail the walks link, which say where they are once they listen.
           nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &
           for _ in $(seq 50); do
-            calendar=$(sed -n 's/^calendar //p' "$RUNNER_TEMP/fakes")
-            [ -n "$calendar" ] && break
+            smtp=$(sed -n 's/^smtp //p' "$RUNNER_TEMP/fakes")
+            [ -n "$smtp" ] && break
             sleep 0.2
           done
-          [ -n "$calendar" ]
-          echo "CALENDAR=$calendar" >> "$GITHUB_ENV"
+          [ -n "$smtp" ]
+          for what in calendar imap smtp; do
+            echo "${what^^}=$(sed -n "s/^$what //p" "$RUNNER_TEMP/fakes")" >> "$GITHUB_ENV"
+          done
 
       - name: Style
         if: ${{ !cancelled() }}
@@ -147,7 +151,7 @@ jobs:
       # Without a server there is nothing to try, and no emulator to start.
       - name: Flows and pictures
         if: ${{ !cancelled() && env.FLOWS_CODE != '' }}
-        timeout-minutes: 25
+        timeout-minutes: 32
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -156,6 +160,23 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: android/ci/emulator flows
+      # The calls and meetings, and, where it is measured, ten minutes of one.
+      - name: Calls
+        if: ${{ !cancelled() && env.CALLS_CODE != '' }}
+        timeout-minutes: 45
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          # They take long, and say nothing new of every join: only of what is out and of the work
+          # on the calls.
+          MEASURE_CALLS: ${{ github.ref_name == 'main' || github.ref_name == 'android-ligacao' }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          disable-animations: true
+          script: android/ci/emulator calls
       # The oldest system of a watch the app takes, on a round screen.
       - name: The walk on the watch
         if: ${{ !cancelled() && env.WATCH_CODE != '' }}
@@ -187,18 +208,25 @@ jobs:
           script: android/ci/emulator measures
 
       # A second is what a telephone is held to. The emulator of a shared machine takes from 1.0 to
-      # 1.8 s for the same app, so what is refused here is only one that got worse.
+      # 1.8 s for the same app, so what is refused here is only one that got worse. A slow machine
+      # tells on itself by an app that is not ours, and is allowed that much more; never a fast one less.
       - name: Cold start no worse than it was
         if: ${{ !cancelled() }}
         run: |
           shopt -s globstar nullglob
           results=(android/benchmark/build/outputs/**/*benchmarkData.json)
           test ${#results[@]} -gt 0
+          reference=$(cat android/build/ci/measures/reference)
+          # What the settings of the system take to open cold on a machine of the usual speed, where
+          # ours takes about 1.4 s: they took 0.62 s on one where ours took 1.0 s.
+          usual=850
+          limit=$((reference > usual ? 2000 * reference / usual : 2000))
           {
             echo '### Measures, on an emulator'
+            echo "- settings of the system, cold: $reference ms (usual $usual), so our cold start is held to $limit ms"
             jq -r '.benchmarks[] | "- \(.name): " + ([(.metrics // {} | to_entries[] | "\(.key) median \(.value.median)"), (.sampledMetrics // {} | to_entries[] | "\(.key) P50 \(.value.P50) P99 \(.value.P99)")] | join(", "))' "${results[@]}"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -e -s '[.[].benchmarks[].metrics.timeToInitialDisplayMs.median // empty] | length > 0 and max < 2000' "${results[@]}"
+          jq -e -s --argjson limit "$limit" '[.[].benchmarks[].metrics.timeToInitialDisplayMs.median // empty] | length > 0 and max < $limit' "${results[@]}"
       - name: The same screens of the web
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -208,7 +236,7 @@ jobs:
           run=$(gh run list --workflow web.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
           gh run download "$run" --pattern 'web-*' --dir "$RUNNER_TEMP/web"
           mkdir -p pictures/web
-          find "$RUNNER_TEMP/web" -name 'celular-*.png' -exec cp {} pictures/web/ \;
+          find "$RUNNER_TEMP/web" \( -name 'celular-*.png' -o -name 'call-*-phone-*.png' \) -exec cp {} pictures/web/ \;
       - name: Gather the pictures
         if: ${{ !cancelled() }}
         run: |

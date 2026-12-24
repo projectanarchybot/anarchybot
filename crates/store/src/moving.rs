@@ -91,6 +91,8 @@ const LEFT_HERE: &str = "
     UPDATE calendar_sources SET address_nonce = x'', address = x'',
         password_nonce = NULL, password = NULL;
     DELETE FROM calendar_feeds;
+    UPDATE flow_forms SET receiving = 0, token = NULL, token_nonce = NULL, token_sealed = NULL;
+    DELETE FROM flow_form_arrivals;
     UPDATE mail_accounts SET password_nonce = x'', password = x'';
     DELETE FROM accounts WHERE id NOT IN ('claude', 'codex');
     UPDATE accounts SET nonce = NULL, value = NULL, tail = '', chosen = 1,
@@ -311,7 +313,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 36] = [
+    const LEFT: [&str; 40] = [
         "accounts.nonce",
         "accounts.value",
         "app_keys.token_hash",
@@ -331,6 +333,8 @@ mod tests {
         "connector_logins.value",
         "connectors.nonce",
         "connectors.value",
+        "flow_forms.token_nonce",
+        "flow_forms.token_sealed",
         "invitations.token_hash",
         "mail_accounts.password",
         "mail_accounts.password_nonce",
@@ -342,6 +346,8 @@ mod tests {
         "secrets.value",
         "settings.vapid_key",
         "settings.vapid_nonce",
+        "site_passwords.code_nonce",
+        "site_passwords.code_value",
         "site_passwords.nonce",
         "site_passwords.value",
         "telegram.nonce",

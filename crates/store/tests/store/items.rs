@@ -1,8 +1,8 @@
 //! The things of the assistant: whose they are, and their history.
 
 use anarchy_store::{
-    AttachmentKind, Author, ConversationId, Document, Item, ItemFilter, ItemId, PersonId, Sight,
-    Store, StoreError, Undo,
+    AttachmentKind, Author, ConversationId, Document, Item, ItemFilter, ItemId, PersonId, Priority,
+    Sight, Store, StoreError, Undo,
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::Map;
@@ -54,6 +54,10 @@ pub(super) fn item(id: &ItemId, owner: Option<&PersonId>, title: &str) -> Item {
         position: None,
         progress: None,
         reason: None,
+        priority: Priority::default(),
+        parent: None,
+        waits_for: None,
+        proposed: false,
     }
 }
 

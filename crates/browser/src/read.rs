@@ -15,7 +15,7 @@ use crate::hush::Known;
 /// Characters of one part of a page.
 pub(crate) const PART: usize = 12_000;
 const LONGEST_TEXT: usize = 300;
-const MARKED: &[&str] = &[
+pub(crate) const MARKED: &[&str] = &[
     "button",
     "link",
     "textbox",
@@ -343,7 +343,7 @@ fn short(text: &str) -> String {
 }
 
 /// Takes out what reads as the number of a card, wherever it is written.
-fn without_card_numbers(text: &str) -> String {
+pub(crate) fn without_card_numbers(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut kept = String::with_capacity(text.len());
     let mut copied = 0;

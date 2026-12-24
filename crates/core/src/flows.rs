@@ -2,21 +2,38 @@
 //! the transaction that ends each turn; here the requests of the person come in and the news go
 //! out.
 
+pub(crate) mod each;
+pub(crate) mod form;
 pub(crate) mod tools;
 
+use std::sync::{Arc, atomic::Ordering};
+
 use anarchy_store::{
-    Agent, AgentId, ApprovalId, Asked, Askers, ConversationId, Flow, FlowId, FlowRun, FlowRunId,
-    FlowStep, Message, PathStep, ProjectId, Sight, Starting, next_in_line,
+    Agent, AgentId, ApprovalId, Asked, Askers, Batch, BatchState, ConversationId, Flow, FlowId,
+    FlowRun, FlowRunId, FlowStep, FlowVersion, Late, MOST_AT_ONCE, May, Mend, Message, Named,
+    OnFail, Overdue, PathStep, PersonId, ProjectId, Sight, Starting, Stopping, Way, chooses,
+    leading_to, next_in_line,
 };
 
 use crate::{
-    Core, CoreError, Event, Inner, LONGEST_TASK, Request, accepted, log, named, now,
-    prompt::one_line, title,
+    Core, CoreError, Event, Inner, LONGEST_TASK, Request, accepted, log, named,
+    notices::{FlowNews, Happened},
+    now,
+    prompt::one_line,
+    title,
 };
 
 const MOST_STEPS: usize = 12;
 const MOST_WAYS: usize = 3;
 const LONGEST_IF: usize = 120;
+/// Times a step may send back, at most.
+const MOST_BACK: u32 = 5;
+/// Times a step that failed is tried again by itself, at most.
+const MOST_RETRIES: u32 = 2;
+/// For how long a list that ended is still shown: a day.
+const LISTS_KEPT_SHOWN: i64 = 24 * 60 * 60 * 1000;
+/// The longest a step may be given: a week.
+const LONGEST_DEADLINE: u32 = 7 * 24 * 60;
 
 impl Core {
     /// The flows of a project, by name.
@@ -26,6 +43,28 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn flows(&self, project_id: ProjectId) -> Result<Vec<Flow>, CoreError> {
         Ok(self.inner.store.flows(project_id).await?)
+    }
+
+    /// The flows of a project that `person` is shown: a flow says what its bots are asked, and
+    /// who does not use one of them is not shown it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn flows_shown(
+        &self,
+        project_id: ProjectId,
+        person: &PersonId,
+    ) -> Result<Vec<Flow>, CoreError> {
+        let mut flows = self.flows(project_id).await?;
+        let unused = self.bot_limits(person).await?.unused;
+        flows.retain(|flow| {
+            !flow
+                .steps
+                .iter()
+                .any(|step| step.agent_id.as_ref().is_some_and(|id| unused.contains(id)))
+        });
+        Ok(flows)
     }
 
     /// The runs the conversations of a project show.
@@ -41,6 +80,63 @@ impl Core {
         Ok(self.inner.store.flow_runs(project_id, sight).await?)
     }
 
+    /// The lists a person is doing with a flow of the project, and those that ended today.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn flow_batches(
+        &self,
+        project_id: ProjectId,
+        person: PersonId,
+    ) -> Result<Vec<Batch>, CoreError> {
+        let since = now().saturating_sub(LISTS_KEPT_SHOWN);
+        Ok(self.inner.store.batches(project_id, person, since).await?)
+    }
+
+    /// The versions of a flow, the latest first, as `person` sees them.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn flow_versions(
+        &self,
+        id: FlowId,
+        person: PersonId,
+    ) -> Result<Vec<FlowVersion>, CoreError> {
+        Ok(self.inner.store.flow_versions(id, person).await?)
+    }
+
+    /// Saves again what a version of a flow held, which makes a new one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such version, or a bot of it is gone or not the person's to use.
+    pub async fn restore_flow(
+        &self,
+        project_id: ProjectId,
+        id: FlowId,
+        number: u32,
+        by: PersonId,
+    ) -> Result<(), CoreError> {
+        let store = &self.inner.store;
+        let versions = store.flow_versions(id.clone(), by.clone()).await?;
+        let plan = versions
+            .into_iter()
+            .find(|version| version.number == number)
+            .ok_or(CoreError::Invalid("there is no such version"))?
+            .plan;
+        let bots = plan.steps.iter().filter_map(|step| step.agent_id.clone());
+        let may = store
+            .may(by.clone(), bots.map(Named::Agent).collect())
+            .await?;
+        if may.contains(&May::Nothing) {
+            return Err(CoreError::Invalid("choose an agent for each step"));
+        }
+        self.save_flow(project_id, id, &plan.name, plan.steps, plan.on_fail, by)
+            .await
+    }
+
     /// Creates a flow in a project, or changes it.
     ///
     /// # Errors
@@ -52,7 +148,12 @@ impl Core {
         id: FlowId,
         name: &str,
         steps: impl IntoIterator<Item = impl Into<PathStep>>,
+        on_fail: OnFail,
+        by: PersonId,
     ) -> Result<(), CoreError> {
+        if on_fail.retries > MOST_RETRIES {
+            return Err(CoreError::Invalid("a step is tried again at most 2 times"));
+        }
         let mut steps: Vec<PathStep> = steps.into_iter().map(Into::into).collect();
         let name = named(name)?;
         self.inner.check_path(&mut steps).await?;
@@ -62,9 +163,10 @@ impl Core {
             project_id,
             name,
             steps,
+            on_fail,
             proposed: false,
         };
-        self.inner.store.put_flow(flow).await?;
+        self.inner.store.put_flow(flow, by, now()).await?;
         self.inner.tell(Event::Flows);
         Ok(())
     }
@@ -74,8 +176,8 @@ impl Core {
     /// # Errors
     ///
     /// Fails when there is no such flow.
-    pub async fn accept_flow(&self, id: FlowId) -> Result<(), CoreError> {
-        self.inner.store.accept_flow(id).await?;
+    pub async fn accept_flow(&self, id: FlowId, by: PersonId) -> Result<(), CoreError> {
+        self.inner.store.accept_flow(id, by, now()).await?;
         self.inner.tell(Event::Flows);
         Ok(())
     }
@@ -150,19 +252,29 @@ impl Core {
     ///
     /// Fails when the database cannot be written.
     pub async fn stop_flow(&self, id: FlowRunId) -> Result<(), CoreError> {
-        let inner = &self.inner;
-        let (running, cancelled) = inner.store.stop_flow(id, now()).await?;
-        inner.turns_ended();
-        for asked in cancelled {
-            inner.tell_approval(asked).await;
-        }
-        if let Some((turn, conversation_id, agent_id)) = running {
-            inner.signals(turn).await.stop.cancel();
-            inner
-                .withdraw(Askers::Agent(conversation_id, agent_id))
-                .await;
-        }
-        inner.tell(Event::Workspace);
+        let stopping = self.inner.store.stop_flow(id, now()).await?;
+        self.inner.runs_moved(stopping).await;
+        Ok(())
+    }
+
+    /// Mends a step that failed or is late, as the person says.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the step is neither, or the bot is not the person's to use.
+    pub async fn mend_step(
+        &self,
+        id: FlowRunId,
+        step: u32,
+        mend: Mend,
+        by: PersonId,
+    ) -> Result<(), CoreError> {
+        let stopping = self
+            .inner
+            .store
+            .mend_step(id, step, mend, by, now())
+            .await?;
+        self.inner.runs_moved(stopping).await;
         Ok(())
     }
 }
@@ -210,6 +322,96 @@ impl Inner {
             }),
             Err(error) => log("could not read who is in the conversation", &error),
         }
+        self.tell_step_requests().await;
+        self.tell_list_news().await;
+    }
+
+    /// Stops what a run or a list no longer wants, puts what it now wants in line and tells.
+    pub(crate) async fn runs_moved(&self, stopping: Stopping) {
+        for asked in stopping.cancelled {
+            self.tell_approval(asked).await;
+        }
+        for (turn, conversation_id, agent_id) in stopping.running {
+            self.signals(turn).await.stop.cancel();
+            self.withdraw(Askers::Agent(conversation_id, agent_id))
+                .await;
+        }
+        self.turns_ended();
+        self.wake.notify_one();
+        self.tell_step_requests().await;
+        self.tell_list_news().await;
+        self.tell(Event::Workspace);
+    }
+
+    async fn tell_list_news(&self) {
+        let news = match self.store.take_batch_news().await {
+            Ok(news) => news,
+            Err(error) => return log("could not read how the lists stand", &error),
+        };
+        for one in news {
+            self.notices.happened(Happened::Flow {
+                news: if one.state == BatchState::Shown {
+                    FlowNews::FirstReady
+                } else {
+                    FlowNews::ListDone
+                },
+                name: one.name,
+                about: format!("{}/{}", one.done, one.total),
+                conversation_id: one.conversation_id,
+                person: one.person,
+            });
+        }
+    }
+
+    /// Does what each step past its deadline asks for.
+    pub(crate) async fn overdue(self: &Arc<Self>) {
+        let late = match self.store.take_overdue(now()).await {
+            Ok(late) => late,
+            Err(error) => return log("could not read which steps are late", &error),
+        };
+        if late.is_empty() {
+            return;
+        }
+        for Overdue {
+            then,
+            conversation_id,
+            agent_id,
+            person,
+            flow,
+            step,
+            turn,
+        } in late
+        {
+            match (then, turn) {
+                (Late::Remind, Some(turn)) => {
+                    let signals = self.signals(turn).await;
+                    signals.late.store(true, Ordering::Release);
+                    signals.said.notify_one();
+                }
+                // One still in line is told when it begins.
+                (Late::Remind, None) => {}
+                (Late::Hand, turn) => {
+                    if let Some(turn) = turn {
+                        self.signals(turn).await.stop.cancel();
+                        self.withdraw(Askers::Agent(conversation_id.clone(), agent_id))
+                            .await;
+                    }
+                    self.after_step(&conversation_id).await;
+                }
+                (Late::Tell, _) => self.notices.happened(Happened::Flow {
+                    news: FlowNews::StepLate,
+                    name: flow,
+                    about: step,
+                    conversation_id: Some(conversation_id),
+                    person,
+                }),
+            }
+        }
+        self.wake.notify_one();
+        self.tell(Event::Workspace);
+    }
+
+    async fn tell_step_requests(&self) {
         match self.store.take_step_requests().await {
             Ok(requests) => {
                 for asked in requests {
@@ -269,11 +471,13 @@ fn check_bot(agents: &[Agent], id: &AgentId) -> Result<(), CoreError> {
 }
 
 /// Checks the ways of each step. One only leads to a later step, so there is no going round; and
-/// every step is on some way from the first.
+/// every step is on some way from the first. Ways that say when are one to choose between, and
+/// ways that say nothing are all taken at once.
 fn lay_out(steps: &mut [PathStep]) -> Result<(), CoreError> {
     let count = steps.len();
     let mut reached = vec![0];
-    for (position, step) in (0_u32..).zip(steps) {
+    let mut laid = Vec::with_capacity(count);
+    for (position, step) in (0_u32..).zip(&mut *steps) {
         if !reached.contains(&position) {
             return Err(CoreError::Invalid(
                 "every step has to be on a way from the first",
@@ -283,11 +487,10 @@ fn lay_out(steps: &mut [PathStep]) -> Result<(), CoreError> {
             .ways
             .take()
             .unwrap_or_else(|| next_in_line(position, count));
-        if ways.len() > MOST_WAYS {
-            return Err(CoreError::Invalid("a step has at most 3 ways"));
+        if ways.len() > MOST_AT_ONCE {
+            return Err(CoreError::Invalid("at most 5 steps begin at once"));
         }
-        let choice = ways.len() > 1;
-        let mut ifs = Vec::new();
+        let several = ways.len() > 1;
         for way in &mut ways {
             if way.to <= position || way.to as usize >= count {
                 return Err(CoreError::Invalid("a way leads to a later step"));
@@ -296,16 +499,10 @@ fn lay_out(steps: &mut [PathStep]) -> Result<(), CoreError> {
                 .when
                 .as_deref()
                 .map(one_line)
-                .filter(|text| choice && !text.is_empty());
-            if choice {
-                let when = way.when.as_deref().unwrap_or_default().to_lowercase();
-                if when.is_empty() || when.chars().count() > LONGEST_IF || ifs.contains(&when) {
-                    return Err(CoreError::Invalid(
-                        "say in a few words when each way is taken, each differently",
-                    ));
-                }
-                ifs.push(when);
-            }
+                .filter(|text| several && !text.is_empty());
+        }
+        if chooses(&ways) {
+            checked_choice(&ways)?;
         }
         let mut targets: Vec<_> = ways.iter().map(|way| way.to).collect();
         targets.sort_unstable();
@@ -314,24 +511,60 @@ fn lay_out(steps: &mut [PathStep]) -> Result<(), CoreError> {
             return Err(CoreError::Invalid("two ways lead to the same step"));
         }
         reached.extend(targets);
-        step.ways = (ways != next_in_line(position, count)).then_some(ways);
+        step.ways = (ways != next_in_line(position, count)).then(|| ways.clone());
+        laid.push(ways);
+    }
+    let ways: Vec<&[Way]> = laid.iter().map(Vec::as_slice).collect();
+    for (position, step) in steps.iter().enumerate() {
+        let by_bot = step.agent_id.is_some();
+        if let Some(back) = step.back {
+            let to = back.to as usize;
+            let earlier =
+                to < position && steps[to].agent_id.is_some() && leading_to(&ways, position)[to];
+            if !(by_bot && earlier && (1..=MOST_BACK).contains(&back.times)) {
+                return Err(CoreError::Invalid(
+                    "a step sends back to an earlier one on its way, 1 to 5 times",
+                ));
+            }
+        }
+        if let Some(deadline) = step.deadline
+            && !(by_bot && (1..=LONGEST_DEADLINE).contains(&deadline.minutes))
+        {
+            return Err(CoreError::Invalid("a bot has up to a week for a step"));
+        }
+    }
+    Ok(())
+}
+
+/// A choice has a few ways, and each says in its own words when it is taken.
+fn checked_choice(ways: &[Way]) -> Result<(), CoreError> {
+    if ways.len() > MOST_WAYS {
+        return Err(CoreError::Invalid("a step has at most 3 ways"));
+    }
+    let mut ifs = Vec::new();
+    for way in ways {
+        let when = way.when.as_deref().unwrap_or_default().to_lowercase();
+        if when.is_empty() || when.chars().count() > LONGEST_IF || ifs.contains(&when) {
+            return Err(CoreError::Invalid(
+                "say in a few words when each way is taken, each differently",
+            ));
+        }
+        ifs.push(when);
     }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::Way;
+    use anarchy_store::{Deadline, SendBack};
 
     use super::*;
 
     fn step(ways: Option<&[(u32, &str)]>) -> PathStep {
         PathStep {
-            agent_id: None,
             task: "Fazer".to_owned(),
-            wait: false,
-            title: None,
             ways: ways.map(|ways| ways.iter().map(|&(to, when)| Way::new(to, when)).collect()),
+            ..PathStep::default()
         }
     }
 
@@ -384,5 +617,34 @@ mod tests {
         ] {
             assert!(lay_out(&mut steps).is_err(), "{steps:?}");
         }
+    }
+
+    #[test]
+    fn steps_begin_at_once_and_one_sends_back_to_an_earlier_one() -> anyhow::Result<()> {
+        let nina: AgentId = "nina".parse()?;
+        let bot = |ways: Option<&[(u32, &str)]>| PathStep {
+            agent_id: Some(nina.clone()),
+            ..step(ways)
+        };
+        let mut steps = [
+            bot(Some(&[(1, ""), (2, "")])),
+            bot(Some(&[(3, "")])),
+            bot(None),
+            bot(None),
+        ];
+        steps[3].back = Some(SendBack { to: 1, times: 3 });
+        steps[3].deadline = Some(Deadline {
+            minutes: 120,
+            then: Late::Tell,
+        });
+        lay_out(&mut steps)?;
+
+        // Not to a step beside it, which leads to it by no way.
+        steps[2].back = Some(SendBack { to: 1, times: 1 });
+        assert!(lay_out(&mut steps).is_err());
+        steps[2].back = None;
+        steps[3].back = Some(SendBack { to: 1, times: 6 });
+        assert!(lay_out(&mut steps).is_err());
+        Ok(())
     }
 }

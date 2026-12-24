@@ -3,6 +3,7 @@ import { openNewConversation } from '../organize'
 import { makeBot, toStep } from '../preparing'
 import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -16,6 +17,15 @@ const install = (home: string, tool: string, fake = 'fake-cli'): Promise<void> =
   process.platform === 'win32'
     ? copyFile(join(PROGRAMS, `${fake}.exe`), join(home, `${tool}.exe`))
     : symlink(join(PROGRAMS, fake), join(home, tool))
+
+/** A port nothing listens on. */
+async function freePort(): Promise<string> {
+  const probe = createServer().listen(0, '127.0.0.1')
+  await once(probe, 'listening')
+  const { port } = probe.address() as AddressInfo
+  probe.close()
+  return String(port)
+}
 
 /** The program people run, with the fake tools in place of Claude Code and Codex, in a home folder of its own. */
 export class RealServer {
@@ -32,6 +42,8 @@ export class RealServer {
   #voice: string | undefined
   /** The program of the private network, when the test is of it. */
   #tailscale: string | undefined
+  /** Where people reach the server, when the test is of what a link opens. */
+  #address: string | undefined
   /** Keeps the home folder of who runs the test, where the computer looks for what starts with it. */
   #ownHome = false
 
@@ -39,10 +51,11 @@ export class RealServer {
     this.home = home
   }
 
-  static async start(web?: string, { voice = false, tailscale = false, tools = true, ownHome = false } = {}): Promise<RealServer> {
+  static async start(web?: string, { voice = false, tailscale = false, tools = true, ownHome = false, address = '' } = {}): Promise<RealServer> {
     const server = new RealServer(await mkdtemp(join(tmpdir(), 'anarchy-')))
     server.#web = web
     server.#ownHome = ownHome
+    server.#address = address
     if (voice) server.#voice = join(PROGRAMS, 'fake-voice')
     await mkdir(join(server.home, 'loja/src'), { recursive: true })
     await mkdir(join(server.home, 'site/.git'), { recursive: true })
@@ -68,7 +81,9 @@ export class RealServer {
   /** Starts the program, over what a previous run left and at the same address. */
   async run(): Promise<void> {
     const at = (name: string) => join(this.home, name)
-    const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex'), ...(this.#web && { web: this.#web }), ...(this.#voice && { voice: this.#voice }), ...(this.#tailscale && { tailscale: this.#tailscale }) }
+    // With an address of the web, the printed link does not say where this machine answers.
+    if (this.#address && this.#port === '0') this.#port = await freePort()
+    const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex'), ...(this.#web && { web: this.#web }), ...(this.#voice && { voice: this.#voice }), ...(this.#tailscale && { tailscale: this.#tailscale }), ...(this.#address && { address: this.#address }) }
     const args = Object.entries(options).flatMap(([name, value]) => [`--${name}`, value])
     // What starts with Windows runs only a short line: the rest is written where the server reads
     // it every time, as a person with much of it would.
@@ -91,7 +106,8 @@ export class RealServer {
         const code = /^or enter the code (\d{6})$/.exec(line)?.[1]
         if (code === undefined) return
         this.code = code
-        this.#port = new URL(this.link).port
+        if (this.#address) this.link = this.link.replace(this.#address, `http://127.0.0.1:${this.#port}`)
+        else this.#port = new URL(this.link).port
         found()
       })
       said.on('close', () => ended(new Error('the server ended before saying where it is')))
@@ -148,6 +164,19 @@ export async function talkingTo(page: Page, server: RealServer): Promise<void> {
   await createAgent(page, 'Nina')
   await begin(page, 'echo oi')
   await turnVoiceOn(page, 'Falar')
+}
+
+/** A WAV file of 16-bit sound of one channel, recorded at `rate`. */
+export function wavFile(rate: number, sound: Int16Array): Buffer {
+  const head = Buffer.alloc(44)
+  head.write('RIFF', 0)
+  head.writeUInt32LE(36 + sound.byteLength, 4)
+  head.write('WAVEfmt ', 8)
+  for (const [at, value] of [[16, 16], [24, rate], [28, 2 * rate]] as const) head.writeUInt32LE(value, at)
+  for (const [at, value] of [[20, 1], [22, 1], [32, 2], [34, 16]] as const) head.writeUInt16LE(value, at)
+  head.write('data', 36)
+  head.writeUInt32LE(sound.byteLength, 40)
+  return Buffer.concat([head, Buffer.from(sound.buffer)])
 }
 
 /** Turns the voice on from the button that first asks for it. */

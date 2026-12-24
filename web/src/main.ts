@@ -1,4 +1,5 @@
 import './app.css'
+import 'virtual:opening.css'
 import { speak } from './lib/texts'
 
 // One after the other, but already on their way: `public/theme.js` and the build ask for both at once.

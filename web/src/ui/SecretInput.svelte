@@ -2,7 +2,7 @@
   import type { HTMLInputAttributes } from 'svelte/elements'
   import type { FieldAttributes } from './Field.svelte'
 
-  type Props = Pick<HTMLInputAttributes, 'maxlength' | 'onchange' | 'required' | 'type' | 'class' | 'inputmode'> & {
+  type Props = Pick<HTMLInputAttributes, 'maxlength' | 'onchange' | 'onfocus' | 'required' | 'type' | 'class' | 'inputmode'> & {
     field: FieldAttributes
     value: string
     placeholder?: string

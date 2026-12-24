@@ -31,6 +31,16 @@ window.showTheme(chosen('theme'))
 window.showLetters(chosen('letters'))
 
 window.language = (chosen('language') ?? navigator.language ?? 'pt').startsWith('pt') ? 'pt' : 'en'
+// The logo opens the app once in a tab: a page loaded again in it just appears.
+if (document.currentScript.dataset.opening !== undefined) {
+  try {
+    if (sessionStorage.getItem('opened')) document.documentElement.dataset.opened = ''
+    sessionStorage.setItem('opened', '1')
+  } catch {
+    // A browser that keeps nothing opens every time.
+  }
+}
+
 // The build says where the words of each language are. Asked for now, they come along with the program.
 const words = document.currentScript.dataset[window.language]
 if (words) {

@@ -5,6 +5,7 @@ mod desktop;
 use std::{
     env,
     ffi::{OsStr, OsString},
+    io::{self, Write as _},
     net::{IpAddr, Ipv4Addr},
     path::{self, Path, PathBuf},
     process::ExitCode,
@@ -47,9 +48,7 @@ const PORT: u16 = 4317;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .init();
+    tracing_subscriber::fmt().with_writer(io::stderr).init();
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     if let Some(done) = desktop::run(&args).await {
         return done;
@@ -120,8 +119,13 @@ async fn run() -> Result<()> {
     if let Some(data) = chosen {
         warn_of_readers(&data);
     }
-    println!("Open {}", server.link());
-    println!("or enter the code {}", server.code());
+    // Whoever started it may read the link and close: that is no reason to end.
+    let _ = writeln!(
+        io::stdout(),
+        "Open {}\nor enter the code {}",
+        server.link(),
+        server.code()
+    );
     let restart = tokio::select! {
         asked = stop.asked() => asked.map(|()| false)?,
         () = server.restart_asked() => true,

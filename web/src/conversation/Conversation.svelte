@@ -30,6 +30,8 @@
   const nameMenu = later(() => import('../inside/NameMenu.svelte'))
   // Only while a file is being sent.
   const uploads = later(() => import('./Uploads.svelte'))
+  // Only in the conversation of a routine.
+  const learnedNotice = lazy(() => import('../routines/LearnedNotice.svelte'))
   // Only in a conversation that keeps nothing.
   const unkeptHeader = lazy(() => import('./UnkeptHeader.svelte'))
   const unkeptNotice = lazy(() => import('./UnkeptNotice.svelte'))
@@ -393,6 +395,9 @@
           {/await}
         </div>
         {#await loadConversing() then { StopAndSend }}<StopAndSend onstop={stopAndSend} />{/await}
+      {/if}
+      {#if conversation.messages.some((message) => message.routine !== undefined)}
+        {#await learnedNotice() then { default: LearnedNotice }}<LearnedNotice conversationId={conversation.id} />{/await}
       {/if}
       {#if conversation.beside.offer}
         {#await loadLong() then { SubjectOffer }}<SubjectOffer {conversation} offer={conversation.beside.offer!} onleave={() => field?.focus()} />{/await}

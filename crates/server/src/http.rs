@@ -16,12 +16,13 @@ use axum::{
 use crate::{
     App,
     access::{self, Door, Place},
-    apps, attachments, browsing, calls, connection, entry, files,
+    apps, attachments, browsing, calls, connection, contract, entry, extension, files,
+    form_page::{self, FORMS},
     moving::{self, EXPORT},
     noting, oauth,
     preview::Preview,
     public::{self, PUBLIC},
-    terminal, voice,
+    terminal, updating, voice,
     wire::{Me, Notice, frame},
 };
 
@@ -52,6 +53,8 @@ const LISTEN: &str = "/listen/";
 /// The pieces of a meeting being noted.
 const NOTING: &str = "/noting/";
 const BROWSER: &str = "/browser/";
+/// Where the extension of a person's browser speaks, with a key of its own.
+const EXTENSION: &str = "/extension";
 pub(crate) const HEALTH: &str = "/health";
 /// Where outside services call the routines.
 pub(crate) const CALL: &str = "/call";
@@ -85,7 +88,13 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(LIVE, get(live))
         .route("/terminal/{id}", get(terminal))
         .route("/browser/{id}", get(browser_of))
+        .route(EXTENSION, get(extension::socket))
         .route(HEALTH, get(entry::health))
+        .route(contract::PATH, get(contract::numbers))
+        .route(
+            updating::PATH,
+            post(updating::asked).layer(DefaultBodyLimit::max(LARGEST_BODY)),
+        )
         .route(SESSION, sign_in.get(entry::session))
         // Read as it arrives and held to its own limit.
         .route(FILES, post(attachments::upload))
@@ -120,6 +129,16 @@ pub(crate) fn router(app: Arc<App>) -> Router {
                 .post(public::open)
                 .layer(DefaultBodyLimit::max(LARGEST_BODY)),
         )
+        .route(form_page::STYLE, get(form_page::style))
+        .route(form_page::SCRIPT, get(form_page::script))
+        .route(
+            "/f/{token}",
+            get(form_page::show)
+                .post(form_page::send)
+                // Read and held to its own limit, after what says whether to read at all.
+                .layer(DefaultBodyLimit::disable()),
+        )
+        .route("/form-preview/{project}/{flow}", get(form_page::preview))
         .route(&format!("{EXPORT}/{{secret}}"), get(moving::download))
         .route(oauth::GO, get(oauth::go))
         .route(RETURN_PATH, get(oauth::returned))
@@ -187,6 +206,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     let path = request.uri().path();
     let posting = *request.method() == Method::POST;
     let entering = path == SESSION && posting;
+    let updating = path == updating::PATH && posting;
     let in_pieces = path
         .strip_prefix(UPLOADS)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
@@ -207,19 +227,21 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || (reading && under(FEED))
         || (path == WHATSAPP && (posting || reading))
         || under(PUBLIC)
+        || ((posting || reading) && under(FORMS))
         || (posting && path == APPS)
     {
         return Ok(());
     }
-    if !(entering || uploading || reading) {
+    if !(entering || uploading || updating || reading) {
         return refuse(StatusCode::METHOD_NOT_ALLOWED, "Only reading is allowed.");
     }
     // What changes or follows something must come from the page of the server.
     let socket = path == LIVE || path.starts_with(TERMINAL) || path.starts_with(BROWSER);
-    let from_page_only = socket || entering || uploading;
+    let from_page_only = socket || entering || uploading || updating;
     // Leaving for the sign-in of a connector is only for who entered. Coming back shows what only
     // that browser has, which is judged where it is read: the session is not sent from another site.
     let private = socket
+        || updating
         || path.starts_with(FILES)
         || path.starts_with(DOCUMENTS)
         || in_pieces
@@ -229,11 +251,24 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || path.starts_with(SPEAK)
         || path.starts_with(LISTEN)
         || path.starts_with(EXPORT)
-        || path == oauth::GO;
+        || path == oauth::GO
+        || path.starts_with(form_page::PREVIEW);
     let headers = request.headers();
     let Some(at) = at else {
         return refuse(StatusCode::FORBIDDEN, "Unknown host.");
     };
+    // The extension shows its key on the socket, not a cookie, and no page of the web can say it
+    // is one.
+    if path == EXTENSION {
+        let from_extension = headers
+            .get(header::ORIGIN)
+            .and_then(|origin| origin.to_str().ok())
+            .is_some_and(|origin| origin.starts_with("chrome-extension://"));
+        return match from_extension {
+            true => Ok(()),
+            false => refuse(StatusCode::FORBIDDEN, "Unknown origin."),
+        };
+    }
     // Browsers send cookies to sockets opened by any page, but always say which page it was.
     let from_page = headers
         .get(header::ORIGIN)
@@ -261,9 +296,14 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
 
 /// The least role each private route takes, as `roles` does for the commands.
 fn least(path: &str, uploading: bool) -> Role {
-    if path.starts_with(TERMINAL) || path.starts_with(EXPORT) || path == oauth::GO {
+    if path.starts_with(TERMINAL)
+        || path.starts_with(EXPORT)
+        || path == oauth::GO
+        || path == updating::PATH
+    {
+        // As `updateProgram` asks on the socket.
         Role::Owner
-    } else if uploading || shows_a_page(path) {
+    } else if uploading || shows_a_page(path) || path.starts_with(form_page::PREVIEW) {
         Role::Member
     } else {
         Role::Viewer
@@ -286,7 +326,12 @@ async fn live(
         id: &who.person,
         role: who.role,
     });
-    let welcome = frame(&Notice::Welcome { run: &app.run, me });
+    let welcome = frame(&Notice::Welcome {
+        run: &app.run,
+        version: env!("CARGO_PKG_VERSION"),
+        numbers: contract::NUMBERS,
+        me,
+    });
     let Some((tab, inbox)) = app.hub.join(welcome, who.clone()) else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Too many tabs are open.").into_response();
     };

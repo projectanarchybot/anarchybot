@@ -36,6 +36,29 @@ impl Screen {
         }
     }
 
+    /// The name of a file that begins and ends so: a built one has a mark of its content in
+    /// between.
+    pub(crate) async fn called(&self, start: &str, end: &str) -> Option<String> {
+        let fits = |name: &str| name.starts_with(start) && name.ends_with(end);
+        match self {
+            Self::Inside => INSIDE
+                .iter()
+                .find(|(name, _)| fits(name))
+                .map(|(name, _)| (*name).to_owned()),
+            Self::Folder(folder) => {
+                let (within, _) = start.rsplit_once('/')?;
+                let mut entries = tokio::fs::read_dir(folder.join(within)).await.ok()?;
+                while let Ok(Some(entry)) = entries.next_entry().await {
+                    let name = format!("{within}/{}", entry.file_name().to_string_lossy());
+                    if fits(&name) {
+                        return Some(name);
+                    }
+                }
+                None
+            }
+        }
+    }
+
     async fn read(&self, name: &str) -> Option<Cow<'static, [u8]>> {
         match self {
             Self::Inside => {

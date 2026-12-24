@@ -173,6 +173,7 @@ impl WatchRequest {
             zone,
             place: Place::Same,
             rules: Rules {
+                model: None,
                 until: None,
                 only_news: true,
                 check: check.map(|of| Check {

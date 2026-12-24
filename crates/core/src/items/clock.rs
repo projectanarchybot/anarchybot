@@ -81,7 +81,18 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
         if let Err(error) = inner.announce_offers(now()).await {
             log("could not show what was left to offer", &error);
         }
+        if let Err(error) = inner.look_for_clashes(now()).await {
+            log("could not look for plans that clash", &error);
+        }
         inner.end_idle_unkept().await;
+        match inner.take_quiet(now()).await {
+            Ok(readings) if !readings.is_empty() => {
+                let reader = Arc::clone(&inner);
+                inner.spawn(async move { reader.notice(readings, now()).await });
+            }
+            Ok(_) => {}
+            Err(error) => log("could not read the quiet conversations", &error),
+        }
         match inner.take_due_tidying(now()).await {
             // It waits for a model, and the clock waits for nobody.
             Ok(due) if !due.is_empty() => {
@@ -101,14 +112,16 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
     let automation = inner.next_automation_at().await?;
     let calendar = inner.next_calendar_at().await?;
     let mail = inner.next_mail_at().await?;
-    let (wait, away, tidying, unkept, held, offer) = tokio::try_join!(
+    let (wait, away, tidying, unkept, held, offer, clash) = tokio::try_join!(
         inner.store.next_wait_at(),
         inner.store.next_away_at(AWAY_FOR, PATIENCE),
         inner.store.next_tidying(),
         inner.store.oldest_unkept(),
         inner.store.next_held(),
         inner.store.next_offer_at(),
+        inner.store.next_clash_at(),
     )?;
+    let quiet = inner.store.next_quieted(now()).await?;
     let times = routine.into_iter().chain(item).chain(automation);
     Ok(times
         .chain(calendar)
@@ -118,6 +131,8 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
         .chain(tidying)
         .chain(held)
         .chain(offer)
+        .chain(clash)
+        .chain(quiet)
         .chain(unkept.map(|last| last + LEFT_FOR))
         .min())
 }
@@ -257,7 +272,7 @@ fn advance(due: DueItem, expected: i64, quiet: Option<&Quiet>, at: i64) -> Advan
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{ItemId, Period, Repeat};
+    use anarchy_store::{ItemId, Period, Priority, Repeat};
     use anyhow::{Context, Result};
     use serde_json::Map;
 
@@ -298,6 +313,10 @@ mod tests {
             position: None,
             progress: None,
             reason: None,
+            priority: Priority::default(),
+            parent: None,
+            waits_for: None,
+            proposed: false,
             ring: None,
         })
     }

@@ -1,16 +1,16 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Doing, Workspace } from '../src/lib/protocol'
 import { botList, contacts, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
 import { pictureFillsRoom } from './browserPicture'
 import { askApart, nameButton, openModels, openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
+import { givenAsDrawn, imitatedPanel } from './extensionPanel'
 import { atCareHour, atDrawingHour, atMeetingDay } from './drawingDay'
 import { Server, showCart, workspace } from './imitated'
 import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
 import { tryOwnTool } from './ownTool'
-import { problemsOf } from './problems'
+import { faultless, problemsOf } from './problems'
 import { publicCopy } from './publicCopy'
 import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
@@ -26,6 +26,12 @@ import { SHEET } from './madeFile'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
+/** A screen seen on each of them, under the name it has there. */
+const everySize = [
+  { name: '', size: undefined },
+  { name: 'tablet-', size: tablet },
+  { name: 'celular-', size: phone },
+]
 
 type Screen = {
   name: string
@@ -243,6 +249,19 @@ const waitsShown = async (page: Page) => page.getByRole('button', { name: /^Canc
 const opening = (button: string | RegExp) => async (page: Page) => {
   await press(page, button)
   await expect(page.getByRole('dialog')).toBeVisible()
+}
+
+/** A service only looked at, as far as `seen` shows: chosen, and with its key when one is given. */
+const looking = (seen: string, service?: RegExp, key?: string) => async (page: Page) => {
+  await press(page, 'Novo conector')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('radio', { name: 'Só consultar' }).check()
+  if (service) await press(page, service)
+  if (key) {
+    await dialog.getByLabel('Chave', { exact: true }).fill(key)
+    await press(page, 'Salvar')
+  }
+  await expect(dialog.getByText(seen)).toBeVisible()
 }
 
 /** The ready things as their drawing has them: one of the bots the person already has. */
@@ -552,6 +571,28 @@ const choosingLastStep = async (page: Page) => {
   await expect(page.getByRole('textbox', { name: /O que fazer/ })).toBeVisible()
 }
 
+const choosingJoinedStep = async (page: Page) => {
+  await page.getByRole('button', { name: /Conferir a conta/ }).click()
+  await expect(page.getByRole('textbox', { name: /O que fazer/ })).toBeVisible()
+}
+
+const choosingStart = async (page: Page) => {
+  await page.getByRole('button', { name: /^Como começa/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Como começa' })).toBeVisible()
+}
+
+const editingForm = async (page: Page) => {
+  await choosingStart(page)
+  await page.getByRole('button', { name: /Alguém preenche um formulário/ }).click()
+  await expect(page.getByRole('dialog', { name: /^Pedido de bolo/ })).toBeVisible()
+}
+
+const askingForEach = async (page: Page) => {
+  await press(page, 'Fazer agora')
+  await press(page, 'Para cada item')
+  await expect(page.getByRole('dialog', { name: 'Fazer para cada item' })).toContainText('Tabela de Dora')
+}
+
 const joinedRequests = (page: Page) => expect(page.getByRole('group', { name: '3 pedidos esperam você' })).toBeVisible()
 
 /** A screen as drawn, on a computer, a tablet and a phone. */
@@ -615,18 +656,26 @@ function siteScreens(): Screen[] {
     await page.getByLabel('Senha', { exact: true }).fill('segredo-de-luz')
   }
   const listed = (page: Page) => expect(page.getByRole('region', { name: 'Senhas dos sites' })).toContainText('mercadoexemplo.com')
+  const keeping = async (page: Page) => {
+    await listed(page)
+    await press(page, 'Guardar uma senha')
+    await page.getByRole('textbox', { name: 'Site' }).fill('luz.exemplo.com')
+    await signing(page)
+    await page.getByRole('switch', { name: 'Tobias' }).check()
+    // The mailbox is known: the line of the e-mail is as it stays.
+    await expect(page.getByRole('switch', { name: /^Pegar o código no e-mail/ })).toBeEnabled()
+  }
   const states: Screen[] = [
     { name: 'senhas', path: `${settings}/senhas`, prepare: listed },
     { name: 'senhas-dados', path: `${settings}/dados`, prepare: (page) => expect(page.getByText('Rua das Acácias, 120')).toBeVisible() },
+    { name: 'senhas-guardar', path: `${settings}/senhas`, prepare: keeping },
     {
-      name: 'senhas-guardar',
+      name: 'senhas-codigo',
       path: `${settings}/senhas`,
       prepare: async (page) => {
-        await listed(page)
-        await press(page, 'Guardar uma senha')
-        await page.getByRole('textbox', { name: 'Site' }).fill('luz.exemplo.com')
-        await signing(page)
-        await page.getByRole('switch', { name: 'Tobias' }).check()
+        await keeping(page)
+        await page.getByLabel('Chave do aplicativo de códigos').fill('GEZDGNBVGY3TQOJQ')
+        await page.getByRole('switch', { name: /^Pegar o código no e-mail/ }).check()
       },
     },
     {
@@ -899,7 +948,24 @@ function botlessScreens(): Screen[] {
   ]
 }
 
+/** A routine that learned to run without its bot, in each moment of its drawing. */
+const learnedScreens = (): Screen[] => {
+  const shown = (name: string) => (page: Page) => page.getByRole('region', { name }).scrollIntoViewIfNeeded()
+  const setup = (page: Page) => page.clock.setFixedTime(new Date('2026-12-24T13:30:00-03:00'))
+  return [
+    { name: 'aprendida-lista', path: '/?scene=learned#/rotinas', prepare: appears('link', /Preço da passagem.*Sem gastar/) },
+    { name: 'aprendida-rotina', path: '/?scene=learned#/rotinas/passagem', prepare: shown('Faz sem gastar') },
+    { name: 'aprendendo-rotina', path: '/?scene=learned#/rotinas/hotel', prepare: shown('Aprendendo a fazer sem gastar') },
+    { name: 'aprendida-mudou', path: '/?scene=learned#/rotinas/feira', prepare: shown('O site mudou') },
+    { name: 'aprendida-aviso', path: '/?scene=learned#/conversa/passagem', prepare: shown('Faz sem gastar') },
+  ].flatMap((screen): Screen[] => [
+    { ...screen, setup },
+    { ...screen, name: `celular-${screen.name}`, size: phone, setup },
+  ])
+}
+
 const screens: Screen[] = [
+  ...learnedScreens(),
   // What is offered, with the numbers of a week, and how often the bot comes.
   ...[
     { name: 'oferecer-inicio', path: '/?scene=offers', prepare: showing('Uma boa semana é') },
@@ -988,6 +1054,12 @@ const screens: Screen[] = [
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
   ]),
   { name: 'tablet-quadro', path: '/?scene=board#/quadro', size: tablet, setup: atDrawingHour },
+  ...everySize.flatMap(({ name, size }): Screen[] => [
+    { name: `${name}quadro-partes`, size, path: '/?scene=parts#/quadro/festa/partes', setup: atDrawingHour, prepare: appears('heading', 'Partes') },
+    { name: `${name}rendimento`, size, path: '/?scene=parts#/rendimento', setup: atDrawingHour, prepare: appears('heading', 'Cada bot') },
+    { name: `${name}equipe-rendimento`, size, path: '/?scene=teams#/equipe/faculdade/rendimento', setup: atDrawingHour, prepare: appears('heading', 'Cada bot') },
+  ]),
+  { name: 'celular-quadro-urgente', path: '/?scene=parts#/quadro', size: phone, setup: atDrawingHour, prepare: appears('heading', 'Responder a escola') },
   { name: 'tablet-automacoes', path: '/?scene=board#/automacoes', size: tablet, setup: atDrawingHour },
   { name: 'tablet-agenda', path: '/?scene=life#/agenda', size: tablet, setup: atDrawingHour, prepare: agendaLoaded },
   { name: 'tablet-correio', path: '/?scene=life#/email', size: tablet, setup: atDrawingHour, prepare: mailLoaded },
@@ -1151,8 +1223,24 @@ const screens: Screen[] = [
   { name: 'fluxos', path: '/?scene=still#/fluxos/publicar', prepare: appears('textbox', 'Nome do fluxo') },
   { name: 'celular-fluxos', path: '/?scene=still#/fluxos', size: phone, prepare: appears('heading', 'Fluxos') },
   { name: 'celular-fluxo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: appears('textbox', 'Nome do fluxo') },
+  { name: 'fluxo-junto', path: '/?scene=together#/fluxos/festa', prepare: choosingJoinedStep },
+  { name: 'celular-fluxo-junto', path: '/?scene=together#/fluxos/festa', size: phone, prepare: choosingJoinedStep },
+  { name: 'fluxo-versoes', path: '/?scene=together#/fluxos/festa', prepare: opening('Versões') },
+  { name: 'celular-fluxo-versoes', path: '/?scene=together#/fluxos/festa', size: phone, prepare: opening('Versões') },
+  { name: 'fluxo-cada-item', path: '/?scene=together#/fluxos/mes', prepare: askingForEach },
+  { name: 'celular-fluxo-cada-item', path: '/?scene=together#/fluxos/mes', size: phone, prepare: askingForEach },
+  { name: 'fluxo-lista', path: '/?scene=trouble#/fluxos/clientes', prepare: appears('button', 'Parar') },
+  { name: 'fluxo-falhou', path: '/?scene=trouble#/fluxos/salao', prepare: appears('button', 'Seguir sem este passo') },
+  { name: 'fluxo-atrasou', path: '/?scene=trouble#/fluxos/comida', prepare: appears('button', 'Dar mais 1 hora') },
+  { name: 'celular-fluxo-falhou', path: '/?scene=trouble#/fluxos/salao', size: phone, prepare: appears('button', 'Seguir sem este passo') },
   { name: 'fluxo-correndo', path: '/?scene=still#/fluxos/publicar', prepare: followingFlow },
   { name: 'celular-fluxo-correndo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: followingFlow },
+  // A flow that begins by a form, to be compared with the drawing of Formulário.
+  ...[
+    { name: 'fluxo-comeca', path: '/?scene=form#/fluxos/bolo', prepare: choosingStart },
+    { name: 'fluxo-formulario', path: '/?scene=form#/fluxos/bolo', prepare: editingForm },
+    { name: 'formulario-chegou', path: '/?scene=form#/conversa/bolo', prepare: appears('heading', 'Pedido de bolo, de Bia') },
+  ].flatMap((screen): Screen[] => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
   { name: 'memoria', path: '/?scene=still#/memoria', prepare: pageLoaded },
   { name: 'tablet-memoria', path: '/?scene=still#/memoria', size: tablet, prepare: pageLoaded },
   { name: 'celular-memoria', path: '/?scene=still#/memoria', size: phone, prepare: appears('heading', 'Nina quer guardar') },
@@ -1162,6 +1250,8 @@ const screens: Screen[] = [
   { name: 'memoria-notas', path: '/?scene=still#/memoria/notas/nina', prepare: appears('heading', 'Notas de Nina') },
   { name: 'skills', path: '/?scene=still#/skills/pagamento', prepare: suggestionLoaded },
   { name: 'skills-lista', path: '/?scene=still#/skills', prepare: appears('heading', 'Skills') },
+  { name: 'skills-achados', path: '/?scene=tidy#/skills', prepare: appears('heading', 'Nenhum bot usa') },
+  { name: 'celular-skills-achados', path: '/?scene=tidy#/skills', size: phone, prepare: appears('heading', 'Nenhum bot usa') },
   { name: 'tablet-skills', path: '/?scene=still#/skills', size: tablet, prepare: appears('heading', 'Skills') },
   { name: 'tablet-skill', path: '/?scene=still#/skills/pagamento', size: tablet, prepare: suggestionLoaded },
   { name: 'celular-skills', path: '/?scene=still#/skills', size: phone, prepare: appears('heading', 'Skills') },
@@ -1228,6 +1318,15 @@ const screens: Screen[] = [
     { name: 'tablet-config-entrar', size: tablet },
     { name: 'celular-config-entrar', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/conectores', prepare: signingIn })),
+  ...[
+    { name: 'consulta-escolher', size: undefined, prepare: looking('O bot só olha') },
+    { name: 'celular-consulta-escolher', size: phone, prepare: looking('O bot só olha') },
+    { name: 'consulta-chave', size: undefined, prepare: looking('O que o bot pode ver', /^Hostinger/) },
+    { name: 'consulta-recusada', size: undefined, prepare: looking('recusou esta chave', /^Hostinger/, 'chave-errada') },
+    { name: 'consulta-parte', size: undefined, prepare: looking('3 de 4 funcionam', /^Hostinger/, 'chave-parcial') },
+    { name: 'celular-consulta-parte', size: phone, prepare: looking('3 de 4 funcionam', /^Hostinger/, 'chave-parcial') },
+    { name: 'consulta-outro', size: undefined, prepare: looking('O que ler', /^Outro serviço/) },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/conectores' })),
   { name: 'config-conector-conta', path: '/?scene=still#/configuracoes', prepare: opening(/^GitHub/) },
   { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },
   { name: 'config-limite', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
@@ -1510,12 +1609,11 @@ screens.push(
 /** Takes the picture of what is on the page and finds what is wrong with it. */
 async function looked(page: Page, name: string, problems: string[], expected?: RegExp): Promise<void> {
   await page.evaluate(() => document.fonts.ready)
+  // The picture is of the screen, once the logo of the opening gave place to it.
+  await expect(page.locator('#opening')).toHaveCount(0)
   await page.screenshot({ path: `shots/${name}.png` })
 
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
-  expect(violations.map((one) => `${one.id}: ${one.nodes.map((node) => `${node.html} ${node.failureSummary}`).join('\n')}`)).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing overflows sideways').toBeLessThanOrEqual(0)
-  expect(problems.filter((problem) => !expected?.test(problem))).toEqual([])
+  await faultless(page, problems, expected)
 }
 
 const shopChosen = async (page: Page) => page.getByRole('button', { name: /^Loja na internet/ }).click()
@@ -1526,11 +1624,7 @@ const linkingSystem = async (page: Page) => {
   await expect(page.getByRole('dialog', { name: 'Ligar um sistema' })).toBeVisible()
 }
 screens.push(
-  ...[
-    { name: '', size: undefined },
-    { name: 'tablet-', size: tablet },
-    { name: 'celular-', size: phone },
-  ].flatMap(({ name, size }): Screen[] => [
+  ...everySize.flatMap(({ name, size }): Screen[] => [
     { name: `${name}equipes`, size, path: '/?scene=nobody#/equipe', prepare: shopChosen },
     { name: `${name}painelequipe`, size, path: '/?scene=teams#/equipe/faculdade', setup: atDrawingHour, prepare: panelShown },
   ]),
@@ -1644,5 +1738,38 @@ for (const theme of ['light', 'dark'] as const) {
         await looked(page, `${name}-${theme}`, problems)
       })
     }
+  }
+}
+
+// The panel of the extension beside "No seu Chrome" of the drawing, at the width of the drawing
+// and as wide as a tablet and a phone, then the code of it in Configurações.
+for (const theme of ['light', 'dark'] as const) {
+  for (const [prefix, size] of [['', { width: 420, height: 480 }], ['tablet-', tablet], ['celular-', phone]] as const) {
+    for (const linked of [true, false]) {
+      const name = `${prefix}extensao${linked ? '' : '-ligar'}`
+      test(`${name}, ${theme}`, async ({ page }) => {
+        const problems = problemsOf(page)
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await page.setViewportSize(size)
+        await imitatedPanel(page, { linked })
+        if (linked) await givenAsDrawn(page)
+        else await expect(page.getByRole('heading', { name: 'Ligar ao anarchy' })).toBeVisible()
+        await looked(page, `${name}-${theme}`, problems)
+      })
+    }
+  }
+  for (const [prefix, size] of [['', undefined], ['tablet-', tablet], ['celular-', phone]] as const) {
+    const name = `${prefix}extensao-codigo`
+    test(`${name}, ${theme}`, async ({ page }) => {
+      const problems = problemsOf(page)
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      if (size) await page.setViewportSize(size)
+      await page.goto('/?scene=still#/configuracoes/acesso')
+      const card = page.getByRole('region', { name: 'No seu Chrome' })
+      await card.getByRole('button', { name: 'Pedir um código' }).click()
+      await expect(card.getByText('482913')).toBeVisible()
+      await card.scrollIntoViewIfNeeded()
+      await looked(page, `${name}-${theme}`, problems)
+    })
   }
 }

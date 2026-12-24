@@ -5,11 +5,9 @@
   import type { Agent, Item } from '../lib/protocol'
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import Alert from '../ui/Alert.svelte'
-  import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
-  import NameField from '../ui/NameField.svelte'
   import BotSelect from './BotSelect.svelte'
+  import NamedDialog from './NamedDialog.svelte'
 
   /** `item` is the task being changed; without one it is a new one, with `title` to begin with. */
   type Props = { bots: Agent[]; item?: Item; title?: string; onclose: () => void }
@@ -36,20 +34,16 @@
   }
 </script>
 
-<Dialog title={start ? t.board.change : t.board.add} submitLabel={t.form.save} busy={saving.busy} {onclose} onsubmit={() => name.trim() !== '' && void save()}>
-  <div class="flex flex-col gap-4">
-    {#if saving.failure}<Alert>{saving.failure}</Alert>{/if}
-    <NameField bind:value={name} maxlength={200} />
-    <Field label={t.board.notes}>
-      {#snippet children(field)}
-        <textarea class="control min-h-20 py-3 max-mid:text-16" {...field} bind:value={notes}></textarea>
-      {/snippet}
-    </Field>
-    <BotSelect {bots} bind:value={bot} none={t.board.later} />
-    <Field label={t.board.when}>
-      {#snippet children(field)}
-        <input type="date" class="control h-12 max-mid:text-16" {...field} bind:value={day} />
-      {/snippet}
-    </Field>
-  </div>
-</Dialog>
+<NamedDialog title={start ? t.board.change : t.board.add} {saving} bind:name onsave={save} {onclose}>
+  <Field label={t.board.notes}>
+    {#snippet children(field)}
+      <textarea class="control min-h-20 py-3 max-mid:text-16" {...field} bind:value={notes}></textarea>
+    {/snippet}
+  </Field>
+  <BotSelect {bots} bind:value={bot} none={t.board.later} />
+  <Field label={t.board.when}>
+    {#snippet children(field)}
+      <input type="date" class="control h-12 max-mid:text-16" {...field} bind:value={day} />
+    {/snippet}
+  </Field>
+</NamedDialog>

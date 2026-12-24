@@ -5,43 +5,8 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::hush::Known;
+use crate::{forbidden::RULES, hush::Known};
 
-/// What a field is called when the person has to type in it themselves.
-const SECRET_WORDS: &[&str] = &[
-    "password",
-    "passwd",
-    "senha",
-    "contraseña",
-    "one-time",
-    "onetime",
-    "one time code",
-    "2fa",
-    "mfa",
-    "verification code",
-    "verification_code",
-    "verificationcode",
-    "código de verificação",
-    "codigo de verificacao",
-    "security code",
-    "securitycode",
-    "código de segurança",
-    "codigo de seguranca",
-];
-const PAYMENT_WORDS: &[&str] = &[
-    "cvv",
-    "cvc",
-    "card number",
-    "cardnumber",
-    "card_number",
-    "card-number",
-    "ccnumber",
-    "número do cartão",
-    "numero do cartao",
-    "número de tarjeta",
-];
-/// Whole words only: they are part of many others.
-const SECRET_ALONE: &[&str] = &["pin", "otp"];
 /// A button that says one of these sends something, whether or not it is in a form.
 const SENDING_WORDS: &[&str] = &[
     "send",
@@ -152,6 +117,10 @@ const SEARCH_NAMES: &[&str] = &["q", "query", "search", "s", "busca", "pesquisa"
 const SIGNING_IN: &[&str] = &["sign in", "sign out", "sign-in", "sign-out", "log in"];
 /// Longer than this is a text that happens to say one of the words.
 const LONGEST_BUTTON: usize = 40;
+/// The classes of the widgets that hold a proof of being human, and the words of their boxes.
+const PROOF_WIDGETS: &[&str] = &["g-recaptcha", "h-captcha", "cf-turnstile", "captcha"];
+const PROOF_NAMES: &[&str] = &["captcha", "turnstile"];
+const PROOF_WORDS: &[&str] = &["not a robot", "não sou um robô"];
 /// The characters of a label that are kept.
 const LONGEST_LABEL: usize = 60;
 /// The characters of a label that are read before it is taken as long enough.
@@ -197,6 +166,7 @@ impl Dom {
         while let Some((node, parent)) = waiting.pop() {
             let index = dom.nodes.len();
             let backend = node["backendNodeId"].as_i64().unwrap_or_default();
+            let text = |key: &str| node[key].as_str().unwrap_or_default();
             let attributes = node["attributes"]
                 .as_array()
                 .map_or_else(HashMap::new, |all| {
@@ -207,21 +177,8 @@ impl Dom {
                         })
                         .collect()
                 });
-            dom.nodes.push(Node {
-                backend,
-                name: node["nodeName"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_ascii_uppercase(),
-                attributes,
-                text: node["nodeValue"].as_str().unwrap_or_default().to_owned(),
-                parent,
-                children: Vec::new(),
-            });
-            dom.at.insert(backend, index);
-            if let Some(parent) = parent {
-                dom.nodes[parent].children.push(index);
-            }
+            let said = text("nodeValue").to_owned();
+            dom.add(backend, text("nodeName"), attributes, said, parent);
             let inner = ["children", "shadowRoots"]
                 .into_iter()
                 .filter_map(|key| node[key].as_array())
@@ -233,6 +190,32 @@ impl Dom {
             waiting.extend(inner);
         }
         dom
+    }
+
+    /// Adds one node of a tree told as a list, each after the one that holds it. One that names a
+    /// holder not yet there hangs from nothing.
+    pub(crate) fn add(
+        &mut self,
+        backend: i64,
+        name: &str,
+        attributes: HashMap<String, String>,
+        text: String,
+        parent: Option<usize>,
+    ) {
+        let index = self.nodes.len();
+        let parent = parent.filter(|parent| *parent < index);
+        self.nodes.push(Node {
+            backend,
+            name: name.to_ascii_uppercase(),
+            attributes,
+            text,
+            parent,
+            children: Vec::new(),
+        });
+        self.at.insert(backend, index);
+        if let Some(parent) = parent {
+            self.nodes[parent].children.push(index);
+        }
     }
 
     pub(crate) fn element(&self, backend: i64) -> Option<Element<'_>> {
@@ -332,6 +315,12 @@ impl<'a> Element<'a> {
     }
 
     fn whole_label(self) -> String {
+        self.said()
+            .unwrap_or_else(|| self.name().to_ascii_lowercase())
+    }
+
+    /// What it says of itself, when it says anything.
+    pub(crate) fn said(self) -> Option<String> {
         let attribute = |name| self.attribute(name).map(str::to_owned);
         let is_field = matches!(self.name(), "INPUT" | "TEXTAREA" | "SELECT");
         let text = || (!is_field).then(|| self.text());
@@ -353,7 +342,6 @@ impl<'a> Element<'a> {
         .into_iter()
         .flatten()
         .find(|label| !label.trim().is_empty())
-        .unwrap_or_else(|| self.name().to_ascii_lowercase())
     }
 
     pub(crate) fn is_typed_in(self) -> bool {
@@ -401,10 +389,10 @@ impl<'a> Element<'a> {
         }
         described.push_str(&self.labelled().unwrap_or_default());
         let described = described.to_lowercase();
-        let has = |words: &[&str]| words.iter().any(|word| described.contains(word));
-        if has(PAYMENT_WORDS) {
+        let has = |words: &[String]| words.iter().any(|word| described.contains(word));
+        if has(&RULES.payment) {
             Some(Secret::Payment)
-        } else if has(SECRET_WORDS) || has_word(&described, SECRET_ALONE) {
+        } else if has(&RULES.secret) || has_word(&described, &RULES.alone) {
             Some(Secret::Private)
         } else {
             None
@@ -614,6 +602,36 @@ impl<'a> Element<'a> {
         })
     }
 
+    /// Whether it is what a proof of being human is done with: a box or a field that names itself
+    /// one, or that the widget of one holds. A button is none: forms are sent by buttons that
+    /// carry such a name.
+    pub(crate) fn is_proof_box(self) -> bool {
+        let control = self.control();
+        let kind = control.attribute("type").map(str::to_ascii_lowercase);
+        let filled = matches!(control.name(), "INPUT" | "TEXTAREA" | "LABEL")
+            && !matches!(
+                kind.as_deref(),
+                Some("submit" | "button" | "image" | "reset")
+            );
+        if !filled && self.attribute("role") != Some("checkbox") {
+            return false;
+        }
+        let names = ["id", "name", "class", "aria-label"]
+            .iter()
+            .filter_map(|name| control.attribute(name))
+            .map(str::to_ascii_lowercase)
+            .any(|value| PROOF_NAMES.iter().any(|one| value.contains(one)));
+        let held = self.and_ancestors().any(|one| {
+            one.attribute("class").is_some_and(|classes| {
+                classes
+                    .split_whitespace()
+                    .any(|class| PROOF_WIDGETS.contains(&class))
+            })
+        });
+        let label = self.label().to_lowercase();
+        names || held || PROOF_WORDS.iter().any(|words| label.contains(words))
+    }
+
     pub(crate) fn is_within(self, other: Self) -> bool {
         self.and_ancestors().any(|one| one.index == other.index)
     }
@@ -623,9 +641,9 @@ fn cut(label: &str) -> String {
     label.chars().take(LONGEST_LABEL).collect()
 }
 
-fn has_word(text: &str, words: &[&str]) -> bool {
+fn has_word(text: &str, words: &[impl AsRef<str>]) -> bool {
     text.split(|c: char| !c.is_alphanumeric())
-        .any(|word| words.contains(&word))
+        .any(|word| words.iter().any(|one| one.as_ref() == word))
 }
 
 #[cfg(test)]

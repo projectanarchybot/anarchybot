@@ -291,7 +291,8 @@ impl Store {
     ) -> Result<Vec<String>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT subject FROM offer_refusals WHERE person_id = ?1 AND until > ?2
-                UNION SELECT subject FROM offers WHERE person_id = ?1 AND made_at > ?2 - ?3";
+                UNION SELECT subject FROM offers WHERE person_id = ?1 AND made_at > ?2 - ?3
+                    AND subject NOT LIKE 'clash:%'";
             let mut query = connection.prepare_cached(sql)?;
             let subjects = query.query_map(params![person, at, 2 * DAY_MS], |row| row.get(0))?;
             Ok(subjects.collect::<Result<_, _>>()?)

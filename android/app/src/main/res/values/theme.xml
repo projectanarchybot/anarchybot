@@ -1,7 +1,14 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- The window before the first frame: the colour of `window` in web/src/app.css. -->
     <color name="first_window">#e9ebef</color>
     <style name="Theme.Anarchy" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/first_window</item>
+    </style>
+    <!-- The screen the app opens on: until it draws, the logo is where its opening goes on showing it. -->
+    <style name="Theme.Anarchy.Opening">
+        <item name="android:windowBackground">@drawable/first_window_logo</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/first_window</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/opening_mark</item>
+        <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
     </style>
 </resources>

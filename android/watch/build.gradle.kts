@@ -8,8 +8,6 @@ android {
     namespace = "anarchy.watch"
     defaultConfig {
         minSdk = 30
-        // Apart from that of the phone, since a store takes one number for each file of an app.
-        versionCode = 1_000_001
     }
 }
 

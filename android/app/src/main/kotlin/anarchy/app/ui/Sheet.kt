@@ -2,11 +2,13 @@
 package anarchy.app.ui
 
 import anarchy.shared.generated.Art
+import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -24,12 +26,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -77,6 +85,8 @@ fun Sheet(
         }
     }
 }
+
+private const val NAME_MOST = 100
 
 /** The one way out that does what the sheet is for, the whole width. */
 @Composable
@@ -134,6 +144,8 @@ fun Confirm(
     confirm: String,
     onConfirm: () -> Unit,
     onClose: () -> Unit,
+    /** What staying is called, where "cancel" would not say it. */
+    stay: String? = null,
 ) = Sheet(title, onClose, titled = false) {
     val colors = LocalColors.current
     Icon(art, colors.red, size = 44.dp)
@@ -143,5 +155,71 @@ fun Confirm(
         onClose()
         onConfirm()
     }, Modifier.fillMaxWidth(), Look.Danger)
-    Button(LocalWords.current.cancel, onClose, Modifier.fillMaxWidth(), Look.Quiet)
+    Button(stay ?: LocalWords.current.cancel, onClose, Modifier.fillMaxWidth(), Look.Quiet)
+}
+
+/** Asks for a name, or for another one, as web/src/ui/NameDialog.svelte. */
+@Composable
+fun NameSheet(
+    title: String,
+    name: String,
+    onClose: () -> Unit,
+    save: (String) -> Unit,
+) {
+    val w = LocalWords.current
+    var typed by rememberSaveable { mutableStateOf(name) }
+    Sheet(title, onClose) {
+        Field(typed, { typed = it.take(NAME_MOST) }, w.form_name, Modifier.testTag("nameText"))
+        Submit(w.form_save, {
+            onClose()
+            save(typed.trim())
+        }, Modifier.testTag("nameSave"), enabled = typed.isNotBlank())
+    }
+}
+
+/** One of a few, shown as what is chosen: a touch opens them all, as a list of the web. */
+@Composable
+fun Pick(
+    name: String,
+    options: List<Pair<String, String>>,
+    chosen: String,
+    modifier: Modifier = Modifier,
+    /** What shows before anything is chosen. */
+    unchosen: String = name,
+    /** Drawn before what is chosen, as the face of a bot. */
+    lead: (@Composable () -> Unit)? = null,
+    choose: (String) -> Unit,
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val shown = options.find { it.first == chosen }?.second.orEmpty()
+    val colors = LocalColors.current
+    val shape = RoundedCornerShape(14.dp)
+    // A field with an arrow, as every such choice of the web (`control`): not a button.
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(colors.field)
+            .border(1.dp, colors.outline, shape)
+            .clickable(role = Role.DropdownList) { open = true }
+            .semantics { contentDescription = "$name: $shown" }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        Arrangement.spacedBy(10.dp),
+        Alignment.CenterVertically,
+    ) {
+        lead?.invoke()
+        Say(shown.ifEmpty { unchosen }, Modifier.weight(1f))
+        Icon(Icons.chevronDown, colors.muted, size = 16.dp)
+    }
+    if (open) {
+        Sheet(name, { open = false }) {
+            options.forEach { (value, text) ->
+                Option(text, value == chosen, {
+                    choose(value)
+                    open = false
+                })
+            }
+        }
+    }
 }

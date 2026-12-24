@@ -18,12 +18,16 @@ mod car;
 mod care;
 #[path = "server/chats.rs"]
 mod chats;
+#[path = "server/codes.rs"]
+mod codes;
 #[path = "server/conversations.rs"]
 mod conversations;
 #[path = "server/entering.rs"]
 mod entering;
 #[path = "server/files.rs"]
 mod files;
+#[path = "server/forms.rs"]
+mod forms;
 #[path = "server/general.rs"]
 mod general;
 #[path = "server/history.rs"]
@@ -34,6 +38,8 @@ mod https;
 mod inside;
 #[path = "server/items.rs"]
 mod items;
+#[path = "server/jump.rs"]
+mod jump;
 #[path = "server/memory.rs"]
 mod memory;
 #[path = "server/moving.rs"]
@@ -74,6 +80,8 @@ mod team;
 mod terminal;
 #[path = "server/tools.rs"]
 mod tools;
+#[path = "server/versions.rs"]
+mod versions;
 
 use std::{
     collections::HashMap,

@@ -2,8 +2,8 @@ name: Quality
 
 on:
   push:
-    # What is pushed to these was tried where it came from: two of them only start a workflow of their own.
-    branches-ignore: [empacotar, vozes, servidor-nucleo]
+    # What is pushed to these was tried where it came from: `main` only moves to a commit that passed here, and the others start a workflow of their own.
+    branches-ignore: [empacotar, vozes, servidor-nucleo, main]
   workflow_dispatch:
 
 permissions:
@@ -38,3 +38,35 @@ jobs:
       - run: docker/notices web/node_modules > NOTICES.txt
         env:
           RUSTUP_TOOLCHAIN: stable
+
+  image:
+    name: The image has what the program takes inside
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The image is only made after a commit is in `main`: a file it lacks is seen here, before that.
+      - run: |
+          grep --recursive --no-filename --only-matching --extended-regexp 'include_(str|bytes)!\("(\.\./)+web/[^"]+' crates --include='*.rs' |
+            sed 's|.*\.\./||' | sort --unique > taken
+          test -s taken
+          while read -r file; do grep --quiet --fixed-strings "COPY $file " Dockerfile || { echo "The Dockerfile does not copy $file"; exit 1; }; done < taken
+
+  release:
+    name: Contract and release tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --prefix web --ignore-scripts --no-audit --no-fund
+      # What may be sent and heard stays so for every app still taken; a tag and its record hold.
+      - run: node --test .github/scripts/*.test.mjs

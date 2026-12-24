@@ -223,7 +223,7 @@ fn value_of(kind: ColumnKind, given: Value) -> Result<Value, CoreError> {
 }
 
 /// A value as it is read: money with its cents, yes or no in words.
-fn shown(column: &Column, value: &Value, language: Language) -> String {
+pub(crate) fn shown(column: &Column, value: &Value, language: Language) -> String {
     match (column.kind, value) {
         (_, Value::Null) => String::new(),
         (_, Value::String(text)) => text.clone(),

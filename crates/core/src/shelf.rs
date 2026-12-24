@@ -14,6 +14,7 @@ mod sheets;
 pub(crate) mod tools;
 mod xlsx;
 mod xml;
+mod zipped;
 
 use std::{io, path::PathBuf, sync::Arc};
 
@@ -28,6 +29,7 @@ pub use grid::Merge;
 pub(crate) use grid::column_name;
 pub(crate) use sheets::Cache;
 pub use sheets::{CellSaved, CellView, Content, SheetView};
+pub(crate) use zipped::is_zip;
 
 use crate::{Core, CoreError, Event, Inner, items::ItemInput, now};
 

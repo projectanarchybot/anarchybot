@@ -97,15 +97,7 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
             auto_switch: false,
             auto_wait: false,
         },
-        connectors: connectors
-            .into_iter()
-            .map(|one| ConnectorInfo {
-                address: String::new(),
-                error: None,
-                signed_in: false,
-                ..connector(one)
-            })
-            .collect(),
+        connectors: connectors.into_iter().map(named_connector).collect(),
         secrets: Vec::new(),
         backup: BackupReport {
             daily: false,
@@ -137,6 +129,7 @@ fn session(browser: Browser, who: &Who) -> BrowserSession {
         name: browser.name,
         at: browser.seen_at,
         by: (!browser.person_id.is_owner()).then_some(browser.person_id),
+        extension: browser.extension,
     }
 }
 
@@ -234,6 +227,21 @@ fn connector(connector: Connector) -> ConnectorInfo {
         tools: connector.tools,
         error: connector.error,
         signed_in: connector.signed_in,
+        by_key: connector
+            .by_key
+            .and_then(|by_key| serde_json::from_str(&by_key).ok()),
+    }
+}
+
+/// What is told of a connector to who does not look after it: its name, and nothing of where it
+/// leads nor of what may be read there.
+fn named_connector(one: Connector) -> ConnectorInfo {
+    ConnectorInfo {
+        address: String::new(),
+        error: None,
+        signed_in: false,
+        by_key: None,
+        ..connector(one)
     }
 }
 
@@ -244,5 +252,32 @@ fn secret(mut secret: SecretSummary, unused: &[AgentId]) -> SecretInfo {
         name: secret.name,
         end: secret.tail,
         agent_ids: secret.agent_ids,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use anarchy_store::ConnectorId;
+
+    use super::*;
+
+    #[test]
+    fn only_the_owner_is_told_where_a_connector_leads() {
+        let kept = Connector {
+            id: ConnectorId::random(),
+            name: "Loja".to_owned(),
+            address: "https://api.example.com".to_owned(),
+            key: None,
+            on: true,
+            tools: Some(1),
+            error: None,
+            signed_in: false,
+            by_key: Some(r#"{"reads":[{"name":"n","path":"/n","brings":"b"}]}"#.to_owned()),
+        };
+        assert!(connector(kept.clone()).by_key.is_some());
+
+        let told = named_connector(kept);
+
+        assert_eq!((told.address.as_str(), told.by_key), ("", None));
     }
 }

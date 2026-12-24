@@ -1,7 +1,8 @@
 // The one thing that lives as long as the process: the server the app is in and what it knows of it.
 package anarchy.app
 
-import anarchy.app.car.CarCall
+import anarchy.app.call.LiveCall
+import anarchy.app.call.rings
 import anarchy.app.car.Library
 import anarchy.app.car.Templates
 import anarchy.app.notify.Notices
@@ -15,8 +16,11 @@ import anarchy.shared.link.LinkState
 import anarchy.shared.link.Server
 import anarchy.shared.state.Joined
 import anarchy.shared.state.Session
+import anarchy.shared.voice.Ear
 import anarchy.shared.voice.Player
+import anarchy.shared.voice.microphone
 import android.app.Application
+import android.app.UiModeManager
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
@@ -66,7 +70,7 @@ val Context.graph: Graph get() = (applicationContext as App).graph
 
 /** What the person chose on this device, apart from the entry. */
 class Choices(
-    context: Context,
+    private val context: Context,
 ) {
     private val kept = context.getSharedPreferences("choices", Context.MODE_PRIVATE)
 
@@ -83,14 +87,36 @@ class Choices(
     var lock by mutableStateOf(kept.getBoolean("lock", false))
         private set
 
+    /** Told when the theme or the language changes. */
+    var onLook: () -> Unit = {}
+
+    init {
+        if (theme != "system") night()
+    }
+
     fun theme(value: String) {
         theme = value
         kept.edit { putString("theme", value) }
+        night()
+        onLook()
+    }
+
+    /** The system draws its opening before the app runs, so it is told beforehand which of the two to draw. */
+    private fun night() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val mode =
+            when (theme) {
+                "light" -> UiModeManager.MODE_NIGHT_NO
+                "dark" -> UiModeManager.MODE_NIGHT_YES
+                else -> UiModeManager.MODE_NIGHT_AUTO
+            }
+        context.getSystemService(UiModeManager::class.java).setApplicationNightMode(mode)
     }
 
     fun language(value: String) {
         language = value
         kept.edit { putString("language", value) }
+        onLook()
     }
 
     fun keepOpen(value: Boolean) {
@@ -145,15 +171,23 @@ class Graph(
     val shelf = Shelf(context)
     private var following: Job? = null
 
+    /** Whether no screen of the app was shown since it started: only then does it open out of the logo. */
+    var cold = true
+
     /** What sounds, whichever screen asked for it. */
     val player = Player()
 
-    /** The one call of the car, while there is one: as the web keeps one in a tab. */
-    @Volatile var carCall: CarCall? = null
+    /** The one call of this device, while there is one: as the web keeps one in a tab. */
+    var call by mutableStateOf<LiveCall?>(null)
 
-    /** Whether a screen of the app is in front of the person. */
-    @Volatile var visible = false
-        private set
+    /** The bot a widget asked to call, until a screen calls them. */
+    var dialing by mutableStateOf<String?>(null)
+
+    /** Where the voice of the person comes from. A test speaks for itself. */
+    var ears: () -> Ear = ::microphone
+
+    /** The conversation whose call could not be made and why, until the person has seen it. */
+    var callProblem by mutableStateOf<Pair<String, String>?>(null)
 
     private var watching: Job? = null
 
@@ -197,7 +231,14 @@ class Graph(
                 "language" -> choices.language(value)
             }
         }
+        rings(context, scope, made)
+        choices.onLook = { scope.launch { made.device(choices.theme, spoken()) } }
+        choices.onLook()
         return made
+    }
+
+    fun callFailed(conversationId: String) {
+        callProblem = conversationId to words().call_failed
     }
 
     fun carTrial(on: Boolean) {
@@ -252,7 +293,7 @@ class Graph(
 
     fun leave() {
         if (session == null) return
-        carCall?.hangUp()
+        call?.hangUp()
         Library.quiet()
         carTrial(false)
         following?.cancel()

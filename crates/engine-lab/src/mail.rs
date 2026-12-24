@@ -4,7 +4,7 @@
 use std::{
     collections::BTreeMap,
     net::Ipv4Addr,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex},
 };
 
 use anyhow::{Context, Result, ensure};
@@ -16,7 +16,7 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::serving::Serving;
+use crate::serving::{Serving, locked};
 
 const USER: &str = "ana@example.com";
 const PASSWORD: &str = "senha-do-app";
@@ -72,10 +72,6 @@ impl Drop for FakeMail {
     }
 }
 
-fn lock(kept: &Mutex<Kept>) -> MutexGuard<'_, Kept> {
-    kept.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 #[derive(Debug, Clone, Copy)]
 enum Speaks {
     Imap,
@@ -102,7 +98,7 @@ async fn listen(kept: Shared, speaks: Speaks) -> Result<(u16, JoinHandle<()>)> {
 }
 
 async fn leave(State(kept): State<Shared>, body: String) -> StatusCode {
-    lock(&kept).left.push(body);
+    locked(&kept).left.push(body);
     StatusCode::OK
 }
 
@@ -118,7 +114,7 @@ impl FakeMail {
     pub async fn start() -> Result<Self> {
         let kept = Shared::default();
         {
-            let mut kept = lock(&kept);
+            let mut kept = locked(&kept);
             for folder in [INBOX, "Sent", "Archive"] {
                 kept.folders.insert(folder.to_owned(), Vec::new());
             }
@@ -144,13 +140,13 @@ impl FakeMail {
     /// A message arrives in the inbox: its headers and its text, with lines that end in `\n`.
     pub fn arrives(&self, message: &str) {
         let text = message.replace('\n', "\r\n");
-        lock(&self.kept).add(INBOX, false, text);
+        locked(&self.kept).add(INBOX, false, text);
     }
 
     /// The whole messages of a folder.
     #[must_use]
     pub fn folder(&self, name: &str) -> Vec<String> {
-        let kept = lock(&self.kept);
+        let kept = locked(&self.kept);
         let messages = kept.folders.get(name).into_iter().flatten();
         messages.map(|one| one.text.clone()).collect()
     }
@@ -158,18 +154,18 @@ impl FakeMail {
     /// What was delivered by SMTP, each after who it was delivered to.
     #[must_use]
     pub fn sent(&self) -> Vec<(Vec<String>, String)> {
-        lock(&self.kept).sent.clone()
+        locked(&self.kept).sent.clone()
     }
 
     /// From now on it takes a message and hangs up without a word.
     pub fn hangs_up_after_taking(&self) {
-        lock(&self.kept).hangs_up = true;
+        locked(&self.kept).hangs_up = true;
     }
 
     /// The requests to leave a list.
     #[must_use]
     pub fn left(&self) -> Vec<String> {
-        lock(&self.kept).left.clone()
+        locked(&self.kept).left.clone()
     }
 }
 
@@ -225,7 +221,7 @@ async fn imap(lines: &mut Lines, kept: &Mutex<Kept>) -> Result<()> {
             lines.say(&format!("{tag} {end} done")).await?;
             continue;
         }
-        let answers = respond(&mut lock(kept), &mut open, command, &literals);
+        let answers = respond(&mut locked(kept), &mut open, command, &literals);
         match answers {
             Some(answers) => {
                 for answer in answers {
@@ -411,7 +407,7 @@ async fn smtp(lines: &mut Lines, kept: &Mutex<Kept>) -> Result<()> {
                 message.push_str(line.strip_prefix('.').unwrap_or(&line));
                 message.push_str("\r\n");
             }
-            let mut kept = lock(kept);
+            let mut kept = locked(kept);
             kept.sent.push((std::mem::take(&mut to), message));
             if kept.hangs_up {
                 return Ok(());

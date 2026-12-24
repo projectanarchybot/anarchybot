@@ -24,6 +24,7 @@ impl Fixture {
             text: text.to_owned(),
             subject,
             origin: Learned::Guess,
+            until: None,
         };
         let conversation = self.conversation.id.clone();
         let project = self.conversation.project_id.clone();
@@ -56,7 +57,12 @@ async fn what_one_person_told_never_comes_out_for_another() -> Result<()> {
             .await?;
         assert!(found.is_empty());
         let kept = store
-            .kept(project.clone(), nina.clone(), sight.clone())
+            .kept(
+                project.clone(),
+                nina.clone(),
+                sight.clone(),
+                "2026-12-24".to_owned(),
+            )
             .await?;
         assert!(kept.notes.is_empty());
         let overview = store.memory(project.clone(), sight.clone()).await?;
@@ -67,7 +73,14 @@ async fn what_one_person_told_never_comes_out_for_another() -> Result<()> {
             "{history:?}"
         );
         let changed = store
-            .correct_fact(sight.clone(), id.clone(), "outra".to_owned(), None, 20)
+            .correct_fact(
+                sight.clone(),
+                id.clone(),
+                "outra".to_owned(),
+                None,
+                None,
+                20,
+            )
             .await;
         assert!(
             matches!(changed, Err(StoreError::NotFound(_))),
@@ -94,6 +107,7 @@ async fn what_was_just_forgotten_comes_back_only_to_its_person() -> Result<()> {
             sight.clone(),
             id.clone(),
             "Mora em Recife".to_owned(),
+            None,
             None,
             30,
         )
@@ -130,7 +144,14 @@ async fn a_correction_keeps_what_was_and_what_fades_comes_back_when_found() -> R
         .await?;
     let store = &fixture.store;
     store
-        .correct_fact(mine(), id.clone(), "Mora em Recife".to_owned(), None, 30)
+        .correct_fact(
+            mine(),
+            id.clone(),
+            "Mora em Recife".to_owned(),
+            None,
+            None,
+            30,
+        )
         .await?;
     let former = store.fact_history(mine(), id.clone()).await?;
     assert_eq!(former.len(), 1);

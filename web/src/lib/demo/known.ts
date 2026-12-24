@@ -132,7 +132,7 @@ export class DemoKnown {
       case 'facts':
         return question.page ? [] : this.#facts.filter((one) => one.archived === (question.archived ?? false))
       case 'correctFact':
-        return this.#correct(question.id, question.text, question.subject)
+        return this.#correct(question.id, question.text, question.subject, question.until)
       case 'pinFact':
         return this.#pin(question.id, question.pinned)
       case 'confirmFact':
@@ -184,10 +184,10 @@ export class DemoKnown {
     this.#facts = replaced(this.#facts, { ...this.#found(id), ...more })
   }
 
-  #correct(id: string, text: string, subject?: Fact['subject']): void {
+  #correct(id: string, text: string, subject?: Fact['subject'], until = this.#found(id).until): void {
     const before = this.#found(id)
     const former = text === before.text ? before.former : { text: before.text, since: before.at, until: Date.now() }
-    this.#change(id, { text, subject: subject ?? before.subject, former, origin: 'correction', confirmed: true, at: Date.now() })
+    this.#change(id, { text, subject: subject ?? before.subject, until: until || undefined, former, origin: 'correction', confirmed: true, at: Date.now() })
   }
 
   #pin(id: string, pinned: boolean): void {

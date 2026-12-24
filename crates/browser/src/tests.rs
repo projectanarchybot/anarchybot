@@ -35,6 +35,8 @@ use crate::{
 mod booking;
 mod filling;
 mod person;
+mod proof;
+mod video;
 
 const FORM: &str = r#"<title>Orders</title><h1>Orders</h1>
 <a href="/next">Next page</a>
@@ -207,6 +209,8 @@ impl Ground {
         Use {
             conversation: format!("with-{agent}"),
             agent: agent.to_owned(),
+            bot: agent.to_owned(),
+            person: None,
             folder: self.folder.path().to_owned(),
             request,
             sites: None,
@@ -320,7 +324,8 @@ async fn an_agent_reads_and_acts_on_a_page() -> Result<()> {
         text: Some("Second page".into()),
         seconds: Some(5),
     };
-    assert!(ground.run("nina", waited).await.ok);
+    let waited = ground.run("nina", waited).await;
+    assert!(waited.ok, "{}", waited.text);
     assert!(ground.run("nina", Request::Back {}).await.ok);
     assert!(ground.read("nina").await?.contains("Orders"));
 
@@ -385,6 +390,7 @@ async fn passwords_codes_and_cards_stay_with_the_person() -> Result<()> {
     }
     let hand = Request::HandOver {
         task: "Sign in".into(),
+        proof: false,
     };
     let elsewhere = ground.using("bruno", hand.clone());
     assert_eq!(

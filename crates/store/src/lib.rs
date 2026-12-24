@@ -30,6 +30,7 @@ mod care;
 mod changes;
 mod chats;
 mod checks;
+mod clashes;
 mod connector_use;
 mod connectors;
 mod contacts;
@@ -45,6 +46,7 @@ mod family_notes;
 mod files;
 mod flows;
 mod folders;
+mod forms;
 mod fuzzy;
 mod general;
 mod going_back;
@@ -65,15 +67,20 @@ mod moments;
 mod moving;
 mod named_roles;
 mod notices;
+mod noticing;
 mod off;
 mod offers;
 mod overview;
+mod parts;
 mod people;
+mod performance;
 mod pins;
 mod preferences;
 mod preparing;
 mod proposals;
 mod readers;
+mod recall;
+mod recipes;
 mod resting;
 mod results;
 mod room;
@@ -86,6 +93,7 @@ mod shares;
 mod sharing;
 mod shelf;
 mod sites;
+mod skill_tidying;
 mod skills;
 mod spending;
 mod steering;
@@ -142,6 +150,7 @@ pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use calls::{Call, CallStart, Said};
 pub use care::{Held as PausedTurns, NextCard, Record, Retired};
 pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumber};
+pub use clashes::ClashLook;
 pub use connector_use::ConnectorUse;
 pub use connectors::Connector;
 pub use contacts::{About, Muted, MutedKind, Shelved};
@@ -156,11 +165,17 @@ pub use facts::{Fact, Former, PIN_ROOM};
 pub use family_notes::FamilyNote;
 pub use files::{make_folder, open_to_agents};
 pub use flows::{
-    Flow, FlowRun, FlowStep, NOT_SO, PathStep, RunStep, Starting, StepBrief, StepState, Way,
-    is_not_so, next_in_line,
+    Batch, BatchItem, BatchNews, Deadline, Flow, FlowRun, FlowStep, FlowVersion, ItemToDo,
+    MOST_AT_ONCE, MOST_ITEMS, Mend, NOT_SO, NewBatch, OnFail, Overdue, PathStep, Plan, Returned,
+    RunStep, SendBack, Starting, StepBrief, StepState, Stopping, Way, chooses, is_not_so,
+    leading_to, next_in_line,
 };
 pub use folders::ConversationFolder;
-pub use fuzzy::plain;
+pub use forms::{
+    Arrived, Form, FormAnswer, FormArrival, FormPlan, FormReceived, FormToken, LinkedForm,
+    Question, QuestionKind,
+};
+pub use fuzzy::{mistyped, plain};
 pub use general::{KeptDefaults, Looking, Pace};
 pub use going_back::{RestorePoint, earliest, go_back};
 pub use groups::Group;
@@ -188,18 +203,24 @@ pub use moments::moments_folder;
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use named_roles::NamedRole;
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
+pub use noticing::{Lesson, QUIET_AFTER, Quieted, READINGS_A_DAY, Typed, Unread};
 pub use offers::{HelpKept, HelpOffer, NewHelpOffer, Offering, Stopped, StoppedApp, WeekNumber};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
+pub use performance::{BotWork, Deliveries, Span, WorkDone};
 pub use pins::{MOST_PINS, Pin};
 pub use preferences::Mode;
 pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
+pub use recall::{Having, KeptRow, Looked, Searcher};
+pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;
-pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
+pub use routines::{
+    Check, Fired, Firing, Routine, RoutineModel, RoutinePlan, RoutineRun, Rules, Unattended, When,
+};
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Transcript, Within};
 pub use secrets::{Sealed, SecretSummary};
@@ -209,7 +230,10 @@ pub use shelf::{
     ChangedBy, FileList, FilesAsked, Kept as KeptFile, NewChange, ShelfChange, ShelfFile,
     ShelfFolder,
 };
-pub use sites::{CardKept, PersonalData, SitePassword, SiteSecret};
+pub use sites::{
+    CardKept, PersonalData, SecondChange, SecondKept, SecondStep, SitePassword, SiteSecret,
+};
+pub use skill_tidying::{JoinedSkill, LookedSkill, NewSkillFinding, SkillFinding};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
     SkillsOverview,
@@ -223,16 +247,17 @@ pub use turns::Next;
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, AnswerTimes, Answered, Approval,
     ApprovalId, AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind,
-    Audience, AutomationId, AutomationState, Autonomy, Before, BotTableId, BrowserId, CalendarId,
-    CalendarKind, CallId, Care, Cause, Ceiling, Changed, Chosen, Color, ConnectorError,
-    ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine,
-    Errand, Every, Exact, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind,
-    FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId,
-    Language, Learned, Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId,
-    MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often,
-    Page, PageId, PersonId, Persona, Place, PointKind, Profile, ProfileId, Project, ProjectId,
-    ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState,
-    SecretId, Shape, Site, SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage,
+    Audience, AutomationId, AutomationState, Autonomy, BatchId, BatchState, Before, BotTableId,
+    BrowserId, CalendarId, CalendarKind, CallId, Care, Cause, Ceiling, Changed, Chosen, Color,
+    ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST,
+    Down, Engine, Errand, Every, Exact, FactSubject, Failure, FailureKind, FileId, FindingId,
+    FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId,
+    ItemId, Language, Late, Learned, LearnedState, Line, LivePageId, MadeFile, MailAccountId,
+    MailDraftId, Manner, MeetingId, MeetingPart, MeetingState, Message, MessageId, NewMessage,
+    NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona, Place, PointKind,
+    Priority, Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId,
+    ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
+    SitePasswordId, SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand,
     StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork,
     Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
 };

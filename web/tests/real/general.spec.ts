@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import { VERSION } from '../../version'
 import { begin, createAgent, enter, go, press, test } from './server'
 
 test('the general settings are kept by the server, and a plan is a request like the others', async ({ page, server }) => {
@@ -6,7 +7,7 @@ test('the general settings are kept by the server, and a plan is a request like 
   await createAgent(page, 'Nina')
   await go(page, '#/configuracoes')
   const card = (name: string) => page.getByRole('region', { name })
-  await expect(card('O programa')).toContainText('Versão 0.0.0')
+  await expect(card('O programa')).toContainText(`Versão ${VERSION}`)
 
   await press(page, 'Mudar quantos ao mesmo tempo')
   const form = page.getByRole('dialog', { name: 'Quantos ao mesmo tempo' })

@@ -6,14 +6,21 @@ import anarchy.app.widgets.Drawn
 import anarchy.app.widgets.Paint
 import anarchy.shared.contract.Agenda
 import anarchy.shared.contract.Agent
+import anarchy.shared.contract.ConversationSummary
 import anarchy.shared.contract.Item
 import anarchy.shared.contract.Me
+import anarchy.shared.contract.Piece
+import anarchy.shared.contract.Routine
+import anarchy.shared.contract.Run
+import anarchy.shared.contract.WeekNumber
+import anarchy.shared.contract.When
 import anarchy.shared.contract.Workspace
 import anarchy.shared.generated.PtWords
 import anarchy.shared.glance.Choice
 import anarchy.shared.glance.Fetched
 import anarchy.shared.glance.Glance
 import anarchy.shared.glance.Input
+import anarchy.shared.glance.Spent
 import anarchy.shared.glance.sceneOf
 import anarchy.shared.state.TeamState
 import android.content.Context
@@ -40,6 +47,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import java.io.File
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 
 private const val SERVER = "https://casa.example"
@@ -54,7 +62,7 @@ private val LINE = DpSize(364.dp, 64.dp)
 private fun sizesOf(widget: Glance) =
     when (widget) {
         Glance.Ask -> listOf(LINE, SMALL, MEDIUM)
-        Glance.Bot, Glance.Habit, Glance.Medicine, Glance.Parcel -> listOf(SMALL, MEDIUM)
+        Glance.Bot, Glance.Habit, Glance.Medicine, Glance.Parcel, Glance.Money -> listOf(SMALL, MEDIUM)
         Glance.Day -> listOf(SMALL, LARGE)
         Glance.Shopping, Glance.Board -> listOf(MEDIUM, LARGE)
         else -> listOf(MEDIUM, LARGE)
@@ -69,11 +77,29 @@ private fun item(
 
 private fun words(vararg of: String) = JsonArray(of.map(::JsonPrimitive))
 
+private val NUMBERS =
+    listOf(
+        WeekNumber("Treinos", 2, 3),
+        WeekNumber("Noites com 7 horas", 2, 6),
+        WeekNumber("Gasto fora de casa", 12_000, 25_000, "BRL"),
+    )
+
+private val MORNING =
+    Routine(
+        "r",
+        "Bom dia",
+        "nina",
+        on = true,
+        `when` = When("clock", at = "07:00"),
+        runs = listOf(Run(System.currentTimeMillis(), "done", conversationId = "c")),
+    )
+
 private val TEAM =
     TeamState(
         workspace =
             Workspace(
                 me = Me(PERSON),
+                conversations = listOf(ConversationSummary("c", latest = "Nina: 3 compromissos, 1 conta e chuva à tarde")),
                 agents =
                     listOf(
                         Agent("lia", "Lia", shape = "petals", color = "violet"),
@@ -111,7 +137,18 @@ private fun input(
     team = team,
     choice = Choice(SERVER, PERSON, bot, money = true),
     server = SERVER,
-    fetched = Fetched(SERVER, PERSON, THINGS.groupBy { it.kind }, Agenda(THINGS), System.currentTimeMillis()),
+    fetched =
+        Fetched(
+            SERVER,
+            PERSON,
+            THINGS.groupBy { it.kind },
+            Agenda(THINGS),
+            System.currentTimeMillis(),
+            Spent("BRL", 124_000, 200_000, YearMonth.now().toString()),
+            NUMBERS,
+            listOf(MORNING),
+            listOf(Piece("m1", "Bom dia", "nina")),
+        ),
     pending = emptyList(),
     now = System.currentTimeMillis(),
     zone = ZoneId.systemDefault(),

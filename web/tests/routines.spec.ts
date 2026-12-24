@@ -35,6 +35,26 @@ test('a routine is made, changed, run and removed', async ({ page }) => {
   await expect(inList(page, 'Olhar os avisos')).toHaveCount(0)
 })
 
+test('a routine takes a model of its own, and gives it back', async ({ page }) => {
+  await open(page)
+  await inList(page, 'Conferir os testes da noite').click()
+  const field = (chosen: string) => page.getByRole('button', { name: new RegExp(`^Modelo: ${chosen}`, 'i') })
+  const pick = async (from: string, option: string) => {
+    await field(from).click()
+    await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${option}`, 'i') }).click()
+    // Picking closes the window.
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+
+  await pick('O mesmo do bot', 'Haiku')
+  await save(page)
+  await expect(field('Haiku')).toBeVisible()
+
+  await pick('Haiku', 'O mesmo do bot')
+  await save(page)
+  await expect(field('O mesmo do bot')).toBeVisible()
+})
+
 test('a routine is turned off in the list', async ({ page }) => {
   await open(page)
   const on = page.getByRole('switch', { name: 'Ligar Conferir os testes da noite' })
@@ -135,4 +155,18 @@ test('a file a bot made is opened under its answer, with where it came from', as
   await page.goto('/?scene=watch#/conversa/viagem')
 
   await opensWithSources(page, 'De onde veio: 4 sites', 'Guia de Boa Viagem', 'https://exemplo.example/2')
+})
+
+test('what a routine learned is told once and undone with one touch', async ({ page }) => {
+  await page.goto('/?scene=learned#/conversa/passagem')
+  const notice = page.getByRole('region', { name: 'Faz sem gastar' })
+  await notice.getByRole('button', { name: 'Está bem' }).click()
+  await expect(notice).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Rotinas' }).click()
+  await expect(inList(page, 'Preço da passagem')).toContainText('Sem gastar')
+  await inList(page, 'Preço da passagem').click()
+  await page.getByRole('button', { name: 'Voltar a fazer com Rui' }).click()
+  await expect(page.getByRole('region', { name: 'Faz sem gastar' })).toHaveCount(0)
+  await expect(inList(page, 'Preço da passagem')).not.toContainText('Sem gastar')
 })

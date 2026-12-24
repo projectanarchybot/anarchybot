@@ -16,6 +16,10 @@ mod calls;
 mod care;
 #[path = "core/cheaper.rs"]
 mod cheaper;
+#[path = "core/clashes.rs"]
+mod clashes;
+#[path = "core/codes.rs"]
+mod codes;
 #[path = "core/connectors.rs"]
 mod connectors;
 #[path = "core/conversations.rs"]
@@ -38,6 +42,8 @@ mod in_day;
 mod included;
 #[path = "core/items.rs"]
 mod items;
+#[path = "core/keyed.rs"]
+mod keyed;
 #[path = "core/known.rs"]
 mod known;
 #[path = "core/limits.rs"]
@@ -52,6 +58,8 @@ mod meetings;
 mod memory;
 #[path = "core/notes.rs"]
 mod notes;
+#[path = "core/noticing.rs"]
+mod noticing;
 #[path = "core/oauth.rs"]
 mod oauth;
 #[path = "core/offering.rs"]
@@ -60,6 +68,10 @@ mod offering;
 mod paths;
 #[path = "core/permissions.rs"]
 mod permissions;
+#[path = "core/recall.rs"]
+mod recall;
+#[path = "core/recipes.rs"]
+mod recipes;
 #[path = "core/routines.rs"]
 mod routines;
 #[path = "core/sharing.rs"]
@@ -76,8 +88,12 @@ mod steering;
 mod team;
 #[path = "core/teams.rs"]
 mod teams;
+#[path = "core/together.rs"]
+mod together;
 #[path = "core/trust.rs"]
 mod trust;
+#[path = "core/video.rs"]
+mod video;
 #[path = "core/waits.rs"]
 mod waits;
 #[path = "core/watches.rs"]

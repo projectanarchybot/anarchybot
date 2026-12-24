@@ -6,7 +6,7 @@ use std::{
     future::pending,
     mem::take,
     pin::pin,
-    sync::{Arc, MutexGuard, PoisonError, atomic::Ordering},
+    sync::{Arc, MutexGuard, OnceLock, PoisonError, atomic::Ordering},
     time::Duration,
 };
 
@@ -15,10 +15,10 @@ use anarchy_engine::{
     ToolReply, TurnOutcome, TurnStatus,
 };
 use anarchy_store::{
-    Answer, Approval, ApprovalId, Ask, Autonomy, Cause, Exact, Guard, PersonId, StepKind,
-    StepStatus, StoreError, Tools, Trust, Via,
+    Answer, Approval, ApprovalId, Ask, Autonomy, Cause, Exact, Guard, PersonId, SitePasswordId,
+    StepKind, StepStatus, StoreError, Tools, Trust, Via,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::{
     sync::oneshot,
     task::JoinSet,
@@ -32,7 +32,9 @@ use crate::{
         self, Doing, Ground, NEVER, TOOL_OFF, Verdict, is_never, judge, kept_to, trusted_by_all,
         within_seen,
     },
+    proofs::asks_a_proof,
     reports::CEILING,
+    sites::entering::PersonCall,
     steps::{command_of, cut, kind_of, target_of},
     together::APART,
     toolbox::{NOT_WITH_GUESTS, Toolbox, Use, WAITS, in_a_meeting_of_guests},
@@ -41,6 +43,9 @@ use crate::{
 
 /// How long an engine has to stop by itself. After that, it is dropped.
 const STOP_GRACE: Duration = Duration::from_secs(5);
+/// How long a call for the person to sign in on a site can be answered.
+const CALL_LASTS: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+pub(crate) const HAND_OVER: &str = "browser_hand_over";
 
 const TESTING: &str = "This is a test: nothing is changed. Say what you would do instead.";
 const NOT_FOR_APPS: &str = "Another program asked: it may not change anything.";
@@ -51,6 +56,9 @@ const LATER: &str = "The person has not answered yet. Do not try to do this anot
     you are waiting for and end your answer: you will be told when they answer.";
 const COULD_NOT_ASK: &str = "The person could not be asked, so this may not be done.";
 const SILENT: &str = "This took too long with nothing said, so it was stopped.";
+const PROOF_AGAIN: &str = "This site asked for a proof of being human three times in this run, \
+    so the person is not called again. Do not try the site again nor try to pass the proof: stop \
+    what needs it and say so once in your answer.";
 const UNASKED: &str = "You acted without asking first, so you were stopped.";
 
 /// What a bot may do right now.
@@ -127,6 +135,8 @@ struct Wanted {
     approved: Option<ApprovalId>,
     /// What is kept of it once done, when it reaches outside and nothing else keeps it.
     deed: Option<(&'static str, String)>,
+    /// The password the person is called to sign in with, in a request that calls them.
+    calls: Option<SitePasswordId>,
 }
 
 /// What came of one use of our tools.
@@ -139,6 +149,10 @@ struct Used {
     deed: Option<(&'static str, String)>,
     /// Why it went ahead.
     cause: Cause,
+    /// The id of the step it is of.
+    step: String,
+    /// Filled when only the person can go on.
+    called: Option<Arc<OnceLock<PersonCall>>>,
 }
 
 /// Our tools being used right now.
@@ -166,6 +180,7 @@ impl Running {
             call,
             approved,
             deed,
+            calls: _,
         } = wanted;
         match (run, decision) {
             (None, decision) => {
@@ -180,6 +195,7 @@ impl Running {
                 self.requests.push(request.clone());
                 let long = !run.is_instructions();
                 let cause = approved.as_ref().map_or(self.unasked, |_| Cause::Yes);
+                let called = run.may_call();
                 let used = async move {
                     let reply = run.run(cause).await;
                     Used {
@@ -189,6 +205,8 @@ impl Running {
                         long,
                         deed,
                         cause,
+                        step: call,
+                        called,
                     }
                 };
                 self.tasks.spawn(self.tracker.track_future(used));
@@ -432,6 +450,8 @@ pub(crate) async fn converse(
                     long,
                     deed,
                     cause,
+                    step,
+                    called,
                 } = *used;
                 quiet.heard();
                 if reply.ok
@@ -450,7 +470,16 @@ pub(crate) async fn converse(
                 if long {
                     reply = draft.toolbox.trimmed(reply).await;
                 }
-                conversation.reply(&request, reply).await?;
+                // The bot is answered by what the person does, and not before.
+                match called.as_deref().and_then(OnceLock::get) {
+                    Some(person) if deadline.is_none() => {
+                        match draft.calling(person, request, step).await {
+                            Ok(wanted) => queue.push_front(wanted),
+                            Err((request, reply)) => conversation.reply(&request, reply).await?,
+                        }
+                    }
+                    _ => conversation.reply(&request, reply).await?,
+                }
             }
             Next::Event(Ok(EngineEvent::Quota(windows))) => draft.quota = windows,
             Next::Event(Ok(EngineEvent::Thinking(_))) => quiet.heard(),
@@ -492,6 +521,7 @@ pub(crate) async fn converse(
                         call: call.id.clone(),
                         approved: None,
                         deed: None,
+                        calls: None,
                     };
                     queue.push_back((wanted, call));
                 }
@@ -499,6 +529,7 @@ pub(crate) async fn converse(
             Next::Event(Ok(EngineEvent::ToolRequest { request, mut call })) => {
                 quiet.heard();
                 draft.toolbox.describe(&mut call).await;
+                draft.toolbox.used(&call);
                 match draft.toolbox.prepare(&call) {
                     Ok(run) if deadline.is_none() => {
                         let wanted = Wanted {
@@ -507,6 +538,7 @@ pub(crate) async fn converse(
                             call: call.id.clone(),
                             approved: None,
                             deed: None,
+                            calls: None,
                         };
                         queue.push_back((wanted, call));
                     }
@@ -587,11 +619,44 @@ impl Wanted {
             call: take(&mut self.call),
             approved: self.approved.take(),
             deed: self.deed.take(),
+            calls: self.calls.take(),
         }
     }
 }
 
 impl<'a> Draft<'a> {
+    /// The request that hands the browser to the person, made for a use that could not go on
+    /// without them, to be answered in its place.
+    async fn calling(
+        &mut self,
+        person: &PersonCall,
+        request: String,
+        step: String,
+    ) -> Result<(Wanted, ToolCall), (String, ToolReply)> {
+        let mut call = ToolCall {
+            id: step,
+            tool: HAND_OVER.to_owned(),
+            input: json!({"task": person.task}),
+            action: Action::Other,
+            reason: None,
+        };
+        self.toolbox.describe(&mut call).await;
+        match self.toolbox.prepare(&call) {
+            Ok(run) => {
+                let wanted = Wanted {
+                    request,
+                    run: Some(run),
+                    call: call.id.clone(),
+                    approved: None,
+                    deed: None,
+                    calls: Some(person.password.clone()),
+                };
+                Ok((wanted, call))
+            }
+            Err(reply) => Err((request, reply)),
+        }
+    }
+
     /// Whether another tool did with no request what it has to ask for.
     fn had_to_ask(&self, call: &ToolCall) -> bool {
         // One already seen not to ask, and held by the container, goes on as it is.
@@ -682,6 +747,7 @@ impl<'a> Draft<'a> {
         let refusal = match verdict {
             Verdict::Allow => return Decided::Now(wanted, Decision::Allow),
             Verdict::Refuse(why) => why,
+            Verdict::Ask if self.proofs.too_many(&call) => PROOF_AGAIN,
             Verdict::Ask => {
                 let exact = Exact {
                     folder: self.turn.folder.clone(),
@@ -699,13 +765,15 @@ impl<'a> Draft<'a> {
                 ) || doing.pays();
                 let allowed = async {
                     // What is written in a form is written each time: no yes stands for it.
-                    if matches!(
+                    // Each call for the person is one of its own, and no earlier yes is.
+                    let written = matches!(
                         call.action,
                         Action::Site {
                             ask: SiteAsk::Form,
                             ..
                         }
-                    ) {
+                    );
+                    if written || wanted.calls.is_some() {
                         return Ok(None);
                     }
                     self.inner
@@ -725,7 +793,10 @@ impl<'a> Draft<'a> {
                         return Decided::Now(wanted, Decision::Allow);
                     }
                     Ok(None) if self.gave_up => LATER,
-                    Ok(None) => match self.ask(&call, exact, each_time).await {
+                    Ok(None) => match self
+                        .ask(&call, exact, each_time, wanted.calls.as_ref())
+                        .await
+                    {
                         Put::Open(id, answer, until) => {
                             return Decided::Asked(Open {
                                 inner: self.inner,
@@ -829,7 +900,10 @@ impl<'a> Draft<'a> {
         match read.await {
             Ok((agent, trusts, seen)) => {
                 let now = (agent.profile.autonomy, &agent.profile.tools);
-                let (autonomy, tools) = policy::still(profile.autonomy, &profile.tools, now);
+                let (autonomy, mut tools) = policy::still(profile.autonomy, &profile.tools, now);
+                // A tab the person gave is a browser the bot has, for as long as it has it.
+                let conversation = &self.turn.conversation_id;
+                tools.browser |= self.inner.holds_tab(self.turn.id, conversation, id).await;
                 Some(May {
                     autonomy,
                     tools,
@@ -845,10 +919,21 @@ impl<'a> Draft<'a> {
     }
 
     /// Puts a request to the person.
-    async fn ask(&mut self, call: &ToolCall, exact: Exact, each_time: bool) -> Put {
+    async fn ask(
+        &mut self,
+        call: &ToolCall,
+        exact: Exact,
+        each_time: bool,
+        calls: Option<&SitePasswordId>,
+    ) -> Put {
         let inner = self.inner;
         let at = now();
-        let lifetime = i64::try_from(inner.approval_lifetime.as_millis()).unwrap_or(i64::MAX);
+        // A call to sign in stays open for days, so that it is told once and not at each run.
+        let lasts = match calls {
+            Some(_) => inner.approval_lifetime.max(CALL_LASTS),
+            None => inner.approval_lifetime,
+        };
+        let lifetime = i64::try_from(lasts.as_millis()).unwrap_or(i64::MAX);
         let approval = Approval {
             id: ApprovalId::random(),
             kind: kind_of(call),
@@ -860,6 +945,7 @@ impl<'a> Draft<'a> {
             answer: None,
             by: None,
             each_time,
+            proof: asks_a_proof(call),
         };
         let id = approval.id.clone();
         inner.calls.weigh(&id, call);
@@ -898,6 +984,19 @@ impl<'a> Draft<'a> {
         // It no longer holds a place among the turns that run.
         inner.waiting.fetch_add(1, Ordering::Relaxed);
         inner.wake.notify_one();
+        // Before it is told, so that it is told as a call to sign in.
+        if let Some(password) = calls {
+            let called = inner.store.call_for_site(password.clone(), id.clone());
+            if let Err(error) = called.await {
+                log("could not keep a call to sign in", &error);
+            }
+        }
+        // Before it is told, so that no answer to it is missed.
+        if asked.approval.proof
+            && let Some(inner) = self.toolbox.browser()
+        {
+            inner.watch_proof(self.turn.conversation_id.clone(), id.clone(), lasts);
+        }
         inner.tell_approval(asked).await;
         let wait = inner.approval_wait.min(inner.approval_lifetime);
         Put::Open(id, answer, Instant::now() + wait)

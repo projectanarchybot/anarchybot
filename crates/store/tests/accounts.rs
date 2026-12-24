@@ -13,16 +13,17 @@ async fn a_browser_not_seen_for_too_long_is_gone() -> Result<()> {
         name: "Firefox".to_owned(),
         seen_at,
         person_id: PersonId::owner(),
+        extension: false,
     };
     let old = browser(100);
     store.add_browser([1; 32], old.clone(), 0).await?;
 
     assert_eq!(
-        store.browser([1; 32], 99).await?,
+        store.browser([1; 32], 99, false).await?,
         Some((old.clone(), Role::Owner, true))
     );
-    assert_eq!(store.browser([1; 32], 100).await?, None);
-    assert_eq!(store.browser([2; 32], 0).await?, None);
+    assert_eq!(store.browser([1; 32], 100, false).await?, None);
+    assert_eq!(store.browser([2; 32], 0, false).await?, None);
     // Noted only when the last note is old enough.
     store.see_browser(old.id.clone(), 500, 50).await?;
     assert_eq!(store.browsers(0).await?[0].seen_at, 100);

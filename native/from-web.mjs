@@ -16,10 +16,10 @@ import { writeApple } from './swift.mjs'
 const [out, system] = process.argv.slice(2)
 if (!out) throw new Error('usage: node native/from-web.mjs <out> [apple]')
 
-const { words, tokens } = await readWeb()
+const { words, pages, tokens } = await readWeb()
 rmSync(out, { recursive: true, force: true })
 mkdirSync(join(out, 'neutral'), { recursive: true })
-writeFileSync(join(out, 'neutral/words.json'), JSON.stringify(words, null, 1))
+writeFileSync(join(out, 'neutral/words.json'), JSON.stringify({ ...words, pages }, null, 1))
 writeFileSync(join(out, 'neutral/tokens.json'), JSON.stringify(tokens, null, 1))
-const write = system === 'apple' ? writeApple : writeAndroid
-write(out, words, tokens)
+if (system === 'apple') writeApple(out, words, tokens)
+else writeAndroid(out, words, pages, tokens)

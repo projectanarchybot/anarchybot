@@ -7,10 +7,27 @@ use anarchy_platform::files;
 use anarchy_store::{MessageId, Step, StepKind, StepStatus};
 use anarchy_tools::text::clean;
 
-use crate::{Event, adjusting, agent_browser, log, planning, policy::resolve, sites, turn::Draft};
+use crate::{
+    Event, adjusting, agent_browser, log, planning, policy::resolve, sites, toolbox::only_reads,
+    turn::Draft,
+};
 
 /// Characters kept of what a step was about.
 const LONGEST_TARGET: usize = 500;
+
+/// Whether a use of a tool may send, pay, buy or change something, so that doing it again would
+/// not be safe. What it cannot tell counts as one that may.
+fn may_change(call: &ToolCall) -> bool {
+    match &call.action {
+        Action::Read { .. }
+        | Action::Search { .. }
+        | Action::Fetch { .. }
+        | Action::WebSearch { .. } => false,
+        Action::Browser { deed, .. } => deed.changes(),
+        Action::Own { .. } | Action::Other => !only_reads(&call.tool),
+        _ => true,
+    }
+}
 
 impl Draft<'_> {
     pub(crate) async fn begin_step(&mut self, call: &ToolCall) {
@@ -31,6 +48,9 @@ impl Draft<'_> {
         );
         if let Action::Write { paths } = &call.action {
             self.writing.insert(call.id.clone(), paths.clone());
+        }
+        if self.turn.step.is_some() && may_change(call) {
+            self.inner.store.turn_touched(self.turn.id);
         }
         self.put_step(message_id, step).await;
     }
@@ -128,9 +148,11 @@ pub(crate) fn kind_of(call: &ToolCall) -> StepKind {
         Action::Fetch { .. } | Action::WebSearch { .. } | Action::SecretRequest { .. } => {
             StepKind::Web
         }
-        Action::Connector { .. } | Action::Own { .. } | Action::Outside { .. } | Action::Other => {
-            StepKind::Tool
-        }
+        Action::Connector { .. }
+        | Action::Lookup { .. }
+        | Action::Own { .. }
+        | Action::Outside { .. }
+        | Action::Other => StepKind::Tool,
         Action::Ask { .. } => StepKind::Ask,
         Action::Browser { deed, needs, .. } => agent_browser::step_kind(*deed, *needs),
         Action::Site { deed, ask, .. } => match deed {
@@ -159,7 +181,9 @@ pub(crate) fn target_of(call: &ToolCall, folder: &Path) -> String {
         Action::Command { command, .. } => command.clone(),
         Action::Fetch { url } => url.clone(),
         Action::WebSearch { query } => query.clone(),
-        Action::Connector { connector, tool } => format!("{connector} · {tool}"),
+        Action::Connector { connector, tool } | Action::Lookup { connector, tool } => {
+            format!("{connector} · {tool}")
+        }
         Action::SecretRequest { line, .. } => line.clone(),
         Action::Own { about } => format!("{} · {about}", call.tool),
         Action::Ask { name } => name.clone(),

@@ -9,13 +9,17 @@
 #   sh install-server.sh uninstall [--delete-data] [--yes]
 #
 # `--version 1.2.0` takes that version instead of the last, and `--from <archive>` one already here,
-# with its `SHA256SUMS` beside it. Nothing is compiled on the server: the image is made from the
-# program already packed, checked by its sum.
+# with its `SHA256SUMS` and `SHA256SUMS.sig` beside it. Nothing is compiled on the server: the image
+# is made from the program already packed, checked by its sum, and the sums by who signed them
+# where the system has OpenSSL 3. This script itself is taken on trust of HTTPS the first time.
 set -eu
 
 [ "$(id -u)" = 0 ] || exec sudo -- sh "$0" "$@"
 
 releases=https://github.com/projectanarchybot/anarchybot/releases
+# The public keys that sign the sums, written here by the packaging from release-keys.txt. With
+# none, only the sum is checked.
+keys=''
 home=/opt/anarchy-bot
 settings=/etc/anarchy-bot/server.env
 unit=/etc/systemd/system/anarchy-bot-guard.service
@@ -160,6 +164,21 @@ https://download.docker.com/linux/$ID $VERSION_CODENAME stable" >/etc/apt/source
         docker-compose-plugin
 }
 
+# Whether the program's packer signed the sums in the folder $1 with one of the keys.
+signed() {
+    for key in $keys; do
+        printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' "$key" >"$1/key.pem"
+        ! openssl pkeyutl -verify -pubin -inkey "$1/key.pem" -rawin -in "$1/SHA256SUMS" \
+            -sigfile "$1/SHA256SUMS.sig" >/dev/null 2>&1 || return 0
+    done
+    return 1
+}
+
+# Whether signatures are checked here.
+checks_signatures() {
+    [ -n "$keys" ] && openssl version 2>/dev/null | grep -q '^OpenSSL [3-9]'
+}
+
 # Puts the program, checked and unpacked, in $home/new.
 fetch() {
     rm -rf "$home/new"
@@ -168,17 +187,23 @@ fetch() {
     if [ -n "$from" ]; then
         file=$(basename "$from")
         cp "$from" "$(dirname "$from")/SHA256SUMS" "$packed/"
+        ! checks_signatures || cp "$(dirname "$from")/SHA256SUMS.sig" "$packed/" ||
+            stop "there is no SHA256SUMS.sig beside $from: nothing was changed"
     else
         command -v curl >/dev/null ||
             { apt-get update --quiet && apt-get install --yes --quiet curl ca-certificates; }
         url=$releases/latest/download
         [ -z "$version" ] || url=$releases/download/v$version
         file=anarchy-bot-linux-$arch.tar.gz
-        for each in "$file" SHA256SUMS; do
+        signature=
+        ! checks_signatures || signature=SHA256SUMS.sig
+        for each in "$file" SHA256SUMS $signature; do
             curl -fsSL --proto '=https' --tlsv1.2 -o "$packed/$each" "$url/$each" ||
                 stop "could not get $url/$each"
         done
     fi
+    ! checks_signatures || signed "$packed" ||
+        stop "the sums are not signed by who publishes anarchy-bot: nothing was changed"
     (cd "$packed" && awk -v file="$file" '$2 == file || $2 == "*" file' SHA256SUMS |
         sha256sum --check --strict --quiet) ||
         stop "the sum of $file is not the one published: nothing was changed"

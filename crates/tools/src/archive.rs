@@ -1,6 +1,8 @@
 //! The archives makers publish, a `.tar.gz` or a `.zip`: one file taken out of one, or all of it
-//! unpacked. No name inside says where anything is written outside the folder asked for.
+//! unpacked. No name inside says where anything is written outside the folder asked for. A `.zip`
+//! a person sends is only listed and read, one file at a time, within bounds.
 
+mod looked;
 mod packed;
 mod zipped;
 
@@ -19,6 +21,8 @@ const MOST_ENTRIES: usize = 100_000;
 const FOLDER_MODE: u32 = 0o755;
 const PROGRAM_MODE: u32 = 0o755;
 const FILE_MODE: u32 = 0o644;
+
+pub use looked::{Entry, EntryKind, LARGEST_ENTRY, Refusal, contents, read};
 
 /// What is done with a file once it is found.
 pub type Take<'a> = &'a mut dyn FnMut(&mut dyn Read) -> io::Result<()>;

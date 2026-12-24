@@ -20,7 +20,7 @@ fn in_an_hour() -> i64 {
     Timestamp::now().as_millisecond() + HOUR
 }
 
-async fn pause(team: &Team, agent: &AgentId) -> Result<()> {
+pub(super) async fn pause(team: &Team, agent: &AgentId) -> Result<()> {
     Ok(team
         .core
         .pause(vec![agent.clone()], Some(in_an_hour()))

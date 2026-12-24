@@ -22,6 +22,7 @@ fun Conversation.after(event: Event): Conversation? =
         is Event.Marked -> change(event.messageId) { it.copy(readBy = event.readBy) }
         is Event.Activities -> copy(activities = event.activities)
         is Event.Attachments -> copy(attachments = event.attachments)
+        is Event.Calls -> copy(calls = event.calls)
         is Event.Meetings -> copy(meetings = event.meetings)
         Event.Other -> this
     }

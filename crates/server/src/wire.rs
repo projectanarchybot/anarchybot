@@ -5,29 +5,30 @@ use anarchy_core::{BotDefaults, Pace, Retiring, Way, now};
 use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
-    CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm,
-    FoundSkill, ItemInput, Kept, LearnedSkill, LinkCard, Listened, Look, MailAccountSummary,
-    MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer,
-    OfferingState, Phone, ProviderProblem, ReadyBot, ReadyTeam, Secret, ServiceProblem, SheetView,
+    ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
+    FilledForm, FoundSkill, ItemInput, ItemSource, JoinedText, Kept, KeyedProblem, LearnedSkill,
+    LinkCard, Listened, Look, MailAccountSummary, MailList, MailMessage, Make, MuteSpan, NewBot,
+    NewCalendar, NewMailAccount, Offer, OfferingState, Performance, Phone, ProviderProblem,
+    ReadyBot, ReadyService, ReadyTeam, Secret, ServiceProblem, SheetView, SkillVerdict, Sources,
     Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
     ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation,
-    AutomationId, AutomationPlan, BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call,
-    CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed,
-    Document, Engine, Fact, FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun,
-    FlowRunId, FolderId, Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item,
-    ItemChange, ItemId, KeptServer, KindCount, Language, Linked, ListChange, LivePage, LivePageId,
-    LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, Meeting, MeetingEdit,
-    MeetingId, MemoryOverview, MemoryPage, Message, MessageId, Mode, ModelChange, Money,
-    MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay,
-    Often, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
-    PersonalData, Picked, Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote,
-    Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
-    ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
-    SkillsOverview, Spare, Stage, Step, StepKind, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot,
-    Verdict, Wait, WaitId,
+    AutomationId, AutomationPlan, Batch, BatchId, BotLimits, BotUsers, BrowserId, BrowserProfile,
+    CalendarId, Call, CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
+    ConversationId, Deed, Document, Engine, Fact, FactSubject, FileList, Finding, FindingId, Flow,
+    FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group, GroupId,
+    Handoff, Home, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Linked,
+    ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
+    MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
+    MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, Profile,
+    ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine,
+    RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign,
+    SitePasswordId, Skill, SkillDraft, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare,
+    Stage, Step, StepKind, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -37,6 +38,8 @@ use crate::{
     Plan,
     care::Care,
     checkup::Check,
+    contract::{self, Numbers},
+    flow_forms::ShownForm,
     places::{Pairing, Places},
     setup::{Computer, Upkeep},
     shelf::FilesCommand,
@@ -67,6 +70,9 @@ pub(crate) enum Command {
         project_id: Option<ProjectId>,
         /// The time zone of the browser, in which the person reads times.
         zone: Option<String>,
+        /// The contract the app speaks.
+        #[serde(default = "contract::unsaid")]
+        contract: u32,
     },
     LivePages,
     LivePage {
@@ -492,6 +498,10 @@ pub(crate) enum Command {
         /// Without one, the password stays as it is.
         password: Option<Secret>,
         agent_ids: Vec<AgentId>,
+        /// The key of an authenticator app. Empty takes away the one kept; without one it stays.
+        code_key: Option<Secret>,
+        /// Whether the code that comes by e-mail is read; without it, as it was.
+        by_mail: Option<bool>,
     },
     RemoveSitePassword {
         id: SitePasswordId,
@@ -527,7 +537,18 @@ pub(crate) enum Command {
         address: String,
         key: Option<Secret>,
         on: bool,
+        /// Of a service that is only looked at, by its key. Without it, one stays as it was.
+        #[serde(default)]
+        by_key: Option<ByKey>,
     },
+    /// Reads, once and keeping nothing, a service read by its key.
+    TestConnector {
+        id: Option<ConnectorId>,
+        address: String,
+        key: Option<Secret>,
+        by_key: ByKey,
+    },
+    ReadyServices,
     RemoveConnector {
         id: ConnectorId,
     },
@@ -571,6 +592,8 @@ pub(crate) enum Command {
     },
     /// A code and a link that bring another device in, once.
     Pair,
+    /// Asks for the code that links the extension of the browser of whoever asks.
+    LinkExtension,
     /// What the computer of the server has, for the preparing.
     Computer,
     /// What keeps the server running: whether it starts with the computer, and where bots work.
@@ -657,6 +680,9 @@ pub(crate) enum Command {
         agent_id: Option<AgentId>,
         /// Only what was done from this moment on.
         done_since: Option<i64>,
+        /// The parts of tasks, in place of the rest.
+        #[serde(default)]
+        parts: bool,
         #[serde(default)]
         page: u32,
     },
@@ -678,6 +704,11 @@ pub(crate) enum Command {
         done: bool,
         /// Which dose of a medicine, `HH:MM`.
         at: Option<String>,
+    },
+    /// How the bots did this week or month, only those of the team of a group when given.
+    Performance {
+        period: Period,
+        conversation_id: Option<ConversationId>,
     },
     /// What was spent in a month, `YYYY-MM`.
     Money {
@@ -868,6 +899,8 @@ pub(crate) enum Command {
         id: FlowId,
         name: String,
         steps: Vec<PathStep>,
+        #[serde(default)]
+        on_fail: OnFail,
     },
     /// Accepts a flow a bot proposed.
     AcceptFlow {
@@ -885,6 +918,57 @@ pub(crate) enum Command {
     StopFlow {
         run_id: FlowRunId,
     },
+    /// Does a step that failed or is late again, hands it over, passes over it or waits more.
+    MendStep {
+        run_id: FlowRunId,
+        step: u32,
+        mend: Mend,
+    },
+    /// What a list may be read from. The answer is [`Payload::FlowSources`].
+    FlowSources {
+        flow_id: FlowId,
+    },
+    /// Runs a flow once for each item of a list.
+    RunFlowItems {
+        id: BatchId,
+        flow_id: FlowId,
+        source: ItemSource,
+        at_once: u32,
+        first_alone: bool,
+    },
+    StopFlowItems {
+        id: BatchId,
+    },
+    /// Goes on with the others, once the first one was seen.
+    GoFlowItems {
+        id: BatchId,
+    },
+    /// The answer is [`Payload::FlowVersions`].
+    FlowVersions {
+        id: FlowId,
+    },
+    /// Saves again what a version held, and answers with the flows.
+    RestoreFlow {
+        id: FlowId,
+        number: u32,
+    },
+    /// The form of a flow. The answer is [`Payload::FlowForm`], as for each that changes it.
+    FlowForm {
+        id: FlowId,
+    },
+    PutFlowForm {
+        id: FlowId,
+        form: FormPlan,
+    },
+    /// Turns receiving on or off.
+    SwitchFlowForm {
+        id: FlowId,
+        on: bool,
+    },
+    /// Ends the link of a form and makes another.
+    NewFlowFormLink {
+        id: FlowId,
+    },
     PutRoutine {
         routine: RoutinePlan,
     },
@@ -893,6 +977,12 @@ pub(crate) enum Command {
     },
     RunRoutine {
         id: RoutineId,
+    },
+    /// What the person says of what a routine learned: that they saw it, or, without `keep`,
+    /// that its bot is to do it again.
+    AnswerRecipe {
+        id: RoutineId,
+        keep: bool,
     },
     NewCallAddress {
         id: RoutineId,
@@ -1042,6 +1132,8 @@ pub(crate) enum Command {
         id: NoteId,
         text: String,
         subject: Option<FactSubject>,
+        /// Its last day, empty to take it away.
+        until: Option<String>,
     },
     /// Brings a sentence back from the archive.
     RestoreFact {
@@ -1104,6 +1196,16 @@ pub(crate) enum Command {
     },
     RefuseSkillProposal {
         id: ProposalId,
+    },
+    /// Skills nobody used for months, that no bot has or that say nearly the same.
+    SkillFindings,
+    /// Writes the two skills of a finding as one, for the person to read.
+    JoinSkills {
+        id: FindingId,
+    },
+    AnswerSkillFinding {
+        id: FindingId,
+        answer: SkillVerdict,
     },
     /// The skills a folder of the computer of the server has.
     SkillFolder {
@@ -1422,6 +1524,10 @@ pub(crate) struct Written {
 pub(crate) enum Notice<'a> {
     Welcome {
         run: &'a str,
+        /// The number of the release, by which a page knows that it came from another one.
+        version: &'static str,
+        #[serde(flatten)]
+        numbers: Numbers,
         /// Who the tab is, when it is not the owner.
         #[serde(skip_serializing_if = "Option::is_none")]
         me: Option<Me<'a>>,
@@ -1489,6 +1595,8 @@ pub(crate) enum Reason {
     OwnPort,
     /// What the person may do does not reach this.
     Role,
+    /// This server does not know what was asked: it is older than who asks.
+    Unknown,
 }
 
 /// What a reply carries besides being ok, under its own name.
@@ -1569,8 +1677,12 @@ pub(crate) enum Payload {
     /// The bots a change of several left as they were.
     Unchanged(Vec<AgentId>),
     BoardLine(Vec<ItemId>),
+    Performance(Box<Performance>),
     Care(Care),
     Flows(Vec<Flow>),
+    FlowSources(Sources),
+    FlowVersions(Vec<FlowVersion>),
+    FlowForm(Box<ShownForm>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),
     Facts(Vec<Fact>),
@@ -1589,6 +1701,8 @@ pub(crate) enum Payload {
     MemoryFound(Vec<PageFound>),
     Notes(Vec<Note>),
     Skills(SkillsOverview),
+    SkillFindings(Vec<SkillFinding>),
+    JoinedSkill(JoinedText),
     Skill(Skill),
     SkillVersions(Vec<SkillVersion>),
     SkillFolder(Vec<FoundSkill>),
@@ -1597,6 +1711,8 @@ pub(crate) enum Payload {
     PreviewUrl(String),
     SignIn(SignInNext),
     Service(ServiceReport),
+    Tried(Vec<TriedRead>),
+    ReadyServices(&'static [ReadyService]),
     People(PeopleReport),
     Link(String),
     ExportPlan(Plan),
@@ -1690,6 +1806,14 @@ impl From<Result<Vec<String>, ProviderProblem>> for ServiceReport {
         });
         Self { models, problem }
     }
+}
+
+/// What one thing read of a service gave when it was tried.
+#[derive(Debug, Serialize)]
+pub(crate) struct TriedRead {
+    pub(crate) name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) problem: Option<KeyedProblem>,
 }
 
 /// The terminals the browser has in the project of the tab.
@@ -1988,6 +2112,9 @@ pub(crate) struct ConnectorInfo {
     pub(crate) error: Option<ConnectorError>,
     #[serde(rename = "signedIn", skip_serializing_if = "std::ops::Not::not")]
     pub(crate) signed_in: bool,
+    /// Of a service that is only looked at: how its key goes and what may be read. Never the key.
+    #[serde(rename = "byKey", skip_serializing_if = "Option::is_none")]
+    pub(crate) by_key: Option<ByKey>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2024,6 +2151,9 @@ pub(crate) struct BrowserSession {
     /// Whose it is, when not the owner's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) by: Option<PersonId>,
+    /// The extension of a browser.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) extension: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -2078,6 +2208,9 @@ pub(crate) struct Workspace<'a> {
     /// The runs of flows the conversations of this project show.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) runs: Vec<FlowRun>,
+    /// The lists this person is doing with a flow of this project.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) batches: Vec<Batch>,
     pub(crate) live: Vec<Live>,
     /// Waiting for the person, in all projects.
     pub(crate) requests: &'a [Asked],

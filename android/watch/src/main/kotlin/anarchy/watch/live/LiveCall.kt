@@ -1,10 +1,9 @@
 // The call with a bot, or the meeting with the team, on the watch. The sound goes by the link the
-// app already has, as that of the car does.
+// app already has, as that of the phone does (shared/voice).
 package anarchy.watch.live
 
-import anarchy.shared.contract.CallNews
-import anarchy.shared.state.CallListener
-import anarchy.shared.voice.CallSound
+import anarchy.shared.contract.CallCommands
+import anarchy.shared.voice.CallLine
 import anarchy.watch.Graph
 import anarchy.watch.record.Listening
 import android.content.Context
@@ -13,8 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /** One at a time. It goes on while the screen changes, until hung up by either side. */
@@ -22,11 +21,12 @@ class LiveCall(
     private val context: Context,
     private val graph: Graph,
     val conversationId: String,
-) : CallListener {
+    /** The ring this takes, when the bot is the one who called. */
+    private val ring: String? = null,
+) {
     private val letGo = graph.hold()
-    private var id: String? = null
     private var over = false
-    private var sound: Job? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     var muted by mutableStateOf(false)
 
@@ -34,47 +34,35 @@ class LiveCall(
     var since by mutableStateOf<Long?>(null)
         private set
 
-    private val audio =
-        CallSound(
-            silent = { muted },
-            send = { samples -> graph.tell { microphone(samples) } },
-            played = { sentence, done -> graph.tell { id?.let { callPlayed(it, sentence, done) } } },
+    private val line =
+        CallLine(
+            tell = graph::tell,
+            over = ::hangUp,
+            heard = { samples -> if (!muted) graph.tell { microphone(samples) } },
         )
 
     fun start() {
         Listening.start(context)
-        sound = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { audio.run() }
-        graph.tell {
-            call = this@LiveCall
-            callStart(conversationId, graph.spoken()) { made ->
-                if (made == null) {
-                    hangUp()
-                } else {
-                    id = made
-                    since = System.currentTimeMillis()
-                    // Hung up while the server was being reached.
-                    if (over) callHangUp(made)
-                }
-            }
+        // What was being heard waits.
+        graph.player.pause()
+        scope.launch { line.audio.run() }
+        graph.session?.let { session -> scope.launch { line.keep(session.state) } }
+        val command =
+            ring?.let { CallCommands.answer(it, graph.spoken()) } ?: CallCommands.start(conversationId, graph.spoken())
+        val refused = {
+            graph.refused = conversationId
+            hangUp()
+        }
+        line.begin(command, refused = refused) {
+            since = System.currentTimeMillis()
         }
     }
-
-    override fun news(news: CallNews) {
-        if (id != null && news.callId != id) return
-        // Taken to another device, it is over for this one.
-        if (news.news == "ended" || news.news == "moved") hangUp() else audio.news(news)
-    }
-
-    override fun sound(samples: ByteArray) = audio.sound(samples)
 
     fun hangUp() {
         if (over) return
         over = true
-        sound?.cancel()
-        graph.tell {
-            if (call === this@LiveCall) call = null
-            id?.let { callHangUp(it) }
-        }
+        scope.cancel()
+        line.leave()
         Listening.stop(context)
         graph.live = null
         letGo()

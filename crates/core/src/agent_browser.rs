@@ -11,7 +11,8 @@ use std::{
 use anarchy_browser::{Browsers, IDLE, LocalPorts, Profile, Proxy, Request, Setup, Use, Viewer};
 use anarchy_engine::{Deed, LastPress, Needs, ToolReply};
 use anarchy_store::{
-    AgentId, Answer, BrowserProfile, ConversationId, Paired, PersonId, ProfileId, StepKind, TurnId,
+    AgentId, Answer, BrowserProfile, ConversationId, Language, Paired, PersonId, ProfileId,
+    StepKind, TurnId,
 };
 
 use crate::{Core, CoreError, Inner, log, prompt, vault::Secret};
@@ -115,6 +116,8 @@ impl BrowserOf {
         Ok(Use {
             conversation: self.conversation.to_string(),
             agent,
+            bot: self.agent.to_string(),
+            person: person.map(|person| person.to_string()),
             folder: self.folder.clone(),
             request,
             sites: None,
@@ -254,6 +257,15 @@ impl Browse {
             }
         };
         using.sites = self.sites;
+        let video = matches!(using.request, Request::Video { .. });
+        if let Request::Video { language, .. } = &mut using.request {
+            let person = using.person.as_deref().and_then(|one| one.parse().ok());
+            let person = person.unwrap_or_else(PersonId::owner);
+            *language = match self.of.inner.language_of(person).await {
+                Ok(Language::En) => "en".to_owned(),
+                _ => "pt".to_owned(),
+            };
+        }
         let stamp = self.stamp.as_deref();
         let mut done = self
             .of
@@ -261,10 +273,17 @@ impl Browse {
             .browsers
             .act(using, self.needs, &self.at, stamp)
             .await;
+        if let Some(sound) = done.sound.take() {
+            self.of.inner.write_video(&sound, &mut done).await;
+        }
         if let Some(page) = done.page {
+            // Words of a video are not a page read again, which is told by what changed.
+            let page = match video {
+                true => page,
+                false => self.readings.told(page),
+            };
             done.text.push('\n');
-            done.text
-                .push_str(&prompt::marked(&self.readings.told(page)));
+            done.text.push_str(&prompt::marked(&page));
         }
         ToolReply {
             text: done.text,

@@ -117,6 +117,7 @@ impl Core {
                 text,
                 subject,
                 origin: Learned::Imported,
+                until: None,
             })
             .collect();
         let put = inner

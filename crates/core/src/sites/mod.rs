@@ -1,17 +1,22 @@
 //! What each person keeps to be written into pages: passwords of sites, a card and plain details.
 //! Sealed values are opened only by the server, on the way to a page.
 
+mod authenticator;
+pub(crate) mod entering;
 mod forms;
+mod mailed;
 pub(crate) mod tools;
 
 use anarchy_browser::site_of_address;
 use anarchy_store::{
-    AgentId, CardKept, PersonId, PersonalData, SitePassword, SitePasswordId, SiteSecret,
+    AgentId, CardKept, PersonId, PersonalData, Sealed, SecondChange, SitePassword, SitePasswordId,
+    SiteSecret,
 };
 pub(crate) use forms::short_site;
 use serde::{Deserialize, Serialize};
 
 use crate::{Core, CoreError, Inner, vault::Secret};
+use authenticator::Key;
 
 const LONGEST_USER: usize = 200;
 const LONGEST_PASSWORD: usize = 1_000;
@@ -22,6 +27,7 @@ const MOST_IMPORTED: usize = 5_000;
 
 const BAD_SITE: &str = "this address cannot keep a password: it takes https";
 const BAD_PASSWORD: &str = "this value cannot be used";
+const BAD_KEY: &str = "this is not the key of an authenticator app";
 
 /// What a person keeps, as their own screen shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -30,6 +36,22 @@ pub struct Kept {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card: Option<CardKept>,
     pub details: PersonalData,
+}
+
+/// A password of a site as a person saves it.
+#[derive(Debug)]
+pub struct PutPassword {
+    pub id: SitePasswordId,
+    pub site: String,
+    pub user: String,
+    /// Absent, the one kept stays.
+    pub password: Option<Secret>,
+    pub agent_ids: Vec<AgentId>,
+    /// The key of the authenticator app of the account. Empty takes away the one kept, absent
+    /// leaves it.
+    pub code_key: Option<Secret>,
+    /// Whether the code that comes by e-mail is read. Absent leaves it as it is.
+    pub by_mail: Option<bool>,
 }
 
 /// One password brought from a browser.
@@ -42,6 +64,11 @@ pub struct Brought {
 
 fn password_id(id: &SitePasswordId) -> String {
     format!("site:{id}")
+}
+
+/// What the key of the second step of a password is sealed for.
+fn code_id(id: &SitePasswordId) -> String {
+    format!("site-code:{id}")
 }
 
 fn card_id(owner: &PersonId) -> String {
@@ -117,18 +144,24 @@ impl Core {
     pub async fn put_site_password(
         &self,
         person: PersonId,
-        id: SitePasswordId,
-        site: &str,
-        user: &str,
-        password: Option<Secret>,
-        agent_ids: Vec<AgentId>,
+        put: PutPassword,
     ) -> Result<(), CoreError> {
-        let site = site_of_address(site).ok_or(CoreError::Invalid(BAD_SITE))?;
+        let PutPassword {
+            id,
+            site,
+            user,
+            password,
+            agent_ids,
+            code_key,
+            by_mail,
+        } = put;
+        let site = site_of_address(&site).ok_or(CoreError::Invalid(BAD_SITE))?;
         let password_to_keep = SitePassword {
             id: id.clone(),
             site,
-            user: user_of(user)?,
+            user: user_of(&user)?,
             agent_ids,
+            second: Default::default(),
         };
         let sealed = match password {
             Some(value) => {
@@ -138,11 +171,23 @@ impl Core {
             }
             None => None,
         };
-        let at = crate::now();
+        let key = match code_key {
+            Some(key) if key.expose().trim().is_empty() => Some(None),
+            Some(key) => {
+                authenticator::read(key.expose()).ok_or(CoreError::Invalid(BAD_KEY))?;
+                let vault = self.inner.accounts.vault()?;
+                Some(Some(vault.seal(&code_id(&id), &key)?))
+            }
+            None => None,
+        };
+        let second = SecondChange { key, by_mail };
         let store = &self.inner.store;
-        Ok(store
-            .put_site_password(person, password_to_keep, sealed, at)
-            .await?)
+        store
+            .put_site_password(person, password_to_keep, sealed, second, crate::now())
+            .await?;
+        // What was written of it before says nothing of what was saved now.
+        self.inner.entries.forget(&id);
+        Ok(())
     }
 
     /// # Errors
@@ -285,13 +330,26 @@ impl Inner {
         person: PersonId,
         site: String,
         agent_id: AgentId,
-    ) -> Result<Option<(String, Secret)>, CoreError> {
+    ) -> Result<Option<(SitePasswordId, String, Secret)>, CoreError> {
         let Some(found) = self.store.site_secret(person, site, agent_id).await? else {
             return Ok(None);
         };
         let vault = self.accounts.vault()?;
         let value = vault.unseal(&password_id(&found.id), &found.sealed)?;
-        Ok(Some((found.user, value)))
+        Ok(Some((found.id, found.user, value)))
+    }
+
+    /// The key of the authenticator app kept with a password, opened.
+    fn code_key(
+        &self,
+        id: &SitePasswordId,
+        sealed: Option<&Sealed>,
+    ) -> Result<Option<Key>, CoreError> {
+        let Some(sealed) = sealed else {
+            return Ok(None);
+        };
+        let text = self.accounts.vault()?.unseal(&code_id(id), sealed)?;
+        Ok(authenticator::read(text.expose()))
     }
 
     /// The card of a person and its number, opened.

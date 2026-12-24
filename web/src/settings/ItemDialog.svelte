@@ -13,8 +13,8 @@
   type Props = {
     title: string
     name: string
-    /** What saving asks, or nothing while something is still missing. */
-    save: () => SettingsQuestion | undefined
+    /** What saving asks, or nothing while something is still missing. It may look first. */
+    save: () => SettingsQuestion | undefined | Promise<SettingsQuestion | undefined>
     /** For what already exists: the way out of it, confirmed first. */
     removal: Way | undefined
     /** A way out that keeps the item. */
@@ -22,27 +22,65 @@
     onclose: () => void
     /** What the item has besides its name. */
     children: Snippet
+    /** Without it, the name is not asked. */
+    named?: boolean
+    /** The typing starts at the name when it comes to show after the dialog opened. */
+    focusName?: boolean
+    /** Said before the name. */
+    lead?: Snippet
+    /** `null` while there is nothing to save yet. */
+    submitLabel?: string | null
+    /** While saving, the button also looks it. */
+    dimmed?: boolean
+    onback?: () => void
+    /** Who asks, so that a step that is left behind takes what it was asking with it. */
+    asking?: Asking
   }
-  let { title, name = $bindable(), save, removal, leaving, onclose, children }: Props = $props()
+  let {
+    title,
+    name = $bindable(),
+    save,
+    removal,
+    leaving,
+    onclose,
+    children,
+    named = true,
+    focusName = false,
+    lead,
+    submitLabel,
+    dimmed,
+    onback,
+    asking = new Asking(),
+  }: Props = $props()
 
   const app = useApp()
-  const asking = new Asking()
 
-  async function change(question: SettingsQuestion) {
-    if (await asking.run(() => app.change(question))) onclose()
+  async function change(question: Props['save']) {
+    let changed = false
+    const worked = await asking.run(async () => {
+      const asked = await question()
+      if (!asked) return
+      await app.change(asked)
+      changed = true
+    })
+    if (worked && changed) onclose()
   }
 
   function submit() {
-    const question = name.trim() === '' ? undefined : save()
-    if (question) void change(question)
+    if (!named || name.trim() !== '') void change(save)
   }
 </script>
 
 <!-- Something kept in the settings, with a name: added, changed or removed. -->
-<Dialog {title} submitLabel={t.form.save} busy={asking.busy} {onclose} onsubmit={submit}>
+<Dialog {title} submitLabel={submitLabel === null ? undefined : (submitLabel ?? t.form.save)} busy={asking.busy} {dimmed} {onback} {onclose} onsubmit={submit}>
   <div class="flex flex-col gap-4">
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-    <NameField bind:value={name} />
+    {@render lead?.()}
+    {#if named}
+      <div class="contents" {@attach (node) => (focusName ? node.querySelector('input')?.focus() : undefined)}>
+        <NameField bind:value={name} />
+      </div>
+    {/if}
     {@render children()}
     {#each [leaving, removal] as way}
       {#if way}
@@ -51,7 +89,7 @@
           label={way.label}
           title={way.title}
           text={way.text}
-          onremove={() => void change(way.question)}
+          onremove={() => void change(() => way.question)}
         />
       {/if}
     {/each}

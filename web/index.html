@@ -1,6 +1,8 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" translate="no">
   <head>
+    <!-- A browser that translates the page swaps the pieces of text the app is still writing to. -->
+    <meta name="google" content="notranslate" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light dark" />
@@ -10,11 +12,12 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preload" href="/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <script src="/theme.js"></script>
+    <script src="/theme.js" data-opening></script>
     <title>anarchy</title>
   </head>
   <body>
     <div id="app"></div>
+    <!-- opening -->
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

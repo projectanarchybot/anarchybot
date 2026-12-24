@@ -88,7 +88,9 @@ impl Store {
         folder_id: Option<FolderId>,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE conversations SET folder_id = ?2
+            // Filed away is as quiet as a conversation gets: it is read for what it teaches at once.
+            let sql = "UPDATE conversations SET folder_id = ?2,
+                    shelved_at = iif(?2 IS NULL, NULL, updated_at)
                 WHERE id = ?1 AND removed_at IS NULL AND (?2 IS NULL OR EXISTS
                     (SELECT 1 FROM conversation_folders f
                         WHERE f.id = ?2 AND f.project_id = conversations.project_id))";

@@ -2,11 +2,12 @@
 
 use anarchy_core::Proof;
 use anarchy_store::{
-    OffReason, PersonId, Place, Routine, RoutineId, RoutinePlan, Rules, TurnState, When,
+    OffReason, PersonId, Place, Routine, RoutineId, RoutineModel, RoutinePlan, Rules, TurnState,
+    When,
 };
 use anyhow::Context;
 
-use super::*;
+use super::{waits::until_routine, *};
 
 const HOUR: i64 = 60 * 60 * 1000;
 
@@ -50,7 +51,7 @@ async fn with_routine(task: &str, when: When) -> Result<(Team, AgentId, RoutineP
 }
 
 /// Runs the routine by hand, waits for the answer and returns where it was written.
-async fn run_and_wait(team: &Team, plan: &RoutinePlan) -> Result<ConversationId> {
+pub(super) async fn run_and_wait(team: &Team, plan: &RoutinePlan) -> Result<ConversationId> {
     let mut events = team.core.watch();
     team.core
         .run_routine(plan.id.clone(), PersonId::owner())
@@ -244,5 +245,49 @@ async fn a_routine_follows_the_time_zone_a_person_picks() -> Result<()> {
             .await
             .is_err()
     );
+    Ok(())
+}
+
+/// Runs the routine of a team now and returns how it answered, which for the imitated engine is
+/// with what it was started with.
+async fn ran_with(team: &Team, plan: &RoutinePlan) -> Result<String> {
+    let mut events = team.core.watch();
+    save(team, plan).await?;
+    team.core
+        .run_routine(plan.id.clone(), PersonId::owner())
+        .await?;
+    let routine = until_routine(team, &mut events, |routine| {
+        routine
+            .runs
+            .first()
+            .is_some_and(|run| run.status == TurnState::Done)
+    })
+    .await?;
+    let conversation = routine.conversation_id.context("no conversation")?;
+    last_text(team, &conversation).await
+}
+
+#[tokio::test]
+async fn a_routine_with_a_model_of_its_own_runs_on_it_while_it_exists() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let mut plan = plan(&nina, "args", When::Call);
+    plan.rules.model = Some(RoutineModel {
+        engine: Engine::Claude,
+        model: "haiku".to_owned(),
+    });
+
+    let told = ran_with(&team, &plan).await?;
+    assert!(told.contains("--model haiku"), "{told}");
+    assert_eq!(kept(&team).await?.plan.rules.model, plan.rules.model);
+
+    // One of a service that is no more, in a routine with a conversation of its own.
+    team.core.remove_routine(plan.id.clone()).await?;
+    plan.id = RoutineId::random();
+    plan.rules.model = Some(RoutineModel {
+        engine: Engine::Codex,
+        model: "@gone:some".to_owned(),
+    });
+    let told = ran_with(&team, &plan).await?;
+    assert!(told.contains("--model fake"), "{told}");
     Ok(())
 }

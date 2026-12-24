@@ -64,6 +64,12 @@ class Player {
         }
     }
 
+    /** Keeps what sounds where it is, for something else that is now to be heard. */
+    @Synchronized
+    fun pause() {
+        if (key != null) paused = true
+    }
+
     @Synchronized
     fun stop() {
         call?.cancel()

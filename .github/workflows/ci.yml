@@ -2,8 +2,9 @@ name: CI
 
 on:
   push:
-    # What is pushed to these was tried where it came from: two of them only start a workflow of their own.
-    branches-ignore: [empacotar, vozes, servidor-nucleo]
+    # What is pushed to these was tried where it came from: `main` only moves to a commit that passed here, and the others start a workflow of their own.
+    # A commit with nothing in it does not run this again: nothing in it is outside what is ignored.
+    branches-ignore: [empacotar, vozes, servidor-nucleo, main]
     paths-ignore: ['web/**', '.github/workflows/web.yml', 'android/**', 'native/**', '.github/workflows/android.yml', 'ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
@@ -191,12 +192,16 @@ jobs:
         run: target/release/measure server 5000
       - name: Search among a hundred thousand messages
         run: target/release/measure search 50000
+      - name: Looking for plans that clash
+        run: target/release/measure clashes 5000
       - name: What keeping every change, to go back to a moment, adds to a write
         run: target/release/measure moments
       - name: From a press on a page to its picture, through the browser and the server
         run: target/release/measure browser 150000
       - name: What the memory adds to each turn
         run: target/release/measure brief
+      - name: What a bot is given without asking, of an invented person
+        run: target/release/measure recall
       - name: Taking the hidden text out of a page of 1 MB
         # The machine with Windows takes more than twice as long for the same.
         run: target/release/measure hidden ${{ runner.os == 'Windows' && 45000 || 20000 }}

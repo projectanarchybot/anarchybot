@@ -12,6 +12,7 @@ mod trust;
 
 use std::path::{Component, Path, PathBuf};
 
+pub(crate) use apps::needed;
 pub(crate) use never::{Ground, NEVER, is_never};
 #[cfg(all(test, windows))]
 pub(crate) use system::junction;
@@ -116,6 +117,7 @@ pub(crate) fn judge(
         Action::Browser { .. } | Action::Site { .. } => tools.browser,
         // Giving an agent a connector or a secret is what turns these on.
         Action::Connector { .. }
+        | Action::Lookup { .. }
         | Action::SecretRequest { .. }
         | Action::Own { .. }
         | Action::Outside { .. }
@@ -129,7 +131,8 @@ pub(crate) fn judge(
         // Reading what the team keeps changes nothing, and what is proposed waits for the person
         // in the memory itself.
         // Whom one may ask the person chose, and being asked gives nobody more than the asker has.
-        Action::Own { .. } | Action::Ask { .. } => Verdict::Allow,
+        // Giving a bot a service read by its key is saying yes to what may be read of it.
+        Action::Own { .. } | Action::Ask { .. } | Action::Lookup { .. } => Verdict::Allow,
         Action::Read { path } => reading(autonomy, folder, attached, path, None),
         Action::Search { path, pattern } => {
             reading(autonomy, folder, attached, path, pattern.as_deref())

@@ -8,13 +8,13 @@ use std::{
 };
 
 use anarchy_core::{
-    Accepted, Along, CoreError, NewAssistant, OpenConversation, Phone, READY_BOTS, READY_TEAMS,
-    Request, Secret, Who,
+    Accepted, Along, ByKey, CoreError, ListPace, NewAssistant, OpenConversation, Phone, READY_BOTS,
+    READY_SERVICES, READY_TEAMS, Request, Secret, Who,
 };
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView, May,
-    Message, MessageId, Month, Move, Named, NoticeWay, Profile, ProjectId, ProposalAnswer,
-    ProviderId, PushSubscription, Role, RoutineId, Skill, StoreError,
+    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId, FlowId,
+    ItemFilter, LongView, May, Message, MessageId, Month, Move, Named, NoticeWay, Profile,
+    ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role, RoutineId, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -32,7 +32,7 @@ use crate::{
     wire::{
         CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings,
         GeneralCommand, Listed, Notice, OfferingSet, Older, Payload, Reason, Recap, Refusal, Shown,
-        Stamped, Topic, Written, frame,
+        Stamped, Topic, TriedRead, Written, frame,
     },
     workspace,
     workspace::summaries,
@@ -167,9 +167,10 @@ impl Session {
     }
 
     /// Refuses a command that is not known or not whole.
+    /// Its own reason, so that an app newer than this server can leave out what it lacks.
     pub(crate) fn refuse_unknown(&self, request: u64) {
-        let unknown = CoreError::Invalid("this command is not known");
-        self.tab.send(reply(request, Err(unknown)));
+        let why = "this command is not known";
+        self.tab.send(refused(request, Reason::Unknown, why));
     }
 
     pub(crate) async fn handle(&mut self, request: u64, mut command: Command) {
@@ -295,11 +296,27 @@ impl Session {
                 address,
                 key,
                 on,
+                by_key,
             } => {
                 let app = Arc::clone(&self.app);
-                let put = async move { app.core.put_connector(id, &name, &address, key, on).await };
+                let put = async move {
+                    match by_key {
+                        Some(by_key) => {
+                            app.core
+                                .put_keyed_connector(id, &name, &address, key, on, by_key)
+                                .await
+                        }
+                        None => app.core.put_connector(id, &name, &address, key, on).await,
+                    }
+                };
                 return self.settings_later(request, false, put);
             }
+            Command::TestConnector {
+                id,
+                address,
+                key,
+                by_key,
+            } => return self.test_connector(request, id, address, key, by_key),
             Command::Connect { engine } => {
                 let app = Arc::clone(&self.app);
                 let connected = async move { app.core.connect(engine).await };
@@ -455,12 +472,14 @@ impl Session {
                 conversation_id,
                 message_id,
             } => return self.learn(request, conversation_id, message_id),
+            Command::JoinSkills { id } => return self.join_skills(request, id),
             command @ (Command::Places
             | Command::SetPrivate { .. }
             | Command::SetNetwork { .. }
             | Command::Pair) => {
                 return self.places(request, command);
             }
+            Command::LinkExtension => return self.link_extension(request),
             // Takes as long as an answer does.
             Command::Inside(InsideCommand::AskApart {
                 id,
@@ -563,15 +582,20 @@ impl Session {
 
     /// A model is asked, and the tab goes on meanwhile.
     fn learn(&self, request: u64, conversation_id: ConversationId, message_id: MessageId) {
-        let app = Arc::clone(&self.app);
-        let sender = self.tab.sender();
-        let person = self.who.person.clone();
-        self.app.spawn(async move {
-            let learned = app.core.learn(person, conversation_id, message_id).await;
-            sender.send(reply(
-                request,
-                learned.map(|learned| Some(Payload::LearnedSkill(learned))),
-            ));
+        self.later(request, |app, who| async move {
+            let learned = app
+                .core
+                .learn(who.person, conversation_id, message_id)
+                .await;
+            learned.map(Payload::LearnedSkill)
+        });
+    }
+
+    /// Asked of a model too.
+    fn join_skills(&self, request: u64, id: FindingId) {
+        self.later(request, |app, who| async move {
+            let joined = app.core.join_skills(who.person, id).await;
+            joined.map(Payload::JoinedSkill)
         });
     }
 
@@ -589,8 +613,14 @@ impl Session {
                 let facts = core.facts(sight, archived, page).await?;
                 return Ok(Some(Payload::Facts(facts)));
             }
-            Command::CorrectFact { id, text, subject } => {
-                core.correct_fact(sight, id, &text, subject).await?;
+            Command::CorrectFact {
+                id,
+                text,
+                subject,
+                until,
+            } => {
+                core.correct_fact(sight, id, &text, subject, until.as_deref())
+                    .await?;
             }
             Command::RestoreFact { id } => core.restore_fact(sight, id).await?,
             Command::PinFact { id, pinned } => core.pin_fact(sight, id, pinned).await?,
@@ -925,6 +955,7 @@ impl Session {
             Command::ReadyBots => return Ok(Some(Payload::ReadyBots(&READY_BOTS))),
             Command::AddBot { bot } => core.add_bot(self.who.person.clone(), bot).await?,
             Command::ReadyTeams => return Ok(Some(Payload::ReadyTeams(&READY_TEAMS))),
+            Command::ReadyServices => return Ok(Some(Payload::ReadyServices(&READY_SERVICES))),
             Command::MakeTeam { team } => core.make_team(self.who.person.clone(), team).await?,
             Command::LinkTeam {
                 conversation_id,
@@ -1004,13 +1035,63 @@ impl Session {
                 folder_id,
             } => core.move_conversation(conversation_id, folder_id).await?,
             Command::Flows => return self.flows().await,
-            Command::PutFlow { id, name, steps } => {
-                core.save_flow(self.project()?, id, &name, steps).await?;
+            Command::PutFlow {
+                id,
+                name,
+                steps,
+                on_fail,
+            } => {
+                let (project, by) = (self.project()?, self.who.person.clone());
+                core.save_flow(project, id, &name, steps, on_fail, by)
+                    .await?;
                 return self.flows().await;
             }
             Command::AcceptFlow { id } => {
-                core.accept_flow(id).await?;
+                core.accept_flow(id, self.who.person.clone()).await?;
                 return self.flows().await;
+            }
+            Command::FlowVersions { id } => {
+                self.flow_shown(&id).await?;
+                let versions = core.flow_versions(id, self.who.person.clone()).await?;
+                return Ok(Some(Payload::FlowVersions(versions)));
+            }
+            Command::RestoreFlow { id, number } => {
+                self.flow_shown(&id).await?;
+                let (project, by) = (self.project()?, self.who.person.clone());
+                core.restore_flow(project, id, number, by).await?;
+                return self.flows().await;
+            }
+            Command::FlowSources { flow_id } => {
+                self.flow_shown(&flow_id).await?;
+                let (person, sight) = (self.who.person.clone(), self.who.sight());
+                let sources = core.flow_sources(flow_id, person, sight).await?;
+                return Ok(Some(Payload::FlowSources(sources)));
+            }
+            Command::RunFlowItems {
+                id,
+                flow_id,
+                source,
+                at_once,
+                first_alone,
+            } => {
+                self.flow_shown(&flow_id).await?;
+                let (person, sight) = (self.who.person.clone(), self.who.sight());
+                let pace = ListPace {
+                    at_once,
+                    first_alone,
+                };
+                core.run_flow_items(id, flow_id, source, pace, person, sight)
+                    .await?;
+            }
+            Command::StopFlowItems { id } => {
+                core.stop_flow_items(id, self.who.person.clone()).await?;
+            }
+            Command::GoFlowItems { id } => {
+                core.go_flow_items(id, self.who.person.clone()).await?;
+            }
+            Command::MendStep { run_id, step, mend } => {
+                core.mend_step(run_id, step, mend, self.who.person.clone())
+                    .await?;
             }
             Command::RemoveFlow { id } => {
                 core.remove_flow(id).await?;
@@ -1036,6 +1117,7 @@ impl Session {
                 stage,
                 agent_id,
                 done_since,
+                parts,
                 page,
             } => {
                 let filter = ItemFilter {
@@ -1048,6 +1130,7 @@ impl Session {
                     stage,
                     agent_id,
                     done_since,
+                    parts,
                     ..ItemFilter::default()
                 };
                 let items = core.items(self.who.sight(), filter, page).await?;
@@ -1063,6 +1146,16 @@ impl Session {
                     Some(time) => core.finish_dose(person, id, time, done).await?,
                     None => core.finish_item(person, id, done).await?,
                 }
+            }
+            Command::Performance {
+                period,
+                conversation_id,
+            } => {
+                let (person, money) = (self.who.person.clone(), self.who.spends());
+                let how = core
+                    .performance(person, conversation_id, money, period)
+                    .await?;
+                return Ok(Some(Payload::Performance(Box::new(how))));
             }
             Command::Money { month } => {
                 let money = core.money(self.who.sight(), &month).await?;
@@ -1135,6 +1228,10 @@ impl Session {
             | Command::RemovePage { .. }
             | Command::LinkPage { .. }
             | Command::UnlinkPage { .. }) => return self.pages(command).await,
+            command @ (Command::FlowForm { .. }
+            | Command::PutFlowForm { .. }
+            | Command::SwitchFlowForm { .. }
+            | Command::NewFlowFormLink { .. }) => return self.flow_form(command).await,
             Command::Routines => return self.routines().await,
             Command::PutRoutine { routine } => {
                 let by = self.who.person.clone();
@@ -1147,6 +1244,10 @@ impl Session {
             }
             Command::RunRoutine { id } => {
                 core.run_routine(id, self.who.person.clone()).await?;
+                return self.routines().await;
+            }
+            Command::AnswerRecipe { id, keep } => {
+                core.answer_recipe(id, keep).await?;
                 return self.routines().await;
             }
             Command::NewCallAddress { id } => return self.new_call_address(id).await,
@@ -1373,6 +1474,13 @@ impl Session {
                 return self.shown_skill(skill).await;
             }
             Command::RefuseSkillProposal { id } => core.refuse_skill_proposal(id).await?,
+            Command::SkillFindings => {
+                let findings = core.skill_findings(anarchy_core::now()).await?;
+                return Ok(Some(Payload::SkillFindings(findings)));
+            }
+            Command::AnswerSkillFinding { id, answer } => {
+                core.answer_skill_finding(id, answer).await?;
+            }
             Command::ShareLocation {
                 approval_id,
                 latitude,
@@ -1433,6 +1541,7 @@ impl Session {
             | Command::PutProvider { .. }
             | Command::RemoveProvider { .. }
             | Command::TestProvider { .. }
+            | Command::TestConnector { .. }
             | Command::TryTool { .. }
             | Command::SaveTool { .. }
             | Command::PutSecret { .. }
@@ -1448,6 +1557,7 @@ impl Session {
             | Command::WholeFile { .. }
             | Command::Assemble { .. }
             | Command::LearnFrom { .. }
+            | Command::JoinSkills { .. }
             | Command::SetLimit { .. }
             | Command::SetDayLimit { .. }
             | Command::SetKeptPercent { .. }
@@ -1486,6 +1596,7 @@ impl Session {
             | Command::SetPrivate { .. }
             | Command::SetNetwork { .. }
             | Command::Pair
+            | Command::LinkExtension
             | Command::PreviewPorts
             | Command::OpenPreview { .. }
             | Command::ExportPlan
@@ -1582,16 +1693,17 @@ impl Session {
         Ok(project.ok_or(StoreError::NotFound("project"))?)
     }
 
+    /// Fails for a flow the person is not shown.
+    pub(crate) async fn flow_shown(&self, id: &FlowId) -> Result<(), CoreError> {
+        match self.flows().await? {
+            Some(Payload::Flows(flows)) if flows.iter().any(|flow| flow.id == *id) => Ok(()),
+            _ => Err(StoreError::NotFound("flow").into()),
+        }
+    }
+
     async fn flows(&self) -> Result<Option<Payload>, CoreError> {
-        let mut flows = self.app.core.flows(self.project()?).await?;
-        // A flow says what its bots are asked: who does not use one of them is not shown it.
-        let unused = self.app.core.bot_limits(&self.who.person).await?.unused;
-        flows.retain(|flow| {
-            !flow
-                .steps
-                .iter()
-                .any(|step| step.agent_id.as_ref().is_some_and(|id| unused.contains(id)))
-        });
+        let core = &self.app.core;
+        let flows = core.flows_shown(self.project()?, &self.who.person).await?;
         Ok(Some(Payload::Flows(flows)))
     }
 
@@ -1629,12 +1741,17 @@ impl Session {
     }
 
     async fn routines(&self) -> Result<Option<Payload>, CoreError> {
+        let mut list = self
+            .app
+            .core
+            .routines(self.project()?, Some(self.who.person.clone()))
+            .await?;
+        // Who only looks is told nothing of what was learned.
+        if self.who.role < Role::Member {
+            list.iter_mut().for_each(|routine| routine.learned = None);
+        }
         let routines = Listed {
-            list: self
-                .app
-                .core
-                .routines(self.project()?, Some(self.who.person.clone()))
-                .await?,
+            list,
             public: self.app.access.is_public(),
         };
         Ok(Some(Payload::Routines(routines)))
@@ -1748,6 +1865,27 @@ impl Session {
                 request,
                 lines.map(|lines| Some(Payload::Lines(lines))),
             ));
+        });
+    }
+
+    /// As a service of models, one read by its key may take a while to answer.
+    fn test_connector(
+        &self,
+        request: u64,
+        id: Option<ConnectorId>,
+        address: String,
+        key: Option<Secret>,
+        by_key: ByKey,
+    ) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
+            let tried = app.core.test_connector(id, &address, key, by_key).await;
+            let tried = tried.map(|tried| {
+                let read = |(name, problem)| TriedRead { name, problem };
+                Some(Payload::Tried(tried.into_iter().map(read).collect()))
+            });
+            sender.send(reply(request, tried));
         });
     }
 

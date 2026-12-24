@@ -1,19 +1,25 @@
 //! What a last button would send, read from the page at this moment: asked of the person before
 //! it is pressed, and read again right before pressing.
 
-use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::{
+    hash::{DefaultHasher, Hash as _, Hasher as _},
+    sync::Arc,
+};
 
 use anarchy_engine::LastPress;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{
     BrowserError,
     act::{picture, without_secrets},
     dom::Element,
     fill::{SCRIPT, WORLD},
+    given::{Tab, Wanted},
+    hush::Known,
     money::amount_of,
     page::Page,
+    surface::Surface,
 };
 
 /// What the script found: the fields filled in, the lines that say a total, and all that would
@@ -39,7 +45,7 @@ pub(crate) async fn read(page: &Page, button: Element<'_>) -> Result<LastPress, 
         }
     };
     let object = &node["object"]["objectId"];
-    let answered = page
+    let mut answered = page
         .call(
             "Runtime.callFunctionOn",
             json!({
@@ -49,14 +55,32 @@ pub(crate) async fn read(page: &Page, button: Element<'_>) -> Result<LastPress, 
             }),
         )
         .await?;
-    let found: Read =
-        serde_json::from_value(answered["result"]["value"].clone()).unwrap_or_default();
-    let known = page.known();
+    let found = answered["result"]["value"].take();
+    let url = page.place().await?.url;
+    let picture = picture(Surface::Own(page)).await?.picture;
+    Ok(last_press(found, &url, button, &page.known(), picture))
+}
+
+/// The same, asked of the extension that holds the tab, which runs the same script.
+pub(crate) async fn of_tab(tab: &Arc<Tab>, button: Element<'_>) -> Result<LastPress, BrowserError> {
+    let node = button.backend();
+    let found = tab.ask(Wanted::Last { node }).await?;
+    let picture = picture(Surface::Given(tab)).await?.picture;
+    Ok(last_press(found, &tab.url(), button, &tab.known(), picture))
+}
+
+fn last_press(
+    found: Value,
+    url: &str,
+    button: Element<'_>,
+    known: &Known,
+    picture: Option<String>,
+) -> LastPress {
+    let found: Read = serde_json::from_value(found).unwrap_or_default();
     let scrubbed = |text: &str| known.scrub(text).into_owned();
-    let url = without_secrets(&page.place().await?.url);
     let mut hasher = DefaultHasher::new();
-    (&url, button.label(), &found.state).hash(&mut hasher);
-    Ok(LastPress {
+    (without_secrets(url), button.label(), &found.state).hash(&mut hasher);
+    LastPress {
         rows: found
             .fields
             .iter()
@@ -64,6 +88,6 @@ pub(crate) async fn read(page: &Page, button: Element<'_>) -> Result<LastPress, 
             .collect(),
         total: amount_of(&found.totals),
         stamp: format!("{:016x}", hasher.finish()),
-        picture: picture(page).await?.picture,
-    })
+        picture,
+    }
 }

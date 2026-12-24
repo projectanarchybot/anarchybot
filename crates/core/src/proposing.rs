@@ -1,27 +1,33 @@
-//! The tools by which the main assistant proposes, from plain words, an automation or a flow.
-//! What it proposes is kept off until the person accepts it.
+//! The tools by which the main assistant proposes, from plain words, an automation, a flow or the
+//! form of one. What it proposes is kept off until the person accepts it or turns it on.
 
 use std::sync::Arc;
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{
-    Agent, AgentId, AskBefore, AutomationId, AutomationPlan, Condition, ConversationId, Flow,
-    FlowId, FlowStep, PathStep, PersonId, TurnId, Way,
+    Agent, AgentId, AskBefore, AutomationId, AutomationPlan, Condition, ConversationId, Deadline,
+    Flow, FlowId, FlowStep, FormPlan, OnFail, PathStep, PersonId, Question, Role, SendBack, TurnId,
+    Way,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::{
-    CoreError, Event, Inner, named, now,
+    CoreError, Event, Inner,
+    flows::form::checked_plan,
+    named, now,
     toolbox::{WAITS, own_reply, own_use},
     triggers::TRIGGERS,
 };
 
 pub(crate) const AUTOMATION: &str = "automation_propose";
 const FLOW: &str = "flow_propose";
+const FORM: &str = "form_propose";
+/// Arrivals a day of a form the person did not set.
+const A_DAY: u32 = 20;
 
-pub(crate) fn proposing_tools() -> [OfferedTool; 2] {
-    [automation_tool(), flow_tool()]
+pub(crate) fn proposing_tools() -> [OfferedTool; 3] {
+    [automation_tool(), flow_tool(), form_tool()]
 }
 
 pub(crate) fn automation_tool() -> OfferedTool {
@@ -55,30 +61,61 @@ pub(crate) fn automation_tool() -> OfferedTool {
 }
 
 fn flow_tool() -> OfferedTool {
+    // Few words, as the main assistant is told of this in every turn.
     let way = json!({"type": "object", "properties": {
         "to": {"type": "integer"},
         "if": {"type": "string"},
-    }, "required": ["to"]});
+    }});
     let step = json!({"type": "object", "properties": {
         "bot": {"type": "string"},
         "do": {"type": "string"},
         "title": {"type": "string"},
         "ask": {"type": "boolean"},
         "ways": {"type": "array", "items": way},
+        "back": {"type": "object", "properties": {
+            "to": {"type": "integer"}, "times": {"type": "integer"},
+        }},
+        "deadline": {"type": "object", "properties": {
+            "minutes": {"type": "integer"},
+            "then": {"enum": ["remind", "hand", "tell"]},
+        }},
     }, "required": ["do"]});
     OfferedTool::new(
         FLOW,
-        "Proposes a flow of steps the person starts. The person accepts it.",
+        "Proposes a flow. The person accepts it.",
         &[
             ("name", json!({"type": "string"})),
             (
                 "steps",
                 json!({"type": "array", "items": step, "description":
-                "No bot: the person does it. ask: a yes first. ways: none goes to the next; \
-                 `to` counts from 1; `if` when several"}),
+                "No bot: the person. ask: yes first. ways (`to` from 1): with `if` one is chosen, \
+                 else all run at once and join. back: redo from `to`, 1-5 times. retries 0-2, \
+                 hand (another bot): on failure"}),
             ),
+            ("retries", json!({"type": "integer"})),
+            ("hand", json!({"type": "boolean"})),
         ],
         &["name", "steps"],
+    )
+}
+
+fn form_tool() -> OfferedTool {
+    let question = json!({"type": "object", "properties": {
+        "label": {"type": "string"},
+        "kind": {"enum": ["short", "long", "number", "day", "choice", "picture"]},
+        "required": {"type": "boolean"},
+        "options": {"type": "array", "items": {"type": "string"}},
+    }, "required": ["label", "kind"]});
+    OfferedTool::new(
+        FORM,
+        "Writes the form by which strangers start a flow. The person turns it on.",
+        &[
+            ("flow", text_property("Its name")),
+            ("title", json!({"type": "string"})),
+            ("line", text_property("Under the title")),
+            ("questions", json!({"type": "array", "items": question})),
+        ],
+        &["flow", "title", "questions"],
     )
 }
 
@@ -118,12 +155,27 @@ struct PathedStep {
     #[serde(default)]
     ask: bool,
     ways: Option<Vec<FlowWay>>,
+    back: Option<SendBack>,
+    deadline: Option<Deadline>,
 }
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct FlowProposal {
     name: String,
     steps: Vec<PathedStep>,
+    #[serde(default)]
+    retries: u32,
+    #[serde(default)]
+    hand: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct FormProposal {
+    flow: String,
+    title: String,
+    #[serde(default)]
+    line: String,
+    questions: Vec<Question>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -132,18 +184,21 @@ pub(crate) enum ProposeRequest {
     Automation(Proposal),
     #[serde(rename = "flow_propose")]
     Flow(FlowProposal),
+    #[serde(rename = "form_propose")]
+    Form(FormProposal),
 }
 
 impl ProposeRequest {
     /// `None` for another tool.
     pub(crate) fn parse(tool: &str, input: &Value) -> Option<Result<Self, String>> {
-        own_use(&[AUTOMATION, FLOW], tool, input)
+        own_use(&[AUTOMATION, FLOW, FORM], tool, input)
     }
 
     pub(crate) fn about(&self) -> String {
         match self {
             Self::Automation(proposal) => proposal.name.clone(),
             Self::Flow(proposal) => proposal.name.clone(),
+            Self::Form(proposal) => proposal.title.clone(),
         }
     }
 }
@@ -178,6 +233,9 @@ impl Proposer {
             ),
             ProposeRequest::Flow(proposal) => {
                 (self.flow(proposal).await, "The flow could not be proposed.")
+            }
+            ProposeRequest::Form(proposal) => {
+                (self.form(proposal).await, "The form could not be written.")
             }
         };
         own_reply(done, "an agent could not make a proposal", failed)
@@ -228,12 +286,18 @@ impl Proposer {
                 };
                 ways.into_iter().map(way).collect()
             });
+            let back = step.back.map(|back| SendBack {
+                to: back.to.saturating_sub(1),
+                ..back
+            });
             steps.push(PathStep {
                 agent_id: step.bot.map(|name| bot(&agents, &name)).transpose()?,
                 task: step.task,
                 wait: step.ask,
                 title: step.title,
                 ways,
+                back,
+                deadline: step.deadline,
             });
         }
         self.inner.check_path(&mut steps).await?;
@@ -243,9 +307,53 @@ impl Proposer {
             project_id: store.conversation(conversation).await?.project_id,
             name: named(&proposal.name)?,
             steps,
+            on_fail: OnFail {
+                retries: proposal.retries.min(2),
+                hand: proposal.hand,
+            },
             proposed: true,
         };
-        store.put_flow(flow).await?;
+        // A proposal keeps no version, so who it would be of does not matter.
+        store.put_flow(flow, PersonId::owner(), now()).await?;
+        self.inner.tell(Event::Flows);
+        Ok(WAITS.to_owned())
+    }
+}
+
+impl Proposer {
+    /// Writes the form of a flow whoever asks may change, leaving it off.
+    async fn form(&self, proposal: FormProposal) -> Result<String, CoreError> {
+        let store = &self.inner.store;
+        let (by, agents) = self.asked().await?;
+        if self.inner.role_of(&by).await? < Role::Member {
+            return Err(CoreError::Invalid("who asked may not change flows"));
+        }
+        let conversation = self.conversation_id.clone();
+        let project = store.conversation(conversation).await?.project_id;
+        let wanted = proposal.flow.trim().to_lowercase();
+        let theirs = |step: &PathStep| {
+            let used = |id: &AgentId| agents.iter().any(|agent: &Agent| agent.id == *id);
+            step.agent_id.as_ref().is_none_or(used)
+        };
+        let flow = store
+            .flows(project)
+            .await?
+            .into_iter()
+            .find(|flow| flow.name.to_lowercase() == wanted && flow.steps.iter().all(&theirs))
+            .ok_or(CoreError::Invalid("there is no flow by that name"))?;
+        let kept = store.flow_form(flow.id.clone()).await?;
+        if kept.as_ref().is_some_and(|form| form.receiving) {
+            return Err(CoreError::Invalid(
+                "this form is receiving: the person changes it, or turns it off first",
+            ));
+        }
+        let plan = checked_plan(FormPlan {
+            title: proposal.title,
+            line: proposal.line,
+            questions: proposal.questions,
+            per_day: kept.map_or(A_DAY, |form| form.plan.per_day),
+        })?;
+        store.put_flow_form(flow.id, plan, by).await?;
         self.inner.tell(Event::Flows);
         Ok(WAITS.to_owned())
     }

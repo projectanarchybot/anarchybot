@@ -2,6 +2,7 @@
 package anarchy.shared.contract
 
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -23,6 +24,10 @@ sealed interface Frame {
 
     class Call(
         val news: CallNews,
+    ) : Frame
+
+    class Phoned(
+        val phone: Phone,
     ) : Frame
 
     class Look(
@@ -102,6 +107,10 @@ sealed interface Event {
         val attachments: List<Attachment>,
     ) : Event
 
+    class Calls(
+        val calls: List<CallRecord>,
+    ) : Event
+
     class Meetings(
         val meetings: List<Meeting>,
     ) : Event
@@ -133,10 +142,12 @@ val EVENTS_READ =
         "activities",
         "attachments",
         "meetings",
+        "phone",
+        "calls",
     )
 
 /** The news of a call the app reads, held against `talking.rs`. */
-val CALL_NEWS_READ = listOf("sentence", "hush", "moved", "ended")
+val CALL_NEWS_READ = listOf("state", "heard", "sentence", "shown", "hush", "endingSoon", "moved", "ended")
 
 private fun <T> JsonObject.read(
     name: String,
@@ -162,6 +173,7 @@ fun frameOf(text: String): Frame? {
         "appearance" -> Frame.Look(json.need("setting"), json.need("value"))
         "workspace" -> Frame.Teams(json.read("workspace", Workspace.serializer()))
         "call" -> Frame.Call(Wire.decodeFromJsonElement(CallNews.serializer(), json))
+        "phone" -> Frame.Phoned(json.read("phone", Phone.serializer()))
         "arranged" -> Frame.Order(json.read("order", Arrangement.serializer()))
         null -> null
         else -> changeOf(type, json)
@@ -192,14 +204,10 @@ private fun changeOf(
             "approval" -> Event.Asks(messageId(), json.read("approval", Approval.serializer()))
             "closed" -> Event.Closed(messageId())
             "marked" -> Event.Marked(messageId(), json.words("readBy"))
-            "activities" ->
-                Event.Activities(json.getValue("activities").jsonArray.map { Wire.decodeFromJsonElement(Activity.serializer(), it) })
-            "attachments" ->
-                Event.Attachments(
-                    json.getValue("attachments").jsonArray.map { Wire.decodeFromJsonElement(Attachment.serializer(), it) },
-                )
-            "meetings" ->
-                Event.Meetings(json.getValue("meetings").jsonArray.map { Wire.decodeFromJsonElement(Meeting.serializer(), it) })
+            "activities" -> Event.Activities(json.read("activities", ListSerializer(Activity.serializer())))
+            "attachments" -> Event.Attachments(json.read("attachments", ListSerializer(Attachment.serializer())))
+            "calls" -> Event.Calls(json.read("calls", ListSerializer(CallRecord.serializer())))
+            "meetings" -> Event.Meetings(json.read("meetings", ListSerializer(Meeting.serializer())))
             else -> Event.Other
         }
     return Frame.Change(seq, conversationId, event)

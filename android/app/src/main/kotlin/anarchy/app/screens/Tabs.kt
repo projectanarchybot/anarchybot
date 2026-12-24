@@ -41,7 +41,7 @@ private val TABS = listOf("inicio" to Place.Home, "conversas" to Place.Chats, "q
 /** The tab a page reached from another marks, as `marked` of the web: settings are of none. */
 private fun tabOf(here: Place): Place? =
     when (here) {
-        Place.Agenda -> Place.Apps
+        Place.Agenda, is Place.Page -> Place.Apps
         is Place.Folder -> Place.Chats
         Place.Settings -> null
         else -> here
@@ -94,7 +94,8 @@ fun Tabs(
                     .semantics { if (count > 0) stateDescription = "$count ${w.waitingForYou}" },
                 Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // Room at the sides: the round ends of the tab would cut a name as wide as it.
+                Column(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
                     Icon(look.icon, if (current) colors.named(look.color) else colors.muted, size = 20.dp, lit = current)
                     Say(
                         w.apps[key].orEmpty(),
@@ -102,6 +103,7 @@ fun Tabs(
                         color = if (current) colors.ink else colors.muted,
                         weight = if (current) FontWeight.SemiBold else FontWeight.Medium,
                         lines = 1,
+                        fitted = true,
                     )
                 }
                 if (count > 0) Count(count, Modifier.align(Alignment.TopCenter).offset(x = 18.dp, y = 2.dp))

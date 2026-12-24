@@ -19,7 +19,7 @@ use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{LONGEST_NOTE, LONGEST_PAGE, fits, foldered, named};
+use super::{LONGEST_NOTE, LONGEST_PAGE, fits, foldered, last_day, named};
 use crate::{
     CoreError, Event, Inner,
     items::{schedule, tools as things},
@@ -82,9 +82,8 @@ pub(crate) fn memory_tools() -> Vec<OfferedTool> {
         ),
         OfferedTool::new(
             PROPOSE,
-            "Keeps something worth knowing in later conversations. With a title it is a page of \
-             the project, without one a note of your own. Unless you act by yourself, it waits for \
-             the person to accept it.",
+            "Keeps something worth knowing later. With a title a page of the project, without one \
+             a note of your own. Unless you act by yourself, the person must accept it.",
             &[
                 (
                     "title",
@@ -92,9 +91,7 @@ pub(crate) fn memory_tools() -> Vec<OfferedTool> {
                 ),
                 (
                     "folder",
-                    text_property(
-                        "Where a page goes, one level. Leave out to leave it where it is.",
-                    ),
+                    text_property("Where a page goes, one level. Leave out to keep it there."),
                 ),
                 (
                     "text",
@@ -105,12 +102,16 @@ pub(crate) fn memory_tools() -> Vec<OfferedTool> {
                 (
                     "version",
                     json!({"type": "integer", "description":
-                    "The version you read, when changing a page. Leave out for a new one."}),
+                    "The version you read, to change a page."}),
                 ),
                 (
                     "about",
                     json!({"type": "string", "enum":
                     ["family", "way", "home", "work", "health", "money", "other"]}),
+                ),
+                (
+                    "until",
+                    json!({"type": "string", "description": "Last day, YYYY-MM-DD."}),
                 ),
                 (
                     "from",
@@ -145,6 +146,7 @@ pub(crate) enum MemoryRequest {
         version: u32,
         about: Option<FactSubject>,
         from: Option<Learned>,
+        until: Option<String>,
     },
 }
 
@@ -201,6 +203,7 @@ struct Noted {
     text: String,
     about: Option<FactSubject>,
     from: Option<Learned>,
+    until: Option<String>,
 }
 
 impl Desk {
@@ -252,8 +255,11 @@ impl Desk {
     pub(crate) async fn brief(&self, sight: Sight) -> String {
         let kept = async {
             let project = self.project().await?;
+            let (zone, _) = self.inner.zone_of(sight.clone()).await?;
+            let today = day(&zone, now());
             let store = &self.inner.store;
-            store.kept(project, self.agent_id.clone(), sight).await
+            let kept = store.kept(project, self.agent_id.clone(), sight, today);
+            Ok::<_, CoreError>(kept.await?)
         };
         match kept.await {
             Ok(kept) => brief_of(&kept),
@@ -277,8 +283,20 @@ impl Desk {
                 ..
             } => self.write(title, folder, text, version).await,
             MemoryRequest::Propose {
-                text, about, from, ..
-            } => self.note(Noted { text, about, from }).await,
+                text,
+                about,
+                from,
+                until,
+                ..
+            } => {
+                let noted = Noted {
+                    text,
+                    about,
+                    from,
+                    until,
+                };
+                self.note(noted).await
+            }
         };
         match done {
             Err(CoreError::Store(StoreError::Changed)) => ToolReply::failed(CHANGED),
@@ -611,6 +629,7 @@ impl Desk {
             text,
             subject: noted.about.unwrap_or(FactSubject::Other),
             origin: noted.from.unwrap_or(Learned::Guess),
+            until: last_day(noted.until.as_deref().unwrap_or_default())?,
         };
         let project = self.project().await?;
         let conversation = self.conversation_id.clone();

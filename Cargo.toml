@@ -3,7 +3,9 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.0.0"
+# The number of the release, for every program and app: the web, the extension, the installer of Windows
+# and Android read it from this line.
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 publish = false

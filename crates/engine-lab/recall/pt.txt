@@ -1,0 +1,386 @@
+# An invented person who runs a small confectionery, and what should come up for each message.
+# Every other message and every other "-" line is kept apart: looked at only to be reported.
+
+== notes
+carro | O carro é um Corolla prata 2019, placa final 7
+revisao | A revisão do Corolla é feita na oficina do Nivaldo, a cada 10 mil km
+seguro | O seguro do carro vence em março, com a corretora Horizonte
+ipva | O IPVA do carro é pago em cota única em janeiro
+pneu | Os pneus dianteiros foram trocados em outubro
+combustivel | Abasteço com etanol no posto da avenida das Palmeiras
+estacionamento | O estacionamento perto da loja custa 180 reais por mês
+cnh | Minha habilitação vence em agosto de 2028
+rodizio | Às sextas o carro fica com o Tiago
+lavagem | O lava-rápido da Dona Cida faz o Corolla por 60 reais
+bento-idade | O Bento tem 8 anos e está no terceiro ano
+bento-escola | O Bento estuda no Colégio Monte Azul, de manhã
+bento-natacao | A natação do Bento é às terças e quintas, 17h
+bento-alergia | O Bento é alérgico a amendoim
+bento-oculos | O Bento usa óculos, grau revisto em julho
+bento-futebol | O Bento joga futebol aos sábados no clube da praça
+bento-prof | A professora do Bento se chama Vanessa
+bento-pediatra | O pediatra do Bento é o Dr. Ramos
+bento-comida | O Bento não come cebola
+bento-sono | O Bento dorme às 20h30 em dia de aula
+alice-idade | A Alice tem 5 anos, faz aniversário em 14 de abril
+alice-escola | A Alice está na Escola Semente, período da tarde
+alice-balé | O balé da Alice é às quartas, 16h
+alice-medo | A Alice tem medo de cachorro grande
+alice-leite | A Alice toma leite sem lactose
+alice-pediatra | A Alice é acompanhada pela Dra. Sônia
+alice-boneca | A Alice quer uma boneca de pano no Natal
+alice-vacina | A vacina da gripe da Alice foi em maio
+tiago | O Tiago é meu companheiro, trabalha no hospital
+tiago-plantao | O Tiago faz plantão às segundas à noite
+tiago-niver | O aniversário do Tiago é em 2 de setembro
+tiago-cafe | O Tiago toma café sem açúcar
+tiago-camisa | O Tiago usa camisa tamanho G e calça 42
+tiago-pais | Os pais do Tiago moram em Vale das Pedras
+tiago-corre | O Tiago corre no parque aos domingos
+casamento | Fazemos aniversário de casamento em 21 de novembro
+lurdes | Minha mãe, Lurdes, mora na rua dos Ipês, 40
+lurdes-pressao | A minha mãe toma losartana para pressão, de manhã
+lurdes-niver | O aniversário da Lurdes é em 30 de janeiro
+lurdes-medico | A cardiologista da minha mãe é a Dra. Helena
+lurdes-feira | Levo minha mãe à feira aos sábados cedo
+lurdes-tel | Minha mãe prefere ligação a mensagem
+osvaldo | Meu pai, Osvaldo, faz fisioterapia do joelho às sextas
+osvaldo-diabetes | O meu pai tem diabetes e não pode comer doce com açúcar
+osvaldo-niver | O meu pai nasceu em 8 de junho
+osvaldo-time | O meu pai torce para o Guarani
+carol | A Carol, minha irmã, mora em Lisboa
+carol-niver | A Carol faz aniversário em 19 de março
+carol-fuso | Ligo para a Carol aos domingos de manhã por causa do fuso
+pacoca | O cachorro se chama Paçoca, é um vira-lata caramelo
+pacoca-vet | A veterinária do Paçoca é a Dra. Marcela, clínica Bicho Bom
+pacoca-racao | A ração do Paçoca é a Vitalpet adulto, saco de 15 kg
+pacoca-banho | O Paçoca toma banho no pet shop a cada 15 dias
+pacoca-vermifugo | O vermífugo do cachorro é a cada três meses
+mingau | A gata se chama Mingau e é castrada
+mingau-areia | A areia da Mingau acaba a cada dez dias
+casa-endereco | Moramos na rua das Acácias, 215, apartamento 32, bloco B
+casa-aluguel | O aluguel é 2.350 reais, vence todo dia 5
+casa-proprietario | O proprietário do apartamento é o seu Anselmo
+casa-condominio | O condomínio vence dia 10, são 480 reais
+casa-gas | O gás é entregue pelo Zé do Gás, botijão de 13 kg
+casa-luz | A conta de luz vem em nome do Tiago e vence dia 18
+casa-agua | A conta de água está no débito automático
+casa-internet | A internet é da Vialink, plano de 500 mega
+casa-senha-wifi | A senha do wi-fi está no ímã da geladeira
+casa-faxina | A faxina é com a Rosana, quinzenal, às sextas
+casa-chave | A chave reserva fica com a vizinha do 31, a Neide
+casa-portaria | A portaria só recebe encomenda até as 20h
+casa-lixo | A coleta de reciclável passa na quarta
+casa-garagem | A vaga da garagem é a 14, no subsolo
+casa-filtro | O filtro de água da cozinha se troca em fevereiro e agosto
+casa-maquina | A máquina de lavar está na garantia até maio
+casa-geladeira | A geladeira é Brastemp, comprada em 2023
+casa-chuveiro | O chuveiro do banheiro social é 220 volts
+casa-tinta | A parede da sala é pintada com o branco gelo da Suvinil
+casa-dedetizacao | A dedetização é feita uma vez por ano, em setembro
+loja | A loja é a Confeitaria Nuvem, na rua do Comércio, 88
+loja-horario | A loja abre de terça a sábado, das 9h às 19h
+loja-folga | Segunda é o dia de fechar para produção
+loja-jurema | A Jurema é a confeiteira da manhã
+loja-caio | O Caio atende no balcão à tarde
+loja-ferias | A Jurema tira férias em julho
+loja-farinha | A farinha vem do Moinho São Bento, pedido às quintas
+loja-chocolate | O chocolate belga compro da Distribuidora Cacau Real
+loja-ovos | Os ovos chegam da granja do Valdir na terça
+loja-leite | O creme de leite fresco é da Laticínios Serra Clara
+loja-embalagem | As caixas de bolo vêm da Papelaria Forma, mínimo de 200
+loja-gas | O forno da loja usa gás encanado
+loja-forno | O forno grande é calibrado a cada seis meses
+loja-batedeira | A batedeira industrial fica na assistência Técnica Lima quando quebra
+loja-bolo-cenoura | O bolo de cenoura é o mais vendido da loja
+loja-encomenda | Encomenda de bolo de festa pede 50% de sinal
+loja-prazo | Encomendas grandes precisam de cinco dias de antecedência
+loja-entrega | A entrega de encomendas é feita pelo motoboy Juninho
+loja-taxa | A taxa de entrega é 15 reais até 5 km
+loja-maquininha | A maquininha do cartão é da Pagaki, taxa de 1,9% no débito
+loja-pix | O Pix da loja é o CNPJ
+loja-contador | O contador é o Márcio, mando as notas até o dia 3
+loja-das | O imposto do MEI vence dia 20
+loja-alvara | O alvará da vigilância sanitária vence em outubro
+loja-extintor | Os extintores da loja vencem em abril
+loja-dedetizar | A loja é dedetizada a cada quatro meses
+loja-cliente-andrea | A cliente Andrea sempre pede torta de limão sem glúten
+loja-cliente-paulo | O Paulo, da imobiliária, encomenda coffee break toda sexta
+loja-cliente-bia | A Bia vai casar em maio e quer bolo de três andares
+loja-preco-kg | O quilo do bolo decorado sai por 95 reais
+loja-brigadeiro | O cento de brigadeiro custa 130 reais
+loja-instagram | As fotos para o Instagram da loja são às terças
+loja-senha-alarme | O alarme da loja é da Segurex, plano mensal
+loja-aluguel | O aluguel do ponto é 3.100 reais, todo dia 15
+loja-reforma | A reforma do balcão está orçada em 4.000 reais
+saude-alergia | Tenho alergia a dipirona
+saude-oculos | Meu grau é 2,25 nos dois olhos
+saude-dentista | Meu dentista é o Dr. Fábio, limpeza a cada seis meses
+saude-gineco | A minha ginecologista é a Dra. Paula
+saude-plano | O plano de saúde é o Vida Plena, carteirinha no aplicativo
+saude-sangue | Meu tipo sanguíneo é O positivo
+saude-remedio | Tomo levotiroxina 50 em jejum
+saude-vitamina | A vitamina D é uma gota por dia no almoço
+saude-enxaqueca | Vinho tinto me dá enxaqueca
+saude-pilates | Faço pilates segunda e quarta às 7h
+saude-psico | A terapia é quinta às 12h, online
+saude-exame | O exame de tireoide se repete em fevereiro
+saude-mamografia | A mamografia do ano foi feita em agosto
+saude-coluna | Não posso carregar saco de farinha por causa da coluna
+saude-agua | Quero beber dois litros de água por dia
+dinheiro-banco | A conta pessoal é no banco Cooperar
+dinheiro-cartao | O cartão de crédito fecha dia 28 e vence dia 7
+dinheiro-reserva | A reserva de emergência fica no CDB, meta de 30 mil
+dinheiro-viagem | Guardamos 500 reais por mês para viagem
+dinheiro-ir | O recibo do dentista entra no imposto de renda
+dinheiro-assinatura | Assinamos a Netflix e o Spotify família
+dinheiro-academia | A academia do Tiago é descontada no meu cartão
+dinheiro-emprestimo | Emprestei 800 reais para a Carol, sem pressa
+dinheiro-consorcio | O consórcio da moto foi quitado em 2024
+dinheiro-previdencia | A previdência privada é de 200 reais por mês
+viagem-ferias | As próximas férias são em Porto das Dunas, em julho
+viagem-passaporte | Meu passaporte vence em 2027
+viagem-pet | O Paçoca fica no hotelzinho Quatro Patas quando viajamos
+viagem-assento | Prefiro assento no corredor
+viagem-hotel | Gostamos da pousada Vento Sul, pedir quarto no térreo
+viagem-milhas | As milhas estão no programa Azulejo, vencem em dezembro
+viagem-natal | O Natal deste ano é na casa dos pais do Tiago
+viagem-estrada | Para Vale das Pedras são três horas de estrada
+gosto-comida | Gosto de comida japonesa
+gosto-coentro | Não suporto coentro
+gosto-restaurante | O nosso restaurante favorito é a Cantina da Nona
+gosto-musica | Gosto de MPB enquanto trabalho
+gosto-serie | Estamos vendo a série Faróis
+gosto-leitura | Leio antes de dormir, agora um romance policial
+gosto-cafe | Meu café é coado, sem açúcar
+gosto-flor | Minha flor preferida é girassol
+gosto-presente | Não gosto de ganhar perfume
+habito-acordar | Acordo às 5h40 nos dias de produção
+habito-reuniao | Não marco reunião antes das 9h
+habito-resposta | Prefiro respostas curtas e diretas
+habito-domingo | Domingo à tarde não trabalho
+habito-lista | A lista de compras fica no quadro da cozinha
+mercado | As compras do mês são no atacadão Bom Preço
+mercado-feira | As frutas compro na feira de quinta
+mercado-padaria | O pão de casa vem da padaria do Seu Lino
+escola-mensalidade | A mensalidade do Colégio Monte Azul é 1.450 reais, dia 8
+escola-semente | A mensalidade da Escola Semente é 980 reais
+escola-transporte | A van escolar é do tio Beto, 7h da manhã
+escola-reuniao | A reunião de pais do Bento costuma ser na primeira semana do bimestre
+escola-uniforme | O uniforme do Bento é tamanho 10
+escola-uniforme-alice | O uniforme da Alice é tamanho 6
+escola-lanche | Sexta é o dia do lanche coletivo na sala da Alice
+curso | Faço curso de confeitaria vegana aos domingos, até abril
+curso-ingles | A aula de inglês é quinta à noite, com o professor Davi
+senha-banco | A senha do banco está no cofre de senhas, não anotar
+numero-rg | O documento da loja fica na pasta azul do escritório
+pasta-contratos | Os contratos assinados ficam na gaveta do escritório
+impressora | A impressora de etiquetas é Zebrinha, rolo de 40x60
+site | O site da loja renova o domínio em junho
+fornecedor-corante | O corante natural vem da Ateliê Sabor
+fornecedor-morango | Os morangos são do sítio da Dona Ilza, só na safra
+fornecedor-manteiga | A manteiga sem sal compro em caixa de 5 kg
+freezer | O freezer horizontal da loja guarda no máximo 40 bolos
+dedicatoria | Gosto de escrever cartão à mão nas encomendas de aniversário
+emergencia | O contato de emergência das crianças é a Neide
+vizinhanca | O síndico é o senhor Valter
+doacao | Todo mês doo bolos para o abrigo Casa Sol
+
+== pages
+p-receita | Bolo de cenoura da casa | Três cenouras médias, quatro ovos, uma xícara de óleo, duas de açúcar, duas de farinha. Assar a 180 graus por 40 minutos. A cobertura é de chocolate meio amargo.
+p-brigadeiro | Brigadeiro de festa | Uma lata de leite condensado, uma colher de manteiga e três de cacau. Ponto de enrolar em fogo baixo. Rende 30 unidades.
+p-abertura | Abrir a loja | Desligar o alarme, ligar o forno, conferir a temperatura das vitrines, contar o caixa e postar o cardápio do dia.
+p-fechamento | Fechar a loja | Fechar o caixa, guardar os bolos no freezer, limpar a bancada, tirar o lixo, ativar o alarme.
+p-encomendas | Como anotar uma encomenda | Nome, telefone, data e hora de retirada, sabor, peso, decoração, sinal pago e se vai com entrega.
+p-precos | Tabela de preços | Bolo simples 45 o quilo, decorado 95, torta 80, cento de docinhos 130, coffee break por pessoa 28.
+p-natal | Plano de Natal da loja | Panetone e rabanada a partir de 1 de dezembro. Encomendas de ceia fecham dia 18. Contratar um ajudante temporário.
+p-pascoa | Plano de Páscoa | Ovos de colher de 250 g, lista de sabores, comprar formas em fevereiro e abrir pedidos em março.
+p-viagem | Viagem de julho | Passagens compradas, falta reservar pousada e combinar o hotelzinho do cachorro. Levar protetor solar e os documentos das crianças.
+p-mala | Mala das crianças | Pijama, casaco, remédio de enjoo, escova de dentes, o coelho de pelúcia da Alice.
+p-festa-bento | Festa do Bento | Tema futebol, salão do prédio, 25 convidados, bolo de chocolate sem amendoim, lembrancinha de bola.
+p-festa-alice | Festa da Alice | Tema fundo do mar, quintal da minha mãe, bolo sem lactose.
+p-limpeza | Rotina de limpeza da produção | Sanitizar bancadas com álcool 70, lavar batedores, registrar a temperatura da geladeira duas vezes ao dia.
+p-fornecedores | Fornecedores e pedidos | Farinha na quinta, ovos na terça, laticínios na segunda, embalagens uma vez por mês.
+p-reforma | Reforma do balcão | Três orçamentos, o da marcenaria Carvalho é o melhor. Fazer na primeira semana de janeiro, com a loja fechada.
+p-imposto | Imposto de renda | Juntar informes dos bancos, recibos do dentista e da escola, comprovante de doação.
+p-pacoca | Cuidados com o Paçoca | Passeio de manhã e à noite, ração duas vezes, não dar chocolate nem uva.
+p-mingau | Cuidados com a Mingau | Ração úmida à noite, escovar aos domingos, caixa de areia todo dia.
+p-mae | Saúde da minha mãe | Losartana de manhã, medir a pressão três vezes por semana, retorno na cardiologista em abril.
+p-pai | Saúde do meu pai | Metformina no almoço e no jantar, medir a glicose em jejum, fisioterapia do joelho.
+p-escola | Horários das crianças | Bento entra 7h15 e sai 11h45. Alice entra 13h e sai 17h30.
+p-jantar | Cardápio da semana | Segunda sopa, terça macarrão, quarta peixe, quinta strogonoff, sexta pizza.
+p-presentes | Ideias de presente | Tiago quer um relógio de corrida, minha mãe um xale, meu pai um livro de história.
+p-marketing | Divulgação | Parceria com o café da esquina, panfleto no prédio, promoção de fatia às quartas.
+p-contrato | Contrato do ponto | Reajuste em agosto pelo IPCA, multa de três aluguéis para sair antes.
+p-garantias | Garantias | Máquina de lavar até maio, forno até 2027, notebook até março.
+p-emergencia | Em caso de emergência | Ligar para o Tiago, depois para a Neide. Alergias: Bento a amendoim, eu a dipirona.
+p-ferias-equipe | Férias da equipe | Jurema em julho, Caio em janeiro. Combinar um freelancer para cobrir.
+
+== skills
+s-encomenda | Orçar uma encomenda | Calcula o preço de uma encomenda de bolo ou doces | Pergunte peso, sabor e decoração. Use a tabela de preços e some a entrega. Peça 50% de sinal.
+s-cardapio | Montar o cardápio da semana | Planeja os jantares da semana e a lista de compras | Sugira cinco jantares, sem coentro, e junte os ingredientes numa lista só.
+s-compras | Lista de compras | Organiza a lista de compras por corredor | Separe em hortifrúti, laticínios, limpeza e outros.
+s-fornecedor | Pedido ao fornecedor | Escreve a mensagem de pedido para um fornecedor | Cumprimente, liste item e quantidade, peça prazo de entrega e valor.
+s-instagram | Legenda para o Instagram | Escreve a legenda de uma foto da loja | Frase curta, o sabor, o preço se houver e três marcadores.
+s-cliente | Responder cliente | Responde reclamação ou dúvida de um cliente | Peça desculpa uma vez, diga o que será feito e quando.
+s-cobranca | Cobrar pagamento atrasado | Lembra com gentileza quem não pagou o sinal ou a encomenda | Diga o valor, a data combinada e como pagar.
+s-convite | Convite de festa | Escreve o convite de uma festa de criança | Tema, data, hora, lugar e pedido de confirmação.
+s-imposto | Separar papéis do imposto de renda | Junta o que falta para a declaração | Liste informes, recibos e comprovantes, e marque o que falta.
+s-viagem | Roteiro de viagem | Monta o roteiro dia a dia de uma viagem | Um passeio de manhã e outro à tarde, pensando nas crianças.
+s-mala | Arrumar a mala | Faz a lista da mala conforme o clima e os dias | Pergunte os dias e o clima antes.
+s-ingles | Praticar inglês | Conversa em inglês e corrige os erros | Fale em inglês simples e corrija uma coisa por vez.
+s-estudo | Plano de estudos | Divide um curso em sessões semanais | Pergunte as horas livres e a data final.
+s-escola | Recado para a escola | Escreve um bilhete ou mensagem para a professora | Comece pelo nome da criança e a turma.
+s-remedio | Organizar remédios | Monta a tabela de horários dos remédios da família | Uma linha por pessoa, com horário e dose.
+s-ata | Anotar uma reunião | Resume uma reunião em decisões e tarefas | Decisões primeiro, depois quem faz o quê até quando.
+s-orcamento-obra | Comparar orçamentos | Compara orçamentos de serviço lado a lado | Preço, prazo, garantia e o que não está incluído.
+s-receita | Ajustar uma receita | Recalcula uma receita para outro rendimento | Multiplique cada ingrediente e avise o que muda no forno.
+s-custo | Calcular custo de um doce | Soma ingredientes, embalagem e hora de trabalho de um produto | Peça o preço de cada ingrediente e o rendimento.
+s-caixa | Fechar o caixa | Confere o caixa do dia contra as vendas | Some dinheiro, cartão e Pix, e aponte a diferença.
+s-escala | Escala da equipe | Monta a escala de trabalho da semana na loja | Respeite as folgas e as férias.
+s-promocao | Criar uma promoção | Propõe uma promoção para um dia fraco | Diga o produto, o desconto e como medir.
+s-aniversario | Mensagem de aniversário | Escreve parabéns para alguém da família | Duas frases, com uma lembrança boa.
+s-presente | Escolher um presente | Sugere presentes pelo gosto de quem recebe | Três ideias em faixas de preço.
+s-contrato | Ler um contrato | Explica um contrato em palavras simples e aponta riscos | Multa, reajuste, prazo e como sair.
+s-email | Escrever e-mail formal | Redige um e-mail para órgão ou empresa | Assunto claro, pedido na primeira frase.
+s-vigilancia | Visita da vigilância sanitária | Confere o que precisa estar em ordem na loja | Alvará, dedetização, temperatura e etiquetas.
+s-estoque | Conferir o estoque | Compara o que há no estoque com o mínimo de cada item | Liste o que pedir e de quem.
+s-etiqueta | Etiqueta de produto | Escreve a etiqueta com validade e alergênicos | Nome, ingredientes, alergênicos, fabricação e validade.
+s-pet | Cuidar dos bichos | Lembra vacinas, vermífugo e banho do cachorro e da gata | Veja as datas e diga o que vence.
+s-treino | Treino da semana | Monta um treino leve respeitando a coluna | Nada de carga alta nas costas.
+s-meta | Meta do mês | Acompanha a meta de vendas do mês | Compare o vendido com a meta e diga quanto falta por dia.
+s-carro | Cuidar do carro | Vê o que o carro precisa este mês | Revisão, seguro, imposto e pneus.
+s-divida | Organizar dívidas | Ordena dívidas por juros e monta o pagamento | Comece pela de juros mais altos.
+s-traducao | Traduzir mensagem | Traduz uma mensagem mantendo o tom | Entregue só a tradução.
+s-poema | Verso para cartão | Faz um verso curto para cartão de encomenda | Quatro linhas, sem rima forçada.
+s-resumo | Resumir texto longo | Resume um texto em poucos pontos | Cinco pontos no máximo.
+s-decidir | Ajudar a decidir | Lista prós e contras de uma escolha | Termine com uma recomendação.
+s-agenda | Planejar o dia | Distribui as tarefas do dia nos horários livres | Comece pelo que tem hora marcada.
+s-devolver | Trocar ou devolver compra | Escreve o pedido de troca de um produto com defeito | Cite a data da compra e a garantia.
+
+== messages
+# Another word for the same thing.
+carro,seguro | quando vence o seguro do meu veículo?
+carro,revisao | preciso marcar a revisão do meu carro
+pacoca,pacoca-vet | o cão está mancando, com quem falo?
+pacoca-racao | acabou a comida do cachorro, qual eu compro?
+mingau-areia | tenho que repor a areia da gata
+lurdes-pressao,lurdes-medico | qual o remédio que a mamãe toma?
+osvaldo,osvaldo-diabetes | o papai pode comer a rabanada?
+bento-natacao | que dias meu filho tem piscina?
+alice-balé | que hora é a dança da minha filha?
+tiago-plantao | meu marido trabalha de noite em qual dia?
+bento-pediatra | telefone do médico do Bento
+saude-dentista | marcar limpeza no dentista
+casa-aluguel,casa-proprietario | quanto pago de locação do apartamento?
+escola-mensalidade | quanto é a escola do Bento?
+saude-remedio | qual comprimido eu tomo em jejum?
+viagem-pet,pacoca | onde deixo o cão nas férias?
+carol,carol-niver | o niver da minha irmã é quando?
+loja-contador | até quando mando as notas pro contador?
+casa-faxina | quem faz a limpeza do apartamento?
+loja-ovos | de quem vêm os ovos?
+dinheiro-cartao | que dia fecha a fatura do cartão?
+# Mistyped.
+bento-alergia | o bento tem alergia a amendoin?
+casa-condominio | quando vence o condomnio?
+loja-maquininha | qual a taxa da maquinha de cartão?
+revisao,carro | marcar revisao do corola
+saude-gineco | preciso ligar pra ginecolgista
+viagem-passaporte | meu pasaporte vence quando?
+loja-alvara | renovar o alvrá da vigilância
+loja-extintor | os estintores estão em dia?
+casa-dedetizacao,loja-dedetizar | marcar a dedetisação
+lurdes-medico | retorno com a cardiologsta da mãe
+p-brigadeiro,loja-brigadeiro | receita do brigadero
+saude-pilates | que horas é o piltes?
+# Short, or going on from the one before.
+bento-natacao | e amanhã? | o que o Bento tem hoje?
+tiago-niver | e o do Tiago? | quando é o aniversário da Lurdes?
+alice-escola,escola-semente | e a Alice? | onde o Bento estuda?
+loja-aluguel | e o da loja? | que dia vence o aluguel de casa?
+alice-pediatra | e o dela? | quem é o pediatra do Bento?
+casa-agua | e a água? | a conta de luz vence quando?
+# Pages.
+p-receita,loja-bolo-cenoura | me passa a receita do bolo de cenoura
+p-abertura | o que fazer pra abrir a loja?
+p-fechamento | passos para fechar a loja
+p-encomendas | o que anotar numa encomenda nova?
+p-precos,loja-preco-kg | quanto cobro por um bolo decorado?
+p-natal | o que falta no plano de natal?
+p-pascoa | quando compro as formas de páscoa?
+p-viagem,viagem-ferias | o que ainda falta para a viagem de julho?
+p-mala | o que levar na mala das crianças?
+p-festa-bento | quantos convidados na festa do Bento?
+p-festa-alice | qual o tema da festa da Alice?
+p-reforma,loja-reforma | qual marcenaria vai fazer o balcão?
+p-mae,lurdes-pressao | como está a rotina de saúde da minha mãe?
+p-pai | que horas meu pai toma metformina?
+p-jantar | o que tem de jantar na quarta?
+p-presentes | ideia de presente pro Tiago
+p-contrato | qual a multa se eu sair do ponto antes?
+p-garantias | o notebook ainda tem garantia?
+p-ferias-equipe,loja-ferias | quem cobre as férias da Jurema?
+# The request that has a skill.
+s-encomenda | faz o orçamento de uma encomenda de bolo de 3 kg para sábado
+s-cardapio,p-jantar | monta o cardápio dos jantares da semana que vem
+s-fornecedor,loja-farinha | escreve o pedido de farinha pro fornecedor
+s-instagram | preciso de uma legenda pro instagram da foto da torta
+s-cliente | uma cliente reclamou que o bolo chegou amassado, me ajuda a responder
+s-cobranca | o Paulo não pagou a encomenda, escreve uma cobrança gentil
+s-convite,p-festa-bento | faz o convite da festa do Bento
+s-imposto,p-imposto | o que ainda falta juntar pro imposto de renda?
+s-viagem | monta um roteiro de viagem de cinco dias em Porto das Dunas
+s-ingles | vamos praticar inglês um pouco
+s-escola,bento-prof | escreve um recado para a professora do Bento
+s-custo | calcula o custo do brigadeiro com embalagem
+s-caixa | vamos fechar o caixa de hoje
+s-escala | monta a escala da equipe da semana
+s-contrato,p-contrato | me explica o contrato do ponto em palavras simples
+s-etiqueta | faz a etiqueta do pote de doce com validade
+s-estoque | confere o estoque da loja
+s-carro,carro | o que o carro está precisando este mês?
+# Things said in passing that a note answers.
+saude-alergia | o médico receitou dipirona, posso tomar?
+gosto-coentro | sugere um prato sem eu me arrepender, pode ter coentro?
+habito-reuniao | o fornecedor quer reunião às 8h, marco?
+saude-coluna | hoje chega farinha, eu mesma descarrego?
+alice-leite | vou fazer vitamina pra Alice com leite comum
+bento-comida | o Bento pode comer a sopa de cebola?
+casa-chave | esqueci a chave, quem tem outra?
+casa-portaria | a encomenda chega às 21h, a portaria recebe?
+loja-prazo | pediram um bolo grande para depois de amanhã, dá?
+viagem-milhas | minhas milhas vão vencer?
+dinheiro-emprestimo | a Carol já me pagou?
+casa-lixo | que dia passa o reciclável?
+# Nothing should come up.
+- | bom dia!
+- | oi, tudo bem?
+- | obrigada, ficou ótimo
+- | pode deixar
+- | o que você acha?
+- | como se troca o óleo da fritadeira do vizinho?
+- | qual a capital da Austrália?
+- | quanto é 15% de 230?
+- | me conta uma piada
+- | traduz saudade para o francês
+- | o que é inflação?
+- | quem pintou a Mona Lisa?
+- | explica como funciona um arco-íris
+- | faz um resumo da revolução francesa
+- | qual a diferença entre vírus e bactéria?
+- | sim
+- | não, deixa pra lá
+- | continua
+- | mais curto, por favor
+- | quantos quilômetros tem a muralha da China?
+- | como plantar manjericão na varanda?
+- | me ensina a fazer um nó de gravata
+- | qual planeta é o maior?
+- | o que significa a palavra efêmero?
+- | pode repetir?
+- | gostei, manda outra opção
+- | como funciona a bolsa de valores?
+- | que filme ganhou o primeiro Oscar?
+- | converte 2 milhas em metros
+- | escreve um haicai sobre o mar

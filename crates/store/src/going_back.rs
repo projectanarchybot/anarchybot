@@ -98,7 +98,9 @@ DELETE FROM main.site_passwords WHERE id NOT IN (SELECT id FROM today.site_passw
 -- Two may have traded names since, and one name of a site is of one password at every step.
 UPDATE main.site_passwords SET user = id;
 UPDATE main.site_passwords SET site = n.site, user = n.user, nonce = n.nonce, value = n.value,
-    changed_at = n.changed_at FROM today.site_passwords n WHERE n.id = main.site_passwords.id;
+    changed_at = n.changed_at, code_nonce = n.code_nonce, code_value = n.code_value,
+    code_by_mail = n.code_by_mail, code_step = n.code_step, refused = n.refused, called = n.called
+    FROM today.site_passwords n WHERE n.id = main.site_passwords.id;
 DELETE FROM main.site_password_agents WHERE (password_id, agent_id) NOT IN
     (SELECT password_id, agent_id FROM today.site_password_agents);
 DELETE FROM main.cards WHERE owner NOT IN (SELECT owner FROM today.cards);
@@ -147,6 +149,13 @@ DELETE FROM main.chats WHERE (way, chat, user, person_id) NOT IN
     (SELECT way, chat, user, person_id FROM today.chats);
 
 DELETE FROM main.page_links WHERE token NOT IN (SELECT token FROM today.page_links);
+-- The forms of flows: a link turned off or made again stays so, and none is turned back on.
+UPDATE main.flow_forms SET receiving = 0, token = NULL, token_nonce = NULL, token_sealed = NULL
+    WHERE flow_id NOT IN (SELECT flow_id FROM today.flow_forms);
+UPDATE main.flow_forms SET person_id = n.person_id, receiving = n.receiving,
+        per_day = n.per_day, token = n.token, token_nonce = n.token_nonce,
+        token_sealed = n.token_sealed
+    FROM today.flow_forms n WHERE n.flow_id = main.flow_forms.flow_id;
 DELETE FROM main.calendar_feeds WHERE hash NOT IN (SELECT hash FROM today.calendar_feeds);
 DELETE FROM main.calendar_sources WHERE id NOT IN (SELECT id FROM today.calendar_sources);
 UPDATE main.calendar_sources SET password_nonce = n.password_nonce, password = n.password

@@ -19,7 +19,7 @@ use super::{
     Kind, Notice, body,
     buttons::{asked_for, reminder_buttons, request_buttons, request_text, visible},
     chats::Service,
-    open_requests,
+    open_requests, screen_of,
     words::{self, Words},
 };
 use crate::{ActivityState, CoreError, Inner, LARGEST_FILE, event::activities, log, now};
@@ -50,6 +50,9 @@ pub(super) fn is_closed(chat: &Chat) -> bool {
 
 /// What a request asks for, as read in the language of these words.
 fn about_of(asked: &Asked, words: &Words) -> String {
+    if asked.approval.proof {
+        return words.proof.to_owned();
+    }
     let change = asked.approval.change.as_ref();
     change.map_or_else(|| asked_for(asked), |change| visible(&words.change(change)))
 }
@@ -131,16 +134,17 @@ impl Inner {
         language: Language,
         (id, conversation_id): (&ApprovalId, &ConversationId),
         (who, about): (&str, &str),
-        by_hand: bool,
+        // Where it is done, when only the person at the screen does it.
+        by_hand: Option<&str>,
         may: bool,
     ) -> Result<(String, Vec<Button>), CoreError> {
         let words = words::of(language);
-        let screen = by_hand.then(|| match &self.notices.address {
-            Some(address) => format!("{address}/#/conversa/{conversation_id}"),
+        let screen = by_hand.map(|screen| match &self.notices.address {
+            Some(address) => format!("{address}/#/{screen}/{conversation_id}"),
             None => words.open_the_program.to_owned(),
         });
         let (text, whole) = request_text(who, about, words, screen.as_deref());
-        let buttons = if whole && !by_hand && may {
+        let buttons = if whole && by_hand.is_none() && may {
             let ways = self.store.ways_asked(id.clone()).await?;
             request_buttons(id, &ways, words)
         } else {
@@ -170,7 +174,8 @@ impl Inner {
             Some(ids) => {
                 let about = notice.about_in(words);
                 let said = (notice.who.as_str(), about.as_ref());
-                self.request_message(chat.language, ids, said, notice.by_hand, may)
+                let by_hand = notice.by_hand.then(|| screen_of(notice.proof));
+                self.request_message(chat.language, ids, said, by_hand, may)
                     .await?
             }
             None => {
@@ -226,7 +231,7 @@ impl Inner {
             }
             let who = self.agent_name(&asked.agent_id).await?;
             let ids = (id, &asked.conversation_id);
-            let by_hand = super::by_hand(&asked);
+            let by_hand = super::by_hand(&asked).then(|| screen_of(asked.approval.proof));
             let what = about_of(&asked, words);
             let said = (who.as_str(), what.as_str());
             let (text, buttons) = self

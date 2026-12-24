@@ -42,6 +42,17 @@
     return untrack(() => session.connect(id))
   })
 
+  /** The call for a proof of being human that waits in this conversation. */
+  const proof = $derived(app.workspace?.requests.find((one) => one.conversationId === conversation.id && one.approval.proof)?.approval.id)
+  let taken: string | undefined
+  // Who comes for a proof has the page in their hands at once. Only once for each call: who then
+  // gives it back keeps it given.
+  $effect(() => {
+    if (!proof || proof === taken || !app.participates || !page.open) return
+    taken = proof
+    untrack(() => session.send({ type: 'take' }))
+  })
+
   const leave = () => (location.hash = conversationHref(conversation.id))
 
   let room = $state.raw<{ width: number; height: number }>()

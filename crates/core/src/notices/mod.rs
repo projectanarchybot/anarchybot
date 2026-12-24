@@ -28,7 +28,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc};
 
 pub(crate) use inbound::listen;
-pub(crate) use words::{away_words, news_words, note_words};
+pub(crate) use words::{CallWords, away_words, call_words, news_words, note_words};
 
 use crate::{
     Core, CoreError, Inner, Limit,
@@ -92,6 +92,15 @@ pub(crate) enum Happened {
         conversation_id: ConversationId,
         person: PersonId,
     },
+    /// A step of a flow is past its deadline, or the list a flow is done for stands otherwise.
+    Flow {
+        news: FlowNews,
+        /// The flow or the list.
+        name: String,
+        about: String,
+        conversation_id: Option<ConversationId>,
+        person: PersonId,
+    },
     /// A routine failed three times in a row and turned itself off.
     RoutineGaveUp {
         name: String,
@@ -115,9 +124,22 @@ pub(crate) enum Happened {
     },
 }
 
+/// What there is to tell of a flow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FlowNews {
+    StepLate,
+    /// The first item of a list is ready to be seen.
+    FirstReady,
+    ListDone,
+    /// Someone filled the form of a flow.
+    FormArrived,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Request,
+    /// A request that only the person signing in on a site in the browser answers.
+    SignInCall,
     Answered,
     Failed,
     RoutineFailed,
@@ -125,6 +147,7 @@ enum Kind {
     AutomationOff,
     TooOften,
     NoAccess,
+    Flow(FlowNews),
     GaveUp(FailureKind),
     Away,
     NearLimit,
@@ -141,13 +164,14 @@ enum Kind {
 impl Kind {
     fn wanted(self, kinds: NoticeKinds) -> bool {
         match self {
-            Self::Request => kinds.requests,
+            Self::Request | Self::SignInCall => kinds.requests,
             Self::Answered | Self::Failed | Self::OutOfUsual => kinds.answers,
             Self::RoutineFailed
             | Self::WatchStopped
             | Self::AutomationOff
             | Self::TooOften
             | Self::NoAccess
+            | Self::Flow(_)
             | Self::GaveUp(_)
             | Self::Away => kinds.routines,
             Self::NearLimit | Self::LimitReached | Self::DiskFilling => kinds.limit,
@@ -192,6 +216,8 @@ struct Notice {
     change: Option<Proposed>,
     /// Only the person at the screen does what is asked.
     by_hand: bool,
+    /// A call to prove they are human, which leads straight to the browser.
+    proof: bool,
     /// The only one to hear of it, when it is of something of theirs.
     person: Option<PersonId>,
 }
@@ -207,6 +233,11 @@ fn by_hand(asked: &Asked) -> bool {
             | StepKind::Pay
             | StepKind::Confirm
     )
+}
+
+/// The part of the program where a notice about a conversation is answered.
+fn screen_of(browser: bool) -> &'static str {
+    if browser { "navegador" } else { "conversa" }
 }
 
 /// What a reminder says of its thing, besides the title.
@@ -237,12 +268,16 @@ impl Notice {
             item: None,
             change: None,
             by_hand: false,
+            proof: false,
             person: None,
         }
     }
 
     /// What was said or asked, as read in the language of these words.
     fn about_in(&self, words: &words::Words) -> Cow<'_, str> {
+        if self.proof {
+            return Cow::Borrowed(words.proof);
+        }
         match &self.change {
             Some(change) => Cow::Owned(buttons::visible(&words.change(change))),
             None => Cow::Borrowed(&self.about),
@@ -255,7 +290,10 @@ impl Notice {
             return (item.id.to_string(), "#/".to_owned());
         }
         match (&self.conversation_id, self.kind) {
-            (Some(id), _) => (id.to_string(), format!("#/conversa/{id}")),
+            (Some(id), kind) => {
+                let screen = screen_of(kind == Kind::SignInCall || self.proof);
+                (id.to_string(), format!("#/{screen}/{id}"))
+            }
             (None, Kind::NearLimit | Kind::LimitReached) => {
                 ("limit".to_owned(), "#/uso".to_owned())
             }
@@ -405,13 +443,30 @@ impl Inner {
             }
             Happened::Asked(asked) => {
                 let who = self.agent_name(&asked.agent_id).await?;
+                // One made to sign in on a site says so, and why, in place of what was asked.
+                let called = match asked.approval.kind {
+                    StepKind::Handover => {
+                        let id = asked.approval.id.clone();
+                        self.store.called_to_sign_in(id).await?
+                    }
+                    _ => None,
+                };
+                let (kind, about) = match &called {
+                    Some(_) => (
+                        Kind::SignInCall,
+                        asked.approval.reason.clone().unwrap_or_default(),
+                    ),
+                    None => (Kind::Request, buttons::asked_for(&asked)),
+                };
                 Notice {
-                    about: buttons::asked_for(&asked),
+                    about,
+                    person: called,
                     by_hand: by_hand(&asked),
+                    proof: asked.approval.proof,
                     conversation_id: Some(asked.conversation_id),
                     approval_id: Some(asked.approval.id),
                     change: asked.approval.change,
-                    ..Notice::of(Kind::Request, who)
+                    ..Notice::of(kind, who)
                 }
             }
             Happened::Ended {
@@ -495,6 +550,18 @@ impl Inner {
                 conversation_id: Some(conversation_id),
                 person: Some(person),
                 ..Notice::of(Kind::NoAccess, name)
+            },
+            Happened::Flow {
+                news,
+                name,
+                about,
+                conversation_id,
+                person,
+            } => Notice {
+                conversation_id,
+                person: Some(person),
+                about,
+                ..Notice::of(Kind::Flow(news), name)
             },
             Happened::RoutineGaveUp {
                 name,
@@ -634,8 +701,8 @@ impl Inner {
         person: PersonId,
         way: &'static str,
     ) -> Result<bool, CoreError> {
-        let urgent =
-            notice.kind == Kind::Request || notice.item.as_ref().is_some_and(|item| item.urgent);
+        let urgent = matches!(notice.kind, Kind::Request | Kind::SignInCall)
+            || notice.item.as_ref().is_some_and(|item| item.urgent);
         if urgent {
             return Ok(false);
         }
@@ -753,7 +820,7 @@ impl Inner {
             let inner = Arc::clone(self);
             let key = Arc::clone(&key);
             let topic = topic(&notice.place().0);
-            let asking = notice.kind == Kind::Request;
+            let asking = matches!(notice.kind, Kind::Request | Kind::SignInCall);
             self.spawn(async move {
                 inner
                     .push_one(&key, subscription, &payload, &topic, asking)
@@ -851,8 +918,13 @@ fn payload(notice: &Notice, with_text: bool, language: Language) -> String {
 
 /// What happened and, only when the person turned it on, how what was said begins.
 fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
+    // Our own words, which say nothing of what was said: they go whether or not text does.
+    if notice.proof {
+        return words.proof.to_owned();
+    }
     let happened = match notice.kind {
         Kind::Request => words.request,
+        Kind::SignInCall => words.call.needed,
         Kind::Answered => words.answered,
         Kind::Failed => words.failed,
         Kind::RoutineFailed => words.routine_failed,
@@ -860,6 +932,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::AutomationOff => words.automation_off,
         Kind::TooOften => words.too_often,
         Kind::NoAccess => words.no_access,
+        Kind::Flow(news) => words.flow[news as usize],
         Kind::GaveUp(failure) => words.gave_up_over(failure),
         Kind::Away => words.away,
         Kind::NearLimit => words.near_limit,
@@ -1047,6 +1120,17 @@ mod tests {
             assert!(!payload(&notice, false, Language::Pt).contains("senha"));
             assert!(payload(&notice, true, Language::Pt).contains(secret));
         }
+    }
+
+    #[test]
+    fn a_call_for_a_proof_leads_to_the_browser_and_says_what_to_do() {
+        let mut notice = notice(Kind::Request, "what the bot wrote");
+        notice.proof = true;
+
+        let said = payload(&notice, false, Language::Pt);
+
+        assert!(said.contains("Marque a caixinha"), "{said}");
+        assert!(said.contains("#/navegador/"), "{said}");
     }
 
     #[test]

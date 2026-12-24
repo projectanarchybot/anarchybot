@@ -23,6 +23,13 @@ data class Me(
 data class Person(
     val id: String,
     val name: String = "",
+    val role: String = "member",
+    /** The role with a name they were given. */
+    val roleId: String? = null,
+    /** Absent while the person is here. */
+    val seenAt: Long? = null,
+    /** The title of the conversation the person has on screen. */
+    val at: String? = null,
 )
 
 @Serializable
@@ -43,8 +50,36 @@ data class Agent(
     val color: String = "blue",
     val removed: Boolean = false,
     val freeSince: Long? = null,
+    /** What runs it (`claude`, `codex` or `acp`) and on which model, which say whether it sees what is shown to it. */
+    val engine: String = "",
+    val model: String = "",
     /** Until when it starts nothing. */
     val pausedUntil: Long? = null,
+    /** Kept with its conversations, and out of work until brought back. */
+    val retired: Boolean = false,
+    /** What it spent this month. */
+    val spentUsd: Double = 0.0,
+    /** Part of `spentUsd` was worked out from tokens. */
+    val spentEstimated: Boolean = false,
+    /** Lent only to be used: its page is not changed. */
+    val useOnly: Boolean = false,
+)
+
+/** The models of a service of models, or of another tool. */
+@Serializable
+data class ProviderModels(
+    val id: String,
+    val name: String = "",
+    val models: List<String> = emptyList(),
+)
+
+/** Every model a bot may be given: by program, by service of models and by other tool. */
+@Serializable
+data class Models(
+    val claude: List<String> = emptyList(),
+    val codex: List<String> = emptyList(),
+    val providers: List<ProviderModels> = emptyList(),
+    val tools: List<ProviderModels> = emptyList(),
 )
 
 @Serializable
@@ -85,6 +120,8 @@ data class Approval(
     val change: Proposed? = null,
     /** Asked every time, so "always" is not offered. */
     val eachTime: Boolean = false,
+    /** A call for a proof of being human, which is done in the browser. */
+    val proof: Boolean = false,
 )
 
 @Serializable
@@ -123,10 +160,19 @@ data class Project(
     val name: String = "",
 )
 
+/** What was spent this month, and the limit of everybody. */
+@Serializable
+data class Spend(
+    val usedUsd: Double = 0.0,
+    val limitUsd: Double? = null,
+    val estimated: Boolean = false,
+)
+
 @Serializable
 data class Workspace(
     val me: Me? = null,
     val people: List<Person> = emptyList(),
+    val spend: Spend? = null,
     val project: Project? = null,
     val agents: List<Agent> = emptyList(),
     val modes: List<Mode> = emptyList(),
@@ -138,11 +184,23 @@ data class Workspace(
     val runs: List<FlowRun> = emptyList(),
     /** Who has a calendar linked. */
     val calendarOf: List<String> = emptyList(),
+    /** Who has an account of e-mail linked, and what says its messages changed. */
+    val mailOf: List<String> = emptyList(),
+    val mailRev: Long = 0,
     /** Another one means the things, or the events, are to be asked for again. */
     val itemsRev: Long = 0,
     val calendarRev: Long = 0,
+    /** Another one means what is known of the person is to be asked for again. */
+    val memoryRev: Long = 0,
+    /** Another one means the files are to be asked for again. */
+    val filesRev: Long = 0,
+    val automationsRev: Long = 0,
+    val flowsRev: Long = 0,
     /** `off` or `on`, and nothing where the server cannot hear and speak. */
     val voice: String? = null,
+    val models: Models = Models(),
+    /** What a call needs is on the server. */
+    val calls: Boolean = false,
 )
 
 @Serializable
@@ -156,6 +214,7 @@ data class Group(
 @Serializable
 data class Folder(
     val id: String,
+    val projectId: String = "",
     val name: String = "",
 )
 
@@ -181,6 +240,7 @@ data class Way(
 @Serializable
 data class FlowRun(
     val id: String,
+    val flowId: String = "",
     val conversationId: String,
     val name: String = "",
     val state: String = "running",
@@ -230,6 +290,23 @@ data class Message(
     val by: String? = null,
     /** What the bot changed of how things are, which the person can take back. */
     val adjustments: List<Adjustment> = emptyList(),
+    /** What a form opened by a link brought, shown as a card. */
+    val form: ArrivedForm? = null,
+)
+
+@Serializable
+data class FormAnswer(
+    val label: String = "",
+    val kind: String = "",
+    val value: String = "",
+)
+
+@Serializable
+data class ArrivedForm(
+    val title: String = "",
+    val from: String? = null,
+    val agentId: String = "",
+    val answers: List<FormAnswer> = emptyList(),
 )
 
 @Serializable
@@ -253,6 +330,9 @@ data class Conversation(
     val hasOlder: Boolean = false,
     val activities: List<Activity> = emptyList(),
     val attachments: List<Attachment> = emptyList(),
+    /** The ended calls, the oldest first. */
+    val calls: List<CallRecord> = emptyList(),
+    /** The one marked or going on, and the ended ones, the oldest first. */
     val meetings: List<Meeting> = emptyList(),
 )
 
@@ -293,6 +373,17 @@ data class Home(
     val ready: List<Ready> = emptyList(),
     val coming: List<Coming> = emptyList(),
     val away: Away? = null,
+    /** What makes their week a good one: nothing until they choose. */
+    val week: List<WeekNumber> = emptyList(),
+)
+
+/** `done` is absent while there is nothing to count by. Money is in cents of `currency`. */
+@Serializable
+data class WeekNumber(
+    val label: String,
+    val done: Long? = null,
+    val of: Long = 0,
+    val currency: String? = null,
 )
 
 /** One thing to hear, spoken by the server at `/listen/{id}`. */
@@ -325,4 +416,7 @@ data class CallNews(
     val state: String? = null,
     val number: Int = 0,
     val text: String = "",
+    val markdown: String = "",
+    val minutes: Int = 0,
+    val why: String? = null,
 )

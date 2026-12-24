@@ -103,7 +103,7 @@ fun TaskSheet(
         WhoDoes(state.bots, bot, { bot = it }, w.board_later)
         Label(w.board_when)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            Button(if (day.isEmpty()) w.board_when else w.dayFor(day), pickDay, Modifier.weight(1f))
+            Button(if (day.isEmpty()) w.board_when else w.dayFor(day), pickDay, Modifier.weight(1f).testTag("taskDay"))
             if (day.isNotEmpty()) Button(w.remove, { day = "" }, look = Look.Quiet)
         }
         Submit(w.form_save, ::save, Modifier.testTag("saveTask"), enabled = name.isNotBlank())

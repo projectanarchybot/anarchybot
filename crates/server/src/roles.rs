@@ -76,6 +76,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Skill { .. }
         | Command::SkillVersions { .. }
         | Command::Skills
+        | Command::SkillFindings
         | Command::Sources { .. }
         | Command::Persona
         | Command::ReadyBots
@@ -163,6 +164,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ReadBots { .. }
         | Command::AcceptBots { .. }
         | Command::LearnFrom { .. }
+        | Command::JoinSkills { .. }
         | Command::EndCalendarFeed
         | Command::FinishItem { .. }
         | Command::KeepRoutines { .. }
@@ -172,6 +174,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::MailList { .. }
         | Command::MailMessage { .. }
         | Command::MoveItem { .. }
+        | Command::Performance { .. }
         | Command::NewCalendarFeed
         | Command::NewCallAddress { .. }
         | Command::OpenPreview { .. }
@@ -199,6 +202,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveMemoryNote { .. }
         | Command::RemoveMemoryPage { .. }
         | Command::RemoveSkill { .. }
+        | Command::AnswerSkillFinding { .. }
         | Command::RenameConversation { .. }
         | Command::RestoreMemoryVersion { .. }
         | Command::RestoreSkillVersion { .. }
@@ -206,6 +210,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RevealItemField { .. }
         | Command::RunFlow { .. }
         | Command::RunRoutine { .. }
+        | Command::AnswerRecipe { .. }
         | Command::SaveItem { .. }
         | Command::SendMailDraft { .. }
         | Command::SharePage { .. }
@@ -226,6 +231,17 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Stop { .. }
         | Command::StopAssembly
         | Command::StopFlow { .. }
+        | Command::FlowForm { .. }
+        | Command::PutFlowForm { .. }
+        | Command::SwitchFlowForm { .. }
+        | Command::NewFlowFormLink { .. }
+        | Command::MendStep { .. }
+        | Command::FlowSources { .. }
+        | Command::RunFlowItems { .. }
+        | Command::StopFlowItems { .. }
+        | Command::GoFlowItems { .. }
+        | Command::FlowVersions { .. }
+        | Command::RestoreFlow { .. }
         | Command::TestAutomation { .. }
         | Command::TickPage { .. }
         | Command::Typing { .. }
@@ -248,7 +264,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AnswerOffer { .. }
         // One's own first bot, which someone invited makes too, or leaves for later.
         | Command::StartAssistant { .. }
-        | Command::BotLater => Role::Member,
+        | Command::BotLater
+        // Gives a bot one's own browser, which whoever only reads does not.
+        | Command::LinkExtension => Role::Member,
         // The people and how the bots work for everybody, without seeing what is private.
         Command::AddBot { .. }
         // As many bots as it has.
@@ -293,6 +311,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::OpenTerminal { .. }
         | Command::PutAccount { .. }
         | Command::PutConnector { .. }
+        | Command::TestConnector { .. }
+        | Command::ReadyServices
         | Command::LinkTeam { .. }
         | Command::PutProvider { .. }
         | Command::PutSecret { .. }
@@ -399,7 +419,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 353);
+        assert_eq!(kinds.len(), 372);
         Ok(())
     }
 }

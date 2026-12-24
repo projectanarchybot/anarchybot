@@ -7,7 +7,7 @@ use super::*;
 
 const NOBODY: &str = "00000000-0000-4000-8000-000000000000";
 
-fn put(id: &str, agent: &str, on: bool) -> Value {
+pub(super) fn put(id: &str, agent: &str, on: bool) -> Value {
     json!({"type": "putRoutine", "routine": {
         "id": id, "name": "Avisos", "agentId": agent, "task": "echo Chegou.", "on": on,
         "when": {"kind": "call"}, "zone": "America/Sao_Paulo", "where": "same",

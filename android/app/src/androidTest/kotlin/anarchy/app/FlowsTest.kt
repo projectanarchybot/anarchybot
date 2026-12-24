@@ -2,90 +2,42 @@
 // comes in to it.
 package anarchy.app
 
-import anarchy.app.notify.Alive
+import anarchy.app.ui.dayFor
 import anarchy.shared.contract.Command
-import anarchy.testing.Walk
 import anarchy.testing.outputs
+import anarchy.testing.shell
 import anarchy.testing.until
-import android.Manifest
 import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ShortcutManager
 import android.net.Uri
 import android.provider.MediaStore
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import kotlinx.serialization.json.JsonObject
-import org.junit.After
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-
-private const val SHOWN_MS = 10_000L
-private const val PIN = "1234"
+import java.time.LocalDate
 
 /** What the imitated voice hears in any recording, without the full stop of the sentence. */
 private const val HEARD = "Lembra de pagar a conta de luz sexta"
 
 @RunWith(AndroidJUnit4::class)
-class FlowsTest : Walk() {
-    @get:Rule
-    val notices: GrantPermissionRule =
-        GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
-
-    private val graph = context.graph
-    private val device = UiDevice.getInstance(instrumentation)
-    private val words get() = graph.words()
-
-    @After
-    fun unlock() {
-        shell("locksettings clear --old $PIN")
-    }
-
-    /**
-     * Pressed as a screen reader does, for a button just typed or scrolled to: the keyboard may still
-     * be coming or changing, and a finger aimed at the button lands on what moves into its place.
-     */
-    private fun press(matcher: SemanticsMatcher) {
-        node(matcher and isEnabled()).performSemanticsAction(SemanticsActions.OnClick)
-    }
-
-    /** By the arrow on the screen: the back of the system first closes the keyboard, when there is one. */
-    private fun goBack() = tap(hasContentDescription(words.back))
-
-    private fun say(text: String) {
-        node(tag("ask")).performTextInput(text)
-        press(tag("send"))
-    }
-
-    /** Light and dark, beside which the pictures of the web at the same width are looked at. */
-    private fun picture(name: String) {
-        for (theme in listOf("light", "dark")) {
-            instrumentation.runOnMainSync { graph.choices.theme(theme) }
-            keepScreen("$name-$theme")
-        }
-    }
-
+class FlowsTest : Walking() {
     @Test
     fun aWalkThroughTheApp() {
         graph.guarded = false
@@ -119,19 +71,14 @@ class FlowsTest : Walk() {
         await(hasText(words.enter_title))
         picture("entrar")
         everythingIsNamed()
-        node(tag("address")).performTextInput("http://127.0.0.1:$port")
-        node(tag("code")).performTextInput(argument("code"))
-        press(hasText(words.enter_button))
+        enter()
         await(hasText(words.noBot_title))
         picture("inicio-sem-bots")
     }
 
     private fun makingABot() {
         tap(hasText(words.createBot))
-        node(tag("botName")).performTextInput("Nina")
-        node(tag("botDoes")).performTextInput("Ajuda no dia a dia")
-        node(tag("shape-arch")).performScrollTo().performClick()
-        node(tag("color-orange")).performScrollTo().performClick()
+        makeBot()
         picture("novo-bot")
         everythingIsNamed()
         reach(tag("createBot"))
@@ -222,22 +169,6 @@ class FlowsTest : Walk() {
             ?.workspace
             ?.requests
 
-    /** The link kept while the app is not seen, so that notices are the way. */
-    private fun keepOpen(on: Boolean) =
-        instrumentation.runOnMainSync {
-            graph.choices.keepOpen(on)
-            if (on) Alive.start(context) else Alive.stop(context)
-        }
-
-    private fun leaveTheScreen() {
-        device.pressHome()
-        // The screen takes its time to leave, and a request seen on it makes no notice.
-        until("the app is still in front") { !graph.visible }
-    }
-
-    /** Back to the screen that was there, not to a second one over it. */
-    private fun comeBack() = arrive {}
-
     private fun voice() =
         graph.session
             ?.state
@@ -297,30 +228,7 @@ class FlowsTest : Walk() {
         await(tag("ask"))
     }
 
-    /** A button of a form or a sheet that may be below what shows of it. */
-    private fun reach(matcher: SemanticsMatcher) {
-        node(matcher).performScrollTo()
-        press(matcher)
-    }
-
-    /** As the launcher, a notice or another app do, over the screen that is there. */
-    private fun arrive(how: Intent.() -> Unit) {
-        context.startActivity(
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .apply(how),
-        )
-    }
-
     private fun arriveAt(place: String) = arrive { putExtra(EXTRA_PLACE, place) }
-
-    private fun largeAndBack(name: String) {
-        shell("settings put system font_scale 2.0")
-        compose.waitForIdle()
-        picture("$name-letras-grandes")
-        shell("settings put system font_scale 1.0")
-        compose.waitForIdle()
-    }
 
     private fun arrangingTheBoard() {
         goBack()
@@ -330,6 +238,12 @@ class FlowsTest : Walk() {
         device.setOrientationLeft()
         await(hasText("Comprar o presente"))
         device.setOrientationNatural()
+        // A day chosen on a screen that turned under the calendar of the system stays chosen.
+        reach(tag("taskDay"))
+        device.setOrientationLeft()
+        device.wait(Until.findObject(By.res("android", "button1")), SHOWN_MS)!!.click()
+        device.setOrientationNatural()
+        await(tag("taskDay") and hasText(words.dayFor(LocalDate.now().toString())))
         reach(tag("saveTask"))
         await(hasText("Comprar o presente"))
         picture("quadro")
@@ -361,6 +275,11 @@ class FlowsTest : Walk() {
         node(hasContentDescription(words.linking_user)).performTextInput("ana")
         node(hasContentDescription(words.linking_password)).performTextInput("senha-do-app")
         press(hasText(words.linking_link))
+        // Linked, what is ready to be made is offered, as the web does; here it is left for later.
+        await(tag("offers"))
+        picture("agenda-ofertas")
+        everythingIsNamed()
+        tap(hasText(pages.linking_offers_later))
         await(hasText("Reunião", substring = true))
         tap(tag("addEvent"))
         node(tag("eventName")).performTextInput("Dentista")

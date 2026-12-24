@@ -4,6 +4,7 @@ package anarchy.app.widgets
 
 import anarchy.app.EXTRA_PLACE
 import anarchy.app.MainActivity
+import anarchy.app.call.DialActivity
 import anarchy.shared.generated.Art
 import anarchy.shared.generated.DarkPalette
 import anarchy.shared.generated.LightPalette
@@ -30,7 +31,7 @@ import androidx.glance.color.ColorProvider as DayNight
 import androidx.glance.unit.ColorProvider as OneColor
 
 /** The colour something goes by in a scene. */
-private fun Palette.tone(name: String): Color =
+internal fun Palette.tone(name: String): Color =
     when (name) {
         "muted" -> muted
         "field" -> field
@@ -87,8 +88,16 @@ class Paint(
                 )
             }
 
+            is Tap.Call -> {
+                actionStartActivity(DialActivity.intent(context, tap.bot))
+            }
+
             Tap.Choose -> {
                 actionStartActivity(ConfigureActivity.intent(context, appWidgetId))
+            }
+
+            is Tap.Hear -> {
+                actionSendBroadcast(ActionReceiver.hear(context, server, person, tap.piece))
             }
 
             is Tap.Do -> {

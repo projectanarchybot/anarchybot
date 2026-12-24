@@ -3,8 +3,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::{
     Agent, AgentId, AgentTurn, Asked, Barred, ConversationId, CutBy, Down, Engine, Failure,
     FailureKind, Interrupted, KeptBriefing, Line, MeetingPart, Message, MessageId, PersonId,
-    ReadyToStart, Recalled, StartedTurn, StepStatus, Store, StoreError, SwitchWhy, Switched,
-    TurnEnd, TurnId, TurnResult, TurnState, Via,
+    ReadyToStart, Recalled, RoutineModel, StartedTurn, StepStatus, Store, StoreError, SwitchWhy,
+    Switched, TurnEnd, TurnId, TurnResult, TurnState, Via,
     accounts::{self, model_of},
     agents::agent,
     approvals, apps, asker, attachments, audience, automations, board, briefing, care,
@@ -35,9 +35,9 @@ pub enum Next {
 }
 
 impl Store {
-    /// Takes the next turn out of the queue: the oldest one whose conversation is free and whose
-    /// bot has not as many running as `of_one`, not counting those that wait for the person nor
-    /// what a teammate waits for.
+    /// Takes the next turn out of the queue: the most urgent, then the oldest, whose conversation
+    /// is free and whose bot has not as many running as `of_one`, not counting those that wait for
+    /// the person nor what a teammate waits for.
     ///
     /// # Errors
     ///
@@ -47,15 +47,18 @@ impl Store {
         answer_id: MessageId,
         at: i64,
         of_one: u32,
+        codex_models: Option<Vec<String>>,
     ) -> Result<Option<Next>, StoreError> {
         let change = move |connection: &Connection| {
             // What a teammate waits for starts beside it, but never beside who is speaking. What
-            // was left to be done beside a talk starts at once.
+            // was left to be done beside a talk starts at once, and so does a step of a flow beside
+            // one of the same run that another bot is on.
             let sql = "SELECT id, conversation_id, agent_id, asked FROM turns t
                 WHERE state = 'queued' AND (t.aside = 2 OR NOT EXISTS (
                     SELECT 1 FROM turns r
                     WHERE r.conversation_id = t.conversation_id AND r.state = 'running'
                         AND r.aside < 2
+                        AND NOT (t.run IS NOT NULL AND r.run IS t.run AND r.agent_id <> t.agent_id)
                         AND (r.aside = 0 OR r.agent_id = t.agent_id OR t.asked = 0)))
                     AND (t.resets_at IS NULL OR t.resets_at <= ?1)
                     AND (t.asked = 1 OR (SELECT count(*) FROM turns b
@@ -71,7 +74,10 @@ impl Store {
                     -- It waits to be answered with another, for as long as that one does.
                     AND NOT EXISTS (
                         SELECT 1 FROM turns l WHERE l.id = t.joined AND l.state = 'queued')
-                ORDER BY id LIMIT 1";
+                -- The urgent task first, then the rest, then what has no hurry.
+                ORDER BY ifnull((SELECT max(c.priority) FROM items c
+                        WHERE c.conversation_id = t.conversation_id AND c.working), 'normal')
+                    DESC, id LIMIT 1";
             let next = connection
                 .prepare_cached(sql)?
                 .query_row(params![at, of_one], |row| {
@@ -111,10 +117,12 @@ impl Store {
                 agent_id,
                 answer_id,
                 at,
+                codex_models.as_deref(),
             )?;
             // One the person wrote to meanwhile answers by itself, and the others after it.
             if turn.routine && turn.news.len() == 1 {
-                turn.joined = together::begin_joined(connection, &turn, at)?;
+                turn.joined =
+                    together::begin_joined(connection, &turn, at, codex_models.as_deref())?;
             }
             Ok(Some(Next::Started(Box::new(turn))))
         };
@@ -675,8 +683,9 @@ pub(crate) fn begin(
     agent_id: AgentId,
     answer_id: MessageId,
     at: i64,
+    codex_models: Option<&[String]>,
 ) -> Result<StartedTurn, StoreError> {
-    let agent = agent(connection, &agent_id)?;
+    let mut agent = agent(connection, &agent_id)?;
     let sql = "SELECT ifnull(max(seq), 0) FROM messages WHERE conversation_id = ?1";
     let latest: i64 = connection
         .prepare_cached(sql)?
@@ -688,6 +697,13 @@ pub(crate) fn begin(
         .prepare_cached(sql)?
         .execute(params![answer_id, conversation_id, agent_id, at])?;
     let answer_seq = connection.last_insert_rowid();
+    // A run of a routine with a model of its own is of it, while it exists.
+    if let Some(own) = routines::model_of_run(connection, &conversation_id, latest, &agent_id)?
+        && exists(connection, &own, codex_models)?
+    {
+        agent.profile.engine = own.engine;
+        agent.profile.model = own.model;
+    }
     let via = via(connection, &agent)?;
     let account = via.id();
     let unpriced = model_of(&agent.profile.model).0.is_some();
@@ -932,6 +948,23 @@ fn switched(
             SwitchWhy::Changed
         },
     }))
+}
+
+/// Whether a model can still be worked with: its service or tool is there and on, and still
+/// offers it. Of Codex, when it is known which it has.
+fn exists(
+    connection: &Connection,
+    own: &RoutineModel,
+    codex_models: Option<&[String]>,
+) -> rusqlite::Result<bool> {
+    let name = model_of(&own.model).1;
+    let offers = |models: &[String]| models.iter().any(|one| one == name);
+    Ok(match accounts::via(connection, own.engine, &own.model)? {
+        Via::Gone | Via::Off(_) => false,
+        Via::Provider(provider) => offers(&provider.models),
+        Via::Tool(tool) => name.is_empty() || offers(&tool.models),
+        Via::Account(_) => own.engine != Engine::Codex || codex_models.is_none_or(offers),
+    })
 }
 
 /// What the answers of an agent cut since a time had done, or `None` when they did nothing and

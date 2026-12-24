@@ -19,6 +19,8 @@
   // Only under an answer of a watch, or one with a file the bot made.
   const newsCard = lazy(() => import('./NewsCard.svelte'))
   const madeFiles = lazy(() => import('./MadeFiles.svelte'))
+  // Only where a form opened by a link brought something.
+  const formCard = lazy(() => import('./FormCard.svelte'))
   /** Characters under which no answer is folded, so that nothing is downloaded to say so. */
   const SHORT = 600
 </script>
@@ -224,8 +226,9 @@
     </div>
   </article>
 {:else}
-  <article class="group flex flex-col items-end gap-1.5" id="message-{message.id}" data-found={found} tabindex="-1" bind:this={row} {...held}>
-    <h2 class={writer ? 'text-13 text-muted' : 'sr-only'}>{writer ?? t.you}, {at}</h2>
+  <!-- What a form brought is from outside the house: it stands on the side of what comes in. -->
+  <article class={['group flex flex-col gap-1.5', message.form ? 'items-start' : 'items-end']} id="message-{message.id}" data-found={found} tabindex="-1" bind:this={row} {...held}>
+    <h2 class={writer && !message.form ? 'text-13 text-muted' : 'sr-only'}>{message.form?.title ?? writer ?? t.you}, {at}</h2>
     {#if message.routine !== undefined}<Tag><Icon name="calendarClock" size={14} />{t.fromRoutine(message.routine)}</Tag>{/if}
     {#if message.app !== undefined}<Tag><Icon name="plug" size={14} />{t.fromApp(message.app)}</Tag>{/if}
     {#if message.quotes.length > 0}
@@ -234,40 +237,47 @@
     {#if message.uses.length > 0}
       {#await loadConversing() then { Used }}<Used uses={message.uses} />{/await}
     {/if}
-    <div class="flex items-center justify-end gap-2.5 self-stretch">
-      <!-- There from the start, so that screen readers hear the change. -->
-      <span class="flex-none text-13 text-muted empty:hidden" role="status">{message.readBy ? t.readBy(app.agent(message.readBy).name) : ''}</span>
-      {#if pinnable}
-        <!-- Seen with the pointer on the message; under fingers it takes no room, and holding opens it. -->
-        <span class="flex flex-none opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[:popover-open]:opacity-100 pointer-coarse:sr-only">
-          {#snippet said()}
-            <IconButton icon="ellipsis" label={t.saidOptions} size={32} onclick={() => (asked = 'press')} />
-          {/snippet}
-          {#if asked}
-            {#await loadConversing()}
+    {#if message.form}
+      {const form = $derived(message.form)}
+      {#await formCard() then { default: FormCard }}
+        <FormCard {form} at={message.at} running={app.workspace?.runs?.some((run) => run.conversationId === conversation.id && run.state === 'running') ?? false} />
+      {/await}
+    {:else}
+      <div class="flex items-center justify-end gap-2.5 self-stretch">
+        <!-- There from the start, so that screen readers hear the change. -->
+        <span class="flex-none text-13 text-muted empty:hidden" role="status">{message.readBy ? t.readBy(app.agent(message.readBy).name) : ''}</span>
+        {#if pinnable}
+          <!-- Seen with the pointer on the message; under fingers it takes no room, and holding opens it. -->
+          <span class="flex flex-none opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[:popover-open]:opacity-100 pointer-coarse:sr-only">
+            {#snippet said()}
+              <IconButton icon="ellipsis" label={t.saidOptions} size={32} onclick={() => (asked = 'press')} />
+            {/snippet}
+            {#if asked}
+              {#await loadConversing()}
+                {@render said()}
+              {:then { PinMenu }}
+                <PinMenu bind:this={menu} {conversation} messageId={message.id} held={asked === 'hold'} />
+              {/await}
+            {:else}
               {@render said()}
-            {:then { PinMenu }}
-              <PinMenu bind:this={menu} {conversation} messageId={message.id} held={asked === 'hold'} />
-            {/await}
-          {:else}
-            {@render said()}
-          {/if}
-        </span>
-      {/if}
-      <svelte:element
-        this={recording ? 'div' : 'p'}
-        class={[
-          'max-w-[500px] rounded-[22px] rounded-br-lg px-4.5 py-[13px] text-15 [overflow-wrap:anywhere] max-mid:max-w-[84%] max-mid:px-4 max-mid:py-3',
-          !recording && 'whitespace-pre-wrap',
-          message.readBy ? 'bg-blue-soft' : 'bg-field max-mid:bg-strong max-mid:text-on-strong',
-        ]}
-      >
-        {#if recording}
-          {#await audioMessage() then { default: AudioMessage }}<AudioMessage {recording} />{/await}
-          <p class="whitespace-pre-wrap">{message.plainText}</p>
-        {:else}{message.plainText}{/if}
-      </svelte:element>
-    </div>
+            {/if}
+          </span>
+        {/if}
+        <svelte:element
+          this={recording ? 'div' : 'p'}
+          class={[
+            'max-w-[500px] rounded-[22px] rounded-br-lg px-4.5 py-[13px] text-15 [overflow-wrap:anywhere] max-mid:max-w-[84%] max-mid:px-4 max-mid:py-3',
+            !recording && 'whitespace-pre-wrap',
+            message.readBy ? 'bg-blue-soft' : 'bg-field max-mid:bg-strong max-mid:text-on-strong',
+          ]}
+        >
+          {#if recording}
+            {#await audioMessage() then { default: AudioMessage }}<AudioMessage {recording} />{/await}
+            <p class="whitespace-pre-wrap">{message.plainText}</p>
+          {:else}{message.plainText}{/if}
+        </svelte:element>
+      </div>
+    {/if}
     {#if files.length > 0}
       {#await loadConversing() then { SentFiles }}<SentFiles {files} />{/await}
     {/if}

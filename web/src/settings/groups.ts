@@ -4,7 +4,7 @@ import type { IconSource } from '../ui/icons'
 import { more } from '../ui/moreIcons'
 
 /** Every card of the settings. The ones that are not a group show on a phone inside another screen. */
-export type CardName = SettingsGroup | 'servidores' | 'aperto' | 'tema' | 'idioma' | 'onde' | 'instalar' | 'voz' | 'navegador' | 'oferecer' | CareCard | GeneralCard
+export type CardName = SettingsGroup | 'servidores' | 'aperto' | 'tema' | 'idioma' | 'onde' | 'instalar' | 'voz' | 'navegador' | 'extensao' | 'oferecer' | CareCard | GeneralCard
 
 /** The cards about keeping the server well. */
 type CareCard = 'espaco' | 'outrosApps' | 'certo' | 'ligacao'
@@ -53,6 +53,7 @@ export const groupLooks: Record<CardName, Look> = {
   idioma: { icon: more.languages, tone: 'green' },
   voz: { icon: 'mic', tone: 'blue' },
   navegador: { icon: 'globe', tone: 'blue' },
+  extensao: { icon: more.mousePointer, tone: 'blue' },
   espaco: { icon: more.server, tone: 'blue' },
   outrosApps: { icon: 'plug', tone: 'violet' },
   certo: { icon: more.wrench, tone: 'orange' },

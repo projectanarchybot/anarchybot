@@ -23,7 +23,7 @@
 
   function summary({ role, answers, bots }: NamedRole): string {
     if (role === 'admin') return t.namedRoles.cares
-    return role === 'viewer' ? t.namedRoles.watches : t.namedRoles.talks(bots?.length, answers)
+    return role === 'viewer' ? t.namedRoles.watches : t.namedRoles.talks(bots?.length ?? -1, answers)
   }
 </script>
 
