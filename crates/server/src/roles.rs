@@ -77,6 +77,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SkillVersions { .. }
         | Command::Skills
         | Command::SkillFindings
+        | Command::SkillExamples { .. }
         | Command::Sources { .. }
         | Command::Persona
         | Command::ReadyBots
@@ -186,6 +187,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::PutMailDraft { .. }
         | Command::PutMemoryPage { .. }
         | Command::PutSkill { .. }
+        | Command::KeepExample { .. }
+        | Command::RemoveExample { .. }
+        | Command::ProofCost { .. }
+        | Command::ProveSkill { .. }
         | Command::Reassign { .. }
         | Command::RefreshCalendars
         | Command::RefreshMail
@@ -339,6 +344,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SignIn { .. }
         | Command::SignOut { .. }
         | Command::SkillFolder { .. }
+        | Command::SkillFolderFiles { .. }
         | Command::StopInstalling
         | Command::Terminals
         | Command::TestProvider { .. }
@@ -419,7 +425,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 372);
+        assert_eq!(kinds.len(), 378);
         Ok(())
     }
 }

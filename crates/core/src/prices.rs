@@ -1,8 +1,11 @@
-//! What the turns of an engine that reports no cost are worth, from their tokens.
+//! What the turns of an engine that reports no cost are worth, from their tokens, and what one is
+//! about to cost, to say it before it is asked.
 //!
 //! Standard tier, short context, in US$ per million tokens, as read on 2026-12-22 from
 //! <https://developers.openai.com/api/docs/pricing>. Codex does not say how long each request was
 //! nor what it wrote to the cache, so neither the long context price nor the cache writes count.
+//!
+//! The ones of Claude, by the names its tool gives them, are those of 2026-12-24.
 
 use anarchy_engine::TokenUsage;
 
@@ -25,8 +28,13 @@ const fn price(model: &'static str, input: f64, cached_input: f64, output: f64) 
 /// The dearest one, which also prices a model that is not here: a limit must never fail open.
 const DEAREST: Price = price("gpt-6-astra", 10.0, 1.0, 50.0);
 
-/// The models Codex offers, and the ones it has just stopped offering.
-const PRICES: [Price; 10] = [
+/// The models Codex offers and the ones it has just stopped offering, and those of Claude, whose
+/// tool says what a turn cost and is asked here only what one would.
+static PRICES: [Price; 13] = [
+    price("opus", 4.0, 0.2, 20.0),
+    price("sonnet", 2.0, 0.1, 10.0),
+    // What it reads from the cache is taken at the full price: never under what it costs.
+    price("haiku", 0.1, 0.1, 0.5),
     price("gpt-6.3-astra", 8.0, 0.4, 40.0),
     price("gpt-6.2-astra", 8.0, 0.4, 40.0),
     price("gpt-6.2-sol", 2.0, 0.1, 10.0),
@@ -53,10 +61,19 @@ pub(crate) fn cheapest(models: &[String]) -> Option<&str> {
 }
 
 pub(crate) fn estimate(model: &str, usage: TokenUsage) -> f64 {
-    let price = PRICES
-        .iter()
-        .find(|price| price.model == model)
-        .unwrap_or(&DEAREST);
+    worth(found(model).unwrap_or(&DEAREST), usage)
+}
+
+/// [`estimate`] for a model whose price is known here, and `None` for another.
+pub(crate) fn known(model: &str, usage: TokenUsage) -> Option<f64> {
+    found(model).map(|price| worth(price, usage))
+}
+
+fn found(model: &str) -> Option<&'static Price> {
+    PRICES.iter().find(|price| price.model == model)
+}
+
+fn worth(price: &Price, usage: TokenUsage) -> f64 {
     // Far below the numbers an f64 cannot hold exactly.
     let dollars = |tokens: u64, per_million: f64| tokens as f64 * per_million / 1e6;
     dollars(usage.input, price.input)
@@ -78,6 +95,8 @@ mod tests {
 
         assert!((estimate("gpt-6.1-terra", million) - 6.05).abs() < 1e-9);
         assert!((estimate("something-new", million) - 61.0).abs() < 1e-9);
+        assert_eq!(known("something-new", million), None);
+        assert!(known("sonnet", million).is_some_and(|cost| (cost - 12.1).abs() < 1e-9));
         let dearest = PRICES.iter().all(|price| {
             price.input <= DEAREST.input
                 && price.cached_input <= DEAREST.cached_input

@@ -73,6 +73,28 @@ pub(crate) async fn keep_document(
     answer(kept.await)
 }
 
+/// A file on its way to a skill, kept until one is saved with it.
+pub(crate) async fn keep_skill_file(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Query(Named { name }): Query<Named>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    if let Some(refusal) = refused(&app, declared(&headers)).await {
+        return refusal;
+    }
+    let kept = async {
+        let mut upload = app.core.upload_skill_file(&name, who.person).await?;
+        if !take(&mut upload, body).await? {
+            return Ok(None);
+        }
+        let file = app.core.keep_skill_file(upload).await?;
+        Ok(Some(json(&file)?))
+    };
+    answer(kept.await)
+}
+
 /// What was made of a file that arrived, as JSON, or nothing when the upload was cut.
 fn answer(made: Result<Option<String>, CoreError>) -> Response {
     match made {

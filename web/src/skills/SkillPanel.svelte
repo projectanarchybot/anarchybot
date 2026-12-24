@@ -12,6 +12,7 @@
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Tag from '../ui/Tag.svelte'
+  import SkillExamples from './SkillExamples.svelte'
   import Suggestion from './Suggestion.svelte'
 
   type Props = { workspace: Workspace; overview: Skills; id: string }
@@ -82,6 +83,7 @@
           {/each}
         </ul>
       </section>
+      <SkillExamples skillId={skill.id} revision={workspace.skillsRev} />
     {/if}
   </div>
 

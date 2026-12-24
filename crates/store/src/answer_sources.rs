@@ -4,7 +4,9 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
-use crate::{ConversationId, MessageId, PersonId, SourceKind, Store, StoreError, TurnId};
+use crate::{
+    ConversationId, Fact, MessageId, PersonId, SourceKind, Store, StoreError, TurnId, facts,
+};
 
 /// Characters of the sentence that stands as the title of a note.
 const TITLE: u32 = 120;
@@ -40,6 +42,9 @@ pub struct ShownSource {
     /// What it points to was deleted.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub gone: bool,
+    /// Of a note: the sentence itself, to say it is right, mend it or forget it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fact: Option<Fact>,
 }
 
 impl Store {
@@ -135,10 +140,15 @@ impl Store {
                         AND (c.owner IS NULL OR c.owner = ?3)
                     ELSE s.owner IS NULL OR s.owner = ?3 END
                 ORDER BY s.rowid";
-            let shown = connection
+            let mut shown: Vec<ShownSource> = connection
                 .prepare_cached(sql)?
                 .query_map(params![message_id, conversation_id, person, TITLE], read)?
                 .collect::<rusqlite::Result<_>>()?;
+            for source in &mut shown {
+                if source.kind == SourceKind::Note {
+                    source.fact = facts::fact(connection, Some(&person), &source.id)?;
+                }
+            }
             Ok(shown)
         })
         .await
@@ -154,5 +164,6 @@ fn read(row: &Row<'_>) -> rusqlite::Result<ShownSource> {
         item_kind: row.get(4)?,
         list: row.get(5)?,
         gone: row.get(6)?,
+        fact: None,
     })
 }

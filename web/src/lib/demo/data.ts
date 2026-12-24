@@ -539,6 +539,25 @@ export const rentSources: AnswerSource[] = [
   { kind: 'mail', id: 'casa.i.1.7', title: 'Reajuste do aluguel', day: `${new Date().getFullYear()}-07-02` },
 ]
 
+/** An answer that something of the memory went with, as the drawing of "Lembrou" shows it. */
+export const carService: Conversation = {
+  id: 'revisao',
+  title: 'Revisão do carro',
+  agentIds: ['nina'],
+  hasOlder: false,
+  messages: [
+    { id: 'car-1', at: at(9, 4), text: 'marca a revisão do carro' },
+    {
+      id: 'car-2',
+      agentId: 'nina',
+      at: at(9, 5),
+      text: 'Marquei para quinta, às 9:00, na oficina de sempre. Levo em conta que você busca o Théo às 12:00.',
+      sourced: true,
+    },
+  ],
+  activities: [],
+}
+
 /** An answer that tries to run code and to call another site. */
 export const hostile: Conversation = {
   ...dependencias,

@@ -657,6 +657,8 @@ export type AnswerSource = {
   list?: string
   /** It was deleted after. */
   gone?: boolean
+  /** Of a note: what the one looking may do with it is done to this. */
+  fact?: Fact
 }
 
 export type Message = {
@@ -1259,7 +1261,27 @@ export type SkillCard = {
 }
 
 /** `agentId` is who wrote the version; absent when the person did. */
-export type Skill = SkillCard & { text: string; agentId?: string; at: number }
+export type Skill = SkillCard & { text: string; files: SkillFile[]; agentId?: string; at: number }
+
+/** A file a skill goes with. */
+export type SkillFile = { id: string; name: string; bytes: number }
+
+/** What was asked that a skill answered, to try a change of it with. */
+export type SkillExample = {
+  id: string
+  /** How what was asked begins. */
+  title: string
+  request: string
+  /** Absent for one that was written and not taken from a conversation. */
+  conversationId?: string
+  at: number
+}
+
+/** `costUsd` is absent when the price of the model is not known. */
+export type ProofCost = { examples: number; costUsd?: number }
+
+/** What one example gave with the skill as it is and as suggested. */
+export type Proved = { title: string; request: string; before: string; after: string }
 
 export type SkillVersion = Pick<Skill, 'version' | 'name' | 'about' | 'text' | 'agentId' | 'at'>
 
@@ -1281,7 +1303,10 @@ export type SkillProposal = {
 export type Skills = { skills: SkillCard[]; proposals: SkillProposal[] }
 
 /** `version` is the one it was written from, 0 for a new skill. */
-export type SkillDraft = Pick<Skill, 'id' | 'name' | 'about' | 'text' | 'icon' | 'color' | 'version' | 'agentIds'>
+export type SkillDraft = Pick<Skill, 'id' | 'name' | 'about' | 'text' | 'icon' | 'color' | 'version' | 'agentIds'> & {
+  /** The ids of its files from now on. Absent: those it has. */
+  files?: string[]
+}
 
 /** Why a skill found in a folder cannot be brought. */
 export type ImportProblem = 'outside' | 'tooBig' | 'notText' | 'incomplete' | 'unreadable'
@@ -1292,6 +1317,10 @@ export type FoundSkill = {
   name: string
   about: string
   text: string
+  /** The folder itself, to ask for its files by. */
+  at: string
+  /** The files that come with it, by name. */
+  files: string[]
   /** How many other files and folders it has, which are left out. */
   ignored: number
   problem?: ImportProblem
@@ -2792,7 +2821,7 @@ export type AutomationQuestion =
 export type BotSource = { path: string; text: string }
 /** Why nothing of what was chosen can be brought. */
 export type FileProblem = 'notOurs' | 'newer' | 'broken' | 'tooBig' | 'tooMany' | 'invalid'
-export type ShownSkill = { name: string; about: string; text: string }
+export type ShownSkill = { name: string; about: string; text: string; files: string[] }
 /** A routine, which has times, or an automation, which has what sets it off. */
 export type ShownTask = { name: string; when?: When; event?: string; tasks: string[] }
 export type ShownBot = {
@@ -2852,6 +2881,16 @@ export type SkillQuestion =
   | { type: 'joinSkills'; id: string }
   | { type: 'answerSkillFinding'; id: string; answer: SkillVerdict }
   | { type: 'skillFolder'; path: string }
+  /** Keeps the files that come with the skill of one of those folders. */
+  | { type: 'skillFolderFiles'; path: string }
+  | { type: 'skillExamples'; skillId: string }
+  /** `conversationId` is where it was asked; absent for one that was written. */
+  | { type: 'keepExample'; id: string; skillId: string; conversationId?: string; request: string }
+  | { type: 'removeExample'; id: string }
+  /** What trying a suggested change would cost. Nothing is asked of a model. */
+  | { type: 'proofCost'; proposalId: string }
+  /** Answers the examples with the skill as it is and as suggested. Nothing is changed. */
+  | { type: 'proveSkill'; proposalId: string }
 
 export type MemoryQuestion =
   | { type: 'memory' }
@@ -3121,6 +3160,10 @@ type ReplyData = {
   skill: Skill
   skillVersions: SkillVersion[]
   skillFolder: FoundSkill[]
+  skillFiles: SkillFile[]
+  skillExamples: SkillExample[]
+  proofCost: ProofCost
+  proved: Proved[]
   handoffs: Handoff[]
   topics: Topic[]
   proposals: Profile[]
@@ -3377,6 +3420,10 @@ export const ANSWERED_IN = {
   skillFindings: 'skillFindings',
   joinSkills: 'joinedSkill',
   skillFolder: 'skillFolder',
+  skillFolderFiles: 'skillFiles',
+  skillExamples: 'skillExamples',
+  proofCost: 'proofCost',
+  proveSkill: 'proved',
   handoffs: 'handoffs',
   topics: 'topics',
   assemble: 'proposals',
@@ -3422,6 +3469,8 @@ export interface Connection {
   /** Keeps a file as a document of the person, outside any conversation. */
   /** `following` tells how far a big one is and gives it up. */
   keepFile(file: File, following?: Following): Promise<Item>
+  /** Keeps a file to be saved with a skill. */
+  keepSkillFile(file: File): Promise<SkillFile>
   /** Gives up a file on its way. */
   cancelUpload?(id: number): void
   send(conversationId: string, message: Message): void

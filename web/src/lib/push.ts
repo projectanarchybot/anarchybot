@@ -1,4 +1,5 @@
 /** This browser as a place to be told, through the push service of its maker. */
+import { fromBase64 } from './base64'
 import { install, isIphone } from './install.svelte'
 import { registerWorker } from './worker'
 
@@ -13,8 +14,7 @@ export function pushSupport(): PushSupport {
   return Notification.permission === 'denied' ? 'blocked' : 'ready'
 }
 
-const bytes = (base64url: string): Uint8Array<ArrayBuffer> =>
-  Uint8Array.from(atob(base64url.replaceAll('-', '+').replaceAll('_', '/')), (letter) => letter.charCodeAt(0))
+const bytes = (base64url: string): Uint8Array<ArrayBuffer> => fromBase64(base64url.replaceAll('-', '+').replaceAll('_', '/'))
 
 const isOf = (subscription: PushSubscription, key: Uint8Array): boolean => {
   const used = new Uint8Array(subscription.options.applicationServerKey ?? new ArrayBuffer(0))

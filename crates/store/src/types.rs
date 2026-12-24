@@ -80,6 +80,8 @@ macro_rules! text_ids {
 
 text_ids!(
     BotTableId,
+    ExampleId,
+    SkillFileId,
     ProjectId,
     AgentId,
     ConversationId,

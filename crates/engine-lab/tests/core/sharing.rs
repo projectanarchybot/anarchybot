@@ -1,20 +1,24 @@
 //! A bot that is duplicated, taken as a file and received from one; and a skill learned from an
 //! answer.
 
+use std::fs;
+
 use anarchy_core::{Accepted, Along, BotSource, FileProblem, READY_BOTS, Secret};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, Color, PersonId, SecretId, SkillDraft, SkillIcon, SkillId, Tools,
-    When,
+    Agent, AgentId, Autonomy, Color, Engine, PersonId, SecretId, SkillDraft, SkillIcon, SkillId,
+    Tools, When,
 };
 use anyhow::{Context, Result};
 use engine_lab::Team;
+use serde_json::{Value, json};
 
 use super::{
     assistant::started,
     automations::{plan as automation, save as save_automation},
-    converse_and_wait, joined, messages,
+    converse_and_wait, joined, last_text, messages,
     routines::{plan as routine, save as save_routine},
-    until_state,
+    skills::draft,
+    team_of_one, until_state,
 };
 
 const ALL: Along = Along {
@@ -51,6 +55,7 @@ async fn skill(team: &Team, name: &str, agent: Option<&AgentId>) -> Result<()> {
         color: Color::Blue,
         version: 0,
         agent_ids: agent.into_iter().cloned().collect(),
+        files: None,
     };
     team.core.save_skill(draft, None).await?;
     Ok(())
@@ -454,5 +459,60 @@ async fn a_ready_bot_arrives_able_to_do_only_what_is_said_of_it() -> Result<()> 
     );
     assert_eq!(names(&team).await?, ["Lia"]);
     assert!(team.core.automations(Some(owner)).await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_files_of_a_skill_come_from_its_folder_and_go_with_the_file_of_a_bot() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let root = team.folder().join("skills");
+    let folder = root.join("orcamento");
+    fs::create_dir_all(&folder)?;
+    let text = "---\nname: Orcamento\ndescription: Faz um orcamento\n---\nPreencha.";
+    fs::write(folder.join("SKILL.md"), text)?;
+    fs::write(folder.join("precos.csv"), "bolo;260")?;
+    let root = root.to_str().context("a folder without a name")?;
+    let found = team.core.read_skill_folder(root).await?;
+    let found = found.first().context("nothing found")?;
+    assert_eq!(found.files, ["precos.csv"]);
+
+    let kept = team.core.keep_skill_folder_files(&found.at).await?;
+    let file_id = kept.first().context("no file")?.id.clone();
+    let skill = SkillDraft {
+        files: Some(vec![file_id.clone()]),
+        ..draft("Orcamento", "Preencha.", &[&nina])
+    };
+    team.core.save_skill(skill, None).await?;
+    let read = format!("tool read_skill {}", json!({"name": "Orcamento"}));
+    let id = converse_and_wait(&team, &nina, &read).await?;
+    let told = last_text(&team, &id).await?;
+    assert!(told.contains("precos.csv"), "{told}");
+
+    let downloaded = team
+        .core
+        .bot_file(vec![nina], ALL, PersonId::owner())
+        .await?;
+    // What it holds goes along, in base64.
+    assert!(
+        downloaded.text.contains("Ym9sbzsyNjA="),
+        "{}",
+        downloaded.text
+    );
+
+    // The screen takes it out, sends it apart and says which file kept here it is.
+    let mut sent: Value = serde_json::from_str(&downloaded.text)?;
+    let entry = &mut sent["bots"][0]["skills"][0]["files"][0];
+    *entry = json!({"name": "precos.csv"});
+    let read = team.core.read_bots(file(&sent.to_string())).await?;
+    let shown = read.bots.first().context("no bot")?;
+    let shown = shown.skills.first().context("no skill")?;
+    assert_eq!(shown.files, ["precos.csv"]);
+    sent["bots"][0]["skills"][0]["files"][0]["id"] = json!(file_id.as_str());
+    let arrived = accept(&team, file(&sent.to_string()), &[0]).await?;
+
+    // With the same words and files it is the skill that was here already.
+    let skills = team.core.skills(Some(PersonId::owner())).await?.skills;
+    assert_eq!(skills.len(), 1);
+    assert!(skills.iter().all(|one| one.agent_ids.contains(&arrived)));
     Ok(())
 }

@@ -15,6 +15,7 @@ import {
   type Reason,
   type ReplyTo,
   type ServerEvent,
+  type SkillFile,
   type ServerFrame,
   type TabFrame,
   type BrowserEvents,
@@ -155,6 +156,10 @@ export class LiveServer implements Connection {
     if (file.size > this.#largest) throw new Refusal('tooBig')
     if (file.size > PIECE) return (await pieces()).sendInPieces(file, { name: file.name }, following ?? { signal: new AbortController().signal })
     return this.#posted(`/documents?${new URLSearchParams({ name: file.name })}`, file)
+  }
+
+  keepSkillFile(file: File): Promise<SkillFile> {
+    return this.#posted(`/skill-files?${new URLSearchParams({ name: file.name })}`, file)
   }
 
   /** Says again what a page that was left had waiting, after the files it waited for. */

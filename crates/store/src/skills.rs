@@ -8,12 +8,13 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, Color, ConversationId, PersonId, ProposalId, Sight, SkillIcon, SkillId, Store,
-    StoreError,
+    AgentId, Color, ConversationId, PersonId, ProposalId, Sight, SkillFile, SkillFileId, SkillIcon,
+    SkillId, Store, StoreError,
     access::{SEEN, seen},
     agents::joined_ids,
     memory::{KEPT_VERSIONS, title_key},
     proposals::make_room,
+    skill_files,
 };
 
 /// Skills the team may have.
@@ -33,6 +34,9 @@ pub struct SkillDraft {
     pub version: u32,
     /// Who uses it from now on.
     pub agent_ids: Vec<AgentId>,
+    /// The files it goes with from now on. Absent: those it has.
+    #[serde(default)]
+    pub files: Option<Vec<SkillFileId>>,
 }
 
 /// A skill as the list shows it.
@@ -55,6 +59,7 @@ pub struct Skill {
     #[serde(flatten)]
     pub card: SkillCard,
     pub text: String,
+    pub files: Vec<SkillFile>,
     /// Who wrote this version.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<AgentId>,
@@ -169,14 +174,17 @@ impl Store {
     pub async fn skill(&self, id: SkillId) -> Result<Skill, StoreError> {
         self.read(move |connection| {
             let sql = format!(
-                "SELECT {CARD}, s.text, s.agent_id, s.changed_at FROM skills s WHERE s.id = ?1"
+                "SELECT {CARD}, s.text, s.agent_id, s.changed_at, s.files
+                FROM skills s WHERE s.id = ?1"
             );
             let found = connection
                 .prepare_cached(&sql)?
                 .query_row([id], |row| {
+                    let files: String = row.get(11)?;
                     Ok(Skill {
                         card: read_card(row)?,
                         text: row.get(8)?,
+                        files: skill_files::described(connection, &files)?,
                         agent_id: row.get(9)?,
                         at: row.get(10)?,
                     })
@@ -232,16 +240,14 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Removes a skill with its versions and suggestions, if it is still there.
+    /// Removes a skill with its versions, suggestions, examples and files, if it is still there.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
     pub async fn remove_skill(&self, id: SkillId) -> Result<(), StoreError> {
-        let change = move |connection: &Connection| {
-            connection.execute("DELETE FROM skills WHERE id = ?1", [&id])?;
-            Ok(())
-        };
+        let change =
+            move |connection: &Connection| Ok(skill_files::remove_with_files(connection, &id)?);
         self.writer.write(change).await
     }
 
@@ -282,7 +288,7 @@ impl Store {
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT v.name, v.about, v.text, v.icon, v.color, s.version
+            let sql = "SELECT v.name, v.about, v.text, v.icon, v.color, s.version, v.files
                 FROM skill_versions v JOIN skills s ON s.id = v.skill_id
                 WHERE v.skill_id = ?1 AND v.version = ?2";
             let draft = connection
@@ -296,6 +302,7 @@ impl Store {
                         color: row.get(4)?,
                         version: row.get(5)?,
                         agent_ids: Vec::new(),
+                        files: Some(skill_files::file_ids(row, 6)?),
                     })
                 })
                 .optional()?
@@ -456,16 +463,23 @@ pub(crate) fn write_skill(
         icon,
         color,
         version,
+        files,
         ..
     } = draft;
     let sql = "SELECT version, name = ?2 AND about = ?3 AND text = ?4 AND icon = ?5
-            AND color = ?6
+            AND color = ?6, files
         FROM skills WHERE id = ?1";
-    let current: Option<(u32, bool)> = connection
+    let current: Option<(u32, bool, String)> = connection
         .query_row(sql, params![id, name, about, text, icon, color], |row| {
-            Ok((row.get(0)?, row.get(1)?))
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
         })
         .optional()?;
+    let held = current.as_ref().map_or("[]", |(.., files)| files.as_str());
+    let files = match files {
+        Some(ids) => skill_files::column(connection, ids)?,
+        None => held.to_owned(),
+    };
+    let same_files = files == held;
     let next = match current {
         None if *version == 0 => {
             let sql = "SELECT count(*) >= ?1 FROM skills";
@@ -475,11 +489,11 @@ pub(crate) fn write_skill(
             1
         }
         None => return Err(StoreError::NotFound("skill")),
-        Some((_, true)) => return Ok(()),
-        Some((current, _)) if current != *version => return Err(StoreError::Changed),
-        Some((current, _)) => {
+        Some((_, true, _)) if same_files => return Ok(()),
+        Some((current, ..)) if current != *version => return Err(StoreError::Changed),
+        Some((current, ..)) => {
             let sql = "INSERT INTO skill_versions
-                SELECT id, version, name, about, text, icon, color, agent_id, changed_at
+                SELECT id, version, name, about, text, icon, color, agent_id, changed_at, files
                 FROM skills WHERE id = ?1";
             connection.execute(sql, [id])?;
             let sql = "DELETE FROM skill_versions WHERE skill_id = ?1 AND version <= ?2";
@@ -488,14 +502,16 @@ pub(crate) fn write_skill(
         }
     };
     let sql = "INSERT INTO skills (id, name, name_key, about, text, icon, color, version,
-            agent_id, changed_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+            agent_id, changed_at, files)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
         ON CONFLICT (id) DO UPDATE SET name = ?2, name_key = ?3, about = ?4, text = ?5,
-            icon = ?6, color = ?7, version = ?8, agent_id = ?9, changed_at = ?10";
+            icon = ?6, color = ?7, version = ?8, agent_id = ?9, changed_at = ?10, files = ?11";
     let key = title_key(name);
     connection.execute(
         sql,
-        params![id, name, key, about, text, icon, color, next, author, at],
+        params![
+            id, name, key, about, text, icon, color, next, author, at, files
+        ],
     )?;
     Ok(())
 }

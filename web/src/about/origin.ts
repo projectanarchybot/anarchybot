@@ -6,6 +6,9 @@ import type { AgentColor, Fact, FactSubject } from '../lib/protocol'
 import type { IconSource } from '../ui/icons'
 import { more } from '../ui/moreIcons'
 
+/** How long the way back from forgetting stays in sight. */
+export const UNDO_STAYS_MS = 8000
+
 /** In the order the parts are read. */
 export const SUBJECTS: Record<FactSubject, { icon: IconSource; tone: AgentColor | 'red' }> = {
   family: { icon: 'users', tone: 'orange' },

@@ -34,6 +34,7 @@
     <SkillForm
       {first}
       answers={first.answers}
+      files={skill?.files ?? []}
       open={id !== NEW_SKILL_ID && !change}
       onsaved={(saved) => location.replace(skillHref(saved))}
       oncancel={() => (location.hash = id === NEW_SKILL_ID ? SKILLS : skillHref(id))}

@@ -2,7 +2,7 @@
 
 use anarchy_platform::files::symlink;
 use anarchy_store::{
-    AgentId, Color, ProposalId, SkillDraft, SkillIcon, SkillId, SkillProposal, StepKind,
+    AgentId, Color, ExampleId, ProposalId, SkillDraft, SkillIcon, SkillId, SkillProposal, StepKind,
 };
 use anyhow::Context;
 use serde_json::json;
@@ -19,6 +19,7 @@ pub(super) fn draft(name: &str, text: &str, agent_ids: &[&AgentId]) -> SkillDraf
         color: Color::Green,
         version: 0,
         agent_ids: agent_ids.iter().copied().cloned().collect(),
+        files: None,
     }
 }
 
@@ -259,5 +260,78 @@ async fn skills_are_read_from_a_folder_without_following_what_leads_out() -> Res
             .is_empty(),
         "reading keeps nothing"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_skill_with_no_files_reads_as_its_text_and_examples_weigh_nothing() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let skill = draft("Pix", "texto", &[&nina]);
+    save(&team, &skill, None).await?;
+    let first = converse_and_wait(&team, &nina, "told").await?;
+    let before = last_text(&team, &first).await?;
+    let example = ExampleId::random();
+    team.core
+        .keep_skill_example(
+            example,
+            skill.id.clone(),
+            None,
+            "Um pedido guardado",
+            PersonId::owner(),
+        )
+        .await?;
+
+    let second = converse_and_wait(&team, &nina, "told").await?;
+
+    assert_eq!(last_text(&team, &second).await?, before);
+    assert_eq!(ask(&team, &second, &nina, &read("Pix")).await?, "ok: texto");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_change_is_tried_without_doing_anything_outside() -> Result<()> {
+    for engine in ENGINES {
+        let (team, nina) = team_of_one(engine, 4).await?;
+        let skill = draft("Orcamento", "Diga o total.", &[&nina]);
+        save(&team, &skill, None).await?;
+        let change = propose("Orcamento", "Diga o total e a data.");
+        let id = converse_and_wait(&team, &nina, &change).await?;
+        let asked = "tool things_write {}";
+        team.core
+            .keep_skill_example(
+                ExampleId::random(),
+                skill.id.clone(),
+                Some(id.clone()),
+                asked,
+                PersonId::owner(),
+            )
+            .await?;
+        let proposal = waiting(&team).await?.pop().context("no proposal")?;
+        let said = messages(&team, &id).await?.len();
+        let owner = Some(PersonId::owner());
+
+        let cost = team
+            .core
+            .proof_cost(proposal.id.clone(), owner.clone())
+            .await?;
+        let proved = team.core.prove_skill(proposal.id, owner).await?;
+
+        assert_eq!((cost.examples, proved.len()), (1, 1));
+        let one = proved.first().context("nothing proved")?;
+        for answer in [&one.before, &one.after] {
+            // Asked in the words of the example, with one tool, and let to do nothing.
+            let start = format!("asked: {asked} | tools: report_answer | wrote: false |");
+            assert!(answer.starts_with(&start), "{engine:?}: {answer}");
+        }
+        assert!(
+            !one.before.contains("e a data"),
+            "{engine:?}: {}",
+            one.before
+        );
+        assert!(one.after.contains("e a data"), "{engine:?}: {}", one.after);
+        assert_eq!(messages(&team, &id).await?.len(), said, "{engine:?}");
+        assert_eq!(team.core.skill(skill.id).await?.card.version, 1);
+        assert_eq!(waiting(&team).await?.len(), 1);
+    }
     Ok(())
 }

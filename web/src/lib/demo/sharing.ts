@@ -10,7 +10,7 @@ export const LEARNED: LearnedSkill = {
   steps: ['Entrar na página da luz', 'Comparar com os três últimos meses', 'Avisar se subiu mais de 10%'],
 }
 
-const skill = (name: string, about: string): ShownSkill => ({ name, about, text: `${about}\nAvise quando terminar.` })
+const skill = (name: string, about: string): ShownSkill => ({ name, about, text: `${about}\nAvise quando terminar.`, files: [] })
 
 const DORA: ShownBot = {
   name: 'Dora',

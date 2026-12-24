@@ -8,6 +8,7 @@ use anarchy_store::{
     Rules, Shape, SkillDraft, SkillId, Teamwork, Tools, When,
 };
 use anarchy_tools::{Scrubber, text::clean};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use jiff::civil::Date;
 use serde::Serialize;
 
@@ -15,8 +16,8 @@ use crate::{
     Core, CoreError, Event, READY_BOTS, Shelf,
     automations::checked_event,
     botfile::{
-        ARRIVES_ASKING, BotFile, BotSource, FileAutomation, FileBot, FileProblem, FileRoutine,
-        FileSkill, FileStep, Opened, Warnings, fits, open,
+        ARRIVES_ASKING, BotFile, BotSource, FileAutomation, FileBot, FileData, FileProblem,
+        FileRoutine, FileSkill, FileStep, Opened, Warnings, fits, open,
     },
     checked,
     flows::checked_steps,
@@ -47,6 +48,8 @@ pub struct ShownSkill {
     pub name: String,
     pub about: String,
     pub text: String,
+    /// The names of the files it comes with.
+    pub files: Vec<String>,
 }
 
 /// A routine or an automation, as it is read before it is accepted.
@@ -132,19 +135,35 @@ impl Core {
             .map(|bot| bot.routines.len() + bot.automations.len())
             .sum();
         self.without_private(&mut bots).await?;
-        let text = BotFile::new(bots).written();
-        // What this program would not take back is not made.
-        if !fits(agents.len(), text.len()) {
-            return Err(CoreError::Invalid(
-                "too much for one file: choose fewer bots",
-            ));
+        let mut file = BotFile::new(bots);
+        // What this program would not take back is not made. What the files of the skills hold
+        // is not counted: it goes back apart.
+        if !fits(agents.len(), file.written().len()) {
+            return Err(CoreError::Invalid(TOO_MUCH));
         }
+        self.fill_files(&mut file.bots).await?;
+        let text = file.written();
         Ok(BotDownload {
             name,
             text,
             skills,
             tasks,
         })
+    }
+
+    /// Puts in a file to take away what the files of its skills hold, in place of their ids.
+    async fn fill_files(&self, bots: &mut [FileBot]) -> Result<(), CoreError> {
+        let skills = bots.iter_mut().flat_map(|bot| &mut bot.skills);
+        let mut left = MOST_BYTES_OF_FILES;
+        for file in skills.flat_map(|skill| &mut skill.files) {
+            let Some(id) = file.id.take() else { continue };
+            let data = self.inner.store.skill_file(id).await?;
+            left = left
+                .checked_sub(data.len())
+                .ok_or(CoreError::Invalid(TOO_MUCH))?;
+            file.data = STANDARD.encode(data);
+        }
+        Ok(())
     }
 
     /// Makes another bot like this one, under a name of its own. It works with what this one
@@ -363,6 +382,15 @@ impl Core {
                         text: skill.text,
                         icon: skill.card.icon,
                         color: skill.card.color,
+                        files: skill
+                            .files
+                            .into_iter()
+                            .map(|file| FileData {
+                                name: file.name,
+                                data: String::new(),
+                                id: Some(file.id),
+                            })
+                            .collect(),
                     });
                 }
             }
@@ -427,6 +455,7 @@ impl Core {
                 hide(&mut skill.name);
                 hide(&mut skill.about);
                 hide(&mut skill.text);
+                skill.files.iter_mut().for_each(|file| hide(&mut file.name));
             }
             for routine in &mut bot.routines {
                 hide(&mut routine.name);
@@ -599,6 +628,7 @@ fn draft(skill: FileSkill) -> Result<SkillDraft, CoreError> {
         color: skill.color,
         version: 0,
         agent_ids: Vec::new(),
+        files: Some(skill.files.into_iter().filter_map(|file| file.id).collect()),
     })
 }
 
@@ -617,6 +647,11 @@ fn shown(opened: Opened) -> BotsRead {
         name: warnings.shown(&skill.name),
         about: warnings.shown(&skill.about),
         text: warnings.shown(&skill.text),
+        files: skill
+            .files
+            .iter()
+            .map(|file| warnings.shown(&file.name))
+            .collect(),
     };
     let mut bots = Vec::new();
     for bot in &file.bots {
@@ -685,6 +720,9 @@ fn words_of(names: &[String]) -> Vec<String> {
     words
 }
 
+const TOO_MUCH: &str = "too much for one file: choose fewer bots";
+/// What the files of the skills of one file of bots may weigh together.
+const MOST_BYTES_OF_FILES: usize = 30 * 1024 * 1024;
 const SHORTEST_NAME: usize = 3;
 const SHORTEST_FOLDER: usize = 4;
 const LEFT_OUT: &str = "…";

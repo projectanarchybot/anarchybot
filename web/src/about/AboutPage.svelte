@@ -21,7 +21,7 @@
   import Facts from './Facts.svelte'
   import Forgotten from './Forgotten.svelte'
   import ImportDialog from './ImportDialog.svelte'
-  import { originOf } from './origin'
+  import { originOf, UNDO_STAYS_MS } from './origin'
   import Questions from './Questions.svelte'
   import TidyDialog from './TidyDialog.svelte'
   import UnkeptCard from './UnkeptCard.svelte'
@@ -30,9 +30,6 @@
   let { workspace, part }: Props = $props()
 
   const app = useApp()
-  /** How long the way back from forgetting stays in sight. */
-  const UNDO_STAYS_MS = 8000
-
   /** Another one when what is known changed, or when it is that of another project. */
   const revision = $derived(`${workspace.project?.id} ${workspace.memoryRev}`)
   const known = latest(() => {

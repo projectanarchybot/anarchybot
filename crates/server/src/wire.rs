@@ -8,27 +8,28 @@ use anarchy_core::{
     ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
     FilledForm, FoundSkill, ItemInput, ItemSource, JoinedText, Kept, KeyedProblem, LearnedSkill,
     LinkCard, Listened, Look, MailAccountSummary, MailList, MailMessage, Make, MuteSpan, NewBot,
-    NewCalendar, NewMailAccount, Offer, OfferingState, Performance, Phone, ProviderProblem,
-    ReadyBot, ReadyService, ReadyTeam, Secret, ServiceProblem, SheetView, SkillVerdict, Sources,
-    Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
+    NewCalendar, NewMailAccount, Offer, OfferingState, Performance, Phone, ProofCost, Proved,
+    ProviderProblem, ReadyBot, ReadyService, ReadyTeam, Secret, ServiceProblem, SheetView,
+    SkillVerdict, Sources, Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
     ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation,
     AutomationId, AutomationPlan, Batch, BatchId, BotLimits, BotUsers, BrowserId, BrowserProfile,
     CalendarId, Call, CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
-    ConversationId, Deed, Document, Engine, Fact, FactSubject, FileList, Finding, FindingId, Flow,
-    FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group, GroupId,
-    Handoff, Home, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Linked,
-    ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
-    MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
-    MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
-    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, Profile,
-    ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine,
-    RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign,
-    SitePasswordId, Skill, SkillDraft, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare,
-    Stage, Step, StepKind, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
+    ConversationId, Deed, Document, Engine, ExampleId, Fact, FactSubject, FileList, Finding,
+    FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found,
+    Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount,
+    Language, Linked, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
+    MailAwaited, MailDraft, MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview,
+    MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind,
+    NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft,
+    PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData,
+    Picked, Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role,
+    RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange,
+    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding,
+    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Team, Teamwork, TidyEvery,
+    Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1207,6 +1208,32 @@ pub(crate) enum Command {
     SkillFolder {
         path: String,
     },
+    /// Keeps the files that come with the skill of one of those folders.
+    SkillFolderFiles {
+        path: String,
+    },
+    /// What was asked that a skill answered.
+    SkillExamples {
+        skill_id: SkillId,
+    },
+    KeepExample {
+        id: ExampleId,
+        skill_id: SkillId,
+        /// Where it was asked. Absent: it was written.
+        conversation_id: Option<ConversationId>,
+        request: String,
+    },
+    RemoveExample {
+        id: ExampleId,
+    },
+    /// What trying a suggested change would cost. Nothing is asked of a model.
+    ProofCost {
+        proposal_id: ProposalId,
+    },
+    /// Answers the examples with the skill as it is and as suggested. Nothing is changed.
+    ProveSkill {
+        proposal_id: ProposalId,
+    },
     /// Who is in and who was invited. The other commands about them follow.
     People,
     Invite {
@@ -1635,6 +1662,10 @@ pub(crate) enum Payload {
     BotDownload(BotDownload),
     BotsRead(Box<BotsRead>),
     LearnedSkill(LearnedSkill),
+    SkillFiles(Vec<SkillFile>),
+    SkillExamples(Vec<SkillExample>),
+    ProofCost(ProofCost),
+    Proved(Vec<Proved>),
     Found(Vec<Found>),
     Usage(MonthUsage),
     Routines(Listed<Routine>),

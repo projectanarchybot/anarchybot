@@ -2,11 +2,11 @@
 
 use std::collections::HashSet;
 
-use anarchy_store::{NoteId, Searcher, Sight, StartedTurn};
+use anarchy_store::{AnswerSource, NoteId, Searcher, Sight, SourceKind, StartedTurn};
 use jiff::civil::Date;
 
 use super::{Brought, Fitting, Known, Look, fitting_skill, memories, told_with};
-use crate::{CoreError, Event, Inner, items::schedule, log, now};
+use crate::{CoreError, Event, Inner, items::schedule, log, now, sources};
 
 /// What the session that is asked already has.
 #[derive(Debug, Clone, Copy)]
@@ -88,20 +88,38 @@ impl Inner {
         let memories = if self.unkept.has(&conversation) {
             Vec::new()
         } else {
-            self.memories_for(turn, sight, today, said, &text, known)
+            self.memories_for(turn, sight.clone(), today, said, &text, known)
                 .await?
         };
         let skill = fitting_skill(store, agent.clone(), &text, today, known).await?;
         self.count_given(&memories, skill.as_ref()).await?;
+        // Under the answer, the person sees what of the memory went with their message.
+        let went = memories.iter().map(|one| {
+            let kind = if one.page {
+                SourceKind::Page
+            } else {
+                SourceKind::Note
+            };
+            AnswerSource {
+                owner: sight.clone(),
+                ..sources::piece(kind, &one.id, &one.name)
+            }
+        });
+        self.note_sources(Some(turn.id), went.collect()).await;
         let keys: Vec<String> = memories
             .iter()
             .map(|one| one.key.clone())
             .chain(skill.iter().map(|one| Fitting::key(&one.id)))
             .collect();
+        let mut told = told_with(&memories, skill.as_ref());
+        // Only a skill whose text goes with the message is used now.
+        if let Some(skill) = skill.as_ref().filter(|skill| skill.text.is_some()) {
+            told += &self.skill_copies(&conversation, &skill.id).await?;
+        }
         if holds.anew || !keys.is_empty() {
             store.note_given(conversation, agent, keys, holds.anew);
         }
-        Ok(told_with(&memories, skill.as_ref()))
+        Ok(told)
     }
 
     async fn memories_for(
@@ -147,7 +165,8 @@ impl Inner {
     ) -> Result<(), CoreError> {
         let notes: Vec<NoteId> = memories
             .iter()
-            .filter_map(|one| one.note.as_deref()?.parse().ok())
+            .filter(|one| !one.page)
+            .filter_map(|one| one.id.parse().ok())
             .collect();
         if !notes.is_empty() {
             self.store.found_facts(notes, now());

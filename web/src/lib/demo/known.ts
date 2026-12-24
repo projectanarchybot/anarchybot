@@ -29,6 +29,12 @@ const fact = (id: string, text: string, subject: Fact['subject'], more: Partial<
   ...more,
 })
 
+/** What went with the answer of the drawing of "Lembrou". */
+export const carFacts = (): Fact[] => [
+  fact('oficina', 'O carro é um Corolla e vai na oficina da Rua das Acácias', 'home', { at: new Date(new Date().getFullYear(), 2, 3).getTime() }),
+  fact('busca', 'Busca o Théo às 12:00 nas quintas', 'family', { agentId: 'nina', origin: 'guess', confirmed: false }),
+]
+
 const demoFacts = (): Fact[] => [
   fact('theo', 'Théo é seu filho e tem alergia a amendoim', 'family', { pinned: true, at: monthsAgo(2) }),
   fact('helena', 'Sua mãe, Helena, faz aniversário em 28 de dezembro', 'family', { origin: 'calendar', at: monthsAgo(3) }),
@@ -158,6 +164,11 @@ export class DemoKnown {
         if (question.id !== 'identidade') throw new Refusal('missing')
         return '00.000.001-234'
     }
+  }
+
+  /** Sentences of one scene, on top of the usual ones. */
+  add(facts: Fact[]): void {
+    this.#facts = [...facts, ...this.#facts]
   }
 
   /** What the person accepted becomes a sentence they know. */

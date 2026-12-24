@@ -471,6 +471,7 @@ impl Session {
                 conversation_id,
                 message_id,
             } => return self.learn(request, conversation_id, message_id),
+            Command::ProveSkill { proposal_id } => return self.prove(request, proposal_id),
             Command::JoinSkills { id } => return self.join_skills(request, id),
             command @ (Command::Places
             | Command::SetPrivate { .. }
@@ -587,6 +588,14 @@ impl Session {
                 .learn(who.person, conversation_id, message_id)
                 .await;
             learned.map(Payload::LearnedSkill)
+        });
+    }
+
+    /// Asked of a model too, twice for each example.
+    fn prove(&self, request: u64, proposal_id: ProposalId) {
+        self.later(request, |app, who| async move {
+            let proved = app.core.prove_skill(proposal_id, who.sight()).await;
+            proved.map(Payload::Proved)
         });
     }
 
@@ -1518,6 +1527,31 @@ impl Session {
                 let found = core.read_skill_folder(&app.home.expand(&path)).await?;
                 return Ok(Some(Payload::SkillFolder(found)));
             }
+            Command::SkillFolderFiles { path } => {
+                let kept = core.keep_skill_folder_files(&app.home.expand(&path));
+                return Ok(Some(Payload::SkillFiles(kept.await?)));
+            }
+            Command::SkillExamples { skill_id } => {
+                let examples = core.skill_examples(skill_id, self.who.sight()).await?;
+                return Ok(Some(Payload::SkillExamples(examples)));
+            }
+            Command::KeepExample {
+                id,
+                skill_id,
+                conversation_id,
+                request,
+            } => {
+                let person = self.who.person.clone();
+                core.keep_skill_example(id, skill_id, conversation_id, &request, person)
+                    .await?;
+            }
+            Command::RemoveExample { id } => {
+                core.remove_skill_example(id, self.who.sight()).await?;
+            }
+            Command::ProofCost { proposal_id } => {
+                let cost = core.proof_cost(proposal_id, self.who.sight()).await?;
+                return Ok(Some(Payload::ProofCost(cost)));
+            }
             // Dealt with before: they answer in their own way.
             Command::Start { .. }
             | Command::Older { .. }
@@ -1556,6 +1590,7 @@ impl Session {
             | Command::WholeFile { .. }
             | Command::Assemble { .. }
             | Command::LearnFrom { .. }
+            | Command::ProveSkill { .. }
             | Command::JoinSkills { .. }
             | Command::SetLimit { .. }
             | Command::SetDayLimit { .. }

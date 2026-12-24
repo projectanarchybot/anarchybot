@@ -1,14 +1,18 @@
 //! The skills of the team, as the person reads and changes them.
 
+pub(crate) mod files;
 pub(crate) mod import;
+pub(crate) mod proof;
 pub(crate) mod tools;
 
 use std::path::PathBuf;
 
-use anarchy_store::{ProposalId, Sight, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview};
+use anarchy_store::{
+    ProposalId, Sight, Skill, SkillDraft, SkillFile, SkillId, SkillVersion, SkillsOverview,
+};
 
 use self::import::FoundSkill;
-use crate::{Core, CoreError, Event, memory::fits, now};
+use crate::{Core, CoreError, Event, attachments, memory::fits, now};
 
 pub(crate) const LONGEST_SKILL_NAME: usize = 60;
 /// Characters of the line that says what a skill is for.
@@ -115,6 +119,25 @@ impl Core {
         }
         let read = tokio::task::spawn_blocking(move || import::read_folder(&folder)).await;
         read.map_err(|_| CoreError::Folder)?
+    }
+
+    /// Keeps the files that come with the skill of a folder, to be saved with it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the folder has no skill, or a file cannot be read or kept.
+    pub async fn keep_skill_folder_files(&self, folder: &str) -> Result<Vec<SkillFile>, CoreError> {
+        let folder = PathBuf::from(folder);
+        if !folder.is_absolute() {
+            return Err(CoreError::Folder);
+        }
+        let read = tokio::task::spawn_blocking(move || import::read_files(&folder)).await;
+        let mut kept = Vec::new();
+        for (name, data) in read.map_err(|_| CoreError::Folder)?? {
+            let name = attachments::shown(&name);
+            kept.push(self.inner.store.keep_skill_file(name, data, now()).await?);
+        }
+        Ok(kept)
     }
 }
 

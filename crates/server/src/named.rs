@@ -318,7 +318,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             things.extend(answers.iter_mut().map(SkillProposal));
             things
         }
-        Command::RefuseSkillProposal { id } => vec![SkillProposal(id)],
+        Command::RefuseSkillProposal { id }
+        | Command::ProofCost { proposal_id: id }
+        | Command::ProveSkill { proposal_id: id } => vec![SkillProposal(id)],
+        Command::KeepExample {
+            conversation_id, ..
+        } => conversation_id.iter_mut().map(Conversation).collect(),
         Command::Shelve {
             agent_id,
             folder_id,
@@ -527,6 +532,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SignOut { .. }
         | Command::Skill { .. }
         | Command::SkillFolder { .. }
+        | Command::SkillFolderFiles { .. }
+        | Command::SkillExamples { .. }
+        | Command::RemoveExample { .. }
         | Command::SkillVersions { .. }
         | Command::Skills
         | Command::SkillFindings
@@ -788,6 +796,8 @@ mod tests {
         // What each person keeps is looked up as theirs.
         "removeSitePassword",
         "answerOffer",
+        "skillExamples",
+        "removeExample",
         "putFileFolder",
         "removeFileFolder",
         // Who reaches a file is asked where every file is opened.

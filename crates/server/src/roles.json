@@ -85,6 +85,7 @@
     {"type": "memoryVersions", "id": "a"},
     {"type": "skill", "id": "a"},
     {"type": "skillVersions", "id": "a"},
+    {"type": "skillExamples", "skillId": "a"},
     {"type": "endSession", "id": "a"}
   ],
   "member": [
@@ -221,6 +222,10 @@
     {"type": "answerProposal", "id": "a", "keep": true},
     {"type": "putSkill", "skill": {"id": "a", "name": "n", "about": "a", "text": "x", "icon": "book", "color": "blue", "version": 0, "agentIds": []}},
     {"type": "restoreSkillVersion", "id": "a", "version": 1},
+    {"type": "keepExample", "id": "a", "skillId": "a", "conversationId": "a", "request": "x"},
+    {"type": "removeExample", "id": "a"},
+    {"type": "proofCost", "proposalId": "a"},
+    {"type": "proveSkill", "proposalId": "a"},
     {"type": "stopAssembly"},
     {"type": "previewPorts"},
     {"type": "openPreview", "port": 1, "path": "/"},
@@ -342,6 +347,7 @@
     {"type": "folders", "path": "~"},
     {"type": "addProject", "path": "~"},
     {"type": "skillFolder", "path": "~"},
+    {"type": "skillFolderFiles", "path": "~"},
     {"type": "openTerminal", "cols": 80, "rows": 24},
     {"type": "resizeTerminal", "id": "a", "cols": 80, "rows": 24},
     {"type": "setTerminal", "on": true},

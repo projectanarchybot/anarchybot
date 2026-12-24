@@ -33,6 +33,15 @@ pub(crate) use zipped::is_zip;
 
 use crate::{Core, CoreError, Event, Inner, items::ItemInput, now};
 
+/// Rows of a sheet told of a file that is read whole.
+const ROWS_OF_A_WHOLE: u32 = 2_000;
+
+/// The words of a sheet or of a Word document, as a bot is told them. `None` for another kind of
+/// file, and for one that cannot be opened.
+pub(crate) fn packed_words(name: &str, bytes: &[u8]) -> Option<String> {
+    zipped::packed_words(name, bytes, (0, ROWS_OF_A_WHOLE))?.ok()
+}
+
 /// A text is changed here up to this many bytes.
 const LONGEST_TEXT: u64 = 1024 * 1024;
 /// Words of one file that are searched.

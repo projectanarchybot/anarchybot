@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use anarchy_store::{AskBefore, Color, Condition, Place, Shape, SkillIcon, When};
+use anarchy_store::{AskBefore, Color, Condition, Place, Shape, SkillFileId, SkillIcon, When};
 use anarchy_tools::text::{clean, is_hidden};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -78,6 +78,20 @@ pub(crate) struct FileSkill {
     pub(crate) icon: SkillIcon,
     #[serde(default = "first_color")]
     pub(crate) color: Color,
+    #[serde(default)]
+    pub(crate) files: Vec<FileData>,
+}
+
+/// A file a skill goes with.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct FileData {
+    pub(crate) name: String,
+    /// What it holds, in base64. The screen takes it out of what it sends, and sends it apart.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) data: String,
+    /// The one already kept here, instead of what it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) id: Option<SkillFileId>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -239,6 +253,7 @@ pub(crate) fn open(sources: &[BotSource]) -> Result<Opened, FileProblem> {
                     text: found.text,
                     icon: first_icon(),
                     color: first_color(),
+                    files: Vec::new(),
                 };
                 skills.push((folder, skill));
             }
