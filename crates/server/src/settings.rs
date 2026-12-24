@@ -66,6 +66,7 @@ pub(crate) async fn read(
         day_limit_usd: limits.day_usd,
         kept_percent: limits.kept_percent,
         spare: limits.spare,
+        spare_at: limits.spare_at,
         link_cards: app.core.link_cards().await?,
     })
 }
@@ -118,6 +119,7 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
         day_limit_usd: None,
         kept_percent: 0,
         spare: None,
+        spare_at: 0,
         link_cards: false,
     })
 }

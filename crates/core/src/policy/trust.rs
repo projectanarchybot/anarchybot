@@ -49,6 +49,8 @@ pub(crate) struct Doing<'a> {
     pub(crate) action: &'a Action,
     /// Of a tool of a connected app: which app, its name and the one of the tool there.
     pub(crate) app: Option<(&'a ConnectorId, &'a str, &'a str)>,
+    /// What the app says that tool costs.
+    pub(crate) charges: Option<&'a str>,
     pub(crate) folder: &'a Path,
     /// An address the server itself goes on to look at, which the action does not tell.
     pub(crate) watched: Option<&'a str>,
@@ -124,6 +126,19 @@ impl Doing<'_> {
         ) || self
             .app
             .is_some_and(|(.., tool)| self.needed(tool) != Reach::Reads && apps::pays(tool))
+    }
+
+    /// Whether it spends credits, as the person marked the tool for this bot, or else as the app
+    /// or its name says.
+    pub(crate) fn spends(&self, trust: &Trust) -> bool {
+        let Some((id, _, tool)) = self.app else {
+            return false;
+        };
+        let marked = trust.spends.get(id).and_then(|tools| tools.get(tool));
+        marked.copied().unwrap_or_else(|| {
+            self.charges.is_some()
+                || !matches!(self.action, Action::Lookup { .. }) && apps::spends(tool)
+        })
     }
 
     /// The least its app must be allowed. What only looks is known to, whatever its name says.
@@ -253,8 +268,10 @@ fn trusted(verdict: Verdict, autonomy: Autonomy, trust: &Trust, doing: &Doing<'_
     {
         return Verdict::Refuse(NOT_WITH_THIS_APP);
     }
+    // Credits are asked for below the level that goes ahead, whatever else was let.
+    let spends = autonomy != Autonomy::Act && doing.spends(trust);
     if !doing.changes() {
-        return verdict;
+        return if spends { Verdict::Ask } else { verdict };
     }
     let areas = doing.areas();
     let level = areas
@@ -276,7 +293,7 @@ fn trusted(verdict: Verdict, autonomy: Autonomy, trust: &Trust, doing: &Doing<'_
         _ => verdict,
     };
     let always_asks = autonomy == Autonomy::Careful && !doing.only_tells();
-    if doing.pays() || always_asks {
+    if doing.pays() || always_asks || spends {
         verdict = Verdict::Ask;
     }
     verdict
@@ -305,6 +322,7 @@ mod tests {
             tool,
             action,
             app: None,
+            charges: None,
             folder: Path::new("/nowhere"),
             watched: None,
         }

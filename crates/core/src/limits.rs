@@ -135,16 +135,7 @@ impl Inner {
         if via.id() == turn.via.id() && (at_limit || spare.model == turn.agent.profile.model) {
             return Ok(None);
         }
-        let ready = match &via {
-            Via::Account(account) => {
-                has_room(account, now())
-                    && (account.key.is_some() || self.probe_account(account).await.signed_in)
-            }
-            Via::Provider(_) => true,
-            Via::Tool(tool) => tool.signed_in,
-            Via::Gone | Via::Off(_) => false,
-        };
-        if !ready {
+        if !self.can_answer(&via).await {
             return Ok(None);
         }
         let mut next = turn.clone();
@@ -154,6 +145,19 @@ impl Inner {
         next.session = None;
         (next.news, next.recalled) = self.store.whole_story(turn.id).await?;
         Ok(Some(next))
+    }
+
+    /// Whether what a model is worked with can answer now.
+    pub(crate) async fn can_answer(&self, via: &Via) -> bool {
+        match via {
+            Via::Account(account) => {
+                has_room(account, now())
+                    && (account.key.is_some() || self.probe_account(account).await.signed_in)
+            }
+            Via::Provider(_) => true,
+            Via::Tool(tool) => tool.signed_in,
+            Via::Gone | Via::Off(_) => false,
+        }
     }
 
     /// Puts an account in use and takes up again what the limit stopped.
@@ -227,6 +231,22 @@ impl Core {
             checked(Profile::new("Spare", spare.engine, &spare.model)).await?;
         }
         self.inner.store.set_spare(spare).await?;
+        self.inner.weigh_limits().await;
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// Sets the part of a limit left from which the spare one answers: 0, only at the end.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it is no such part, or it cannot be saved.
+    pub async fn set_spare_at(&self, percent: u8) -> Result<(), CoreError> {
+        if ![0, 5, 10, 20].contains(&percent) {
+            return Err(CoreError::Invalid("choose 5, 10 or 20 percent"));
+        }
+        self.inner.store.set_spare_at(percent).await?;
+        self.inner.weigh_limits().await;
         self.inner.tell(Event::Workspace);
         Ok(())
     }

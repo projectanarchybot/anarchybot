@@ -56,7 +56,12 @@ export type Trust = {
   /** The only sites it may open. Absent: any. */
   sites?: string[]
   apps: Record<string, Reach>
+  /** The tools of each app marked as spending credits, or not. */
+  spends?: Record<string, Record<string, boolean>>
 }
+
+/** A tool of a connected app, with whether it spends credits when nobody marked it. */
+export type AppTool = { name: string; spends: boolean }
 
 /** Something the person asked of all the bots, in their words. */
 export type Rule = { id: string; text: string }
@@ -601,6 +606,8 @@ export type Approval = Doing & {
   change?: Proposed
   /** Asked every time, so "always" is not offered. */
   eachTime?: true
+  /** Of a use that spends: what its app says it costs, empty when it does not say. */
+  cost?: string
 }
 
 /** A request, with where it was made. */
@@ -733,7 +740,7 @@ export type LinkCard = { title: string; description: string }
 
 /** `last` was asked last, `role` is who the words call for, `only` is alone in the conversation. */
 /** The answer is the first of another account than the one before, whose session does not go along. */
-export type Switched = { account: string; why: 'limit' | 'changed' | 'spare' | 'back' }
+export type Switched = { account: string; why: 'limit' | 'changed' | 'spare' | 'back' | 'little' }
 
 export type Chosen = { agentId: string; why: 'last' | 'role' | 'only' }
 
@@ -1950,6 +1957,22 @@ export type AppAsk = { number: number; at: number; text: string; conversationId?
 
 export type ConnectorUse = { id: string; name: string; calls: number; limit?: number }
 
+/** Another server of the person, or a bucket of a service that speaks S3. */
+export type CopyKind = 'server' | 'bucket'
+
+/** How the copy kept elsewhere stands. `takes`: the copies of another server are kept here. */
+export type Copies = {
+  sends: boolean
+  kind: CopyKind
+  address: string
+  region?: string
+  accessKey?: string
+  sentAt?: number
+  sentBytes?: number
+  failed: boolean
+  takes: boolean
+}
+
 /** What each question about keeping the server well is answered with, all under `care`. */
 type CareAnswers = {
   space: Space
@@ -1967,6 +1990,13 @@ type CareAnswers = {
   appAsks: { asks: AppAsk[] }
   connectorUses: { uses: ConnectorUse[] }
   limitConnector: { uses: ConnectorUse[] }
+  copies: Copies
+  /** A new key to lock the copies with, of which nothing is kept yet. */
+  copyKey: { key: string; address: string }
+  setCopies: Copies
+  stopCopies: Copies
+  /** When on, the one time the key is shown; when off, how it stands. */
+  acceptCopies: { key: string; address: string } | Copies
 }
 
 /** Only the owner asks these. */
@@ -1986,6 +2016,11 @@ export type CareQuestion =
   | { type: 'appAsks'; id: string }
   | { type: 'connectorUses' }
   | { type: 'limitConnector'; id: string; limit?: number }
+  | { type: 'copies' }
+  | { type: 'copyKey' }
+  | { type: 'setCopies'; kind: CopyKind; address: string; region?: string; accessKey?: string; secret?: string; lockedWith?: string }
+  | { type: 'stopCopies' }
+  | { type: 'acceptCopies'; on: boolean }
 
 /** How the way to the server went since this tab opened: the delays of its answers, and each time it fell. */
 export type LinkQuality = { delays: number[]; drops: number[] }
@@ -2000,6 +2035,8 @@ export type Settings = {
   /** The part of every usage limit kept for the conversations of the person. */
   keptPercent?: number
   spare?: Spare
+  /** The percent of a limit left from which the spare one answers. 0: only at the end. */
+  spareAt?: number
   connectors: Connector[]
   secrets: Secret[]
   backup: Backup
@@ -2672,6 +2709,7 @@ export type ItemQuestion =
   | { type: 'undoAdjustment'; id: string }
   | { type: 'trust'; agentId: string }
   | { type: 'setTrust'; agentId: string; trust: Trust }
+  | { type: 'appTools'; agentId: string; connectorId: string }
   | { type: 'rules' }
   | { type: 'addRule'; text: string }
   | { type: 'removeRule'; id: string }
@@ -2946,7 +2984,7 @@ export type SettingsQuestion =
   | { type: 'setLimit'; limitUsd?: number }
   | { type: 'setDayLimit'; limitUsd?: number }
   | { type: 'setKeptPercent'; percent: number }
-  | { type: 'setSpare'; spare?: Spare }
+  | { type: 'setSpare'; spare?: Spare; at?: number }
   /** With `byKey`, a service that is only looked at, by its key. Without it, one stays as it was. */
   | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean; byKey?: ByKey }
   | { type: 'removeConnector'; id: string }
@@ -3090,6 +3128,7 @@ type ReplyData = {
   itemChanges: ListChange[]
   revealed: string
   trust: Trust
+  appTools: AppTool[]
   rules: Rule[]
   keptServers: KeptServer[]
   deeds: Deed[]
@@ -3225,6 +3264,11 @@ export const ANSWERED_IN = {
   appAsks: 'care',
   connectorUses: 'care',
   limitConnector: 'care',
+  copies: 'care',
+  copyKey: 'care',
+  setCopies: 'care',
+  stopCopies: 'care',
+  acceptCopies: 'care',
   setKey: 'settings',
   connect: 'settings',
   putAccount: 'settings',
@@ -3317,6 +3361,7 @@ export const ANSWERED_IN = {
   changeBots: 'unchanged',
   boardLine: 'boardLine',
   trust: 'trust',
+  appTools: 'appTools',
   rules: 'rules',
   keptServers: 'keptServers',
   deeds: 'deeds',

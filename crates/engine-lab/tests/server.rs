@@ -22,6 +22,8 @@ mod chats;
 mod codes;
 #[path = "server/conversations.rs"]
 mod conversations;
+#[path = "server/copies.rs"]
+mod copies;
 #[path = "server/entering.rs"]
 mod entering;
 #[path = "server/files.rs"]

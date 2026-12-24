@@ -3,7 +3,7 @@ import { at, yesterday } from './data'
 
 type Asked = Extract<
   Question,
-  { type: 'trust' | 'setTrust' | 'rules' | 'addRule' | 'removeRule' | 'deeds' | 'undoDeed' | 'writeFrom' }
+  { type: 'trust' | 'setTrust' | 'appTools' | 'rules' | 'addRule' | 'removeRule' | 'deeds' | 'undoDeed' | 'writeFrom' }
 >
 
 const MINUTE_MS = 60_000
@@ -32,6 +32,11 @@ export class DemoTrust {
     switch (question.type) {
       case 'trust':
         return this.#trust.get(question.agentId) ?? { areas: { calendar: 'does' }, apps: {} }
+      case 'appTools':
+        return [
+          { name: 'generate_image', spends: true },
+          { name: 'list_files', spends: false },
+        ]
       case 'setTrust':
         this.#trust.set(question.agentId, question.trust)
         return

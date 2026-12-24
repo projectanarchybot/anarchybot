@@ -5,7 +5,9 @@
 pub mod archive;
 mod caldav;
 mod card;
+mod charges;
 mod chat;
+mod copies;
 mod download;
 mod fetch;
 mod http;
@@ -33,6 +35,7 @@ pub use card::{LinkCard, link_card};
 pub use chat::{
     Button, ChatError, Inbound, Messenger, OutFile, Said, SentFile, fits, pieces, within_limit,
 };
+pub use copies::{Kept, Place, PlaceError};
 pub use download::{DownloadError, Wanted, download, read};
 pub use fetch::{FetchError, Fetched, Fetcher, Login};
 pub use http::{Address, BadAddress, Http, provider, web_encryption};

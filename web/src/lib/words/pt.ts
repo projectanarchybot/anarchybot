@@ -69,6 +69,9 @@ const pt = {
   sayAfter: 'Depois da resposta',
   readBy: (name: string) => `${name} leu`,
   joins: 'Entra na conversa',
+  /** What calls every bot of a group, as it is written after the @. */
+  everyone: 'todos',
+  everyoneHelp: 'Chama todos os bots da conversa',
   nobodyCalled: (name: string) => `Ninguém se chama “${name}”`,
   yesterday: 'ontem',
   projects: {
@@ -198,6 +201,7 @@ const pt = {
     changed: (account: string) => `Conta trocada: a conversa continua em ${account}, com o histórico daqui`,
     spare: (account: string) => `Continuou em ${account}, a reserva: a principal não conseguiu responder`,
     back: (account: string) => `Voltou para ${account}`,
+    little: (account: string) => `Continuou em ${account}, a reserva: resta pouco da principal`,
   },
   pill: {
     thinking: (name: string) => `${name} pensando`,

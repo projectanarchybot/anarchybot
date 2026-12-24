@@ -388,6 +388,9 @@ impl Inner {
                     (TABLES, action, None)
                 }
             };
+            let charges = app
+                .as_ref()
+                .and_then(|(app, tool)| self.connectors.charges_of(app, tool));
             let had = app
                 .as_ref()
                 .is_none_or(|(app, _)| profile.tools.connectors.contains(app));
@@ -395,6 +398,7 @@ impl Inner {
                 tool,
                 action: &action,
                 app: app.as_ref().map(|(app, tool)| (app, "", tool.as_str())),
+                charges: charges.as_deref(),
                 folder,
                 watched: None,
             };

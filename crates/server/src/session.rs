@@ -430,8 +430,13 @@ impl Session {
                 let done = core.set_largest_file(bytes).await;
                 return self.settings_later(request, false, ready(done));
             }
-            Command::SetSpare { spare } => {
-                let done = core.set_spare(spare).await;
+            Command::SetSpare { spare, at } => {
+                let mut done = core.set_spare(spare).await;
+                if done.is_ok()
+                    && let Some(percent) = at
+                {
+                    done = core.set_spare_at(percent).await;
+                }
                 return self.settings_later(request, false, ready(done));
             }
             Command::SetDailyBackup { on } => {
@@ -556,6 +561,9 @@ impl Session {
                 return Ok(Some(Payload::Trust(core.trust(agent_id).await?)));
             }
             Command::SetTrust { agent_id, trust } => core.set_trust(agent_id, trust).await?,
+            Command::AppTools { connector_id, .. } => {
+                return Ok(Some(Payload::AppTools(core.app_tools(&connector_id))));
+            }
             Command::Rules => return Ok(Some(Payload::Rules(core.rules(person).await?))),
             Command::AddRule { text } => core.add_rule(person, &text).await?,
             Command::RemoveRule { id } => core.remove_rule(person, id).await?,
@@ -1441,6 +1449,7 @@ impl Session {
             | Command::KeepDocument { .. }) => return self.known(command).await,
             command @ (Command::Trust { .. }
             | Command::SetTrust { .. }
+            | Command::AppTools { .. }
             | Command::Rules
             | Command::AddRule { .. }
             | Command::RemoveRule { .. }

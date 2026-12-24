@@ -1,17 +1,56 @@
 use anarchy_store::{Agent, AgentId};
 
+/// What calls every bot of a group, in the two languages of the screen.
+const EVERYONE: [&str; 2] = ["todos", "all"];
+
 /// The agents a text calls with `@name`, in the order it calls them.
 pub(crate) fn called(text: &str, agents: &[Agent]) -> Vec<AgentId> {
     let mut called = Vec::new();
-    for (at, _) in text.match_indices('@') {
-        // An e-mail address is not a call.
-        let before = text[..at].chars().next_back();
-        if before.is_some_and(|before| is_name_char(before) || before == '.') {
-            continue;
-        }
-        push_at(&mut called, &text[at + 1..], agents);
+    for call in calls(text) {
+        push_at(&mut called, call, agents);
     }
     called
+}
+
+/// [`called`], and every one `present` when the text calls all of them. Only what a person wrote
+/// is read here: a bot that writes it calls nobody.
+pub(crate) fn summoned(text: &str, agents: &[Agent], present: &[AgentId]) -> Vec<AgentId> {
+    let mut summoned = called(text, agents);
+    if !calls_all(text, agents) {
+        return summoned;
+    }
+    let there = present.iter().filter(|id| {
+        agents
+            .iter()
+            .any(|agent| agent.id == **id && !agent.removed)
+    });
+    for id in there {
+        if !summoned.contains(id) {
+            summoned.push(id.clone());
+        }
+    }
+    summoned
+}
+
+/// Whether a text calls everyone. A bot that has one of those names is called by it, and then
+/// that name calls no other.
+pub(crate) fn calls_all(text: &str, agents: &[Agent]) -> bool {
+    calls(text).any(|call| {
+        EVERYONE.iter().any(|name| begins_with_name(call, name))
+            && !agents
+                .iter()
+                .any(|agent| !agent.removed && begins_with_name(call, &agent.profile.name))
+    })
+}
+
+/// What follows each `@` of a text.
+fn calls(text: &str) -> impl Iterator<Item = &str> {
+    text.match_indices('@').filter_map(|(at, _)| {
+        // An e-mail address is not a call.
+        let before = text[..at].chars().next_back();
+        let address = before.is_some_and(|before| is_name_char(before) || before == '.');
+        (!address).then(|| &text[at + 1..])
+    })
 }
 
 /// The agents a text names, with `@` or without, in the order it names them: how one is called
@@ -111,6 +150,26 @@ pub(crate) mod tests {
         assert_eq!(names("(@José)"), ["José"]);
         assert_eq!(names("@Ana Clara, veja"), ["Ana Clara"]);
         assert_eq!(names("@Ana, veja"), ["Ana"]);
+    }
+
+    #[test]
+    fn all_of_those_present_are_called_at_once_unless_a_bot_is_named_so() {
+        let team = ["Nina", "Ivo", "Ana"].map(|name| agent(name, "", ""));
+        let ids: Vec<AgentId> = team.iter().map(|one| one.id.clone()).collect();
+        let present = &ids[..2];
+        for text in ["@todos, vejam", "(@All)"] {
+            assert_eq!(summoned(text, &team, present), present, "{text}");
+        }
+        // Who is named beside comes first, and joins.
+        let order = [ids[2].clone(), ids[0].clone(), ids[1].clone()];
+        assert_eq!(summoned("@Ana e @todos", &team, present), order);
+        for text in ["todos", "ana@todos", "@todososdias"] {
+            assert!(summoned(text, &team, present).is_empty(), "{text}");
+        }
+        let named = [agent("Todos", "", ""), agent("Nina", "", "")];
+        let ids: Vec<AgentId> = named.iter().map(|one| one.id.clone()).collect();
+        assert_eq!(summoned("@todos", &named, &ids), [ids[0].clone()]);
+        assert_eq!(summoned("@all", &named, &ids), ids);
     }
 
     #[test]

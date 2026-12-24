@@ -26,6 +26,7 @@
   import AccessCard from './AccessCard.svelte'
   import ExtensionCard from './ExtensionCard.svelte'
   import BackupCard from './BackupCard.svelte'
+  import CopiesCard from './CopiesCard.svelte'
   import ConnectorsCard from './ConnectorsCard.svelte'
   import DefaultsCard from './general/DefaultsCard.svelte'
   import { GeneralSettings } from './general/general.svelte'
@@ -105,6 +106,7 @@
       <DataCard wanted={group === name} />
     {:else if name === 'backup'}
       <BackupCard backup={settings.backup} wanted={group === name} />
+      {#if app.owns}<CopiesCard />{/if}
       <SpaceCard />
     {:else if name === 'lugar'}
       <AnywhereCard wanted={group === name} />

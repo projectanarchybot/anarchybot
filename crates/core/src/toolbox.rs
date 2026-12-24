@@ -217,7 +217,7 @@ pub(crate) struct Toolbox {
     /// Someone from outside reads the conversation: of the tools, only those of its meeting are
     /// left, and nothing of anybody's is told.
     pub(crate) guested: bool,
-    connected: HashMap<String, (Arc<Link>, String)>,
+    connected: HashMap<String, (Arc<Link>, String, Option<String>)>,
     secrets: Vec<(String, Secret)>,
     inner: Arc<Inner>,
     http: Http,
@@ -501,8 +501,13 @@ impl Toolbox {
 
     /// Of a tool of a connected app: the app, its name and the one of the tool there.
     pub(crate) fn app_of(&self, tool: &str) -> Option<(&ConnectorId, &str, &str)> {
-        let (link, there) = self.connected.get(tool)?;
+        let (link, there, _) = self.connected.get(tool)?;
         Some((&link.id, &link.name, there))
+    }
+
+    /// What the app of a tool says using it costs.
+    pub(crate) fn charges_of(&self, tool: &str) -> Option<&str> {
+        self.connected.get(tool)?.2.as_deref()
     }
 
     /// Keeps what a use of a tool read, when this turn may leave it as steps.
@@ -543,7 +548,7 @@ impl Toolbox {
     /// Whether what a use of one of these tools needs was taken from the agent since the turn
     /// began. `tools` is what it may still use.
     pub(crate) async fn withdrawn(&self, tool: &str, tools: &Tools) -> bool {
-        if let Some((link, _)) = self.connected.get(tool) {
+        if let Some((link, ..)) = self.connected.get(tool) {
             return !tools.connectors.contains(&link.id);
         }
         let calendar = self.diary.is_some() && CalendarRequest::parse(tool, &Value::Null).is_some();
@@ -733,7 +738,7 @@ impl Toolbox {
             call.action = Action::Own {
                 about: String::new(),
             };
-        } else if let Some((link, tool)) = self.connected.get(&call.tool) {
+        } else if let Some((link, tool, _)) = self.connected.get(&call.tool) {
             call.action = link.action(tool);
         } else if self.is_request(&call.tool)
             && let Ok(request) = SecretRequest::parse(&call.input)
@@ -1046,7 +1051,7 @@ impl Toolbox {
                 minutes: Arc::clone(minutes),
             });
         }
-        if let Some((link, tool)) = self.connected.get(&call.tool) {
+        if let Some((link, tool, _)) = self.connected.get(&call.tool) {
             return Ok(Use::Connector {
                 inner: Arc::clone(&self.inner),
                 link: Arc::clone(link),
@@ -1506,7 +1511,8 @@ impl Inner {
                     input_schema: tool.input_schema.clone(),
                     rare: true,
                 });
-                connected.insert(name, (Arc::clone(&link), tool.name.clone()));
+                let there = (Arc::clone(&link), tool.name.clone(), tool.charges.clone());
+                connected.insert(name, there);
             }
         }
         // Another program reads what is answered: no tool of ours reaches what is the person's.

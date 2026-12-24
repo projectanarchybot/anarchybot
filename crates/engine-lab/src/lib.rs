@@ -2,6 +2,7 @@
 
 mod away;
 mod browser;
+mod bucket;
 mod calendar;
 mod delay;
 pub mod fake_acp;
@@ -35,6 +36,7 @@ use uuid::Uuid;
 
 pub use away::{FakeAway, Pushed};
 pub use browser::Browser;
+pub use bucket::FakeBucket;
 pub use calendar::FakeCalendar;
 pub use delay::delayed;
 pub use keyed::{FakeKeyed, Looked};

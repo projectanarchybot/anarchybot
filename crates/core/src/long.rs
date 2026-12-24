@@ -173,7 +173,9 @@ impl Inner {
     ) -> Result<bool, CoreError> {
         let id = &conversation.id;
         // Whoever is called by name is wanted here, and so is what quotes something from here.
-        if !message.quotes.is_empty() || !mention::called(&message.text, agents).is_empty() {
+        let named = !mention::called(&message.text, agents).is_empty()
+            || mention::calls_all(&message.text, agents);
+        if !message.quotes.is_empty() || named {
             return Ok(false);
         }
         let Some(so_far) = self.store.so_far(id.clone(), LONG, LOOKED_AT).await? else {

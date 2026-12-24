@@ -10,6 +10,7 @@ mod care;
 mod checkup;
 mod connection;
 mod desk;
+mod elsewhere;
 mod entry;
 mod extension;
 mod files;
@@ -81,6 +82,7 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
+pub use elsewhere::CopyFrom;
 pub use health::check;
 pub use https::{CertificateSource, Https};
 pub use links::{code, link};
@@ -209,6 +211,7 @@ pub(crate) struct App {
     hub: Arc<Hub>,
     access: Access,
     backups: Backups,
+    copies: elsewhere::Copies,
     moving: Moving,
     /// Where the links made beside the server wait.
     links: PathBuf,
@@ -438,6 +441,7 @@ impl Server {
             access,
             // Absolute, because it is shown to whoever restores from another folder.
             backups: Backups::new(data.join(BACKUPS)),
+            copies: elsewhere::Copies::new(&data),
             moving: Moving::new(moving),
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),
@@ -476,6 +480,7 @@ impl Server {
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
         app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
         app.spawn(care::watch(Arc::clone(&app), stop.clone()));
+        app.spawn(elsewhere::follow(Arc::clone(&app)));
         if !contained {
             app.spawn(house::follow(Arc::clone(&app)));
         }
@@ -706,6 +711,27 @@ pub fn restore(data: &Path, files: Option<&Path>, file: &Path) -> Result<Option<
     private_folder(data)?;
     anarchy_store::restore(&data.join(DATABASE), &kept_in(data, files), file, now())
         .with_context(|| format!("could not restore {}", file.display()))
+}
+
+/// [`restore`] from the latest copy kept somewhere else, on a machine that may have nothing yet.
+///
+/// # Errors
+///
+/// Fails, changing nothing, when the copy cannot be fetched or opened, or cannot be restored.
+pub async fn restore_elsewhere(
+    data: &Path,
+    files: Option<&Path>,
+    from: &CopyFrom,
+) -> Result<Option<PathBuf>> {
+    private_folder(data)?;
+    let (database, fetched) = elsewhere::bring(data, from)
+        .await
+        .context("could not bring the copy back")?;
+    let restored = restore(data, files, &database);
+    if let Err(error) = std::fs::remove_dir_all(&fetched) {
+        tracing::warn!(%error, "could not remove what was fetched");
+    }
+    restored
 }
 
 /// Makes a backup of the database of `data` at once, with a server running or not, where the

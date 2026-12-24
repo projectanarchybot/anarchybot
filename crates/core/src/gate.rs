@@ -693,10 +693,11 @@ impl<'a> Draft<'a> {
             tool: &call.tool,
             action: &call.action,
             app: toolbox.app_of(&call.tool),
+            charges: toolbox.charges_of(&call.tool),
             folder: self.folder(),
             watched: watched.as_deref(),
         };
-        let (verdict, sites) = self.judged(&toolbox, &doing).await;
+        let (verdict, sites, spends) = self.judged(&toolbox, &doing).await;
         if let Some(Use::Browse(browse)) = &mut wanted.run {
             browse.sites = sites;
         }
@@ -757,7 +758,11 @@ impl<'a> Draft<'a> {
                             needs: Needs::Confirm,
                             ..
                         }
-                ) || doing.pays();
+                ) || spends
+                    || doing.pays();
+                // What the card says of the cost: nothing when nothing is spent.
+                let cost = (spends || doing.pays() && doing.app.is_some())
+                    .then(|| doing.charges.unwrap_or_default().to_owned());
                 let allowed = async {
                     // What is written in a form is written each time: no yes stands for it.
                     // Each call for the person is one of its own, and no earlier yes is.
@@ -789,7 +794,7 @@ impl<'a> Draft<'a> {
                     }
                     Ok(None) if self.gave_up => LATER,
                     Ok(None) => match self
-                        .ask(&call, exact, each_time, wanted.calls.as_ref())
+                        .ask(&call, exact, each_time, cost, wanted.calls.as_ref())
                         .await
                     {
                         Put::Open(id, answer, until) => {
@@ -818,7 +823,11 @@ impl<'a> Draft<'a> {
 
     /// The verdict of the level of the bot and of what was chosen of it, both as they are at this
     /// very moment, and the sites it is kept to.
-    async fn judged(&self, toolbox: &Toolbox, doing: &Doing<'_>) -> (Verdict, Option<Vec<String>>) {
+    async fn judged(
+        &self,
+        toolbox: &Toolbox,
+        doing: &Doing<'_>,
+    ) -> (Verdict, Option<Vec<String>>, bool) {
         let Some(May {
             autonomy,
             tools,
@@ -826,7 +835,7 @@ impl<'a> Draft<'a> {
             seen,
         }) = self.may().await
         else {
-            return (Verdict::Refuse(TOOL_OFF), None);
+            return (Verdict::Refuse(TOOL_OFF), None, false);
         };
         let attached = self.inner.files.of(&self.turn.conversation_id);
         let ground = Ground {
@@ -846,7 +855,8 @@ impl<'a> Draft<'a> {
                 within_seen(folders, self.folder(), &attached, doing.action, verdict)
             })
         };
-        (verdict, kept_to(&trusts))
+        let spends = autonomy != Autonomy::Act && trusts.iter().any(|trust| doing.spends(trust));
+        (verdict, kept_to(&trusts), spends)
     }
 
     /// Whether a cheap model, or the lack of its answer, says to ask the person after all.
@@ -919,6 +929,7 @@ impl<'a> Draft<'a> {
         call: &ToolCall,
         exact: Exact,
         each_time: bool,
+        cost: Option<String>,
         calls: Option<&SitePasswordId>,
     ) -> Put {
         let inner = self.inner;
@@ -940,6 +951,7 @@ impl<'a> Draft<'a> {
             answer: None,
             by: None,
             each_time,
+            cost,
         };
         let id = approval.id.clone();
         inner.calls.weigh(&id, call);

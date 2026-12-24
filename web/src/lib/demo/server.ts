@@ -524,6 +524,11 @@ export class DemoServer implements Connection {
       case 'appAsks':
       case 'connectorUses':
       case 'limitConnector':
+      case 'copies':
+      case 'copyKey':
+      case 'setCopies':
+      case 'stopCopies':
+      case 'acceptCopies':
         return this.#care.answer(question)
       case 'voice':
       case 'voiceInstall':
@@ -765,6 +770,7 @@ export class DemoServer implements Connection {
         return this.#answered
       case 'trust':
       case 'setTrust':
+      case 'appTools':
       case 'rules':
       case 'addRule':
       case 'removeRule':

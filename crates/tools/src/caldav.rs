@@ -40,7 +40,7 @@ pub struct Dav<'a> {
 }
 
 #[derive(Debug, Default)]
-struct Node {
+pub(crate) struct Node {
     name: String,
     text: String,
     children: Vec<Node>,
@@ -66,9 +66,14 @@ impl Node {
     }
 
     /// The first of this name anywhere below.
-    fn find(&self, name: &str) -> Option<&Node> {
+    pub(crate) fn find(&self, name: &str) -> Option<&Node> {
         self.child(name)
             .or_else(|| self.children.iter().find_map(|child| child.find(name)))
+    }
+
+    /// The children of this name.
+    pub(crate) fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Node> {
+        self.children.iter().filter(move |child| child.name == name)
     }
 
     /// Every `response` of a multistatus.
@@ -81,7 +86,7 @@ impl Node {
             .filter(|child| child.name == "response")
     }
 
-    fn text_of(&self, name: &str) -> Option<&str> {
+    pub(crate) fn text_of(&self, name: &str) -> Option<&str> {
         Some(self.find(name)?.text.trim()).filter(|text| !text.is_empty())
     }
 
@@ -91,7 +96,7 @@ impl Node {
     }
 }
 
-fn parse(text: &str) -> Option<Node> {
+pub(crate) fn parse(text: &str) -> Option<Node> {
     let mut reader = Reader::from_str(text);
     let mut open = vec![Node::default()];
     let mut nodes = 0;

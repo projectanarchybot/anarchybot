@@ -26,5 +26,15 @@ export function choices(agents: Agent[], presentIds: string[], query: string): A
   return [...found.filter(isPresent), ...found.filter((agent) => !isPresent(agent))]
 }
 
+/**
+ * Whether the row that calls everyone is offered for what was typed, which takes a group: more than one bot in the
+ * conversation. A bot of the same name is called by it instead. `'whole'` once the word is written out.
+ */
+export function offersEveryone(agents: Agent[], presentIds: string[], query: string, everyone: string): boolean | 'whole' {
+  const taken = agents.some((agent) => !agent.removed && plain(agent.name) === everyone)
+  if (presentIds.length < 2 || taken || !everyone.startsWith(plain(query))) return false
+  return plain(query) === everyone ? 'whole' : true
+}
+
 /** Without accents nor capitals, to compare what was typed. */
 export const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()

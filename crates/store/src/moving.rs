@@ -72,6 +72,8 @@ const LEFT_HERE: &str = "
     DELETE FROM browsers;
     DELETE FROM invitations;
     DELETE FROM app_keys;
+    UPDATE elsewhere SET sends = 0, secret = NULL, secret_nonce = NULL, locked_with = NULL,
+        locked_with_nonce = NULL, takes = NULL;
     DELETE FROM connector_logins;
     DELETE FROM telegram;
     DELETE FROM whatsapp;

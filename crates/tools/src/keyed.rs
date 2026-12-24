@@ -258,6 +258,7 @@ impl KeyedServer {
             McpTool {
                 name: read.name.clone(),
                 description: format!("{} Only reads.", read.brings.trim()),
+                charges: None,
                 input_schema: json!({
                     "type": "object", "properties": properties, "required": names
                 }),

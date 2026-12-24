@@ -12,7 +12,7 @@ mod trust;
 
 use std::path::{Component, Path, PathBuf};
 
-pub(crate) use apps::needed;
+pub(crate) use apps::{needed, spends};
 pub(crate) use never::{Ground, NEVER, is_never};
 #[cfg(all(test, windows))]
 pub(crate) use system::junction;

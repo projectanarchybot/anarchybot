@@ -289,24 +289,46 @@ impl Inner {
         Ok(!has_room(&account, at) || used_to(&windows, NEARLY_FULL).next().is_some())
     }
 
-    /// Holds back what the person did not ask for, when what is left of a limit of this account
-    /// is the part kept for them.
+    /// What the windows seen of an account mean for what starts next: the part kept for the
+    /// person holds back what they did not ask for, and one that has little left is answered for
+    /// by the spare one.
     async fn hold(&self, id: &AccountId) {
         let held = async {
-            let kept = self.store.limit_choices().await?.kept_percent;
-            if kept == 0 {
-                return Ok(());
-            }
+            let choices = self.store.limit_choices().await?;
             let now = now();
             let windows = self.quotas.seen().get(id).map(|seen| seen.shown(now));
             let windows = windows.unwrap_or_default();
-            let until = used_to(&windows, f64::from(100 - kept))
-                .map(|window| window.resets_at.unwrap_or(now + UNTOLD_LIMIT))
-                .max();
-            self.store.hold_account(id.clone(), until).await
+            let until = |percent_left: u8| {
+                used_to(&windows, f64::from(100 - percent_left))
+                    .map(|window| window.resets_at.unwrap_or(now + UNTOLD_LIMIT))
+                    .max()
+            };
+            if choices.kept_percent > 0 {
+                let kept = until(choices.kept_percent);
+                self.store.hold_account(id.clone(), kept).await?;
+            }
+            let mut low = None;
+            if let Some(spare) = choices.spare
+                && choices.spare_at > 0
+                && let Some(low_until) = until(choices.spare_at)
+            {
+                let via = self.store.via_of(spare.engine, spare.model).await?;
+                if self.can_answer(&via).await {
+                    low = Some(low_until);
+                }
+            }
+            self.store.low_account(id.clone(), low).await
         };
         if let Err(error) = held.await {
-            log("could not keep the part of a limit", &error);
+            log("could not weigh a limit", &error);
+        }
+    }
+
+    /// Looks again at every account seen, when what the person chose of limits changed.
+    pub(crate) async fn weigh_limits(&self) {
+        let seen: Vec<AccountId> = self.quotas.seen().keys().cloned().collect();
+        for id in seen {
+            self.hold(&id).await;
         }
     }
 

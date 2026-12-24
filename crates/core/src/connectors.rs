@@ -224,6 +224,20 @@ impl Connectors {
         )
     }
 
+    /// What a linked app says its tool costs, by the last list read of it.
+    pub(crate) fn charges_of(&self, id: &ConnectorId, tool: &str) -> Option<String> {
+        let tools = self.links().get(id).cloned()?.seen().tools.clone()?;
+        let found = tools.iter().find(|one| one.name == tool)?;
+        found.charges.clone()
+    }
+
+    /// The tools of a linked app, by the last list read of it: none when it was never read.
+    pub(crate) fn listed(&self, id: &ConnectorId) -> Vec<McpTool> {
+        let link = self.links().get(id).cloned();
+        let tools = link.and_then(|link| link.seen().tools.clone());
+        tools.map(|tools| tools.to_vec()).unwrap_or_default()
+    }
+
     fn set(&self, id: ConnectorId, link: Option<Arc<Link>>) {
         let mut links = self.links();
         match link {

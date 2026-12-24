@@ -75,8 +75,11 @@ pub(crate) async fn look(app: &App, who: &Who, now: i64) -> Result<Checkup, Core
 
     let copies = app.backups.kept().await?;
     let latest = copies.last().map(|copy| copy.at);
+    // A copy that does not get where it is also kept is a backup that did not work.
+    let elsewhere = core.copies_state().await?;
+    let failed = app.backups.failed().await || elsewhere.sends && elsewhere.failed;
     match latest.filter(|at| now - at < LATE_AFTER) {
-        Some(_) if !app.backups.failed().await => checkup.ok += 1,
+        Some(_) if !failed => checkup.ok += 1,
         _ => checkup.problems.push(Problem {
             kind: Check::Backup,
             name: None,
@@ -150,7 +153,10 @@ pub(crate) async fn look(app: &App, who: &Who, now: i64) -> Result<Checkup, Core
 pub(crate) async fn repair(app: &Arc<App>, who: &Who, check: Check) -> Result<(), CoreError> {
     let core = &app.core;
     match check {
-        Check::Backup => app.backups.make(core).await,
+        Check::Backup => {
+            app.backups.make(core).await;
+            app.copies.wake();
+        }
         Check::Disk => {
             let (folders, old) = (app.folders.clone(), core.old_tool_versions());
             let cleaned = tokio::task::spawn_blocking(move || folders.clean(&old)).await;

@@ -130,9 +130,11 @@ dependencies = [
  "anarchy-tools",
  "anyhow",
  "axum",
+ "chacha20poly1305",
  "flate2",
  "futures-util",
  "getrandom 0.4.4",
+ "hmac",
  "hyper",
  "hyper-rustls",
  "hyper-util",
@@ -156,6 +158,7 @@ dependencies = [
  "uuid",
  "webpki-roots 1.0.12",
  "win32job",
+ "zeroize",
 ]
 
 [[package]]
@@ -189,6 +192,7 @@ dependencies = [
  "hyper",
  "hyper-rustls",
  "hyper-util",
+ "jiff",
  "quick-xml",
  "ring",
  "rustls",

@@ -288,7 +288,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SetBotPeople { agent_id, .. }
         | Command::MadeBy { agent_id }
         | Command::MemoryNotes { agent_id }
-        | Command::Trust { agent_id } => vec![Bot(agent_id)],
+        | Command::Trust { agent_id }
+        | Command::AppTools { agent_id, .. } => vec![Bot(agent_id)],
         Command::Performance {
             conversation_id, ..
         } => conversation_id.iter_mut().map(Conversation).collect(),
@@ -578,7 +579,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | CareCommand::RemoveAppKey { .. }
             | CareCommand::AppAsks { .. }
             | CareCommand::ConnectorUses
-            | CareCommand::LimitConnector { .. },
+            | CareCommand::LimitConnector { .. }
+            | CareCommand::Copies
+            | CareCommand::CopyKey
+            | CareCommand::SetCopies(_)
+            | CareCommand::StopCopies
+            | CareCommand::AcceptCopies { .. },
         )
         | Command::General(
             GeneralCommand::Read

@@ -2,7 +2,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use anarchy_core::{CoreError, ToolState, Who};
+use anarchy_core::{CopiesState, CoreError, ToolState, Who};
 use anarchy_store::{
     AgentId, AppAsk, AppKey, ConnectorId, ConnectorUse, Engine, RestorePoint, StoreError, earliest,
 };
@@ -12,7 +12,9 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
-    App, apps, checkup, going_back, now,
+    App, apps, checkup,
+    elsewhere::CopyKey,
+    going_back, now,
     session::Session,
     space,
     wire::{CareCommand, Payload},
@@ -45,6 +47,7 @@ pub(crate) enum Care {
     ConnectorUses {
         uses: Vec<Used>,
     },
+    Copies(CopiesState),
 }
 
 #[derive(Debug, Serialize)]
@@ -246,7 +249,42 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
             core.limit_connector(id, limit).await?;
             uses(app).await
         }
+        CareCommand::Copies => copies(app).await,
+        CareCommand::CopyKey => Ok(Care::MadeKey {
+            key: CopyKey::new_text().map_err(|_| CoreError::Crypto)?,
+            address: String::new(),
+        }),
+        CareCommand::SetCopies(to) => {
+            let typed = to.locked_with.as_ref();
+            if typed.is_some_and(|key| CopyKey::read(key.expose()).is_none()) {
+                return Err(CoreError::Invalid("the key of the copies has 64 letters"));
+            }
+            core.send_copies(to).await?;
+            app.copies.wake();
+            copies(app).await
+        }
+        CareCommand::StopCopies => {
+            core.stop_copies().await?;
+            app.copies.wake();
+            copies(app).await
+        }
+        CareCommand::AcceptCopies { on: true } => {
+            let (key, hash) = apps::new_key().map_err(|_| CoreError::Crypto)?;
+            core.take_copies(Some(hash)).await?;
+            Ok(Care::MadeKey {
+                key,
+                address: app.access.address(),
+            })
+        }
+        CareCommand::AcceptCopies { on: false } => {
+            core.take_copies(None).await?;
+            copies(app).await
+        }
     }
+}
+
+async fn copies(app: &App) -> Result<Care, CoreError> {
+    Ok(Care::Copies(app.core.copies_state().await?))
 }
 
 async fn space_of(app: &App) -> Result<Care, CoreError> {
