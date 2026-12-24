@@ -10,9 +10,11 @@
     wrap?: boolean
     /** Opens the item, to change it. */
     onopen?: () => void
+    /** A drawing of what it is, before the words. */
+    start?: Snippet
     end: Snippet
   }
-  let { title, detail, wrong = false, wrap = false, onopen, end }: Props = $props()
+  let { title, detail, wrong = false, wrap = false, onopen, start, end }: Props = $props()
 </script>
 
 {#snippet words()}
@@ -21,6 +23,7 @@
 {/snippet}
 
 <li class="flex min-h-12 items-center gap-2.5">
+  {@render start?.()}
   {#if onopen}
     <button type="button" class="min-h-11 min-w-0 flex-1 rounded-lg text-left" onclick={onopen}>{@render words()}</button>
   {:else}

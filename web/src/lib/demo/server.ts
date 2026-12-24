@@ -1042,6 +1042,7 @@ export class DemoServer implements Connection {
       case 'lookProgram':
       case 'updateProgram':
       case 'setSelfUpdate':
+      case 'setUsageMap':
       case 'restart':
       case 'stopProgram':
       case 'setBotDefault':

@@ -161,7 +161,7 @@ pub use acp_tools::{
 pub use adjusting::{Look, Setting};
 pub use agent_browser::{Browsing, bot_of_profile};
 pub use anarchy_browser::{Ask, Ending, Tab, Wanted};
-pub use anarchy_store::{Looking, Pace};
+pub use anarchy_store::{Looking, MapNote, Pace};
 pub use anarchy_tools::{ByKey, KeyedProblem, KeyedRead, LinkCard, ServiceProblem};
 pub use anarchy_voice::{
     ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,

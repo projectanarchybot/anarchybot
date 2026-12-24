@@ -23,6 +23,8 @@ anarchy-bot --project ~/projetos/minha-loja
 
 Abra o link que ele mostra. Só este computador consegue acessar. Para usar de outros aparelhos, veja [De onde usar](#de-onde-usar).
 
+O que um servidor diz sobre si por conta própria, e como desligar: [Mapa de uso](docs/mapa-de-uso.md).
+
 | Opção | Para quê | Se não disser |
 |---|---|---|
 | `--port` | Porta | `4317` |

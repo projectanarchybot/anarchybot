@@ -929,6 +929,28 @@ function preparingScreens(): Screen[] {
   ]
 }
 
+/** Where the server telling that it exists is seen: the last step, the settings and what goes. */
+function mapScreens(): Screen[] {
+  const rows = async (page: Page) => {
+    const row = page.getByRole('switch', { name: 'Aparecer no mapa de uso' })
+    await row.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  }
+  const whatGoes = async (page: Page) => {
+    await rows(page)
+    await page.getByRole('button', { name: /^Ver o que vai/ }).click()
+    await appears('dialog', 'O que este servidor avisa')(page)
+  }
+  const settings = '/?scene=still#/configuracoes'
+  return [
+    { name: 'mapa-preparar', path: '/?scene=first', prepare: (page) => toStep(page, 5) },
+    { name: 'mapa-preparar-celular', path: '/?scene=first', size: phone, prepare: (page) => toStep(page, 5) },
+    { name: 'mapa-config', path: settings, prepare: rows },
+    { name: 'mapa-config-celular', path: settings, size: phone, prepare: rows },
+    { name: 'mapa-janela', path: settings, prepare: whatGoes },
+    { name: 'mapa-janela-celular', path: settings, size: phone, prepare: whatGoes },
+  ]
+}
+
 /** Every screen that needs a bot, on a server that has none yet. */
 function botlessScreens(): Screen[] {
   const said = (page: Page) => expect(page.getByText(/Nenhum bot ainda/).first()).toBeVisible()
@@ -1105,7 +1127,7 @@ const screens: Screen[] = [
   ...browsing(''),
   ...browsing('tablet-', tablet),
   ...browsing('celular-', phone),
-  ...preparingScreens(),
+  ...preparingScreens(), ...mapScreens(),
   ...botlessScreens(),
   ...contactScreens(),
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },

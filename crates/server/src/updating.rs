@@ -19,7 +19,7 @@ use serde::Deserialize;
 use tokio::{process::Command, time::timeout};
 use tokio_util::sync::CancellationToken;
 
-use crate::{App, DATABASE, wire::ProgramState};
+use crate::{App, DATABASE, usage_map, wire::ProgramState};
 
 /// Where the releases are told of. Only a test takes another, and only of this machine.
 const RELEASES: &str = "https://api.github.com/repos/projectanarchybot/anarchybot/releases/latest";
@@ -376,11 +376,14 @@ impl App {
 
 /// Looks by itself once a day, and changes to a newer program when nobody is using it.
 pub(crate) async fn by_itself(app: Arc<App>, stop: CancellationToken) {
+    let every = app.usage_map.look_every.unwrap_or(EVERY);
     loop {
         tokio::select! {
             () = stop.cancelled() => break,
-            () = tokio::time::sleep(EVERY) => {}
+            () = tokio::time::sleep(every) => {}
         }
+        // Once a day too, on the same clock.
+        usage_map::tell(&app).await;
         let Ok(looking) = app.core.looking().await else {
             continue;
         };

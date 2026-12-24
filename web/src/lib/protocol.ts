@@ -2738,6 +2738,20 @@ export type ProgramState = {
 /** A program a bot started that is still running. */
 export type RunningProgram = { pid: number; agentId?: string; seconds: number; command: string }
 
+/** What the server says once a day, while it is on: nothing that tells whose it is. */
+export type UsageSignal = {
+  version: string
+  system: 'linux' | 'windows' | 'macos' | 'docker'
+  first: { day: boolean; week: boolean; month: boolean; ever: boolean }
+}
+
+export type UsageMap = {
+  on: boolean
+  /** The last one that was taken. */
+  sentAt?: number
+  next: UsageSignal
+}
+
 /** The general settings. All but the clock are only told to who takes care of the installation. */
 export type General = {
   time: { fixed?: string; zone?: string }
@@ -2747,6 +2761,8 @@ export type General = {
   /** The bots at work, which a restart waits for. */
   atWork?: { agentId: string; title: string }[]
   running?: RunningProgram[]
+  /** Absent while there is nowhere to tell that the server exists. */
+  map?: UsageMap
 }
 
 /** Each of these is answered with the general settings as they stand after it. */
@@ -2758,6 +2774,7 @@ export type GeneralQuestion =
   | { type: 'lookProgram' }
   | { type: 'updateProgram' }
   | { type: 'setSelfUpdate'; on: boolean }
+  | { type: 'setUsageMap'; on: boolean }
   | { type: 'restart'; atOnce: boolean }
   | { type: 'stopProgram'; pid: number }
   | ({ type: 'setBotDefault'; agents: string[] } & BotWay)
@@ -3197,6 +3214,7 @@ export const ANSWERED_IN = {
   lookProgram: 'general',
   updateProgram: 'general',
   setSelfUpdate: 'general',
+  setUsageMap: 'general',
   restart: 'general',
   stopProgram: 'general',
   setBotDefault: 'general',

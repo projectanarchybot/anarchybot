@@ -50,6 +50,7 @@ mod team_care;
 mod terminal;
 mod tools;
 mod updating;
+mod usage_map;
 mod veil;
 mod voice;
 mod wire;
@@ -86,6 +87,7 @@ pub use https::{CertificateSource, Https};
 pub use links::{code, link};
 pub use moving::{Carried, Plan, PlanFolder};
 pub use setup::{Autostart, INTERNET};
+pub use usage_map::UsageMapSetting;
 
 use access::{Access, Door};
 use backups::Backups;
@@ -181,6 +183,8 @@ pub struct Config {
     pub tailscale: Option<PathBuf>,
     /// The program as it starts with the computer, where it may be made to.
     pub autostart: Option<Autostart>,
+    /// Saying once a day that the server exists.
+    pub usage_map: UsageMapSetting,
     /// What is reached to tell whether there is internet.
     pub internet: Vec<String>,
 }
@@ -234,6 +238,7 @@ pub(crate) struct App {
     /// Where the database is, and where a new version is made ready.
     data: PathBuf,
     program: updating::Program,
+    usage_map: usage_map::UsageMap,
     /// The one of the bots, when the machine has one.
     browser: Option<PathBuf>,
     autostart: Option<Autostart>,
@@ -403,6 +408,11 @@ impl Server {
         };
         let program =
             updating::Program::new(program, config.updates.releases, config.updates.contained)?;
+        let mut usage_map = usage_map::UsageMap::new(&config.usage_map, contained)?;
+        let first_start = core.usage_map_start(now(), config.usage_map.off).await?;
+        if first_start && usage_map.exists() && core.usage_map().await?.on {
+            usage_map.notice = Some(usage_map::notice());
+        }
 
         let preview_port = bound_to(previews.as_ref())?;
         let pairs = preview_port.map_or_else(Vec::new, |preview_port| {
@@ -452,6 +462,7 @@ impl Server {
             ping_every: config.ping_every,
             data,
             program,
+            usage_map,
             loads_outside,
             seen: general::Seen::default(),
             certificates,
@@ -510,6 +521,12 @@ impl Server {
             previewing,
             encrypting,
         })
+    }
+
+    /// What a terminal is told of the usage map, at the first start of a server that is on it.
+    #[must_use]
+    pub fn usage_map_notice(&self) -> Option<[&'static str; 2]> {
+        self.app.usage_map.notice
     }
 
     /// The code that can be typed to enter.
@@ -719,6 +736,19 @@ pub fn back_up(data: &Path, files: Option<&Path>) -> Result<()> {
     ensure!(database.is_file(), "there is no data at {}", data.display());
     anarchy_store::back_up(&database, &kept_in(data, files), &data.join(BACKUPS), now())
         .context("could not back up")
+}
+
+/// Turns saying that the server of `data` exists on or off, or neither, with it running or not.
+/// Returns what a terminal is told of it, which is nothing while there is nowhere to tell.
+///
+/// # Errors
+///
+/// Fails when there is no database at `data` or it cannot be written.
+pub fn usage_map_choice(data: &Path, on: Option<bool>) -> Result<Vec<&'static str>> {
+    let database = data.join(DATABASE);
+    ensure!(database.is_file(), "there is no data at {}", data.display());
+    let kept = anarchy_store::choose_usage_map(&database, on)?;
+    Ok(usage_map::told_on_a_terminal(on, kept))
 }
 
 /// Writes the file of a move of the team of `data` to `into`, which must not exist, with a server

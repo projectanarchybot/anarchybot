@@ -5,10 +5,9 @@
   import { useApp } from '../../lib/app.svelte'
   import { Asking } from '../../lib/asking.svelte'
   import { now as clock } from '../../lib/clock.svelte'
-  import { timeOfDay } from '../../lib/format'
-  import { dayOf } from '../../lib/page-format'
+  import { dayAndTime } from '../../lib/page-format'
   import { t } from '../../lib/page-texts'
-  import type { ProgramState, Upkeep } from '../../lib/protocol'
+  import type { ProgramState, Upkeep, UsageMap } from '../../lib/protocol'
   import Alert from '../../ui/Alert.svelte'
   import Button from '../../ui/Button.svelte'
   import Tag from '../../ui/Tag.svelte'
@@ -18,9 +17,11 @@
   import RestartDialog from './RestartDialog.svelte'
   import Rule from './Rule.svelte'
   import SwitchRow from './SwitchRow.svelte'
+  import UsageMapRows from './UsageMapRows.svelte'
 
-  type Props = { general: GeneralSettings; program: ProgramState }
-  let { general, program }: Props = $props()
+  /** Without the program, for who only takes care of what the server says of itself. */
+  type Props = { general: GeneralSettings; program?: ProgramState; map?: UsageMap }
+  let { general, program, map }: Props = $props()
 
   const app = useApp()
   const words = $derived(t.preparing.care)
@@ -31,12 +32,15 @@
   let choosing = $state(false)
   // Apart from the changes of the other cards, which are dropped while one of their asking is on its way.
   const looking = new Asking()
-  onMount(() => void looking.run(async () => (upkeep = await app.ask({ type: 'upkeep' }))))
+  onMount(() => {
+    if (program) void looking.run(async () => (upkeep = await app.ask({ type: 'upkeep' })))
+  })
 
-  const updating = $derived(program.busy === 'updating')
-  const restarting = $derived(program.busy === 'restarting')
-  const when = $derived(program.lookedAt === undefined ? undefined : `${dayOf(program.lookedAt, clock()).toLowerCase()}, ${timeOfDay(program.lookedAt)}`)
+  const updating = $derived(program?.busy === 'updating')
+  const restarting = $derived(program?.busy === 'restarting')
   const detail = $derived.by(() => {
+    if (!program) return ''
+    const when = program.lookedAt === undefined ? undefined : dayAndTime(program.lookedAt, clock())
     if (program.problem) return t.general.problems[program.problem]
     if (program.contained) return t.general.contained
     if (program.latest) return t.general.ready(program.latest)
@@ -58,56 +62,62 @@
   {#snippet action()}
     {#if updating}
       <Tag tone="blue">{t.general.updating}</Tag>
-    {:else if program.latest}
+    {:else if program?.latest}
       <Tag tone="orange">{t.general.newVersion}</Tag>
-    {:else if program.lookedAt !== undefined && !program.problem}
+    {:else if program?.lookedAt !== undefined && !program.problem}
       <Tag tone="green"><span class="size-2 flex-none rounded-full bg-green" aria-hidden="true"></span>{t.general.upToDate}</Tag>
     {/if}
   {/snippet}
   {#if general.asking.failure ?? looking.failure}<Alert>{general.asking.failure ?? looking.failure}</Alert>{/if}
   <ul class="flex flex-col gap-3">
-    {#if !program.contained}
-      <SwitchRow
-        title={t.general.selfUpdate}
-        help={t.general.selfUpdateHelp}
-        on={program.selfUpdate}
-        set={(on) => void general.change({ type: 'setSelfUpdate', on })}
-      />
-      <Rule />
-    {/if}
-    {#if upkeep}
-      {const known = $derived(upkeep)}
-      {#if known.autostart !== undefined}
-        <ItemRow title={words.start.name} detail={words.start.help} wrap>
-          {#snippet end()}<AutostartSwitch upkeep={known} label={words.start.name} onchange={(kept) => (upkeep = kept)} />{/snippet}
-        </ItemRow>
+    {#if program}
+      {#if !program.contained}
+        <SwitchRow
+          title={t.general.selfUpdate}
+          help={t.general.selfUpdateHelp}
+          on={program.selfUpdate}
+          set={(on) => void general.change({ type: 'setSelfUpdate', on })}
+        />
+        <Rule />
       {/if}
-      <ItemRow title={words.folder} detail={upkeep.folder} wrap>
-        {#snippet end()}{@render small(words.change, () => (choosing = true), false, words.changeFolder)}{/snippet}
+      {#if upkeep}
+        {const known = $derived(upkeep)}
+        {#if known.autostart !== undefined}
+          <ItemRow title={words.start.name} detail={words.start.help} wrap>
+            {#snippet end()}<AutostartSwitch upkeep={known} label={words.start.name} onchange={(kept) => (upkeep = kept)} />{/snippet}
+          </ItemRow>
+        {/if}
+        <ItemRow title={words.folder} detail={upkeep.folder} wrap>
+          {#snippet end()}{@render small(words.change, () => (choosing = true), false, words.changeFolder)}{/snippet}
+        </ItemRow>
+        <Rule />
+      {/if}
+      <ItemRow title={t.general.version(program.version)} {detail} wrong={program.problem !== undefined} wrap>
+        {#snippet end()}
+          {#if program.contained}
+            <!-- The image of the container is changed where it is run. -->
+          {:else if program.latest}
+            {@render small(t.general.update, () => void general.change({ type: 'updateProgram' }), updating)}
+          {:else}
+            {@render small(t.general.look, () => void general.change({ type: 'lookProgram' }), program.busy === 'looking')}
+          {/if}
+        {/snippet}
       </ItemRow>
       <Rule />
+      <ItemRow title={t.general.restart} detail={restarting ? t.general.restarting : t.general.restartHelp} wrap>
+        {#snippet end()}
+          {#if restarting}
+            {@render small(t.general.now, () => void general.change({ type: 'restart', atOnce: true }))}
+          {:else}
+            {@render small(t.general.restart, restart)}
+          {/if}
+        {/snippet}
+      </ItemRow>
     {/if}
-    <ItemRow title={t.general.version(program.version)} {detail} wrong={program.problem !== undefined} wrap>
-      {#snippet end()}
-        {#if program.contained}
-          <!-- The image of the container is changed where it is run. -->
-        {:else if program.latest}
-          {@render small(t.general.update, () => void general.change({ type: 'updateProgram' }), updating)}
-        {:else}
-          {@render small(t.general.look, () => void general.change({ type: 'lookProgram' }), program.busy === 'looking')}
-        {/if}
-      {/snippet}
-    </ItemRow>
-    <Rule />
-    <ItemRow title={t.general.restart} detail={restarting ? t.general.restarting : t.general.restartHelp} wrap>
-      {#snippet end()}
-        {#if restarting}
-          {@render small(t.general.now, () => void general.change({ type: 'restart', atOnce: true }))}
-        {:else}
-          {@render small(t.general.restart, restart)}
-        {/if}
-      {/snippet}
-    </ItemRow>
+    {#if map}
+      {#if program}<Rule />{/if}
+      <UsageMapRows {general} {map} />
+    {/if}
   </ul>
 </SettingsCard>
 

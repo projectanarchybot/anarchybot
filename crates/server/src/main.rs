@@ -6,6 +6,7 @@ use std::{
     env,
     ffi::{OsStr, OsString},
     io::{self, Write as _},
+    iter::Peekable,
     net::{IpAddr, Ipv4Addr},
     path::{self, Path, PathBuf},
     process::ExitCode,
@@ -15,7 +16,8 @@ use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
     Autostart, Config, Https, INTERNET, IncludedAi, PING_EVERY, Plan, Programs, SCHEMA_VERSION,
-    Server, Updates, back_up, check, export, link, restore, try_out,
+    Server, Updates, UsageMapSetting, back_up, check, export, link, restore, try_out,
+    usage_map_choice,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -36,6 +38,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
        anarchy-bot autostart on|off [the options above]
        anarchy-bot health [--port 4317]
        anarchy-bot link [--data <folder>] [--address http://127.0.0.1:4317]
+       anarchy-bot map [on|off] [--data <folder>]
        anarchy-bot backup [--data <folder>] [--files <folder>]
        anarchy-bot restore <backup> [--data <folder>] [--files <folder>]
        anarchy-bot export <file> [--data <folder>] [--files <folder>] [--project <folder>]
@@ -96,6 +99,13 @@ async fn run() -> Result<()> {
     if args.next_if(|first| first == "link").is_some() {
         return make_link(args);
     }
+    // In the words of either language, as the lines that tell of it are in both.
+    if args
+        .next_if(|first| first == "map" || first == "mapa")
+        .is_some()
+    {
+        return choose_map(args);
+    }
     if args.next_if(|first| first == "health").is_some() {
         let certificate = match (args.next(), args.next(), args.next()) {
             (None, ..) => check(PORT),
@@ -126,6 +136,9 @@ async fn run() -> Result<()> {
         server.link(),
         server.code()
     );
+    for line in server.usage_map_notice().into_iter().flatten() {
+        let _ = writeln!(io::stdout(), "{line}");
+    }
     let restart = tokio::select! {
         asked = stop.asked() => asked.map(|()| false)?,
         () = server.restart_asked() => true,
@@ -149,6 +162,23 @@ fn make_link(args: impl Iterator<Item = OsString>) -> Result<()> {
         None => format!("http://127.0.0.1:{PORT}"),
     };
     println!("{}", link(&data, &address)?);
+    Ok(())
+}
+
+/// `map [on|off] [--data <folder>]`: whether this server says once a day that it exists.
+fn choose_map(mut args: Peekable<impl Iterator<Item = OsString>>) -> Result<()> {
+    let on = match args.next_if(|word| !word.to_string_lossy().starts_with("--")) {
+        None => None,
+        Some(word) => match word.to_str() {
+            Some("on" | "ligar") => Some(true),
+            Some("off" | "desligar") => Some(false),
+            _ => bail!("say on or off"),
+        },
+    };
+    let [data] = options(["--data"], args)?;
+    for line in usage_map_choice(&or_default(data.map(PathBuf::from))?, on)? {
+        println!("{line}");
+    }
     Ok(())
 }
 
@@ -398,6 +428,11 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         updates: Updates {
             contained: in_a_container(),
             ..Updates::default()
+        },
+        usage_map: UsageMapSetting {
+            off: env::var_os("ANARCHY_NO_MAP")
+                .is_some_and(|value| !value.is_empty() && value != "0"),
+            ..UsageMapSetting::default()
         },
         https,
         tailscale,

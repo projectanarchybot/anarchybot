@@ -3,7 +3,7 @@
 
 use std::sync::atomic::Ordering;
 
-use anarchy_store::{AgentId, Looking, Pace, PersonId, PersonTime, Sight};
+use anarchy_store::{AgentId, Looking, MapNote, Pace, PersonId, PersonTime, Sight};
 use jiff::tz::TimeZone;
 
 use crate::{Core, CoreError, Event};
@@ -41,6 +41,36 @@ impl Core {
     /// Fails when the database cannot be written.
     pub async fn set_looking(&self, looking: Looking) -> Result<(), CoreError> {
         Ok(self.inner.store.set_looking(looking).await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn usage_map(&self) -> Result<MapNote, CoreError> {
+        Ok(self.inner.store.usage_map().await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_usage_map(&self, on: bool) -> Result<(), CoreError> {
+        Ok(self.inner.store.set_usage_map(on).await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn usage_map_sent(&self, at: i64) -> Result<(), CoreError> {
+        Ok(self.inner.store.usage_map_sent(at).await?)
+    }
+
+    /// Notes a start of the server, and says whether it is the first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn usage_map_start(&self, at: i64, off: bool) -> Result<bool, CoreError> {
+        Ok(self.inner.store.usage_map_start(at, off).await?)
     }
 
     /// How many work at once when the person picked no number.

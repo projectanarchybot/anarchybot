@@ -54,7 +54,7 @@ use anarchy_engine::{
     claude::ClaudeConversation,
     codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
 };
-use anarchy_server::{Config, PING_EVERY, Server, Updates};
+use anarchy_server::{Config, PING_EVERY, Server, Updates, UsageMapSetting};
 use anarchy_store::{
     Agent, AgentId, Conversation as Stored, ConversationId, Engine, MessageId, NewMessage, Profile,
     Project, ProjectId, Store,
@@ -417,6 +417,7 @@ fn config(folder: &Path) -> Result<Config> {
         browser_sandbox: true,
         voice: None,
         updates: Updates::default(),
+        usage_map: UsageMapSetting::default(),
         https: None,
         tailscale: None,
         autostart: None,

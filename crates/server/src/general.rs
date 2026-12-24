@@ -68,6 +68,7 @@ pub(crate) async fn read(app: &Arc<App>, who: &Who) -> Result<General, CoreError
             defaults: None,
             at_work: Vec::new(),
             running: Vec::new(),
+            map: None,
         });
     }
     let pace = PaceState {
@@ -75,6 +76,7 @@ pub(crate) async fn read(app: &Arc<App>, who: &Who) -> Result<General, CoreError
         automatic: app.core.automatic_at_once(),
     };
     let defaults = app.core.bot_defaults().await?;
+    let map = app.usage_map.state(app.core.usage_map().await?);
     // The program and the computer it runs on are of who holds them.
     if who.role < Role::Owner {
         return Ok(General {
@@ -84,6 +86,7 @@ pub(crate) async fn read(app: &Arc<App>, who: &Who) -> Result<General, CoreError
             defaults: Some(defaults),
             at_work: Vec::new(),
             running: Vec::new(),
+            map,
         });
     }
     let at_work = app.core.at_work(Some(who.person.clone())).await?;
@@ -106,6 +109,7 @@ pub(crate) async fn read(app: &Arc<App>, who: &Who) -> Result<General, CoreError
                 command: program.command,
             })
             .collect(),
+        map,
     })
 }
 
@@ -141,6 +145,7 @@ pub(crate) async fn change(
                 })
                 .await?;
         }
+        GeneralCommand::SetUsageMap { on } => app.core.set_usage_map(on).await?,
         GeneralCommand::Restart { at_once } => app.restart(at_once),
         GeneralCommand::StopProgram { pid } => {
             let stopped = tokio::task::spawn_blocking(move || anarchy_engine::stop(pid)).await;

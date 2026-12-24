@@ -279,6 +279,7 @@
     {"type": "setPace", "pace": {"atOnce": null, "planFirst": true, "learns": true, "outsideOnTouch": true}},
     {"type": "setBotDefault", "way": "web", "value": true},
     {"type": "undoBotDefault"},
+    {"type": "setUsageMap", "on": false},
     {"type": "putRole", "named": {"id": "a", "name": "n", "role": "member", "answers": false, "bots": ["a"]}},
     {"type": "removeRole", "id": "a"},
     {"type": "addBot", "agentId": "a", "ready": null, "name": "a", "role": "a", "instructions": "a", "shape": "arch", "color": "blue"},

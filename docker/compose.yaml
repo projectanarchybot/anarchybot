@@ -13,6 +13,9 @@ services:
       - --sign-in-with
       - ${SIGN_IN_WITH:-docker compose --file docker/compose.yaml exec --user node team}
     restart: unless-stopped
+    environment:
+      # Set before the first start, the server never says that it exists.
+      ANARCHY_NO_MAP: ${ANARCHY_NO_MAP:-}
     volumes: ["data:/data", "projects:/projects", "home:/home/node"]
     networks: [team]
     # What it takes to become the two users of the image, and nothing else.
