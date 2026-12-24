@@ -129,8 +129,8 @@ class FlowsTest {
     }
 
     /**
-     * Pressed as a screen reader does, for a button under a keyboard that changes from one field to
-     * the next: a finger aimed at it can land on what moves into its place.
+     * Pressed as a screen reader does, for a button just typed or scrolled to: the keyboard may still
+     * be coming or changing, and a finger aimed at the button lands on what moves into its place.
      */
     private fun press(matcher: SemanticsMatcher) {
         node(matcher and isEnabled()).performSemanticsAction(SemanticsActions.OnClick)
@@ -143,7 +143,7 @@ class FlowsTest {
 
     private fun say(text: String) {
         node(tag("ask")).performTextInput(text)
-        tap(tag("send"))
+        press(tag("send"))
     }
 
     /** Light and dark, beside which the pictures of the web at the same width are looked at. */
@@ -217,7 +217,7 @@ class FlowsTest {
         node(tag("color-orange")).performScrollTo().performClick()
         picture("novo-bot")
         everythingIsNamed()
-        node(tag("createBot")).performScrollTo().performClick()
+        reach(tag("createBot"))
         await(tag("ask"))
     }
 
@@ -364,7 +364,7 @@ class FlowsTest {
     /** A button of a form or a sheet that may be below what shows of it. */
     private fun reach(matcher: SemanticsMatcher) {
         node(matcher).performScrollTo()
-        tap(matcher)
+        press(matcher)
     }
 
     /** As the launcher, a notice or another app do, over the screen that is there. */
