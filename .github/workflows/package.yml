@@ -62,7 +62,8 @@ jobs:
           - { name: linux-arm64, os: ubuntu-22.04-arm, archive: tar.gz }
           # The Intel machines are the ones GitHub has free: the other program is made there too, but
           # cannot be tried.
-          - { name: macos-x64, os: macos-26-intel, archive: tar.gz }
+          # No program that speaks is made for the older Mac, and the voice says so there.
+          - { name: macos-x64, os: macos-26-intel, archive: tar.gz, voice: unable }
           - { name: macos-arm64, os: macos-26-intel, archive: tar.gz, target: aarch64-apple-darwin, library: Darwin-arm64 }
           - { name: windows-x64, os: windows-2025, archive: zip }
     runs-on: ${{ matrix.os }}
@@ -109,7 +110,7 @@ jobs:
       - name: The voice program answers, with nothing downloaded
         if: ${{ !matrix.target }}
         shell: bash
-        run: echo '{"id":1,"ask":"status"}' | target/release/anarchy-voice --data "$RUNNER_TEMP/voice" | grep '"state":"off"'
+        run: echo '{"id":1,"ask":"status"}' | target/release/anarchy-voice --data "$RUNNER_TEMP/voice" | grep '"state":"${{ matrix.voice || 'off' }}"'
       - name: It starts alone, shows the screen and says it is well
         if: ${{ !matrix.target }}
         shell: bash
