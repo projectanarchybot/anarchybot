@@ -222,7 +222,7 @@ pub use shelf::{
     ShelfFolder,
 };
 pub use sites::{CardKept, PersonalData, SitePassword, SiteSecret};
-pub use skill_tidying::{JoinedSkill, LookedSkill, NewFinding, SkillFinding};
+pub use skill_tidying::{JoinedSkill, LookedSkill, NewSkillFinding, SkillFinding};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
     SkillsOverview,

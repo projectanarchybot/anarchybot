@@ -4,7 +4,7 @@
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{
-    FindingId, JoinedSkill, LookedSkill, MessageId, NewFinding, PersonId, SkillFinding,
+    FindingId, JoinedSkill, LookedSkill, MessageId, NewSkillFinding, PersonId, SkillFinding,
     SkillFindingKind,
 };
 use serde::{Deserialize, Serialize};
@@ -160,8 +160,8 @@ impl Core {
 }
 
 /// What a look finds. A skill no bot has is said so once, not also that it is not used.
-fn look(skills: &[LookedSkill], at: i64) -> Vec<NewFinding> {
-    let one = |kind, skill: &LookedSkill, other: Option<&LookedSkill>| NewFinding {
+fn look(skills: &[LookedSkill], at: i64) -> Vec<NewSkillFinding> {
+    let one = |kind, skill: &LookedSkill, other: Option<&LookedSkill>| NewSkillFinding {
         kind,
         one: skill.id.clone(),
         other: other.map(|other| other.id.clone()),
