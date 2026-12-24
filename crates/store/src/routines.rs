@@ -10,11 +10,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AgentId, ConversationId, FailureKind, FlowId, FlowRunId, MadeFile, MessageId, NewMessage, News,
-    OffReason, PersonId, Place, ProjectId, RoutineId, Sealed, Sent, Sight, Store, StoreError,
-    TurnId, TurnState, Watch, WatchState,
+    OffReason, PersonId, Place, ProjectId, RoutineId, RoutineLearned, Sealed, Sent, Sight, Store,
+    StoreError, TurnId, TurnState, Watch, WatchState,
     access::{owner_of_new, seen},
     conversations::{insert, receive},
-    flows,
+    flows, recipes,
 };
 
 /// Runs shown of each routine.
@@ -132,6 +132,9 @@ pub struct Routine {
     /// Of a watch, what its last looks found.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<WatchState>,
+    /// What it learned to do without its bot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub learned: Option<RoutineLearned>,
     /// The latest first.
     pub runs: Vec<RoutineRun>,
 }
@@ -163,6 +166,13 @@ pub struct RoutineRun {
     /// It found nothing to tell: its messages are gone.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
+}
+
+/// A run written without the bot.
+#[derive(Debug)]
+pub struct Unattended {
+    pub fired: Fired,
+    pub turn: TurnId,
 }
 
 /// One run about to happen.
@@ -577,6 +587,40 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// [`Store::fire_routine`] for a run its recipe does alone: the message of the run and, when
+    /// there is news, the answer are written at once, and no bot is put to work. `None` when the
+    /// recipe is no longer the one in use.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such routine.
+    pub async fn fire_recipe(
+        &self,
+        firing: Firing,
+        recipe: String,
+        answer: Option<(MessageId, String)>,
+    ) -> Result<Option<Unattended>, StoreError> {
+        let change = move |connection: &Connection| {
+            if !recipes::in_use(connection, &firing.routine_id, &recipe)? {
+                return Ok(None);
+            }
+            let fired = fire(connection, &firing)?;
+            let sql = "SELECT r.turn FROM routine_runs r JOIN messages m ON m.seq = r.message
+                WHERE m.id = ?1";
+            let turn = match &fired {
+                Fired::Started { .. } => {
+                    TurnId(connection.query_row(sql, [&firing.message.id], |row| row.get(0))?)
+                }
+                Fired::Busy | Fired::Repeated => TurnId(0),
+            };
+            if matches!(fired, Fired::Started { .. }) {
+                answer_alone(connection, turn, &firing, answer.as_ref())?;
+            }
+            Ok(Some(Unattended { fired, turn }))
+        };
+        self.writer.write(change).await
+    }
+
     /// [`Store::fire_routine`] for routines of one agent whose time came together, those of one
     /// owner in one project to be answered in one request.
     ///
@@ -590,6 +634,31 @@ impl Store {
         let change = move |connection: &Connection| fire_together(connection, &firings);
         self.writer.write(change).await
     }
+}
+
+/// Ends the turn a run put in line before any bot takes it: with the answer of the recipe, or as
+/// one with nothing to tell.
+fn answer_alone(
+    connection: &Connection,
+    turn: TurnId,
+    firing: &Firing,
+    answer: Option<&(MessageId, String)>,
+) -> Result<(), StoreError> {
+    let at = firing.message.at;
+    let sql = "UPDATE turns SET state = 'done', started_at = ?2, ended_at = ?2, cost_usd = 0,
+        quiet = ?3 WHERE id = ?1";
+    connection.execute(sql, params![turn.0, at, answer.is_none()])?;
+    let sql = "UPDATE routines SET failures = 0 WHERE id = ?1";
+    connection.execute(sql, [&firing.routine_id])?;
+    let Some((id, text)) = answer else {
+        return Ok(leave_quietly(connection, turn)?);
+    };
+    let sql = "INSERT INTO messages (id, conversation_id, agent_id, at, text)
+        SELECT ?2, conversation_id, agent_id, ?3, ?4 FROM turns WHERE id = ?1";
+    connection.execute(sql, params![turn.0, id, at, text])?;
+    let sql = "UPDATE turns SET answer = ?2, seen = ?2 WHERE id = ?1";
+    connection.execute(sql, params![turn.0, connection.last_insert_rowid()])?;
+    Ok(())
 }
 
 /// Fires each, and has those of one owner in one project answered together: the turn of the first
@@ -792,6 +861,7 @@ fn select(
             };
             Ok(Routine {
                 runs: runs(connection, &id)?,
+                learned: recipes::learned(connection, &id)?,
                 plan: RoutinePlan {
                     id,
                     name: row.get(1)?,
@@ -945,6 +1015,26 @@ pub(crate) fn write_routine(
     let check = check.and_then(|check| serde_json::to_string(check).ok());
     let watch = plan.rules.watch.as_ref();
     let watch = watch.and_then(|watch| serde_json::to_string(watch).ok());
+    // What a routine learned is of what it was asked and when: changed, it learns again.
+    let sql = "DELETE FROM routine_recipes WHERE routine_id = ?1 AND NOT EXISTS (
+        SELECT 1 FROM routines WHERE id = ?1 AND task = ?2 AND agent_id = ?3 AND schedule = ?4
+            AND zone = ?5 AND place = ?6 AND only_news = ?7 AND check_first IS ?8
+            AND watch IS ?9 AND flow_id IS ?10)";
+    connection.execute(
+        sql,
+        params![
+            plan.id,
+            plan.task,
+            plan.agent_id,
+            schedule,
+            plan.zone,
+            plan.place,
+            plan.rules.only_news,
+            check,
+            watch,
+            plan.flow_id
+        ],
+    )?;
     // Saved by the person, it starts over: no failures counted, and not paused.
     let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
             schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,

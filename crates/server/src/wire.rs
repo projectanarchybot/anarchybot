@@ -896,6 +896,12 @@ pub(crate) enum Command {
     RunRoutine {
         id: RoutineId,
     },
+    /// What the person says of what a routine learned: that they saw it, or, without `keep`,
+    /// that its bot is to do it again.
+    AnswerRecipe {
+        id: RoutineId,
+        keep: bool,
+    },
     NewCallAddress {
         id: RoutineId,
     },

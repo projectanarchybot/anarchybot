@@ -499,6 +499,7 @@ pub(crate) async fn converse(
             Next::Event(Ok(EngineEvent::ToolRequest { request, mut call })) => {
                 quiet.heard();
                 draft.toolbox.describe(&mut call).await;
+                draft.toolbox.used(&call);
                 match draft.toolbox.prepare(&call) {
                     Ok(run) if deadline.is_none() => {
                         let wanted = Wanted {

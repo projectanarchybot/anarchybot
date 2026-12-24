@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 use crate::{
     CoreError, Event, Inner, notices::Happened, prompt::cut_line, routines::Found, vault::hex,
 };
-use page::Shown;
+pub(crate) use page::Shown;
 
 /// Watches one person may have.
 const MOST: u32 = 20;

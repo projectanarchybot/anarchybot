@@ -42,6 +42,7 @@ use crate::{
     offering::tools::{OfferRequest, help_tool, later_tool, week_tool},
     planning::{PLAN, PlanRequest, plan_tool},
     proposing::{ProposeRequest, Proposer, proposing_tools},
+    recipes::tools::{Learner, RECIPE, recipe_tool},
     reports::{ReportRequest, Researcher, report_tools},
     shelf::tools::{Bench, ShelfRequest, shelf_tools},
     sites::tools::{self as site_tools, SiteDesk, SiteRequest},
@@ -84,7 +85,7 @@ pub(crate) struct OneTurn {
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 22] = [
+const ONLY_READ: [&str; 23] = [
     PLAN,
     "nothing_new",
     "research_begin",
@@ -110,6 +111,8 @@ const ONLY_READ: [&str; 22] = [
     // Only what the person themself is shown.
     "offer_help",
     "offer_later",
+    // What it leaves only reads.
+    RECIPE,
 ];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
@@ -185,6 +188,8 @@ pub(crate) struct Toolbox {
     delivery: Arc<Delivery>,
     /// The files of the conversation it reads and changes.
     bench: Arc<Bench>,
+    /// Only in the run of a routine that may learn to run without its bot.
+    learner: Option<Arc<Learner>>,
     /// Only the main assistant proposes automations and flows.
     proposer: Option<Arc<Proposer>>,
     /// Only the main assistant changes settings.
@@ -279,6 +284,10 @@ pub(crate) enum Use {
     Proposal {
         request: ProposeRequest,
         proposer: Arc<Proposer>,
+    },
+    Recipe {
+        proposal: Value,
+        learner: Arc<Learner>,
     },
     Watch {
         request: WatchRequest,
@@ -393,6 +402,7 @@ impl Use {
             Self::Why { request, teller } => teller.tell_why(request).await,
             Self::Offer { request, offerer } => offerer.offer_by(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
+            Self::Recipe { proposal, learner } => learner.run(proposal).await,
             Self::Watch {
                 request,
                 watcher,
@@ -469,6 +479,13 @@ impl Toolbox {
     pub(crate) fn app_of(&self, tool: &str) -> Option<(&ConnectorId, &str, &str)> {
         let (link, there) = self.connected.get(tool)?;
         Some((&link.id, &link.name, there))
+    }
+
+    /// Keeps what a use of a tool read, when this turn may leave it as steps.
+    pub(crate) fn used(&self, call: &ToolCall) {
+        if let Some(learner) = &self.learner {
+            learner.saw(call, self.app_of(&call.tool));
+        }
     }
 
     /// The message of a run that found nothing to tell, when this turn said so.
@@ -681,7 +698,8 @@ impl Toolbox {
             call.action = Action::Own {
                 about: about.unwrap_or_default(),
             };
-        } else if WaitRequest::parse(&call.tool, &call.input).is_some()
+        } else if call.tool == RECIPE
+            || WaitRequest::parse(&call.tool, &call.input).is_some()
             || PageRequest::parse(&call.tool, &call.input).is_some()
             || WhyRequest::parse(&call.tool, &call.input).is_some()
             || OfferRequest::parse(&call.tool, &call.input).is_some()
@@ -934,6 +952,14 @@ impl Toolbox {
             return Ok(Use::Offer {
                 request: request.map_err(ToolReply::failed)?,
                 offerer: Arc::clone(offerer),
+            });
+        }
+        if let Some(learner) = &self.learner
+            && call.tool == RECIPE
+        {
+            return Ok(Use::Recipe {
+                proposal: call.input.clone(),
+                learner: Arc::clone(learner),
             });
         }
         if let Some(proposer) = &self.proposer
@@ -1326,6 +1352,15 @@ impl Inner {
             }
             false => None,
         };
+        // One that answers several could not say which routine its readings are of.
+        let own_run = turn.filter(|turn| turn.routine && turn.joined.is_empty() && !looking);
+        let learner = match own_run {
+            Some(turn) if self.may_learn(turn.id).await.is_some() => {
+                offered.push(recipe_tool());
+                Some(Arc::new(Learner::new(Arc::clone(self), turn.id)))
+            }
+            _ => None,
+        };
         offered.push(file_tool().rare());
         // A process started ahead only offers the tools: it uses none before its turn.
         let answer = turn.map_or_else(MessageId::random, |turn| turn.answer.id.clone());
@@ -1482,6 +1517,7 @@ impl Inner {
             offerer,
             delivery: Arc::new(delivery),
             bench: Arc::new(bench),
+            learner,
             proposer,
             adjuster,
             attended,

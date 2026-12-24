@@ -7,8 +7,9 @@ pub(crate) mod calendar;
 use std::{collections::HashMap, path::Path, sync::Arc};
 
 use anarchy_store::{
-    AgentId, AutomationId, ConversationId, Fired, Firing, MessageId, NewMessage, News, OffReason,
-    PersonId, Place, ProjectId, Routine, RoutineId, RoutinePlan, Sight, StoreError, When,
+    AgentId, AutomationId, ConversationId, Fired, Firing, LearnedState, MessageId, NewMessage,
+    News, OffReason, PersonId, Place, ProjectId, Routine, RoutineId, RoutinePlan, Sight,
+    StoreError, When,
 };
 use hmac::{Hmac, KeyInit, Mac};
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
@@ -105,6 +106,18 @@ impl Core {
     /// Fails when the database cannot be written.
     pub async fn remove_routine(&self, id: RoutineId) -> Result<(), CoreError> {
         self.inner.store.remove_routine(id).await?;
+        self.inner.tell(Event::Routines);
+        Ok(())
+    }
+
+    /// What the person says of what a routine learned: that they saw it, or, without `keep`,
+    /// that its bot is to do it again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn answer_recipe(&self, id: RoutineId, keep: bool) -> Result<(), CoreError> {
+        self.inner.store.answer_recipe(id, keep).await?;
         self.inner.tell(Event::Routines);
         Ok(())
     }
@@ -285,7 +298,12 @@ impl Inner {
             if with_run.is_none() {
                 self.store.set_next_run(id.clone(), next).await?;
             }
+            // What learned runs by itself, or is compared with its bot run by run.
+            let learned = routine.learned.as_ref().filter(|learned| {
+                matches!(learned.state, LearnedState::Trial | LearnedState::Active)
+            });
             let shares = check.is_none()
+                && learned.is_none()
                 && routine.plan.rules.watch.is_none()
                 && routine.plan.flow_id.is_none()
                 && routine.plan.place == Place::New;
@@ -299,9 +317,11 @@ impl Inner {
                 });
                 continue;
             }
-            let web = check.is_some_and(|check| {
-                Condition::named(&check.when).is_ok_and(|one| one.of == Of::Page)
-            });
+            // What reads by itself may take as long as a site does.
+            let web = learned.is_some_and(|learned| learned.state == LearnedState::Active)
+                || check.is_some_and(|check| {
+                    Condition::named(&check.when).is_ok_and(|one| one.of == Of::Page)
+                });
             let inner = Arc::clone(self);
             let running = async move {
                 if let Err(error) = inner.run_by_clock(routine, at, with_run, over).await {
@@ -331,7 +351,7 @@ impl Inner {
 
     /// Fires routines that share a request. One that can no longer run turns itself off and
     /// takes none of the others with it.
-    async fn run_together(&self, due: Vec<Due>) -> Result<(), CoreError> {
+    async fn run_together(self: &Arc<Self>, due: Vec<Due>) -> Result<(), CoreError> {
         let mut firings = Vec::with_capacity(due.len());
         let mut written = Vec::with_capacity(due.len());
         for one in &due {
@@ -372,7 +392,7 @@ impl Inner {
     /// One whose time came, after what it checks first. `next` is when it runs again, if that is
     /// still to be kept. With `over`, it was its last.
     async fn run_by_clock(
-        &self,
+        self: &Arc<Self>,
         routine: Routine,
         at: i64,
         next: Option<Option<i64>>,
@@ -478,7 +498,7 @@ impl Inner {
     }
 
     /// Where an agent works in a project.
-    async fn folder_for(
+    pub(crate) async fn folder_for(
         &self,
         agent_id: &AgentId,
         project_id: &ProjectId,
@@ -523,7 +543,7 @@ impl Inner {
     /// Writes the task in place of the person and puts the agent to work. The person is not there:
     /// what needs their permission waits for them as always.
     async fn fire(
-        &self,
+        self: &Arc<Self>,
         routine: &Routine,
         task: String,
         found: Found,
@@ -539,6 +559,12 @@ impl Inner {
         };
         if let Some(opening) = self.week_opening(routine).await? {
             task.push_str(&opening);
+        }
+        // What was brought to a run is for a bot to read.
+        let plain = task == plan.task && found.news.is_none() && delivery.is_none();
+        if plain && let Some(fired) = self.run_alone(routine, next, runner.clone()).await? {
+            self.tell(Event::Routines);
+            return Ok(fired);
         }
         let firing = firing(routine, task, next, delivery, runner, found.news);
         let message = firing.message.clone();
@@ -658,7 +684,7 @@ struct Due {
 }
 
 /// The run of a routine, as the message it writes in place of the person.
-fn firing(
+pub(crate) fn firing(
     routine: &Routine,
     task: String,
     next: Option<Option<i64>>,

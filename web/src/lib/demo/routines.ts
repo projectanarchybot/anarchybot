@@ -42,6 +42,13 @@ export const dayRoutines: Routine[] = (
   routine(id, name, agentId, { kind: 'clock', days: [1, 2, 3, 4, 5], at: time }, { projectId: 'casa', task: name }),
 )
 
+/** What the person said of what one learned. */
+function answered(list: Routine[], id: string, keep: boolean): Routine[] {
+  const found = list.find((one) => one.id === id)
+  if (!found?.learned) return list
+  return replaced(list, { ...found, learned: keep ? { ...found.learned, notice: false } : undefined })
+}
+
 /** The next routines in line, as the first screen lists them. */
 export const comingAfter = (list: Routine[]): Home['coming'] =>
   list
@@ -52,6 +59,7 @@ export const comingAfter = (list: Routine[]): Home['coming'] =>
 export function changeRoutines(list: Routine[], question: RoutineQuestion): Routine[] {
   if (question.type === 'routines') return list
   if (question.type === 'removeRoutine') return without(list, question.id)
+  if (question.type === 'answerRecipe') return answered(list, question.id, question.keep)
   if (question.type === 'runRoutine') {
     return list.map((one) => (one.id === question.id ? { ...one, runs: [ran(Date.now(), 'running', 'agenda'), ...one.runs] } : one))
   }

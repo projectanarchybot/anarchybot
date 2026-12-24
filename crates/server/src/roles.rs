@@ -206,6 +206,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RevealItemField { .. }
         | Command::RunFlow { .. }
         | Command::RunRoutine { .. }
+        | Command::AnswerRecipe { .. }
         | Command::SaveItem { .. }
         | Command::SendMailDraft { .. }
         | Command::SharePage { .. }
@@ -401,7 +402,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 354);
+        assert_eq!(kinds.len(), 355);
         Ok(())
     }
 }

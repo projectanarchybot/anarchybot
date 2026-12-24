@@ -214,6 +214,19 @@ impl Engine {
 }
 
 text_enums! {
+    /// Where a routine is in learning to run without its bot.
+    #[derive(Default)]
+    LearnedState {
+        /// Runs beside the bot, which still answers.
+        #[default]
+        Trial = "trial",
+        /// Takes the place of the bot.
+        Active = "active",
+        /// Gave the routine back to the bot, which may learn it again.
+        Left = "left",
+        /// The person wants the bot to do it.
+        Undone = "undone",
+    }
     /// What a bot speaks with in a call: only voices whose licence lets them be used, never a copy
     /// of a person's.
     #[derive(Default)]

@@ -237,6 +237,7 @@
     {"type": "stopFlow", "runId": "a"},
     {"type": "removeRoutine", "id": "a"},
     {"type": "runRoutine", "id": "a"},
+    {"type": "answerRecipe", "id": "a", "keep": false},
     {"type": "newCallAddress", "id": "a"},
     {"type": "removeMemoryPage", "id": "a"},
     {"type": "removeMemoryNote", "id": "a"},

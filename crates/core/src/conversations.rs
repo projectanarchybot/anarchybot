@@ -3,6 +3,7 @@
 use std::{io, sync::Arc};
 
 use anarchy_store::{ConversationId, StoreError};
+use tokio::sync::MutexGuard;
 
 use crate::{Core, CoreError, Event, Inner, log, now, title};
 
@@ -68,9 +69,30 @@ impl Inner {
         self: &Arc<Self>,
         id: ConversationId,
     ) -> Result<(), CoreError> {
-        let inner = self;
         // So that no turn begins, ends or starts ahead while the conversation goes.
-        let order = inner.order.lock().await;
+        let order = self.order.lock().await;
+        self.remove_in_order(id, order).await
+    }
+
+    /// Deletes a conversation nothing is left in. A run that began in it meanwhile keeps it.
+    pub(crate) async fn remove_empty(
+        self: &Arc<Self>,
+        id: &ConversationId,
+    ) -> Result<(), CoreError> {
+        let order = self.order.lock().await;
+        let left = self.store.messages(id.clone(), None, None, 1).await?;
+        if !left.messages.is_empty() {
+            return Ok(());
+        }
+        self.remove_in_order(id.clone(), order).await
+    }
+
+    async fn remove_in_order(
+        self: &Arc<Self>,
+        id: ConversationId,
+        order: MutexGuard<'_, ()>,
+    ) -> Result<(), CoreError> {
+        let inner = self;
         let Some(removed) = inner.store.remove_conversation(id.clone(), now()).await? else {
             return Ok(());
         };
