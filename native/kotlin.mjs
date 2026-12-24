@@ -209,6 +209,17 @@ function resources({ launcher: { circles, background } }) {
   }
 }
 
+/** What the system reads of the watch from resources: the names of its cards on the face. */
+function labels(said) {
+  const file = (language) => {
+    const names = Object.entries(said[language]).filter(([name]) => name.startsWith('app_watch_label_'))
+    const lines = names.map(([name, { value }]) => `    <string name="${name.slice('app_'.length)}">${value}</string>`)
+    // Only the watch names them, and the app of the phone is linted with them too.
+    return `<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">\n${lines.join('\n')}\n</resources>\n`
+  }
+  return { 'values/labels.xml': file('en'), 'values-pt/labels.xml': file('pt') }
+}
+
 export function writeAndroid(out, said, tokens) {
   const write = (path, content) => {
     mkdirSync(dirname(join(out, path)), { recursive: true })
@@ -217,5 +228,5 @@ export function writeAndroid(out, said, tokens) {
   write('kotlin/anarchy/shared/generated/Words.kt', words(said))
   write('kotlin/anarchy/shared/generated/Colors.kt', colors(tokens))
   write('kotlin/anarchy/shared/generated/Drawings.kt', drawings(tokens))
-  for (const [path, content] of Object.entries(resources(tokens))) write(`res/${path}`, content)
+  for (const [path, content] of Object.entries({ ...resources(tokens), ...labels(said) })) write(`res/${path}`, content)
 }

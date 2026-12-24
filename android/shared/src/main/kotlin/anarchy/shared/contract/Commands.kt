@@ -33,6 +33,23 @@ val COMMANDS_SENT =
         "settings",
         "subscribe",
         "unsubscribe",
+        "items",
+        "saveItem",
+        "startItem",
+        "finishItem",
+        "agenda",
+        "routines",
+        "runRoutine",
+        "automations",
+        "setAutomation",
+        "mailList",
+        "mailDrafts",
+        "sendMailDraft",
+        "accountLimits",
+        "pause",
+        "checkup",
+        "undoAdjustment",
+        "pair",
     )
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
@@ -59,6 +76,12 @@ private fun written(
 }
 
 private fun texts(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
+
+/** A command about no conversation in particular. */
+private fun plain(
+    type: String,
+    build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {},
+) = Command(type, buildJsonObject(build))
 
 private fun of(
     type: String,
@@ -226,4 +249,89 @@ object Commands {
     )
 
     fun unsubscribe() = Command("unsubscribe", JsonObject(emptyMap()))
+
+    /** The things that pass, a page at a time. */
+    fun items(
+        page: Int,
+        stage: String? = null,
+        from: String? = null,
+        to: String? = null,
+        done: Boolean? = null,
+        doneSince: Long? = null,
+    ) = plain("items") {
+        stage?.let { put("stage", it) }
+        from?.let { put("from", it) }
+        to?.let { put("to", it) }
+        done?.let { put("done", it) }
+        doneSince?.let { put("doneSince", it) }
+        put("page", page)
+    }
+
+    /** `item` has what changes of it, and the version it was read at, 0 for a new one. */
+    fun saveItem(item: JsonObject) = plain("saveItem") { put("item", item) }
+
+    fun startItem(id: String) = plain("startItem") { put("id", id) }
+
+    /** `at` says which dose of a medicine, `HH:MM`. */
+    fun finishItem(
+        id: String,
+        done: Boolean,
+        at: String? = null,
+    ) = plain("finishItem") {
+        put("id", id)
+        put("done", done)
+        at?.let { put("at", it) }
+    }
+
+    fun agenda(
+        from: String,
+        to: String,
+    ) = plain("agenda") {
+        put("from", from)
+        put("to", to)
+    }
+
+    fun routines() = plain("routines")
+
+    fun runRoutine(id: String) = plain("runRoutine") { put("id", id) }
+
+    fun automations() = plain("automations")
+
+    fun setAutomation(
+        id: String,
+        on: Boolean,
+    ) = plain("setAutomation") {
+        put("id", id)
+        put("on", on)
+    }
+
+    fun unreadMail() = plain("mailList") { put("unread", true) }
+
+    fun mailDrafts() = plain("mailDrafts")
+
+    /** `changedAt` is of the draft the person saw. */
+    fun sendMailDraft(
+        id: String,
+        changedAt: Long,
+    ) = plain("sendMailDraft") {
+        put("id", id)
+        put("changedAt", changedAt)
+    }
+
+    fun accountLimits() = plain("accountLimits")
+
+    /** Without `until` they stay paused. */
+    fun pause(
+        agentIds: List<String>,
+        until: Long? = null,
+    ) = plain("pause") {
+        put("agentIds", texts(agentIds))
+        until?.let { put("until", it) }
+    }
+
+    fun checkup() = plain("checkup")
+
+    fun undoAdjustment(id: String) = plain("undoAdjustment") { put("id", id) }
+
+    fun pair() = plain("pair")
 }

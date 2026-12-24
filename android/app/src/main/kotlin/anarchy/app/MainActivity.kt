@@ -3,8 +3,6 @@ package anarchy.app
 import anarchy.app.notify.Alive
 import anarchy.app.screens.Root
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.Network
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -25,11 +23,6 @@ class MainActivity : ComponentActivity() {
     /** What a notice asked to see, until a screen takes it. */
     var asked by mutableStateOf<String?>(null)
 
-    private val network =
-        object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = graph.tell { retryNow() }
-        }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -44,22 +37,22 @@ class MainActivity : ComponentActivity() {
 
     /** Any app can start this screen, so only a place of the app itself is followed. */
     private fun take(intent: Intent) {
-        asked = intent.getStringExtra(EXTRA_PLACE)?.takeIf(PLACE::matches)
+        // "Open on the phone" of the watch comes as an address: anarchybot://open/conversa/…
+        val place = intent.getStringExtra(EXTRA_PLACE) ?: intent.data?.let { "#${it.path}" }
+        asked = place?.takeIf(PLACE::matches)
     }
 
     override fun onStart() {
         super.onStart()
-        letGo = graph.hold()
+        letGo = graph.seen()
         graph.visible = true
         // The system may have ended it, or the device started again.
         if (graph.choices.keepOpen && graph.session != null) Alive.start(this)
-        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     }
 
     override fun onStop() {
         super.onStop()
         graph.visible = false
-        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         letGo?.invoke()
     }
 

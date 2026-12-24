@@ -6,6 +6,8 @@ package anarchy.app.notify
 import anarchy.app.EXTRA_PLACE
 import anarchy.app.MainActivity
 import anarchy.app.graph
+import anarchy.app.wear.Watch
+import anarchy.shared.contract.AT_A_GLANCE
 import anarchy.shared.contract.Agent
 import anarchy.shared.contract.Request
 import anarchy.shared.generated.DarkPalette
@@ -33,9 +35,6 @@ private const val ANSWERS = "answers"
 const val OPEN_CHANNEL = "open"
 private const val CALLS = "calls"
 private const val SAID_BACK = "saidBack"
-
-/** Those answered by a yes or a no from where one is. The others are read or done in the app. */
-private val FROM_A_NOTICE = setOf("read", "search", "edit", "command", "web", "tool", "ask", "press", "fill")
 
 /** Those a voice may allow, as far as the app can tell: the server has the last word. */
 private val BY_VOICE = setOf("read", "search", "web", "ask")
@@ -77,7 +76,7 @@ fun noticeOf(
     title = words.wants(name, words.requestNames[request.approval.kind] ?: request.approval.kind),
     body = request.approval.command ?: request.approval.target,
     place = "$CONVERSATION${request.conversationId}",
-    approvalId = request.approval.id.takeIf { request.approval.kind in FROM_A_NOTICE },
+    approvalId = request.approval.id.takeIf { request.approval.kind in AT_A_GLANCE },
     spoken = request.approval.kind in BY_VOICE,
 )
 
@@ -165,6 +164,8 @@ object Notices {
             builder.addAction(answer(context, notice, it, "once", words.authorize))
         }
         context.getSystemService(NotificationManager::class.java).notify(notice.tag, 0, builder.build())
+        // The watch shows its own, so that it can answer it; what only repeats is not sent again.
+        if (!notice.quiet) Watch.told(context, notice)
     }
 
     /** Whose message it is: the bot of the conversation, or else the person's own, who takes an answer to what has none. */
@@ -250,7 +251,10 @@ object Notices {
     fun cancel(
         context: Context,
         tag: String,
-    ) = context.getSystemService(NotificationManager::class.java).cancel(tag, 0)
+    ) {
+        context.getSystemService(NotificationManager::class.java).cancel(tag, 0)
+        Watch.gone(context, tag)
+    }
 
     fun forget(context: Context) = context.getSystemService(NotificationManager::class.java).cancelAll()
 

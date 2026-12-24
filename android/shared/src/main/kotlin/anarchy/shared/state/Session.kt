@@ -8,6 +8,7 @@ import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Conversation
 import anarchy.shared.contract.Event
 import anarchy.shared.contract.Frame
+import anarchy.shared.contract.Heard
 import anarchy.shared.contract.Home
 import anarchy.shared.contract.Listening
 import anarchy.shared.contract.Message
@@ -31,6 +32,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import okhttp3.Call
 import okhttp3.RequestBody
 import java.util.UUID
 
@@ -126,6 +128,26 @@ class Session(
     fun open(conversationId: String) = link.tell(Commands.open(conversationId))
 
     fun watching(conversationId: String?) = link.watching(conversationId)
+
+    fun ask(
+        command: Command,
+        done: (Frame.Reply) -> Unit,
+    ) = link.tell(command, done)
+
+    /** Writes down what was recorded; with a conversation it is kept there as the voice of `messageId`. */
+    suspend fun hear(
+        recording: ByteArray,
+        conversationId: String? = null,
+        messageId: String? = null,
+    ): Heard? =
+        withContext(Dispatchers.IO) {
+            door.hear(server, recording, conversationId, messageId)?.let {
+                runCatching { Wire.decodeFromString(Heard.serializer(), it) }.getOrNull()
+            }
+        }
+
+    /** A sound of the server, at `path`. */
+    fun sound(path: String): Call = door.fetch(server, path)
 
     fun send(
         conversationId: String,

@@ -10,15 +10,21 @@ import java.io.File
 class ContractTest {
     private val wire = File(System.getProperty("repository"), "crates/server/src/wire.rs").readText()
 
-    /** The variants of an enum of `wire.rs`, as they are named on the wire. */
-    private fun variants(name: String): Set<String> {
-        val body = wire.substringAfter(" enum $name").substringAfter("{\n").substringBefore("\n}")
+    /** The variants of an enum of the server, as they are named on the wire. */
+    private fun variants(
+        name: String,
+        source: String = wire,
+    ): Set<String> {
+        val body = source.substringAfter(" enum $name").substringAfter("{\n").substringBefore("\n}")
         return Regex("(?m)^    ([A-Z]\\w*)").findAll(body).map { it.groupValues[1].replaceFirstChar(Char::lowercase) }.toSet()
     }
 
     @Test
     fun theServerHasEveryCommandTheAppSends() {
-        assertEquals(emptyList<String>(), COMMANDS_SENT - variants("Command"))
+        // Some are kept apart, each with its subject, and read as one.
+        val team = File(System.getProperty("repository"), "crates/server/src/team_care.rs").readText()
+        val known = variants("Command") + variants("CareCommand") + variants("TeamCareCommand", team)
+        assertEquals(emptyList<String>(), COMMANDS_SENT - known)
     }
 
     @Test

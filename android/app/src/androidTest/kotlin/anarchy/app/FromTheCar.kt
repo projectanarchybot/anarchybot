@@ -7,13 +7,8 @@ import anarchy.app.car.CarCall
 import anarchy.app.car.Library
 import anarchy.app.notify.AnswerReceiver
 import anarchy.shared.contract.Command
-import anarchy.shared.contract.Frame
-import anarchy.shared.link.Door
-import anarchy.shared.link.Link
-import anarchy.shared.link.LinkState
-import anarchy.shared.link.Listener
-import anarchy.shared.link.Outbox
 import anarchy.shared.link.Server
+import anarchy.testing.tellServer
 import android.app.Instrumentation
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -26,16 +21,11 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 private const val WAIT_SECONDS = 20L
@@ -43,47 +33,14 @@ private const val KEPT = "Receita de pão"
 
 /** Turns the voice of the server on and keeps one thing to read later: the app has no screen for either. */
 private fun prepareSomethingToHear(server: Server) {
-    val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
-    val done = CountDownLatch(2)
-    val nothingWaits =
-        object : Outbox {
-            override fun all() = emptyList<Command>()
-
-            override fun put(command: Command) = Unit
-
-            override fun remove(command: Command) = Unit
-        }
-    val silent =
-        object : Listener {
-            override fun link(state: LinkState) = Unit
-
-            override fun frame(frame: Frame) = Unit
-
-            override fun taken(command: Command) = Unit
-
-            override fun refused(
-                command: Command,
-                reason: String,
-            ) = Unit
-        }
-    val link = Link(Door("car-test"), server, scope, silent, nothingWaits, "UTC")
-    scope.launch {
-        link.start()
-        link.tell(Command("voiceInstall", buildJsonObject { put("english", false) })) { done.countDown() }
-        val item =
-            buildJsonObject {
-                putJsonObject("item") {
-                    put("kind", "bookmark")
-                    put("title", KEPT)
-                }
+    val item =
+        buildJsonObject {
+            putJsonObject("item") {
+                put("kind", "bookmark")
+                put("title", KEPT)
             }
-        link.tell(Command("saveItem", item)) { done.countDown() }
-    }
-    assertTrue("the server did not take what was to be heard", done.await(WAIT_SECONDS, TimeUnit.SECONDS))
-    scope.launch {
-        link.stop()
-        scope.cancel()
-    }
+        }
+    tellServer(server, Command("voiceInstall", buildJsonObject { put("english", false) }), Command("saveItem", item))
 }
 
 class FromTheCar(

@@ -77,6 +77,9 @@ data class Approval(
     val change: Proposed? = null,
 )
 
+/** The requests a yes or a no answers from where one is, having read a line of them. */
+val AT_A_GLANCE = setOf("read", "search", "edit", "command", "web", "tool", "ask", "press", "fill")
+
 @Serializable
 data class Request(
     val conversationId: String,
@@ -123,6 +126,26 @@ data class Workspace(
     val conversations: List<ConversationSummary> = emptyList(),
     val requests: List<Request> = emptyList(),
     val live: List<Live> = emptyList(),
+    val runs: List<FlowRun> = emptyList(),
+    /** `off` or `on`, and nothing where the server cannot hear and speak. */
+    val voice: String? = null,
+)
+
+@Serializable
+data class RunStep(
+    val state: String = "next",
+)
+
+/** A flow on its way, step by step. */
+@Serializable
+data class FlowRun(
+    val id: String,
+    val conversationId: String,
+    val name: String = "",
+    val state: String = "running",
+    val step: Int = 0,
+    val waiting: Boolean = false,
+    val steps: List<RunStep> = emptyList(),
 )
 
 @Serializable
@@ -142,6 +165,13 @@ data class Asked(
 )
 
 @Serializable
+data class Adjustment(
+    val id: String,
+    val before: String? = null,
+    val undone: Boolean = false,
+)
+
+@Serializable
 data class Message(
     val id: String,
     val agentId: String? = null,
@@ -154,6 +184,8 @@ data class Message(
     val routine: String? = null,
     val app: String? = null,
     val asked: Asked? = null,
+    /** What the bot changed of how things are, which the person can take back. */
+    val adjustments: List<Adjustment> = emptyList(),
 )
 
 @Serializable
@@ -173,6 +205,7 @@ data class Conversation(
     val hasOlder: Boolean = false,
     val activities: List<Activity> = emptyList(),
     val attachments: List<Attachment> = emptyList(),
+    val meetings: List<Meeting> = emptyList(),
 )
 
 @Serializable

@@ -97,6 +97,10 @@ sealed interface Event {
         val attachments: List<Attachment>,
     ) : Event
 
+    class Meetings(
+        val meetings: List<Meeting>,
+    ) : Event
+
     /** Something this app does not show. It still counts where the next connection goes on. */
     data object Other : Event
 }
@@ -122,6 +126,7 @@ val EVENTS_READ =
         "marked",
         "activities",
         "attachments",
+        "meetings",
     )
 
 private fun <T> JsonObject.read(
@@ -183,6 +188,8 @@ private fun changeOf(
                 Event.Attachments(
                     json.getValue("attachments").jsonArray.map { Wire.decodeFromJsonElement(Attachment.serializer(), it) },
                 )
+            "meetings" ->
+                Event.Meetings(json.getValue("meetings").jsonArray.map { Wire.decodeFromJsonElement(Meeting.serializer(), it) })
             else -> Event.Other
         }
     return Frame.Change(seq, conversationId, event)

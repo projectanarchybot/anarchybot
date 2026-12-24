@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "anarchy-android"
-include(":shared", ":app", ":benchmark")
+include(":shared", ":app", ":watch", ":benchmark")
