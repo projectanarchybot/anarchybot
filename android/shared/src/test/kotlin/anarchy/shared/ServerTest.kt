@@ -308,7 +308,16 @@ class ServerTest {
         bot: String,
     ) {
         val automation =
-            newAutomation(newId()).copy(name = "Avisar", steps = listOf(PathStep(agentId = bot, task = "echo chegou")))
+            newAutomation(newId()).copy(
+                name = "Avisar",
+                missing =
+                    buildJsonObject {
+                        put("every", "week")
+                        put("day", 5)
+                        put("hour", 9)
+                    },
+                steps = listOf(PathStep(agentId = bot, task = "echo chegou")),
+            )
         val steps = listOf(PathStep(agentId = bot, task = "echo um"), PathStep(task = "conferir"))
         val flow = newId()
         session.run {

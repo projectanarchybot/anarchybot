@@ -86,6 +86,7 @@ text_ids!(
     MessageId,
     BrowserId,
     AutomationId,
+    PlaceId,
     SecretId,
     SitePasswordId,
     ConnectorId,
@@ -606,7 +607,11 @@ text_enums! {
         Stopped = "stopped",
         /// What it asked to be so was not.
         Skipped = "skipped",
+        /// Done in the run of an event before it, with which it was gathered.
+        Joined = "joined",
     }
+    /// How long an automation waits for what comes, to do it all at once.
+    Gather { TenMinutes = "tenMinutes", Hour = "hour", Day = "day" }
     /// The language of who reads what the server writes by itself.
     Language { Pt = "pt", En = "en" }
     /// How the person is told of things while away.

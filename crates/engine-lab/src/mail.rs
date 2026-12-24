@@ -340,6 +340,10 @@ fn search(folder: &[Stored], words: &[&str], literals: &[String]) -> String {
                 let first: u32 = first.and_then(|first| first.parse().ok()).unwrap_or(0);
                 found.retain(|one| one.uid >= first);
             }
+            // What is kept here has no day of arrival: everything is recent.
+            "SINCE" => {
+                words.next();
+            }
             "FROM" => wanted(&mut found, Some("From")),
             "SUBJECT" => wanted(&mut found, Some("Subject")),
             "TEXT" => wanted(&mut found, None),

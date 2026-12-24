@@ -7,7 +7,7 @@ use anarchy_store::{MailAccountId, MailMove, PersonId, StoreError};
 use anarchy_tools::{Criterion, Imap};
 
 use super::{
-    reading::{Place, Reference, folder_for, headers},
+    reading::{INBOX, Place, Reference, folder_for, headers},
     refused,
 };
 use crate::{Core, CoreError, Event, Inner, now};
@@ -131,6 +131,11 @@ impl Inner {
             let wanted = [Criterion::MessageId(&one.message_id)];
             let found = session.search(&wanted).await.map_err(refused)?;
             if let Some(uid) = found.last() {
+                if one.from_folder.eq_ignore_ascii_case(INBOX) {
+                    self.store
+                        .expect_mail_back(account_id.clone(), one.message_id.clone())
+                        .await?;
+                }
                 session
                     .move_to(&[*uid], &one.from_folder)
                     .await

@@ -22,11 +22,11 @@ use super::{
 
 const HOUR: i64 = 60 * 60 * 1000;
 
-fn ticket(reais: u32) -> String {
+pub(super) fn ticket(reais: u32) -> String {
     format!("<main><h1>Passagem para Recife</h1><p>R$ {reais}</p></main>")
 }
 
-fn price_watch(nina: &AgentId, address: &str) -> RoutinePlan {
+pub(super) fn price_watch(nina: &AgentId, address: &str) -> RoutinePlan {
     let mut plan = plan(nina, "echo Caiu.", When::Every { minutes: 60 });
     plan.rules = Rules {
         only_news: true,
@@ -47,7 +47,7 @@ fn price_watch(nina: &AgentId, address: &str) -> RoutinePlan {
 }
 
 /// A ticket of R$ 842 already being watched, and not yet looked at.
-async fn watched_ticket() -> Result<(Team, FakePage)> {
+pub(super) async fn watched_ticket() -> Result<(Team, FakePage)> {
     let (team, nina, page) = watching().await?;
     page.show(200, &ticket(842))?;
     save(&team, &price_watch(&nina, page.origin())).await?;
@@ -55,7 +55,7 @@ async fn watched_ticket() -> Result<(Team, FakePage)> {
 }
 
 /// Has the watch look the given number of times later, and waits for what it says.
-async fn look(team: &Team, time: i64) -> Result<Routine> {
+pub(super) async fn look(team: &Team, time: i64) -> Result<Routine> {
     let mut events = team.core.watch();
     let before = kept(team).await?.runs.len();
     let at = Timestamp::now().as_millisecond() + time * 3 * HOUR;

@@ -58,6 +58,11 @@ internal fun eventWords(
         "event_changed" -> pages.automations_events_event_changed_lead to pages.automations_events_event_changed_word
         "call" -> pages.automations_events_call_lead to pages.automations_events_call_word
         "telegram" -> pages.automations_events_telegram_lead to pages.automations_events_telegram_word
+        "page_changed" -> pages.automations_events_page_changed_lead to pages.automations_events_page_changed_word
+        "price_under" -> pages.automations_events_price_under_lead to pages.automations_events_price_under_word
+        "spent_over" -> pages.automations_events_spent_over_lead to pages.automations_events_spent_over_word
+        "meeting_ended" -> pages.automations_events_meeting_ended_lead to pages.automations_events_meeting_ended_word
+        "place" -> pages.automations_events_place_lead to pages.automations_events_place_word
         else -> "" to pages.automations_unknown(event)
     }
 
@@ -206,11 +211,12 @@ private fun WhenBlock(
             shown.drop(1).map { Choice(pages.automations_removeFilter(fieldWords(pages, it).name)) { set(it, null) } }
     Block(pages.automations_when, "orange", choices) {
         val (lead, word) = eventWords(pages, draft.event)
+        if (draft.missing != null) Say(pages.automations_ifMissing)
         if (lead.isNotEmpty()) Say(lead)
         if (draft.event in EVENT_FIELDS) {
             val events = EVENT_FIELDS.keys.map { it to eventWords(pages, it).second }
             Pick(pages.automations_event, events, draft.event, Modifier.testTag("automationEvent")) {
-                change(draft.copy(event = it, filters = emptyMap()))
+                change(draft.copy(event = it, filters = emptyMap(), missing = null))
             }
         } else {
             Say(word)

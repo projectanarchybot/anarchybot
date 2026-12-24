@@ -4,6 +4,8 @@
 mod access;
 #[path = "server/assistant.rs"]
 mod assistant;
+#[path = "server/automations.rs"]
+mod automations;
 #[path = "server/backups.rs"]
 mod backups;
 #[path = "server/between.rs"]

@@ -1200,6 +1200,17 @@ export type AutomationEvent =
   | 'mail_arrived'
   | 'call'
   | 'telegram'
+  | 'page_changed'
+  | 'price_under'
+  | 'spent_over'
+  | 'meeting_ended'
+  | 'place'
+
+/** How long what comes is waited for, to run once with all of it. `day` is until the day ends. */
+export type Gather = 'tenMinutes' | 'hour' | 'day'
+
+/** The day by which something has to happen: of a week, 1 is Monday; without `hour`, the end of it. */
+export type Missing = { every: 'week' | 'month'; day: number; hour?: number }
 
 /** What the person decides about an automation: when this happens, bots do that. */
 export type AutomationPlan = {
@@ -1209,10 +1220,16 @@ export type AutomationPlan = {
   /**
    * What the event must carry: `kind` and `list` of a thing, `type` of a file, `bot` by id,
    * `calendar` by name, `account` of e-mail by name, a part of `from` and of `subject`, `after`, in hours for a late thing and in minutes for a bot that waits,
-   * and `before`, in minutes for an event about to start.
+   * and `before`, in minutes for an event about to start; `watch` by id, `under` which price, `over` which amount spent, `place` by name and whether
+   * it was `moved` to (`arrived`) or from (`left`).
    */
-  with?: Partial<Record<'kind' | 'list' | 'type' | 'bot' | 'calendar' | 'account' | 'from' | 'subject' | 'after' | 'before', string>>
+  with?: Partial<
+    Record<'kind' | 'list' | 'type' | 'bot' | 'calendar' | 'account' | 'from' | 'subject' | 'after' | 'before' | 'watch' | 'under' | 'over' | 'place' | 'moved', string>
+  >
   onlyIf?: Condition
+  /** With it, the run is for what did not happen. */
+  missing?: Missing
+  gather?: Gather
   steps: FlowStep[]
   /** `always` asks before any change, `outside` only before what leaves. */
   ask: 'always' | 'outside' | 'never'
@@ -1220,6 +1237,10 @@ export type AutomationPlan = {
 }
 
 export type AutomationRun = {
+  /** Its number, by which it is taken back. */
+  seq: number
+  /** When the person took it back. */
+  undoneAt?: number
   at: number
   state: 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped' | 'skipped'
   /** Absent for one that was not so, and once its conversation is removed. */
@@ -1464,7 +1485,41 @@ export type PageFound = { id: string; title: string; before: string; match: stri
 
 /** `public`: services outside the computer of the server can reach it. */
 export type Routines = { list: Routine[]; public: boolean }
-export type Automations = { list: Automation[]; public: boolean }
+export type Automations = {
+  list: Automation[]
+  public: boolean
+  /** The pages and prices the person watches. */
+  watches: { id: string; name: string; kind: 'price' | 'page' | 'news' }[]
+  /** The places the person marked. Without any, nothing is set off by one. */
+  places: { id: string; name: string }[]
+}
+
+/** What a plan would have done with the events of the last 30 days. */
+export type AutomationPast = {
+  total: number
+  would: number
+  /** What a bot would have had to judge. */
+  maybe: number
+  /** From when this is known, for what is only kept while somebody listens. */
+  since?: number
+  /** The latest first. */
+  entries: { at: number; title: string; verdict: 'would' | 'maybe' | 'no' }[]
+}
+
+/** One thing a run did, and whether it comes back. */
+export type RunEntry = {
+  id: string
+  /** As in what the bots did. */
+  kind: string
+  title: string
+  itemKind?: string
+  list?: string
+  amount?: Price
+  back: Deed['back'] | 'changed'
+}
+
+/** A run that ended, and all it did. */
+export type RunBack = { seq: number; undoneAt?: number; entries: RunEntry[] }
 
 export type CalendarKind = 'ics' | 'caldav'
 
@@ -2791,6 +2846,10 @@ export type AutomationQuestion =
   | { type: 'removeAutomation'; id: string }
   /** Says in a conversation made for it what it would do, changing nothing. */
   | { type: 'testAutomation'; automation: AutomationPlan; conversationId: string }
+  | { type: 'automationPast'; automation: AutomationPlan }
+  | { type: 'automationRuns'; id: string }
+  /** Takes one run back, once, and is answered with what stayed. */
+  | { type: 'undoRun'; id: string; run: number }
 
 /** About the skills of the team. */
 /** One of the files the person chose, by its path inside what they chose. */
@@ -3075,6 +3134,9 @@ type ReplyData = {
   livePage: LivePage
   made: Made[]
   automations: Automations
+  automationPast: AutomationPast
+  automationRuns: RunBack[]
+  runLeft: RunEntry[]
   calendars: Calendar[]
   agenda: Agenda
   calendarAddress: string
@@ -3314,6 +3376,9 @@ export const ANSWERED_IN = {
   putAutomation: 'automations',
   setAutomation: 'automations',
   removeAutomation: 'automations',
+  automationPast: 'automationPast',
+  automationRuns: 'automationRuns',
+  undoRun: 'runLeft',
   items: 'items',
   saveItem: 'item',
   itemHistory: 'itemHistory',

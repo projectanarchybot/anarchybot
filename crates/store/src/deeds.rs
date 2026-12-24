@@ -4,7 +4,7 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
-use crate::{AgentId, Cause, PersonId, Store, StoreError};
+use crate::{AgentId, Cause, PersonId, Store, StoreError, TurnId};
 
 /// Entries looked at, the latest of each kind of record and of all together.
 const SHOWN: u32 = 50;
@@ -23,6 +23,8 @@ pub struct DeedDone {
     pub cause: Cause,
     /// What takes it back. Absent: it does not come back.
     pub back: Option<String>,
+    /// The turn that did it.
+    pub turn: Option<TurnId>,
     pub at: i64,
 }
 
@@ -35,6 +37,19 @@ pub enum Back {
     Forget,
     Never,
     Undone,
+    /// Of a run taken back: somebody changed it since, so it stays.
+    Changed,
+}
+
+impl Back {
+    pub(crate) fn from_name(name: &str) -> Self {
+        match name {
+            "undo" => Self::Undo,
+            "forget" => Self::Forget,
+            "undone" => Self::Undone,
+            _ => Self::Never,
+        }
+    }
 }
 
 /// One thing a bot did.
@@ -107,8 +122,8 @@ impl Store {
             connection
                 .prepare_cached(sql)?
                 .execute([done.at - KEPT_FOR])?;
-            let sql = "INSERT INTO deeds (person, agent_id, kind, title, way, back, at)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+            let sql = "INSERT INTO deeds (person, agent_id, kind, title, way, back, at, turn)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
             connection.prepare_cached(sql)?.execute(params![
                 done.person,
                 done.agent_id,
@@ -116,7 +131,8 @@ impl Store {
                 done.title,
                 done.cause,
                 done.back,
-                done.at
+                done.at,
+                done.turn.map(|turn| turn.0)
             ])?;
             Ok(())
         };
@@ -182,12 +198,6 @@ impl Store {
 }
 
 fn read_deed(row: &Row<'_>) -> rusqlite::Result<Deed> {
-    let back = match row.get_ref(6)?.as_str()? {
-        "undo" => Back::Undo,
-        "forget" => Back::Forget,
-        "undone" => Back::Undone,
-        _ => Back::Never,
-    };
     Ok(Deed {
         id: row.get(0)?,
         agent_id: row.get(1)?,
@@ -195,6 +205,6 @@ fn read_deed(row: &Row<'_>) -> rusqlite::Result<Deed> {
         kind: row.get(3)?,
         title: row.get(4)?,
         cause: row.get(5)?,
-        back,
+        back: Back::from_name(row.get_ref(6)?.as_str()?),
     })
 }

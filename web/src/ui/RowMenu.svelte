@@ -1,13 +1,15 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte'
   import { narrow } from '../lib/app.svelte'
+  import type { AgentColor } from '../lib/protocol'
   import { hangUnder } from './hang'
   import Icon from './Icon.svelte'
   import IconButton from './IconButton.svelte'
   import type { IconSource } from './icons'
   import Popover from './Popover.svelte'
 
-  type Item = { name: string; icon?: IconSource; danger?: boolean; chosen: () => void }
+  /** `checked` marks the one in use where the menu chooses among them. */
+  type Item = { name: string; icon?: IconSource; color?: AgentColor; checked?: boolean; danger?: boolean; chosen: () => void }
   type Props = {
     label: string
     size?: number
@@ -105,11 +107,14 @@
             'flex h-12 w-full items-center gap-3.5 rounded-2xl px-3.5 text-left font-medium hover:bg-field focus-visible:bg-field max-mid:text-16',
             item.icon ? 'max-mid:h-14' : 'max-mid:h-16',
             item.danger && 'text-red-ink',
+            item.checked && 'bg-field',
           ]}
+          aria-current={item.checked ? 'true' : undefined}
           onclick={() => choose(item)}
         >
-          {#if item.icon}<Icon name={item.icon} size={20} />{/if}
-          {item.name}
+          {#if item.icon}<Icon name={item.icon} color={item.color} size={item.color ? 24 : 20} />{/if}
+          <span class="min-w-0 flex-1">{item.name}</span>
+          {#if item.checked}<Icon name="check" size={18} class="text-blue-ink" />{/if}
         </button>
       </li>
     {/each}

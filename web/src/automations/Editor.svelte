@@ -17,7 +17,9 @@
   import Switch from '../ui/Switch.svelte'
   import Unsaved from '../ui/Unsaved.svelte'
   import Block from './Block.svelte'
+  import GatherBlock from './GatherBlock.svelte'
   import OnlyIfBlock from './OnlyIfBlock.svelte'
+  import PastDialog from './PastDialog.svelte'
   import { planOf } from './plan'
   import RunsDialog from './RunsDialog.svelte'
   import StepBlock from './StepBlock.svelte'
@@ -30,12 +32,14 @@
     /** Absent for a new one, which starts from `start`. */
     automation?: Automation
     start: AutomationPlan
+    /** What of the person's an automation can listen to. */
+    own: Pick<Automations, 'watches' | 'places'>
     /** The address just made, which the page keeps while this automation is the one open. */
     address?: CallAddress
     onaddress: (id: string, address: CallAddress) => void
     onchange: (automations: Automations) => void
   }
-  let { workspace, automation, start, address, onaddress, onchange }: Props = $props()
+  let { workspace, automation, start, own, address, onaddress, onchange }: Props = $props()
 
   const app = useApp()
   const saving = new Asking()
@@ -48,6 +52,8 @@
   let draft = $state<AutomationPlan>(structuredClone(saved))
   let removing = $state(false)
   let showing = $state(false)
+  /** The plan being looked at with what already happened. */
+  let looked = $state.raw<AutomationPlan>()
   /** The conversation where a test is being said. */
   let testedIn = $state<string>()
 
@@ -101,6 +107,11 @@
     // Nothing left to keep from being lost.
     saved = $state.snapshot(draft)
     location.replace(AUTOMATIONS)
+  }
+
+  function changeCondition() {
+    looked = undefined
+    draft.onlyIf ??= { kind: 'sentence', text: '' }
   }
 
   function addStep() {
@@ -162,12 +173,14 @@
             <WhenBlock
               {draft}
               {workspace}
+              {own}
               saved={automation !== undefined && saved.event === 'call'}
               {address}
               onaddress={() => void makeAddress()}
               onremove={automation && app.participates ? () => (removing = true) : undefined}
             />
             {#if draft.onlyIf || draft.with?.subject !== undefined}<OnlyIfBlock {draft} />{/if}
+            {#if draft.gather}<GatherBlock {draft} />{/if}
             {#each draft.steps as _, at (at)}
               <StepBlock {draft} {at} {workspace} />
             {/each}
@@ -183,7 +196,7 @@
           {#if app.participates}
             <div class="mt-4.5 flex flex-wrap justify-center gap-2">
               <Button class="flex h-10 items-center gap-2 px-4 max-mid:h-11" onclick={addStep}><Icon name="plus" size={16} />{words.addStep}</Button>
-              {#if !draft.onlyIf}
+              {#if !draft.onlyIf && !draft.missing}
                 <Button class="flex h-10 items-center gap-2 px-4 max-mid:h-11" onclick={() => (draft.onlyIf = { kind: 'sentence', text: '' })}>
                   <Icon name="plus" size={16} />{words.addCondition}
                 </Button>
@@ -195,7 +208,7 @@
     </div>
 
     {#if app.participates}
-      <footer class="flex min-h-21 flex-none flex-wrap items-center gap-3 px-6 py-3 max-mid:justify-end max-mid:px-3">
+      <footer class="@container flex min-h-21 flex-none flex-wrap items-center gap-3 px-6 py-3 max-mid:justify-end max-mid:px-3">
         {#if draft.steps[0]?.agentId}<span class="flex max-mid:hidden"><Bot agent={first} size={40} state="listening" /></span>{/if}
         <p class="min-w-50 flex-1 text-muted max-mid:basis-full" role="status">
           {#if testedIn}
@@ -204,6 +217,10 @@
             {words.testNote}
           {/if}
         </p>
+        <!-- Where it does not fit beside them, it goes above, so that testing and saving stay where they were. -->
+        <span class="flex justify-end @max-[44rem]:order-first @max-[44rem]:basis-full">
+          <Button class="h-11 px-4.5" onclick={() => (looked = $state.snapshot(draft))}>{words.past}</Button>
+        </span>
         <Button class="h-11 px-4.5" disabled={unchosen} onclick={() => void test()}>{words.test}</Button>
         <Button look="strong" class="h-11 px-4.5" type="submit" aria-busy={saving.busy} disabled={unchosen}>{t.form.save}</Button>
       </footer>
@@ -213,7 +230,10 @@
 
 <Unsaved {dirty} />
 {#if showing && automation}
-  <RunsDialog runs={automation.runs} engine={engineName(first, app.workspace)} onclose={() => (showing = false)} />
+  <RunsDialog {automation} engine={engineName(first, app.workspace)} onclose={() => (showing = false)} />
+{/if}
+{#if looked}
+  <PastDialog plan={looked} onclose={() => (looked = undefined)} onchange={looked.missing ? undefined : changeCondition} />
 {/if}
 {#if removing}
   <Confirm

@@ -230,11 +230,13 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             );
             things
         }
-        Command::PutAutomation { automation } => automation
-            .steps
-            .iter_mut()
-            .map(|step| Bot(&mut step.agent_id))
-            .collect(),
+        Command::PutAutomation { automation } | Command::AutomationPast { automation } => {
+            automation
+                .steps
+                .iter_mut()
+                .map(|step| Bot(&mut step.agent_id))
+                .collect()
+        }
         Command::PutFlow { steps, .. } => steps
             .iter_mut()
             .filter_map(|step| step.agent_id.as_mut().map(Bot))
@@ -351,6 +353,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::AnswerProposal { .. }
         | Command::Answered
         | Command::Arrange { .. }
+        | Command::AutomationRuns { .. }
+        | Command::MarkPlace { .. }
         | Command::Mute { .. }
         | Command::Assemble { .. }
         | Command::Automations
@@ -385,6 +389,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Export { .. }
         | Command::ExportPlan
         | Command::Files(_)
+        | Command::RemovePlace { .. }
+        | Command::ReportPosition { .. }
         | Command::SetLargestFile { .. }
         | Command::FactHistory { .. }
         | Command::Facts { .. }
@@ -549,6 +555,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::UndoDeed { .. }
         | Command::UndoItem { .. }
         | Command::UndoMailSort
+        | Command::UndoRun { .. }
         | Command::UnlinkPage { .. }
         | Command::Unsubscribe
         | Command::UnsubscribeMail { .. }
@@ -754,6 +761,9 @@ mod tests {
         "goFlowItems",
         "setAutomation",
         "removeAutomation",
+        "automationRuns",
+        "undoRun",
+        "removePlace",
         // Made anew.
         "createAgent",
         "addBot",

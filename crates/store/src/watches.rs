@@ -104,7 +104,38 @@ pub(crate) fn news_in(connection: &Connection, turn: TurnId) -> rusqlite::Result
         .optional()
 }
 
+/// A page or a price a person watches, for an automation to choose it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Watched {
+    pub id: RoutineId,
+    pub name: String,
+    pub kind: String,
+}
+
 impl Store {
+    /// The pages and prices a person watches, by name.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn watched(&self, person: PersonId) -> Result<Vec<Watched>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT id, name, watch ->> 'kind' FROM routines
+                WHERE person_id = ?1 AND watch IS NOT NULL ORDER BY name";
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_map([person], |row| {
+                    Ok(Watched {
+                        id: row.get(0)?,
+                        name: row.get(1)?,
+                        kind: row.get(2)?,
+                    })
+                })?
+                .collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
     /// How many watches a person has, not counting `except`.
     ///
     /// # Errors

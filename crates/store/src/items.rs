@@ -32,7 +32,8 @@ const HISTORY_SHOWN: u32 = 100;
 /// Items the clock takes at a time, so that one pass never holds the writer long.
 const DUE_AT_ONCE: u32 = 100;
 
-const COLUMNS: &str = "id, kind, owner, list, title, text, data, day, due_at, zone, repeat,
+pub(crate) const COLUMNS: &str =
+    "id, kind, owner, list, title, text, data, day, due_at, zone, repeat,
     remind_at, insist, done_at, version, made_by, conversation_id, created_at, changed_at, stage,
     agent_id, position, steps_done, steps_total, reason, ring, priority, parent, waits_for,
     proposed";
@@ -191,6 +192,8 @@ pub enum Undo {
     Item(ItemId),
     /// Everything a conversation changed, as far as nothing else changed it since.
     Conversation(ConversationId),
+    /// What it changed between two moments, as one run of an automation did.
+    Span(ConversationId, i64, i64),
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -400,25 +403,11 @@ impl Store {
                     undone.restored.push(id);
                 }
                 Undo::Conversation(conversation) => {
-                    let sql = format!(
-                        "SELECT item FROM item_changes WHERE conversation = ?2 AND {SEEN}
-                        GROUP BY item ORDER BY max(seq) DESC"
-                    );
-                    let items = connection
-                        .prepare_cached(&sql)?
-                        .query_map(params![sight, conversation], |row| row.get(0))?
-                        .collect::<rusqlite::Result<Vec<ItemId>>>()?;
-                    for id in items {
-                        let mut any = false;
-                        while undo_latest(connection, sight, &id, Some(&conversation), &fix)? {
-                            any = true;
-                        }
-                        if any {
-                            undone.restored.push(id);
-                        } else {
-                            undone.left += 1;
-                        }
-                    }
+                    let span = (&conversation, i64::MIN, i64::MAX);
+                    undone = undo_span(connection, sight, span, &fix)?;
+                }
+                Undo::Span(conversation, from, to) => {
+                    undone = undo_span(connection, sight, (&conversation, from, to), &fix)?;
                 }
             }
             documents::drop_forgotten(connection)?;
@@ -749,6 +738,7 @@ pub(crate) fn apply(
     }
     if let Some(after) = &after {
         parts::spread(connection, after)?;
+        automations::note_spent(connection, after, at)?;
     }
     let part_of = before
         .as_ref()
@@ -793,12 +783,45 @@ pub(crate) fn note_item(
     automations::note(connection, &happening, at, |_| Ok(Some(item_data(item))))
 }
 
-/// Undoes the latest change of an item, only when `of` made it if that is given.
+/// A conversation and the moments between which it made changes.
+type Span<'a> = (&'a ConversationId, i64, i64);
+
+/// Puts back everything the span changed, as far as nothing else changed it since.
+fn undo_span(
+    connection: &Connection,
+    sight: Option<&PersonId>,
+    span: Span<'_>,
+    fix: &impl Fn(&mut Item),
+) -> Result<Undone, StoreError> {
+    let sql = format!(
+        "SELECT item FROM item_changes WHERE conversation = ?2 AND at BETWEEN ?3 AND ?4 AND {SEEN}
+        GROUP BY item ORDER BY max(seq) DESC"
+    );
+    let items = connection
+        .prepare_cached(&sql)?
+        .query_map(params![sight, span.0, span.1, span.2], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<ItemId>>>()?;
+    let mut undone = Undone::default();
+    for id in items {
+        let mut any = false;
+        while undo_latest(connection, sight, &id, Some(span), fix)? {
+            any = true;
+        }
+        if any {
+            undone.restored.push(id);
+        } else {
+            undone.left += 1;
+        }
+    }
+    Ok(undone)
+}
+
+/// Undoes the latest change of an item, only when it is within `of` if that is given.
 fn undo_latest(
     connection: &Connection,
     sight: Option<&PersonId>,
     id: &ItemId,
-    of: Option<&ConversationId>,
+    of: Option<Span<'_>>,
     fix: &impl Fn(&mut Item),
 ) -> Result<bool, StoreError> {
     let current = seen(connection, sight, id)?;
@@ -824,7 +847,7 @@ fn undo_latest(
     let Some((seq, before, conversation, Some(true), at)) = latest else {
         return Ok(false);
     };
-    if of.is_some_and(|of| conversation.as_ref() != Some(of)) {
+    if of.is_some_and(|(of, from, to)| conversation.as_ref() != Some(of) || at < from || at > to) {
         return Ok(false);
     }
     let part_of = current
@@ -911,7 +934,7 @@ fn reset_clock(connection: &Connection, id: &ItemId) -> rusqlite::Result<()> {
     Ok(())
 }
 
-fn item_of(row: &Row<'_>) -> rusqlite::Result<Item> {
+pub(crate) fn item_of(row: &Row<'_>) -> rusqlite::Result<Item> {
     Ok(Item {
         id: row.get(0)?,
         kind: row.get(1)?,

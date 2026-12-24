@@ -56,6 +56,8 @@ pub enum Criterion<'a> {
     Subject(&'a str),
     Text(&'a str),
     MessageId(&'a str),
+    /// Arrived on or after this day, written as `01-Jan-2027`.
+    Since(&'a str),
 }
 
 /// A message, or its headers, as the server keeps it.
@@ -343,18 +345,20 @@ impl Imap {
     ///
     /// Fails when the server does not answer.
     pub async fn search(&mut self, criteria: &[Criterion<'_>]) -> Result<Vec<u32>, MailError> {
-        let after: Vec<_> = criteria
+        // Atoms made of what was asked, kept while the command is sent.
+        let atoms: Vec<_> = criteria
             .iter()
             .map(|criterion| match criterion {
                 Criterion::After(uid) => format!("UID {}:*", uid.saturating_add(1)),
+                Criterion::Since(day) => format!("SINCE {day}"),
                 _ => String::new(),
             })
             .collect();
         let mut args = vec![Arg::Plain("UID SEARCH CHARSET UTF-8 ALL")];
-        for (criterion, after) in criteria.iter().zip(&after) {
+        for (criterion, atom) in criteria.iter().zip(&atoms) {
             let (name, value) = match *criterion {
                 Criterion::Unseen => ("UNSEEN", None),
-                Criterion::After(_) => (after.as_str(), None),
+                Criterion::After(_) | Criterion::Since(_) => (atom.as_str(), None),
                 Criterion::From(value) => ("FROM", Some(value)),
                 Criterion::Subject(value) => ("SUBJECT", Some(value)),
                 Criterion::Text(value) => ("TEXT", Some(value)),

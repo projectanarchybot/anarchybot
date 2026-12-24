@@ -1616,6 +1616,28 @@ async function looked(page: Page, name: string, problems: string[], expected?: R
   await faultless(page, problems, expected)
 }
 
+/** The automation of the receipts, or the school one, with what is opened over it. */
+const automationOpen = (name: string, ...presses: (string | RegExp)[]) => async (page: Page) => {
+  await page.getByRole('main').getByRole('link', { name: new RegExp(name) }).click()
+  for (const button of presses) await press(page, button)
+}
+screens.push(
+  ...[
+    { name: 'automacao-acontecimentos', prepare: automationOpen('Chega e-mail da escola', 'O que acontece: e-mail') },
+    { name: 'automacao-juntar', prepare: automationOpen('Chega e-mail da escola', 'Mais sobre Quando', 'Juntar vários em um') },
+    { name: 'automacao-nao-acontecer', prepare: automationOpen('Chega e-mail da escola', 'Mais sobre Quando', 'Se não acontecer') },
+    { name: 'automacao-passado', prepare: automationOpen('Chega e-mail da escola', 'Ver com o que já passou') },
+    { name: 'automacao-vezes', prepare: automationOpen('Mando foto de um recibo', /Funcionou 3 vezes/) },
+    {
+      name: 'automacao-desfazer',
+      prepare: async (page: Page) => {
+        await automationOpen('Mando foto de um recibo', /Funcionou 3 vezes/)(page)
+        await page.getByRole('button', { name: 'Desfazer' }).first().click()
+      },
+    },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=day#/automacoes', setup: atDrawingHour })),
+)
+
 const shopChosen = async (page: Page) => page.getByRole('button', { name: /^Loja na internet/ }).click()
 const panelShown = appears('heading', 'Faculdade')
 const linkingSystem = async (page: Page) => {

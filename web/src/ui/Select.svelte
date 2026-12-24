@@ -2,6 +2,7 @@
   import type { HTMLSelectAttributes } from 'svelte/elements'
   import Icon from './Icon.svelte'
   import type { IconName } from './icons'
+  import { WORD_LOOK } from './wordLook'
 
   type Props = Omit<HTMLSelectAttributes, 'value' | 'onchange'> & {
     value: string
@@ -23,7 +24,7 @@
       'appearance-none truncate',
       look === 'field' && 'control h-12 pr-10',
       look === 'chip' && 'field-sizing-content h-9 max-w-full cursor-pointer rounded-full bg-field pr-9 pl-3.5 font-medium max-mid:h-11',
-      look === 'word' && 'field-sizing-content h-8.5 max-w-full cursor-pointer rounded-xl bg-field pr-8 pl-3 text-16 font-semibold max-mid:h-11',
+      look === 'word' && ['field-sizing-content', WORD_LOOK],
       look === 'bare' && 'field-sizing-content h-9 cursor-pointer rounded-full bg-transparent px-2 font-semibold text-ink max-mid:h-11',
       icon && 'pl-11',
     ]}
