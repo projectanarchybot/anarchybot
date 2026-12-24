@@ -419,7 +419,8 @@ pub(crate) fn hash(token: &str) -> [u8; 32] {
 /// The browser and system a `User-Agent` speaks of. Only words from here, never its own.
 fn name(agent: &str) -> String {
     // The order matters: most browsers also claim to be the ones further down.
-    const BROWSERS: [(&str, &str); 5] = [
+    const BROWSERS: [(&str, &str); 6] = [
+        ("anarchy-android", "anarchy"),
         ("Edg/", "Edge"),
         ("OPR/", "Opera"),
         ("Firefox/", "Firefox"),
@@ -540,6 +541,7 @@ mod tests {
             name("Mozilla/5.0 (Windows NT) Firefox/140.0"),
             "Firefox · Windows"
         );
+        assert_eq!(name("anarchy-android (Android)"), "anarchy · Android");
         assert_eq!(name("<b>evil</b>"), "");
     }
 

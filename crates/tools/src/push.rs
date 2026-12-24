@@ -3,7 +3,9 @@
 //! and is already here under rustls.
 //!
 //! The address of a subscription comes from a browser, so it is only taken when it belongs to the
-//! push service of one of them: the server never asks an address of somebody's choosing.
+//! push service of one of them. A telephone app is reached through whatever delivers to that phone
+//! (`UnifiedPush`), which may be a server of the person's own: such an address is taken only by a
+//! public name, and is asked with an [`Http`] that never leads into a private network.
 
 use std::{
     fmt,
@@ -101,6 +103,25 @@ impl Subscription {
         if !ours && !is_push_service(&address) {
             return Err(BadSubscription);
         }
+        Self::keyed(address, public, auth)
+    }
+
+    /// The subscription of an app, delivered by the service the phone chose. Send to it only with
+    /// [`Http::public`]: the name is not known, and only that keeps it out of private networks.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the address is not encrypted, on the usual port and by a public-looking name, or
+    /// the keys are not of a subscription.
+    pub fn of_app(endpoint: &str, public: &str, auth: &str) -> Result<Self, BadSubscription> {
+        let address = Address::parse(endpoint).map_err(|_| BadSubscription)?;
+        if !is_web_name(&address) {
+            return Err(BadSubscription);
+        }
+        Self::keyed(address, public, auth)
+    }
+
+    fn keyed(address: Address, public: &str, auth: &str) -> Result<Self, BadSubscription> {
         let public: [u8; POINT] = decoded(public)?;
         // An uncompressed point.
         if public[0] != 4 {
@@ -122,11 +143,24 @@ fn decoded<const LENGTH: usize>(key: &str) -> Result<[u8; LENGTH], BadSubscripti
 
 /// Encrypted, on the usual port, and by a name only the maker of a browser can give.
 fn is_push_service(address: &Address) -> bool {
-    let uri = address.uri();
-    let host = uri.host().unwrap_or_default().to_ascii_lowercase();
-    uri.scheme_str() == Some("https")
-        && matches!(uri.port_u16(), None | Some(443))
+    let host = address.host().to_ascii_lowercase();
+    is_usual_https(address)
         && (HOSTS.contains(&host.as_str()) || ENDINGS.iter().any(|end| host.ends_with(end)))
+}
+
+fn is_usual_https(address: &Address) -> bool {
+    let uri = address.uri();
+    uri.scheme_str() == Some("https") && matches!(uri.port_u16(), None | Some(443))
+}
+
+/// A name and not a number: a number is asked without being looked up, past every guard of names.
+fn is_web_name(address: &Address) -> bool {
+    let host = address.host().trim_end_matches('.').to_ascii_lowercase();
+    let last = host.rsplit_once('.').map(|(_, last)| last);
+    is_usual_https(address)
+        && !host.starts_with('[')
+        && !host.ends_with(".local")
+        && last.is_some_and(|last| last.starts_with(|first: char| first.is_ascii_alphabetic()))
 }
 
 /// The key that proves who sends. Browsers subscribe to its public half.
@@ -464,6 +498,22 @@ mod tests {
             "http://127.0.0.1:9/x",
         ] {
             assert!(!taken(bad, None), "{bad}");
+        }
+        for good in ["https://ntfy.sh/up123", "https://push.example.com:443/x"] {
+            assert!(Subscription::of_app(good, &public, &auth).is_ok(), "{good}");
+        }
+        for bad in [
+            "http://ntfy.sh/up123",
+            "https://ntfy.sh:8443/x",
+            "https://127.0.0.1/x",
+            "https://[::1]/x",
+            "https://2130706433/x",
+            "https://0x7f.0x1/x",
+            "https://localhost/x",
+            "https://casa.local/x",
+            "https://user@ntfy.sh/x",
+        ] {
+            assert!(Subscription::of_app(bad, &public, &auth).is_err(), "{bad}");
         }
         let fake = Some("http://127.0.0.1:9");
         assert!(taken("http://127.0.0.1:9/x", fake));

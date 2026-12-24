@@ -1,0 +1,223 @@
+name: Android
+
+on:
+  push:
+    # It takes long, so only where the app is changed, where work is joined and in what is out.
+    branches: ['android*', 'juntar-*', main]
+    paths:
+      - 'android/**'
+      - 'native/**'
+      - 'web/src/lib/words/**'
+      - 'web/src/lib/apps.ts'
+      - 'web/src/lib/protocol.ts'
+      - 'web/src/app.css'
+      - 'web/src/ui/**'
+      - 'web/public/icon.svg'
+      - 'crates/server/src/wire.rs'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Build, tests, emulator and APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      # To fetch the pictures the web took, to be seen beside those of the app.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The words, colours and drawings are read from the sources of the web with its TypeScript.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: web
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: 9.9.4
+
+      # Written here and held to what is committed: the last step refuses any difference.
+      - name: Make the wrapper
+        run: >
+          gradle -p android wrapper --gradle-version 9.9.4
+          --gradle-distribution-sha256-sum b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b
+      # Without the list of checksums there is nothing to verify against yet, and this run writes it,
+      # asking for everything again: what is read from a cache is otherwise left out of the list.
+      - name: Lock and verify dependencies
+        run: |
+          if [ ! -f android/gradle/verification-metadata.xml ]; then
+            echo 'GRADLE_FLAGS=--write-locks --write-verification-metadata sha256 --refresh-dependencies' >> "$GITHUB_ENV"
+          fi
+
+      - name: Server with the imitated engine
+        run: cargo build --locked --bin anarchy-bot --bin fake-cli
+      - name: Start a server for each of the tries
+        run: |
+          # Ten apart, because each server also takes the port after its own. One at a time, so
+          # that a server that does not start stops the run here.
+          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121; do
+            code=$(android/ci/serve "${try#*:}")
+            echo "${try%:*}_CODE=$code" >> "$GITHUB_ENV"
+          done
+
+      - name: Style
+        if: ${{ !cancelled() }}
+        working-directory: android
+        run: ./gradlew ktlintCheck --continue $GRADLE_FLAGS
+      - name: How it would be formatted
+        if: failure()
+        working-directory: android
+        run: |
+          ./gradlew ktlintFormat --continue $GRADLE_FLAGS || true
+          git diff -- . ':!gradle' ':!gradlew' ':!gradlew.bat' > "$RUNNER_TEMP/format.patch"
+          git checkout -- '*.kt' '*.kts'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: format
+          path: ${{ runner.temp }}/format.patch
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Unit tests, and the client against the real server
+        if: ${{ !cancelled() }}
+        working-directory: android
+        env:
+          ANARCHY_ORIGIN: http://127.0.0.1:4101
+        run: ./gradlew :shared:testDebugUnitTest $GRADLE_FLAGS
+      - name: Lint
+        if: ${{ !cancelled() }}
+        working-directory: android
+        run: ./gradlew :app:lintDebug :shared:lintDebug --continue $GRADLE_FLAGS
+      - name: APKs
+        if: ${{ !cancelled() }}
+        working-directory: android
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleRelease $GRADLE_FLAGS
+          {
+            echo '### APK size'
+            find app/build/outputs/apk -name '*.apk' -printf '%f: %s bytes\n'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: anarchy-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Let the emulator use the machine
+        if: ${{ !cancelled() }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Without a server there is nothing to try, and no emulator to start.
+      - name: Flows and pictures
+        if: ${{ !cancelled() && env.FLOWS_CODE != '' }}
+        timeout-minutes: 25
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: android/ci/emulator flows
+      # The system without Google's services, which work by themselves just after it starts and would
+      # be measured together with the app.
+      - name: Profile and measures
+        if: ${{ !cancelled() && env.MEASURE_CODE != '' }}
+        timeout-minutes: 40
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          # All the machine has: a phone has more than the two the emulator takes by itself.
+          cores: 4
+          disable-animations: true
+          script: android/ci/emulator measures
+
+      # A second is what a telephone is held to. The emulator of a shared machine takes from 1.0 to
+      # 1.8 s for the same app, so what is refused here is only one that got worse.
+      - name: Cold start no worse than it was
+        if: ${{ !cancelled() }}
+        run: |
+          shopt -s globstar nullglob
+          results=(android/benchmark/build/outputs/**/*benchmarkData.json)
+          test ${#results[@]} -gt 0
+          {
+            echo '### Measures, on an emulator'
+            jq -r '.benchmarks[] | "- \(.name): " + ([(.metrics // {} | to_entries[] | "\(.key) median \(.value.median)"), (.sampledMetrics // {} | to_entries[] | "\(.key) P50 \(.value.P50) P99 \(.value.P99)")] | join(", "))' "${results[@]}"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -e -s '[.[].benchmarks[].metrics.timeToInitialDisplayMs.median // empty] | length > 0 and max < 2000' "${results[@]}"
+      - name: The same screens of the web
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --workflow web.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" --pattern 'web-*' --dir "$RUNNER_TEMP/web"
+          mkdir -p pictures/web
+          find "$RUNNER_TEMP/web" -name 'celular-*.png' -exec cp {} pictures/web/ \;
+      - name: Gather the pictures
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p pictures/android
+          find android/app/build/outputs -name '*.png' -path '*additional*' -exec cp {} pictures/android/ \;
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures
+          path: pictures
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: reports
+          path: |
+            android/**/build/reports
+            android/shared/build/generated/kotlin
+            android/**/build/outputs/connected_android_test_additional_output
+            android/build/ci
+          retention-days: 7
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: to-commit
+          include-hidden-files: true
+          path: |
+            android/gradlew
+            android/gradlew.bat
+            android/gradle
+            android/**/gradle.lockfile
+            android/settings-gradle.lockfile
+            android/app/src/release/generated
+          retention-days: 7
+      - name: Wrapper, locks and checksums are the committed ones
+        if: ${{ !cancelled() }}
+        run: |
+          changed=$(git status --porcelain -- android/gradlew android/gradlew.bat android/gradle 'android/**lockfile')
+          echo "$changed"
+          test -z "$changed"

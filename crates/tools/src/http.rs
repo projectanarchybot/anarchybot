@@ -186,8 +186,13 @@ impl Http {
         Self::resolving(Resolver::Guarded)
     }
 
-    /// For addresses a person typed on a server reached from the web: names only lead to the web.
-    pub(crate) fn public() -> Result<Self, rustls::Error> {
+    /// For addresses a person typed on a server reached from the web, and those an app gives to be
+    /// told at: names only lead to the web.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the system has no way to encrypt.
+    pub fn public() -> Result<Self, rustls::Error> {
         Self::resolving(Resolver::Public)
     }
 

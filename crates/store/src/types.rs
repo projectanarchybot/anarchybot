@@ -812,6 +812,22 @@ pub struct Message {
     /// Of an answer of a watch, the change that began it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub news: Option<Box<News>>,
+    /// Where the time of an answer that ended went.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spent: Option<AnswerTimes>,
+}
+
+/// Where the time of one answer went, in milliseconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnswerTimes {
+    /// In line, before its turn.
+    pub waited: i64,
+    /// Opening the engine.
+    pub opened: i64,
+    /// Thinking until the first word.
+    pub thought: i64,
+    pub tools: i64,
+    pub wrote: i64,
 }
 
 impl Message {
@@ -840,6 +856,7 @@ impl Message {
             next: None,
             news: None,
             app: None,
+            spent: None,
         }
     }
 }
@@ -909,6 +926,9 @@ pub struct Approval {
     /// Who of the people answered it, when it was not the owner.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<PersonId>,
+    /// Asked every time: no answer of "always" stands for the next one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub each_time: bool,
 }
 
 /// A request and where it was made, for the lists of all projects.

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
 import { dialog, heading, press } from './named'
 import { problemsOf } from './problems'
+import { recorded } from './talking'
 
 const said = (page: Page, text: string) => page.getByText(text, { exact: true })
 
@@ -32,6 +33,31 @@ test('many things are written at once, marked, cleared and brought back', async 
   await press(page, 'Desfazer')
   await expect(said(page, 'Leite')).toBeVisible()
   expect(problems).toEqual([])
+})
+
+test('what the menu of the week asks for is put on the list, or put off', async ({ page }) => {
+  await open(page, '#/listas')
+  const card = page.getByRole('region', { name: 'Sugestão' })
+  await expect(card).toContainText('Arroz, frango e cenoura.')
+  await expect(card).toContainText('Dora comparou com a semana')
+  await card.getByRole('button', { name: 'Pôr na lista' }).click()
+  for (const one of ['Arroz', 'Frango', 'Cenoura']) await expect(page.getByRole('button', { name: `Marcar ${one}`, exact: true })).toBeVisible()
+  await expect(card).toHaveCount(0)
+
+  await page.reload()
+  await expect(card).toContainText('Arroz')
+  await card.getByRole('button', { name: 'Agora não' }).click()
+  await expect(card).toHaveCount(0)
+  await page.reload()
+  await expect(said(page, 'Tomate')).toBeVisible()
+  await expect(card).toHaveCount(0)
+})
+
+test('without a menu nothing is suggested', async ({ page }) => {
+  await open(page, '#/listas', 'day')
+  await press(page, 'Usar Compras')
+  await expect(heading(page, 'Compras')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Sugestão' })).toHaveCount(0)
 })
 
 test('what a bot did to a list is undone from what changed', async ({ page }) => {
@@ -82,6 +108,9 @@ test('an empty app offers ready ones to begin from', async ({ page }) => {
   await page.goto('/?scene=day#/saude')
   await press(page, 'Usar Remédio')
   await expect(dialog(page, 'Novo remédio').getByLabel('Nome')).toHaveValue('Remédio')
+
+  await page.goto('/?scene=day#/dinheiro')
+  await expect(page.getByRole('list', { name: 'Para começar' }).getByRole('button')).toHaveCount(3)
 })
 
 test('the month goes back and forward, a code is copied and a subscription cancelled by a bot', async ({ page, context }) => {
@@ -134,6 +163,62 @@ test('a dose is marked and unmarked, and the summary for the doctor is asked of 
   await expect(page.getByRole('textbox', { name: 'O que você precisa' })).toHaveValue(/resumo para levar ao médico/)
 })
 
+test('what is said goes to the field of a list, and is added only when sent', async ({ page }) => {
+  await open(page, '&voice=on&heard=Chá e sal.#/listas')
+  const composer = page.getByRole('textbox', { name: 'Anotar em Compras' })
+  await press(page, 'Falar')
+  await recorded(page)
+  await press(page, 'Pôr no campo')
+  await expect(composer).toHaveValue('Chá e sal')
+  await expect(said(page, 'Chá')).toHaveCount(0)
+  await composer.press('Enter')
+  for (const one of ['Chá', 'Sal']) await expect(said(page, one)).toBeVisible()
+})
+
+/** Opens the quick note and records into it, up to the choice of what to do with it. */
+async function saidInNote(page: Page) {
+  await page.keyboard.press('n')
+  const note = dialog(page, 'Anotar')
+  await note.getByRole('button', { name: 'Falar', exact: true }).click()
+  await recorded(page)
+  return note
+}
+
+test('a spending said aloud is shown before it is kept, and the list says how each one came', async ({ page }) => {
+  await open(page, '&voice=on&heard=paguei 42 de estacionamento hoje.#/dinheiro')
+  await expect(said(page, 'Hoje, pela foto da nota')).toBeVisible()
+  await expect(said(page, 'Ontem, por áudio')).toBeVisible()
+  const note = await saidInNote(page)
+  await press(page, 'Pôr no campo')
+  await expect(note.getByRole('button', { name: /Estacionamento.*42,00.*Gasto, hoje, Transporte/ })).toBeVisible()
+  await note.getByRole('button', { name: 'Guardar' }).click()
+  await expect(note).toHaveCount(0)
+  await expect(said(page, 'Hoje, por áudio')).toBeVisible()
+})
+
+test('Escape throws a recording away and leaves the note open', async ({ page }) => {
+  await open(page, '&voice=on#/dinheiro')
+  await expect(page.getByText(/3\.418,20/)).toBeVisible()
+  const note = await saidInNote(page)
+  await page.keyboard.press('Escape')
+  await expect(note.getByRole('textbox', { name: 'Anotar' })).toBeVisible()
+})
+
+test('a medicine is given a last day in its form, and the day can be taken back', async ({ page }) => {
+  await open(page, '#/saude')
+  const row = page.getByRole('button', { name: /^Losartana 1 comprimido/ })
+  await row.click()
+  const form = dialog(page, 'Mudar o remédio')
+  await form.getByLabel('Até quando').fill('2099-01-10')
+  await form.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText(/1 comprimido, até/)).toBeVisible()
+
+  await row.click()
+  await form.getByLabel('Até quando').fill('')
+  await form.getByRole('button', { name: 'Guardar' }).click()
+  await expect(said(page, '1 comprimido, todo dia')).toBeVisible()
+})
+
 test('the key N takes a quick note on any page, but never while typing', async ({ page }) => {
   await open(page, '#/dinheiro')
   await expect(page.getByText(/3\.418,20/)).toBeVisible()
@@ -164,7 +249,10 @@ test('what was understood of a note can be changed before it is kept', async ({ 
 test('on a phone the note opens from the lists, and a list from its line', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '#/listas')
-  await press(page, 'Anotar')
+  const note = page.getByRole('button', { name: 'Anotar', exact: true })
+  await expect(note).toHaveAttribute('aria-keyshortcuts', 'N')
+  await expect(note).toHaveAttribute('title', 'Anotar (N)')
+  await note.click()
   await expect(dialog(page, 'Anotar')).toBeVisible()
   await press(page, 'Fechar')
   await page.getByRole('link', { name: /Compras/ }).click()

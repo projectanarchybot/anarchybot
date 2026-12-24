@@ -5,10 +5,12 @@ use std::{sync::Arc, time::Duration};
 
 use anarchy_store::{Advance, DueItem, Item, PersonId, Quiet};
 use jiff::tz::TimeZone;
+use serde_json::Value;
 use tokio::{task::JoinSet, time::sleep};
 
 use super::{
-    change, kinds,
+    change,
+    kinds::{self, MEDICINE},
     schedule::{self, HOUR, MINUTE},
 };
 use crate::{
@@ -26,8 +28,6 @@ const SHORTEST_NAP: Duration = Duration::from_secs(1);
 const AGAIN: [i64; 3] = [10, 30, 60];
 /// How long one insists.
 const INSISTS_FOR: i64 = 12 * HOUR;
-/// The kind whose insisting no quiet hours hold.
-const MEDICINE: &str = "medicine";
 
 /// Never ends by itself.
 pub(crate) async fn keep_time(inner: Arc<Inner>) {
@@ -190,7 +190,27 @@ fn advance(due: DueItem, expected: i64, quiet: Option<&Quiet>, at: i64) -> Advan
         }
         (day, due_at, told, first_told) = (Some(next_day), next_due, 0, None);
     }
-    let following = next_of(&day, due_at).map(|(.., when)| when);
+    let last_day_ends = item
+        .data
+        .get("until")
+        .and_then(Value::as_str)
+        .filter(|_| item.kind == MEDICINE)
+        .and_then(|until| schedule::end_of(&zone, until));
+    // After its last day a medicine is done, and nothing more of it is told.
+    if last_day_ends.is_some_and(|end| at >= end) {
+        return Advance {
+            day,
+            due_at,
+            remind_at: None,
+            told: 0,
+            first_told: None,
+            telling: None,
+            done_at: Some(at),
+        };
+    }
+    let following = next_of(&day, due_at)
+        .map(|(.., when)| when)
+        .or(last_day_ends);
     let insisting_medicine = insisting_medicine(&item);
     let held = quiet
         .filter(|_| !insisting_medicine)
@@ -221,6 +241,7 @@ fn advance(due: DueItem, expected: i64, quiet: Option<&Quiet>, at: i64) -> Advan
         told,
         first_told,
         telling,
+        done_at: None,
     }
 }
 
@@ -323,6 +344,52 @@ mod tests {
 
         assert_eq!(tellings(late, Some(&quiet)), [8 * 60]);
         assert_eq!(tellings(insisting, Some(&quiet)).first(), Some(&0));
+        Ok(())
+    }
+
+    #[test]
+    fn a_medicine_is_told_until_its_last_day_and_not_what_was_taken_before() -> Result<()> {
+        for name in ["America/Sao_Paulo", "Pacific/Auckland"] {
+            let zone = TimeZone::get(name)?;
+            let due_at = schedule::typed(&zone, "2027-03-01T08:00").and_then(|(_, at)| at);
+            let mut item = Item {
+                zone: name.to_owned(),
+                due_at,
+                remind_at: due_at,
+                repeat: Some(Repeat {
+                    every: Period::Day,
+                    weekdays: Vec::new(),
+                    month_day: None,
+                    month: None,
+                    times: vec!["08:00".to_owned(), "20:00".to_owned()],
+                    until: Some("2027-03-02".to_owned()),
+                }),
+                ..thing("medicine", "2027-03-01T08:00")?
+            };
+            item.data.insert("until".to_owned(), "2027-03-02".into());
+            // The one of the last morning was taken the night before.
+            item.data
+                .insert("marks".to_owned(), serde_json::json!(["2027-03-02 08:00"]));
+            let (mut told, mut first_told, mut done_at) = (0, None, None);
+            let mut tellings = Vec::new();
+            while let Some(expected) = item.remind_at {
+                let due = DueItem {
+                    item: item.clone(),
+                    told,
+                    first_told,
+                };
+                let to = advance(due, expected, None, expected);
+                if to.telling.is_some() {
+                    let local = schedule::local(&zone, expected).context("no time")?;
+                    tellings.push(local.strftime("%d %H:%M").to_string());
+                }
+                (told, first_told, done_at) = (to.told, to.first_told, to.done_at);
+                (item.day, item.due_at, item.remind_at) = (to.day, to.due_at, to.remind_at);
+            }
+
+            assert_eq!(tellings, ["01 08:00", "01 20:00", "02 20:00"], "{name}");
+            assert_eq!(done_at, schedule::end_of(&zone, "2027-03-02"), "{name}");
+        }
         Ok(())
     }
 

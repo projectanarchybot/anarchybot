@@ -168,11 +168,12 @@ export const go = (page: Page, hash: string) => page.evaluate((to) => (location.
 export const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 
 /** Makes a bot and waits for it to be saved. It answers by `program`, when given, and opens pages with `web`. */
-export async function createAgent(page: Page, name: string, { program, web = false }: { program?: string; web?: boolean } = {}): Promise<void> {
+export async function createAgent(page: Page, name: string, { program, web = false, calendar = false }: { program?: string; web?: boolean; calendar?: boolean } = {}): Promise<void> {
   await page.evaluate(() => (location.hash = '#/agentes/novo'))
   await page.getByRole('textbox', { name: 'Nome' }).fill(name)
   if (program) await page.getByRole('radio', { name: program }).check()
   if (web) await page.getByRole('switch', { name: /Abrir páginas/ }).check()
+  if (calendar) await page.getByRole('switch', { name: /^Agenda/ }).check()
   await page.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
 }

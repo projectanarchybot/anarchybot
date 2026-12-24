@@ -39,8 +39,11 @@ const entry = (list: string, title: string, more: Partial<Item> = {}): Item =>
 
 const many = (count: number, make: (at: number) => Item): Item[] => Array.from({ length: count }, (_, at) => make(at))
 
-const expense = (title: string, cents: number, category: string, day: string): Item =>
-  item(`gasto-${title}`, 'expense', title, { day, data: { amount: money(cents), category } })
+const expense = (title: string, cents: number, category: string, day: string, from?: 'photo' | 'voice'): Item =>
+  item(`gasto-${title}`, 'expense', title, { day, data: { amount: money(cents), category, ...(from && { from }) } })
+
+const meal = (title: string, ingredients: string[], ahead: number): Item =>
+  item(`prato-${title}`, 'meal', title, { day: inDays(ahead), madeBy: 'Dora', data: { ingredients } })
 
 const subscription = (title: string, cents: number, used = inDays(0)): Item =>
   item(`assinatura-${title}`, 'subscription', title, { data: { amount: money(cents), every: 'month', used } })
@@ -70,14 +73,16 @@ const drawn = (): Item[] => [
   item('revisao', 'upkeep', 'Revisão do carro', { data: { of: 'car', km: 40_000 } }),
   item('ler', 'habit', 'Ler antes de dormir', { owner: 'owner', data: { per_week: 7, marks: [0, 1, 2, 3, 4].map(ofWeek) } }),
   item('caminhar', 'habit', 'Caminhar', { owner: 'owner', data: { per_week: 5, marks: [0, 1, 2].map(ofWeek) } }),
+  meal('Frango com arroz', ['Arroz', 'Frango', 'Tomate'], 1),
+  meal('Sopa de legumes', ['Cenoura', 'Ovos'], 2),
   expense('Contas de novembro', 367_820, 'Mercado', monthStart(1)),
   expense('Material da casa', 89_000, 'Casa', monthStart()),
   expense('Supermercado', 117_150, 'Mercado', monthStart()),
   expense('Restaurante', 43_680, 'Comer fora', monthStart()),
   expense('Farmácia', 37_500, 'Saúde', monthStart()),
   expense('Corridas', 33_240, 'Transporte', monthStart()),
-  expense('Combustível', 18_000, 'Transporte', inDays(-1)),
-  expense('Padaria Central', 3_250, 'Mercado', inDays(0)),
+  expense('Combustível', 18_000, 'Transporte', inDays(-1), 'voice'),
+  expense('Padaria Central', 3_250, 'Mercado', inDays(0), 'photo'),
   item('luz', 'bill', 'Luz', { day: inDays(0), data: { amount: money(21_490), pay_code: '00020126-luz' } }),
   item('internet', 'bill', 'Internet', { day: inDays(3), data: { amount: money(11_990), pay_code: '00020126-internet' } }),
   item('escola-conta', 'bill', 'Escola do Théo', { day: inDays(14), data: { amount: money(98_000), pay_code: '00020126-escola' } }),

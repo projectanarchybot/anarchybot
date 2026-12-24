@@ -473,8 +473,10 @@ impl Core {
         let people = sync::RwLock::new(store.person_names().await?.into());
         let stop = CancellationToken::new();
         let http = Http::new().map_err(|_| CoreError::Crypto)?;
+        let public_only = Http::public().map_err(|_| CoreError::Crypto)?;
         let (notices, happened) = Notices::new(
             http.clone(),
+            public_only,
             settings.telegram_api,
             settings.whatsapp_api,
             settings.address,

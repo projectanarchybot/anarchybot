@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the picture just taken, which the camera of the system writes. -->
+<paths>
+    <cache-path
+        name="taken"
+        path="taken/" />
+</paths>

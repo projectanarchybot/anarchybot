@@ -31,7 +31,7 @@
   const several = $derived(new Set(requests.map((one) => one.agentId)).size > 1)
   const rows = $derived(
     requests.map(({ approval, agentId }) => {
-      const { id, kind, target, command, reason, change } = approval
+      const { id, kind, target, command, reason, change, eachTime } = approval
       const out = sends(approval)
       const line = change ? lineOf(change) : (command ?? (out ? (reason ?? target) : target))
       const shown = lines[id]
@@ -39,6 +39,7 @@
       return {
         id,
         agentId,
+        eachTime,
         icon,
         title: out ? (command ? t.mayISend : target) : t.requestNames[kind],
         yes: out ? t.send : t.authorize,
@@ -125,7 +126,9 @@
           <code class="command mt-2 max-h-50">{row.line}</code>
           <div class="mt-1 flex flex-wrap gap-1 self-start">
             <Button look="quiet" class="h-11 px-4" {inert} onclick={() => reply('turn', [row.id])}>{t.authorizeTurn}</Button>
-            <Button look="quiet" class="h-11 px-4" {inert} onclick={() => reply('always', [row.id])}>{t.authorizeAlways}</Button>
+            {#if !row.eachTime}
+              <Button look="quiet" class="h-11 px-4" {inert} onclick={() => reply('always', [row.id])}>{t.authorizeAlways}</Button>
+            {/if}
           </div>
         {/if}
       </li>

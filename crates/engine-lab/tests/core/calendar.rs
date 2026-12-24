@@ -263,6 +263,7 @@ async fn an_agent_finds_what_is_there_and_writes_only_with_a_yes() -> Result<()>
             // Even one that may do everything is asked.
             let id = team.converse(&[&nina], &new_event("Cartório")?).await?;
             let request = asked_of_person(&mut events).await?;
+            assert!(request.each_time, "what leaves is asked every time");
             let shown = request.command.clone().unwrap_or_default();
             assert!(
                 shown.contains("Cartório") && shown.contains("15:00"),

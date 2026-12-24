@@ -176,7 +176,7 @@
       {#if message.sourced && !message.open}
         {#await sourceRows() then { default: Sources }}<Sources {conversation} {message} />{/await}
       {/if}
-      {#if steps.length > 0}<Steps {steps} />{/if}
+      {#if steps.length > 0}<Steps {steps} spent={message.spent} />{/if}
       {#if shares}
         {#await plan() then { default: Plan }}<Plan {conversation} {message} />{/await}
       {/if}

@@ -196,12 +196,12 @@ pub use tidying::{Finding, Look, Matched, NewFinding, Sentence, Side, Verdict};
 pub use trust::{Area, Level, Reach, Rule, Trust};
 pub use turns::Next;
 pub use types::{
-    AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, Answered, Approval, ApprovalId,
-    AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, Audience,
-    AutomationId, AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, CallId,
-    Care, Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation,
-    ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every, Exact,
-    FactSubject, Failure, FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId,
+    AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, AnswerTimes, Answered, Approval,
+    ApprovalId, AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind,
+    Audience, AutomationId, AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind,
+    CallId, Care, Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId,
+    Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every,
+    Exact, FactSubject, Failure, FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId,
     GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId, Language, Learned, Line,
     LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId, MeetingPart, MeetingState,
     Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona,

@@ -16,6 +16,8 @@
   import { dayLabel, today } from './dates'
   import { written as writtenMoney } from './describe'
   import ItemForm from './ItemForm.svelte'
+  import Talk from '../voice/Talk.svelte'
+  import { dictated } from '../voice/talking'
   import { lookOf, type KindName } from './kinds'
   import { understand, type Understood } from './understand'
 
@@ -23,6 +25,8 @@
   const saving = new Asking()
 
   let typed = $state('')
+  /** Whether what is in the field was said, at least in part. */
+  let spoken = $state(false)
   /** The form that changes what was understood. */
   let changing = $state(false)
 
@@ -49,6 +53,7 @@
     if (one.kind === 'reminder') return [{ ...base(), title: one.title, ...(date && { date }) }]
     const data = {
       amount: { cents: one.cents, currency: one.currency },
+      ...(one.kind === 'expense' && { from: spoken ? 'voice' : 'written' }),
       ...(one.kind === 'expense' && one.category && { category: t.things.categories[one.category] }),
     }
     return [{ ...base(), title: one.title, data, ...(date && { date }) }]
@@ -99,7 +104,20 @@
   <Dialog aside={narrow.current ? camera : undefined} title={t.things.note} submitLabel={t.things.keep} busy={saving.busy} onclose={close} onsubmit={() => void save()}>
     <div class="flex flex-col gap-3">
       {#if saving.failure}<Alert>{saving.failure}</Alert>{/if}
-      <input class="control h-14 text-16" aria-label={t.things.note} autocomplete="off" data-autofocus bind:value={typed} />
+      <Talk
+        only
+        ondictate={(said) => {
+          typed = dictated(typed, said)
+          spoken = true
+        }}
+      >
+        {#snippet children(mic, recording)}
+          <div class={['relative', recording && 'hidden']}>
+            <input class={['control h-14 w-full text-16', app.voice && 'pr-12']} aria-label={t.things.note} autocomplete="off" data-autofocus bind:value={typed} oninput={() => typed === '' && (spoken = false)} />
+            <span class="absolute inset-y-0 right-[3px] flex items-center">{@render mic(true)}</span>
+          </div>
+        {/snippet}
+      </Talk>
       <div aria-live="polite">
         {#if line && read}
           {const kind = $derived(read.kind)}

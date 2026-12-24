@@ -48,8 +48,9 @@
     Promise.all([app.ask({ type: 'home' }), app.ask({ type: 'items', from: day, to: day, done: false })]).then(
       ([latest, things]) => {
         home = latest
-        due = things
-        remembered.write(KEPT, JSON.stringify([project, latest, day, things]))
+        // A meal of the menu is no thing to do today.
+        due = things.filter((one) => one.kind !== 'meal')
+        remembered.write(KEPT, JSON.stringify([project, latest, day, due]))
       },
       () => {},
     )

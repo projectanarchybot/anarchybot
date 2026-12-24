@@ -8,6 +8,8 @@ const parts = (there: boolean): VoiceStatus['parts'] => [
 ]
 
 export const HEARD = 'Quero dar um presente para minha mãe até duzentos reais, ela gosta de planta.'
+/** What a test says was said, by `heard=` in the address. */
+export const heard = (): string => new URLSearchParams(location.search).get('heard') ?? HEARD
 
 /** `old`: on, from before there were calls. */
 export type VoiceStart = 'off' | 'on' | 'old' | 'unable'

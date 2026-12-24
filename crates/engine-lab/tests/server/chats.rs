@@ -140,8 +140,11 @@ async fn a_recording_is_heard_and_answered_by_voice_too() -> Result<()> {
     assert_eq!(told(&fake, recording("v1"), 3).await?, "Nina: ok");
     let spoken = fake.called("sendDocument", 1).await?;
     ensure!(spoken.to_string().contains("audio/wav"), "{spoken}");
-    // A kind of recording nothing here reads.
-    assert_eq!(told(&fake, recording("v2"), 4).await?, unheard);
+    // The voice messages of the services, Opus in an Ogg file, are heard the same way.
+    fake.keep_file("v3", include_bytes!("../../../voice/testdata/tone.ogg"));
+    assert_eq!(told(&fake, recording("v3"), 4).await?, "Nina: ok");
+    // A recording nothing here reads.
+    assert_eq!(told(&fake, recording("v2"), 5).await?, unheard);
     assert_eq!(count(&team.running.tab().await?.workspace), 1);
     team.running.server.shutdown().await;
     Ok(())

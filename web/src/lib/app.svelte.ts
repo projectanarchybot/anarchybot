@@ -665,7 +665,7 @@ export class App {
         conversation.mark(event.messageId, event)
         break
       case 'closed':
-        conversation.close(event.messageId, event.next)
+        conversation.close(event.messageId, event.next, event.spent)
         break
       case 'reacted': {
         const message = conversation.message(event.messageId)

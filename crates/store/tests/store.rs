@@ -643,6 +643,7 @@ impl Fixture {
             expires_at,
             answer: None,
             by: None,
+            each_time: false,
         };
         let asked = self
             .store

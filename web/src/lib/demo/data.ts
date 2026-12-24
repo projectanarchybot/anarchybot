@@ -77,6 +77,10 @@ const pushRequest = commandRequest(
   12,
 )
 
+const address = typeof location === 'undefined' ? undefined : new URLSearchParams(location.search)
+// `each` in the address: the first one is asked every time, as the server says of what reaches outside.
+if (address?.has('each')) pushRequest.eachTime = true
+
 const installRequest = commandRequest(
   'instalar',
   'cargo add whatsapp-cloud',
@@ -263,6 +267,8 @@ export const pix: Conversation = {
         step('b', 'edit', 'checkout.rs', { added: 4, removed: 1 }),
         step('c', 'command', 'cargo test pagamento', { tookMs: 12_000 }),
       ],
+      // `took` in the address: the server told how long this answer took.
+      ...(address?.has('took') && { spent: { waited: 0, opened: 900, thought: 6_000, tools: 12_800, wrote: 2_300 } }),
       approval: pushRequest,
     },
     {

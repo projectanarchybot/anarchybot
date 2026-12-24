@@ -35,6 +35,12 @@ test('a request can be allowed for the whole conversation, and its conversation 
   await expect(push(page)).toHaveCount(0)
 })
 
+test('what is asked every time offers no "always"', async ({ page }) => {
+  await page.goto('/?scene=still&each')
+  await expect(push(page).getByRole('button', { name: 'Só neste pedido' })).toBeVisible()
+  await expect(push(page).getByRole('button', { name: 'Sempre nesta conversa' })).toHaveCount(0)
+})
+
 test('a conversation keeps what was answered in it', async ({ page }) => {
   await page.goto('/?scene=still#/conversa/agenda')
   const happened = page.getByRole('region', { name: 'O que aconteceu' })
