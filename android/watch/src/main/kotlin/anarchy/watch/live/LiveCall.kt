@@ -45,7 +45,7 @@ class LiveCall(
         graph.player.pause()
         scope.launch { line.audio.run() }
         graph.session?.let { session -> scope.launch { line.keep(session.state) } }
-        line.ask(CallCommands.start(conversationId, graph.spoken()), refused = ::hangUp) {
+        line.begin(CallCommands.start(conversationId, graph.spoken()), refused = ::hangUp) {
             since = System.currentTimeMillis()
         }
     }

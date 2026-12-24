@@ -118,7 +118,7 @@ fun MeetingScreen(
             way.toChat(conversationId)
         } else if (planned == null && !state.watches) {
             graph.tell {
-                order(MeetingCommands.plan(conversationId, ZoneId.systemDefault().id)) { reply ->
+                ask(MeetingCommands.plan(conversationId, ZoneId.systemDefault().id)) { reply ->
                     if (reply.error != null) failed = w.refusal[reply.reason] ?: reply.reason
                 }
             }
@@ -133,7 +133,7 @@ fun MeetingScreen(
         edit = next
         failed = ""
         graph.tell {
-            order(MeetingCommands.save(id, next)) { reply ->
+            ask(MeetingCommands.save(id, next)) { reply ->
                 if (reply.error != null) {
                     failed = w.refusal[reply.reason] ?: reply.reason
                     edit = editOf(planned)
@@ -158,7 +158,7 @@ fun MeetingScreen(
             call(conversationId, meeting.chair, From.New)
         } else {
             graph.tell {
-                order(MeetingCommands.start(meeting.id)) { reply ->
+                ask(MeetingCommands.start(meeting.id)) { reply ->
                     if (reply.error != null) {
                         failed = w.refusal[reply.reason] ?: reply.reason
                     } else {
@@ -205,8 +205,8 @@ fun MeetingScreen(
                 Switch(
                     w.meetings_toBoard,
                     shown.toBoard,
-                    !state.watches,
-                    { Lines(w.meetings_toBoard, w.meetings_onlyConfirmed) },
+                    enabled = !state.watches,
+                    content = { Lines(w.meetings_toBoard, w.meetings_onlyConfirmed) },
                 ) { change(shown.copy(toBoard = it)) }
             }
         }
@@ -453,8 +453,8 @@ private fun Seats(
                 Switch(
                     name,
                     sits,
-                    participates && !chairs,
-                    {
+                    enabled = participates && !chairs,
+                    content = {
                         BotFace(agent.shape, colors.named(agent.color), size = 44.dp)
                         Column(Modifier.weight(1f)) {
                             Say(name, weight = FontWeight.Medium)

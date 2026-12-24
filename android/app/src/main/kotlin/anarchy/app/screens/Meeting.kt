@@ -98,7 +98,7 @@ fun rememberMeetingOrder(activity: MainActivity): Pair<String, (Command) -> Unit
     return failed to { command ->
         failed = ""
         activity.graph.tell {
-            order(command) { reply -> if (reply.error != null) failed = w.refusal[reply.reason] ?: reply.reason }
+            ask(command) { reply -> if (reply.error != null) failed = w.refusal[reply.reason] ?: reply.reason }
         }
     }
 }

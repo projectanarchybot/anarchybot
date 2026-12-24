@@ -230,7 +230,7 @@ class LiveCall private constructor(
             failed()
             hangUp()
         }
-        line.ask(command, elsewhere?.callId, refused) {
+        line.begin(command, elsewhere?.callId, refused) {
             mutable.update { it.copy(since = elsewhere?.since ?: System.currentTimeMillis()) }
         }
     }
@@ -263,7 +263,7 @@ class LiveCall private constructor(
     /** Ends it, or says "not now" to one that rings. */
     fun hangUp() {
         val ring = from as? From.Ring
-        if (ring != null && !answered.isCompleted) graph.tell { order(CallCommands.decline(ring.ringId)) }
+        if (ring != null && !answered.isCompleted) graph.tell { ask(CallCommands.decline(ring.ringId)) }
         over.complete(Unit)
     }
 

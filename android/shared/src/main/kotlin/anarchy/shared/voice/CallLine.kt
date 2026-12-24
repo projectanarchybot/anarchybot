@@ -37,7 +37,7 @@ class CallLine(
     val audio =
         CallSound(ears, heard) { sentence, done ->
             if (!done) playing(sentence)
-            tell { id?.let { order(CallCommands.played(it, sentence, done)) } }
+            tell { id?.let { ask(CallCommands.played(it, sentence, done)) } }
         }
 
     @Volatile private var id: String? = null
@@ -52,7 +52,7 @@ class CallLine(
      * Asks for the call by `command`, which makes it or, where it is `known`, takes one that already
      * is. `made` runs once the server holds it here.
      */
-    fun ask(
+    fun begin(
         command: Command,
         known: String? = null,
         refused: () -> Unit,
@@ -60,7 +60,7 @@ class CallLine(
     ) = tell {
         call = this@CallLine
         id = known
-        order(command) { reply ->
+        ask(command) { reply ->
             val taken = if (reply.error != null) null else known ?: (reply.body["callId"] as? JsonPrimitive)?.content
             if (taken == null) {
                 closed = true
@@ -69,7 +69,7 @@ class CallLine(
                 id = taken
                 made()
                 // Hung up while the server was being reached.
-                if (left) order(CallCommands.hangUp(taken))
+                if (left) ask(CallCommands.hangUp(taken))
             }
         }
     }
@@ -117,7 +117,7 @@ class CallLine(
     private fun back(returned: () -> Unit) =
         tell {
             id?.let { made ->
-                order(CallCommands.back(made)) { reply ->
+                ask(CallCommands.back(made)) { reply ->
                     if (reply.error != null) {
                         closed = true
                         over()
@@ -143,13 +143,13 @@ class CallLine(
     override fun sound(samples: ByteArray) = audio.sound(samples)
 
     /** The card of a request is on the screen, so a yes said may answer it. */
-    fun cardShown(approvalId: String) = tell { id?.let { order(CallCommands.cardShown(it, approvalId)) } }
+    fun cardShown(approvalId: String) = tell { id?.let { ask(CallCommands.cardShown(it, approvalId)) } }
 
     /** Lets it go: the server is told, unless it was the server that ended it. */
     fun leave() =
         tell {
             if (call === this@CallLine) call = null
             left = true
-            if (!closed) id?.let { order(CallCommands.hangUp(it)) }
+            if (!closed) id?.let { ask(CallCommands.hangUp(it)) }
         }
 }

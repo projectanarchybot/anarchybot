@@ -287,7 +287,7 @@ class CallFlowsTest : Walking() {
         var answered = false
         var refused = ""
         graph.tell {
-            order(Command("saveItem", item)) {
+            ask(Command("saveItem", item)) {
                 if (it.error != null) refused = it.reason
                 answered = true
             }
@@ -350,7 +350,7 @@ class CallFlowsTest : Walking() {
     private fun onlyLooking() {
         var link: String? = null
         graph.tell {
-            order(
+            ask(
                 Command(
                     "invite",
                     buildJsonObject {

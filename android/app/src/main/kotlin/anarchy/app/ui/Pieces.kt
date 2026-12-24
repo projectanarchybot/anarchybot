@@ -324,9 +324,9 @@ fun Count(
 fun Switch(
     label: String,
     on: Boolean,
-    enabled: Boolean = true,
     note: String = "",
     lead: @Composable () -> Unit = {},
+    enabled: Boolean = true,
     content: (@Composable RowScope.() -> Unit)? = null,
     change: (Boolean) -> Unit,
 ) {

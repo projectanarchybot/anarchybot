@@ -195,7 +195,7 @@ fun Inside(
             state,
             ringing,
             { answer(ringing.conversationId, ringing.agentId, From.Ring(ringing.id, answered = true)) },
-            { call?.hangUp() ?: graph.tell { order(CallCommands.decline(ringing.id)) } },
+            { call?.hangUp() ?: graph.tell { ask(CallCommands.decline(ringing.id)) } },
         )
         return
     }

@@ -308,7 +308,7 @@ private fun Footer(
         Island {
             MuteControl(call, view.talk.muted)
             if (meeting != null && participates) {
-                Control(Icons.hand, w.meetings_pass, { graph.tell { order(MeetingCommands.pass(meeting.id)) } })
+                Control(Icons.hand, w.meetings_pass, { graph.tell { ask(MeetingCommands.pass(meeting.id)) } })
             }
             val seen =
                 (if (meeting != null) conversation.agentIds else listOf(call.agentId))
@@ -324,7 +324,7 @@ private fun Footer(
                 {
                     // A meeting going on is ended with its record, and the call ends once that is said.
                     if (meeting?.state == "going" && participates) {
-                        graph.tell { order(MeetingCommands.end(meeting.id)) }
+                        graph.tell { ask(MeetingCommands.end(meeting.id)) }
                     } else {
                         call.hangUp()
                     }

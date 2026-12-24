@@ -149,7 +149,7 @@ class Session(
     /** Something whose answer the screen waits for, and nothing keeps. */
     fun ask(
         command: Command,
-        done: (Frame.Reply) -> Unit,
+        done: (Frame.Reply) -> Unit = {},
     ) = link.tell(command, reply = done)
 
     /** Sent on this connection only: without an answer, `done` is told `UNANSWERED`. */
@@ -306,12 +306,6 @@ class Session(
     ) = link.tell(Commands.listening(language)) { reply ->
         done(reply.body["listening"]?.let { Wire.decodeFromJsonElement(Listening.serializer(), it) })
     }
-
-    /** Asks what has no method here: the calls and the meetings. */
-    fun order(
-        command: Command,
-        reply: (Frame.Reply) -> Unit = {},
-    ) = link.tell(command, reply)
 
     fun microphone(samples: ByteArray) = link.microphone(samples)
 
