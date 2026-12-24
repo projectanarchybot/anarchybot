@@ -345,14 +345,22 @@ fn bring_back(
     Ok(())
 }
 
-/// Sends to the archive what was not used for too long.
-pub(crate) fn archive_unused(connection: &Connection, at: i64) -> rusqlite::Result<()> {
+/// Sends to the archive what is known of a person and was not used for too long.
+pub(crate) fn archive_unused(
+    connection: &Connection,
+    person: &crate::PersonId,
+    at: i64,
+) -> rusqlite::Result<()> {
     let sql = "UPDATE memory_notes SET archived_at = ?1
         WHERE archived_at IS NULL AND NOT pinned AND NOT (confirmed AND subject = 'health')
-            AND used_at < ?1 - CASE WHEN confirmed THEN ?3 ELSE ?2 END";
-    connection
-        .prepare_cached(sql)?
-        .execute(params![at, SUPPOSED_STAYS, CONFIRMED_STAYS])?;
+            AND used_at < ?1 - CASE WHEN confirmed THEN ?3 ELSE ?2 END
+            AND ifnull(owner, 'owner') = ?4";
+    connection.prepare_cached(sql)?.execute(params![
+        at,
+        SUPPOSED_STAYS,
+        CONFIRMED_STAYS,
+        person
+    ])?;
     Ok(())
 }
 

@@ -1,6 +1,7 @@
 //! What is kept from whoever only looks and from a guest: every frame to them passes here. The
 //! first know a bot is in the browser and what kind of thing it does there, never what it reads or
-//! presses. A guest knows who is at work, and nothing of what they work on nor what it costs.
+//! presses, and that it reached a limit, never of how much. A guest knows who is at work, and
+//! nothing of what they work on nor what it costs.
 
 use anarchy_store::Role;
 use axum::extract::ws::Utf8Bytes;
@@ -23,7 +24,12 @@ pub(crate) fn veiled(frame: Utf8Bytes, role: Role) -> Utf8Bytes {
     let told: &[&str] = if guest {
         &["\"state\":"]
     } else {
-        &["\"page\":true", "\"approval\":{", "\"step\":{"]
+        &[
+            "\"page\":true",
+            "\"approval\":{",
+            "\"step\":{",
+            "\"limitUsd\":",
+        ]
     };
     if !told.iter().any(|mark| frame.contains(mark)) {
         return frame;
@@ -34,7 +40,11 @@ pub(crate) fn veiled(frame: Utf8Bytes, role: Role) -> Utf8Bytes {
     };
     each(
         &mut value,
-        if guest { nothing_of_the_work } else { no_page },
+        if guest {
+            nothing_of_the_work
+        } else {
+            no_page_nor_amount
+        },
     );
     value.to_string().into()
 }
@@ -50,7 +60,11 @@ fn each(value: &mut Value, veil: fn(&mut Map<String, Value>)) {
     }
 }
 
-fn no_page(fields: &mut Map<String, Value>) {
+fn no_page_nor_amount(fields: &mut Map<String, Value>) {
+    if fields.get("state").and_then(Value::as_str) == Some("limit") {
+        fields.remove("usedUsd");
+        fields.remove("limitUsd");
+    }
     if fields.get("page") == Some(&Value::Bool(true)) {
         blank(fields);
     }
@@ -113,10 +127,11 @@ mod tests {
             "approval":{"kind":"press","target":"Enviar","command":"loja.example","expiresAt":1},
             "activities":[{"state":"working","step":{"kind":"web","target":"loja.example"}},
             {"state":"waiting","approval":{"kind":"press","target":"Enviar"}},
-            {"state":"waiting","approval":{"kind":"command","target":"ls"}}]}"#,
+            {"state":"waiting","approval":{"kind":"command","target":"ls"}},
+            {"state":"limit","of":"agent","usedUsd":4.5,"limitUsd":5.0}]}"#,
         );
         let veiled = veiled(frame, Role::Viewer);
-        for gone in ["Ana", "Enviar", "loja"] {
+        for gone in ["Ana", "Enviar", "loja", "4.5", "5.0"] {
             assert!(!veiled.contains(gone), "{veiled}");
         }
         for kept in ["notas.txt", "\"ls\""] {

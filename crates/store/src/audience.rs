@@ -90,15 +90,40 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn barred_turns(&self) -> Result<Vec<(ConversationId, AgentId)>, StoreError> {
+    pub async fn barred_turns(&self) -> Result<Vec<BarredTurn>, StoreError> {
         self.read(|connection| {
-            let sql = format!("SELECT DISTINCT t.conversation_id, t.agent_id {}", barred());
+            let sql = format!(
+                "SELECT DISTINCT t.conversation_id, t.person, t.run,
+                    (SELECT name FROM flow_runs WHERE id = t.run), t.agent_id {}",
+                barred()
+            );
             Ok(connection
                 .prepare_cached(&sql)?
-                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .query_map([], |row| {
+                    Ok(BarredTurn {
+                        barred: Barred {
+                            conversation_id: row.get(0)?,
+                            person: row.get(1)?,
+                            path: row.get(3)?,
+                        },
+                        run: row.get(2)?,
+                        agent_id: row.get(4)?,
+                    })
+                })?
                 .collect::<Result<_, _>>()?)
         })
         .await
+    }
+
+    /// Ends a path that lost who it runs for, with what would begin it again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn stop_path(&self, run: FlowRunId, at: i64) -> Result<(), StoreError> {
+        self.writer
+            .write(move |connection| turn_off_path(connection, &run, at))
+            .await
     }
 }
 
@@ -175,6 +200,27 @@ pub(crate) fn barred() -> String {
     )
 }
 
+/// A turn at work, or waiting to be, for who may no longer have its bot do it.
+#[derive(Debug)]
+pub struct BarredTurn {
+    pub agent_id: AgentId,
+    /// The path it is a step of.
+    pub run: Option<FlowRunId>,
+    pub barred: Barred,
+}
+
+fn turn_off_path(connection: &Connection, run: &FlowRunId, at: i64) -> Result<(), StoreError> {
+    for sql in [
+        "UPDATE automations SET enabled = 0, off_reason = 'access'
+            WHERE id IN (SELECT automation FROM automation_runs WHERE run = ?1)",
+        "UPDATE routines SET enabled = 0, off_reason = 'access', next_at = NULL
+            WHERE id = (SELECT routine_id FROM flow_runs WHERE id = ?1)",
+    ] {
+        connection.execute(sql, [run])?;
+    }
+    flows::settle(connection, at)
+}
+
 /// A turn that was taken out of the line because who it is for may not have its bot work.
 #[derive(Debug)]
 pub struct Barred {
@@ -210,15 +256,7 @@ pub(crate) fn bar(
             None
         }
         Some(run) => {
-            for sql in [
-                "UPDATE automations SET enabled = 0, off_reason = 'access'
-                    WHERE id IN (SELECT automation FROM automation_runs WHERE run = ?1)",
-                "UPDATE routines SET enabled = 0, off_reason = 'access', next_at = NULL
-                    WHERE id = (SELECT routine_id FROM flow_runs WHERE id = ?1)",
-            ] {
-                connection.execute(sql, [run])?;
-            }
-            flows::settle(connection, at)?;
+            turn_off_path(connection, run, at)?;
             let sql = "SELECT name FROM flow_runs WHERE id = ?1";
             Some(connection.query_row(sql, [run], |row| row.get(0))?)
         }

@@ -67,6 +67,8 @@ export const refusalOf = (status: number): Reason => REFUSED_WITH[status] ?? 'se
 export const PIECE = 8 * 1024 * 1024
 /** Where the files still on their way in pieces are kept, to go on after the page is loaded again. */
 export const KEPT = 'sending'
+/** Where what was said while files were on the way is kept, with the files that go whole. */
+export const WAITING = 'waiting'
 /** What the browser makes pictures of before it goes. */
 const VIDEO = /\.(mp4|mov|webm)$/i
 const HEIC = /\.hei[cf]$/i
@@ -92,7 +94,9 @@ export class LiveServer implements Connection {
   /** What one file may weigh, as the server said. Until it does, what every server lets in. */
   #largest = LARGEST_FILE
   /** Conversations with files on the way, and what waits so that the agents find them there. */
-  #held = new Map<string, { files: number; commands: Order[] }>()
+  #held = new Map<string, { files: number; commands: Order[]; whole: Map<File, number> }>()
+  /** What a page left waiting is taken up once, when it is known who is here. */
+  #restored = false
   #run: string | undefined
   /** With the voice on, an attached sound is written down as it is kept. */
   #hearsAttached = false
@@ -151,6 +155,32 @@ export class LiveServer implements Connection {
     if (file.size > this.#largest) throw new Refusal('tooBig')
     if (file.size > PIECE) return (await pieces()).sendInPieces(file, { name: file.name }, following ?? { signal: new AbortController().signal })
     return this.#posted(`/documents?${new URLSearchParams({ name: file.name })}`, file)
+  }
+
+  /** Says again what a page that was left had waiting, after the files it waited for. */
+  async #restore(): Promise<void> {
+    if (!('caches' in window) || !(await caches.has(WAITING))) return
+    const { keptWaiting } = await pieces()
+    for (const { conversationId, by, commands, files } of await keptWaiting()) {
+      // Another person who entered on this browser says nothing of who was here.
+      if (by !== this.#me?.id) continue
+      const release = this.#hold(conversationId)
+      for (const command of commands) {
+        if (command.type === 'create') this.#shown.set(conversationId, undefined)
+        this.#command(command)
+      }
+      this.attach(conversationId, files)
+      release()
+    }
+  }
+
+  /** Writes down what a conversation waits with as it is now, or forgets it once nothing waits. */
+  #keep(conversationId: string): void {
+    if (!('caches' in window)) return
+    void pieces().then(({ keepWaiting }) => {
+      const held = this.#held.get(conversationId)
+      keepWaiting(conversationId, held && { by: this.#me?.id, commands: held.commands, files: [...held.whole.keys()] })
+    })
   }
 
   cancelUpload(id: number): void {
@@ -390,23 +420,24 @@ export class LiveServer implements Connection {
     if (VIDEO.test(file.name) || HEIC.test(file.name)) void this.#uploadPictured(conversationId, file)
   }
 
-  #asItIs(conversationId: string, file: File): void {
-    this.#post(conversationId, file, `/files?${new URLSearchParams({ conversation: conversationId, name: file.name })}`)
+  /** `of` is what the person attached, which `file` may have been made from. */
+  #asItIs(conversationId: string, file: File, of = file): void {
+    this.#post(conversationId, file, `/files?${new URLSearchParams({ conversation: conversationId, name: file.name })}`, of)
   }
 
   /** After a photo or a video, the pictures of it that a bot can see, and what is heard in it. */
   async #uploadPictured(conversationId: string, file: File): Promise<void> {
     const video = VIDEO.test(file.name)
-    const release = this.#hold(conversationId)
+    const release = this.#hold(conversationId, file)
     try {
       const { picturesOf } = await import('./media')
       const pictures = await picturesOf(file, video)
-      for (const picture of pictures ?? []) this.#asItIs(conversationId, picture)
+      for (const picture of pictures ?? []) this.#asItIs(conversationId, picture, file)
       let unread = pictures === undefined
       if (video && this.#hearsAttached) {
         const { wavPieces } = await import('../voice/sound')
         const sounds = await wavPieces(file, file.name.replace(VIDEO, '')).catch(() => undefined)
-        for (const sound of sounds ?? []) this.#post(conversationId, sound, hearAddress(sound.name, { conversationId }))
+        for (const sound of sounds ?? []) this.#post(conversationId, sound, hearAddress(sound.name, { conversationId }), file)
         unread ||= sounds === undefined
       }
       if (unread) {
@@ -420,11 +451,11 @@ export class LiveServer implements Connection {
 
   /** As the recordings of the screen go, so that what was said is written down beside it. */
   async #uploadHeard(conversationId: string, file: File): Promise<void> {
-    const release = this.#hold(conversationId)
+    const release = this.#hold(conversationId, file)
     try {
       const { wavPieces } = await import('../voice/sound')
       for (const piece of await wavPieces(file, file.name.replace(/\.[^.]*$/, ''))) {
-        this.#post(conversationId, piece, hearAddress(piece.name, { conversationId }))
+        this.#post(conversationId, piece, hearAddress(piece.name, { conversationId }), file)
       }
     } catch {
       // A sound this browser cannot read goes as any other file.
@@ -434,25 +465,36 @@ export class LiveServer implements Connection {
     }
   }
 
-  /** Keeps messages of the conversation waiting until what is given back is called. */
-  #hold(conversationId: string): () => void {
-    const held = this.#held.get(conversationId) ?? { files: 0, commands: [] }
+  /**
+   * Keeps messages of the conversation waiting until what is given back is called. `of` is a file
+   * that goes whole, to be sent again if the page is left; one in pieces goes on by itself.
+   */
+  #hold(conversationId: string, of?: File): () => void {
+    const held = this.#held.get(conversationId) ?? { files: 0, commands: [], whole: new Map<File, number>() }
     this.#held.set(conversationId, held)
     held.files++
+    const whole = of && of.size <= PIECE ? of : undefined
+    if (whole) held.whole.set(whole, (held.whole.get(whole) ?? 0) + 1)
     return () => {
-      if (--held.files > 0) return
-      this.#held.delete(conversationId)
-      for (const command of held.commands) this.#command(command)
+      if (whole) {
+        const left = held.whole.get(whole)! - 1
+        if (left > 0) held.whole.set(whole, left)
+        else held.whole.delete(whole)
+      }
+      const done = --held.files === 0
+      if (done) this.#held.delete(conversationId)
+      if (held.commands.length > 0) this.#keep(conversationId)
+      if (done) for (const command of held.commands) this.#command(command)
     }
   }
 
-  #post(conversationId: string, file: File, address: string): void {
+  #post(conversationId: string, file: File, address: string, of: File): void {
     if (file.size <= this.#largest && file.size > PIECE) return void this.#sendPieces({ name: file.name, conversation: conversationId }, file)
     const upload: Upload = { id: ++this.#uploads, name: file.name, bytes: file.size, sent: 0 }
     const tell = (change: Partial<Upload>) => this.#emit({ type: 'upload', conversationId, upload: { ...upload, ...change } })
     if (file.size > this.#largest) return tell({ refusal: 'tooBig' })
     tell({})
-    const release = this.#hold(conversationId)
+    const release = this.#hold(conversationId, of)
 
     const request = new XMLHttpRequest()
     request.open('POST', address)
@@ -471,6 +513,7 @@ export class LiveServer implements Connection {
       const held = this.#held.get(command.conversationId)
       if (held) {
         held.commands.push(command)
+        this.#keep(command.conversationId)
         return
       }
     }
@@ -504,6 +547,10 @@ export class LiveServer implements Connection {
         this.#projectId = frame.workspace.project?.id
         this.#hearsAttached = frame.workspace.voice === 'on'
         this.#largest = frame.workspace.largestFile ?? LARGEST_FILE
+        if (!this.#restored) {
+          this.#restored = true
+          void this.#restore()
+        }
       }
       else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
       else if (frame.type !== 'appearance' && frame.type !== 'arranged' && frame.type !== 'phone') this.#shown.set(frame.conversationId, frame.seq)

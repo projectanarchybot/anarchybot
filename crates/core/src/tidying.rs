@@ -1,19 +1,22 @@
-//! The weekly look over what is known of each person. What says the same or the opposite is first
-//! picked from the words two sentences share; only when there is such a pair does a model judge
-//! them, once, and what it finds waits for the person. Nothing changes by itself.
+//! The look over what is known of each person, as often as they chose. What says the same or the
+//! opposite is first picked from the words two sentences share; only when there is such a pair,
+//! and the pairs are not the ones compared last, does a model judge them, once, and what it finds
+//! waits for the person. Nothing changes by itself.
 
 use std::{
     collections::{HashMap, HashSet},
     fmt::Write,
+    mem::take,
 };
 
 use anarchy_engine::{OfferedTool, ToolReply};
 use anarchy_store::{
-    Agent, FactSubject, Finding, FindingId, FindingKind, Look, Matched, MessageId, NewFinding,
-    PersonId, Verdict,
+    Agent, FactSubject, Finding, FindingId, FindingKind, Matched, MessageId, NewFinding, PersonId,
+    TidyEvery, Verdict,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::{Core, CoreError, Event, Inner, assemble::Taker, choose::word_set, log, prompt};
 
@@ -48,21 +51,21 @@ impl Core {
     ///
     /// Fails when the database cannot be read or written.
     pub async fn tidy_memory(&self, at: i64) -> Result<(), CoreError> {
-        let looks = self.inner.take_due_tidying(at).await?;
-        self.inner.judge(looks, at).await;
+        let due = self.inner.take_due_tidying(at).await?;
+        self.inner.judge(due, at).await;
         Ok(())
     }
 
-    /// What waits for a person to say, and whether the tidying is off.
+    /// What waits for a person to say, and how often their memory is tidied.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn findings(&self, person: PersonId) -> Result<(Vec<Finding>, bool), CoreError> {
+    pub async fn findings(&self, person: PersonId) -> Result<(Vec<Finding>, TidyEvery), CoreError> {
         let store = &self.inner.store;
         Ok(tokio::try_join!(
             store.findings(person.clone()),
-            store.tidying_off(person)
+            store.tidy_every(person)
         )?)
     }
 
@@ -87,8 +90,14 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn set_tidying_off(&self, person: PersonId, off: bool) -> Result<(), CoreError> {
-        self.inner.store.set_tidying_off(person, off).await?;
+    pub async fn set_tidy_every(
+        &self,
+        person: PersonId,
+        every: TidyEvery,
+    ) -> Result<(), CoreError> {
+        self.inner.store.set_tidy_every(person, every).await?;
+        // The next look may now be sooner.
+        self.inner.rescheduled.notify_one();
         self.inner.tell(Event::Memory);
         Ok(())
     }
@@ -97,17 +106,17 @@ impl Core {
 impl Inner {
     /// Takes the looks due, which archives what fades. Comparing comes apart, as it waits for a
     /// model.
-    pub(crate) async fn take_due_tidying(&self, at: i64) -> Result<Vec<Look>, CoreError> {
-        let looks = self.store.take_due_tidying(at).await?;
-        if !looks.is_empty() {
+    pub(crate) async fn take_due_tidying(&self, at: i64) -> Result<Vec<PersonId>, CoreError> {
+        let due = self.store.take_due_tidying(at).await?;
+        if !due.is_empty() {
             self.tell(Event::Memory);
         }
-        Ok(looks)
+        Ok(due)
     }
 
-    pub(crate) async fn judge(&self, looks: Vec<Look>, at: i64) {
-        for look in looks.into_iter().filter(|look| look.judge) {
-            if let Err(error) = self.judge_one(look.person, at).await {
+    pub(crate) async fn judge(&self, due: Vec<PersonId>, at: i64) {
+        for person in due {
+            if let Err(error) = self.judge_one(person, at).await {
                 log("could not tidy a memory", &error);
             }
         }
@@ -143,6 +152,10 @@ impl Inner {
                 prompt::one_line(&sentences[*other].text)
             );
         }
+        let print = Sha256::digest(&asked).to_vec();
+        if self.store.compared(person.clone()).await?.as_ref() == Some(&print) {
+            return Ok(());
+        }
         let mut judged = Judged {
             pairs: pairs
                 .iter()
@@ -157,9 +170,11 @@ impl Inner {
         self.ask_cheaply(&person, SYSTEM, report_tool(), &asked, &mut judged)
             .await?;
         if !judged.found.is_empty() {
-            self.store.add_findings(person, judged.found, at).await?;
+            let found = take(&mut judged.found);
+            self.store.add_findings(person.clone(), found, at).await?;
             self.tell(Event::Memory);
         }
+        self.store.set_compared(person, print).await?;
         Ok(())
     }
 }

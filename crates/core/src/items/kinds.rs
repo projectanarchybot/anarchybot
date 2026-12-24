@@ -267,6 +267,8 @@ pub(crate) const KINDS: [Kind; 19] = [
                 field("mails", Type::Texts),
                 field("birthday", Type::Date),
                 field("how_known", Type::Text),
+                // Only what the person said: nothing here tells when two people spoke.
+                field("last_talked", Type::Date),
             ],
         )
     },
@@ -293,6 +295,8 @@ pub(crate) const KINDS: [Kind; 19] = [
             &[
                 field("of", Type::Choice(&["car", "home"])),
                 field("km", Type::Number),
+                // What the car shows, as the person last said, to tell how far is left to `km`.
+                field("km_now", Type::Number),
             ],
         )
     },

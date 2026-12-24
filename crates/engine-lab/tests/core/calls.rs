@@ -4,7 +4,7 @@
 use std::{fs, time::Duration};
 
 use anarchy_core::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller};
-use anarchy_store::{BrowserId, CallId, MeetingState, Voice};
+use anarchy_store::{Audience, BrowserId, CallId, MeetingState, Voice};
 use anarchy_voice::Language;
 use engine_lab::Team;
 use jiff::Timestamp;
@@ -375,6 +375,45 @@ async fn a_call_waits_for_a_line_that_fell_and_only_its_browser_takes_it_up() ->
         .await?;
     call.state(CallState::Listening).await?;
     call.hang_up().await
+}
+
+#[tokio::test]
+async fn a_call_ends_when_its_person_loses_the_bot_or_leaves() -> Result<()> {
+    for lost in ["kept from it", "bot removed", "person removed"] {
+        let team = voiced(CallTimes::default()).await?;
+        let nina = team.agent("Nina", Engine::Claude).await?;
+        let bia = joined(&team, "Bia").await?;
+        let (mut events, conversation) = begun_by(&team, &nina, &bia, "echo oi").await?;
+        until_done(&mut events, &conversation, &nina).await?;
+        let holder = BrowserId::random();
+        let by_bia = Caller {
+            person: bia.clone(),
+            ..caller(&holder)
+        };
+        let (id, news) = team.core.start_call(conversation.clone(), by_bia).await?;
+        let mut call = Call {
+            team,
+            nina: nina.clone(),
+            conversation,
+            id,
+            holder,
+            news,
+        };
+        call.state(CallState::Listening).await?;
+        let core = &call.team.core;
+        match lost {
+            "kept from it" => {
+                core.set_bot_users(nina, PersonId::owner(), Audience::Mine, Vec::new())
+                    .await?;
+            }
+            "bot removed" => core.remove_agent(nina).await?,
+            _ => {
+                core.remove_person(bia).await?;
+            }
+        }
+        assert_eq!(call.ended().await?, CallEnd::HungUp, "{lost}");
+    }
+    Ok(())
 }
 
 #[tokio::test]

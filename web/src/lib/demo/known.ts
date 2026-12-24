@@ -1,6 +1,6 @@
 /** What the approved drawings say is known of the person, what they keep, and what asking about it does in the demo. */
 import { dateOf } from '../page-format'
-import { PIN_ROOM, Refusal, type Fact, type Finding, type FindingSide, type Item, type ItemQuestion, type KeptFile, type KnownQuestion, type MemoryQuestion, type Proposal } from '../protocol'
+import { PIN_ROOM, Refusal, type Fact, type Finding, type FindingSide, type Item, type ItemQuestion, type KeptFile, type KnownQuestion, type MemoryQuestion, type Proposal, type TidyEvery } from '../protocol'
 import { newId } from '../route'
 import { thing } from './board'
 import { DAY } from './data'
@@ -102,6 +102,7 @@ export class DemoKnown {
   #diary: Item[]
   /** The sentences forgotten here, which can come back. */
   #gone = new Map<string, Fact>()
+  #tidyEvery: TidyEvery = 'week'
 
   /** `day` is the scene of the drawing, which has one question beside. */
   constructor(empty: boolean, day: boolean) {
@@ -145,7 +146,10 @@ export class DemoKnown {
         return former ? [former] : []
       }
       case 'memoryFindings':
-        return { list: this.#findings, off: false }
+        return { list: this.#findings, every: this.#tidyEvery }
+      case 'setTidying':
+        this.#tidyEvery = question.every
+        return undefined
       case 'answerFinding':
         return this.#decide(question.id, question.verdict)
       case 'documentFiles':

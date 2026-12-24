@@ -13,6 +13,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { more } from '../ui/moreIcons'
+  import RowMenu from '../ui/RowMenu.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import CorrectDialog from './CorrectDialog.svelte'
   import Diary from './Diary.svelte'
@@ -22,6 +23,7 @@
   import ImportDialog from './ImportDialog.svelte'
   import { originOf } from './origin'
   import Questions from './Questions.svelte'
+  import TidyDialog from './TidyDialog.svelte'
   import UnkeptCard from './UnkeptCard.svelte'
 
   type Props = { workspace: Workspace; part: AboutPart }
@@ -65,6 +67,7 @@
   const nothingFound = $derived(wanted !== '' && facts?.length === 0 && forgotten?.length === 0 && kept?.length === 0)
 
   let importing = $state(false)
+  let tidying = $state(false)
   let shelf = $state<Documents>()
   let correcting = $state.raw<Fact>()
   /** Characters the other pinned sentences already take of the room for them. */
@@ -103,6 +106,7 @@
 
 {#snippet actions()}
   <IconButton icon="search" label={t.about.search} size={44} iconSize={20} pressed={searching} onclick={() => (searching = !searching)} />
+  {#if app.participates}<RowMenu label={t.about.options} size={44} iconSize={20} items={[{ name: t.about.tidy, chosen: () => (tidying = true) }]} />{/if}
   {#if !narrow.current}
     <Button class="flex h-11 items-center gap-2 px-4.5" onclick={() => (importing = true)}><Icon name={more.download} size={16} />{t.about.bring}</Button>
   {:else if part === 'documents'}
@@ -181,3 +185,4 @@
 
 {#if correcting}<CorrectDialog fact={correcting} {taken} onforget={forget} onclose={() => (correcting = undefined)} />{/if}
 {#if importing}<ImportDialog {revision} onclose={() => (importing = false)} />{/if}
+{#if tidying}<TidyDialog onclose={() => (tidying = false)} />{/if}

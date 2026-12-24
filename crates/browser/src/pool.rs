@@ -336,26 +336,24 @@ impl Browsers {
         }
     }
 
-    /// Erases a shared profile, with what each person signed in to in it.
+    /// The names of the folders where something is kept.
     ///
     /// # Errors
     ///
-    /// When a profile is there and cannot be erased.
-    pub async fn forget_every(&self, key: &str) -> io::Result<()> {
-        self.forget(key).await?;
+    /// When the folder of the profiles is there and cannot be read.
+    pub async fn kept(&self) -> io::Result<Vec<String>> {
         let mut folders = match tokio::fs::read_dir(&self.setup.profiles).await {
             Ok(folders) => folders,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => return Err(error),
         };
-        let of_one = format!("{key}@");
+        let mut names = Vec::new();
         while let Some(folder) = folders.next_entry().await? {
-            let name = folder.file_name();
-            if let Some(name) = name.to_str().filter(|name| name.starts_with(&of_one)) {
-                self.forget(name).await?;
+            if let Ok(name) = folder.file_name().into_string() {
+                names.push(name);
             }
         }
-        Ok(())
+        Ok(names)
     }
 
     /// Closes the browser of an agent, or of a shared profile, and erases what it was signed in

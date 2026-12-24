@@ -245,6 +245,37 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// Of these folders of the browser, the ones of a bot, a person or a profile that was
+    /// removed. A folder is `<bot or p-profile>` for whoever made it and `…@<person>` for each
+    /// other; the bare folder of a bot goes too when its maker did.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn gone_browsers(&self, names: Vec<String>) -> Result<Vec<String>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM people
+                        WHERE id = ?2 AND removed_at IS NOT NULL)
+                    OR EXISTS (SELECT 1 FROM browser_profiles_gone WHERE 'p-' || id = ?1)
+                    OR EXISTS (SELECT 1 FROM agents a WHERE a.id = ?1 AND (a.removed_at IS NOT NULL
+                        OR ?2 IS NULL AND EXISTS (SELECT 1 FROM people p
+                            WHERE p.id = a.owner AND p.removed_at IS NOT NULL)))";
+            let mut gone = connection.prepare_cached(sql)?;
+            let mut found = Vec::new();
+            for name in names {
+                let (kept, person) = match name.split_once('@') {
+                    Some((kept, person)) => (kept, Some(person)),
+                    None => (name.as_str(), None),
+                };
+                if gone.query_row(params![kept, person], |row| row.get(0))? {
+                    found.push(name);
+                }
+            }
+            Ok(found)
+        })
+        .await
+    }
+
     /// What this person taught the bot.
     ///
     /// # Errors

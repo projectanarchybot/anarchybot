@@ -7,11 +7,12 @@ use jiff::Timestamp;
 
 use super::{
     browser::{asked_to_open, with_site},
+    notices::{away, subscribe},
     *,
 };
 
 /// The same file the test of the table reads.
-const TABLE: &str = include_str!("../../../server/src/roles.json");
+pub(super) const TABLE: &str = include_str!("../../../server/src/roles.json");
 
 impl Running {
     /// The token of a new invitation, or of the link that `command` makes.
@@ -500,12 +501,12 @@ async fn what_is_of_another_answers_as_what_does_not_exist() -> Result<()> {
 }
 
 /// Leaves a bot to who created it.
-fn restrict(bot: &str) -> Value {
+pub(super) fn restrict(bot: &str) -> Value {
     json!({"type": "setBotPeople", "agentId": bot, "audience": "mine", "people": []})
 }
 
 /// Allows the one time a bot asks to open a site in this conversation, and waits for it to be done.
-async fn let_browse(tab: &mut Tab, conversation: &str) -> Result<()> {
+pub(super) async fn let_browse(tab: &mut Tab, conversation: &str) -> Result<()> {
     let of_it = |request: &&Value| {
         request["conversationId"] == conversation && request["approval"]["kind"] == "web"
     };
@@ -582,13 +583,9 @@ async fn each_person_of_a_shared_bot_browses_apart() -> Result<()> {
 
 #[tokio::test]
 async fn an_automation_stops_when_its_person_loses_the_bot() -> Result<()> {
-    let Joined {
-        running,
-        mut owner,
-        mut bia,
-        ..
-    } = Running::with_bia().await?;
-    let nina = owner.new_agent("Nina").await?;
+    let (fake, team) = away().await?;
+    let (running, mut owner, nina) = (team.running, team.tab, team.nina);
+    let (mut bia, _) = running.member(&mut owner, "Bia").await?;
     let automation = json!({
         "id": new_id(), "name": "Aviso", "event": "item_made",
         "steps": [{"agentId": nina, "task": "echo ok", "wait": false}],
@@ -599,6 +596,7 @@ async fn an_automation_stops_when_its_person_loses_the_bot() -> Result<()> {
     owner.done(restrict(&nina)).await?;
 
     let item = json!({"kind": "task", "title": "x"});
+    bia.done(subscribe(&fake.endpoint("bia"))).await?;
     bia.done(json!({"type": "saveItem", "item": item})).await?;
 
     let stopped = async {
@@ -612,6 +610,8 @@ async fn an_automation_stops_when_its_person_loses_the_bot() -> Result<()> {
         }
     };
     timeout(PATIENCE, stopped).await??;
+    // And who made it is told.
+    fake.first_push("bia").await?;
     running.server.shutdown().await;
     Ok(())
 }

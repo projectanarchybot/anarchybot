@@ -26,8 +26,8 @@ use anarchy_store::{
     PersonalData, Picked, Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote,
     Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
     ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
-    SkillsOverview, Spare, Stage, Step, StepKind, Team, Teamwork, Trip, Trust, UsesBot, Verdict,
-    Wait, WaitId,
+    SkillsOverview, Spare, Stage, Step, StepKind, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot,
+    Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1066,14 +1066,14 @@ pub(crate) enum Command {
     AnswerImports {
         keep: bool,
     },
-    /// What repeats or clashes, and whether the tidying is off.
+    /// What repeats or clashes, and how often the memory is tidied.
     MemoryFindings,
     AnswerFinding {
         id: FindingId,
         verdict: Verdict,
     },
     SetTidying {
-        off: bool,
+        every: TidyEvery,
     },
     /// Keeps a file of a conversation as a document of the person.
     KeepDocument {
@@ -1497,7 +1497,7 @@ pub(crate) enum Reason {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Findings {
     pub(crate) list: Vec<Finding>,
-    pub(crate) off: bool,
+    pub(crate) every: TidyEvery,
 }
 
 #[derive(Debug, Serialize)]
