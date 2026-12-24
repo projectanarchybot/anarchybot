@@ -198,7 +198,8 @@ final class Link {
     }
 
     /// What an abandoned socket says is not heard.
-    private func took(_ result: Result<URLSessionWebSocketTask.Message, any Error>, from task: URLSessionWebSocketTask) {
+    private func took(_ result: Result<URLSessionWebSocketTask.Message, any Error>, from task: URLSessionWebSocketTask)
+    {
         guard task === socket else { return }
         switch result {
         case .success(let message):

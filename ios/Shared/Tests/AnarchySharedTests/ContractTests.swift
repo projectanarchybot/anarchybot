@@ -13,7 +13,8 @@ private func wire() throws -> String {
 /// The variants of an enum of `wire.rs`, as they are named on the wire.
 private func variants(_ name: String) throws -> Set<String> {
     let after = try #require(wire().components(separatedBy: " enum \(name)").dropFirst().first)
-    let body = try #require(after.components(separatedBy: "{\n").dropFirst().joined(separator: "{\n").components(separatedBy: "\n}").first)
+    let body = try #require(
+        after.components(separatedBy: "{\n").dropFirst().joined(separator: "{\n").components(separatedBy: "\n}").first)
     var found: Set<String> = []
     for line in body.split(separator: "\n") where line.hasPrefix("    ") && !line.hasPrefix("     ") {
         let word = line.dropFirst(4).prefix { $0.isLetter || $0.isNumber }

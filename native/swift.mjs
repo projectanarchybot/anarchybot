@@ -85,7 +85,7 @@ const art = (one) =>
     ? `Art(parts: ${text(one.parts)}, body: ${text(one.body)}, piece: ${text(one.piece)}, mark: ${text(one.mark)})`
     : `Art(sign: ${text(one.sign)})`
 
-function tokens({ sizes, turning, icons, bodies, eyes, logo, apps }) {
+function tokens({ sizes, icons, bodies, eyes, logo, apps }) {
   const letters = Object.entries(sizes).map(([size, { font, line }]) => `  public static let s${size} = LetterSize(${font}, ${line})`)
   const eye = ([state, one]) =>
     `  ${text(state)}: Eyes(path: ${text(one.d)}, color: ${rgb(one.color)}, width: ${one.width ?? 0}, least: ${one.least === true}),`
@@ -94,11 +94,6 @@ function tokens({ sizes, turning, icons, bodies, eyes, logo, apps }) {
   return `${HEADER}public enum Letters {
 ${letters.join('\n')}
 }
-
-/** The gradient that turns around who is working, each colour at its place of the turn. */
-public let turningStops: [(at: Double, color: UInt32)] = [
-${turning.map((one) => `  (${one.at}, ${rgb(one.color)}),`).join('\n')}
-]
 
 public enum Icons {
 ${Object.entries(icons)

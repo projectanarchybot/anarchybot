@@ -91,7 +91,8 @@ public final class Door: Sendable {
             }
             switch response.statusCode {
             case codeRejected: return .wrong
-            case tooMany: return .locked(seconds: response.value(forHTTPHeaderField: "Retry-After").flatMap { Int($0) } ?? 60)
+            case tooMany:
+                return .locked(seconds: response.value(forHTTPHeaderField: "Retry-After").flatMap { Int($0) } ?? 60)
             default: return .unreachable
             }
         } catch {
@@ -117,7 +118,8 @@ public final class Door: Sendable {
     func socket(_ server: Server) -> URLSessionWebSocketTask? {
         // The same address, spoken as a socket: ws where it was http and wss where it was https.
         let origin = server.origin.hasPrefix("http") ? "ws" + server.origin.dropFirst(4) : server.origin
-        guard var asked = request(server.origin, "/live", cookie: server.cookie), let url = URL(string: origin + "/live")
+        guard var asked = request(server.origin, "/live", cookie: server.cookie),
+            let url = URL(string: origin + "/live")
         else { return nil }
         asked.url = url
         return session.webSocketTask(with: asked)
@@ -130,7 +132,8 @@ public final class Door: Sendable {
         guard
             let conversation = conversationId.addingPercentEncoding(withAllowedCharacters: allowed),
             let named = name.addingPercentEncoding(withAllowedCharacters: allowed),
-            var sent = request(server.origin, "/files?conversation=\(conversation)&name=\(named)", cookie: server.cookie)
+            var sent = request(
+                server.origin, "/files?conversation=\(conversation)&name=\(named)", cookie: server.cookie)
         else { return nil }
         sent.httpMethod = "POST"
         let response = try? await session.upload(for: sent, fromFile: file).1

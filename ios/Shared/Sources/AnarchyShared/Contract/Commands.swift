@@ -88,7 +88,9 @@ enum Commands {
     }
 
     static func create(_ conversationId: String, agentIds: [String], messageId: String, text: String) -> Command {
-        about("create", conversationId, ["agentIds": .list(agentIds.map(Value.text)), "message": written(messageId, text)])
+        about(
+            "create", conversationId,
+            ["agentIds": .list(agentIds.map(Value.text)), "message": written(messageId, text)])
     }
 
     static func send(_ conversationId: String, messageId: String, text: String) -> Command {
@@ -116,7 +118,9 @@ enum Commands {
     }
 
     static func addBot(_ agentId: String, name: String, does: String, shape: String, color: String) -> Command {
-        let fields = ["agentId": agentId, "name": name, "role": does, "instructions": does, "shape": shape, "color": color]
+        let fields = [
+            "agentId": agentId, "name": name, "role": does, "instructions": does, "shape": shape, "color": color,
+        ]
         return Command(type: "addBot", fields: fields.mapValues(Value.text))
     }
 }

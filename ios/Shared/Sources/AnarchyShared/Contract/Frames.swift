@@ -43,7 +43,8 @@ public enum Event: Sendable, Equatable {
 
 /// The names of the server events the app reads, which a test holds against `wire.rs`.
 let eventsRead = [
-    "welcome", "reply", "appearance", "workspace", "conversation", "team", "title", "removed", "gone", "message", "text",
+    "welcome", "reply", "appearance", "workspace", "conversation", "team", "title", "removed", "gone", "message",
+    "text",
     "step", "approval", "closed", "marked", "activities", "attachments",
 ]
 
@@ -98,7 +99,8 @@ public func decodeFrame(_ data: Data) -> Frame? {
         case "reply":
             guard let request = head.request else { return nil }
             let reason: String? = try? field(data, "reason")
-            return .reply(Reply(request: request, error: try? field(data, "error"), reason: reason ?? "server", body: data))
+            return .reply(
+                Reply(request: request, error: try? field(data, "error"), reason: reason ?? "server", body: data))
         case "appearance":
             return .look(setting: try field(data, "setting"), value: try field(data, "value"))
         case "workspace":

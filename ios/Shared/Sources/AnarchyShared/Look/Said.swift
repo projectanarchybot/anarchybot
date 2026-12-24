@@ -27,7 +27,9 @@ extension Words {
         formatter.timeZone = calendar.timeZone
         if calendar.isDate(date, inSameDayAs: now) {
             formatter.timeStyle = .short
-        } else if let before = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: before) {
+        } else if let before = calendar.date(byAdding: .day, value: -1, to: now),
+            calendar.isDate(date, inSameDayAs: before)
+        {
             return yesterday
         } else {
             formatter.dateStyle = .short

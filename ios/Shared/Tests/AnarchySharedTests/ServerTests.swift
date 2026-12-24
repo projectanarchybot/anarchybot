@@ -54,7 +54,8 @@ private func until(
 
 extension TeamState {
     fileprivate func answer(_ id: String) -> String? {
-        conversations[id]?.messages.last { $0.agentId != nil && !$0.open }?.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        conversations[id]?.messages.last { $0.agentId != nil && !$0.open }?.text.trimmingCharacters(
+            in: .whitespacesAndNewlines)
     }
 }
 

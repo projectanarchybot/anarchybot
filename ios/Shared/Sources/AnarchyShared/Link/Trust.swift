@@ -62,7 +62,8 @@ final class Gate: NSObject, URLSessionTaskDelegate {
 #if canImport(Security)
     /// As the web and the Android app write it: the SHA-256 of the certificate, byte by byte.
     func printOf(_ certificate: SecCertificate) -> String {
-        SHA256.hash(data: SecCertificateCopyData(certificate) as Data).map { String(format: "%02X", $0) }.joined(separator: ":")
+        SHA256.hash(data: SecCertificateCopyData(certificate) as Data).map { String(format: "%02X", $0) }.joined(
+            separator: ":")
     }
 #endif
 

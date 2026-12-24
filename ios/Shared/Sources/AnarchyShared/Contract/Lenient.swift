@@ -1,7 +1,7 @@
 // What the server leaves out is taken as nothing, so that the app does not fall on an older or a newer one.
 
 /// What a field holds when it is not there.
-public protocol Absent: Codable, Sendable, Equatable {
+public protocol Absent: Codable, Equatable {
     static var absent: Self { get }
 }
 
@@ -21,12 +21,12 @@ extension Int64: Absent {
     public static var absent: Int64 { 0 }
 }
 
-extension Array: Absent where Element: Codable & Sendable & Equatable {
+extension Array: Absent where Element: Codable & Equatable {
     public static var absent: [Element] { [] }
 }
 
 @propertyWrapper
-public struct Lenient<Value: Absent>: Codable, Sendable, Equatable {
+public struct Lenient<Value: Absent & Sendable>: Codable, Sendable, Equatable {
     public var wrappedValue: Value
 
     public init(wrappedValue: Value) {
@@ -45,7 +45,7 @@ public struct Lenient<Value: Absent>: Codable, Sendable, Equatable {
 }
 
 extension KeyedDecodingContainer {
-    public func decode<Value>(_: Lenient<Value>.Type, forKey key: Key) throws -> Lenient<Value> {
+    public func decode<Value: Sendable>(_: Lenient<Value>.Type, forKey key: Key) throws -> Lenient<Value> {
         try decodeIfPresent(Lenient<Value>.self, forKey: key) ?? Lenient(wrappedValue: Value.absent)
     }
 }

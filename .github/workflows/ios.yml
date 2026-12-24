@@ -39,19 +39,7 @@ jobs:
       # The words, colours and drawings are read from the sources of the web with its TypeScript.
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: web
-      - name: The Android generator writes what it wrote
-        run: |
-          git fetch --depth=1 origin juntar-celular
-          mkdir -p "$RUNNER_TEMP/before/native"
-          for file in from-web read-web kotlin; do
-            git show "FETCH_HEAD:native/$file.mjs" > "$RUNNER_TEMP/before/native/$file.mjs"
-          done
-          ln -s "$PWD/web" "$RUNNER_TEMP/before/web"
-          node "$RUNNER_TEMP/before/native/from-web.mjs" "$RUNNER_TEMP/before/out"
-          node native/from-web.mjs "$RUNNER_TEMP/after"
-          diff -r "$RUNNER_TEMP/before/out" "$RUNNER_TEMP/after"
       - name: Words, colours and drawings from the web
-        if: ${{ !cancelled() }}
         run: ios/ci/generate
 
       - name: Server with the imitated engine

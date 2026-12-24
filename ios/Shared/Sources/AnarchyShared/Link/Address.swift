@@ -47,7 +47,8 @@ func isOfTheHouse(_ host: String) -> Bool {
     guard parts.count == 4, let first = parts[0], let second = parts[1], parts[2] != nil, parts[3] != nil else {
         return false
     }
-    return first == 10 || first == 127 || (first == 192 && second == 168) || (first == 172 && (16...31).contains(second))
+    return first == 10 || first == 127 || (first == 192 && second == 168)
+        || (first == 172 && (16...31).contains(second))
 }
 
 /// Whether what a code showed is the link of "Entrar em outro aparelho". Anything else is not followed.

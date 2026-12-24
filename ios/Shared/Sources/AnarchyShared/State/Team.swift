@@ -25,7 +25,7 @@ public struct Expected: Sendable, Equatable {
 }
 
 /// What a bot is doing, of all there is to say the one that matters most. As web/src/lib/state.ts.
-public enum BotState: Sendable, Equatable {
+public enum BotState: String, Sendable {
     case waiting, working, thinking, done, listening, resting
 }
 
@@ -56,6 +56,13 @@ public struct TeamState: Sendable, Equatable {
     public var myName: String {
         if let called = home?.callsMe, !called.isEmpty { return called }
         return mode?.callsMe ?? workspace?.people.first { $0.id == me }?.name ?? ""
+    }
+
+    /// The messages on screen: with the answer that is certain to come, before the server says it.
+    public func messages(of conversationId: String) -> [Message] {
+        let messages = conversations[conversationId]?.messages ?? []
+        guard link == .online, let one = expected[conversationId] else { return messages }
+        return messages + [Message(id: "expected", agentId: one.agentId, at: messages.last?.at ?? 0, open: true)]
     }
 
     public func agent(_ id: String) -> Agent {
