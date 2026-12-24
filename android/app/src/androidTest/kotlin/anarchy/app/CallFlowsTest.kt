@@ -64,7 +64,7 @@ class CallFlowsTest : Walking() {
         ActivityScenario.launch(MainActivity::class.java).use {
             await(hasText(words.enter_title))
             typeTheWayIn()
-            await(hasText(words.app_noBots))
+            await(hasText(words.noBot_title))
             val nina = makeBot("Nina", "Ajuda no dia a dia", "arch", "orange")
             val bia = makeBot("Bia", "Cuida das contas", "leaf", "violet")
             group = talk(listOf(nina, bia), "echo bom dia")
