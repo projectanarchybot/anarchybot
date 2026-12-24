@@ -163,25 +163,24 @@ fun Inside(
         return
     }
     val place = way.here
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) {
-                when (place) {
-                    Place.Home -> HomeScreen(activity, state, way)
-                    Place.Chats -> ChatsScreen(activity, state, way)
-                    Place.Apps -> AppsScreen(state, way)
-                    Place.Requests -> RequestsScreen(activity, state, way)
-                    Place.Settings -> SettingsScreen(activity, way)
-                    Place.NewBot -> NewBotScreen(activity, state, way)
-                    is Place.Chat -> ChatScreen(activity, state, way, place)
-                    is Place.Call -> CallPlace(activity, state, way, place.conversationId)
-                    is Place.Meeting -> MeetingScreen(activity, state, way, place.conversationId)
-                }
+    Column(Modifier.fillMaxSize()) {
+        // A column: a screen puts its header and what is under it one after the other.
+        Column(Modifier.weight(1f)) {
+            when (place) {
+                Place.Home -> HomeScreen(activity, state, way)
+                Place.Chats -> ChatsScreen(activity, state, way)
+                Place.Apps -> AppsScreen(state, way)
+                Place.Requests -> RequestsScreen(activity, state, way)
+                Place.Settings -> SettingsScreen(activity, way)
+                Place.NewBot -> NewBotScreen(activity, state, way)
+                is Place.Chat -> ChatScreen(activity, state, way, place)
+                is Place.Call -> CallPlace(activity, state, way, place.conversationId)
+                is Place.Meeting -> MeetingScreen(activity, state, way, place.conversationId)
             }
-            // The call that goes on follows the person through the other screens.
-            if (place !is Place.Call && place !is Place.Chat) {
-                OnCall(activity, state, way, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-            }
+        }
+        // The call that goes on follows the person through the other screens.
+        if (place !is Place.Call && place !is Place.Chat) {
+            OnCall(activity, state, way, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
 }

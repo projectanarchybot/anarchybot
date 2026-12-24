@@ -85,7 +85,7 @@ fun rememberCaller(
         val needed =
             listOfNotNull(
                 Manifest.permission.RECORD_AUDIO,
-                Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.POST_NOTIFICATIONS else null,
             ).filter { activity.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (needed.isEmpty()) {
             make(want)

@@ -3,11 +3,13 @@
 package anarchy.app
 
 import anarchy.app.notify.Alive
+import anarchy.shared.contract.Command
 import android.content.Intent
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertTrue
 import java.io.File
 
@@ -80,7 +82,13 @@ abstract class Reaching {
 
     protected fun voiceOn() {
         elsewhere { tell(VOICE_ON) }
-        within(VOICE_MS, "the voice did not come on") { state?.workspace?.calls == true }
+        try {
+            within(VOICE_MS, "the voice did not come on") { state?.workspace?.calls == true }
+        } catch (never: AssertionError) {
+            var stands = ""
+            elsewhere { stands = tell(Command("voice", JsonObject(emptyMap()))).toString() }
+            throw AssertionError("${never.message}: link ${state?.link}, the server says $stands", never)
+        }
     }
 
     private fun bot(name: String) =

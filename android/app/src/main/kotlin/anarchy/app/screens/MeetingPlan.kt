@@ -112,7 +112,7 @@ fun MeetingScreen(
         onDispose { graph.tell { watching(null) } }
     }
     // The meeting is marked when the page is first opened. One that goes on is followed in the conversation.
-    LaunchedEffect(going) {
+    LaunchedEffect(going, planned == null) {
         if (going) {
             way.toChat(conversationId)
         } else if (planned == null && state.participates) {
@@ -158,7 +158,12 @@ fun MeetingScreen(
         } else {
             graph.tell {
                 order(MeetingCommands.start(meeting.id)) { reply ->
-                    if (reply.error != null) failed = w.refusal[reply.reason] ?: reply.reason
+                    if (reply.error != null) {
+                        failed = w.refusal[reply.reason] ?: reply.reason
+                    } else {
+                        // One in writing may be over before it is seen going on.
+                        activity.runOnUiThread { if (way.here == Place.Meeting(conversationId)) way.toChat(conversationId) }
+                    }
                 }
             }
         }

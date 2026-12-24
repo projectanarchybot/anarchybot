@@ -13,10 +13,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import java.time.ZoneId
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -56,11 +59,21 @@ class OtherDevice(
         scope.launch { link.start() }
     }
 
-    /** Waits for each to be answered. */
-    fun tell(vararg commands: Command) {
+    /** Waits for each to be answered, none refused, and gives what came with each answer. */
+    fun tell(vararg commands: Command): List<JsonObject> {
         val done = CountDownLatch(commands.size)
-        scope.launch { commands.forEach { link.tell(it) { done.countDown() } } }
+        val answers = CopyOnWriteArrayList<Frame.Reply>()
+        scope.launch {
+            commands.forEach {
+                link.tell(it) { reply ->
+                    answers += reply
+                    done.countDown()
+                }
+            }
+        }
         assertTrue("the server did not answer the other device", done.await(ANSWER_SECONDS, TimeUnit.SECONDS))
+        assertEquals(emptyList<String>(), answers.filter { it.error != null }.map { it.reason })
+        return answers.map { it.body }
     }
 
     override fun close() {
