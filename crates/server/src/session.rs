@@ -14,7 +14,8 @@ use anarchy_core::{
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId, FlowId,
     ItemFilter, LongView, May, Message, MessageId, Month, Move, Named, NoticeWay, Profile,
-    ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role, RoutineId, Skill, StoreError,
+    ProjectId, ProposalAnswer, ProposalId, ProviderId, PushSubscription, Role, RoutineId, Skill,
+    StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -471,7 +472,7 @@ impl Session {
                 conversation_id,
                 message_id,
             } => return self.learn(request, conversation_id, message_id),
-            Command::ProveSkill { proposal_id } => return self.prove(request, proposal_id),
+            Command::ProveSkill { proposal_id } => return self.try_change(request, proposal_id),
             Command::JoinSkills { id } => return self.join_skills(request, id),
             command @ (Command::Places
             | Command::SetPrivate { .. }
@@ -592,7 +593,7 @@ impl Session {
     }
 
     /// Asked of a model too, twice for each example.
-    fn prove(&self, request: u64, proposal_id: ProposalId) {
+    fn try_change(&self, request: u64, proposal_id: ProposalId) {
         self.later(request, |app, who| async move {
             let proved = app.core.prove_skill(proposal_id, who.sight()).await;
             proved.map(Payload::Proved)
@@ -1528,8 +1529,10 @@ impl Session {
                 return Ok(Some(Payload::SkillFolder(found)));
             }
             Command::SkillFolderFiles { path } => {
-                let kept = core.keep_skill_folder_files(&app.home.expand(&path));
-                return Ok(Some(Payload::SkillFiles(kept.await?)));
+                let kept = core
+                    .keep_skill_folder_files(&app.home.expand(&path))
+                    .await?;
+                return Ok(Some(Payload::SkillFiles(kept)));
             }
             Command::SkillExamples { skill_id } => {
                 let examples = core.skill_examples(skill_id, self.who.sight()).await?;
