@@ -558,6 +558,17 @@ const choosingJoinedStep = async (page: Page) => {
   await expect(page.getByRole('textbox', { name: /O que fazer/ })).toBeVisible()
 }
 
+const choosingStart = async (page: Page) => {
+  await page.getByRole('button', { name: /^Como começa/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Como começa' })).toBeVisible()
+}
+
+const editingForm = async (page: Page) => {
+  await choosingStart(page)
+  await page.getByRole('button', { name: /Alguém preenche um formulário/ }).click()
+  await expect(page.getByRole('dialog', { name: /^Pedido de bolo/ })).toBeVisible()
+}
+
 const askingForEach = async (page: Page) => {
   await press(page, 'Fazer agora')
   await press(page, 'Para cada item')
@@ -1192,6 +1203,12 @@ const screens: Screen[] = [
   { name: 'celular-fluxo-falhou', path: '/?scene=trouble#/fluxos/salao', size: phone, prepare: appears('button', 'Seguir sem este passo') },
   { name: 'fluxo-correndo', path: '/?scene=still#/fluxos/publicar', prepare: followingFlow },
   { name: 'celular-fluxo-correndo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: followingFlow },
+  // A flow that begins by a form, to be compared with the drawing of Formulário.
+  ...[
+    { name: 'fluxo-comeca', path: '/?scene=form#/fluxos/bolo', prepare: choosingStart },
+    { name: 'fluxo-formulario', path: '/?scene=form#/fluxos/bolo', prepare: editingForm },
+    { name: 'formulario-chegou', path: '/?scene=form#/conversa/bolo', prepare: appears('heading', 'Pedido de bolo, de Bia') },
+  ].flatMap((screen): Screen[] => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
   { name: 'memoria', path: '/?scene=still#/memoria', prepare: pageLoaded },
   { name: 'tablet-memoria', path: '/?scene=still#/memoria', size: tablet, prepare: pageLoaded },
   { name: 'celular-memoria', path: '/?scene=still#/memoria', size: phone, prepare: appears('heading', 'Nina quer guardar') },

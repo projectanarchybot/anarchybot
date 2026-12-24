@@ -106,7 +106,8 @@ pub enum Submitted {
 /// What of the answers is kept, once all of them are right.
 struct Checked<'a> {
     answers: Vec<FormAnswer>,
-    pictures: Vec<(&'a str, &'a [u8], &'static str)>,
+    /// With the words of its question and the kind of file.
+    pictures: Vec<(String, &'a [u8], &'static str)>,
     from: Option<String>,
 }
 
@@ -423,7 +424,7 @@ pub(crate) fn checked_plan(plan: FormPlan) -> Result<FormPlan, CoreError> {
 }
 
 fn checked_answers<'a>(
-    questions: &'a [Question],
+    questions: &[Question],
     filled: &'a Filled,
 ) -> Result<Checked<'a>, Vec<(usize, Wrong)>> {
     let mut answers = Vec::new();
@@ -440,7 +441,7 @@ fn checked_answers<'a>(
                 Some((_, bytes)) if bytes.len() > LARGEST_PICTURE => Err(Wrong::TooBig),
                 Some((_, bytes)) => match attachments::detect(bytes) {
                     (AttachmentKind::Image, extension) => {
-                        pictures.push((question.label.as_str(), bytes.as_slice(), extension));
+                        pictures.push((question.label.clone(), bytes.as_slice(), extension));
                         Ok(Some(String::new()))
                     }
                     _ => Err(Wrong::Picture),

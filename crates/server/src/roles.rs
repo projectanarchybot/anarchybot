@@ -227,6 +227,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Stop { .. }
         | Command::StopAssembly
         | Command::StopFlow { .. }
+        | Command::FlowForm { .. }
+        | Command::PutFlowForm { .. }
+        | Command::SwitchFlowForm { .. }
+        | Command::NewFlowFormLink { .. }
         | Command::MendStep { .. }
         | Command::FlowSources { .. }
         | Command::RunFlowItems { .. }
@@ -234,10 +238,6 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::GoFlowItems { .. }
         | Command::FlowVersions { .. }
         | Command::RestoreFlow { .. }
-        | Command::FlowForm { .. }
-        | Command::PutFlowForm { .. }
-        | Command::SwitchFlowForm { .. }
-        | Command::NewFlowFormLink { .. }
         | Command::TestAutomation { .. }
         | Command::TickPage { .. }
         | Command::Typing { .. }

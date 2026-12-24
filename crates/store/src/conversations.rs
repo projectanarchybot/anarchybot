@@ -452,7 +452,8 @@ pub(crate) fn summaries(
 ) -> rusqlite::Result<Vec<ConversationSummary>> {
     let seen = seen("c", 4);
     let sql = format!(
-        "SELECT c.id, c.title, c.updated_at, m.agent_id, substr(m.text, 1, ?2),
+        "SELECT c.id, c.title, c.updated_at, m.agent_id,
+            substr(iif(m.form IS NULL, m.text, m.form ->> 'title'), 1, ?2),
             (SELECT count(*) FROM approvals a
                 WHERE a.answer IS NULL AND a.conversation_id = c.id),
             c.folder_id, c.rowid

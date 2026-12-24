@@ -51,8 +51,11 @@ jobs:
       - run: npm run real
         working-directory: web
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: end-to-end-${{ matrix.os }}
-          path: web/test-results
+          path: |
+            web/shots
+            web/test-results
+          if-no-files-found: ignore
           retention-days: 7

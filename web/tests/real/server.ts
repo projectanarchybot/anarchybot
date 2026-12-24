@@ -32,6 +32,8 @@ export class RealServer {
   #voice: string | undefined
   /** The program of the private network, when the test is of it. */
   #tailscale: string | undefined
+  /** Where people reach the server, when the test is of what a link opens. */
+  #address: string | undefined
   /** Keeps the home folder of who runs the test, where the computer looks for what starts with it. */
   #ownHome = false
 
@@ -39,10 +41,11 @@ export class RealServer {
     this.home = home
   }
 
-  static async start(web?: string, { voice = false, tailscale = false, tools = true, ownHome = false } = {}): Promise<RealServer> {
+  static async start(web?: string, { voice = false, tailscale = false, tools = true, ownHome = false, address = '' } = {}): Promise<RealServer> {
     const server = new RealServer(await mkdtemp(join(tmpdir(), 'anarchy-')))
     server.#web = web
     server.#ownHome = ownHome
+    server.#address = address
     if (voice) server.#voice = join(PROGRAMS, 'fake-voice')
     await mkdir(join(server.home, 'loja/src'), { recursive: true })
     await mkdir(join(server.home, 'site/.git'), { recursive: true })
@@ -68,7 +71,7 @@ export class RealServer {
   /** Starts the program, over what a previous run left and at the same address. */
   async run(): Promise<void> {
     const at = (name: string) => join(this.home, name)
-    const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex'), ...(this.#web && { web: this.#web }), ...(this.#voice && { voice: this.#voice }), ...(this.#tailscale && { tailscale: this.#tailscale }) }
+    const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex'), ...(this.#web && { web: this.#web }), ...(this.#voice && { voice: this.#voice }), ...(this.#tailscale && { tailscale: this.#tailscale }), ...(this.#address && { address: this.#address }) }
     const args = Object.entries(options).flatMap(([name, value]) => [`--${name}`, value])
     // What starts with Windows runs only a short line: the rest is written where the server reads
     // it every time, as a person with much of it would.

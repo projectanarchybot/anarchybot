@@ -33,6 +33,7 @@
   import FlowList from './FlowList.svelte'
   import FlowName from './FlowName.svelte'
   import FlowPills from './FlowPills.svelte'
+  import FlowStart from './FlowStart.svelte'
   import { addBeside, addStep, canBeside, groupsOf } from './path'
   import PathList from './PathList.svelte'
   import BatchCard from './BatchCard.svelte'
@@ -80,7 +81,7 @@
     const runs = ownRuns(flow)
     return runs.find((one) => one.state === 'running') ?? runs.find(troubled)
   }
-  const routineOf = (flow: Flow) => routines.find((one) => one.flowId === flow.id && one.on)
+  const routineOf = (flow: { id: string }) => routines.find((one) => one.flowId === flow.id && one.on)
   const urgency = (flow: Flow) => {
     const run = runOf(flow)
     return run?.state === 'running' ? (run.waiting ? 1 : 0) : 2
@@ -114,6 +115,8 @@
     return going && !draft.dirty && going.steps.length === draft.steps.length ? going : undefined
   })
   const changes = $derived(draft !== undefined && !draft.proposed && app.participates)
+  // Only a saved flow of one who may change it says how it begins.
+  const begins = $derived(changes && !draft!.fresh)
   const trouble = $derived.by(() => {
     const one = draft && runOf(draft)
     return one && troubled(one) ? one : undefined
@@ -190,6 +193,10 @@
   <FlowActions draft={of} {saves} onsave={() => void save()} onrun={() => void runNow()} onremove={() => void remove()} onaccept={() => void of.accept(app, latest)} />
 {/snippet}
 
+{#snippet start()}
+  {#if draft}<FlowStart {workspace} flow={draft} routine={routineOf(draft)} />{/if}
+{/snippet}
+
 {#snippet cards()}
   {#if trouble}<RunTrouble run={trouble} />{/if}
   {#if batch}<BatchCard {batch} flow={flows?.find((one) => one.id === batch.flowId)} />{/if}
@@ -231,6 +238,7 @@
               onchoose={(index) => (draft.chosen = index)}
               onput={changes ? put : undefined}
               onbeside={changes ? putBeside : undefined}
+              start={begins ? start : undefined}
             />
           </div>
           <!-- Under the path, never over it: on a narrow screen it would hide a step. -->
@@ -274,6 +282,7 @@
     <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
       {#if draft.saving.failure}<Alert>{draft.saving.failure}</Alert>{/if}
       {@render cards()}
+      {#if begins}<div class="flex-none">{@render start()}</div>{/if}
       <PathList {workspace} steps={draft.steps} {run} chosen={draft.chosen} onchoose={(index) => (draft.chosen = draft.chosen === index ? undefined : index)} {panel} />
       {#if changes && draft.steps.length < MOST_STEPS}
         <Button class="h-11 flex-none border border-dashed border-outline" onclick={() => put(main?.id)}>{t.flows.more}</Button>

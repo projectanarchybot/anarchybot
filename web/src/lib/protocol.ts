@@ -687,6 +687,8 @@ export type Message = {
   app?: string
   /** The name of the automation whose event it tells. */
   automation?: string
+  /** What a form opened by a link brought: the answers, shown as a card. */
+  form?: ArrivedForm
   switched?: Switched
   /** Set on an answer a teammate asked for. `insteadOf` is who was asked and could not answer. */
   asked?: { agentId: string; task: string; insteadOf?: string }
@@ -2274,6 +2276,7 @@ export type Question =
   | OrganizeQuestion
   | FlowQuestion
   | FlowAsked
+  | FlowFormQuestion
   | RunQuestion
   | MemoryQuestion
   | KnownQuestion
@@ -2444,6 +2447,29 @@ export type RunQuestion =
 
 /** Each of these is answered with what it asks about a flow. */
 export type FlowAsked = { type: 'flowSources'; flowId: string } | { type: 'flowVersions'; id: string }
+
+/** Each of these is answered with the form of the flow as it stands after it. */
+export type FlowFormQuestion =
+  | { type: 'flowForm'; id: string }
+  | { type: 'putFlowForm'; id: string; form: FlowFormPlan }
+  /** Turns receiving on or off. */
+  | { type: 'switchFlowForm'; id: string; on: boolean }
+  /** Ends the link of the form and makes another. */
+  | { type: 'newFlowFormLink'; id: string }
+
+export type FormKind = 'short' | 'long' | 'number' | 'day' | 'choice' | 'picture'
+
+/** `options` are what one of several is chosen from. */
+export type FormQuestion = { label: string; kind: FormKind; required: boolean; options?: string[] }
+
+/** What the person decides of the form of a flow. `perDay`: arrivals a day, at most. */
+export type FlowFormPlan = { title: string; line: string; questions: FormQuestion[]; perDay: number }
+
+/** `form` is absent while the flow has none. `linkable`: people of other machines reach the program. */
+export type FlowForm = { flowId: string; form?: FlowFormPlan; receiving: boolean; link?: string; linkable: boolean }
+
+/** What a form brought, on the message that opens its run. `agentId` is the bot of the first step. */
+export type ArrivedForm = { title: string; from?: string; agentId: string; answers: { label: string; kind: FormKind; value: string }[] }
 
 /** How a thing comes again. Weekdays go from 1, Monday, and `monthDay` past the end of a month is its last. */
 export type Repeat = {
@@ -2951,6 +2977,7 @@ type ReplyData = {
   flows: Flow[]
   flowSources: FlowSources
   flowVersions: FlowVersion[]
+  flowForm: FlowForm
   routines: Routines
   livePages: LivePageLine[]
   livePage: LivePage
@@ -3159,6 +3186,10 @@ export const ANSWERED_IN = {
   restoreFlow: 'flows',
   flowSources: 'flowSources',
   flowVersions: 'flowVersions',
+  flowForm: 'flowForm',
+  putFlowForm: 'flowForm',
+  switchFlowForm: 'flowForm',
+  newFlowFormLink: 'flowForm',
   putRoutine: 'routines',
   removeRoutine: 'routines',
   runRoutine: 'routines',

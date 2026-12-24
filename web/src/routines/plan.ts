@@ -26,6 +26,9 @@ export const newWatch = (workspace: Workspace, id: string): RoutinePlan => ({
   watch: { kind: 'price' },
 })
 
+/** A routine begun elsewhere in the program, which the page of the routines opens as a new one. */
+export const handed: { plan?: RoutinePlan } = {}
+
 export function newPlan({ agents }: Workspace, id: string): RoutinePlan {
   return {
     id,
