@@ -68,7 +68,7 @@ jobs:
           fi
 
       - name: Server with the imitated engine
-        run: cargo build --locked --bin anarchy-bot --bin fake-cli
+        run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers
       - name: Start a server for each of the tries
         run: |
           # Ten apart, because each server also takes the port after its own. One at a time, so
@@ -77,6 +77,15 @@ jobs:
             code=$(android/ci/serve "${try#*:}")
             echo "${try%:*}_CODE=$code" >> "$GITHUB_ENV"
           done
+          # The calendar the walk links, which says where it is once it listens.
+          nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &
+          for _ in $(seq 50); do
+            calendar=$(sed -n 's/^calendar //p' "$RUNNER_TEMP/fakes")
+            [ -n "$calendar" ] && break
+            sleep 0.2
+          done
+          [ -n "$calendar" ]
+          echo "CALENDAR=$calendar" >> "$GITHUB_ENV"
 
       - name: Style
         if: ${{ !cancelled() }}

@@ -33,6 +33,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToLog
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
@@ -400,10 +401,34 @@ class FlowsTest {
     private fun markingTheAgenda() {
         tap(hasText(words.apps["apps"]!!))
         tap(hasText(words.apps["agenda"]!!))
+        // With no calendar linked the agenda offers to link one, as the web.
+        await(tag("calendarAddress"))
+        picture("agenda-ligar")
+        everythingIsNamed()
+        tap(hasText(words.linking_other))
+        val calendar = requireNotNull(arguments.getString("calendar")) { "give the calendar" }
+        node(tag("calendarAddress")).performTextInput(calendar)
+        node(hasContentDescription(words.linking_user)).performTextInput("ana")
+        node(hasContentDescription(words.linking_password)).performTextInput("senha-do-app")
+        tap(hasText(words.linking_link))
+        await(hasText("Reunião", substring = true))
         tap(tag("addEvent"))
         node(tag("eventName")).performTextInput("Dentista")
         reach(tag("saveEvent"))
         await(hasText("Dentista", substring = true))
+        // Until the answer holds it, what was just written is only shown, and cannot be changed.
+        compose.waitUntil(PATIENCE_MS) {
+            graph.session
+                ?.state
+                ?.value
+                ?.writes
+                ?.isEmpty() == true
+        }
+        tap(hasText("Dentista", substring = true))
+        tap(hasText(words.agendaPage_change))
+        node(tag("eventName")).performTextReplacement("Dentista da Nina")
+        reach(tag("saveEvent"))
+        await(hasText("Dentista da Nina", substring = true))
         picture("agenda")
         everythingIsNamed()
         largeAndBack("agenda")

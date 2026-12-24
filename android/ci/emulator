@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What runs while an emulator is up: `flows`, with their pictures, or `measures`, with the profile of
-# the start. GRADLE_FLAGS, FLOWS_CODE and MEASURE_CODE come from the workflow. Each run of Gradle has
+# the start. GRADLE_FLAGS, FLOWS_CODE, MEASURE_CODE and CALENDAR come from the workflow. Each run of Gradle has
 # a limit of its own, short of the one of the step, so that the script ends and says what held it.
 set -uo pipefail
 cd android || exit 1
@@ -31,7 +31,8 @@ case $1 in
     # The flows listen at 4111 on the device themselves, and reach the server behind it at 9111.
     adb reverse tcp:9111 tcp:4111
     try 15 :app:connectedDebugAndroidTest "$runner.port=4111" "$runner.behind=9111" \
-      "$runner.code=$FLOWS_CODE" "$runner.timeout_msec=420000"
+      "$runner.code=$FLOWS_CODE" "$runner.calendar=$CALENDAR" \
+      "$runner.timeout_msec=420000"
     ;;
   measures)
     # A system just booted is still busy with its own work, and the app would pay for it in what is
