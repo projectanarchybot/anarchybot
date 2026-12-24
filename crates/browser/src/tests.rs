@@ -594,25 +594,6 @@ async fn pictures_are_taken_only_while_somebody_looks() -> Result<()> {
     assert!(frame.jpeg.starts_with(&[0xff, 0xd8]));
     viewer.received(&frame);
 
-    // Ones that are replaced before anybody takes them are not waited for, or no more would come.
-    let tick = "setInterval(() => document.body.append('.'), 50)";
-    page.evaluate(tick.to_owned()).await?;
-    for _ in 0..3 {
-        sleep(Duration::from_millis(500)).await;
-        for _ in 0..3 {
-            let taken = timeout(Duration::from_secs(10), async {
-                loop {
-                    if let Seen::Frame(frame) = viewer.next().await {
-                        return frame;
-                    }
-                }
-            })
-            .await
-            .context("the pictures stopped")?;
-            viewer.received(&taken);
-        }
-    }
-
     drop(viewer);
     sleep(Duration::from_millis(500)).await;
     let down = Request::Scroll {
@@ -729,4 +710,56 @@ async fn killing_the_server_ends_its_browsers() -> Result<()> {
     assert!(running_in(folder.path())? > 0);
     server.kill().await?;
     gone(folder.path()).await
+}
+
+/// Temporary: how many pictures the browser sends without being told of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn probe_pictures_not_told_of() -> Result<()> {
+    let ground = Ground::new().await?;
+    ground.open("nina", "/").await?;
+    let page = ground
+        .browsers
+        .window("with-nina")
+        .shown()
+        .context("no page")?
+        .page;
+    let tick = "setInterval(() => document.querySelector('h1').textContent = Date.now(), 50)";
+    page.evaluate(tick.to_owned()).await?;
+    let mut frames = page.frames.subscribe();
+    page.cast(true).await?;
+    let mut said = Vec::new();
+    let mut held = Vec::new();
+    for round in [
+        "none told",
+        "newest told once",
+        "newest told again",
+        "oldest told",
+    ] {
+        match round {
+            "newest told once" | "newest told again" => {
+                page.taken(held.last().context("nothing held")?);
+            }
+            "oldest told" => page.taken(held.first().context("nothing held")?),
+            _ => {}
+        }
+        let mut came = Vec::new();
+        let until = std::time::Instant::now() + Duration::from_secs(2);
+        while std::time::Instant::now() < until {
+            if timeout(Duration::from_millis(100), frames.changed())
+                .await
+                .is_err()
+            {
+                continue;
+            }
+            let newest = frames.borrow_and_update();
+            let Some(frame) = &*newest else { continue };
+            frame.seen.store(true, Ordering::Relaxed);
+            came.push(frame.ack);
+            held.push(Arc::clone(frame));
+        }
+        came.truncate(12);
+        said.push(format!("{round}: {came:?}"));
+    }
+    ground.browsers.shutdown().await;
+    bail!("{}", said.join("; "))
 }

@@ -87,7 +87,7 @@ pub struct Frame {
     pub jpeg: Bytes,
     /// What the browser is told once somebody took it, so that it sends the next, and in which
     /// window it was taken.
-    ack: i64,
+    pub(crate) ack: i64,
     session: String,
     /// Whether whoever looks took it, and is then who tells the browser.
     pub(crate) seen: AtomicBool,
@@ -285,6 +285,16 @@ impl Page {
             (state.size, state.casting, state.light)
         };
         let at = Some(session);
+        eprintln!(
+            "PROBE {} apply casting={casting} light={light} {}x{}@{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|at| at.as_millis() % 1_000_000)
+                .unwrap_or_default(),
+            size.width,
+            size.height,
+            size.scale
+        );
         let metrics = json!({
             "width": size.width, "height": size.height,
             "deviceScaleFactor": size.scale, "mobile": false,
@@ -429,6 +439,17 @@ impl Page {
                     .as_str()
                     .and_then(|data| STANDARD.decode(data).ok());
                 if let Some(jpeg) = jpeg {
+                    if jpeg.len() > 30_000 {
+                        eprintln!(
+                            "PROBE {} frame {} {}",
+                            std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|at| at.as_millis() % 1_000_000)
+                                .unwrap_or_default(),
+                            params["sessionId"],
+                            jpeg.len()
+                        );
+                    }
                     let frame = Frame {
                         jpeg: jpeg.into(),
                         ack: params["sessionId"].as_i64().unwrap_or_default(),
