@@ -135,7 +135,12 @@ async fn sound_too_fast_is_dropped_and_a_frame_no_page_sends_ends_the_tab() -> R
     for _ in 0..100 {
         say_something(&mut tab).await?;
     }
-    tab.done(hang_up(&id)).await?;
+    // Every tab is told when no call is left, also one that is still being greeted: the next
+    // one is opened only once that was said.
+    let over = |frame: &Value| frame["type"] == "phone" && frame["phone"] == json!({});
+    if !tab.done(hang_up(&id)).await?.iter().any(over) {
+        tab.until(over).await?;
+    }
 
     let too_big = vec![MICROPHONE; 16 * 1024];
     tab.socket.send(Message::Binary(too_big.into())).await?;
