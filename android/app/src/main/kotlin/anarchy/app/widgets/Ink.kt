@@ -36,6 +36,9 @@ class Type(
 private const val TITLE_FROM = 20f
 private const val TITLE_SPACING = -0.02f
 
+/** Of the room, since letters do not get smaller exactly in proportion. */
+private const val FITTING = 0.96f
+
 /**
  * White letters on nothing, to be tinted, no wider than `most` pixels. Letters made larger by the
  * system get smaller again, down to their own size, rather than cut a line or a word.
@@ -60,7 +63,7 @@ fun inked(
     val own = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, type.size, metrics)
     val whole = if (lines == 1) listOf(text) else text.split(' ')
     val longest = whole.maxOf { Layout.getDesiredWidth(it, paint) }
-    if (longest > most && asked > own) paint.textSize = (asked * most / longest).coerceAtLeast(own)
+    if (longest > most && asked > own) paint.textSize = (asked * most * FITTING / longest).coerceAtLeast(own)
     val height = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, type.line, metrics) * paint.textSize / asked
     val natural = paint.fontMetrics.let { it.descent - it.ascent }
     val width = ceil(Layout.getDesiredWidth(text, paint)).toInt().coerceIn(1, most.coerceAtLeast(1))
