@@ -1,15 +1,18 @@
 //! Flows whose steps run at once, send back what is wrong, try again and are done for each item
 //! of a list.
 
+use std::collections::BTreeMap;
+
 use anarchy_core::{ItemSource, ListPace};
 use anarchy_store::{
-    Answer, BatchId, BatchState, FlowId, FlowRun, FlowStep, OnFail, PathStep, PersonId, RunState,
-    SendBack, StepState, Way,
+    Answer, Batch, BatchId, BatchState, BotTableId, Column, ColumnKind, FlowId, FlowRun, FlowStep,
+    OnFail, PathStep, PersonId, RowChange, RunState, SendBack, StepState, Way,
 };
 use anyhow::Context;
 use serde_json::json;
 
 use super::{
+    care::pause,
     flows::{kept_run, run, save, step, waiting_step},
     items::tool,
     paths::{over, states},
@@ -232,19 +235,17 @@ async fn a_step_is_tried_again_by_itself_unless_it_changed_something() -> Result
     Ok(())
 }
 
-/// A flow of one step of this task, done for each of `rows` rows of a file.
-async fn listed(task: &str, rows: usize, first_alone: bool) -> Result<(Team, BatchId)> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+/// Saves a flow of one step of this task and does it for each item of the source, three at once.
+async fn started_list(
+    team: &Team,
+    agent: &AgentId,
+    task: &str,
+    source: ItemSource,
+    first_alone: bool,
+) -> Result<BatchId> {
     let flow = FlowId::random();
-    save(&team, &flow, vec![step(&nina, task)], OnFail::default()).await?;
+    save(team, &flow, vec![step(agent, task)], OnFail::default()).await?;
     let id = BatchId::random();
-    let source = ItemSource::Rows {
-        name: "Clientes".to_owned(),
-        columns: vec!["nome".to_owned()],
-        rows: (0..rows)
-            .map(|row| vec![format!("Cliente {row}")])
-            .collect(),
-    };
     let pace = ListPace {
         at_once: 3,
         first_alone,
@@ -253,18 +254,36 @@ async fn listed(task: &str, rows: usize, first_alone: bool) -> Result<(Team, Bat
     team.core
         .run_flow_items(id.clone(), flow, source, pace, by, sight)
         .await?;
+    Ok(id)
+}
+
+/// A list of `rows` rows of a file under way.
+async fn listed(task: &str, rows: usize, first_alone: bool) -> Result<(Team, BatchId)> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let source = ItemSource::Rows {
+        name: "Clientes".to_owned(),
+        columns: vec!["nome".to_owned()],
+        rows: (0..rows)
+            .map(|row| vec![format!("Cliente {row}")])
+            .collect(),
+    };
+    let id = started_list(&team, &nina, task, source, first_alone).await?;
     Ok((team, id))
 }
 
-/// Waits until the list is in this state, and says how many items were done.
-async fn until_list(team: &Team, events: &mut Receiver<Event>, wanted: BatchState) -> Result<u32> {
+/// Waits until the list is in this state.
+async fn until_list(
+    team: &Team,
+    events: &mut Receiver<Event>,
+    wanted: BatchState,
+) -> Result<Batch> {
     loop {
         let batches = team
             .core
             .flow_batches(team.project_id.clone(), PersonId::owner())
             .await?;
-        if let Some(one) = batches.iter().find(|one| one.state == wanted) {
-            return Ok(one.done);
+        if let Some(one) = batches.into_iter().find(|one| one.state == wanted) {
+            return Ok(one);
         }
         events_until(events, |_| true).await?;
     }
@@ -275,7 +294,8 @@ async fn a_flow_is_done_for_each_row_of_a_file() -> Result<()> {
     let (team, _) = listed("echo feito", 4, false).await?;
     let mut events = team.core.watch();
 
-    assert_eq!(until_list(&team, &mut events, BatchState::Done).await?, 4);
+    let ended = until_list(&team, &mut events, BatchState::Done).await?;
+    assert_eq!(ended.done, 4);
     Ok(())
 }
 
@@ -294,10 +314,62 @@ async fn a_list_stopped_in_the_middle_starts_nothing_more() -> Result<()> {
 
     team.core.stop_flow_items(id, PersonId::owner()).await?;
 
-    assert_eq!(
-        until_list(&team, &mut events, BatchState::Stopped).await?,
-        0
-    );
+    let stopped = until_list(&team, &mut events, BatchState::Stopped).await?;
+    assert_eq!(stopped.done, 0);
     assert_eq!(kept_run(&team).await?.state, RunState::Stopped);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_row_removed_before_its_turn_is_passed_over() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let table = BotTableId::random();
+    let column = Column {
+        name: "nome".to_owned(),
+        kind: ColumnKind::Text,
+        currency: None,
+    };
+    team.core
+        .put_table(nina.clone(), table.clone(), "Clientes", vec![column])
+        .await?;
+    let rows = ["Padaria", "Ótica"].map(|name| RowChange {
+        id: None,
+        cells: BTreeMap::from([(0, json!(name))]),
+    });
+    team.core.put_rows(table.clone(), rows.into()).await?;
+    let source = ItemSource::Table { id: table.clone() };
+    let id = started_list(&team, &nina, "echo feito", source, true).await?;
+    let mut events = team.core.watch();
+    until_list(&team, &mut events, BatchState::Shown).await?;
+
+    let (_, kept) = team.core.table(table.clone()).await?;
+    let last = kept.last().context("no row")?.id;
+    team.core.remove_rows(table, vec![last]).await?;
+    team.core.go_flow_items(id, PersonId::owner()).await?;
+
+    let ended = until_list(&team, &mut events, BatchState::Done).await?;
+    assert_eq!((ended.done, ended.passed), (1, 1));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_paused_bot_holds_only_its_step_and_removing_it_fails_that_step() -> Result<()> {
+    let (team, nina, ivo) = team_of_two(4).await?;
+    pause(&team, &ivo).await?;
+    let mut events = team.core.watch();
+    let middle = [step(&nina, "echo salão"), step(&ivo, "echo bolo")];
+    run(&team, party(&nina, middle)).await?;
+
+    let held = until_run(&team, &mut events, |run| {
+        run.steps[1].state == StepState::Done
+    })
+    .await?;
+    assert_eq!(held.state, RunState::Running);
+    assert_ne!(held.steps[2].state, StepState::Done);
+
+    team.core.remove_agent(ivo).await?;
+
+    let failed = until_run(&team, &mut events, |run| run.state == RunState::Failed).await?;
+    assert_eq!(failed.steps[2].state, StepState::Failed);
     Ok(())
 }
