@@ -36,3 +36,13 @@ test('the browser of an agent is watched, taken over and given back', async ({ p
   await expect(page).toHaveURL(/#\/conversa\/pix$/)
   expect(problems).toEqual([])
 })
+
+test('who only looks is offered no browser, even by its address', async ({ page }) => {
+  await page.goto('/?scene=viewer#/navegador/pix')
+  await expect(page.getByRole('main')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Endereço' })).toHaveCount(0)
+  await expect(page.getByRole('img', { name: /^Página aberta/ })).toHaveCount(0)
+  const more = page.getByRole('button', { name: 'Mais opções' })
+  if (await more.count()) await more.click()
+  await expect(page.getByRole('button', { name: 'Navegador', exact: true })).toHaveCount(0)
+})

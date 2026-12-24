@@ -221,7 +221,7 @@
               {:else if narrow.current}
                 <p>{call.said}</p>
               {/if}
-              {#if call.next}<p class="text-outline">{call.next.text}</p>{/if}
+              {#if call.next}<p class="text-muted">{call.next.text}</p>{/if}
             </div>
           {/if}
           {#if call.endingSoon !== undefined}<p class="text-13 text-muted">{t.call.endingSoon(call.endingSoon)}</p>{/if}

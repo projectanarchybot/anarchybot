@@ -52,7 +52,7 @@
   const address = $derived(typed ?? page.url.replace(/^https?:\/\//, ''))
 
   function told(said: BrowserTold) {
-    if (said.type === 'state') page = app.participates ? said : { ...said, held: false }
+    if (said.type === 'state') page = said
     else if (said.type === 'text') text = said.text
     else if (said.type === 'notAddress') wrong = true
   }
@@ -85,8 +85,7 @@
 
   let room = $state.raw<{ width: number; height: number }>()
   $effect(() => {
-    // The page is laid out for who acts in it, never for who only looks.
-    if (!room || !line || !app.participates) return
+    if (!room || !line) return
     const { width, height } = room
     const sizing = setTimeout(() => send({ type: 'size', width: Math.round(width), height: Math.round(height), scale: devicePixelRatio }), SETTLED_MS)
     return () => clearTimeout(sizing)
@@ -105,11 +104,9 @@
   <main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-wide:min-h-[70%] max-wide:flex-none mid:rounded-[24px] mid:surface">
     <header class="flex flex-none items-center gap-1.5 border-b border-line px-3 py-3 max-mid:flex-wrap">
       <h1 class="sr-only">{t.browser.title}</h1>
-      {#if app.participates}
-        <IconButton icon={more.arrowLeft} label={t.browser.back} size={narrow.current ? 44 : 36} disabled={!page.canBack} onclick={() => send({ type: 'back' })} />
-        <IconButton icon={more.arrowRight} label={t.browser.forward} size={narrow.current ? 44 : 36} disabled={!page.canForward} onclick={() => send({ type: 'forward' })} />
-        <IconButton icon="retry" label={t.browser.reload} size={narrow.current ? 44 : 36} disabled={!page.open} onclick={() => send({ type: 'reload' })} />
-      {/if}
+      <IconButton icon={more.arrowLeft} label={t.browser.back} size={narrow.current ? 44 : 36} disabled={!page.canBack} onclick={() => send({ type: 'back' })} />
+      <IconButton icon={more.arrowRight} label={t.browser.forward} size={narrow.current ? 44 : 36} disabled={!page.canForward} onclick={() => send({ type: 'forward' })} />
+      <IconButton icon="retry" label={t.browser.reload} size={narrow.current ? 44 : 36} disabled={!page.open} onclick={() => send({ type: 'reload' })} />
       <form class="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-field px-4 max-mid:order-last max-mid:basis-full" onsubmit={go}>
         {#if page.url.startsWith('https:')}<span class="flex text-muted"><Icon name={more.lock} size={14} /></span>{/if}
         <input
@@ -117,7 +114,6 @@
           aria-label={t.browser.address}
           value={address}
           disabled={!page.open}
-          readonly={!app.participates}
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
@@ -125,17 +121,15 @@
           onblur={() => (typed = undefined)}
         />
       </form>
-      {#if app.participates}
-        <Button
-          look="strong"
-          class="flex h-10 items-center gap-2 px-4.5 max-mid:h-11"
-          disabled={!page.open}
-          onclick={() => send({ type: page.held ? 'give' : 'take' })}
-        >
-          {#if !page.held}<Icon name={more.mousePointer} size={16} />{/if}
-          {page.held ? t.browser.give : t.browser.take}
-        </Button>
-      {/if}
+      <Button
+        look="strong"
+        class="flex h-10 items-center gap-2 px-4.5 max-mid:h-11"
+        disabled={!page.open}
+        onclick={() => send({ type: page.held ? 'give' : 'take' })}
+      >
+        {#if !page.held}<Icon name={more.mousePointer} size={16} />{/if}
+        {page.held ? t.browser.give : t.browser.take}
+      </Button>
     </header>
 
     {#if !there}<Alert>{t.browser.lost}</Alert>{/if}

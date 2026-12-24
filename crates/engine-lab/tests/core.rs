@@ -606,6 +606,14 @@ async fn a_lost_session_is_recovered_with_the_whole_story() -> Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn two_messages_with_nothing_between_them_come_apart() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Codex, 4).await?;
+    let id = converse_and_wait(&team, &nina, "twice").await?;
+    assert_eq!(last_text(&team, &id).await?, "Primeira.\n\nSegunda.");
+    Ok(())
+}
+
 async fn failure_of(team: &Team, agent: &AgentId, text: &str) -> Result<(FailureKind, String)> {
     let mut events = team.core.watch();
     let id = team.converse(&[agent], text).await?;

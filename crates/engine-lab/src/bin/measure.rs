@@ -12,6 +12,7 @@
 //! measure tool-search <program> <model>         a "hi" without and with the search for tools
 //! measure signed-out claude|codex <program>     checks the protocol of a real tool, signed out
 //! measure translate <codex>                     the real Codex by a Chat Completions service
+//! measure moments                         what keeping every change adds to a write
 //! measure tools <id>...                         installs real tools of our list, signed out
 //! ```
 
@@ -19,6 +20,8 @@
 mod brief;
 #[path = "measure/browser.rs"]
 mod browser;
+#[path = "measure/moments.rs"]
+mod moments;
 #[path = "measure/search.rs"]
 mod search;
 #[path = "measure/tool_search.rs"]
@@ -67,6 +70,7 @@ async fn main() -> Result<()> {
         ["core", limit] => core(Some(Duration::from_micros(limit.parse()?))).await,
         ["server"] => server(None).await,
         ["server", limit] => server(Some(Duration::from_micros(limit.parse()?))).await,
+        ["moments"] => moments::run().await,
         ["search"] => search::run(None).await,
         ["search", limit] => search::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["browser"] => browser::run(None).await,

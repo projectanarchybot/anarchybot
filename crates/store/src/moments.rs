@@ -43,7 +43,12 @@ const CHECKPOINT_AT: usize = 1000;
 /// Before another try, when a moment could not be written.
 const REST: i64 = 60 * 60 * 1000;
 
-const MAGIC: [u8; 4] = *b"MOM1";
+/// A record summed with CRC-32, which the processor does many bytes at a time.
+const MAGIC: [u8; 4] = *b"MOM2";
+/// One written before, summed byte by byte. It is still gone back to.
+const OLD_MAGIC: [u8; 4] = *b"MOM1";
+/// Room kept from one save to the next, so that a common one asks for none.
+const ROOM: usize = 1024 * 1024;
 const WAL_HEADER: usize = 32;
 const FRAME_HEADER: usize = 24;
 
@@ -58,6 +63,11 @@ pub(crate) struct Keeping {
     copied: usize,
     log: Option<Log>,
     failed_at: Option<i64>,
+    /// The write-ahead log, open while the connection that writes it is.
+    wal: Option<File>,
+    /// What was read of it, and the record made of that.
+    read: Vec<u8>,
+    record: Vec<u8>,
 }
 
 struct Log {
@@ -87,6 +97,9 @@ impl Keeping {
             copied: 0,
             log: None,
             failed_at: None,
+            wal: None,
+            read: Vec::new(),
+            record: Vec::new(),
         })
     }
 
@@ -160,7 +173,13 @@ impl Keeping {
             };
         };
         let frames = self.frames.load(Ordering::Relaxed);
-        let mut wal = File::open(with_suffix(&self.database, "-wal"))?;
+        let wal = match &mut self.wal {
+            Some(wal) => wal,
+            None => self
+                .wal
+                .insert(File::open(with_suffix(&self.database, "-wal"))?),
+        };
+        wal.rewind()?;
         let mut header = [0; WAL_HEADER];
         wal.read_exact(&mut header)?;
         let salt: [u8; 8] = field(&header, 16);
@@ -174,16 +193,20 @@ impl Keeping {
         let frame = FRAME_HEADER + page as usize;
         wal.seek(SeekFrom::Start((WAL_HEADER + self.copied * frame) as u64))?;
         let count = frames - self.copied;
-        let mut written = vec![0; count * frame];
-        wal.read_exact(&mut written)?;
-        let record = record(at, page, &written)?;
-        let kept = log.file.write_all(&record);
+        self.read.resize(count * frame, 0);
+        wal.read_exact(&mut self.read)?;
+        record(&mut self.record, at, page, &self.read)?;
+        let kept = log.file.write_all(&self.record);
         if kept.is_err() {
             log.file.set_len(log.bytes)?;
         }
         kept?;
-        log.bytes += record.len() as u64;
+        log.bytes += self.record.len() as u64;
         self.copied = frames;
+        for buffer in [&mut self.read, &mut self.record] {
+            buffer.clear();
+            buffer.shrink_to(ROOM);
+        }
         if log.bytes > LONGEST {
             self.begin(connection)?;
         }
@@ -209,14 +232,15 @@ fn copy_pages(connection: &Connection, into: &Path) -> Result<(), StoreError> {
 
 /// One save as it is kept: when, the size the database had after it, its pages and a sum that
 /// tells a record cut short.
-fn record(at: i64, page: u32, frames: &[u8]) -> Result<Vec<u8>, StoreError> {
+fn record(record: &mut Vec<u8>, at: i64, page: u32, frames: &[u8]) -> Result<(), StoreError> {
     let frame = FRAME_HEADER + page as usize;
     let short = || io::Error::other("the write-ahead log is not as expected");
     let pages = frames.chunks_exact(frame);
     let count = u32::try_from(pages.len()).map_err(|_| short())?;
     // The last frame of a save says the size of the database after it.
     let size: [u8; 4] = field(pages.clone().next_back().ok_or_else(short)?, 4);
-    let mut record = Vec::with_capacity(32 + frames.len());
+    record.clear();
+    record.reserve(32 + frames.len());
     record.extend(MAGIC);
     record.extend(at.to_le_bytes());
     record.extend(page.to_le_bytes());
@@ -226,12 +250,12 @@ fn record(at: i64, page: u32, frames: &[u8]) -> Result<Vec<u8>, StoreError> {
         record.extend(u32::from_be_bytes(field(one, 0)).to_le_bytes());
         record.extend(&one[FRAME_HEADER..]);
     }
-    record.extend(sum(&record).to_le_bytes());
-    Ok(record)
+    record.extend(u64::from(crc32fast::hash(record)).to_le_bytes());
+    Ok(())
 }
 
-/// FNV-1a.
-fn sum(bytes: &[u8]) -> u64 {
+/// FNV-1a, of a record written before.
+fn old_sum(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |sum, byte| {
         (sum ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
     })
@@ -348,9 +372,14 @@ const HEAD: usize = 24;
 /// The next whole record. A log cut short, by a full disk or the power, ends before the cut.
 fn next_save(log: &mut impl Read) -> io::Result<Option<Save>> {
     let mut record = vec![0; HEAD];
-    if !filled(log, &mut record)? || record[..4] != MAGIC {
+    if !filled(log, &mut record)? {
         return Ok(None);
     }
+    let summed: fn(&[u8]) -> u64 = match field(&record, 0) {
+        MAGIC => |bytes| crc32fast::hash(bytes).into(),
+        OLD_MAGIC => old_sum,
+        _ => return Ok(None),
+    };
     let at = i64::from_le_bytes(field(&record, 4));
     let page = u32::from_le_bytes(field(&record, 12));
     let size = u32::from_le_bytes(field(&record, 16));
@@ -367,7 +396,7 @@ fn next_save(log: &mut impl Read) -> io::Result<Option<Save>> {
         return Ok(None);
     }
     let end = record.len() - 8;
-    let whole = sum(&record[..end]) == u64::from_le_bytes(field(&record, end));
+    let whole = summed(&record[..end]) == u64::from_le_bytes(field(&record, end));
     Ok(whole.then_some(Save {
         at,
         page,
@@ -471,6 +500,23 @@ mod tests {
         log.set_len(log.metadata()?.len() - 100)?;
 
         ensure!(kept.said_at(3000)? == ["one"]);
+        Ok(())
+    }
+
+    #[test]
+    fn what_was_summed_byte_by_byte_is_still_gone_back_to() -> Result<()> {
+        let mut kept = Kept::new()?;
+        kept.say(1000, "one")?;
+        let path = kept.log()?;
+        // The same record as it was written before.
+        let mut record = fs::read(&path)?;
+        let end = record.len() - 8;
+        record[..4].copy_from_slice(&OLD_MAGIC);
+        let sum = old_sum(&record[..end]).to_le_bytes();
+        record[end..].copy_from_slice(&sum);
+        fs::write(&path, record)?;
+
+        ensure!(kept.said_at(1000)? == ["one"]);
         Ok(())
     }
 

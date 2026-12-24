@@ -48,6 +48,19 @@ test('an example begins a new flow', async ({ page }) => {
   await page.getByRole('button', { name: 'Usar Viagem' }).click()
   await expect(name(page)).toHaveValue('Viagem')
   await expect(node(page, 'Achar mais barato')).toContainText('Se passar do valor')
+
+  // An example chooses no bot: each step of one asks, and nothing is saved before.
+  const save = page.getByRole('button', { name: 'Salvar' })
+  const steps = [[1, 'Comparar hotéis'], [2, 'Conferir o preço'], [4, 'Achar mais barato'], [5, 'Pôr na agenda']] as const
+  for (const [number, title] of steps) {
+    await expect(save).toBeDisabled()
+    await node(page, title).click()
+    const who = page.getByRole('combobox', { name: `Bot do passo ${number}` })
+    await expect(who).toHaveValue('')
+    await who.selectOption({ index: 1 })
+  }
+  await save.click()
+  await expect(page.getByRole('button', { name: 'Fazer agora' })).toBeEnabled()
 })
 
 test('what a bot proposed is read, then accepted or refused', async ({ page }) => {

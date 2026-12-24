@@ -15,7 +15,8 @@
   import IconButton from '../ui/IconButton.svelte'
   import Unsaved from '../ui/Unsaved.svelte'
   import { FlowDraft } from './draft.svelte'
-  import { FLOW_EXAMPLES, fromSample, type FlowExample } from './examples'
+  import { faceOf } from '../routines/examples'
+  import { FLOW_EXAMPLES, fromSample, SHAPES, type FlowExample } from './examples'
   import { MOST_STEPS, newFlow } from './flow'
   import FlowActions from './FlowActions.svelte'
   import FlowCanvas from './FlowCanvas.svelte'
@@ -89,15 +90,17 @@
     return going && !draft.dirty && going.steps.length === draft.steps.length ? going : undefined
   })
   const changes = $derived(draft !== undefined && !draft.proposed && app.participates)
-  const examples = $derived(
-    FLOW_EXAMPLES.flatMap((key) => {
-      const flow = fromSample(workspace, key, key)
-      const agent = app.agent(flow.steps[0]?.agentId ?? '')
-      return bots.length > 0 ? [{ key, agent, name: flow.name, detail: t.flows.steps(flow.steps.length) }] : []
-    }),
-  )
   const bots = $derived(choosable(workspace.agents))
   const main = $derived(bots.find((one) => one.id === app.assistantId) ?? bots[0])
+  const examples = $derived(
+    bots.length === 0
+      ? []
+      : FLOW_EXAMPLES.map((key) => {
+          const { name, steps } = fromSample(workspace, key, key)
+          // A flow begins with a bot.
+          return { key, agent: faceOf(SHAPES[key].who[0]!), name, detail: t.flows.steps(steps.length) }
+        }),
+  )
 
   const latest = (list: Flow[]) => (flows = list)
 

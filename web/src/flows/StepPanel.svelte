@@ -29,7 +29,10 @@
   const app = useApp()
   const step = $derived(draft.steps[index]!)
   const number = $derived(index + 1)
-  const agent = $derived(step.agentId === undefined ? undefined : app.agent(step.agentId))
+  const person = $derived(step.agentId === undefined)
+  /** Absent for a step of the person, and while no bot was chosen. */
+  const agent = $derived(step.agentId ? app.agent(step.agentId) : undefined)
+  const YOU = 'you'
   /** Nothing changes what a bot proposed before it is accepted, nor what a viewer reads. */
   const fixed = $derived(draft.proposed || !app.participates)
   const later = $derived(draft.steps.map((one, position) => ({ position, name: stepName(one, t.flows.unnamed(position + 1)) })).slice(index + 1))
@@ -39,7 +42,7 @@
   ])
 
   function who(id: string) {
-    if (id) step.agentId = id
+    if (id !== YOU) step.agentId = id
     else {
       delete step.agentId
       step.wait = false
@@ -67,12 +70,12 @@
         <span class="font-medium" aria-hidden="true">{t.flows.who}</span>
         <span class="relative">
           <span class="pointer-events-none absolute top-2.5 left-2.5 z-10">
-            {#if agent}<Bot {agent} size={40} state="listening" still />{:else}<You size={40} />{/if}
+            {#if agent}<Bot {agent} size={40} state="listening" still />{:else if person}<You size={40} />{/if}
           </span>
-          <Select class="w-full [&_select]:h-15! [&_select]:pl-16! [&_select]:font-semibold" aria-label={t.flows.agent(number)} value={step.agentId ?? ''} onchoose={who}>
+          <Select class={['w-full [&_select]:h-15! [&_select]:font-semibold', (agent || person) && '[&_select]:pl-16!'].filter(Boolean).join(' ')} aria-label={t.flows.agent(number)} value={step.agentId ?? YOU} onchoose={who}>
             <BotOptions agents={workspace.agents} chosen={step.agentId} />
             <!-- A flow begins with a bot. -->
-            {#if index > 0}<option value="">{t.you}</option>{/if}
+            {#if index > 0}<option value={YOU}>{t.you}</option>{/if}
           </Select>
         </span>
       </div>
@@ -81,12 +84,12 @@
         <textarea
           class="control min-h-27.5 resize-none py-3 font-normal max-mid:text-16"
           aria-label={t.flows.task(number)}
-          placeholder={agent ? t.flows.taskPlaceholder : t.flows.yourPlaceholder}
+          placeholder={person ? t.flows.yourPlaceholder : t.flows.taskPlaceholder}
           required
           bind:value={step.task}
         ></textarea>
       </label>
-      {#if agent}
+      {#if !person}
         <div class="flex flex-col gap-2">
           <span class="font-medium" aria-hidden="true">{t.flows.beforeDoing}</span>
           <Segmented
@@ -100,7 +103,7 @@
           />
         </div>
       {/if}
-      <p class="text-13 text-muted">{agent ? t.flows.receives(agent.name) : t.flows.yoursReceives}</p>
+      {#if agent || person}<p class="text-13 text-muted">{agent ? t.flows.receives(agent.name) : t.flows.yoursReceives}</p>{/if}
       {#if later.length > 0}
         <div class="flex flex-col gap-2" role="group" aria-label={t.flows.after}>
           <span class="font-medium" aria-hidden="true">{t.flows.after}</span>
@@ -142,7 +145,7 @@
   {#if !fixed}
     <footer class="flex flex-none gap-2">
       <Button class="h-11 flex-1" inert={draft.steps.length < 2} onclick={() => draft.change(removeStep(draft.steps, index))}>{t.flows.takeStep}</Button>
-      {#if onclose}<Button look="strong" class="h-11 flex-1" aria-busy={draft.saving.busy} onclick={onsave}>{t.form.save}</Button>{/if}
+      {#if onclose}<Button look="strong" class="h-11 flex-1" aria-busy={draft.saving.busy} disabled={draft.unchosen} onclick={onsave}>{t.form.save}</Button>{/if}
     </footer>
   {/if}
 </div>

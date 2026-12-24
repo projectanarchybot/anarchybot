@@ -18,6 +18,8 @@
     failure?: string
     busy: boolean
     dirty: boolean
+    /** Holds back saving, as while something of the form was not chosen. */
+    blocked?: boolean
     onsave: () => void
     /** Absent while there is nothing to run. */
     run?: { label: string; chosen: () => void }
@@ -27,7 +29,7 @@
     children: Snippet
     after: Snippet
   }
-  let { label, nameLabel, name = $bindable(), maxlength, list, failure, busy, dirty, onsave, run, removal, children, after }: Props = $props()
+  let { label, nameLabel, name = $bindable(), maxlength, list, failure, busy, dirty, blocked = false, onsave, run, removal, children, after }: Props = $props()
 
   const app = useApp()
   let removing = $state(false)
@@ -73,7 +75,7 @@
         {#if run}<Button onclick={run.chosen}>{run.label}</Button>{/if}
         {#if removal}<Button look="quiet" onclick={() => (removing = true)}>{t.remove}</Button>{/if}
         <span class="flex-1"></span>
-        <Button look="strong" class="h-10 px-4.5 max-mid:h-11" type="submit" aria-busy={busy}>{t.form.save}</Button>
+        <Button look="strong" class="h-10 px-4.5 max-mid:h-11" type="submit" aria-busy={busy} disabled={blocked}>{t.form.save}</Button>
       </footer>
     {/if}
   </form>

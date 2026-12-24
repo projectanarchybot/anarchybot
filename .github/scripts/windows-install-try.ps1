@@ -42,6 +42,10 @@ function Listening {
 
 Install @('/TASKS=autostart')
 Check (Test-Path $program) 'the program is in the folder of the person'
+Add-Type -Namespace Win32 -Name Icons -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint count);'
+foreach ($carrier in $program, "$app\anarchy-botw.exe") {
+    Check ([Win32.Icons]::ExtractIconEx($carrier, -1, $null, $null, 0) -gt 0) "$carrier carries the icon"
+}
 Check (Test-Path "$shortcuts\anarchy-bot.lnk") 'there is a shortcut'
 $said = (Get-ItemProperty $run -Name anarchy-bot).'anarchy-bot'
 Check ($said -eq "`"$app\anarchy-botw.exe`" start") 'it starts with Windows, as asked, with no window'

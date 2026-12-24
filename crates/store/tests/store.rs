@@ -777,6 +777,7 @@ async fn a_message_that_only_did_things_is_kept() -> Result<()> {
         took_ms: None,
         added: None,
         removed: None,
+        page: false,
     };
     fixture
         .store

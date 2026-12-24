@@ -111,6 +111,9 @@ test('ready routines are offered once the e-mail is linked, and what is on is ma
   await expect(page.getByRole('switch', { name: /Resumo do e-mail/ })).toBeChecked()
   await expect(page.getByRole('switch', { name: /Contas que chegam/ })).not.toBeChecked()
   await page.getByRole('switch', { name: /Convites para a agenda/ }).check()
+  // Nobody is chosen for the person: what is on waits for who does it.
+  await expect(page.getByRole('button', { name: 'Começar', exact: true })).toBeDisabled()
+  await page.getByRole('combobox', { name: 'Quem faz' }).selectOption({ index: 1 })
   await press(page, 'Começar')
   await expect(page.getByRole('heading', { name: 'E-mail ligado' })).toHaveCount(0)
 

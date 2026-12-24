@@ -54,6 +54,8 @@
   const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(saved))
   const first = $derived(app.agent(draft.steps[0]?.agentId ?? ''))
   const latest = $derived(automation?.runs[0])
+  /** Some step of an example still waits for the person to say which bot does it. */
+  const unchosen = $derived(draft.steps.some((step) => step.agentId === ''))
   /** The switch of one that exists takes effect at once; of a new one, when it is saved. */
   const on = $derived(automation ? automation.on : draft.on)
 
@@ -194,7 +196,7 @@
 
     {#if app.participates}
       <footer class="flex min-h-21 flex-none flex-wrap items-center gap-3 px-6 py-3 max-mid:justify-end max-mid:px-3">
-        <span class="flex max-mid:hidden"><Bot agent={first} size={40} state="listening" /></span>
+        {#if draft.steps[0]?.agentId}<span class="flex max-mid:hidden"><Bot agent={first} size={40} state="listening" /></span>{/if}
         <p class="min-w-50 flex-1 text-muted max-mid:basis-full" role="status">
           {#if testedIn}
             {words.tested} <a class="font-medium text-blue-ink underline" href={conversationHref(testedIn)}>{words.see}</a>
@@ -202,8 +204,8 @@
             {words.testNote}
           {/if}
         </p>
-        <Button class="h-11 px-4.5" onclick={() => void test()}>{words.test}</Button>
-        <Button look="strong" class="h-11 px-4.5" type="submit" aria-busy={saving.busy}>{t.form.save}</Button>
+        <Button class="h-11 px-4.5" disabled={unchosen} onclick={() => void test()}>{words.test}</Button>
+        <Button look="strong" class="h-11 px-4.5" type="submit" aria-busy={saving.busy} disabled={unchosen}>{t.form.save}</Button>
       </footer>
     {/if}
   </form>

@@ -2,6 +2,7 @@
   import { lineOf } from '../conversation/describe'
   import { useApp } from '../lib/app.svelte'
   import { atWork, conversationWith } from '../lib/agents'
+  import { isMuted } from '../lib/arranged'
   import { comingAt, since } from '../lib/format'
   import { roughNow } from '../lib/clock.svelte'
   import type { Agent, Workspace } from '../lib/protocol'
@@ -41,6 +42,7 @@
   answering={working !== undefined}
   unread={app.order.unread?.includes(conversation?.id ?? '')}
   {pinned}
+  muted={isMuted(app.order, agent.id, roughNow())}
 >
   {#snippet lead()}<Bot {agent} size={44} {state} />{/snippet}
   <span class={['min-w-0 flex-1 truncate text-13', STATE_TINTS[state]]}>

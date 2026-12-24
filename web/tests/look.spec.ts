@@ -15,6 +15,7 @@ import { publicCopy } from './publicCopy'
 import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
+import { keepServer } from './keptServers'
 import { connectAccount, toStep, turnOnHouse } from './preparing'
 import { PASSWORDS } from './sitesFile'
 import { composer, QUIET, say } from './steer'
@@ -107,7 +108,22 @@ function anywhereScreens(): Screen[] {
     await card(page).getByRole('button', { name, exact: true }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
   }
+  const keeping = async (page: Page) => {
+    const servers = page.getByRole('region', { name: 'Seus servidores' })
+    await keepServer(page, 'Loja', 'loja.exemplo.com')
+    await expect(servers).toContainText('loja.exemplo.com')
+  }
+  const team = async (page: Page) => {
+    await page.getByRole('button', { name: 'Mais', exact: true }).click()
+    await page.getByRole('button', { name: 'Mandar o time' }).click()
+    await appears('dialog', 'Quem vai no arquivo?')(page)
+  }
+  const sent = '/?scene=still#/agentes/dora'
   return [
+    { name: 'config-servidores', path: at(''), prepare: (page) => keeping(page) },
+    { name: 'celular-config-servidores', path: at(''), size: phone, prepare: (page) => keeping(page) },
+    { name: 'mandar-time', path: sent, prepare: team },
+    { name: 'celular-mandar-time', path: sent, size: phone, prepare: team },
     { name: 'config-lugar', path: at(''), prepare: loaded },
     { name: 'config-lugar-ligado', path: at('&places=on'), prepare: loaded },
     { name: 'celular-config-lugar-ligado', path: at('&places=on'), size: phone, prepare: loaded },

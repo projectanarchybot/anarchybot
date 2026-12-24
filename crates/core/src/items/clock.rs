@@ -145,15 +145,23 @@ impl Inner {
             self.store.advance_item(id, expected, to).await?;
         }
         for (item, time) in self.store.items_to_tell().await? {
-            let rang = self.ring_for_thing(&item, time).await;
-            let rang = rang.unwrap_or_else(|error| {
-                log("could not call about a thing", &error);
-                false
+            let inner = Arc::clone(self);
+            // A stop of the server waits for this one: dropped between the send and the mark, the
+            // notice would go a second time when it is back.
+            let telling = self.tasks.spawn(async move {
+                let rang = inner.ring_for_thing(&item, time).await;
+                let rang = rang.unwrap_or_else(|error| {
+                    log("could not call about a thing", &error);
+                    false
+                });
+                if !rang && let Err(error) = inner.remind(&item, time, at).await {
+                    log("could not send a reminder", &error);
+                }
+                inner.store.item_told(item.id, time).await
             });
-            if !rang && let Err(error) = self.remind(&item, time, at).await {
-                log("could not send a reminder", &error);
+            if let Ok(told) = telling.await {
+                told?;
             }
-            self.store.item_told(item.id, time).await?;
         }
         if moved {
             self.tell(Event::Items);

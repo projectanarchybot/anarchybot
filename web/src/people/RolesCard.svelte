@@ -3,15 +3,15 @@
   import { t } from '../lib/page-texts'
   import Icon from '../ui/Icon.svelte'
 
-  const ROLES: Role[] = ['viewer', 'member', 'owner']
+  const ROLES: Role[] = ['viewer', 'member', 'admin', 'owner']
   /** The least role with each ability, as the server holds it. */
   const ABILITIES = [
     ['read', 'viewer'],
     ['talk', 'member'],
     ['answer', 'member'],
     ['agents', 'member'],
+    ['invite', 'admin'],
     ['accounts', 'owner'],
-    ['invite', 'owner'],
   ] as const
 </script>
 
@@ -25,7 +25,7 @@
     <thead>
       <tr class="text-muted">
         <td></td>
-        {#each ROLES as role (role)}<th scope="col" class="px-1 pb-2 font-medium">{t.people.roles[role]}</th>{/each}
+        {#each ROLES as role (role)}<th scope="col" class="whitespace-nowrap px-1 pb-2 font-medium">{role === 'admin' ? t.people.adminShort : t.people.roles[role]}</th>{/each}
       </tr>
     </thead>
     <tbody>

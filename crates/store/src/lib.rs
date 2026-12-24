@@ -50,6 +50,7 @@ mod going_back;
 mod groups;
 mod health;
 mod items;
+mod kept_servers;
 mod limits;
 mod listening;
 mod live_pages;
@@ -162,6 +163,7 @@ pub use items::{
     Advance, Author, DueItem, Item, ItemChange, ItemFilter, KindCount, ListChange, Money,
     MoneyMonth, Period, Progress, Repeat, Sight, Subscriptions, Undo, Undone,
 };
+pub use kept_servers::KeptServer;
 pub use limits::{LimitChoices, Spare, Spent};
 pub use listening::Hearable;
 pub use live_pages::{

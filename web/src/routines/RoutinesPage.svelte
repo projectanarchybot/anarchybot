@@ -13,7 +13,7 @@
   import Examples from '../ui/Examples.svelte'
   import NoBot from '../ui/NoBot.svelte'
   import DayLine from './DayLine.svelte'
-  import { fromExample, ROUTINE_EXAMPLES, SHOWN_EXAMPLES, suited } from './examples'
+  import { faceOf, fromExample, ROUTINE_EXAMPLES, SHOWN_EXAMPLES } from './examples'
   import { newWatch, planOf } from './plan'
   import RoutineCards from './RoutineCards.svelte'
   import RoutineForm from './RoutineForm.svelte'
@@ -42,10 +42,14 @@
   const botless = $derived(choosable(workspace.agents).length === 0)
   const open = $derived(id !== undefined && (id === NEW_ROUTINE_ID || selected !== undefined))
   const examples = $derived(
-    ROUTINE_EXAMPLES.slice(0, all ? undefined : SHOWN_EXAMPLES).flatMap(({ key, color, when }) => {
-      const agent = suited(workspace.agents, color)
-      return agent ? [{ key, agent, name: t.routinesPage.examples[key].name, detail: briefWhen(when) }] : []
-    }),
+    botless
+      ? []
+      : ROUTINE_EXAMPLES.slice(0, all ? undefined : SHOWN_EXAMPLES).map(({ key, color, when }) => ({
+          key,
+          agent: faceOf(color),
+          name: t.routinesPage.examples[key].name,
+          detail: briefWhen(when),
+        })),
   )
 
   // Shown only until the person goes elsewhere.

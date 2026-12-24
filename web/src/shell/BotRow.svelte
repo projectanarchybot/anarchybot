@@ -14,7 +14,5 @@
 
 <li class="relative flex flex-col gap-0.5" data-arrange={moves ? agent.id : undefined} data-pinned={pinned ? '' : undefined}>
   <BotContact {workspace} {agent} {pinned} />
-  {#if moves}
-    {#await arrange() then { default: Arrange }}<Arrange kind="bot" id={agent.id} name={agent.name} conversationId={conversationWith(workspace, agent.id)?.id} />{/await}
-  {/if}
+  {#await arrange() then { default: Arrange }}<Arrange kind="bot" id={agent.id} name={agent.name} fixed={!moves} conversationId={conversationWith(workspace, agent.id)?.id} />{/await}
 </li>

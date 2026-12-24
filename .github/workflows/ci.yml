@@ -83,6 +83,8 @@ jobs:
           chmod +x "$program"
           if [[ $RUNNER_OS == Windows ]]; then program=$(cygpath -w "$program"); fi
           echo "PEBBLE=$program" >> "$GITHUB_ENV"
+      # The test of one server asking another runs the program itself, twice.
+      - run: cargo build --locked --bin anarchy-bot
       - run: cargo test --workspace --locked --no-fail-fast
       - name: Start, stop and start with the computer, by the systemd of a person
         if: runner.os == 'Linux'
@@ -189,6 +191,8 @@ jobs:
         run: target/release/measure server 5000
       - name: Search among a hundred thousand messages
         run: target/release/measure search 50000
+      - name: What keeping every change, to go back to a moment, adds to a write
+        run: target/release/measure moments
       - name: From a press on a page to its picture, through the browser and the server
         run: target/release/measure browser 150000
       - name: What the memory adds to each turn

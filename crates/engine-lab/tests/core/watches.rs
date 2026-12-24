@@ -14,6 +14,7 @@ use tokio::time::timeout;
 
 use super::{
     items::tool,
+    permissions::verdicts,
     routines::{kept, plan, save},
     waits::{online, watching},
     *,
@@ -206,7 +207,7 @@ async fn a_research_stops_at_its_ceiling_and_a_stopped_one_delivers_what_it_foun
     let refused = "yes ".repeat(8) + "no ";
     // The bot never stops talking, so the patience is for the whole of it.
     timeout(Duration::from_secs(30), async {
-        while !last_text(&team, &id).await?.contains(&refused) {
+        while !verdicts(&last_text(&team, &id).await?).contains(&refused) {
             events_until(&mut events, |_| true).await?;
         }
         anyhow::Ok(())

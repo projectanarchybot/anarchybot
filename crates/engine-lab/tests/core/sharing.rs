@@ -125,7 +125,7 @@ async fn the_file_of_a_bot_holds_nothing_of_anyones() -> Result<()> {
     let called = routines.first().context("no routine")?.plan.id.clone();
     let address = team.core.new_call_secret(called, owner.clone()).await?;
 
-    let downloaded = team.core.bot_file(lia, ALL, owner).await?;
+    let downloaded = team.core.bot_file(vec![lia], ALL, owner).await?;
 
     assert_eq!((downloaded.skills, downloaded.tasks), (1, 2));
     let text = downloaded.text;
@@ -158,10 +158,74 @@ async fn the_file_of_a_bot_holds_nothing_of_anyones() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_team_in_a_file_holds_nothing_of_anyones_and_comes_back_off() -> Result<()> {
+    let (team, lia) = taught().await?;
+    let owner = PersonId::owner();
+    let rui = AgentId::random();
+    let mut profile = agent_named(&team, "Lia").await?.profile;
+    let folder = team.core.projects().await?;
+    let folder = &folder.first().context("no project")?.path;
+    profile.name = "Rui".to_owned();
+    profile.instructions = format!("Guarde em {folder} e avise ana@example.com.");
+    profile.tools.skills = Vec::new();
+    team.core
+        .create_agent(rui.clone(), profile, Some(owner.clone()))
+        .await?;
+    let step = |agent_id: &AgentId, task: &str| anarchy_store::FlowStep {
+        agent_id: agent_id.clone(),
+        task: task.to_owned(),
+        wait: false,
+    };
+    let steps = vec![step(&lia, "Some"), step(&rui, "Confira a soma")];
+    save_automation(&team, &automation("call", steps)).await?;
+
+    let alone = team
+        .core
+        .bot_file(vec![lia.clone()], ALL, owner.clone())
+        .await?;
+    let both = team.core.bot_file(vec![lia, rui], ALL, owner).await?;
+
+    // What needs the two goes only with the two.
+    assert!(!alone.text.contains("Confira a soma"));
+    assert!(both.text.contains("Confira a soma"));
+    assert_eq!((both.skills, both.tasks), (1, 3));
+    for part in [folder.as_str(), "ana@example.com", "autonomy", "folder"] {
+        assert!(!both.text.contains(part), "{part} is in {}", both.text);
+    }
+
+    accept(&team, file(&both.text), &[0, 1]).await?;
+
+    assert_eq!(names(&team).await?, ["Lia", "Lia 2", "Rui", "Rui 2"]);
+    let arrived = agent_named(&team, "Rui 2").await?;
+    assert_eq!(arrived.profile.autonomy, Autonomy::Read);
+    let automations = team.core.automations(Some(PersonId::owner())).await?;
+    let across: Vec<_> = automations
+        .iter()
+        .filter(|one| one.plan.steps.len() == 2)
+        .collect();
+    assert_eq!(across.len(), 2);
+    let came = across
+        .iter()
+        .find(|one| {
+            one.plan
+                .steps
+                .iter()
+                .any(|step| step.agent_id == arrived.id)
+        })
+        .context("the automation of the two did not come")?;
+    assert!(!came.plan.on);
+    Ok(())
+}
+
+#[tokio::test]
 async fn the_same_file_accepted_twice_makes_two_bots_that_may_only_read() -> Result<()> {
     let (team, lia) = taught().await?;
     let owner = PersonId::owner();
-    let text = team.core.bot_file(lia, ALL, owner.clone()).await?.text;
+    let text = team
+        .core
+        .bot_file(vec![lia], ALL, owner.clone())
+        .await?
+        .text;
     let read = team.core.read_bots(file(&text)).await?;
     assert_eq!(read.problem, None);
 

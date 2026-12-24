@@ -134,7 +134,7 @@ async fn told(watching: &mut Watching, kind: &str) -> Result<Value> {
 }
 
 #[tokio::test]
-async fn a_viewer_only_looks_at_a_browser() -> Result<()> {
+async fn a_viewer_does_not_reach_a_browser_and_a_member_takes_it_over() -> Result<()> {
     let running = Running::start().await?;
     let mut owner = running.tab().await?;
     let (agent, conversation) = (new_id(), new_id());
@@ -144,31 +144,13 @@ async fn a_viewer_only_looks_at_a_browser() -> Result<()> {
     owner.done(create(&conversation, &agent, "hello")).await?;
 
     let cookie = running.joined(&mut owner, "Bia", "viewer").await?;
-    let mut watching = Watching::open(&running.host, &conversation, &cookie).await?;
-    let acts = [
-        json!({"type": "take"}),
-        json!({"type": "give"}),
-        json!({"type": "go", "url": "example.com"}),
-        json!({"type": "back"}),
-        json!({"type": "forward"}),
-        json!({"type": "reload"}),
-        json!({"type": "input", "input": {"type": "text", "text": "a"}}),
-        json!({"type": "size", "width": 600, "height": 400, "scale": 1}),
-    ];
-    for act in acts {
-        watching.say(act.clone()).await?;
-        told(&mut watching, "refused")
-            .await
-            .context(act.to_string())?;
-    }
-    watching.say(json!({"type": "read"})).await?;
-    told(&mut watching, "text").await?;
+    let refused = Watching::open(&running.host, &conversation, &cookie).await;
+    assert!(refused.is_err(), "a viewer got into the browser");
 
-    // Who takes part takes it over, which the viewer sees.
     let cookie = running.joined(&mut owner, "Caio", "member").await?;
     let mut acting = Watching::open(&running.host, &conversation, &cookie).await?;
     acting.say(json!({"type": "take"})).await?;
-    watching.state(|state| state["held"] == true).await?;
+    acting.state(|state| state["held"] == true).await?;
     running.server.shutdown().await;
     Ok(())
 }
@@ -686,6 +668,31 @@ async fn a_side_conversation_stays_of_whom_it_left() -> Result<()> {
     let nothing = answer_to(&mut owner, open(&new_id())).await?;
     assert_eq!(answer_to(&mut owner, open(&aside)).await?, nothing);
     bia.done(open(&aside)).await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn two_people_do_not_see_the_servers_of_one_another() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
+    let keep = |name: &str, id: Option<&Value>| json!({"type": "keepServer", "id": id, "name": name, "address": "loja.exemplo.com"});
+    let kept = json!({"type": "keptServers"});
+    owner.done(keep("Loja", None)).await?;
+    let of_owner = owner.reply_to(kept.clone(), "keptServers").await?;
+    assert_eq!(of_owner[0]["name"], "Loja", "{of_owner}");
+    assert_eq!(bia.reply_to(kept.clone(), "keptServers").await?, json!([]));
+
+    // Nor does one rename or remove what is of the other, knowing its id.
+    let id = &of_owner[0]["id"];
+    bia.refused(keep("Minha", Some(id))).await?;
+    let forget = json!({"type": "forgetServer", "id": id});
+    answer_to(&mut bia, forget).await?;
+    assert_eq!(owner.reply_to(kept, "keptServers").await?, of_owner);
     running.server.shutdown().await;
     Ok(())
 }

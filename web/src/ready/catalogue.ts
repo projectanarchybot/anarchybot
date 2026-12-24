@@ -217,7 +217,7 @@ export function taskCards(): ReadyTaskCard[] {
       const shown = sample.steps.map(([title = '', text = ''], position) => ({ title, task: text, bot: who[position] !== null }))
       return flow({ key, subject, name: sample.name, detail: shown.map((step) => step.title).join(', '), reach, shown, steps: (workspace, id) => fromSample(workspace, key, id).steps })
     }),
-    ...automationExamples('', ['']).map(({ plan, does }, position) => {
+    ...automationExamples('').map(({ plan, does }, position) => {
       const [subject, reach] = AUTOMATION_SHELF[position]!
       return automation({
         key: `${position}`,
@@ -229,7 +229,7 @@ export function taskCards(): ReadyTaskCard[] {
         tone: 'orange',
         words: does,
         event: plan.event,
-        plan: (id, agentId) => automationExamples(id, [agentId])[position]!.plan,
+        plan: (id, agentId) => automationExamples(id, agentId)[position]!.plan,
       })
     }),
   ]

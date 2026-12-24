@@ -80,7 +80,7 @@ impl Asking {
 
     pub(super) async fn done(&mut self) -> Result<String> {
         until_done(&mut self.events, &self.id, &self.nina).await?;
-        last_text(&self.team, &self.id).await
+        Ok(verdicts(&last_text(&self.team, &self.id).await?))
     }
 
     pub(super) async fn waiting(&mut self) -> Result<()> {
@@ -105,8 +105,13 @@ impl Asking {
             asked.push(request.target);
             self.team.core.answer(request.id, Answer::Refuse).await?;
         }
-        Ok((asked, last_text(&self.team, &self.id).await?))
+        Ok((asked, verdicts(&last_text(&self.team, &self.id).await?)))
     }
+}
+
+/// What was said of each use of a tool, without the blank line that parts the words around one.
+pub(super) fn verdicts(said: &str) -> String {
+    said.replace("\n\n", "")
 }
 
 pub(super) fn autonomy(level: Autonomy) -> impl FnOnce(&mut Profile) {
@@ -232,6 +237,9 @@ async fn a_yes_lets_the_turn_go_on_and_every_use_is_a_step() -> Result<()> {
         core.answer(request.id, Answer::Refuse).await?;
 
         assert_eq!(asking.done().await?, "yes yes ", "{engine:?}");
+        // What was said on either side of the second use does not come glued together.
+        let said = last_text(&asking.team, &asking.id).await?;
+        assert_eq!(said, "yes \n\nyes ", "{engine:?}");
         let message = messages(&asking.team, &asking.id).await?.pop();
         let message = message.context("no answer")?;
         let steps: Vec<_> = message
@@ -279,12 +287,12 @@ async fn an_answer_after_the_turn_lets_only_the_same_pass() -> Result<()> {
             (Answer::Always, "yes no yes "),
         ] {
             let (mut asking, asked) = Asking::unanswered(engine).await?;
-            assert_eq!(last_text(&asking.team, &asking.id).await?, "no ");
+            assert_eq!(verdicts(&last_text(&asking.team, &asking.id).await?), "no ");
 
             // The different one is asked about, and nobody answers.
             asking.answer_then_ignore(asked, answer).await?;
 
-            let text = last_text(&asking.team, &asking.id).await?;
+            let text = verdicts(&last_text(&asking.team, &asking.id).await?);
             assert_eq!(text, said, "{engine:?} {answer:?}");
         }
     }

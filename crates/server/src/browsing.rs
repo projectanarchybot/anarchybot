@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use tokio::time::{Instant, interval_at};
 use tokio_util::sync::CancellationToken;
 
-use crate::{App, roles, wire};
+use crate::{App, wire};
 
 /// Who is watching, by the browser they signed in with, to stop them when its session ends.
 #[derive(Default)]
@@ -41,7 +41,7 @@ impl Viewers {
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
-pub(crate) enum Command {
+enum Command {
     /// The size the picture is looked at in.
     Size(Size),
     /// The last picture is on the screen.
@@ -159,7 +159,7 @@ impl Pictures {
 }
 
 /// Whose browser the window shows, to hide from who takes part the one of somebody else: with it
-/// they would act as that person. Who only looks sees what the conversation shows.
+/// they would act as that person. Who only looks does not get this far.
 #[derive(Default)]
 struct Shows {
     profile: Option<String>,
@@ -168,8 +168,7 @@ struct Shows {
 
 impl Shows {
     async fn note(&mut self, app: &App, who: &Who, profile: Option<&str>) {
-        if who.role < roles::least_in_browser(&Command::Take) || self.profile.as_deref() == profile
-        {
+        if self.profile.as_deref() == profile {
             return;
         }
         self.another = match profile {
@@ -198,9 +197,6 @@ async fn obey(
             Command::Shown | Command::Give => {}
             _ => return Some(Message::Text(wire::frame(&Told::Refused))),
         }
-    }
-    if who.role < roles::least_in_browser(&command) {
-        return Some(Message::Text(wire::frame(&Told::Refused)));
     }
     let done = match command {
         Command::Size(size) => {

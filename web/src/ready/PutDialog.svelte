@@ -9,7 +9,6 @@
   import TaskList from '../sharing/TaskList.svelte'
   import Alert from '../ui/Alert.svelte'
   import Ask from '../ui/Ask.svelte'
-  import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import LockNote from '../ui/LockNote.svelte'
   import Select from '../ui/Select.svelte'
@@ -46,7 +45,7 @@
   </Select>
 {/snippet}
 
-<Ask title={t.sharing.receiveTitle} {onclose}>
+<Ask title={t.sharing.receiveTitle} {onclose} accept={{ label: t.sharing.accept, asking, run: complete && bots.length > 0 ? accept : undefined }}>
   <div class="flex items-center gap-3.5">
     <Icon name={card.icon} color={card.tone} size={56} />
     <div class="flex min-w-0 flex-col">
@@ -89,9 +88,4 @@
   {#if bots.length === 0}<Alert>{r.noBots}</Alert>{/if}
   {#each needs as need (need)}<Alert>{need}</Alert>{/each}
   <LockNote text={r.nothingNew} />
-  {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-  {#snippet actions()}
-    <Button look="quiet" onclick={onclose}>{t.cancel}</Button>
-    <Button look="strong" class="h-10 px-4.5" aria-busy={asking.busy} onclick={complete && bots.length > 0 ? accept : undefined}>{t.sharing.accept}</Button>
-  {/snippet}
 </Ask>

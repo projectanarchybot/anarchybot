@@ -12,6 +12,7 @@
   import NoBot from '../ui/NoBot.svelte'
   import Switch from '../ui/Switch.svelte'
   import Tag from '../ui/Tag.svelte'
+  import { faceOf } from '../routines/examples'
   import { examples } from './plan'
 
   type Props = {
@@ -26,9 +27,8 @@
 
   const app = useApp()
   const words = $derived(t.automations)
-  const bots = $derived(choosable(workspace.agents).map((one) => one.id))
-  // The bots that joined last are the ones with the least to do.
-  const ready = $derived(examples(newId(), bots.toReversed()))
+  const bots = $derived(choosable(workspace.agents))
+  const ready = $derived(examples(newId()))
 </script>
 
 <main class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface">
@@ -72,13 +72,12 @@
     {#if app.participates && bots.length > 0}
       <h2 class="px-2.5 pt-5 pb-1.5 text-13 font-medium text-muted">{words.examplesTitle}</h2>
       <ul class="flex flex-col">
-        {#each ready as { plan, does } (plan.name)}
-          {const agent = $derived(app.agent(plan.steps[0]?.agentId ?? ''))}
+        {#each ready as { plan, color, does } (plan.name)}
           <li class="flex min-h-16 items-center gap-3 px-3">
-            <Bot {agent} size={36} state="listening" />
+            <Bot agent={faceOf(color)} size={36} state="listening" />
             <span class="flex min-w-0 flex-1 flex-col">
               <span class="font-medium">{plan.name}</span>
-              <span class="text-13 text-muted">{words.sentence(agent.name, does)}</span>
+              <span class="text-13 text-muted">{words.sentence(words.aBot, does)}</span>
             </span>
             <Button class="h-10 px-4 max-mid:h-11" aria-label={t.useNamed(plan.name)} onclick={() => onexample(plan)}>{t.use}</Button>
           </li>

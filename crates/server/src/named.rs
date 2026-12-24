@@ -255,12 +255,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RestoreMemoryVersion { id, .. } => vec![Page(id)],
         Command::PutMemoryPage { page } => vec![Made(Named::Page(page.id.clone()))],
         Command::AcceptBots { agent_id, .. } => vec![Made(Named::Agent(agent_id.clone()))],
+        Command::BotFile { agent_ids, .. } => agent_ids.iter_mut().map(ChangedBot).collect(),
         // A copy carries the whole way of a bot, which is for who may change it.
         Command::DuplicateBot {
             agent_id, new_id, ..
         } => vec![Made(Named::Agent(new_id.clone())), ChangedBot(agent_id)],
         Command::UpdateAgent { agent_id, .. }
-        | Command::BotFile { agent_id, .. }
         | Command::RemoveAgent { agent_id }
         | Command::SetTrust { agent_id, .. } => vec![ChangedBot(agent_id)],
         Command::Profile { agent_id }
@@ -442,6 +442,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RevealItemField { .. }
         | Command::Routines
         | Command::Rules
+        | Command::KeptServers
+        | Command::KeepServer { .. }
+        | Command::ForgetServer { .. }
         | Command::SaveItem { .. }
         | Command::SaveTool { .. }
         | Command::Search { .. }
@@ -725,6 +728,7 @@ mod tests {
         "restoreText",
         "fileChanges",
         "keepApart",
+        "forgetServer",
     ];
 
     fn carries_an_id(written: &Value) -> bool {

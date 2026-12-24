@@ -3,12 +3,13 @@
 
   // Only when a bot is taken elsewhere, or on the page where one is made.
   const takeAlong = lazy(() => import('../sharing/TakeAlong.svelte'))
+  const takeTeam = lazy(() => import('../sharing/TakeTeam.svelte'))
   const fromFile = lazy(() => import('../sharing/FromFile.svelte'))
 </script>
 
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
-  import { atWork, choosable } from '../lib/agents'
+  import { atWork, changeable, choosable } from '../lib/agents'
   import { nameProblem, type NameProblem, newProfile, roleOf, sameProfile } from '../lib/page-agents'
   import { now } from '../lib/clock.svelte'
   import { since } from '../lib/format'
@@ -60,6 +61,7 @@
   let justSaved = $state(false)
   let removing = $state(false)
   let taking = $state(false)
+  let takingTeam = $state(false)
   /** How the assistant talks with this person, which is of the person and not of the bot. */
   let persona = $state.raw<Persona>()
   let talk = $state<Talk>('warm')
@@ -67,6 +69,8 @@
   const isNew = $derived(agentId === NEW_AGENT_ID)
   const agent = $derived(app.agent(agentId))
   const others = $derived(choosable(workspace.agents).filter((other) => other.id !== agentId))
+  /** Who can go in one file: the file holds the whole way of a bot, which is for who may change it. */
+  const team = $derived(changeable(workspace.agents).filter((one) => !one.retired))
   const working = $derived(atWork(workspace, agentId))
   const assistant = $derived(agentId === app.assistantId)
   /** A bot lent only to be used is not changed, as who only reads changes none. */
@@ -188,6 +192,7 @@
             first={[
               { name: t.sharing.duplicate, chosen: () => (taking = true) },
               { name: t.sharing.download, chosen: () => (taking = true) },
+              ...(team.length > 1 ? [{ name: t.sharing.team, chosen: () => (takingTeam = true) }] : []),
             ]}
             onretired={() => location.replace(app.advanced ? AGENTS : CHATS)}
           />
@@ -331,6 +336,11 @@
 {#if taking}
   {#await takeAlong() then { default: TakeAlong }}
     <TakeAlong {agentId} name={agent.name} onclose={() => (taking = false)} />
+  {/await}
+{/if}
+{#if takingTeam}
+  {#await takeTeam() then { default: TakeTeam }}
+    <TakeTeam {team} onclose={() => (takingTeam = false)} />
   {/await}
 {/if}
 {#if removing}

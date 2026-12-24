@@ -14,6 +14,11 @@ test('an automation is made from an example, saved, tested and removed', async (
   await open(page)
   await press(page, 'Usar Marcam uma reunião')
   await expect(title(page)).toHaveValue('Marcam uma reunião')
+  // An example chooses no bot: the person does.
+  const who = page.getByRole('combobox', { name: 'Bot', exact: true })
+  await expect(page.getByRole('button', { name: 'Salvar', exact: true })).toBeDisabled()
+  await expect(who).toHaveValue('')
+  await who.selectOption({ index: 1 })
   await press(page, 'Salvar')
   await expect(inList(page, 'Marcam uma reunião')).toHaveAttribute('aria-current', 'page')
 

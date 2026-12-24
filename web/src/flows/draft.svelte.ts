@@ -32,6 +32,11 @@ export class FlowDraft {
     return keptAs(this.name, this.steps) !== this.#saved
   }
 
+  /** Some step still waits for the person to say which bot does it. */
+  get unchosen(): boolean {
+    return this.steps.some((step) => step.agentId === '')
+  }
+
   /** The steps as they are now, to be drawn or sent. */
   get plan(): PathStep[] {
     return written($state.snapshot(this.steps))
@@ -44,6 +49,7 @@ export class FlowDraft {
   }
 
   async save(app: App, onchange: (flows: Flow[]) => void): Promise<boolean> {
+    if (this.unchosen) return false
     const name = this.name.trim()
     const steps = this.plan
     const done = await this.saving.run(async () => onchange(await app.ask({ type: 'putFlow', id: this.id, name, steps })))

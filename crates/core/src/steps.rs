@@ -22,6 +22,7 @@ impl Draft<'_> {
             took_ms: None,
             added: None,
             removed: None,
+            page: matches!(call.action, Action::Browser { .. } | Action::Site { .. }),
         };
         let message_id = self.answer_id.clone();
         self.steps.insert(

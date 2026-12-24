@@ -22,8 +22,11 @@ test('a bot is muted until its time is over, and may be heard again before', asy
   await expect(muting.getByRole('radio', { name: 'Hoje' })).toBeChecked()
   await expect(muting).toContainText('Pedido de permissão continua chegando.')
   await muting.getByRole('radio', { name: '1 hora' }).check()
+  await expect(lineOf(casa, 'Dora')).not.toContainText('Calado')
   await muting.getByRole('button', { name: 'Calar' }).click()
   await expect(muting).toHaveCount(0)
+  // Beside the hour, a cut bell, said to who cannot see it.
+  await expect(lineOf(casa, 'Dora')).toContainText('Calado')
   await openMore(page, casa, 'Dora')
   await expect(itemOf(page, 'Calar')).toHaveCount(0)
   await expect(itemOf(page, 'Voltar a avisar')).toBeVisible()

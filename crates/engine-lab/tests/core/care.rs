@@ -44,9 +44,9 @@ async fn a_pause_stops_what_runs_and_it_goes_on_after() -> Result<()> {
     until_state(&mut events, &id, &nina, is_held).await?;
 
     go_on(&team, &nina).await?;
-    let working = |state: &ActivityState| matches!(state, ActivityState::Working { .. });
-    until_state(&mut events, &id, &nina, working).await?;
-    stop(&team, &mut events, &id, &nina).await
+    // It goes on in the same session, told only to continue, and may end before it is ever read
+    // as working.
+    until_done(&mut events, &id, &nina).await
 }
 
 #[tokio::test]

@@ -4,6 +4,8 @@
 mod assistant;
 #[path = "server/backups.rs"]
 mod backups;
+#[path = "server/between.rs"]
+mod between;
 #[path = "server/browser.rs"]
 mod browser;
 #[path = "server/calls.rs"]
@@ -239,6 +241,22 @@ async fn exchange_over(
     })
 }
 
+/// The request that opens the socket of a tab.
+fn upgrade(host: &str, headers: &[(&'static str, &str)]) -> Result<http::Request<()>> {
+    let mut request = format!("ws://{host}/live").into_client_request()?;
+    for (name, value) in headers {
+        request.headers_mut().insert(*name, value.parse()?);
+    }
+    Ok(request)
+}
+
+/// Enters by the path of the printed link, and returns the cookie of who came in.
+async fn entered(host: &str, path: &str) -> Result<String> {
+    let entered = exchange(host, "GET", path, &[], b"").await?;
+    ensure!(entered.status == 303, "did not get in: {}", entered.status);
+    entered.cookie()
+}
+
 struct Running {
     server: Server,
     /// `127.0.0.1:port`
@@ -303,9 +321,7 @@ impl Running {
             server,
             folders,
         };
-        let entered = running.get(&running.enter, &[]).await?;
-        ensure!(entered.status == 303, "did not get in: {}", entered.status);
-        running.cookie = entered.cookie()?;
+        running.cookie = entered(&running.host, &running.enter).await?;
         Ok(running)
     }
 
@@ -325,11 +341,7 @@ impl Running {
     }
 
     fn upgrade(&self, headers: &[(&'static str, &str)]) -> Result<http::Request<()>> {
-        let mut request = format!("ws://{}/live", self.host).into_client_request()?;
-        for (name, value) in headers {
-            request.headers_mut().insert(*name, value.parse()?);
-        }
-        Ok(request)
+        upgrade(&self.host, headers)
     }
 
     /// A tab that has not said `start` yet.
@@ -339,16 +351,7 @@ impl Running {
 
     /// A tab of the browser with this cookie.
     async fn connect_as(&self, cookie: &str) -> Result<Tab> {
-        let origin = format!("http://{}", self.host);
-        let request = self.upgrade(&[("cookie", cookie), ("origin", &origin)])?;
-        let (socket, _) = connect_async(request).await?;
-        Ok(Tab {
-            socket,
-            requests: 0,
-            run: String::new(),
-            seen: HashMap::new(),
-            workspace: Value::Null,
-        })
+        Tab::open(&self.host, cookie).await
     }
 
     async fn tab_with(&self, start: Value) -> Result<Tab> {
@@ -383,6 +386,20 @@ struct Tab {
 }
 
 impl Tab {
+    /// A tab of the browser with this cookie, at the server that answers at `host`.
+    async fn open(host: &str, cookie: &str) -> Result<Self> {
+        let origin = format!("http://{host}");
+        let request = upgrade(host, &[("cookie", cookie), ("origin", &origin)])?;
+        let (socket, _) = connect_async(request).await?;
+        Ok(Self {
+            socket,
+            requests: 0,
+            run: String::new(),
+            seen: HashMap::new(),
+            workspace: Value::Null,
+        })
+    }
+
     /// Says `start` and reads the greeting.
     async fn begun(mut self, start: Value) -> Result<Self> {
         self.say(start).await?;

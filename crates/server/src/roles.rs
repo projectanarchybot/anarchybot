@@ -4,7 +4,6 @@ use anarchy_core::Setting;
 use anarchy_store::Role;
 
 use crate::{
-    browsing,
     inside::InsideCommand,
     wire::{CallCommand, Command, GeneralCommand},
 };
@@ -90,7 +89,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Watching { .. }
         | Command::WholeFile { .. }
         | Command::BotPeople { .. }
-        | Command::Shares => Role::Viewer,
+        | Command::Shares
+        // One's own list of other servers, which changes nothing of this one.
+        | Command::KeptServers
+        | Command::KeepServer { .. }
+        | Command::ForgetServer { .. } => Role::Viewer,
         // Giving orders to the team.
         Command::AcceptFlow { .. }
         | Command::AddCalendar { .. }
@@ -314,23 +317,6 @@ pub(crate) fn is_answer(command: &Command) -> bool {
     )
 }
 
-/// The same for the socket of a browser of an agent: looking is a viewer's, anything done in it,
-/// the size the page is laid out in too, a member's.
-pub(crate) fn least_in_browser(command: &browsing::Command) -> Role {
-    use browsing::Command as Asked;
-    match command {
-        Asked::Read | Asked::Shown => Role::Viewer,
-        Asked::Back
-        | Asked::Forward
-        | Asked::Give
-        | Asked::Go { .. }
-        | Asked::Input { .. }
-        | Asked::Reload
-        | Asked::Size(_)
-        | Asked::Take => Role::Member,
-    }
-}
-
 fn inside(command: &InsideCommand) -> Role {
     match command {
         // Reading, and what each chooses to be told.
@@ -383,7 +369,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 339);
+        assert_eq!(kinds.len(), 342);
         Ok(())
     }
 }

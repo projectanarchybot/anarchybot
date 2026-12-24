@@ -29,6 +29,11 @@ const LONG_LINE: usize = 500;
 const MOST_IGNORED: usize = 20;
 const LONGEST_FIELD_NAME: usize = 40;
 
+/// Whether a file of this many bots and bytes is one that is read back.
+pub(crate) fn fits(bots: usize, bytes: usize) -> bool {
+    bots <= MOST_BOTS && bytes <= LARGEST
+}
+
 /// The file, as it is written. Every field is always there: what a file has and this does not
 /// write back is something this program does not know.
 #[derive(Debug, Default, Serialize, Deserialize)]

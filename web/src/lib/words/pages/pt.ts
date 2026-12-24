@@ -352,6 +352,8 @@ const pt = {
   /** Takes a ready one to begin from. */
   use: 'Usar',
   useNamed: (name: string) => `Usar ${name}`,
+  /** A field of who does something, before anyone was chosen. */
+  chooseBot: 'Escolha um bot',
   routinesPage: {
     add: 'Nova rotina',
     none: 'Nenhuma rotina ainda.',
@@ -733,6 +735,7 @@ const pt = {
       senhas: 'Senhas dos sites',
       dados: 'Seus dados',
       backup: 'Backup',
+      servidores: 'Seus servidores',
       pessoas: 'Pessoas',
       acesso: 'Acesso',
       lugar: 'Usar de qualquer lugar',
@@ -1065,6 +1068,7 @@ const pt = {
     withAccess: 'Quem tem acesso',
     count: (n: number) => (n === 1 ? '1 pessoa' : `${n} pessoas`),
     roles: { viewer: 'Só vê', member: 'Participa', admin: 'Administrador', owner: 'Dono' },
+    adminShort: 'Admin.',
     here: 'Agora',
     hereAt: (title: string) => `Agora, em ${title}`,
     roleOf: (name: string) => `Papel de ${name}`,
@@ -1150,6 +1154,19 @@ const pt = {
     changeCodeText: 'O código atual deixa de valer. Quem já entrou continua dentro.',
     newCode: 'Novo código para entrar:',
     count: (n: number) => (n === 1 ? '1 aparelho' : `${n} aparelhos`),
+  },
+  servers: {
+    add: 'Pôr um servidor',
+    address: 'Endereço',
+    keep: 'Guardar',
+    keeps: 'Guarda só o nome e o endereço. A senha você digita lá.',
+    badAddress: 'Esse endereço não serve. Sem https://, só um endereço de casa.',
+    thisOne: 'Este servidor',
+    here: 'Você está aqui',
+    open: 'Abrir',
+    options: (name: string) => `Mais opções de ${name}`,
+    alone: 'Tem outro anarchy, na loja ou no trabalho? Guarde o endereço aqui.',
+    apart: 'Cada um tem a própria entrada. Um não vê o que é do outro.',
   },
   places: {
     note: 'Outros aparelhos e endereços',
@@ -1827,6 +1844,7 @@ const pt = {
   contacts: {
     mute: 'Calar',
     unmute: 'Voltar a avisar',
+    muted: 'Calado',
     muteTitle: (name: string) => `Calar ${name}`,
     lasting: 'Por quanto tempo',
     hour: '1 hora',
@@ -2010,6 +2028,8 @@ const pt = {
       { name: 'Uma conta sobe muito', does: 'explica por quê', condition: 'a conta veio bem mais cara que a anterior' },
     ],
     sentence: (bot: string, task: string) => (/^\p{Ll}/u.test(task) ? `${bot} ${task}` : `${bot}: ${task}`),
+    /** Who does it in an example, which chooses nobody. */
+    aBot: 'Um bot',
     when: 'Quando',
     onlyIf: 'Só se',
     then: 'Então',
@@ -2235,6 +2255,11 @@ const pt = {
   markdownField: { write: 'Escrever', preview: 'Ver', mode: 'Modo do texto' },
   kinds: { label: 'O que ver', agents: 'Bots' },
   sharing: {
+    team: 'Mandar o time',
+    teamTitle: 'Quem vai no arquivo?',
+    teamNever: 'Vão o rosto, o jeito, o que sabem fazer e as rotinas, desligadas. Conversas, memória, contas e senhas nunca vão junto.',
+    downloadBots: (n: number) => (n === 1 ? 'Baixar 1 bot' : `Baixar ${n} bots`),
+    teamFile: 'time',
     learn: 'Aprenda a fazer isto',
     learning: 'Aprendendo',
     learnTitle: (name: string) => `${name} aprende isto?`,

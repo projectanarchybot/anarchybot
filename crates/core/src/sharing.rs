@@ -1,4 +1,4 @@
-//! Duplicating a bot, taking it as a file and receiving what a file brings.
+//! Duplicating a bot, taking one or several as a file and receiving what a file brings.
 
 use std::collections::BTreeMap;
 
@@ -16,7 +16,7 @@ use crate::{
     automations::checked_event,
     botfile::{
         ARRIVES_ASKING, BotFile, BotSource, FileAutomation, FileBot, FileProblem, FileRoutine,
-        FileSkill, FileStep, Opened, Warnings, open,
+        FileSkill, FileStep, Opened, Warnings, fits, open,
     },
     checked,
     flows::checked_steps,
@@ -31,7 +31,7 @@ pub struct Along {
     pub tasks: bool,
 }
 
-/// The file of one bot, and how much of each thing it has.
+/// The file of the bots asked for, and how much of each thing they have. `name` is of the first.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BotDownload {
@@ -106,25 +106,42 @@ pub struct Accepted {
 }
 
 impl Core {
-    /// The file of a bot, with what `person` has of it.
+    /// The file of one or several bots, with what `person` has of them.
     ///
     /// # Errors
     ///
-    /// Fails when there is no such bot.
+    /// Fails when there is no such bot, or they are more than one file brings.
     pub async fn bot_file(
         &self,
-        agent_id: AgentId,
+        agent_ids: Vec<AgentId>,
         along: Along,
         person: PersonId,
     ) -> Result<BotDownload, CoreError> {
-        let agent = self.sharable(&agent_id).await?;
-        let mut bot = self.file_bot(&agent, along, person).await?;
-        let skills = bot.skills.len();
-        let tasks = bot.routines.len() + bot.automations.len();
-        self.without_private(&mut bot).await?;
+        let mut agents = Vec::with_capacity(agent_ids.len());
+        for agent_id in &agent_ids {
+            agents.push(self.sharable(agent_id).await?);
+        }
+        let name = match agents.first() {
+            Some(first) => first.profile.name.clone(),
+            None => return Err(CoreError::Invalid("there is no such bot")),
+        };
+        let mut bots = self.file_bots(&agents, along, person).await?;
+        let skills = bots.iter().map(|bot| bot.skills.len()).sum();
+        let tasks = bots
+            .iter()
+            .map(|bot| bot.routines.len() + bot.automations.len())
+            .sum();
+        self.without_private(&mut bots).await?;
+        let text = BotFile::new(bots).written();
+        // What this program would not take back is not made.
+        if !fits(agents.len(), text.len()) {
+            return Err(CoreError::Invalid(
+                "too much for one file: choose fewer bots",
+            ));
+        }
         Ok(BotDownload {
-            name: agent.profile.name,
-            text: BotFile::new(vec![bot]).written(),
+            name,
+            text,
             skills,
             tasks,
         })
@@ -145,7 +162,8 @@ impl Core {
         person: PersonId,
     ) -> Result<(), CoreError> {
         let agent = self.sharable(&agent_id).await?;
-        let bot = self.file_bot(&agent, along, person.clone()).await?;
+        let agents = std::slice::from_ref(&agent);
+        let bots = self.file_bots(agents, along, person.clone()).await?;
         let profile = Profile {
             tools: Tools {
                 skills: Vec::new(),
@@ -156,7 +174,7 @@ impl Core {
             },
             ..agent.profile
         };
-        let arrival = arriving(&[bot], Vec::new(), &[new_id], |_| Ok(profile.clone()))?;
+        let arrival = arriving(&bots, Vec::new(), &[new_id], |_| Ok(profile.clone()))?;
         self.take_in(arrival, project_id, person).await
     }
 
@@ -317,55 +335,61 @@ impl Core {
         Ok(agent)
     }
 
-    /// What goes along with a bot. Of routines and automations, those of who asks; one that runs
-    /// a flow, looks at something of this computer first or names who sends an e-mail stays.
-    async fn file_bot(
+    /// What goes along with each bot. Of routines and automations, those of who asks; one that
+    /// runs a flow, looks at something of this computer first, names who sends an e-mail or
+    /// needs a bot that stays is left.
+    async fn file_bots(
         &self,
-        agent: &Agent,
+        agents: &[Agent],
         along: Along,
         person: PersonId,
-    ) -> Result<FileBot, CoreError> {
+    ) -> Result<Vec<FileBot>, CoreError> {
         let store = &self.inner.store;
-        let mut skills = Vec::new();
-        if along.skills {
-            for known in store.skills_of(agent.id.clone()).await? {
-                let skill = store.skill(known.id).await?;
-                skills.push(FileSkill {
-                    name: skill.card.name,
-                    about: skill.card.about,
-                    text: skill.text,
-                    icon: skill.card.icon,
-                    color: skill.card.color,
-                });
-            }
-        }
-        let (mut own_routines, mut own_automations) = (Vec::new(), Vec::new());
+        let (mut routines, mut automations) = (Vec::new(), Vec::new());
         if along.tasks {
-            own_routines = store.routines_of(person.clone()).await?;
-            own_automations = store.automations(person).await?;
+            routines = store.routines_of(person.clone()).await?;
+            automations = store.automations(person).await?;
         }
-        let profile = &agent.profile;
-        Ok(FileBot {
-            name: profile.name.clone(),
-            role: profile.role.clone(),
-            instructions: profile.instructions.clone(),
-            shape: profile.shape,
-            color: profile.color,
-            skills,
-            routines: own_routines
-                .iter()
-                .filter_map(|one| file_routine(one, &agent.id))
-                .collect(),
-            automations: own_automations
-                .iter()
-                .filter_map(|one| file_automation(one, &agent.id))
-                .collect(),
-        })
+        let going: Vec<_> = agents.iter().map(|agent| &agent.id).collect();
+        let mut bots = Vec::with_capacity(agents.len());
+        for agent in agents {
+            let mut skills = Vec::new();
+            if along.skills {
+                for known in store.skills_of(agent.id.clone()).await? {
+                    let skill = store.skill(known.id).await?;
+                    skills.push(FileSkill {
+                        name: skill.card.name,
+                        about: skill.card.about,
+                        text: skill.text,
+                        icon: skill.card.icon,
+                        color: skill.card.color,
+                    });
+                }
+            }
+            let profile = &agent.profile;
+            bots.push(FileBot {
+                name: profile.name.clone(),
+                role: profile.role.clone(),
+                instructions: profile.instructions.clone(),
+                shape: profile.shape,
+                color: profile.color,
+                skills,
+                routines: routines
+                    .iter()
+                    .filter_map(|one| file_routine(one, &agent.id))
+                    .collect(),
+                automations: automations
+                    .iter()
+                    .filter_map(|one| file_automation(one, &agent.id, &going))
+                    .collect(),
+            });
+        }
+        Ok(bots)
     }
 
-    /// Takes out of the texts the names of the people here and the values of the vault, which a
-    /// person may have written into them.
-    async fn without_private(&self, bot: &mut FileBot) -> Result<(), CoreError> {
+    /// Takes out of the texts the names of the people here, the values of the vault, the folders
+    /// of this computer and the e-mail addresses, which a person may have written into them.
+    async fn without_private(&self, bots: &mut [FileBot]) -> Result<(), CoreError> {
         let store = &self.inner.store;
         let (people, _) = store.people(now()).await?;
         let mut names = Vec::new();
@@ -378,32 +402,49 @@ impl Core {
             let vault = self.inner.accounts.vault()?;
             secrets.push(vault.unseal(&format!("secret:{id}"), &sealed)?);
         }
-        let scrubber = Scrubber::new(secrets.iter().map(|secret| secret.expose()));
+        let mut folders: Vec<_> = store
+            .projects()
+            .await?
+            .into_iter()
+            .map(|one| one.path)
+            .collect();
+        for agent in store.agents().await? {
+            folders.extend(agent.profile.folder);
+        }
+        let folders = folders.iter().map(String::as_str);
+        // A folder of one letter or two would be found inside any word.
+        let folders = folders.filter(|path| path.len() >= SHORTEST_FOLDER);
+        let values = secrets.iter().map(|secret| secret.expose());
+        let scrubber = Scrubber::new(values.chain(folders));
         let names = words_of(&names);
-        let hide = |text: &mut String| *text = without_words(&scrubber.scrub(text), &names);
-        hide(&mut bot.role);
-        hide(&mut bot.instructions);
-        for skill in &mut bot.skills {
-            hide(&mut skill.name);
-            hide(&mut skill.about);
-            hide(&mut skill.text);
-        }
-        for routine in &mut bot.routines {
-            hide(&mut routine.name);
-            hide(&mut routine.task);
-        }
-        for automation in &mut bot.automations {
-            hide(&mut automation.name);
-            automation.with.values_mut().for_each(&hide);
-            match &mut automation.only_if {
-                Some(Condition::Sentence { text }) => hide(text),
-                Some(Condition::Compare { value, .. }) => hide(value),
-                None => {}
+        let hide = |text: &mut String| {
+            *text = without_words(&without_addresses(&scrubber.scrub(text)), &names);
+        };
+        for bot in bots {
+            hide(&mut bot.role);
+            hide(&mut bot.instructions);
+            for skill in &mut bot.skills {
+                hide(&mut skill.name);
+                hide(&mut skill.about);
+                hide(&mut skill.text);
             }
-            automation
-                .steps
-                .iter_mut()
-                .for_each(|step| hide(&mut step.task));
+            for routine in &mut bot.routines {
+                hide(&mut routine.name);
+                hide(&mut routine.task);
+            }
+            for automation in &mut bot.automations {
+                hide(&mut automation.name);
+                automation.with.values_mut().for_each(&hide);
+                match &mut automation.only_if {
+                    Some(Condition::Sentence { text }) => hide(text),
+                    Some(Condition::Compare { value, .. }) => hide(value),
+                    None => {}
+                }
+                automation
+                    .steps
+                    .iter_mut()
+                    .for_each(|step| hide(&mut step.task));
+            }
         }
         Ok(())
     }
@@ -433,25 +474,36 @@ fn file_routine(routine: &Routine, agent_id: &AgentId) -> Option<FileRoutine> {
     })
 }
 
-fn file_automation(automation: &Automation, agent_id: &AgentId) -> Option<FileAutomation> {
+/// An automation goes with the bot of its first step, and only with every bot it needs.
+fn file_automation(
+    automation: &Automation,
+    agent_id: &AgentId,
+    going: &[&AgentId],
+) -> Option<FileAutomation> {
     let plan = &automation.plan;
     let names_someone =
         plan.with.values().any(|value| value.contains('@')) || plan.with.contains_key(MAIL_FROM);
-    let its_own = plan.steps.iter().all(|step| step.agent_id == *agent_id);
+    let its_own = plan
+        .steps
+        .first()
+        .is_some_and(|step| step.agent_id == *agent_id);
+    let steps = plan
+        .steps
+        .iter()
+        .map(|step| {
+            Some(FileStep {
+                bot: going.iter().position(|id| **id == step.agent_id)?,
+                task: step.task.clone(),
+                wait: step.wait,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
     (its_own && !names_someone && !automation.proposed).then(|| FileAutomation {
         name: plan.name.clone(),
         event: plan.event.clone(),
         with: plan.with.clone(),
         only_if: plan.only_if.clone(),
-        steps: plan
-            .steps
-            .iter()
-            .map(|step| FileStep {
-                bot: 0,
-                task: step.task.clone(),
-                wait: step.wait,
-            })
-            .collect(),
+        steps,
     })
 }
 
@@ -633,7 +685,36 @@ fn words_of(names: &[String]) -> Vec<String> {
 }
 
 const SHORTEST_NAME: usize = 3;
+const SHORTEST_FOLDER: usize = 4;
 const LEFT_OUT: &str = "…";
+
+/// The text with each e-mail address left out.
+fn without_addresses(text: &str) -> String {
+    let of_an_address = |c: char| c.is_alphanumeric() || "@.+-_".contains(c);
+    let mut kept = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let end = rest.find(|c| !of_an_address(c)).unwrap_or(rest.len());
+        let (word, after) = rest.split_at(end);
+        // The point that ends a sentence is not of the address.
+        let address = word.trim_end_matches('.');
+        let is_one = address
+            .split_once('@')
+            .is_some_and(|(name, host)| !name.is_empty() && host.contains('.'));
+        if is_one {
+            kept.push_str(LEFT_OUT);
+            kept.push_str(&word[address.len()..]);
+        } else {
+            kept.push_str(word);
+        }
+        let mut others = after.chars();
+        if let Some(other) = others.next() {
+            kept.push(other);
+        }
+        rest = others.as_str();
+    }
+    kept
+}
 
 /// The text with each whole word of `words` left out, however it is written.
 fn without_words(text: &str, words: &[String]) -> String {
@@ -659,6 +740,13 @@ fn without_words(text: &str, words: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_address_is_left_out_and_a_handle_is_not() {
+        let kept = without_addresses("Escreva a ana.b+x@loja.com.br. Siga @loja e a@b.");
+
+        assert_eq!(kept, "Escreva a …. Siga @loja e a@b.");
+    }
 
     #[test]
     fn a_name_is_left_out_as_a_word_and_not_inside_another() {

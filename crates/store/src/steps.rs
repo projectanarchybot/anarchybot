@@ -13,8 +13,8 @@ impl Store {
     pub async fn save_step(&self, message_id: MessageId, step: Step) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "INSERT INTO steps
-                (message, id, kind, target, status, took_ms, added, removed)
-                SELECT seq, ?2, ?3, ?4, ?5, ?6, ?7, ?8 FROM messages WHERE id = ?1
+                (message, id, kind, target, status, took_ms, added, removed, page)
+                SELECT seq, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 FROM messages WHERE id = ?1
                 ON CONFLICT DO UPDATE SET status = excluded.status, took_ms = excluded.took_ms,
                     added = excluded.added, removed = excluded.removed";
             connection.prepare_cached(sql)?.execute(params![
@@ -26,6 +26,7 @@ impl Store {
                 step.took_ms,
                 step.added,
                 step.removed,
+                step.page,
             ])?;
             Ok(())
         };
@@ -35,7 +36,7 @@ impl Store {
 
 /// The steps of a message, in the order they began.
 pub(crate) fn steps(connection: &Connection, message: i64) -> rusqlite::Result<Vec<Step>> {
-    let sql = "SELECT id, kind, target, status, took_ms, added, removed FROM steps
+    let sql = "SELECT id, kind, target, status, took_ms, added, removed, page FROM steps
         WHERE message = ?1 ORDER BY rowid";
     connection
         .prepare_cached(sql)?
@@ -48,6 +49,7 @@ pub(crate) fn steps(connection: &Connection, message: i64) -> rusqlite::Result<V
                 took_ms: row.get(4)?,
                 added: row.get(5)?,
                 removed: row.get(6)?,
+                page: row.get(7)?,
             })
         })?
         .collect()

@@ -55,6 +55,11 @@ test('the line of the day shows each bot at its hour, and an example fills a new
 
   await page.getByRole('button', { name: 'Usar Fechar o mês' }).click()
   await expect(name(page)).toHaveValue('Fechar o mês')
+  // An example chooses no bot: the person does.
+  const who = page.getByRole('combobox', { name: 'Quem faz' })
+  await expect(who).toHaveValue('')
+  await expect(page.getByRole('button', { name: 'Salvar' })).toBeDisabled()
+  await who.selectOption({ index: 1 })
   await save(page)
   await expect(inList(page, 'Fechar o mês')).toContainText('Último dia do mês, 18:00')
 })
