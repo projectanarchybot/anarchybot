@@ -9,8 +9,8 @@ use super::{
     refused, seats,
 };
 use crate::{
-    AgentId, Body, ConversationId, MeetingId, MeetingPart, MeetingState, PointKind, StoreError,
-    TurnId, TurnState, access::used, items::written,
+    AgentId, Body, ConversationId, MeetingId, MeetingPart, MeetingState, PersonId, PointKind,
+    StoreError, TurnId, TurnState, access::used, items::written,
 };
 
 /// The longest thing a bot notes, in letters, and each answer it offers.
