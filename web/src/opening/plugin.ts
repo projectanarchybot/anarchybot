@@ -3,8 +3,8 @@
 
 import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
-import { circles } from '../ui/circles'
-import { OPENING } from './motion'
+import { circles } from '../ui/circles.ts'
+import { OPENING } from './motion.ts'
 
 const STYLE = 'virtual:opening.css'
 

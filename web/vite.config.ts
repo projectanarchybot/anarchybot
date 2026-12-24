@@ -6,7 +6,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import tailwindcss from '@tailwindcss/vite'
 import type { Plugin, Rollup } from 'vite'
 import { defineConfig } from 'vitest/config'
-import { opening } from './src/opening/plugin'
+import { opening } from './src/opening/plugin.ts'
 
 // The server sends the same rules. Tested here so that nothing on the page ever needs an exception.
 const contentSecurityPolicy = readFileSync(new URL('./content-security-policy.txt', import.meta.url), 'utf8').trim()

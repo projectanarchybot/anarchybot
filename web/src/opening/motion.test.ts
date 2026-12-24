@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { circles } from '../ui/circles'
-import { OPENING, reach, scene, type Circle } from './motion'
+import { OPENING, reach, scene, STEPS, type Circle } from './motion'
 
 const drawn = circles(readFileSync(new URL('../ui/Logo.svelte', import.meta.url), 'utf8'))
-const STEPS = 24
 
 /** The logo in the middle of a screen, as the page puts it: the ring by its outer edge, its line and the balls. */
 function logo(width: number, height: number, side: number) {
@@ -16,7 +15,7 @@ function logo(width: number, height: number, side: number) {
   return { ring, line: empty.stroke * unit, balls, far: reach(ring, width, height) }
 }
 
-/** The scene as it is drawn: straight from each of the steps to the next. */
+/** The scene as it is drawn: from each step to the next, the balls by their angle and distance from the ring. */
 function shown(at: ReturnType<typeof logo>, time: number) {
   const step = Math.min(STEPS - 1, Math.floor(time * STEPS))
   const share = time * STEPS - step
@@ -24,7 +23,11 @@ function shown(at: ReturnType<typeof logo>, time: number) {
   const between = (a: number, b: number) => a + (b - a) * share
   return {
     radius: between(before!.radius, after!.radius),
-    balls: before!.balls.map((one, i) => ({ x: between(one.x, after!.balls[i]!.x), y: between(one.y, after!.balls[i]!.y), r: one.r })),
+    balls: before!.balls.map((one, i) => {
+      const angle = between(one.angle, after!.balls[i]!.angle)
+      const distance = between(one.distance, after!.balls[i]!.distance)
+      return { x: at.ring.x + Math.cos(angle) * distance, y: at.ring.y + Math.sin(angle) * distance, r: one.r }
+    }),
   }
 }
 

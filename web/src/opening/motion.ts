@@ -34,6 +34,9 @@ export const OPENING = {
   growth: 1.14,
 }
 
+/** How many steps the web cuts the way into: as many as its frames, at 60 a second. */
+export const STEPS = 24
+
 /** A `cubic-bezier` of CSS, from time to progress. */
 function bezier(x1: number, y1: number, x2: number, y2: number): (time: number) => number {
   const at = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t * t * b + t ** 3
@@ -59,7 +62,8 @@ export const reach = (ring: Circle, width: number, height: number): number =>
 
 /**
  * The scene `time` of the way through, from 0 to 1: the radius of the ring, how thick its line is and where the centre
- * of each ball is. `ring` is the empty ring of the logo by its outer edge, and `line` how thick it is there.
+ * of each ball is, also as its angle and distance from the centre of the ring. `ring` is the empty ring of the logo by
+ * its outer edge, and `line` how thick it is there.
  */
 export function scene(ring: Circle, line: number, balls: Circle[], far: number, time: number) {
   // The radius is multiplied, not added: the ring seems to grow the same from beginning to end.
@@ -77,7 +81,7 @@ export function scene(ring: Circle, line: number, balls: Circle[], far: number, 
       const turned = clamp(Math.log(radius / met) / OPENING.turned)
       const angle = from + (((OPENING.aims[index] ?? 0) * Math.PI) / 180 - from) * turned * (2 - turned)
       const away = Math.max(distance, radius + ball.r + gap)
-      return { x: ring.x + Math.cos(angle) * away, y: ring.y + Math.sin(angle) * away, r: ball.r }
+      return { x: ring.x + Math.cos(angle) * away, y: ring.y + Math.sin(angle) * away, r: ball.r, angle, distance: away }
     }),
   }
 }
