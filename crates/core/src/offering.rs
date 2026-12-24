@@ -209,7 +209,7 @@ impl Inner {
             },
             async {
                 let stopped = self.store.stopped_apps(person.clone()).await?;
-                Ok(stopped.into_iter().next())
+                Ok::<_, CoreError>(stopped.into_iter().next())
             },
             self.week_of(person.clone()),
         )?;

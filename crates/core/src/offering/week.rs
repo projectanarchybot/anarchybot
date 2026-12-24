@@ -152,7 +152,7 @@ impl Inner {
                     ..filter("expense")
                 })
                 .await?;
-                let cents = spent
+                let cents: i64 = spent
                     .iter()
                     .filter(|one| {
                         let category = one.data.get("category").and_then(|c| c.as_str());

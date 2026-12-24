@@ -3,7 +3,7 @@
 //! or answered without naming whose it is.
 
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::{AgentId, Often, PersonId, RoutineId, Store, StoreError, TurnId};
 
@@ -475,11 +475,12 @@ fn refuse(
     at: i64,
 ) -> rusqlite::Result<()> {
     let sql = "SELECT times FROM offer_refusals WHERE person_id = ?1 AND subject = ?2";
-    let times: usize = connection
+    let times: u32 = connection
         .query_row(sql, params![person, subject], |row| row.get(0))
         .optional()?
         .unwrap_or(0);
-    let days = QUIET_DAYS[times.min(QUIET_DAYS.len() - 1)];
+    let step = usize::try_from(times).unwrap_or(usize::MAX);
+    let days = QUIET_DAYS[step.min(QUIET_DAYS.len() - 1)];
     let sql = "INSERT INTO offer_refusals (person_id, subject, times, until)
         VALUES (?1, ?2, ?3, ?4) ON CONFLICT (person_id, subject)
         DO UPDATE SET times = ?3, until = ?4";

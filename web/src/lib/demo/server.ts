@@ -905,6 +905,7 @@ export class DemoServer implements Connection {
       case 'newCalendarFeed':
       case 'endCalendarFeed':
       case 'itemHistory':
+        throw new Refusal('invalid')
       case 'quiet':
       case 'offering':
       case 'answerOffer':
