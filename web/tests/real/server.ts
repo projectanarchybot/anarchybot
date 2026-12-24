@@ -142,6 +142,14 @@ export async function enter(page: Page, server: RealServer): Promise<void> {
   await page.goto(`${new URL(server.link).origin}/#/conversas`)
 }
 
+/** A conversation with a bot on a server that hears, its voice turned on. */
+export async function talkingTo(page: Page, server: RealServer): Promise<void> {
+  await enter(page, server)
+  await createAgent(page, 'Nina')
+  await begin(page, 'echo oi')
+  await turnVoiceOn(page, 'Falar')
+}
+
 /** Turns the voice on from the button that first asks for it. */
 export async function turnVoiceOn(page: Page, button: string): Promise<void> {
   await page.getByRole('button', { name: button }).click()

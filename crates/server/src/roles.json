@@ -166,6 +166,8 @@
     {"type": "meetingEnd", "id": "a"},
     {"type": "meetingKeep", "id": "a", "point": "a", "kept": false},
     {"type": "meetingConfirm", "id": "a"},
+    {"type": "notingStart", "conversationId": "a", "title": "x"},
+    {"type": "notingFinish", "id": "a", "today": "2026-01-01"},
     {"type": "callStart", "conversationId": "a", "language": "pt"},
     {"type": "callAnswer", "ringId": "a", "language": "pt"},
     {"type": "callDecline", "ringId": "a"},

@@ -200,6 +200,10 @@ export class LiveServer implements Connection {
     this.#command({ type: 'removeAttachment', conversationId, id })
   }
 
+  async notePiece(id: string, number: number, sound: Blob): Promise<number> {
+    return (await fetch(`/noting/${id}/${number}`, { method: 'POST', body: sound })).status
+  }
+
   async hear(recording: File, keep?: Keep): Promise<string> {
     const release = keep && this.#hold(keep.conversationId)
     try {

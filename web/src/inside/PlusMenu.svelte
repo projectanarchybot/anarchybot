@@ -2,6 +2,8 @@
   import { lazy } from '../lib/lazy'
 
   // Only when chosen in the menu.
+  const noting = lazy(() => import('../noting/session.svelte'))
+  const voiceDialog = lazy(() => import('../voice/VoiceDialog.svelte'))
   const usePicker = lazy(() => import('./UsePicker.svelte'))
   const roomSheet = lazy(() => import('./RoomSheet.svelte'))
   const screenPiece = lazy(() => import('../conversation/ScreenPiece.svelte'))
@@ -41,6 +43,11 @@
   let cropping = $state(false)
   // Where the screen can be shared, which a phone does not do.
   const screens = $derived(!touch.current && navigator.mediaDevices !== undefined && 'getDisplayMedia' in navigator.mediaDevices)
+  let turningOn = $state(false)
+  // Never where nothing is kept, nor beside a call or another meeting being noted.
+  const notable = $derived(
+    app.voice !== undefined && app.participates && conversation.title !== '' && !unsent(conversation) && !app.notetaking && !app.call && !app.phone.ongoing,
+  )
 
   /** The menu goes first, so that the focus is back on its button before anything else opens. */
   function choose(then: () => void) {
@@ -48,8 +55,15 @@
     then()
   }
 
+  function note() {
+    if (app.voice !== 'on') return void (turningOn = true)
+    void noting().then(({ NotingSession }) => NotingSession.start(app, conversation.id))
+  }
+
   function opening(event: ToggleEvent) {
     if (event.newState !== 'open' || !menu || !opener) return
+    // There before the touch, which the sound of the screen has to follow at once.
+    if (notable) void noting()
     hangOver(menu, opener)
     if (!unsent(conversation)) {
       // Where the size is not known, or cannot be asked, the line is not there.
@@ -86,6 +100,9 @@
     {#if add && screens}
       <MenuItem name={t.inside.piece} icon={more.monitor} onclick={() => choose(() => (cropping = true))} />
     {/if}
+    {#if notable}
+      <MenuItem name={t.noting.menu} icon="mic" onclick={() => choose(note)} />
+    {/if}
     {#if room}
       {const percent = $derived(percentOf(room.used, room.window))}
       <MenuItem name={t.inside.room} sub={t.inside.used(percent)} ruled after={more.chevronRight} onclick={() => choose(() => (looking = true))}>
@@ -106,4 +123,7 @@
 {/if}
 {#if cropping && add}
   {#await screenPiece() then { default: ScreenPiece }}<ScreenPiece onclose={() => (cropping = false)} onuse={(file) => add([file])} />{/await}
+{/if}
+{#if turningOn}
+  {#await voiceDialog() then { default: VoiceDialog }}<VoiceDialog onclose={() => (turningOn = false)} />{/await}
 {/if}

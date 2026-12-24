@@ -43,6 +43,7 @@ import {
   type Sound,
   type LinkQuality,
   type MeetingQuestion,
+  type NotingQuestion,
 } from '../protocol'
 import { DemoTeams, guestWorkspace, teamsConversations, teamsWorkspace } from './teams'
 import { DemoTeamCare, teamCareConversations, teamCareOrder, teamCareWorkspace } from './team-care'
@@ -81,6 +82,7 @@ import { DemoDesk } from './desk'
 import { DemoGeneral } from './general'
 import { DemoInside, insideConversations, insideOrder, insideInstructions, insideRoutines, insideWorkspace, type Inside } from './inside'
 import { DemoMeetings, meetingCall, meetingConversations, meetingWorkspace } from './meetings'
+import { DemoNoting } from './noting'
 import { DemoMemory } from './memory'
 import { asHouse, asViewer, DemoPeople } from './people'
 import { bringing, DOWNLOAD, LEARNED } from './sharing'
@@ -156,6 +158,7 @@ export class DemoServer implements Connection {
   #scene: Scene
   #teamCare = new DemoTeamCare()
   #meetings = new DemoMeetings()
+  #noting = new DemoNoting()
   #emit: (event: ServerEvent) => void = () => {}
   #flows = demoFlows
   #workspace: Workspace = workspace
@@ -652,7 +655,12 @@ export class DemoServer implements Connection {
       case 'meetingEnd':
       case 'meetingKeep':
       case 'meetingConfirm':
-        return this.#meet(question)
+        return this.#noting.has(question) ? this.#note(question) : this.#meet(question)
+      case 'notingStart':
+        return this.#noting.start(question)
+      case 'notingFinish':
+        this.#note(question)
+        return true
       case 'arrange':
         return this.#arrange(arranged(this.#order, this.#workspace, question))
       case 'mute':
@@ -1541,6 +1549,15 @@ export class DemoServer implements Connection {
   #putTrips(conversation: Conversation, trips: Trip[]): void {
     this.#conversations.set(conversation.id, { ...conversation, trips })
     this.#emit({ type: 'trips', conversationId: conversation.id, trips })
+  }
+
+  async notePiece(): Promise<number> {
+    return 204
+  }
+
+  #note(question: MeetingQuestion | NotingQuestion): undefined {
+    const record = this.#noting.ask(question)
+    this.#emit({ type: 'meetings', conversationId: record.conversationId, meetings: [record] })
   }
 
   #meet(question: MeetingQuestion): undefined {

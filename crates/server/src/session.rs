@@ -429,6 +429,7 @@ impl Session {
             Command::AccountLimits => return self.account_limits(request),
             Command::Call(command) => self.in_call(command).await,
             Command::Meeting(command) => self.meetings(command).await,
+            Command::Noting(command) => self.noting(command).await,
             command @ (Command::Voice
             | Command::VoiceInstall { .. }
             | Command::VoiceCancel
@@ -1446,6 +1447,7 @@ impl Session {
             | Command::AccountLimits
             | Command::Call(_)
             | Command::Meeting(_)
+            | Command::Noting(_)
             | Command::Voice
             | Command::VoiceInstall { .. }
             | Command::VoiceCancel

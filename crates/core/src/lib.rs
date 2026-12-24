@@ -62,6 +62,7 @@ mod mention;
 mod model_changes;
 mod next_ask;
 mod notices;
+mod noting;
 mod offered;
 mod patience;
 mod people;
@@ -592,6 +593,8 @@ impl Core {
             summarizing: AtomicBool::new(false),
         });
         inner.sweep_files().await?;
+        // No sound of a meeting stays, not even that of a server that fell.
+        inner.clear_notings().await?;
         // None of those outlives the server.
         inner.end_unkept(i64::MAX).await;
         inner.drop_gone_documents().await;

@@ -61,7 +61,7 @@
 
 <section class="aside-card w-full gap-4! max-mid:gap-3!" aria-label={title}>
   <div class="flex items-center gap-3.5 max-mid:gap-3">
-    <IconTile icon={more.phone} tone="violet" size={narrow.current ? 40 : 44} />
+    <IconTile icon={meeting.noted ? 'mic' : more.phone} tone="violet" size={narrow.current ? 40 : 44} />
     <div class="min-w-0 flex-1">
       <h3 class="text-18 font-semibold max-mid:text-16">{title}</h3>
       <p class="text-13 text-muted">{writtenAt(meeting.startedAt, roughNow(), false)}</p>

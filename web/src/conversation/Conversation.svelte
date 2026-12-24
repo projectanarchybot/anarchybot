@@ -19,8 +19,6 @@
   const joinedRequests = later(() => import('./JoinedRequests.svelte'))
   // Only where there is a call, or one was made, or a meeting ended.
   const phoneButton = lazy(() => import('../calls/PhoneButton.svelte'))
-  const callBar = lazy(() => import('../calls/CallBar.svelte'))
-  const elsewhere = lazy(() => import('../calls/Elsewhere.svelte'))
   const cardThread = lazy(() => import('./CardThread.svelte'))
   // Only in a group, which is where meetings are held.
   const meetingButton = lazy(() => import('../meetings/MeetingButton.svelte'))
@@ -55,6 +53,7 @@
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import LineCount from '../ui/LineCount.svelte'
+  import Ongoing from '../shell/Ongoing.svelte'
   import Composer from './Composer.svelte'
   import DayLine from './DayLine.svelte'
   import { yesOrNo } from './describe'
@@ -376,13 +375,7 @@
           {#await joinedRequests() then { default: JoinedRequests }}<JoinedRequests requests={joined} />{/await}
         </div>
       {/if}
-      {#if app.call}
-        {const call = $derived(app.call!)}
-        {#await callBar() then { default: CallBar }}<CallBar {call} />{/await}
-      {:else if app.phone.ongoing}
-        {const ongoing = $derived(app.phone.ongoing!)}
-        {#await elsewhere() then { default: Elsewhere }}<Elsewhere {ongoing} />{/await}
-      {/if}
+      <Ongoing conversationId={conversation.id} />
       {#if conversation.uploads.length > 0}
         {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}
       {/if}

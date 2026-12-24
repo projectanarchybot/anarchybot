@@ -8,10 +8,12 @@
   import { fetchRest, later, lazy } from './lib/lazy'
   import { panelPart } from './panels/load'
   import { conversationHref } from './lib/route'
+  import { remembered } from './lib/storage'
   import { t } from './lib/texts'
   import { appOfPage } from './lib/apps'
   import AppBar from './shell/AppBar.svelte'
   import Contacts from './shell/Contacts.svelte'
+  import Ongoing from './shell/Ongoing.svelte'
   import Logo from './ui/Logo.svelte'
 
   type Props = { app: App }
@@ -74,11 +76,18 @@
   const linkDialog = lazy(() => import('./teams/LinkDialog.svelte'))
   const meetingPage = lazy(() => import('./meetings/PlanPage.svelte'))
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
-  const callBar = lazy(() => import('./calls/CallBar.svelte'))
-  const elsewhere = lazy(() => import('./calls/Elsewhere.svelte'))
   const ringing = lazy(() => import('./calls/Ringing.svelte'))
+  const notingSession = lazy(() => import('./noting/session.svelte'))
 
   onMount(fetchRest)
+
+  // Notes left when the page was closed, which only who took them sees.
+  let restored = false
+  $effect(() => {
+    if (restored || !workspace || !remembered.read('noting')) return
+    restored = true
+    void notingSession().then(({ NotingSession }) => NotingSession.restore(app))
+  })
 
   // The call of an address that was kept, or loaded again, is no longer there.
   $effect(() => {
@@ -308,16 +317,10 @@
     </div>
   {/if}
 
-  <!-- Pages with no field of their own still say a call is on. -->
-  {#if (app.call || app.phone.ongoing) && !['call', 'conversation'].includes(app.route.page)}
-    <div class="fixed inset-x-3 bottom-3 z-10 mx-auto max-w-105">
-      {#if app.call}
-        {const call = $derived(app.call!)}
-        {#await callBar() then { default: CallBar }}<CallBar {call} />{/await}
-      {:else}
-        {const ongoing = $derived(app.phone.ongoing!)}
-        {#await elsewhere() then { default: Elsewhere }}<Elsewhere {ongoing} />{/await}
-      {/if}
+  <!-- Pages with no field of their own still say a call is on, or that a meeting is noted. -->
+  {#if (app.call || app.phone.ongoing || app.notetaking) && !['call', 'conversation'].includes(app.route.page)}
+    <div class="fixed inset-x-3 bottom-3 z-10 mx-auto flex max-w-105 flex-col gap-2">
+      <Ongoing />
     </div>
   {/if}
   {#if app.phone.ringing && !app.call}

@@ -10,7 +10,7 @@ use anarchy_store::{
 use crate::{
     inside::InsideCommand,
     team_care::TeamCareCommand,
-    wire::{CallCommand, CareCommand, Command, GeneralCommand, MeetingCommand},
+    wire::{CallCommand, CareCommand, Command, GeneralCommand, MeetingCommand, NotingCommand},
 };
 
 pub(crate) enum Thing<'a> {
@@ -105,6 +105,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             conversation_id, ..
         })
         | Command::Meeting(MeetingCommand::Plan {
+            conversation_id, ..
+        })
+        | Command::Noting(NotingCommand::Start {
             conversation_id, ..
         })
         | Command::Typing {
@@ -347,6 +350,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | MeetingCommand::Keep { .. }
             | MeetingCommand::Confirm { .. },
         )
+        | Command::Noting(NotingCommand::Finish { .. })
         | Command::CancelWait { .. }
         | Command::ChangeList { .. }
         | Command::CloseTerminal { .. }
@@ -689,6 +693,8 @@ mod tests {
         "meetingConfirm",
         // Only of its owner, or of the server's, which is looked up where it is done.
         "removeBrowserProfile",
+        // Notes of whoever asks: the core looks for them among that person's.
+        "notingFinish",
         // Of everybody.
         "project",
         "skill",

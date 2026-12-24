@@ -802,6 +802,8 @@ export type Meeting = {
   byVoice: boolean
   /** Began by the clock, without the person. */
   alone: boolean
+  /** Taken by a person of a meeting of people, not held by bots. */
+  noted: boolean
   toBoard: boolean
   every: Every
   /** Monday is 1. */
@@ -1998,7 +2000,15 @@ export type TeamCareQuestion =
   | { type: 'changeBots'; projectId: string; changes: BotChange[] }
   | { type: 'boardLine' }
 
+/** Notes of a meeting of people. The sound goes apart, by `Connection.notePiece`. */
+export type NotingQuestion =
+  /** Only a touch of the person leads to this. */
+  | { type: 'notingStart'; conversationId: string; title: string }
+  /** `today` is the day where the person is, `YYYY-MM-DD`. Answers whether anything was heard. */
+  | { type: 'notingFinish'; id: string; today: string }
+
 export type Question =
+  | NotingQuestion
   /** A piece of an answer goes to a side subject, a new conversation. */
   | { type: 'takeAside'; conversationId: string; messageId: string; newConversationId: string }
   /** What a side subject found goes back to the conversation it left. */
@@ -2855,6 +2865,8 @@ type ReplyData = {
   tools: ToolsStatus
   toolTrial: ToolTrial
   callId: string
+  notingId: string
+  noted: boolean
   said: 'allowed' | 'refused' | 'needsTouch' | 'unsure'
   listening: Listening
   changedSince: string
@@ -2889,6 +2901,8 @@ export const ANSWERED_IN = {
   saveTool: 'tools',
   setNewBot: 'tools',
   callStart: 'callId',
+  notingStart: 'notingId',
+  notingFinish: 'noted',
   answerSaid: 'said',
   listening: 'listening',
   callAnswer: 'callId',
@@ -3150,6 +3164,8 @@ export interface Connection {
   device?(look: Look): void
   attach?(conversationId: string, files: File[]): void
   removeAttachment?(conversationId: string, id: string): void
+  /** Sends one piece of what is noted, and answers with the status of the server. Fails when it cannot be reached. */
+  notePiece?(id: string, number: number, sound: Blob): Promise<number>
   /** What was said in a recording, written down. */
   hear?(recording: File, keep?: Keep): Promise<string>
   /** The samples of something that can be listened to, as they arrive. */
