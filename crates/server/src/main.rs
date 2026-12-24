@@ -5,6 +5,7 @@ mod desktop;
 use std::{
     env,
     ffi::{OsStr, OsString},
+    io::{self, Write as _},
     net::{IpAddr, Ipv4Addr},
     path::{self, Path, PathBuf},
     process::ExitCode,
@@ -120,8 +121,13 @@ async fn run() -> Result<()> {
     if let Some(data) = chosen {
         warn_of_readers(&data);
     }
-    println!("Open {}", server.link());
-    println!("or enter the code {}", server.code());
+    // Whoever started it may read the link and close: that is no reason to end.
+    let _ = writeln!(
+        io::stdout(),
+        "Open {}\nor enter the code {}",
+        server.link(),
+        server.code()
+    );
     let restart = tokio::select! {
         asked = stop.asked() => asked.map(|()| false)?,
         () = server.restart_asked() => true,
