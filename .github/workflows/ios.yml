@@ -41,13 +41,6 @@ jobs:
         working-directory: web
       - name: Words, colours and drawings from the web
         run: ios/ci/generate
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: generated
-          path: |
-            ios/Shared/Sources/AnarchyShared/Generated
-            ios/App/Generated
-          retention-days: 1
 
       - name: Server with the imitated engine
         if: ${{ !cancelled() }}
@@ -143,7 +136,8 @@ jobs:
             jq -r '[.devices | to_entries[] | select(.key | test("iOS-26")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl boot "$device"
           xcodebuild test -project ios/Anarchy.xcodeproj -scheme Anarchy -destination "id=$device" \
-            -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/result.xcresult" -quiet
+            -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/result.xcresult" -quiet \
+            -IDEBuildingContinueBuildingAfterErrors=YES
       - name: Measures, on a simulator
         if: ${{ !cancelled() }}
         run: |

@@ -30,9 +30,8 @@ struct Chat: View {
         VStack(spacing: 0) {
             Header(title: title(names), under: names) {
                 if !attachments.isEmpty {
-                    IconButton(art: Icons.paperclip, label: words.conversationMenu_attachments(attachments.count)) {
-                        listing.toggle()
-                    }
+                    let label = "\(words.conversationMenu_attachments), \(attachments.count)"
+                    IconButton(art: Icons.paperclip, label: label) { listing.toggle() }
                 }
                 if let working, let id {
                     PillButton(text: words.stopHere, height: 40) {
