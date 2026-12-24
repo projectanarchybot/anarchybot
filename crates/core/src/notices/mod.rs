@@ -608,7 +608,7 @@ impl Inner {
                 let at = |time| {
                     Timestamp::from_millisecond(time)
                         .unwrap_or_default()
-                        .to_zoned(zone.clone())
+                        .to_zoned_datetime(zone.clone())
                         .datetime()
                 };
                 let kind = Kind::CameBack {
