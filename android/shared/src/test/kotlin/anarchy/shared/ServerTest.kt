@@ -323,9 +323,21 @@ class ServerTest {
                     "automations" in state.read &&
                     state.readAs("flows", ListSerializer(Flow.serializer())).orEmpty().isNotEmpty()
             }
-        val kept = read.readAs("automations", Listed.serializer(Automation.serializer()))?.list.orEmpty().single()
+        val kept =
+            read
+                .readAs("automations", Listed.serializer(Automation.serializer()))
+                ?.list
+                .orEmpty()
+                .single()
         assertEquals(planOf(automation), planOf(kept))
-        assertEquals(steps, read.readAs("flows", ListSerializer(Flow.serializer())).orEmpty().single().steps)
+        assertEquals(
+            steps,
+            read
+                .readAs("flows", ListSerializer(Flow.serializer()))
+                .orEmpty()
+                .single()
+                .steps,
+        )
         theSettingsAreAnswered(session)
     }
 

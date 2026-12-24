@@ -18,7 +18,6 @@ import anarchy.shared.contract.Flow
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.PathStep
 import anarchy.shared.contract.RunStep
-import anarchy.shared.contract.Way as StepWay
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.PageWords
@@ -63,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import anarchy.shared.contract.Way as StepWay
 
 private const val NONE = -1
 private const val WHEN_MOST = 120
@@ -222,8 +222,12 @@ private fun StepNode(
     // What a way says where it is one of several: the words that lead to this step.
     val led =
         draft.steps
-            .flatMap { it.ways.orEmpty().takeIf { ways -> ways.size > 1 }.orEmpty() }
-            .find { it.to == at }
+            .flatMap {
+                it.ways
+                    .orEmpty()
+                    .takeIf { ways -> ways.size > 1 }
+                    .orEmpty()
+            }.find { it.to == at }
             ?.condition
     val (said, tone) =
         when (run?.state) {
@@ -280,7 +284,10 @@ private fun StepPanel(
     val number = at + 1
     val person = step.agentId == null
     val ways = step.ways.orEmpty()
-    val later = draft.steps.indices.drop(at + 1).map { "$it" to stepName(pages, draft.steps[it], it) }
+    val later =
+        draft.steps.indices
+            .drop(at + 1)
+            .map { "$it" to stepName(pages, draft.steps[it], it) }
 
     fun set(how: PathStep) = change(draft.steps.toMutableList().also { it[at] = how }, at)
 
