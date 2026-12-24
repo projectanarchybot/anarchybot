@@ -64,7 +64,14 @@ class ConfigureActivity : ComponentActivity() {
         val widget = widgetOf(this, id)
         val session = graph.session
         // Nothing to choose from yet: the widget itself says what to do first.
-        if (widget == null || session == null || (widget.needsBot && session.state.value.bots.isEmpty())) {
+        if (widget == null ||
+            session == null ||
+            (
+                widget.needsBot &&
+                    session.state.value.bots
+                        .isEmpty()
+            )
+        ) {
             finishWith(id)
             return
         }

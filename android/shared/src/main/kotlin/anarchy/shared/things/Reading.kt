@@ -19,8 +19,7 @@ private const val MENU_DAYS = 7L
 
 private fun JsonObject.words(name: String): String = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
 
-private fun JsonObject.list(name: String): List<String> =
-    (get(name) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+private fun JsonObject.list(name: String): List<String> = (get(name) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
 
 private fun JsonObject.number(name: String): Long? = (get(name) as? JsonPrimitive)?.longOrNull
 

@@ -164,6 +164,7 @@ fun picturesOfWidgets(
         context.createConfigurationContext(
             Configuration(context.resources.configuration).apply { fontScale = LARGEST_LETTERS },
         )
+
     fun keep(
         name: String,
         image: Bitmap,

@@ -179,7 +179,11 @@ private fun waiting(
         input.requests(bot).firstOrNull()
             ?: return Scene.Note(w.app_nothingWaits, w.app_widgetAbout_waiting, Tap.Open(HOME), Icons.check, "green")
     val kind = request.approval.kind
-    val name = input.team?.agent(request.agentId)?.name.orEmpty()
+    val name =
+        input.team
+            ?.agent(request.agentId)
+            ?.name
+            .orEmpty()
     val sends = kind == SENDS
     val title = if (sends) w.mayISend else w.wants(name, w.requestNames[kind] ?: kind)
     val line = if (choice.text) request.title.ifEmpty { request.approval.target } else w.app_unlockToRead

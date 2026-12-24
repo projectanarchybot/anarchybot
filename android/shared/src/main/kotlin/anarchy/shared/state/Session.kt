@@ -111,13 +111,13 @@ class Session(
     fun ask(
         command: Command,
         done: (Frame.Reply) -> Unit,
-    ) = link.tell(command, done)
+    ) = link.tell(command, reply = done)
 
     /** Sent on this connection only: without an answer, `done` is told `UNANSWERED`. */
     fun askOnce(
         command: Command,
         done: (Frame.Reply) -> Unit,
-    ) = link.tell(command, done, once = true)
+    ) = link.tell(command, once = true, reply = done)
 
     fun open(conversationId: String) = link.tell(Commands.open(conversationId))
 

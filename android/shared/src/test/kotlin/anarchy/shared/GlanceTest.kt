@@ -130,12 +130,17 @@ class GlanceTest {
     fun aBillPutOffOrPaidLeavesAndItsValueIsHiddenUnlessAsked() {
         val bill =
             item("b", "bill", "Conta de luz").copy(
-                data = JsonObject(mapOf("amount" to JsonObject(mapOf("cents" to JsonPrimitive(14890), "currency" to JsonPrimitive("BRL"))))),
+                data =
+                    JsonObject(
+                        mapOf("amount" to JsonObject(mapOf("cents" to JsonPrimitive(14890), "currency" to JsonPrimitive("BRL")))),
+                    ),
             )
         val choice = Choice(SERVER, PERSON)
         val shown = scene<Scene.Bill>(Glance.Bill, input(choice = choice, items = listOf(bill)))
         assertEquals("—", shown.amount)
-        assertTrue(scene<Scene.Bill>(Glance.Bill, input(choice = choice.copy(money = true), items = listOf(bill))).amount.contains("148,90"))
+        assertTrue(
+            scene<Scene.Bill>(Glance.Bill, input(choice = choice.copy(money = true), items = listOf(bill))).amount.contains("148,90"),
+        )
         for (deed in listOf(Deed.Later, Deed.Done)) {
             val pressed = listOf(Act(deed, "b", "bill", 1))
             scene<Scene.Note>(Glance.Bill, input(choice = choice, items = listOf(bill), pressed = pressed))

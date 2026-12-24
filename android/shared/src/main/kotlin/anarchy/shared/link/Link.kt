@@ -137,8 +137,8 @@ class Link(
 
     fun tell(
         command: Command,
-        reply: ((Frame.Reply) -> Unit)? = null,
         once: Boolean = false,
+        reply: ((Frame.Reply) -> Unit)? = null,
     ) {
         val conversationId = command.conversationId
         if (command.type == "open" && conversationId != null) shown.putIfAbsent(conversationId, null)

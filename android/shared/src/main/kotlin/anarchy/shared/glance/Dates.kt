@@ -38,8 +38,7 @@ private fun Words.written(
         .replace("-feira", "")
 
 /** `Quarta, 23 de dezembro`. */
-fun Words.longDay(day: LocalDate): String =
-    written(day, "EEEE, d 'de' MMMM", "EEEE, d MMMM").replaceFirstChar { it.titlecase(locale) }
+fun Words.longDay(day: LocalDate): String = written(day, "EEEE, d 'de' MMMM", "EEEE, d MMMM").replaceFirstChar { it.titlecase(locale) }
 
 /** A day near enough goes by its name. */
 fun Words.shortDay(

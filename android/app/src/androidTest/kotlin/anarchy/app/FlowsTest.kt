@@ -272,18 +272,6 @@ class FlowsTest {
             ?.workspace
             ?.requests
 
-    /** Not asked of Compose: with the app out of sight, its wait for a still screen has no end. */
-    private fun until(
-        otherwise: String,
-        holds: () -> Boolean,
-    ) {
-        val end = SystemClock.uptimeMillis() + PATIENCE_MS
-        while (!holds()) {
-            assertTrue(otherwise, SystemClock.uptimeMillis() < end)
-            SystemClock.sleep(LOOK_MS)
-        }
-    }
-
     private fun answeringFromANotice() {
         instrumentation.runOnMainSync { graph.choices.keepOpen(true) }
         instrumentation.runOnMainSync {

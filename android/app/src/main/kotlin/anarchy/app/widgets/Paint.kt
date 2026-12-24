@@ -73,8 +73,7 @@ class Paint(
         art: Art,
         size: Int,
         color: String? = null,
-    ): Bitmap =
-        iconPicture(art, color?.let { palette.tone(it) } ?: Color.White, pixels(size), lit = color != null).asAndroidBitmap()
+    ): Bitmap = iconPicture(art, color?.let { palette.tone(it) } ?: Color.White, pixels(size), lit = color != null).asAndroidBitmap()
 
     fun mark(size: Int): Bitmap = markPicture(palette.ink, { palette.named(it) }, pixels(size)).asAndroidBitmap()
 

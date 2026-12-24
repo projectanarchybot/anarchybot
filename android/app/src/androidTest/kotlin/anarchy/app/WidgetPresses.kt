@@ -11,7 +11,6 @@ import anarchy.shared.contract.Wire
 import anarchy.shared.glance.Act
 import anarchy.shared.glance.Deed
 import android.content.Context
-import android.os.SystemClock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -20,12 +19,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import java.time.LocalDate
 import java.util.UUID
 
 private const val PATIENCE_MS = 30_000L
-private const val LOOK_MS = 100L
 
 private fun Graph.reply(command: Command): Frame.Reply =
     runBlocking {
@@ -37,17 +34,6 @@ private fun Graph.reply(command: Command): Frame.Reply =
 private fun Graph.tasks(done: Boolean): List<Item> {
     val items = reply(Commands.itemsOfKind("task", 0, done)).body["items"] ?: return emptyList()
     return Wire.decodeFromJsonElement(ListSerializer(Item.serializer()), items)
-}
-
-private fun until(
-    otherwise: String,
-    holds: () -> Boolean,
-) {
-    val end = SystemClock.uptimeMillis() + PATIENCE_MS
-    while (!holds()) {
-        assertTrue(otherwise, SystemClock.uptimeMillis() < end)
-        SystemClock.sleep(LOOK_MS)
-    }
 }
 
 fun pressingAWidget(

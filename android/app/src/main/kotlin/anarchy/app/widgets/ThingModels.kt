@@ -36,8 +36,7 @@ private const val TALL = 250
 
 /** A line grows with the letters of the system. */
 @Composable
-private fun rowHeight(least: Int): Int =
-    max(least, (ROW_LINE * LocalContext.current.resources.configuration.fontScale).toInt() + ROW_AIR)
+private fun rowHeight(least: Int): Int = max(least, (ROW_LINE * LocalContext.current.resources.configuration.fontScale).toInt() + ROW_AIR)
 
 /** How many lines of `height` fit under what takes `taken` of the card. */
 @Composable
@@ -101,7 +100,9 @@ fun Day(
     }
     val moment = rowHeight(MOMENT)
     // The head, the button under all and the line between take their room first.
-    val room = LocalSize.current.height.value.toInt() - PADDING * 2 - 60 - 52 - 9
+    val room =
+        LocalSize.current.height.value
+            .toInt() - PADDING * 2 - 60 - 52 - 9
     val moments = day.moments.take((room / moment).coerceAtLeast(0))
     val tasks = day.tasks.take(((room - moments.size * moment) / rowHeight(ROW)).coerceAtLeast(0))
     Surface(paint, day.talk.tap, "${day.title}, ${day.date}", day.since) {

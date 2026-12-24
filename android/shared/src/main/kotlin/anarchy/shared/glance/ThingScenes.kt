@@ -240,7 +240,11 @@ internal fun shopping(input: Input): Scene {
             // One still on its way has nothing to be marked on.
             Check(entry.title, done, entry.field("quantity"), Tap.Do(act).takeUnless { entry.version == 0 })
         }
-    val bot = input.team?.assistantId ?: input.team?.bots?.firstOrNull()?.id
+    val bot =
+        input.team?.assistantId ?: input.team
+            ?.bots
+            ?.firstOrNull()
+            ?.id
     val more = Key(w.app_addMore, bot?.let { talkTo(it, "lista") } ?: Tap.Open(NEW_BOT), art = Icons.plus)
     val line =
         when {
