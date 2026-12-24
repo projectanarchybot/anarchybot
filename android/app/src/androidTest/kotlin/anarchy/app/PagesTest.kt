@@ -18,7 +18,6 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PagesTest : Walking("pages") {
-
     @Test
     fun aWalkThroughThePages() {
         graph.guarded = false
@@ -72,7 +71,7 @@ class PagesTest : Walking("pages") {
         picture("listas")
         everythingIsNamed()
         tap(tag("createList"))
-        node(tag("nameText")).performTextInput("Mercado")
+        node(tag("nameText")).performTextInput("Compras")
         press(tag("nameSave"))
         await(hasText(pages.things_emptyList))
         node(tag("listText")).performTextInput("2 pacotes de café, ovos")
@@ -98,11 +97,11 @@ class PagesTest : Walking("pages") {
 
         goBack()
         tap(tag("note"))
-        node(tag("noteText")).performTextInput("leite na lista Mercado")
+        node(tag("noteText")).performTextInput("leite na lista Compras")
         picture("anotar")
         everythingIsNamed()
         press(tag("saveNote"))
-        tap(hasText("Mercado"))
+        tap(hasText("Compras"))
         await(hasText("Leite"))
         goBack()
     }
