@@ -43,6 +43,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.paneTitle
@@ -179,8 +181,13 @@ private fun Facing(
     middle: @Composable ColumnScope.() -> Unit,
     controls: @Composable RowScope.() -> Unit,
 ) {
+    val panel = LocalColors.current.panel
     Column(
-        Modifier.fillMaxSize().background(LocalColors.current.panel).padding(horizontal = 12.dp, vertical = 24.dp),
+        Modifier
+            .fillMaxSize()
+            // All of one colour, under the bars of the system too, which what is around keeps clear.
+            .drawBehind { drawRect(panel, Offset(-size.width, -size.height), size * 3f) }
+            .padding(horizontal = 12.dp, vertical = 24.dp),
         Arrangement.spacedBy(20.dp),
         Alignment.CenterHorizontally,
     ) {

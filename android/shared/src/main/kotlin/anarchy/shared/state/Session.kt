@@ -10,6 +10,7 @@ import anarchy.shared.contract.Event
 import anarchy.shared.contract.Frame
 import anarchy.shared.contract.Home
 import anarchy.shared.contract.Listening
+import anarchy.shared.contract.Me
 import anarchy.shared.contract.Message
 import anarchy.shared.contract.Older
 import anarchy.shared.contract.Phone
@@ -69,6 +70,9 @@ class Session(
 
     private var keeping: Job? = null
     private var kept = TeamState()
+
+    /** Who the person is when not the owner: said on each connection, and part of every workspace of it. */
+    private var me: Me? = null
 
     private val link =
         Link(
@@ -287,7 +291,7 @@ class Session(
     private fun take(frame: Frame) {
         when (frame) {
             is Frame.Teams -> {
-                mutable.update { it.copy(workspace = frame.workspace) }
+                mutable.update { it.copy(workspace = frame.workspace.copy(me = me)) }
                 keepSoon()
             }
             is Frame.Change -> {
@@ -311,7 +315,10 @@ class Session(
             is Frame.Call -> call?.news(frame.news)
             is Frame.Phoned -> mutable.update { it.copy(phone = frame.phone) }
             // The server says the calls again where there are any.
-            is Frame.Welcome -> mutable.update { it.copy(phone = Phone()) }
+            is Frame.Welcome -> {
+                me = frame.me
+                mutable.update { it.copy(phone = Phone()) }
+            }
             else -> Unit
         }
     }

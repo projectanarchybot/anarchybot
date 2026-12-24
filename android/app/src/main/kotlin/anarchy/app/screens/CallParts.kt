@@ -35,6 +35,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,20 +49,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlin.math.min
 
 private const val SECOND_MS = 1_000L
+private const val LARGEST_NAMES = 1.25f
 
 /** The time, counted by the second. */
 @Composable
@@ -187,7 +192,11 @@ fun Island(
     modifier: Modifier = Modifier,
     controls: @Composable RowScope.() -> Unit,
 ) = LitPill(modifier.fillMaxWidth(), radius = 42.dp) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 18.dp), content = controls)
+    // The names stop growing where the largest letters of the web do: past it their words break in two.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, min(density.fontScale, LARGEST_NAMES))) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 18.dp), content = controls)
+    }
 }
 
 /** A round button of the island, with its name under it. `pressed` where it stays on or off. */
