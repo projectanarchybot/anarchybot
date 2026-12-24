@@ -76,6 +76,13 @@ fun MessageRow(
     val colors = LocalColors.current
     val w = LocalWords.current
     val agentId = message.agentId
+    val form = message.form
+    if (agentId == null && form != null) {
+        // What a form brought is from outside the house: it stands on the side of what comes in.
+        val running = state.workspace?.runs.orEmpty().any { it.conversationId == conversationId && it.state == "running" }
+        FormCard(state, form, message.at, running)
+        return
+    }
     if (agentId == null) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             state.otherPerson(message.by)?.let { Say(it, size = LetterSizes.s13, color = colors.muted) }

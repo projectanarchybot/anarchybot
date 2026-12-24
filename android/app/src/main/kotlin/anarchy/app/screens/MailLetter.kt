@@ -238,8 +238,9 @@ private fun Reply(
         }
         if (!reply) Say(draft.subject, size = LetterSizes.s13, color = colors.muted)
         if (conflict) {
-            Say(pages.mailPage_changedNote)
-            Say(draft.text, color = colors.muted)
+            Meanwhile(pages.mailPage_changedNote, pages.mailPage_text, draft.text, text, { over = draft.changedAt }) {
+                edited = null
+            }
         }
         if (state.participates) {
             Field(

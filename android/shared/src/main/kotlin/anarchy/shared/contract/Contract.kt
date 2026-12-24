@@ -288,6 +288,23 @@ data class Message(
     val by: String? = null,
     /** What the bot changed of how things are, which the person can take back. */
     val adjustments: List<Adjustment> = emptyList(),
+    /** What a form opened by a link brought, shown as a card. */
+    val form: ArrivedForm? = null,
+)
+
+@Serializable
+data class FormAnswer(
+    val label: String = "",
+    val kind: String = "",
+    val value: String = "",
+)
+
+@Serializable
+data class ArrivedForm(
+    val title: String = "",
+    val from: String? = null,
+    val agentId: String = "",
+    val answers: List<FormAnswer> = emptyList(),
 )
 
 @Serializable

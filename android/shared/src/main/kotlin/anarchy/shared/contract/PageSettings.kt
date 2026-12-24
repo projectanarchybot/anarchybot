@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 @Serializable
 data class AgentUsage(
@@ -101,6 +102,10 @@ data class NamedRole(
     val id: String,
     val name: String = "",
     val role: String = "member",
+    /** Whether it authorizes requests and spending. */
+    val answers: Boolean = false,
+    /** The bots it may use; absent: all of them. */
+    val bots: List<String>? = null,
 )
 
 /** `public` says whether a link works on other computers. */
@@ -139,13 +144,32 @@ object SettingsCommands {
 
     fun people() = plain("people")
 
+    /** With `places` and `endsAt`, a link for that many people. */
     fun invite(
         label: String,
         role: String,
+        places: Int? = null,
+        endsAt: Long? = null,
     ) = plain("invite") {
         put("label", label)
         put("role", role)
+        places?.let { put("places", it) }
+        endsAt?.let { put("endsAt", it) }
     }
+
+    // Written field by field: the server takes none as understood.
+    fun putRole(named: NamedRole) =
+        plain("putRole") {
+            putJsonObject("named") {
+                put("id", named.id)
+                put("name", named.name)
+                put("role", named.role)
+                put("answers", named.answers)
+                named.bots?.let { bots -> putJsonArray("bots") { bots.forEach { add(it) } } }
+            }
+        }
+
+    fun removeRole(id: String) = plain("removeRole") { put("id", id) }
 
     fun inviteLink(id: String) = plain("inviteLink") { put("id", id) }
 

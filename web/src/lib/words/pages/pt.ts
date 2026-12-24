@@ -1412,8 +1412,9 @@ const pt = {
     nobody: 'Ninguém',
     cares: 'Cuida de pessoas e bots, sem ver o particular',
     watches: 'Só veem',
-    talks: (bots: number | undefined, answers: boolean) =>
-      `Conversam com ${bots === undefined ? 'todos os bots' : bots === 1 ? '1 bot' : `${bots} bots`}${answers ? '' : ', sem gastar'}`,
+    // A count below zero is every bot: the phone apps carry these words and have no "undefined".
+    talks: (count: number, answers: boolean) =>
+      `Conversam com ${count < 0 ? 'todos os bots' : count === 1 ? '1 bot' : `${count} bots`}${answers ? '' : ', sem gastar'}`,
   },
   botUse: {
     title: (name: string) => `Quem usa ${name}`,

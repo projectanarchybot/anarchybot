@@ -71,7 +71,8 @@ const TURNED = new Set(['things.kinds'])
 const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'mailPage', 'routinesPage', 'watches', 'write', 'automations', 'flows', 'form', 'usagePage', 'limits',
   'estimated', 'outOf', 'chooseBot', 'settingsPage', 'accounts', 'access', 'people', 'services', 'team', 'location', 'teamCare',
   'sharing.duplicate', 'sharing.alongTitle', 'sharing.face', 'sharing.knows', 'sharing.learned', 'sharing.tasks',
-  'sharing.arriveOffCount', 'sharing.never', 'skills.title', 'otherTools.ownChoice']
+  'sharing.arriveOffCount', 'sharing.never', 'skills.title', 'otherTools.ownChoice', 'namedRoles', 'meanwhile',
+  'flowForm.from', 'flowForm.arrivedNow', 'flowForm.arrived', 'flowForm.began', 'flowForm.read', 'flowForm.onDay']
 /** Of the flow laid out in space and of its versions, which the apps do not show: what they take cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads', 'flows.savedBy'])
 
@@ -201,7 +202,7 @@ function formula(written, name) {
 
 /** Built code no longer says the types: the name of the parameter does. */
 const NUMBERS = new Set(['n', 'km', 'way', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'requests', 'count', 'at', 'of', 'times', 'rows'])
-const BOOLEANS = new Set(['mine', 'pressure', 'weekend'])
+const BOOLEANS = new Set(['mine', 'pressure', 'weekend', 'answers', 'near'])
 const LISTS = new Set(['others', 'amounts'])
 const typeOf = (name) => (NUMBERS.has(name) ? 'number' : BOOLEANS.has(name) ? 'boolean' : LISTS.has(name) ? 'list' : 'string')
 

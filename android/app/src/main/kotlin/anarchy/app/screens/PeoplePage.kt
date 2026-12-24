@@ -1,5 +1,5 @@
-// Who is let in: inviting one person, the role of each and taking somebody out (web/src/people). A
-// link for several, by e-mail, and the roles with a name are made on the web.
+// Who is let in: inviting one person or several, the role of each, taking somebody out and the roles
+// with a name (web/src/people).
 package anarchy.app.screens
 
 import anarchy.app.MainActivity
@@ -12,6 +12,7 @@ import anarchy.app.ui.IconButton
 import anarchy.app.ui.NameSheet
 import anarchy.app.ui.Pick
 import anarchy.app.ui.Say
+import anarchy.app.ui.Segmented
 import anarchy.app.ui.Submit
 import anarchy.app.ui.Tag
 import anarchy.app.ui.Title
@@ -27,8 +28,6 @@ import anarchy.shared.look.LocalWords
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,6 +56,9 @@ fun PeopleScreen(
 ) {
     val pages = pageWords()
     var link by remember { mutableStateOf("") }
+    // What was typed about whom the link was made for, which may be where to write to them.
+    var invitedAs by rememberSaveable { mutableStateOf("") }
+    var several by rememberSaveable { mutableStateOf(false) }
     var failure by rememberSaveable { mutableStateOf("") }
     // A link lets whoever has it in.
     Secret(activity)
@@ -83,7 +85,26 @@ fun PeopleScreen(
                 item { Say(pages.settingsPage_loading, color = LocalColors.current.muted) }
                 return@Listing
             }
-            item { Invite(activity, report.public, link) { name, role -> change(SettingsCommands.invite(name, role)) { link = it } } }
+            item {
+                Card {
+                    Title(pages.people_invite, size = LetterSizes.s16)
+                    val ways = listOf(false to pages.people_one, true to pages.people_several)
+                    Segmented(pages.people_howMany, ways, several, { several = it })
+                    if (several) {
+                        SeveralInvite(activity, report, ::change)
+                    } else {
+                        Invite(activity, state, invitedAs, link) { name, role ->
+                            invitedAs = name
+                            change(SettingsCommands.invite(name, role)) { link = it }
+                        }
+                    }
+                    val colors = LocalColors.current
+                    if (!report.public && (several || link.isNotEmpty())) {
+                        Say(pages.people_onlyHere, size = LetterSizes.s13, color = colors.orangeInk)
+                    }
+                    Say(pages.people_trust, size = LetterSizes.s13, color = colors.muted)
+                }
+            }
             item { Heading("${pages.people_withAccess} · ${pages.people_count(report.people.size)}") }
             items(report.people, key = { it.id }) { person -> PersonCard(activity, report, person, ::change) }
             items(report.invitations, key = { it.id }) { invitation ->
@@ -94,7 +115,10 @@ fun PeopleScreen(
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Say(name, weight = FontWeight.Medium, lines = 1)
-                            Say(pages.people_ends(days), size = LetterSizes.s13, color = colors.muted)
+                            val ends = pages.people_ends(days)
+                            val entered =
+                                if (invitation.places > 1) "${pages.people_entered(invitation.used.toString(), invitation.places.toString())} · " else ""
+                            Say(entered + ends, size = LetterSizes.s13, color = colors.muted)
                         }
                         IconButton(
                             Icons.x,
@@ -110,6 +134,7 @@ fun PeopleScreen(
                     )
                 }
             }
+            item { NamedRoles(state, report, ::change) }
         }
     }
 }
@@ -120,7 +145,8 @@ private const val DAY_MS = 86_400_000L
 @Composable
 private fun Invite(
     activity: MainActivity,
-    public: Boolean,
+    state: TeamState,
+    invitedAs: String,
     link: String,
     invite: (name: String, role: String) -> Unit,
 ) {
@@ -129,33 +155,22 @@ private fun Invite(
     val colors = LocalColors.current
     var name by rememberSaveable { mutableStateOf("") }
     var role by rememberSaveable { mutableStateOf("member") }
-    var copied by remember(link) { mutableStateOf(false) }
-    Card {
-        Title(pages.people_invite, size = LetterSizes.s16)
-        Field(name, { name = it.take(NAME_MOST) }, pages.people_who, Modifier.testTag("inviteName"))
-        val levels = listOf("member", "viewer").map { it to w.people_roles[it].orEmpty() }
-        Pick(pages.people_role, levels, role) { role = it }
-        Submit(
-            pages.people_create,
-            {
-                invite(name.trim(), role)
-                name = ""
-            },
-            Modifier.testTag("inviteCreate"),
-            enabled = name.isNotBlank(),
-        )
-        Say(pages.people_lasts, size = LetterSizes.s13, color = colors.muted)
-        if (link.isNotEmpty()) {
-            Say(link, Modifier.testTag("inviteLink"), size = LetterSizes.s13)
-            Button(if (copied) w.copied else pages.people_copyLink, {
-                activity
-                    .getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText(pages.people_invite, link))
-                copied = true
-            }, Modifier.fillMaxWidth())
-            if (!public) Say(pages.people_onlyHere, size = LetterSizes.s13, color = colors.orangeInk)
-        }
-        Say(pages.people_trust, size = LetterSizes.s13, color = colors.muted)
+    Field(name, { name = it.take(NAME_MOST) }, pages.people_who, Modifier.testTag("inviteName"))
+    Pick(pages.people_role, levels(w), role) { role = it }
+    Submit(
+        pages.people_create,
+        {
+            invite(name.trim(), role)
+            name = ""
+        },
+        Modifier.testTag("inviteCreate"),
+        enabled = name.isNotBlank(),
+    )
+    Say(pages.people_lasts, size = LetterSizes.s13, color = colors.muted)
+    if (link.isNotEmpty()) {
+        Say(link, Modifier.testTag("inviteLink"), size = LetterSizes.s13)
+        CopyLink(activity, link, pages.people_copyLink)
+        InviteMail(activity, state, invitedAs, link)
     }
 }
 
