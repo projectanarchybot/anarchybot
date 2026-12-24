@@ -60,7 +60,7 @@ sealed interface Place {
     data class Chat(
         val id: String?,
         val agentIds: List<String> = emptyList(),
-        /** What a widget asked to begin with: `foto`, `gasto`, `tarefa` or `lista`. */
+        /** What a widget asked to begin with: `foto`, `gasto`, `tarefa`, `lista`, `falar` or `semana`. */
         val start: String = "",
         val seek: String? = null,
     ) : Place
@@ -152,7 +152,7 @@ fun Inside(
         if (asked == null) return@LaunchedEffect
         way.tab(Place.Home)
         // The box of the first screen listens.
-        if (asked == "#/falar") activity.talking = true
+        if (asked.endsWith("/falar")) activity.talking = true
         placeOf(asked)?.let(way::go)
         activity.asked = null
     }

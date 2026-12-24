@@ -4,6 +4,9 @@ package anarchy.shared.glance
 
 import anarchy.shared.contract.Agenda
 import anarchy.shared.contract.Item
+import anarchy.shared.contract.Piece
+import anarchy.shared.contract.Routine
+import anarchy.shared.contract.WeekNumber
 import kotlinx.serialization.Serializable
 
 /** What was chosen for one widget, on the server and by the person it was chosen for. */
@@ -23,6 +26,22 @@ data class Fetched(
     val items: Map<String, List<Item>> = emptyMap(),
     val agenda: Agenda = Agenda(),
     val at: Long = 0,
+    val spent: Spent? = null,
+    /** The numbers of the week, empty when none was chosen; nothing while they were not read. */
+    val week: List<WeekNumber>? = null,
+    val routines: List<Routine>? = null,
+    /** The summaries the server can speak. */
+    val heard: List<Piece> = emptyList(),
+)
+
+/** What a month spent, and the most it may, in cents. */
+@Serializable
+data class Spent(
+    val currency: String = "",
+    val total: Long = 0,
+    val ceiling: Long? = null,
+    /** `YYYY-MM`. */
+    val month: String = "",
 )
 
 /** What a button does. `done` and `undone` of a thing, a line `add`ed, `later`, or a yes to a request. */

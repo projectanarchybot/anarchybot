@@ -41,6 +41,7 @@ val COMMANDS_SENT =
         "removeItem",
         "boardLine",
         "lineUp",
+        "money",
         "agenda",
         "calendars",
         "putEvent",
@@ -316,6 +317,9 @@ object Commands {
         put("projectId", projectId)
         put("ids", texts(ids))
     }
+
+    /** What a month spent, in `YYYY-MM`. */
+    fun money(month: String) = plain("money") { put("month", month) }
 
     fun agenda(
         from: String,

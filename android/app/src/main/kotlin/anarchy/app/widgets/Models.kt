@@ -82,13 +82,14 @@ fun Ask(
                     Column(GlanceModifier.defaultWeight()) {
                         Say(paint, ask.line, Type.Body, size.width - 130.dp, paint.color { muted })
                     }
-                    Disc(paint, Icons.mic, paint.color { field }, paint.color { ink }, words.talk, ask.open)
+                    Disc(paint, Icons.mic, paint.color { field }, paint.color { ink }, words.talk, ask.talk)
                 }
             }
         }
 
         size.width < NARROW.dp -> {
-            Surface(paint, ask.open, said) {
+            // "Falar": the whole of it listens.
+            Surface(paint, ask.talk, said) {
                 Column(GlanceModifier.fillMaxSize()) {
                     FaceOf(paint, ask.face, 64)
                     Spacer(GlanceModifier.defaultWeight())
@@ -97,7 +98,7 @@ fun Ask(
                             Say(paint, words.talk, Type.Title, inside() - 52.dp)
                             Say(paint, words.app_withBot(ask.name), Type.Note, inside() - 52.dp, paint.color { muted })
                         }
-                        Disc(paint, Icons.mic, paint.color { violet }, paint.color { card }, words.talk, ask.open)
+                        Disc(paint, Icons.mic, paint.color { violet }, paint.color { card }, words.talk, ask.talk)
                     }
                 }
             }
@@ -119,7 +120,7 @@ fun Ask(
                         Column(GlanceModifier.defaultWeight()) {
                             Say(paint, ask.line, Type.Body, inside() - 110.dp, paint.color { muted })
                         }
-                        Disc(paint, Icons.mic, paint.color { violet }, paint.color { card }, words.talk, ask.open, size = 40)
+                        Disc(paint, Icons.mic, paint.color { violet }, paint.color { card }, words.talk, ask.talk, size = 40)
                     }
                     Spacer(GlanceModifier.defaultWeight())
                     val each = (inside() - 8.dp * (ask.shortcuts.size - 1)) / ask.shortcuts.size
@@ -193,21 +194,22 @@ fun Team(
 }
 
 @Composable
-fun Waiting(
+fun Said(
     paint: Paint,
-    request: Scene.Request,
-) = Surface(paint, request.open, "${request.title}, ${request.line}", marked = true) {
+    said: Scene.Said,
+) = Surface(paint, said.open, "${said.title}, ${said.line}", said.since, marked = said.waits) {
     Column(GlanceModifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FaceOf(paint, request.face, 52)
+            FaceOf(paint, said.face, 52)
             Gap(12)
             Column {
-                Say(paint, request.title, Type.Title, inside() - 64.dp, lines = 2)
-                Say(paint, request.line, Type.Note, inside() - 64.dp, paint.color { orangeInk }, lines = 2)
+                Say(paint, said.title, Type.Title, inside() - 64.dp, lines = 2)
+                val tone = if (said.waits) paint.color { orangeInk } else paint.color { muted }
+                Say(paint, said.line, Type.Note, inside() - 64.dp, tone, lines = 2)
             }
         }
         Spacer(GlanceModifier.defaultWeight())
-        Presses(paint, request.keys, inside())
+        Presses(paint, said.keys, inside())
     }
 }
 

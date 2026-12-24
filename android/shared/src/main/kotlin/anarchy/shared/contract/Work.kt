@@ -3,6 +3,7 @@
 package anarchy.shared.contract
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class Routine(
@@ -12,6 +13,29 @@ data class Routine(
     val on: Boolean = false,
     /** When it runs next. */
     val next: Long? = null,
+    val `when`: When = When(),
+    /** What a watch looks at. The app only needs to know that it is one. */
+    val watch: JsonElement? = null,
+    /** The latest first. */
+    val runs: List<Run> = emptyList(),
+)
+
+/** `kind` is `clock`, `every` or `call`; `at` is `HH:MM`. */
+@Serializable
+data class When(
+    val kind: String = "",
+    val at: String = "",
+    /** Of one that runs on a day of the month. */
+    val monthDay: Int? = null,
+)
+
+@Serializable
+data class Run(
+    val at: Long,
+    val status: String,
+    val conversationId: String = "",
+    /** It found nothing to tell. */
+    val quiet: Boolean = false,
 )
 
 @Serializable

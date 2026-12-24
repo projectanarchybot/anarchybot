@@ -36,11 +36,11 @@ private const val TALL = 250
 
 /** A line grows with the letters of the system. */
 @Composable
-private fun rowHeight(least: Int): Int = max(least, (ROW_LINE * LocalContext.current.resources.configuration.fontScale).toInt() + ROW_AIR)
+internal fun rowHeight(least: Int): Int = max(least, (ROW_LINE * LocalContext.current.resources.configuration.fontScale).toInt() + ROW_AIR)
 
 /** How many lines of `height` fit under what takes `taken` of the card. */
 @Composable
-private fun fitting(
+internal fun fitting(
     taken: Int,
     height: Int,
 ): Int = ((LocalSize.current.height.value - PADDING * 2 - taken) / height).toInt().coerceAtLeast(0)
@@ -53,7 +53,7 @@ private fun Rows(
 
 /** A drawing with two lines beside it. */
 @Composable
-private fun Head(
+internal fun Head(
     paint: Paint,
     art: Art,
     color: String,

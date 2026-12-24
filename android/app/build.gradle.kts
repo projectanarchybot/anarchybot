@@ -40,6 +40,9 @@ val declaredWidgets =
         "shopping Shopping 4 4 250 180 false",
         "board Board 4 4 250 180 true",
         "progress Progress 4 2 250 110 true",
+        "money Money 2 2 110 110 true",
+        "week Week 4 4 250 180 true",
+        "morning Morning 4 2 250 110 false",
     )
 
 abstract class DeclareWidgets : DefaultTask() {

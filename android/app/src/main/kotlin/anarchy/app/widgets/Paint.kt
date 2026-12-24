@@ -30,7 +30,7 @@ import androidx.glance.color.ColorProvider as DayNight
 import androidx.glance.unit.ColorProvider as OneColor
 
 /** The colour something goes by in a scene. */
-private fun Palette.tone(name: String): Color =
+internal fun Palette.tone(name: String): Color =
     when (name) {
         "muted" -> muted
         "field" -> field
@@ -89,6 +89,10 @@ class Paint(
 
             Tap.Choose -> {
                 actionStartActivity(ConfigureActivity.intent(context, appWidgetId))
+            }
+
+            is Tap.Hear -> {
+                actionSendBroadcast(ActionReceiver.hear(context, server, person, tap.piece))
             }
 
             is Tap.Do -> {
