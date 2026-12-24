@@ -198,7 +198,8 @@ jobs:
       - name: What the memory adds to each turn
         run: target/release/measure brief
       - name: Taking the hidden text out of a page of 1 MB
-        run: target/release/measure hidden 20000
+        # The machine with Windows takes more than twice as long for the same.
+        run: target/release/measure hidden ${{ runner.os == 'Windows' && 45000 || 20000 }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: measure-${{ matrix.os }}
