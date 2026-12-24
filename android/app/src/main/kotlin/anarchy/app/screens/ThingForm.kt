@@ -101,9 +101,8 @@ fun ThingForm(
     val look = Kinds[kind] ?: return
     val data = remember { opened?.data ?: JsonObject(start.data) }
     var title by rememberSaveable { mutableStateOf(opened?.title ?: start.title) }
-    var day by rememberSaveable {
-        mutableStateOf(opened?.day ?: start.day.ifEmpty { if (look.day != null) LocalDate.now().toString() else "" })
-    }
+    // Today whatever the kind: the one chosen afterwards may be one that has a day.
+    var day by rememberSaveable { mutableStateOf(opened?.day ?: start.day.ifEmpty { LocalDate.now().toString() }) }
     var insist by rememberSaveable { mutableStateOf(opened?.insist ?: false) }
     var ring by rememberSaveable { mutableStateOf(opened?.ring != null) }
     var removing by rememberSaveable { mutableStateOf(false) }

@@ -6,6 +6,7 @@ package anarchy.watch
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Wire
+import anarchy.shared.link.Address
 import anarchy.shared.link.Entry
 import anarchy.shared.link.Paired
 import anarchy.shared.link.Told
