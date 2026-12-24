@@ -107,6 +107,12 @@ impl Core {
             "" => USUAL_HOUR.to_owned(),
             at => at.to_owned(),
         };
+        // The model it was given stays when the meeting changes.
+        let model = match &kept {
+            Some(id) => inner.store.routine(id.clone()).await.ok(),
+            None => None,
+        };
+        let model = model.and_then(|routine| routine.plan.rules.model);
         let plan = RoutinePlan {
             id: routine.clone(),
             name: meeting.title.clone(),
@@ -124,6 +130,7 @@ impl Core {
             place: Place::Same,
             rules: Rules {
                 until,
+                model,
                 ..Rules::default()
             },
         };

@@ -183,7 +183,7 @@ impl Fixture {
     async fn next(&self) -> Result<Option<StartedTurn>> {
         match self
             .store
-            .next_turn(MessageId::random(), 15, u32::MAX)
+            .next_turn(MessageId::random(), 15, u32::MAX, None)
             .await?
         {
             Some(Next::Started(turn)) => Ok(Some(*turn)),
@@ -829,7 +829,7 @@ async fn a_spent_limit_keeps_a_turn_from_starting_until_raised() -> Result<()> {
 
     let held = fixture
         .store
-        .next_turn(MessageId::random(), 25, u32::MAX)
+        .next_turn(MessageId::random(), 25, u32::MAX, None)
         .await?;
 
     assert!(matches!(held, Some(Next::OverLimit(_))));

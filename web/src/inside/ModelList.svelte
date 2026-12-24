@@ -4,13 +4,17 @@
   import { latest } from '../lib/latest.svelte'
   import { modelGroups } from '../lib/page-agents'
   import { t } from '../lib/page-texts'
-  import type { Engine, Profile } from '../lib/protocol'
+  import type { Engine, ModelOfRoutine, Profile } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import Alert from '../ui/Alert.svelte'
   import Segmented from '../ui/Segmented.svelte'
 
-  /** Every model the bot may be given, written to its profile as soon as one is picked. */
-  let { agentId, conversationId }: { agentId: string; conversationId?: string } = $props()
+  /**
+   * Every model the bot may be given, written to its profile as soon as one is picked. With `own`,
+   * it picks instead the model of something else the bot does, and writes nothing.
+   */
+  type Own = { model?: ModelOfRoutine; onpick: (model?: ModelOfRoutine) => void }
+  let { agentId, conversationId, own }: { agentId: string; conversationId?: string; own?: Own } = $props()
 
   type Care = NonNullable<Profile['care']>
   type Choice = { engine: Engine; model: string; care: Care }
@@ -22,7 +26,8 @@
   const profile = latest(() => {
     void app.workspace
     const id = agentId
-    return () => app.ask({ type: 'profile', agentId: id })
+    const picking = own !== undefined
+    return async () => (picking ? undefined : app.ask({ type: 'profile', agentId: id }))
   })
   // How the accounts stand is told only to who owns the server.
   if (app.owns) app.change({ type: 'settings' }).catch(() => {})
@@ -31,6 +36,7 @@
   let picked = $state<Choice>()
   let failure = $state<string>()
   const shown = $derived<Choice>(picked ?? { engine: agent.engine, model: agent.model, care: profile.value?.care ?? 'balanced' })
+  const current = $derived(own ? own.model : shown)
 
   /** What stands in the way of the account in use of a program. */
   function standing(engine: Engine) {
@@ -73,37 +79,45 @@
 </script>
 
 <!-- Who may not change the bot sees how it stands; the server refuses them too. -->
-<fieldset class="flex min-w-0 flex-col" disabled={!app.participates || agent.useOnly || !profile.value}>
+<fieldset class="flex min-w-0 flex-col" disabled={!app.participates || (!own && (agent.useOnly || !profile.value))}>
   <div class="flex flex-col" role="radiogroup" aria-label={t.inside.modelOf(agent.name)}>
+    {#if own}{@render choice(t.inside.sameAsBot, undefined, own.model === undefined, () => own.onpick())}{/if}
     {#each groups as group (group.name)}
       <h3 class="px-2.5 pt-3 pb-1 text-13 font-medium text-muted">{group.name}</h3>
       {#if group.note}<p class="px-2.5 pb-1 text-13 text-muted">{group.note}</p>{/if}
       {#each group.options as option (option.model)}
-        {const checked = $derived(option.engine === shown.engine && option.model === shown.model)}
-        {const sub = $derived(nature(option.label))}
-        <label class={['flex min-h-15 flex-none items-center gap-3 rounded-2xl px-3', checked && 'bg-field']}>
-          <input
-            type="radio"
-            class="size-5.5 flex-none appearance-none rounded-full border-[1.5px] border-outline checked:border-7 checked:border-blue checked:bg-white"
-            {name}
-            {checked}
-            onchange={() => void choose({ engine: option.engine, model: option.model })}
-          />
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="truncate font-medium first-letter:uppercase max-mid:text-16">{option.label}</span>
-            {#if sub}<span class="truncate text-13 text-muted">{sub}</span>{/if}
-          </span>
-        </label>
+        {@const picks = { engine: option.engine, model: option.model }}
+        {@render choice(option.label, nature(option.label), option.engine === current?.engine && option.model === current.model, () =>
+          own ? own.onpick(picks) : void choose(picks),
+        )}
       {/each}
     {/each}
   </div>
-  <h3 class="px-2.5 pt-3 pb-1.5 text-13 font-medium text-muted">{t.inside.thinking}</h3>
-  <Segmented
-    label={t.inside.thinking}
-    options={(['fast', 'balanced', 'careful'] as const).map((value) => ({ value, label: t.inside.careNames[value] }))}
-    bind:value={() => shown.care, (care) => void choose({ care })}
-    fill
-  />
-  <p class="px-2.5 pt-2.5 pb-1.5 text-13 text-muted">{t.inside.modelHolds(agent.name)}</p>
-  {#if profile.failure ?? failure}<Alert>{profile.failure ?? failure}</Alert>{/if}
+  {#if !own}
+    <h3 class="px-2.5 pt-3 pb-1.5 text-13 font-medium text-muted">{t.inside.thinking}</h3>
+    <Segmented
+      label={t.inside.thinking}
+      options={(['fast', 'balanced', 'careful'] as const).map((value) => ({ value, label: t.inside.careNames[value] }))}
+      bind:value={() => shown.care, (care) => void choose({ care })}
+      fill
+    />
+    <p class="px-2.5 pt-2.5 pb-1.5 text-13 text-muted">{t.inside.modelHolds(agent.name)}</p>
+    {#if profile.failure ?? failure}<Alert>{profile.failure ?? failure}</Alert>{/if}
+  {/if}
 </fieldset>
+
+{#snippet choice(label: string, sub: string | undefined, checked: boolean, chosen: () => void)}
+  <label class={['flex min-h-15 flex-none items-center gap-3 rounded-2xl px-3', checked && 'bg-field']}>
+    <input
+      type="radio"
+      class="size-5.5 flex-none appearance-none rounded-full border-[1.5px] border-outline checked:border-7 checked:border-blue checked:bg-white"
+      {name}
+      {checked}
+      onchange={chosen}
+    />
+    <span class="flex min-w-0 flex-1 flex-col">
+      <span class="truncate font-medium first-letter:uppercase max-mid:text-16">{label}</span>
+      {#if sub}<span class="truncate text-13 text-muted">{sub}</span>{/if}
+    </span>
+  </label>
+{/snippet}

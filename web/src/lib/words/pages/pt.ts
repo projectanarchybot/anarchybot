@@ -2277,7 +2277,7 @@ const pt = {
       pause: 'Pausa', hide: 'Escondido da lista',
       silence: 'Silêncio', routine_skip: 'Rotina parada', new_bot: 'Novo bot', bot_does: 'O que faz', bot_name: 'Nome', bot_model: 'Qual IA', bot_effort: 'Quanto pensa',
       bot_tools: 'Ferramenta', limit_month: 'Limite do mês', limit_day: 'Limite do dia', kept_part: 'Guardado para você',
-      reserve_bot: 'Reserva', shortcuts: 'Pedidos simples na hora', many: 'Várias mudanças',
+      reserve_bot: 'Reserva', shortcuts: 'Pedidos simples na hora', road_time: 'Tempo de caminho', routine_model: 'Qual IA', many: 'Várias mudanças',
     } as Record<string, string>,
     /** Each value that is a word, by setting when it is not the same everywhere. */
     values: {
@@ -3687,6 +3687,8 @@ const pt = {
     modelOf: (name: string) => `Modelo de ${name}`,
     modelNature: { best: 'Pensa melhor, gasta mais', good: 'Bom para quase tudo', quick: 'Responde rápido, gasta pouco' },
     thinking: 'Quanto pensa antes de responder',
+    sameAsBot: 'O mesmo do bot',
+    modelGone: 'O modelo desta rotina não existe mais. Ela usa o do bot.',
     careNames: { fast: 'Rápido', balanced: 'Normal', careful: 'Com calma' },
     modelHolds: (name: string) => `Vale para todas as conversas de ${name}. Uma resposta em andamento termina como começou.`,
   },

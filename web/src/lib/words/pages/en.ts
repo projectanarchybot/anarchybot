@@ -2263,7 +2263,7 @@ const en: PageWords = {
       outside_content: 'Pictures and links from outside', program: 'The program', restart: 'Restart', running: 'Running behind', bot_defaults: 'Bot defaults',
       silence: 'Silence', routine_skip: 'Routine held', new_bot: 'New bot', bot_does: 'What it does', bot_name: 'Name', bot_model: 'Which AI', bot_effort: 'Thinking',
       bot_tools: 'Tool', limit_month: 'Limit of the month', limit_day: 'Limit of the day', kept_part: 'Kept for you',
-      reserve_bot: 'Reserve', shortcuts: 'Simple requests at once', many: 'Several changes',
+      reserve_bot: 'Reserve', shortcuts: 'Simple requests at once', road_time: 'Travel time', routine_model: 'Which AI', many: 'Several changes',
       pause: 'Pause', hide: 'Hidden from the list',
     } as Record<string, string>,
     values: {
@@ -3669,6 +3669,8 @@ const en: PageWords = {
     modelOf: (name: string) => `Model of ${name}`,
     modelNature: { best: 'Thinks better, spends more', good: 'Good for almost anything', quick: 'Answers fast, spends little' },
     thinking: 'How much it thinks before answering',
+    sameAsBot: 'Same as the bot',
+    modelGone: 'The model of this routine is gone. It uses the one of the bot.',
     careNames: { fast: 'Fast', balanced: 'Normal', careful: 'Takes its time' },
     modelHolds: (name: string) => `Holds for every conversation with ${name}. An answer under way ends as it began.`,
   },

@@ -2,6 +2,8 @@
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { accepted } from '../flows/flow'
+  import ModelDialog from '../inside/ModelDialog.svelte'
+  import { modelGroups } from '../lib/page-agents'
   import type { CallAddress, FilledForm, Flow, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
   import { newId, routineHref, ROUTINES } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -10,6 +12,7 @@
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
+  import Icon from '../ui/Icon.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import SideForm from '../ui/SideForm.svelte'
@@ -65,6 +68,17 @@
 
   const agent = $derived(app.agent(draft.agentId))
   const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(saved))
+  let choosingModel = $state(false)
+  /** The one of its own as the list of models names it, and whether it is still in that list. */
+  const ownModel = $derived.by(() => {
+    const own = draft.model
+    if (!own) return undefined
+    const options = modelGroups(workspace).flatMap((group) => group.options)
+    const found = options.find((one) => one.engine === own.engine && one.model === own.model)
+    // Which models Codex has is not known until it has told.
+    const unknown = own.engine === 'codex' && !own.model.startsWith('@') && workspace.models.codex.length === 0
+    return { label: found?.label ?? own.model.replace(/^@[^:]*:/, ''), gone: !found && !unknown }
+  })
   const callable = $derived(routine !== undefined && saved.when.kind === 'call')
 
   async function makeAddress() {
@@ -162,6 +176,22 @@
         </Select>
       </span>
     </div>
+    {#if draft.agentId}
+      <div class="flex flex-col gap-2">
+        <span class="font-medium" aria-hidden="true">{t.inside.model}</span>
+        <button
+          type="button"
+          class="control flex h-12 items-center justify-between gap-3 text-left"
+          aria-haspopup="dialog"
+          aria-label="{t.inside.model}: {ownModel?.label ?? t.inside.sameAsBot}"
+          onclick={() => (choosingModel = true)}
+        >
+          <span class="truncate first-letter:uppercase">{ownModel?.label ?? t.inside.sameAsBot}</span>
+          <Icon name="chevronDown" size={16} class="flex-none text-muted" />
+        </button>
+        {#if ownModel?.gone}<p class="text-13 text-orange-ink">{t.inside.modelGone}</p>{/if}
+      </div>
+    {/if}
   {/if}
   <label class="flex flex-col gap-2 font-medium">
     {runsFlow ? t.routinesPage.request : t.routinesPage.task}
@@ -204,6 +234,21 @@
     {/if}
   {/snippet}
 </SideForm>
+
+{#if choosingModel}
+  <ModelDialog
+    agentId={draft.agentId}
+    name={draft.name.trim() || agent.name}
+    own={{
+      model: draft.model,
+      onpick: (model) => {
+        draft.model = model
+        choosingModel = false
+      },
+    }}
+    onclose={() => (choosingModel = false)}
+  />
+{/if}
 
 {#if replacing}
   <Confirm

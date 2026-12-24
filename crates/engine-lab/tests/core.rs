@@ -16,6 +16,8 @@ mod calls;
 mod care;
 #[path = "core/cheaper.rs"]
 mod cheaper;
+#[path = "core/clashes.rs"]
+mod clashes;
 #[path = "core/codes.rs"]
 mod codes;
 #[path = "core/connectors.rs"]

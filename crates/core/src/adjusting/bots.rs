@@ -31,6 +31,9 @@ fn tool_of<'a>(tools: &'a mut Tools, name: &str) -> Option<&'a mut bool> {
 }
 
 /// `engine:model`, as a value of a model is written.
+/// What a routine without a model of its own is said to be of.
+pub(super) const THE_BOTS: &str = "bot";
+
 pub(super) fn written(engine: Engine, model: &str) -> String {
     format!("{}:{model}", engine.name())
 }

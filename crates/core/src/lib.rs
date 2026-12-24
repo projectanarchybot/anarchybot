@@ -1308,6 +1308,21 @@ fn forges(letter: char) -> bool {
     matches!(letter, '@' | '<' | '>' | '"')
 }
 
+/// Whether a model is written as one a tool may run.
+fn check_model(engine: Engine, model: &str) -> Result<(), CoreError> {
+    // One that begins with a hyphen would be read as an option of the command line tool.
+    if model.is_empty() || model.len() > LONGEST_MODEL || model.starts_with('-') {
+        return Err(CoreError::Invalid("this model cannot be used"));
+    }
+    match (model_of(model).0.is_some(), engine) {
+        (true, Engine::Claude) => Err(CoreError::Invalid(
+            "the models of a service run through Codex",
+        )),
+        (false, Engine::Acp) => Err(CoreError::Invalid("this model names no tool")),
+        _ => Ok(()),
+    }
+}
+
 async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
     profile.name = profile.name.trim().to_owned();
     let is_name = (1..=LONGEST_NAME).contains(&profile.name.chars().count())
@@ -1316,22 +1331,7 @@ async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
     if !is_name {
         return Err(CoreError::Invalid("this name cannot be used"));
     }
-    // One that begins with a hyphen would be read as an option of the command line tool.
-    if profile.model.is_empty()
-        || profile.model.len() > LONGEST_MODEL
-        || profile.model.starts_with('-')
-    {
-        return Err(CoreError::Invalid("this model cannot be used"));
-    }
-    match (model_of(&profile.model).0.is_some(), profile.engine) {
-        (true, Engine::Claude) => {
-            return Err(CoreError::Invalid(
-                "the models of a service run through Codex",
-            ));
-        }
-        (false, Engine::Acp) => return Err(CoreError::Invalid("this model names no tool")),
-        _ => {}
-    }
+    check_model(profile.engine, &profile.model)?;
     if profile.role.chars().count() > LONGEST_ROLE
         || profile.instructions.chars().count() > LONGEST_INSTRUCTIONS
     {

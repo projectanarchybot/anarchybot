@@ -19,24 +19,24 @@ fn today() -> Date {
 }
 
 /// The day `after` days from today, as `YYYY-MM-DD`.
-fn day(after: i32) -> Result<String> {
+pub(super) fn day(after: i32) -> Result<String> {
     Ok(today().checked_add(after.days())?.to_string())
 }
 
 /// The same as `YYYYMMDD`.
-fn compact(after: i32) -> Result<String> {
+pub(super) fn compact(after: i32) -> Result<String> {
     Ok(day(after)?.replace('-', ""))
 }
 
 /// An event of an hour at ten, `after` days from today.
-fn meeting(identifier: &str, title: &str, after: i32) -> Result<String> {
+pub(super) fn meeting(identifier: &str, title: &str, after: i32) -> Result<String> {
     let date = compact(after)?;
     Ok(format!(
         "UID:{identifier}\nSUMMARY:{title}\nDTSTART:{date}T100000Z\nDTEND:{date}T110000Z"
     ))
 }
 
-fn feed(calendar: &FakeCalendar) -> NewCalendar {
+pub(super) fn feed(calendar: &FakeCalendar) -> NewCalendar {
     NewCalendar {
         kind: CalendarKind::Ics,
         address: Secret::new(calendar.feed_address()),

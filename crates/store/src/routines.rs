@@ -9,9 +9,9 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ConversationId, FailureKind, FlowId, FlowRunId, MadeFile, MessageId, NewMessage, News,
-    OffReason, PersonId, Place, ProjectId, RoutineId, RoutineLearned, Sealed, Sent, Sight, Store,
-    StoreError, TurnId, TurnState, Watch, WatchState,
+    AgentId, ConversationId, Engine, FailureKind, FlowId, FlowRunId, MadeFile, MessageId,
+    NewMessage, News, OffReason, PersonId, Place, ProjectId, RoutineId, RoutineLearned, Sealed,
+    Sent, Sight, Store, StoreError, TurnId, TurnState, Watch, WatchState,
     access::{owner_of_new, seen},
     conversations::{insert, receive},
     flows, recipes,
@@ -72,6 +72,14 @@ macro_rules! json_columns {
 
 json_columns!(When, Check, Watch, WatchState, News, MadeFile);
 
+/// A model a routine runs on, in place of the one of its bot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoutineModel {
+    pub engine: Engine,
+    pub model: String,
+}
+
 /// What a routine does besides running at its times.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -91,6 +99,9 @@ pub struct Rules {
     /// The bot calls the person when a run has something to tell.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ring: bool,
+    /// Without one, its runs are of the model of the bot, whatever it is then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<RoutineModel>,
 }
 
 /// What the person decides about a routine.
@@ -672,14 +683,21 @@ fn fire_together(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fire
             conversation_id, ..
         } = &one
         {
-            let sql = "SELECT r.project_id, r.person_id, t.id FROM routines r
+            // Those of another model are not answered in the same call.
+            let sql = "SELECT r.project_id, r.person_id, t.id, r.model_engine, r.model
+                FROM routines r
                 JOIN turns t ON t.conversation_id = ?2 AND t.state = 'queued' WHERE r.id = ?1";
-            let (project, owner, turn): (ProjectId, PersonId, i64) = connection
-                .prepare_cached(sql)?
-                .query_row(params![firing.routine_id, conversation_id], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-                })?;
-            let lead = *leads.entry((project, owner)).or_insert(turn);
+            let (key, turn) = connection.prepare_cached(sql)?.query_row(
+                params![firing.routine_id, conversation_id],
+                |row| {
+                    let project: ProjectId = row.get(0)?;
+                    let owner: PersonId = row.get(1)?;
+                    let engine: Option<Engine> = row.get(3)?;
+                    let model: Option<String> = row.get(4)?;
+                    Ok(((project, owner, engine, model), row.get::<_, i64>(2)?))
+                },
+            )?;
+            let lead = *leads.entry(key).or_insert(turn);
             if lead != turn {
                 let sql = "UPDATE turns SET joined = ?2 WHERE id = ?1";
                 connection
@@ -847,7 +865,7 @@ fn select(
     let sql = format!(
         "SELECT id, name, agent_id, task, enabled, schedule, zone, place, project_id,
             conversation_id, next_at, off_reason, flow_id, ends_on, only_news, check_first,
-            check_seen, watch, ring
+            check_seen, watch, ring, model_engine, model
         FROM routines WHERE {filter}"
     );
     connection
@@ -879,6 +897,7 @@ fn select(
                         check: row.get(15)?,
                         watch,
                         ring: row.get(18)?,
+                        model: model_of_routine(row.get(19)?, row.get(20)?),
                     },
                 },
                 project_id: row.get(8)?,
@@ -989,6 +1008,35 @@ pub(crate) fn sealed_address(
 }
 
 /// Saves a routine as [`Store::save_routine`] does.
+fn model_of_routine(engine: Option<Engine>, model: Option<String>) -> Option<RoutineModel> {
+    engine
+        .zip(model)
+        .map(|(engine, model)| RoutineModel { engine, model })
+}
+
+/// The model the routine that sent the latest message of a person has of its own, when what
+/// answers it is its bot.
+pub(crate) fn model_of_run(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    latest: i64,
+    agent_id: &AgentId,
+) -> rusqlite::Result<Option<RoutineModel>> {
+    let sql = "SELECT o.model_engine, o.model FROM messages m
+        JOIN routine_runs r ON r.message = m.seq AND r.agent_id = ?3
+        JOIN routines o ON o.id = r.routine_id
+        WHERE m.seq = (SELECT max(seq) FROM messages
+                WHERE conversation_id = ?1 AND agent_id IS NULL AND seq <= ?2)
+            AND o.flow_id IS NULL";
+    let found = connection
+        .prepare_cached(sql)?
+        .query_row(params![conversation_id, latest, agent_id], |row| {
+            Ok(model_of_routine(row.get(0)?, row.get(1)?))
+        })
+        .optional()?;
+    Ok(found.flatten())
+}
+
 pub(crate) fn write_routine(
     connection: &Connection,
     mut plan: RoutinePlan,
@@ -1039,15 +1087,15 @@ pub(crate) fn write_routine(
     // Saved by the person, it starts over: no failures counted, and not paused.
     let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
             schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,
-            only_news, check_first, watch, owner, ring)
+            only_news, check_first, watch, owner, ring, model_engine, model)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-            ?17, ?18, ?19)
+            ?17, ?18, ?19, ?20, ?21)
         ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
                 person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
             off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
             flow_id = ?12, ends_on = ?14, only_news = ?15, failures = 0, rested = 0,
             check_seen = iif(check_first IS ?16 AND watch IS ?17, check_seen, NULL),
-            check_first = ?16, watch = ?17, ring = ?19";
+            check_first = ?16, watch = ?17, ring = ?19, model_engine = ?20, model = ?21";
     connection.execute(
         sql,
         params![
@@ -1069,7 +1117,9 @@ pub(crate) fn write_routine(
             check,
             watch,
             owner_of_new(connection, &by)?,
-            plan.rules.ring
+            plan.rules.ring,
+            plan.rules.model.as_ref().map(|one| one.engine),
+            plan.rules.model.as_ref().map(|one| &one.model)
         ],
     )?;
     // Whoever saves a routine is there: nothing is left to be answered.
