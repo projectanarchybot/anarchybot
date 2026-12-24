@@ -403,6 +403,27 @@ async fn what_changes_while_the_page_is_open_is_told() -> Result<()> {
 }
 
 #[tokio::test]
+async fn the_form_rests_once_who_turned_it_on_only_reads() -> Result<()> {
+    let mut formed = Formed::start(20).await?;
+    // The first bot is of who made it: the step is done by one that everybody uses.
+    let ivo = formed.tab.new_agent("Ivo").await?;
+    let steps = json!([{"agentId": ivo, "task": "recite", "wait": false}]);
+    let put = json!({"type": "putFlow", "id": formed.flow, "name": "Bolos", "steps": steps});
+    formed.tab.done(put).await?;
+    let (mut bia, id) = formed.running.member(&mut formed.tab, "Bia").await?;
+    let switch = json!({"type": "switchFlowForm", "id": formed.flow, "on": true});
+    bia.done(switch).await?;
+    let stamp = formed.stamp().await?;
+
+    let demoted = json!({"type": "setRole", "id": id, "role": "viewer"});
+    formed.tab.done(demoted).await?;
+
+    formed.rests(&stamp).await?;
+    formed.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn near_the_limit_of_spending_nothing_more_is_taken() -> Result<()> {
     let mut formed = Formed::start(20).await?;
     // Each answer of the fake tool costs half a dollar.
