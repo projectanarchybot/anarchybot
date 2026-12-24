@@ -260,6 +260,12 @@ text_enums! {
         Money = "money",
         Other = "other",
     }
+    /// What a tidying found about a skill, or about two.
+    SkillFindingKind {
+        Unused = "unused",
+        Orphan = "orphan",
+        Similar = "similar",
+    }
     /// What a tidying found about two sentences.
     FindingKind {
         Repeated = "repeated",

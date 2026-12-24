@@ -2790,6 +2790,10 @@ export type BotDownload = { name: string; text: string; skills: number; tasks: n
 /** A proposal of skill from an answer. */
 export type LearnedSkill = { name: string; about: string; steps: string[] }
 
+export type SkillFinding = { id: string; kind: 'unused' | 'orphan' | 'similar'; skillId: string; otherId?: string }
+export type JoinedSkill = { name: string; about: string; text: string; version: number }
+export type SkillVerdict = { verdict: 'remove' } | { verdict: 'keep' } | ({ verdict: 'join' } & JoinedSkill)
+
 /** Taking a bot elsewhere, receiving one and learning from an answer. */
 export type SharingQuestion =
   /** `skills` and `tasks` say what goes along. */
@@ -2809,6 +2813,10 @@ export type SkillQuestion =
   | { type: 'skillVersions'; id: string }
   | { type: 'restoreSkillVersion'; id: string; version: number }
   | { type: 'refuseSkillProposal'; id: string }
+  | { type: 'skillFindings' }
+  /** Asks a model once to write the two skills of a finding as one. Nothing is kept. */
+  | { type: 'joinSkills'; id: string }
+  | { type: 'answerSkillFinding'; id: string; answer: SkillVerdict }
   | { type: 'skillFolder'; path: string }
 
 export type MemoryQuestion =
@@ -2998,6 +3006,8 @@ type ReplyData = {
   botDownload: BotDownload
   botsRead: BotsRead
   learnedSkill: LearnedSkill
+  skillFindings: SkillFinding[]
+  joinedSkill: JoinedSkill
   settings: Settings
   general: General
   places: Places
@@ -3321,6 +3331,8 @@ export const ANSWERED_IN = {
   putSkill: 'skill',
   restoreSkillVersion: 'skill',
   skillVersions: 'skillVersions',
+  skillFindings: 'skillFindings',
+  joinSkills: 'joinedSkill',
   skillFolder: 'skillFolder',
   handoffs: 'handoffs',
   topics: 'topics',

@@ -76,6 +76,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Skill { .. }
         | Command::SkillVersions { .. }
         | Command::Skills
+        | Command::SkillFindings
         | Command::Sources { .. }
         | Command::Persona
         | Command::ReadyBots
@@ -163,6 +164,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ReadBots { .. }
         | Command::AcceptBots { .. }
         | Command::LearnFrom { .. }
+        | Command::JoinSkills { .. }
         | Command::EndCalendarFeed
         | Command::FinishItem { .. }
         | Command::KeepRoutines { .. }
@@ -200,6 +202,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveMemoryNote { .. }
         | Command::RemoveMemoryPage { .. }
         | Command::RemoveSkill { .. }
+        | Command::AnswerSkillFinding { .. }
         | Command::RenameConversation { .. }
         | Command::RestoreMemoryVersion { .. }
         | Command::RestoreSkillVersion { .. }
@@ -412,7 +415,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 365);
+        assert_eq!(kinds.len(), 368);
         Ok(())
     }
 }

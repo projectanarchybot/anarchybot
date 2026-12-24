@@ -9,7 +9,7 @@ use std::{
 };
 
 use anarchy_engine::{AccountLimits, EngineError, QuotaWindow, claude};
-use anarchy_store::{Account, AccountId, Engine, Sealed};
+use anarchy_store::{Account, AccountId, Agent, Engine, Sealed, Via};
 use serde::Serialize;
 use tokio::{
     sync::Mutex,
@@ -23,6 +23,8 @@ use crate::{
     log, now,
 };
 
+/// The percent of a window from which nothing the person did not ask for is spent on them.
+const NEARLY_FULL: f64 = 85.0;
 /// Accounts asked at the same time. Each one may take a process.
 const AT_ONCE: usize = 3;
 /// The pace of a window says nothing before this part of it, in tenths, has gone by.
@@ -269,6 +271,22 @@ impl Inner {
             .or_default()
             .merge(windows, now());
         self.hold(id).await;
+    }
+
+    /// Whether the account that would answer a short request for `agent` is close to a usage
+    /// limit, as far as it was seen.
+    pub(crate) async fn is_account_near(&self, agent: &Agent) -> Result<bool, CoreError> {
+        let model = self
+            .cheaper_model(agent)
+            .unwrap_or_else(|| agent.profile.model.clone());
+        let Via::Account(account) = self.store.via_of(agent.profile.engine, model).await? else {
+            return Ok(false);
+        };
+        let at = now();
+        let seen = self.quotas.seen();
+        let windows = seen.get(&account.id).map(|seen| seen.shown(at));
+        let windows = windows.unwrap_or_default();
+        Ok(!has_room(&account, at) || used_to(&windows, NEARLY_FULL).next().is_some())
     }
 
     /// Holds back what the person did not ask for, when what is left of a limit of this account

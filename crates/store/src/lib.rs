@@ -65,6 +65,7 @@ mod moments;
 mod moving;
 mod named_roles;
 mod notices;
+mod noticing;
 mod off;
 mod offers;
 mod overview;
@@ -89,6 +90,7 @@ mod shares;
 mod sharing;
 mod shelf;
 mod sites;
+mod skill_tidying;
 mod skills;
 mod spending;
 mod steering;
@@ -193,6 +195,7 @@ pub use moments::moments_folder;
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use named_roles::NamedRole;
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
+pub use noticing::{Lesson, QUIET_AFTER, Quieted, READINGS_A_DAY, Said, Unread};
 pub use offers::{HelpKept, HelpOffer, NewHelpOffer, Offering, Stopped, StoppedApp, WeekNumber};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
@@ -219,6 +222,7 @@ pub use shelf::{
     ShelfFolder,
 };
 pub use sites::{CardKept, PersonalData, SitePassword, SiteSecret};
+pub use skill_tidying::{FoundSkill, JoinedSkill, LookedSkill, SkillFinding};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
     SkillsOverview,
@@ -242,9 +246,9 @@ pub use types::{
     NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona, Place, PointKind,
     Priority, Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId,
     ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
-    SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step,
-    StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd,
-    TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
+    SitePasswordId, SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand,
+    StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork,
+    Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

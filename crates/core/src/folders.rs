@@ -54,6 +54,8 @@ impl Core {
         folder_id: Option<FolderId>,
     ) -> Result<(), CoreError> {
         self.inner.store.move_conversation(id, folder_id).await?;
+        // One filed away may be read at once.
+        self.inner.rescheduled.notify_one();
         self.inner.tell(Event::Workspace);
         Ok(())
     }

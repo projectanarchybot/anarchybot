@@ -1,5 +1,5 @@
 /** The skills of the approved drawing, and what asking about them does in the demo. */
-import { Refusal, type FoundSkill, type Skill, type SkillDraft, type SkillProposal, type SkillQuestion, type SkillVersion, type Skills } from '../protocol'
+import { Refusal, type FoundSkill, type Skill, type SkillDraft, type SkillFinding, type SkillProposal, type SkillQuestion, type SkillVerdict, type SkillVersion, type Skills } from '../protocol'
 import { at, DAY, yesterday } from './data'
 import { replaced, without } from './settings'
 
@@ -62,6 +62,12 @@ const demoProposals: SkillProposal[] = [
   },
 ]
 
+/** What a look over the skills found, in the scene of the tidying. */
+const demoFindings: SkillFinding[] = [
+  { id: 'orfa', kind: 'orphan', skillId: 'publicar' },
+  { id: 'parecidas', kind: 'similar', skillId: 'tela', otherId: 'documentar' },
+]
+
 /** What a folder of the computer of the server has, whichever is asked for. */
 const found: FoundSkill[] = [
   { folder: 'revisar-pr', name: 'Revisar mudança', about: 'Lê o diff e aponta o que pode quebrar.', text: 'Leia o diff inteiro antes.', ignored: 2 },
@@ -71,8 +77,10 @@ const found: FoundSkill[] = [
 export class DemoSkills {
   #skills: Kept[]
   #proposals: SkillProposal[]
+  #findings: SkillFinding[]
 
-  constructor(empty: boolean) {
+  constructor(empty: boolean, untidy: boolean) {
+    this.#findings = untidy ? demoFindings : []
     this.#skills = empty ? [] : demoSkills()
     this.#proposals = empty ? [] : demoProposals
   }
@@ -117,9 +125,36 @@ export class DemoSkills {
       case 'refuseSkillProposal':
         this.#proposals = without(this.#proposals, question.id)
         return
+      case 'skillFindings':
+        return this.#findings
+      case 'joinSkills': {
+        const [first, second] = this.#pair(question.id)
+        return { name: first.name, about: first.about, text: `${first.text}\n${second.text}`, version: first.version }
+      }
+      case 'answerSkillFinding':
+        return this.#settle(question.id, question.answer)
       case 'skillFolder':
         return found
     }
+  }
+
+  #pair(id: string): [Kept, Kept] {
+    const finding = this.#findings.find((one) => one.id === id)
+    if (!finding?.otherId) throw new Refusal('missing')
+    return [this.#kept(finding.skillId), this.#kept(finding.otherId)]
+  }
+
+  #settle(id: string, answer: SkillVerdict): void {
+    const finding = this.#findings.find((one) => one.id === id)
+    if (!finding) throw new Refusal('missing')
+    if (answer.verdict === 'remove') this.#skills = without(this.#skills, finding.skillId)
+    if (answer.verdict === 'join') {
+      const [first, second] = this.#pair(id)
+      const agentIds = [...new Set([...first.agentIds, ...second.agentIds])]
+      this.#skills = without(this.#skills, second.id)
+      this.#write({ ...first, ...answer, agentIds })
+    }
+    this.#findings = without(this.#findings, id)
   }
 
   #overview(): Skills {

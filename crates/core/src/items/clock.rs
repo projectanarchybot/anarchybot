@@ -82,6 +82,14 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
             log("could not show what was left to offer", &error);
         }
         inner.end_idle_unkept().await;
+        match inner.take_quiet(now()).await {
+            Ok(readings) if !readings.is_empty() => {
+                let reader = Arc::clone(&inner);
+                inner.spawn(async move { reader.notice(readings, now()).await });
+            }
+            Ok(_) => {}
+            Err(error) => log("could not read the quiet conversations", &error),
+        }
         match inner.take_due_tidying(now()).await {
             // It waits for a model, and the clock waits for nobody.
             Ok(due) if !due.is_empty() => {
@@ -109,6 +117,7 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
         inner.store.next_held(),
         inner.store.next_offer_at(),
     )?;
+    let quiet = inner.store.next_quieted(now()).await?;
     let times = routine.into_iter().chain(item).chain(automation);
     Ok(times
         .chain(calendar)
@@ -118,6 +127,7 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
         .chain(tidying)
         .chain(held)
         .chain(offer)
+        .chain(quiet)
         .chain(unkept.map(|last| last + LEFT_FOR))
         .min())
 }

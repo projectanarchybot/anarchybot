@@ -214,6 +214,11 @@
 }
 
 /* A card that stands beside or inside a page: what waits for the person, or a part with its own title. */
+/* One thing of what a look found, in its card. */
+@utility finding-row {
+  @apply flex min-h-15 w-full items-center gap-3 rounded-[18px] bg-field px-3.5 text-left;
+}
+
 @utility aside-card {
   display: flex;
   flex: none;

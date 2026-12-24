@@ -13,7 +13,7 @@ use super::{
 };
 
 /// What Claude Code answers, with a window of five hours used to `used` that renews at `resets_at`.
-fn claude_answer(used: u32, resets_at: &str) -> String {
+pub(super) fn claude_answer(used: u32, resets_at: &str) -> String {
     format!(
         r#"{{"subscription_type": "max", "rate_limits": {{
             "five_hour": {{"utilization": {used}, "resets_at": "{resets_at}"}},
@@ -32,7 +32,12 @@ const CODEX_ANSWER: &str = r#"{"rateLimits": {
 const FAR: &str = "2100-01-01T00:00:00Z";
 
 /// An account signed in with its tool, which answers about its limits with `told`.
-async fn signed_in(team: &Team, engine: Engine, name: &str, told: &str) -> Result<AccountId> {
+pub(super) async fn signed_in(
+    team: &Team,
+    engine: Engine,
+    name: &str,
+    told: &str,
+) -> Result<AccountId> {
     let id = AccountId::random();
     team.core
         .put_account(id.clone(), engine, name, None)
@@ -55,7 +60,7 @@ fn times_asked(team: &Team, id: &AccountId) -> Result<usize> {
     Ok(fs::read_to_string(record)?.lines().count())
 }
 
-async fn limit_of(team: &Team, id: &AccountId) -> Result<AccountLimit> {
+pub(super) async fn limit_of(team: &Team, id: &AccountId) -> Result<AccountLimit> {
     let all = team.core.account_limits().await?;
     all.into_iter()
         .find(|one| one.id == id.to_string())

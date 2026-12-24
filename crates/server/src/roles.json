@@ -78,6 +78,7 @@
     {"type": "flows"},
     {"type": "memory"},
     {"type": "skills"},
+    {"type": "skillFindings"},
     {"type": "settings"},
     {"type": "unsubscribe"},
     {"type": "memoryPage", "id": "a"},
@@ -212,6 +213,7 @@
     {"type": "readBots", "files": [{"path": "a.json", "text": "{}"}]},
     {"type": "acceptBots", "files": [], "chosen": [0], "agentId": "a"},
     {"type": "learnFrom", "conversationId": "a", "messageId": "a"},
+    {"type": "joinSkills", "id": "a"},
     {"type": "assemble", "goal": "g", "engine": "claude", "model": "m"},
     {"type": "putRoutine", "routine": {"id": "a", "name": "n", "agentId": "a", "task": "t", "on": true, "when": {"kind": "call"}, "zone": "UTC", "where": "new"}},
     {"type": "putMemoryPage", "page": {"id": "a", "folder": "", "title": "t", "text": "x", "version": 0}},
@@ -264,6 +266,7 @@
     {"type": "keepDocument", "attachmentId": "a"},
     {"type": "documentFiles"},
     {"type": "removeSkill", "id": "a"},
+    {"type": "answerSkillFinding", "id": "a", "answer": {"verdict": "keep"}},
     {"type": "refuseSkillProposal", "id": "a"},
     {"type": "startAssistant", "agentId": "a", "conversationId": "a", "messageId": "a", "ready": null, "name": "a", "role": "a", "instructions": "a", "shape": "arch", "color": "blue", "greeting": "x"},
     {"type": "botLater"}

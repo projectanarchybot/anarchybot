@@ -6,11 +6,11 @@ use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
-    FilledForm, FoundSkill, ItemInput, ItemSource, Kept, KeyedProblem, LearnedSkill, LinkCard,
-    Listened, Look, MailAccountSummary, MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar,
-    NewMailAccount, Offer, OfferingState, Performance, Phone, ProviderProblem, ReadyBot,
-    ReadyService, ReadyTeam, Secret, ServiceProblem, SheetView, Sources, Spoken, SpokenLanguage,
-    TeamRequest, TextView, VoiceStatus,
+    FilledForm, FoundSkill, ItemInput, ItemSource, JoinedText, Kept, KeyedProblem, LearnedSkill,
+    LinkCard, Listened, Look, MailAccountSummary, MailList, MailMessage, Make, MuteSpan, NewBot,
+    NewCalendar, NewMailAccount, Offer, OfferingState, Performance, Phone, ProviderProblem,
+    ReadyBot, ReadyService, ReadyTeam, Secret, ServiceProblem, SheetView, SkillVerdict, Sources,
+    Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
@@ -27,8 +27,8 @@ use anarchy_store::{
     PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, Profile,
     ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine,
     RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign,
-    SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
-    StepKind, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
+    SitePasswordId, Skill, SkillDraft, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare,
+    Stage, Step, StepKind, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1169,6 +1169,16 @@ pub(crate) enum Command {
     RefuseSkillProposal {
         id: ProposalId,
     },
+    /// Skills nobody used for months, that no bot has or that say nearly the same.
+    SkillFindings,
+    /// Writes the two skills of a finding as one, for the person to read.
+    JoinSkills {
+        id: FindingId,
+    },
+    AnswerSkillFinding {
+        id: FindingId,
+        answer: SkillVerdict,
+    },
     /// The skills a folder of the computer of the server has.
     SkillFolder {
         path: String,
@@ -1656,6 +1666,8 @@ pub(crate) enum Payload {
     MemoryFound(Vec<PageFound>),
     Notes(Vec<Note>),
     Skills(SkillsOverview),
+    SkillFindings(Vec<SkillFinding>),
+    JoinedSkill(JoinedText),
     Skill(Skill),
     SkillVersions(Vec<SkillVersion>),
     SkillFolder(Vec<FoundSkill>),

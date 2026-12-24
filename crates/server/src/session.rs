@@ -12,9 +12,9 @@ use anarchy_core::{
     READY_SERVICES, READY_TEAMS, Request, Secret, Who,
 };
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FlowId, ItemFilter, LongView,
-    May, Message, MessageId, Month, Move, Named, NoticeWay, Profile, ProjectId, ProposalAnswer,
-    ProviderId, PushSubscription, Role, RoutineId, Skill, StoreError,
+    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId, FlowId,
+    ItemFilter, LongView, May, Message, MessageId, Month, Move, Named, NoticeWay, Profile,
+    ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role, RoutineId, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -471,6 +471,7 @@ impl Session {
                 conversation_id,
                 message_id,
             } => return self.learn(request, conversation_id, message_id),
+            Command::JoinSkills { id } => return self.join_skills(request, id),
             command @ (Command::Places
             | Command::SetPrivate { .. }
             | Command::SetNetwork { .. }
@@ -588,6 +589,20 @@ impl Session {
             sender.send(reply(
                 request,
                 learned.map(|learned| Some(Payload::LearnedSkill(learned))),
+            ));
+        });
+    }
+
+    /// Asked of a model too.
+    fn join_skills(&self, request: u64, id: FindingId) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        let person = self.who.person.clone();
+        self.app.spawn(async move {
+            let joined = app.core.join_skills(person, id).await;
+            sender.send(reply(
+                request,
+                joined.map(|joined| Some(Payload::JoinedSkill(joined))),
             ));
         });
     }
@@ -1457,6 +1472,13 @@ impl Session {
                 return self.shown_skill(skill).await;
             }
             Command::RefuseSkillProposal { id } => core.refuse_skill_proposal(id).await?,
+            Command::SkillFindings => {
+                let findings = core.skill_findings(anarchy_core::now()).await?;
+                return Ok(Some(Payload::SkillFindings(findings)));
+            }
+            Command::AnswerSkillFinding { id, answer } => {
+                core.answer_skill_finding(id, answer).await?;
+            }
             Command::ShareLocation {
                 approval_id,
                 latitude,

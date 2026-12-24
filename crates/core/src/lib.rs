@@ -65,6 +65,7 @@ mod mention;
 mod model_changes;
 mod next_ask;
 mod notices;
+mod noticing;
 mod noting;
 mod offered;
 mod offering;
@@ -97,6 +98,7 @@ mod shelf;
 mod shortcuts;
 mod signin;
 mod sites;
+mod skill_tidying;
 mod skills;
 mod sources;
 mod spent;
@@ -215,6 +217,7 @@ pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
 };
 pub use sites::{Brought, Kept};
+pub use skill_tidying::{JoinedText, SkillVerdict};
 pub use skills::import::{FoundSkill, ImportProblem};
 pub use teams::{TeamMember, TeamRequest};
 pub use uploads::{DEFAULT_LARGEST, Piece, Received, Sending};
