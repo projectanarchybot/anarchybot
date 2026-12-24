@@ -19,7 +19,7 @@ use super::{
 
 /// What begins the lines of memory that go with a message.
 const BLOCK: &str = "may go with this message";
-const DENTIST: &str = "O dentista da Lia é o doutor Caio, na rua das Flores";
+pub(super) const DENTIST: &str = "O dentista da Lia é o doutor Caio, na rua das Flores";
 
 fn owner() -> Sight {
     Some(PersonId::owner())
@@ -27,7 +27,7 @@ fn owner() -> Sight {
 
 /// Keeps a note of a person for a bot, with enough newer ones that it is not in what a
 /// conversation begins with.
-async fn seed(
+pub(super) async fn seed(
     team: Team,
     agent: &AgentId,
     from: &ConversationId,

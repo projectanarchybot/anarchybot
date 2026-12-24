@@ -14,7 +14,10 @@ use tokio::{
     time::{sleep, timeout},
 };
 
-use super::*;
+use super::{
+    recall::{DENTIST, seed},
+    *,
+};
 
 /// News that takes longer than this is not coming.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -53,6 +56,11 @@ async fn voiced(times: CallTimes) -> Result<Team> {
     })
     .await?;
     team.core.voice_install(false).await?;
+    ready(&team).await?;
+    Ok(team)
+}
+
+async fn ready(team: &Team) -> Result<()> {
     timeout(PATIENCE, async {
         while !team.core.voice_status().await?.ready {
             sleep(Duration::from_millis(50)).await;
@@ -60,7 +68,7 @@ async fn voiced(times: CallTimes) -> Result<Team> {
         anyhow::Ok(())
     })
     .await??;
-    Ok(team)
+    Ok(())
 }
 
 /// A call just answered, in a conversation with one bot.
@@ -75,6 +83,11 @@ async fn called(times: CallTimes) -> Result<Call> {
     let mut events = team.core.watch();
     let conversation = team.converse(&[&nina], "echo oi").await?;
     until_done(&mut events, &conversation, &nina).await?;
+    answered(team, nina, conversation).await
+}
+
+/// Calls the bots of a conversation, which answer.
+async fn answered(team: Team, nina: AgentId, conversation: ConversationId) -> Result<Call> {
     let holder = BrowserId::random();
     let (id, news) = team
         .core
@@ -243,18 +256,7 @@ async fn met() -> Result<Call> {
     let owner = PersonId::owner();
     core.plan_meeting(conversation.clone(), "UTC".to_owned(), owner)
         .await?;
-    let holder = BrowserId::random();
-    let (id, news) = core
-        .start_call(conversation.clone(), caller(&holder))
-        .await?;
-    Ok(Call {
-        team,
-        nina,
-        conversation,
-        id,
-        holder,
-        news,
-    })
+    answered(team, nina, conversation).await
 }
 
 #[tokio::test]
@@ -324,6 +326,26 @@ async fn speaking_over_hushes_the_bot_which_is_told_how_far_it_was_heard() -> Re
     let last = last_text(&call.team, &call.conversation).await?;
     assert!(last.contains("heard it up to: \"Uma frase.\""), "{last}");
     Ok(())
+}
+
+#[tokio::test]
+async fn what_is_said_in_a_call_is_given_what_it_is_about() -> Result<()> {
+    let team = voiced(CallTimes::default()).await?;
+    let nina = team.agent("Nina", Engine::Claude).await?;
+    let conversation = converse_and_wait(&team, &nina, "echo oi").await?;
+    let team = seed(team, &nina, &conversation, &PersonId::owner(), DENTIST).await?;
+    ready(&team).await?;
+    let mut call = answered(team, nina, conversation).await?;
+    let mut events = call.team.core.watch();
+
+    // Says what it was told with the message.
+    call.will_say("day o dentista")?;
+    call.speak();
+    until_done(&mut events, &call.conversation, &call.nina).await?;
+
+    let last = last_text(&call.team, &call.conversation).await?;
+    assert!(last.contains(DENTIST), "{last}");
+    call.hang_up().await
 }
 
 #[tokio::test]
