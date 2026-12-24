@@ -1590,7 +1590,7 @@ impl Session {
             !flow
                 .steps
                 .iter()
-                .any(|step| unused.contains(&step.agent_id))
+                .any(|step| step.agent_id.as_ref().is_some_and(|id| unused.contains(id)))
         });
         Ok(Some(Payload::Flows(flows)))
     }
