@@ -34,4 +34,17 @@ object PageQuestions {
 
     /** The latest pages of the diary. */
     fun diary(from: String) = Question("diary", "items", paged = true) { Commands.items(it, kind = "diary", from = from) }
+
+    val files = Question("fileList", "fileList", PageCommands.files())
+
+    fun foundFiles(search: String) = Question("foundFiles", "fileList", PageCommands.files(search))
+
+    fun fileChanges(fileId: String) = Question("fileChanges:$fileId", "fileChanges", PageCommands.fileChanges(fileId))
+
+    val mailAccounts = Question("mailAccounts", "mailAccounts", PageCommands.mailAccounts())
+    val inbox = Question("mail", "mail", PageCommands.mailList())
+    val mailDrafts = Question("mailDrafts", "mailDrafts", PageCommands.mailDrafts())
+    val mailAwaited = Question("mailAwaited", "mailAwaited", PageCommands.mailAwaited())
+
+    fun mailMessage(id: String) = Question("mailMessage:$id", "mailMessage", PageCommands.mailMessage(id))
 }

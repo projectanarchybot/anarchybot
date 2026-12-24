@@ -9,6 +9,8 @@ import anarchy.shared.contract.Conversation
 import anarchy.shared.contract.Home
 import anarchy.shared.contract.KindCount
 import anarchy.shared.contract.ListChange
+import anarchy.shared.contract.MoneyOfMonth
+import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.Workspace
 import anarchy.shared.link.Address
 import anarchy.shared.link.Door
@@ -44,6 +46,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
 
 private const val PATIENCE_MS = 30_000L
 
@@ -211,6 +215,52 @@ class ServerTest {
                 .single()
                 .what,
         )
+        thePagesOfTheLifeAreAnswered(session)
+    }
+
+    private suspend fun thePagesOfTheLifeAreAnswered(session: Session) {
+        val spent =
+            buildJsonObject {
+                put("id", newId())
+                put("version", 0)
+                put("kind", "expense")
+                put("title", "Padaria")
+                put(
+                    "data",
+                    buildJsonObject {
+                        put(
+                            "amount",
+                            buildJsonObject {
+                                put("cents", 1250)
+                                put("currency", "BRL")
+                            },
+                        )
+                    },
+                )
+                put("date", LocalDate.now().toString())
+            }
+        val month = PageQuestions.money(YearMonth.now().toString())
+        val asked =
+            listOf(
+                month,
+                PageQuestions.facts(false),
+                PageQuestions.memory,
+                PageQuestions.findings,
+                PageQuestions.documentFiles,
+                PageQuestions.files,
+                PageQuestions.mailAccounts,
+            )
+        session.run {
+            write(Commands.saveItem(spent))
+            asked.forEach(::read)
+            write(PageCommands.putFileFolder(newId(), "Contas"))
+        }
+        val read =
+            session.until("read the pages of the life") { state ->
+                state.denied == null && state.writes.isEmpty() && asked.all { it.name in state.read }
+            }
+        val money = read.readAs(month.name, MoneyOfMonth.serializer())
+        assertEquals(1250L, money?.months?.firstOrNull()?.total)
     }
 
     @Test

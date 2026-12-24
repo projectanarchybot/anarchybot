@@ -36,6 +36,8 @@ fun PageScreen(
         "dinheiro" -> MoneyScreen(activity, state, way)
         "saude" -> HealthScreen(activity, state, way)
         "sobre" -> AboutScreen(activity, state, way)
+        "arquivos" -> FilesScreen(activity, state, way)
+        "email" -> if (place.arg.isEmpty()) MailScreen(activity, state, way) else LetterScreen(activity, state, way, place.arg)
         else -> way.back()
     }
 }

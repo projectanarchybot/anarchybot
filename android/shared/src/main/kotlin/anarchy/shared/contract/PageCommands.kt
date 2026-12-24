@@ -3,12 +3,16 @@
 // this against.
 package anarchy.shared.contract
 
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
 
 /** Every command of these pages. */
 internal val PAGE_COMMANDS = listOf("startMenu", "itemLists", "itemChanges", "undoItem", "changeList", "money") +
     listOf("facts", "memory", "memoryFindings", "documentFiles", "removeMemoryNote", "confirmFact", "pinFact") +
-    listOf("correctFact", "restoreFact", "answerProposal", "answerImports", "answerFinding", "importMemory", "revealItemField")
+    listOf("correctFact", "restoreFact", "answerProposal", "answerImports", "answerFinding", "importMemory", "revealItemField") +
+    listOf("files", "putFileFolder", "removeFileFolder", "moveFile", "fileChanges", "undoCell", "restoreText") +
+    listOf("mailAccounts", "addMailAccount", "removeMailAccount", "refreshMail", "mailList", "mailMessage", "mailDrafts") +
+    listOf("putMailDraft", "removeMailDraft", "sendMailDraft", "sortMail", "undoMailSort", "unsubscribeMail", "mailAwaited")
 
 object PageCommands {
     /** The menu the person already had, kept by the server before it is moved. */
@@ -114,4 +118,92 @@ object PageCommands {
         put("id", id)
         put("field", field)
     }
+
+    fun files(search: String? = null) = plain("files") { search?.let { put("search", it) } }
+
+    fun putFileFolder(
+        id: String,
+        name: String,
+        parent: String? = null,
+    ) = plain("putFileFolder") {
+        put("id", id)
+        put("name", name)
+        parent?.let { put("parent", it) }
+    }
+
+    fun removeFileFolder(id: String) = plain("removeFileFolder") { put("id", id) }
+
+    /** Into a folder of the person, or out of any with none. */
+    fun moveFile(
+        fileId: String,
+        folderId: String?,
+    ) = plain("moveFile") {
+        put("fileId", fileId)
+        folderId?.let { put("folderId", it) }
+    }
+
+    fun fileChanges(fileId: String) = plain("fileChanges") { put("fileId", fileId) }
+
+    /** Takes back the last cell written in a sheet. */
+    fun undoCell(
+        fileId: String,
+        comma: Boolean,
+    ) = plain("undoCell") {
+        put("fileId", fileId)
+        put("comma", comma)
+    }
+
+    /** A text as it was before the change `seq`, or as it arrived with 0. */
+    fun restoreText(
+        fileId: String,
+        seq: Long,
+    ) = plain("restoreText") {
+        put("fileId", fileId)
+        put("seq", seq)
+    }
+
+    fun mailAccounts() = plain("mailAccounts")
+
+    fun addMailAccount(account: JsonObject) = plain("addMailAccount") { put("account", account) }
+
+    fun removeMailAccount(id: String) = plain("removeMailAccount") { put("id", id) }
+
+    fun refreshMail() = plain("refreshMail")
+
+    fun mailList() = plain("mailList")
+
+    fun mailMessage(id: String) = plain("mailMessage") { put("id", id) }
+
+    fun mailDrafts() = plain("mailDrafts")
+
+    fun mailAwaited() = plain("mailAwaited")
+
+    /** `draft` has what changes of it; a new one has no id. */
+    fun putMailDraft(draft: JsonObject) = plain("putMailDraft") { put("draft", draft) }
+
+    fun removeMailDraft(id: String) = plain("removeMailDraft") { put("id", id) }
+
+    /** `changedAt` is that of the draft as seen: one changed since is not sent. */
+    fun sendMailDraft(
+        id: String,
+        changedAt: Long,
+        chaseDays: Int? = null,
+    ) = plain("sendMailDraft") {
+        put("id", id)
+        put("changedAt", changedAt)
+        chaseDays?.let { put("chaseDays", it) }
+    }
+
+    /** `to` is `archive` or the name of a folder. */
+    fun sortMail(
+        id: String,
+        to: String,
+    ) = plain("sortMail") {
+        put("ids", texts(listOf(id)))
+        put("to", to)
+    }
+
+    fun undoMailSort() = plain("undoMailSort")
+
+    fun unsubscribeMail(id: String) = plain("unsubscribeMail") { put("id", id) }
 }

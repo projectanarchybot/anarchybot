@@ -11,10 +11,12 @@ import anarchy.shared.contract.Event
 import anarchy.shared.contract.Frame
 import anarchy.shared.contract.Heard
 import anarchy.shared.contract.Home
+import anarchy.shared.contract.Item
 import anarchy.shared.contract.Listening
 import anarchy.shared.contract.Message
 import anarchy.shared.contract.Older
 import anarchy.shared.contract.PAGE_OF_THINGS
+import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.Wire
 import anarchy.shared.link.Door
 import anarchy.shared.link.Link
@@ -396,11 +398,17 @@ class Session(
         }
     }
 
-    /** Keeps a file as a document of the person. Nothing when it is kept, else why not. */
+    /** Keeps a file as a document of the person, in `folder` if one. Nothing when it is kept, else why not. */
     suspend fun keepDocument(
         name: String,
         body: RequestBody,
-    ): String? = why(withContext(Dispatchers.IO) { door.keepDocument(server, name, body) })
+        folder: String? = null,
+    ): String? {
+        val kept = withContext(Dispatchers.IO) { door.keepDocument(server, name, body) }
+        val id = kept?.second?.let { runCatching { Wire.decodeFromString(Item.serializer(), it).id }.getOrNull() }
+        if (folder != null && id != null) write(PageCommands.moveFile(id, folder))
+        return why(kept?.first)
+    }
 
     /** Brings what a path of the server serves into a file of the phone. */
     suspend fun download(
@@ -534,6 +542,8 @@ class Session(
             setOf("removeMemoryNote", "confirmFact", "pinFact", "correctFact", "restoreFact", "answerProposal", "answerImports") +
                 "answerFinding"
 
+        val FILE_WRITES = setOf("putFileFolder", "removeFileFolder", "moveFile")
+
         /** The writes each kind of answer shows. */
         val SHOWS =
             mapOf(
@@ -546,6 +556,8 @@ class Session(
                 "facts" to MEMORY_WRITES,
                 "memory" to MEMORY_WRITES,
                 "findings" to MEMORY_WRITES,
+                "fileList" to FILE_WRITES,
+                "fileChanges" to setOf("undoCell", "restoreText"),
             )
     }
 }

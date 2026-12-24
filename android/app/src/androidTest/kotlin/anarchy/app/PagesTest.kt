@@ -4,8 +4,10 @@ package anarchy.app
 
 import anarchy.shared.look.pageWordsOf
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,6 +28,9 @@ class PagesTest : Walking("pages") {
             comingIn()
             arrangingTheMenu()
             keepingLists()
+            goBack()
+            keepingMoneyAndHealth()
+            knowingAndKeeping()
             leaving()
         }
     }
@@ -55,6 +60,7 @@ class PagesTest : Walking("pages") {
         node(tag("searchApps")).performTextInput("lis")
         await(hasText(lists))
         awaitGone(hasText(words.apps["agenda"]!!))
+        node(tag("searchApps")).performTextClearance()
     }
 
     private fun keepingLists() {
@@ -98,8 +104,63 @@ class PagesTest : Walking("pages") {
         goBack()
     }
 
-    private fun leaving() {
+    /** By the search of the apps, so that it does not matter where the card is. */
+    private fun openApp(key: String) {
+        val name = words.apps[key]!!
+        node(tag("searchApps")).performTextClearance()
+        node(tag("searchApps")).performTextInput(name)
+        tap(hasText(name) and !hasSetTextAction())
+    }
+
+    private fun keepingMoneyAndHealth() {
+        openApp("dinheiro")
+        press(tag("addMoney"))
+        node(tag("thingName")).performTextInput("Padaria")
+        node(tag("field-amount")).performScrollTo().performTextInput("12,50")
+        reach(tag("saveThing"))
+        await(hasText("Padaria"))
+        picture("dinheiro")
+        everythingIsNamed()
+        largeAndBack("dinheiro")
         goBack()
+
+        openApp("saude")
+        press(tag("addHealth"))
+        tap(hasText(pages.things_kinds_name["appointment"]!!))
+        node(tag("thingName")).performTextInput("Dentista")
+        reach(tag("saveThing"))
+        await(hasText("Dentista"))
+        picture("saude")
+        everythingIsNamed()
+        goBack()
+    }
+
+    private fun knowingAndKeeping() {
+        openApp("sobre")
+        await(hasText(pages.about_nothingKnown))
+        picture("sobre")
+        everythingIsNamed()
+        tap(hasText(pages.about_forgotten))
+        await(hasText(pages.about_nothingForgotten))
+        goBack()
+
+        openApp("arquivos")
+        press(tag("newFolder"))
+        node(tag("nameText")).performTextInput("Contas")
+        press(tag("nameSave"))
+        await(hasText("Contas"))
+        picture("arquivos")
+        everythingIsNamed()
+        goBack()
+
+        openApp("email")
+        await(tag("mailAddress"))
+        picture("email-ligar")
+        everythingIsNamed()
+        goBack()
+    }
+
+    private fun leaving() {
         tap(hasContentDescription(words.settings))
         node(tag("leave")).performScrollTo()
         press(tag("leave"))

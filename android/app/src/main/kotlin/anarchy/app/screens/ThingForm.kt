@@ -183,10 +183,7 @@ fun ThingForm(
         Label(pages.things_kinds_title[kind].orEmpty())
         Field(title, { title = it.take(TITLE_MOST) }, pages.things_kinds_title[kind].orEmpty(), Modifier.testTag("thingName"))
         look.fields.forEach { field ->
-            val label =
-                (if (kind == "medicine" && field.name == "dose") pages.things_kinds_medicine_fields_dose else null)
-                    ?: pages.things_fields[field.name]
-                    ?: name
+            val label = pages.things_fields[field.name] ?: name
             when (field.type) {
                 "times" -> {
                     Label(label)

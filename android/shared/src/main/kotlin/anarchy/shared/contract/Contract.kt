@@ -138,11 +138,16 @@ data class Workspace(
     val runs: List<FlowRun> = emptyList(),
     /** Who has a calendar linked. */
     val calendarOf: List<String> = emptyList(),
+    /** Who has an account of e-mail linked, and what says its messages changed. */
+    val mailOf: List<String> = emptyList(),
+    val mailRev: Long = 0,
     /** Another one means the things, or the events, are to be asked for again. */
     val itemsRev: Long = 0,
     val calendarRev: Long = 0,
     /** Another one means what is known of the person is to be asked for again. */
     val memoryRev: Long = 0,
+    /** Another one means the files are to be asked for again. */
+    val filesRev: Long = 0,
     /** Whether the bots can call. */
     val calls: Boolean = false,
     /** `off` or `on`, and nothing where the server cannot hear and speak. */

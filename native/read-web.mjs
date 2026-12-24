@@ -66,7 +66,7 @@ const TURNED = new Set(['things.kinds'])
  * What only the pages opened from the apps say, read when one of them opens so that the first screen
  * does not pay for it.
  */
-const ON_PAGES = ['appsPage', 'things', 'about', 'files', 'mailPage', 'routinesPage', 'watches', 'automations', 'flows', 'usagePage', 'limits']
+const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'mailPage', 'routinesPage', 'watches', 'automations', 'flows', 'usagePage', 'limits']
 /** Drawn only where a flow is laid out in space, which the apps do not do: what it takes cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads'])
 
@@ -170,7 +170,9 @@ function formula(written, name) {
         return fail(node)
     }
   }
-  const parameters = (arrow) => arrow.params.map((one) => ({ name: one.name, type: typeOf(one.name) }))
+  // One a language has no use for is written with a `_` before its name.
+  const parameters = (arrow) =>
+    arrow.params.map(({ name }) => name.replace(/^_/, '')).map((name) => ({ name, type: typeOf(name) }))
   const statements = (body) => {
     if (body.type !== 'BlockStatement') return [{ give: expression(body) }]
     return body.body.flatMap((statement) => {
@@ -194,7 +196,7 @@ function formula(written, name) {
 
 /** Built code no longer says the types: the name of the parameter does. */
 const NUMBERS = new Set(['n', 'km', 'way', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'count'])
-const BOOLEANS = new Set(['mine', 'pressure'])
+const BOOLEANS = new Set(['mine', 'pressure', 'weekend'])
 const LISTS = new Set(['names', 'amounts'])
 const typeOf = (name) => (NUMBERS.has(name) ? 'number' : BOOLEANS.has(name) ? 'boolean' : LISTS.has(name) ? 'list' : 'string')
 

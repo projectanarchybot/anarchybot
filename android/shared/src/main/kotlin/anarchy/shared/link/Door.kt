@@ -175,25 +175,28 @@ class Door(
         conversationId: String,
         name: String,
         body: RequestBody,
-    ): Int? = post(server, "/files", mapOf("conversation" to conversationId, "name" to name), body)
+    ): Int? = post(server, "/files", mapOf("conversation" to conversationId, "name" to name), body)?.first
 
-    /** A file the person keeps as a document of theirs. */
+    /** A file the person keeps as a document of theirs: the status and what was answered. */
     fun keepDocument(
         server: Server,
         name: String,
         body: RequestBody,
-    ): Int? = post(server, "/documents", mapOf("name" to name), body)
+    ): Pair<Int, String>? = post(server, "/documents", mapOf("name" to name), body)
 
     private fun post(
         server: Server,
         path: String,
         parameters: Map<String, String>,
         body: RequestBody,
-    ): Int? {
+    ): Pair<Int, String>? {
         val url = request(server, path).build().url.newBuilder()
         parameters.forEach { (key, value) -> url.addQueryParameter(key, value) }
         return try {
-            client.newCall(request(server, path).url(url.build()).post(body).build()).execute().use { it.code }
+            client
+                .newCall(request(server, path).url(url.build()).post(body).build())
+                .execute()
+                .use { it.code to it.body.string() }
         } catch (_: IOException) {
             null
         }
@@ -207,7 +210,7 @@ class Door(
     ): Boolean =
         try {
             fetch(server, path).execute().use { answer ->
-                answer.isSuccessful && into.outputStream().use { answer.body?.byteStream()?.copyTo(it) } != null
+                answer.isSuccessful && into.outputStream().use { answer.body.byteStream().copyTo(it) } >= 0
             }
         } catch (_: IOException) {
             false
