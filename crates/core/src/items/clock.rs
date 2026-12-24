@@ -358,6 +358,23 @@ mod tests {
         Ok(())
     }
 
+    /// A medicine of two doses a day, until the end of `until`.
+    fn two_a_day(until: &str) -> Result<Item> {
+        let mut item = Item {
+            repeat: Some(Repeat {
+                every: Period::Day,
+                weekdays: Vec::new(),
+                month_day: None,
+                month: None,
+                times: vec!["08:00".to_owned(), "20:00".to_owned()],
+                until: Some(until.to_owned()),
+            }),
+            ..thing("medicine", "2027-03-01T08:00")?
+        };
+        item.data.insert("until".to_owned(), until.into());
+        Ok(item)
+    }
+
     #[test]
     fn a_medicine_is_told_until_its_last_day_and_not_what_was_taken_before() -> Result<()> {
         for name in ["America/Sao_Paulo", "Pacific/Auckland"] {
@@ -367,17 +384,8 @@ mod tests {
                 zone: name.to_owned(),
                 due_at,
                 remind_at: due_at,
-                repeat: Some(Repeat {
-                    every: Period::Day,
-                    weekdays: Vec::new(),
-                    month_day: None,
-                    month: None,
-                    times: vec!["08:00".to_owned(), "20:00".to_owned()],
-                    until: Some("2027-03-02".to_owned()),
-                }),
-                ..thing("medicine", "2027-03-01T08:00")?
+                ..two_a_day("2027-03-02")?
             };
-            item.data.insert("until".to_owned(), "2027-03-02".into());
             // The one of the last morning was taken the night before.
             item.data
                 .insert("marks".to_owned(), serde_json::json!(["2027-03-02 08:00"]));
@@ -415,18 +423,7 @@ mod tests {
             by: "Ana".to_owned(),
             conversation_id: None,
         };
-        let mut item = Item {
-            repeat: Some(Repeat {
-                every: Period::Day,
-                weekdays: Vec::new(),
-                month_day: None,
-                month: None,
-                times: vec!["08:00".to_owned(), "20:00".to_owned()],
-                until: Some("2027-03-01".to_owned()),
-            }),
-            ..thing("medicine", "2027-03-01T08:00")?
-        };
-        item.data.insert("until".to_owned(), "2027-03-01".into());
+        let item = two_a_day("2027-03-01")?;
         let morning = item.remind_at.context("no time")?;
         // Minutes after the hour of the morning dose.
         let evening = 12 * 60;

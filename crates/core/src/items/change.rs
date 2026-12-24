@@ -506,7 +506,7 @@ impl Writing {
         };
         let passed_over = item.done_at.is_some() || item.due_at.is_none_or(|due_at| at < due_at);
         if at > self.now && passed_over {
-            (item.day, item.due_at, item.done_at) = (Some(day), Some(at), None);
+            (item.day, item.due_at, item.done_at) = (Some(day.to_string()), Some(at), None);
             item.remind_at = self.planned(kind, item);
         }
     }

@@ -505,11 +505,16 @@ describe('a message waiting for a file when the page is loaded again', () => {
   const sent = () => socket().sent.filter((frame) => frame.type === 'send')
   const waitingKept = () => stores.get('waiting')?.size ?? 0
 
-  it('goes after the file, which is sent again', async () => {
-    const before = entered('ana')
-    before.attach('c1', [new File(['abc'], 'a.txt')])
-    before.send('c1', message)
+  /** Ana says something while a file is on its way, and it is written down. */
+  async function saidWithAFile(): Promise<void> {
+    const server = entered('ana')
+    server.attach('c1', [new File(['abc'], 'a.txt')])
+    server.send('c1', message)
     await vi.waitFor(() => expect(waitingKept()).toBe(1))
+  }
+
+  it('goes after the file, which is sent again', async () => {
+    await saidWithAFile()
     expect(sent()).toEqual([])
 
     // The page goes, and what it held with it.
@@ -525,10 +530,7 @@ describe('a message waiting for a file when the page is loaded again', () => {
   })
 
   it('is left alone while its tab is open, and by another person', async () => {
-    const before = entered('ana')
-    before.attach('c1', [new File(['abc'], 'a.txt')])
-    before.send('c1', message)
-    await vi.waitFor(() => expect(waitingKept()).toBe(1))
+    await saidWithAFile()
 
     FakeRequest.made = []
     entered('ana')
