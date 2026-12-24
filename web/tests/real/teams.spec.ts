@@ -9,7 +9,7 @@ test('a ready team is made with its group and its panel, and is still there afte
   await go(page, '#/equipe')
   await page.getByRole('button', { name: /^Loja na internet/ }).click()
   await press(page, 'Montar equipe com 4 bots')
-  const greeting = page.getByText('A equipe Loja na internet está pronta. O que fazemos primeiro?')
+  const greeting = page.getByText('A equipe Loja na internet está pronta. O que fazemos primeiro?', { exact: true })
   await expect(greeting).toBeVisible()
 
   await page.getByRole('radio', { name: 'Painel' }).check()

@@ -30,7 +30,7 @@ test('a ready team shows its bots before any is made, and what is taken out is n
   await clean(page)
 
   await page.getByRole('button', { name: 'Montar equipe com 3 bots' }).click()
-  await expect(page.getByText('A equipe Loja na internet está pronta. O que fazemos primeiro?')).toBeVisible()
+  await expect(page.getByText('A equipe Loja na internet está pronta. O que fazemos primeiro?', { exact: true })).toBeVisible()
   await page.getByRole('radio', { name: 'Painel' }).check()
   await expect(page.getByText('Vendas de hoje')).toBeVisible()
   await expect(page.getByRole('link', { name: /Bento, atendimento/ })).toBeVisible()
