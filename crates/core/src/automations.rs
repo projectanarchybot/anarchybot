@@ -470,8 +470,10 @@ pub(crate) fn checked_event(plan: &mut AutomationPlan) -> Result<(), CoreError> 
     if plan.event == SPENT_OVER && !plan.with.contains_key(OVER) {
         return Err(CoreError::Invalid("say over which amount"));
     }
-    let amounts = [UNDER, OVER];
-    for value in amounts.iter().filter_map(|name| plan.with.get_mut(*name)) {
+    for name in [UNDER, OVER] {
+        let Some(value) = plan.with.get_mut(name) else {
+            continue;
+        };
         // As it is typed where the comma parts the cents.
         *value = value.replace(',', ".");
         if value.parse::<f64>().is_err() {
