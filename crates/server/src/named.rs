@@ -718,6 +718,7 @@ mod tests {
         "limitConnector",
         // What each person keeps is looked up as theirs.
         "removeSitePassword",
+        "answerOffer",
         "putFileFolder",
         "removeFileFolder",
         // Who reaches a file is asked where every file is opened.

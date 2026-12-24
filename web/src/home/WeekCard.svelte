@@ -22,7 +22,7 @@
     <h2 class="min-w-0 flex-1 text-16 font-semibold" id="week">{t.offering.weekTitle}</h2>
     {#if onchange}<Button class="h-11 px-4" onclick={onchange}>{t.offering.change}</Button>{/if}
   </div>
-  <dl>
+  <dl class="flex flex-col gap-3">
     {#each week as number (number.label)}
       <div class="flex min-h-10 items-center gap-3">
         <dt class="min-w-0 flex-1 truncate">{number.label}</dt>

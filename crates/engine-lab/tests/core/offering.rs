@@ -1,7 +1,7 @@
 //! Offering help: off until the person says yes, one offer by a tool, a no that lasts, the quiet
 //! hours, and the numbers of a week.
 
-use anarchy_core::OfferingState;
+use anarchy_core::{NewAssistant, OfferingState};
 use anarchy_store::{Home, Often, PersonId, Quiet, RoutinePlan};
 use anyhow::Context;
 use jiff::{Timestamp, ToSpan, ZonedDateTime, tz::TimeZone};
@@ -39,6 +39,15 @@ fn noon() -> Result<i64> {
         .at(12, 0, 0, 0)
         .to_zoned_datetime(TimeZone::system())?;
     Ok(noon.timestamp().as_millisecond())
+}
+
+/// Says something to the main bot where it greeted. The first turn there reads the greeting
+/// too: only after it is a message read by itself, as the imitated engine takes a tool from.
+async fn said(team: &Team, new: &NewAssistant, text: &str) -> Result<()> {
+    for text in ["oi", text] {
+        send_and_wait(team, &new.conversation_id, &new.bot.agent_id, text).await?;
+    }
+    Ok(())
 }
 
 /// Turns the offering on and has the routine say what the test asks of the fake tool.
@@ -137,10 +146,7 @@ async fn the_numbers_of_a_week_say_when_they_cannot_be_counted_yet() -> Result<(
         {"label": "Gasto fora de casa", "count": "spending", "of": "Fora",
          "currency": "BRL", "target": 25000},
     ]});
-    let mut events = team.core.watch();
-    team.send(&new.conversation_id, &tool("good_week", &numbers))
-        .await?;
-    until_done(&mut events, &new.conversation_id, &new.bot.agent_id).await?;
+    said(&team, &new, &tool("good_week", &numbers)).await?;
 
     let week = home(&team).await?.week;
     let told: Vec<_> = week.iter().map(|one| (one.done, one.of)).collect();
@@ -160,10 +166,7 @@ async fn a_date_that_passed_is_not_offered() -> Result<()> {
         "date": yesterday.to_string(), "subject": "relatorio", "title": "Relatório",
         "detail": "Preparo?", "button": "Preparar",
     });
-    let mut events = team.core.watch();
-    team.send(&new.conversation_id, &tool("offer_later", &input))
-        .await?;
-    until_done(&mut events, &new.conversation_id, &new.bot.agent_id).await?;
+    said(&team, &new, &tool("offer_later", &input)).await?;
 
     let said = last_text(&team, &new.conversation_id).await?;
     assert!(said.contains("passed"), "{said}");
