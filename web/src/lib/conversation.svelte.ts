@@ -1,5 +1,6 @@
 import { onNextFrame } from './frames'
 import { MarkdownStream } from './markdown'
+import type { Unsent } from './kept'
 import type { Block } from './markdown-blocks'
 import { portion } from './pace'
 import type { Activity, Adjustment, AnswerTimes, Approval, Attachment, Beside, Call, Changes, Conversation, Meeting, Message, Picked, Quote, Reaction, Reason, Step, Upload } from './protocol'
@@ -215,8 +216,8 @@ export class ConversationView {
   pins = $state.raw<string[]>([])
   /** What could not be done with a message, until something else is tried. */
   notice = $state<string | undefined>()
-  /** Why the server did not take the last message, until the next one is sent. */
-  refused = $state<Reason | undefined>()
+  /** The messages that did not go, below the others until the person says what to do with each. */
+  failed = $state.raw<Unsent[]>([])
   /** The answer shown as soon as a message goes, until the server says something of it. */
   expected = $state.raw<{ answer: MessageView; after: string } | undefined>()
 
@@ -230,6 +231,7 @@ export class ConversationView {
     this.title = conversation.title
     this.agentIds = conversation.agentIds
     this.messages = conversation.messages.map((message) => new MessageView(message))
+    for (const { id } of conversation.messages) this.unfail(id)
     this.hasOlder = conversation.hasOlder
     if (this.messages.at(-1)?.id !== this.expected?.after) this.expected = undefined
     this.setActivities(conversation.activities)
@@ -261,6 +263,8 @@ export class ConversationView {
   /** Adds a message unless it is already here: the person's own message appears before the server confirms it, with who it chose to answer. */
   add(message: Message): void {
     if (message.agentId !== undefined) this.expected = undefined
+    // It arrived after all, sent from here or from another tab.
+    this.unfail(message.id)
     const known = this.message(message.id)
     if (!known) {
       // Where the person stopped is behind them, and what waited is read with this.
@@ -310,14 +314,31 @@ export class ConversationView {
     this.messages = this.messages.filter((message) => message.id !== messageId)
   }
 
-  /** A message that did not go goes back to where it was typed, with the reason. */
-  giveBack({ id, text, quotes = [], uses = [] }: Pick<Message, 'id' | 'text' | 'quotes' | 'uses'>, reason: Reason): void {
-    this.remove(id)
-    if (this.expected?.after === id) this.expected = undefined
+  /** A message the server did not take leaves the thread and waits below it, saying why. */
+  fail(message: Message, reason: Reason): void {
+    this.remove(message.id)
+    if (this.expected?.after === message.id) this.expected = undefined
+    this.unfail(message.id)
+    this.failed = [...this.failed, { message, reason }]
+  }
+
+  unfail(id: string): void {
+    if (this.failed.some((one) => one.message.id === id)) this.failed = this.failed.filter((one) => one.message.id !== id)
+  }
+
+  /** What was not sent before, and is not among what the server holds. */
+  restore(unsent: Unsent[]): void {
+    const here = new Set([...this.messages, ...this.failed.map((one) => one.message)].map((one) => one.id))
+    const more = unsent.filter((one) => !here.has(one.message.id))
+    if (more.length > 0) this.failed = [...this.failed, ...more]
+  }
+
+  /** A message that did not go goes back to where it was typed, to be changed. */
+  giveBack({ id, text, quotes = [], uses = [] }: Pick<Message, 'id' | 'text' | 'quotes' | 'uses'>): void {
+    this.unfail(id)
     this.draft = this.draft === '' ? text : `${this.draft}\n${text}`
     this.quoting = [...this.quoting, ...quotes]
     this.using = [...this.using, ...uses.filter((one) => !this.using.some((other) => other.kind === one.kind && other.id === one.id))]
-    this.refused = reason
   }
 
   addOlder(messages: Message[], hasOlder: boolean): void {

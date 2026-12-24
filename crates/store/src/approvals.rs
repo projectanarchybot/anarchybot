@@ -144,6 +144,39 @@ impl Store {
         .await
     }
 
+    /// The request a thumbs up on this message answers: an e-mail about to be sent, still
+    /// waiting, and the latest thing its bot asked in the conversation with nothing else of it
+    /// waiting. In doubt there is none, and the sign is only a sign.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn thumbed_request(
+        &self,
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        now: i64,
+    ) -> Result<Option<ApprovalId>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT a.id FROM approvals a JOIN messages m ON m.seq = a.message
+                WHERE a.conversation_id = ?1 AND m.id = ?2 AND a.answer IS NULL
+                    AND a.expires_at > ?3 AND a.kind = ?4 AND a.target = 'mail_send'
+                    AND NOT EXISTS (SELECT 1 FROM approvals o
+                        WHERE o.conversation_id = ?1 AND o.agent_id = a.agent_id
+                            AND o.rowid <> a.rowid
+                            AND (o.answer IS NULL OR o.rowid > a.rowid))";
+            let found = connection
+                .prepare_cached(sql)?
+                .query_row(
+                    params![conversation_id, message_id, now, StepKind::Tool],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(found)
+        })
+        .await
+    }
+
     /// The yes by which the person already allowed exactly this, now marked as started. A
     /// "yes, once" is spent by asking, and with `once` an "always" is no more than that, and one
     /// for the request of `turn` counts for nothing: what leaves is asked each time. So is what was started and not seen to end, until they say yes

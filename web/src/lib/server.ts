@@ -32,6 +32,7 @@ import {
   type Look,
   type LinkQuality,
 } from './protocol'
+import { loadKept } from './loadKept'
 import type { Destination, Following } from './pieces'
 import { remembered } from './storage'
 
@@ -51,6 +52,11 @@ const DELAYS = 10
 const ENTERED_KEY = 'entered'
 /** The close code of a session that was ended. */
 const ENDED = 1008
+
+/** The commands that say something of the person. */
+type Saying = Extract<Command, { type: 'create' | 'send' | 'steer' | 'stopAndSend' }>
+const saying = (command: Command): command is Saying =>
+  command.type === 'create' || command.type === 'send' || command.type === 'steer' || command.type === 'stopAndSend'
 
 type Waiting = {
   frame: Command & { request: number }
@@ -509,7 +515,7 @@ export class LiveServer implements Connection {
   }
 
   #command(command: Command, asker?: Waiting['asker']): void {
-    if (command.type === 'create' || command.type === 'send' || command.type === 'steer' || command.type === 'stopAndSend') {
+    if (saying(command)) {
       const held = this.#held.get(command.conversationId)
       if (held) {
         held.commands.push(command)
@@ -569,6 +575,7 @@ export class LiveServer implements Connection {
 
     if (!asker) {
       if (error !== undefined) this.#takeBack(frame as Order, reason)
+      else if (saying(frame)) void loadKept().then((kept) => kept.forgetSent(frame.message.id))
       return
     }
     const field = (ANSWERED_IN as Partial<Record<Command['type'], keyof typeof reply>>)[frame.type]
@@ -588,7 +595,7 @@ export class LiveServer implements Connection {
     if (type === 'create') this.#shown.delete(conversationId)
     // Asking again for what could not be opened would go on forever.
     else if (type !== 'open') this.open(conversationId)
-    if (order.type === 'create' || order.type === 'send' || order.type === 'steer' || order.type === 'stopAndSend') {
+    if (saying(order)) {
       this.#emit({ type: 'refused', command: order.type, conversationId, message: order.message, reason })
     }
   }

@@ -46,6 +46,7 @@ import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, 
 import { botState, type BotState } from './state'
 import { watchLook, wear } from './preferences'
 import { remembered } from './storage'
+import { loadKept } from './loadKept'
 import { t } from './texts'
 
 const BACK_STAYS_MS = 4000
@@ -153,7 +154,9 @@ export class App {
   owns = $derived(this.workspace?.me === undefined)
   /** Takes care of the people and of how the bots work, as the owner does. */
   manages = $derived(this.owns || this.workspace?.me?.role === 'admin')
-  #mode = $derived(this.workspace?.modes?.find((one) => one.personId === (this.workspace?.me?.id ?? OWNER)))
+  /** Whose words are written and kept here. */
+  person = $derived(this.workspace?.me?.id ?? OWNER)
+  #mode = $derived(this.workspace?.modes?.find((one) => one.personId === this.person))
   /** This person asked to see everything the program has. */
   advanced = $derived(this.#mode?.advanced ?? false)
   /** Who the person talks to first. */
@@ -161,20 +164,21 @@ export class App {
   /** The person left their first bot for later. */
   botLater = $derived(this.#mode?.later === true)
   /** What the person likes to be called, or else the name they entered with. */
-  myName = $derived(this.#mode?.callsMe || this.workspace?.people?.find((one) => one.id === (this.workspace?.me?.id ?? OWNER))?.name || '')
+  myName = $derived(this.#mode?.callsMe || this.workspace?.people?.find((one) => one.id === this.person)?.name || '')
   /** The order this person gave to their bots, groups and apps, as the server keeps it. */
   order = $state.raw<Arrangement>({ bots: [], groups: [], apps: [] })
   /** The menu as last seen on this device, so that it is drawn in place before the server says. */
   bar = $state.raw<string[] | undefined>(readBar())
   /** What this person has linked: the apps that need it are in the bar only then. */
   linked = $derived.by(() => {
-    const me = this.workspace?.me?.id ?? OWNER
+    const me = this.person
     return { calendar: this.workspace?.calendarOf?.includes(me) ?? false, mail: this.workspace?.mailOf?.includes(me) ?? false }
   })
 
   constructor(connection: Connection) {
     markVisited()
     this.#takeInvitation()
+    this.#seek(this.route)
     this.#connection = connection
     this.canAttach = connection.attach !== undefined
     connection.start((event) => this.#receive(event))
@@ -191,7 +195,7 @@ export class App {
   /** The name of another person. Nothing for oneself, nor while only the owner ever entered. */
   otherPerson(by = OWNER): string | undefined {
     const known = this.workspace?.people
-    if (!known || by === (this.workspace?.me?.id ?? OWNER)) return
+    if (!known || by === this.person) return
     return known.find((one) => one.id === by)?.name || t.owner
   }
 
@@ -236,9 +240,24 @@ export class App {
     this.#address = address
     this.details = undefined
     this.route = readRoute(address)
+    this.#seek(this.route)
     // Opening it is reading it. Marked while open, it stays marked until opened again.
     const { route } = this
     if (route.page === 'conversation' && this.order.unread?.includes(route.id)) void this.arrange('unread', route.id, { pinned: false })
+  }
+
+  /** A link to a message leads to its conversation, where the message is then looked for. */
+  #seek(route: Route): void {
+    if (route.page === 'conversation' && route.messageId) this.sought = { conversationId: route.id, messageId: route.messageId }
+  }
+
+  /** The message looked for was gone to, or is not there: the address is the one of the conversation again. */
+  reached(): void {
+    this.sought = undefined
+    if (this.route.page !== 'conversation' || !this.route.messageId) return
+    this.route = { page: 'conversation', id: this.route.id }
+    this.#address = conversationHref(this.route.id)
+    history.replaceState(history.state, '', this.#address)
   }
 
   /** A refusal is already logged by the connection, and everything stays where it was. */
@@ -444,6 +463,7 @@ export class App {
     this.#conversations.set(id, view)
     this.#expect(view, message)
     this.#connection.create(id, agentIds, message, files, folderId)
+    if (files.length === 0) this.#outgoing(id, message, true)
     if (!written) this.newRequest = ''
     // Over the dialog, so that going back does not open it again.
     if (this.composing) location.replace(conversationHref(id))
@@ -461,12 +481,21 @@ export class App {
   send(conversation: ConversationView, text: string, to?: string, id?: string, asked?: Asked): void {
     const message = this.#written(text, id, asked)
     const first = unsent(conversation)
-    conversation.refused = undefined
     conversation.add(message)
+    this.#outgoing(conversation.id, message)
     if (to !== undefined && !first) return this.#connection.steer(conversation.id, message, to)
     this.#expect(conversation, message)
     if (first) this.#connection.create(conversation.id, conversation.agentIds, message, [], undefined, true)
     else this.#connection.send(conversation.id, message)
+  }
+
+  /** Written down until the server says it has it, so that leaving the page meanwhile loses nothing. */
+  #outgoing(conversationId: string, message: Message, begins?: true): void {
+    const view = this.#conversations.get(conversationId)
+    // Nothing of one that keeps nothing; what waits for files is kept with them.
+    if (view && (view.title === '' || view.uploads.length > 0)) return
+    const by = this.person
+    void loadKept().then((kept) => kept.sending(conversationId, by, message, begins))
   }
 
   /**
@@ -514,14 +543,14 @@ export class App {
   /** The bot stops and is told this in the place of what it was doing. */
   stopAndSend(conversation: ConversationView, text: string, agentId: string, asked?: Asked): void {
     const message = this.#written(text, undefined, asked)
-    conversation.refused = undefined
     conversation.add(message)
+    this.#outgoing(conversation.id, message)
     this.#connection.stopAndSend(conversation.id, message, agentId)
   }
 
   /** The sign this person gave an answer. */
   signOf(message: MessageView): Sign | undefined {
-    const me = this.workspace?.me?.id ?? OWNER
+    const me = this.person
     return message.reactions.find((one) => (one.by ?? OWNER) === me)?.sign
   }
 
@@ -570,6 +599,7 @@ export class App {
     const known = this.#conversations.get(conversationId)
     known?.add(message)
     if (known) this.#expect(known, message)
+    if (files.length === 0) this.#outgoing(conversationId, message)
     this.#connection.send(conversationId, message)
     location.hash = conversationHref(conversationId)
   }
@@ -577,8 +607,10 @@ export class App {
   /** Says something in a conversation from another screen, whether or not it was opened here. */
   say(conversationId: string, text: string): void {
     const known = this.#conversations.get(conversationId)
-    if (known) this.send(known, text)
-    else this.#connection.send(conversationId, this.#written(text))
+    if (known) return this.send(known, text)
+    const message = this.#written(text)
+    this.#outgoing(conversationId, message)
+    this.#connection.send(conversationId, message)
   }
 
   reassign(conversation: ConversationView, message: MessageView, agentId: string): void {
@@ -637,8 +669,10 @@ export class App {
 
   #receive(event: ServerEvent): void {
     if (event.type === 'workspace') {
+      const first = !this.workspace
       this.workspace = event.workspace
       outside.loads = event.workspace.loadsOutside === true
+      if (first) void loadKept().then((kept) => (this.newRequest ||= kept.takeUnstarted(this.person) ?? ''))
       return
     }
     if (event.type === 'appearance') return wear(event)
@@ -651,6 +685,7 @@ export class App {
       const back = event.link.state === 'online' && this.link.state === 'offline'
       this.link = event.link
       this.justBack = back
+      if (event.link.state === 'signedOut') void loadKept().then((kept) => kept.forgetAll())
       if (back) {
         setTimeout(() => (this.justBack = false), BACK_STAYS_MS)
         void this.call?.back()
@@ -667,12 +702,15 @@ export class App {
     }
     if (event.type === 'conversation') {
       const known = this.#conversations.get(event.conversation.id)
+      const view = known ?? new ConversationView(event.conversation)
       if (known) known.replace(event.conversation)
-      else this.#conversations.set(event.conversation.id, new ConversationView(event.conversation))
+      else this.#conversations.set(view.id, view)
+      this.#bringBack(view, !known)
       return
     }
 
     if (event.type === 'removed') {
+      void loadKept().then((kept) => kept.forget(event.conversationId))
       this.#leave(event.conversationId)
       return
     }
@@ -731,7 +769,7 @@ export class App {
         if (event.state !== 'open') {
           conversation.beside = { ...conversation.beside, offer: undefined }
           if (event.state === 'separated') conversation.remove(event.messageId)
-        } else if ((event.by ?? OWNER) === (this.workspace?.me?.id ?? OWNER)) {
+        } else if ((event.by ?? OWNER) === this.person) {
           conversation.beside = { ...conversation.beside, offer: event.messageId }
           // Nobody answers it yet.
           conversation.expected = undefined
@@ -761,18 +799,30 @@ export class App {
     }
   }
 
+  /** What was begun and what did not go, as this browser kept it. */
+  #bringBack(view: ConversationView, opened: boolean): void {
+    // One that keeps nothing kept nothing.
+    if (view.title === '') return
+    void loadKept().then((kept) => {
+      if (opened) view.draft ||= kept.draftOf(view.id, this.person)
+      view.restore(kept.unsentOf(view.id, this.person))
+    })
+  }
+
   #leave(conversationId: string): void {
     this.#conversations.delete(conversationId)
     if (location.hash === conversationHref(conversationId)) location.replace(CHATS)
   }
 
-  /** What was typed is never lost: it goes back to where it was typed. */
+  /** What was typed is never lost: it stays where it was said, or goes back to where it was typed. */
   #giveBack({ command, conversationId, message, reason }: Refused): void {
     // One that keeps nothing stays on screen: what was typed never moves into one that is kept.
     if (command !== 'create' || this.#conversations.get(conversationId)?.title === '') {
-      this.#conversations.get(conversationId)?.giveBack(message, reason)
+      this.#conversations.get(conversationId)?.fail(message, reason)
+      void loadKept().then((kept) => kept.refused(message.id, reason))
       return
     }
+    void loadKept().then((kept) => kept.forgetSent(message.id))
     this.#conversations.delete(conversationId)
     this.newRequest = message.text
     this.createRefused = reason

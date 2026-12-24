@@ -101,6 +101,7 @@ mod team;
 mod teams;
 mod tidying;
 mod together;
+mod transcript;
 mod trust;
 mod turns;
 mod types;
@@ -240,6 +241,7 @@ pub use spending::{AgentSpending, Over, Spending};
 pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
 pub use teams::{Linked, NewTeam, Team};
 pub use tidying::{Finding, Matched, NewFinding, Sentence, Side, TidyEvery, Verdict};
+pub use transcript::Written;
 pub use trust::{Area, Level, Reach, Rule, Trust};
 pub use turns::Next;
 pub use types::{

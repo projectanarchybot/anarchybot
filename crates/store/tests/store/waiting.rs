@@ -23,7 +23,7 @@ impl Fixture {
     }
 
     /// Someone of the house besides the owner.
-    async fn joined(&self) -> Result<PersonId> {
+    pub(super) async fn joined(&self) -> Result<PersonId> {
         let invitation = Invitation {
             id: InvitationId::random(),
             label: "bia".to_owned(),

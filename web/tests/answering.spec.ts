@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openConversation, type Server } from './imitated'
-import { composer, say } from './steer'
+import { say } from './steer'
 
 const answer = (page: Page) => page.locator('article').last()
 const visor = (page: Page) => answer(page).locator('.visor')
@@ -40,7 +40,8 @@ test('a message the server refuses takes the thinking answer away', async ({ pag
   await server.reply('send', { error: 'invalid' })
   await expect(page.locator('article')).toHaveCount(1)
   await expect(page.locator('.visor')).toHaveCount(0)
-  await expect(composer(page)).toHaveValue('@Nina veja o carrinho')
+  await expect(page.getByRole('alert')).toContainText('Não foi enviado.')
+  await expect(page.getByText('@Nina veja o carrinho')).toBeVisible()
 })
 
 test('in a group with nobody called, no visor shows before the server chooses', async ({ page }) => {

@@ -316,6 +316,39 @@ pub(crate) async fn document(
     }
 }
 
+/// A conversation as a Markdown file, made while it goes.
+pub(crate) async fn transcript(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<ConversationId>,
+) -> Response {
+    let transcript = match app.core.transcript(who.person, id).await {
+        Ok(transcript) => transcript,
+        Err(error) => return refuse(&error),
+    };
+    let disposition = content_disposition("attachment", &format!("{}.md", transcript.title));
+    let pieces = stream::unfold(transcript, |mut transcript| async move {
+        let piece = transcript.next().await.map_err(io::Error::other);
+        piece.transpose().map(|piece| (piece, transcript))
+    });
+    let headers = [
+        (
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/markdown; charset=utf-8"),
+        ),
+        (header::CONTENT_DISPOSITION, disposition),
+        (
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(NOTHING_RUNS),
+        ),
+        (
+            header::HeaderName::from_static("cross-origin-resource-policy"),
+            HeaderValue::from_static("same-origin"),
+        ),
+    ];
+    (headers, Body::from_stream(pieces)).into_response()
+}
+
 async fn serve(
     (name, extension): (&str, &str),
     (kind, bytes): (AttachmentKind, i64),
@@ -331,10 +364,7 @@ async fn serve(
             ("application/octet-stream", "attachment")
         }
     };
-    let disposition = format!("{disposition}; filename*=UTF-8''{}", encoded(name));
-    // Only letters, digits and `%` can be in the name, so the value is always valid.
-    let disposition = HeaderValue::from_str(&disposition)
-        .unwrap_or_else(|_| HeaderValue::from_static("attachment"));
+    let disposition = content_disposition(disposition, name);
     let whole = u64::try_from(bytes).unwrap_or(0);
     // A video is played from wherever it is asked.
     let part = video
@@ -431,6 +461,13 @@ fn image_type(extension: &str) -> &'static str {
         "webp" => "image/webp",
         _ => "application/octet-stream",
     }
+}
+
+/// Whether it is shown or kept, and under what name.
+fn content_disposition(how: &str, name: &str) -> HeaderValue {
+    let disposition = format!("{how}; filename*=UTF-8''{}", encoded(name));
+    // Only letters, digits and `%` can be in the name, so the value is always valid.
+    HeaderValue::from_str(&disposition).unwrap_or_else(|_| HeaderValue::from_static("attachment"))
 }
 
 /// A name as a header may carry it: every byte that is not a letter or a digit escaped.

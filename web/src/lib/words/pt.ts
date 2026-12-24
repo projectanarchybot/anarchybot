@@ -174,7 +174,6 @@ const pt = {
     notListening: 'Nada responde nesta porta.',
     ownPort: 'Essa porta é do próprio anarchy.',
   } as Record<Reason, string>,
-  notDelivered: (why: string) => `Não foi enviado. ${why}`,
   changes: 'Mudanças',
   addedRemoved: (added: number, removed: number) => `${added} linhas entraram, ${removed} saíram`,
   conversationMenu: {
@@ -189,6 +188,9 @@ const pt = {
     removeTitle: (title: string) => `Apagar “${title}”?`,
     removeText: 'Somem as mensagens, os anexos e os pedidos desta conversa. O que os bots mudaram no projeto continua lá.',
     jump: 'Pular na conversa',
+    copyLink: 'Copiar link',
+    linkCopied: 'Link copiado',
+    download: 'Baixar conversa',
   },
   atTime: (time: string) => `às ${time}`,
   onDay: (day: string) => `em ${day}`,

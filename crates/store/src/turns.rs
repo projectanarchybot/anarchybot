@@ -686,6 +686,8 @@ pub(crate) fn begin(
     let latest: i64 = connection
         .prepare_cached(sql)?
         .query_row([&conversation_id], |row| row.get(0))?;
+    let parted = asker::part(connection, id, latest)?;
+    let latest = parted.as_ref().map_or(latest, |parted| parted.until);
 
     let sql = "INSERT INTO messages (id, conversation_id, agent_id, at, text)
         VALUES (?1, ?2, ?3, ?4, '')";
@@ -702,6 +704,10 @@ pub(crate) fn begin(
     connection.prepare_cached(sql)?.execute(params![
         id.0, at, latest, answer_seq, account, unpriced, unattended
     ])?;
+    // Now that this one runs, what the second person said has a place in line of its own.
+    if let Some(parted) = parted {
+        enqueue(connection, &conversation_id, &agent_id, &parted.rest)?;
+    }
 
     let folder = folder(connection, &conversation_id, &agent)?;
     let errand = match team::errand(connection, id)? {

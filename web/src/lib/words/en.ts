@@ -173,7 +173,6 @@ const en: Words = {
     notListening: 'Nothing answers on this port.',
     ownPort: 'That port is of anarchy itself.',
   },
-  notDelivered: (why) => `Not sent. ${why}`,
   changes: 'Changes',
   addedRemoved: (added, removed) => `${added} lines in, ${removed} out`,
   conversationMenu: {
@@ -188,6 +187,9 @@ const en: Words = {
     removeTitle: (title) => `Delete “${title}”?`,
     removeText: 'The messages, attachments and requests of this conversation are gone. What the bots changed in the project stays.',
     jump: 'Jump in the conversation',
+    copyLink: 'Copy link',
+    linkCopied: 'Link copied',
+    download: 'Download conversation',
   },
   atTime: (time: string) => `at ${time}`,
   onDay: (day) => `on ${day}`,

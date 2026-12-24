@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canCopy, copy } from '../lib/clipboard'
   import { t } from '../lib/page-texts'
   import Button from './Button.svelte'
   import IconButton from './IconButton.svelte'
@@ -9,18 +10,14 @@
   let { text, label = t.copy, size, spelled = false, strong = false }: Props = $props()
 
   let copied = $state(false)
-  // Only secure pages may write to the clipboard.
-  const canCopy = 'clipboard' in navigator
-
-  async function copy() {
-    await navigator.clipboard.writeText(text)
-    copied = true
+  async function copyIt() {
+    copied = await copy(text)
   }
 </script>
 
 {#if canCopy && (spelled || strong)}
-  <Button look={strong ? 'strong' : 'quiet'} class={strong ? 'h-10 px-4.5 max-mid:h-11' : 'h-11 px-3'} onclick={() => void copy()}>{copied ? t.copied : label}</Button>
+  <Button look={strong ? 'strong' : 'quiet'} class={strong ? 'h-10 px-4.5 max-mid:h-11' : 'h-11 px-3'} onclick={() => void copyIt()}>{copied ? t.copied : label}</Button>
 {:else if canCopy}
-  <IconButton icon={copied ? 'check' : more.copy} {label} {size} onclick={() => void copy()} />
+  <IconButton icon={copied ? 'check' : more.copy} {label} {size} onclick={() => void copyIt()} />
 {/if}
 <span class="sr-only" role="status">{copied ? t.copied : ''}</span>

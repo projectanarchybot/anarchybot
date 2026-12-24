@@ -16,6 +16,8 @@ mod going_back;
 mod history;
 #[path = "store/items.rs"]
 mod items;
+#[path = "store/joining.rs"]
+mod joining;
 #[path = "store/known.rs"]
 mod known;
 #[path = "store/live_pages.rs"]
@@ -32,6 +34,8 @@ mod parts;
 mod sources;
 #[path = "store/team.rs"]
 mod team;
+#[path = "store/transcript.rs"]
+mod transcript;
 #[path = "store/trust.rs"]
 mod trust;
 #[path = "store/waiting.rs"]

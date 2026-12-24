@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { decodeEntities } from '../lib/markdown'
+  import { copy } from '../lib/clipboard'
   import type { Cell } from '../lib/markdown-blocks'
   import type { Inline } from '../lib/markdown-inline'
+  import { tableText } from '../lib/markdown-text'
   import { t } from '../lib/page-texts'
   import Button from './Button.svelte'
   import Icon from './Icon.svelte'
@@ -17,17 +18,8 @@
   let whole = $state(false)
   let copied = $state(false)
 
-  const textOf = (tokens: Inline[]): string =>
-    tokens.map((token) => ('tokens' in token ? textOf(token.tokens) : 'text' in token ? decodeEntities(token.text) : '')).join('')
-
-  /** Cells apart by tabs, which a sheet of numbers takes as they are. */
-  async function copy() {
-    const lines = [header, ...rows].map((row) => row.map((cell) => textOf(cell.tokens)).join('\t'))
-    // A browser that refuses leaves the table on screen, to be selected.
-    await navigator.clipboard.writeText(lines.join('\n')).then(
-      () => (copied = true),
-      () => {},
-    )
+  async function copyTable() {
+    copied = await copy(tableText(header, rows))
   }
 </script>
 
@@ -46,7 +38,7 @@
     </section>
   {/each}
   <div class="flex gap-2">
-    <Button class="flex h-11 items-center gap-2 px-4" onclick={copy}>
+    <Button class="flex h-11 items-center gap-2 px-4" onclick={copyTable}>
       <Icon name={more.copy} size={16} />
       <span role="status">{copied ? t.conversing.copied : t.conversing.copy}</span>
     </Button>

@@ -32,6 +32,8 @@
   const uploads = later(() => import('./Uploads.svelte'))
   // Only in the conversation of a routine.
   const learnedNotice = lazy(() => import('../routines/LearnedNotice.svelte'))
+  // Only where a message did not go.
+  const notSent = lazy(() => import('./NotSent.svelte'))
   // Only in a conversation that keeps nothing.
   const unkeptHeader = lazy(() => import('./UnkeptHeader.svelte'))
   const unkeptNotice = lazy(() => import('./UnkeptNotice.svelte'))
@@ -45,6 +47,7 @@
   import type { ConversationView } from '../lib/conversation.svelte'
   import { choosable } from '../lib/agents'
   import { list } from '../lib/format'
+  import { loadKept } from '../lib/loadKept'
   import { takesFiles } from '../lib/files'
   import { marks } from '../lib/thread'
   import { CHATS, newAgentHref, newConversationHref } from '../lib/route'
@@ -143,13 +146,26 @@
   const add = $derived(attaches ? (more: File[]) => app.attach(conversation, more) : undefined)
   const takeOut = (id: string) => app.removeAttachment(conversation, id)
 
+  // What is being written is kept on this device once the field rests. Only a change is written:
+  // showing a conversation never writes over what another tab kept of it.
+  $effect(() => {
+    const view = conversation
+    if (view.title === '') return
+    let before = untrack(() => view.draft)
+    $effect(() => {
+      if (view.draft === before) return
+      before = view.draft
+      void loadKept().then((kept) => kept.rest(view, app.person))
+    })
+  })
+
   // A message found by a search may be older than what was loaded: it is asked for first.
   $effect(() => {
     const sought = app.sought
     if (sought?.conversationId !== conversation.id) return
     const here = conversation.message(sought.messageId)
     if (!here && conversation.hasOlder) return untrack(() => void app.loadOlder(conversation, sought.messageId))
-    app.sought = undefined
+    untrack(() => app.reached())
     if (here) void show(sought.messageId)
   })
 
@@ -357,6 +373,9 @@
             {@render tripLines(undefined)}
             {#if conversation.expected && app.link.state === 'online'}
               <MessageRow {conversation} message={conversation.expected.answer} newest={false} joined={false} />
+            {/if}
+            {#if conversation.failed.length > 0}
+              {#await notSent() then { default: NotSent }}<NotSent {conversation} onleave={() => field?.focus()} />{/await}
             {/if}
           </div>
         </div>

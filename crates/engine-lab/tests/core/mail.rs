@@ -4,7 +4,7 @@
 use std::fs;
 
 use anarchy_core::{DraftInput, NewMailAccount, Secret};
-use anarchy_store::{Answer, ItemFilter, MailDraft, MailServer, Tools};
+use anarchy_store::{Answer, ItemFilter, MailDraft, MailServer, Sign, Tools};
 use anyhow::Context;
 use engine_lab::FakeMail;
 use rusqlite::Connection;
@@ -234,6 +234,29 @@ async fn an_agent_sends_only_after_a_yes_that_shows_everyone_and_everything() ->
         assert_eq!(server.folder("Sent").len(), 1);
         assert!(team.core.mail_drafts(PersonId::owner()).await?.is_empty());
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_thumbs_up_says_yes_to_the_only_email_waiting() -> Result<()> {
+    let (team, nina, server) = with_mail(Engine::Claude).await?;
+    let made = draft(&team, "maria@example.com", "Portão").await?;
+    let mut events = team.core.watch();
+    let id = team
+        .converse(&[&nina], &tool("mail_send", &json!({"id": made.id})))
+        .await?;
+    asked_of_person(&mut events).await?;
+    let asking = last(&team, &id).await?.id;
+
+    team.core
+        .approve_by_sign(id.clone(), asking.clone(), None)
+        .await?;
+    until_done(&mut events, &id, &nina).await?;
+    assert_eq!(server.sent().len(), 1);
+    // Answered, its message takes the sign as any other does.
+    team.core
+        .react(id, asking, PersonId::owner(), Some(Sign::Yes), None)
+        .await?;
     Ok(())
 }
 

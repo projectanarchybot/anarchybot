@@ -3,7 +3,8 @@
 /** `id` is absent on the list of agents and `NEW_AGENT_ID` on the form of a new one. */
 export type Route =
   | { page: 'home' }
-  | { page: 'conversation'; id: string }
+  /** `messageId` is the message a link leads to. */
+  | { page: 'conversation'; id: string; messageId?: string }
   /** The browser of a conversation. */
   | { page: 'browser'; id: string }
   /** The call with the bot of a conversation, while it is on. */
@@ -134,6 +135,9 @@ export const panelHref = (name: PanelName) => `#/painel/${name}`
 
 export const settingsHref = (group: SettingsGroup): string => `${SETTINGS}/${group}`
 export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
+/** The whole address of a conversation, or of a message in it, for who may see it. */
+export const linkTo = (conversationId: string, messageId?: string): string =>
+  `${location.origin}${location.pathname}${conversationHref(conversationId)}${messageId ? `/${encodeURIComponent(messageId)}` : ''}`
 export const browserHref = (id: string): string => `#/navegador/${encodeURIComponent(id)}`
 export const callHref = (id: string): string => `#/ligacao/${encodeURIComponent(id)}`
 export const meetingHref = (id: string): string => `#/reuniao/${encodeURIComponent(id)}`
@@ -163,8 +167,8 @@ export const CHART = agentHref(CHART_ID)
 export const newAgentHref = (name = ''): string => agentHref(NEW_AGENT_ID) + (name && `?nome=${encodeURIComponent(name)}`)
 
 export function readRoute(hash: string): Route {
-  const conversation = /^#\/conversa\/(.+)$/.exec(hash)?.[1]
-  if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation) }
+  const [, conversation, message] = /^#\/conversa\/([^/]+)(?:\/(.+))?$/.exec(hash) ?? []
+  if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation), ...(message && { messageId: decodeURIComponent(message) }) }
   const [, inside, of] = /^#\/(assuntos|fixadas|tabelas|tabela)\/(.+)$/.exec(hash) ?? []
   if (inside && of) {
     const page = ({ assuntos: 'subjects', fixadas: 'pins', tabelas: 'tables', tabela: 'table' } as const)[inside as 'assuntos' | 'fixadas' | 'tabelas' | 'tabela']
