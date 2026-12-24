@@ -1,18 +1,21 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { problemsOf } from './problems'
-import { notingCard as card, takeNotes, TALK, VOICE } from './talking'
+import { filled, listening, notingCard as card, takeNotes, TALK, VOICE } from './talking'
 
 const REMINDER = 'Avise quem está na reunião que você está anotando.'
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
 const mic = (page: Page) => page.getByRole('main').getByRole('button', { name: 'Falar' })
 
+/** A conversation with one bot, which can be called. */
+const CALLABLE = VOICE.replace('agenda', 'presente')
+
 /** The quiet conversation, with a microphone that hears as loud as said, and no screen chosen. */
-async function open(page: Page, loud = 1, screen = TALK.noScreen): Promise<void> {
+async function open(page: Page, loud = 1, screen = TALK.noScreen, path = VOICE): Promise<void> {
   await page.addInitScript(TALK.hum, loud)
   await page.addInitScript(screen)
-  await page.goto(VOICE)
+  await page.goto(path)
 }
 
 test('a meeting is noted, paused, finished, and its tasks go to the board only at a touch', async ({ page }) => {
@@ -42,7 +45,7 @@ test('the sound of a tab or of the screen is heard with the microphone', async (
   await open(page, 0, TALK.soundingScreen)
   await takeNotes(page)
   // The microphone is silent: what fills the meter is the screen.
-  await expect(card(page).locator('.meter .filled').first()).toBeVisible()
+  await expect(filled(page)).toBeVisible()
   expect(problems).toEqual([])
 })
 
@@ -89,12 +92,12 @@ test('it goes on while other pages are looked at, always with a sign', async ({ 
 })
 
 test('a call pauses it, and it cannot go on while the call does', async ({ page }) => {
-  await open(page)
+  await open(page, 1, TALK.noScreen, CALLABLE)
   await takeNotes(page)
-  await expect(card(page)).toBeVisible()
+  await listening(page)
   await press(page, 'Ligar')
   await expect(page).toHaveURL(/ligacao/)
-  await page.evaluate(() => (location.hash = '#/conversa/agenda'))
+  await page.evaluate(() => (location.hash = '#/conversa/presente'))
   const paused = card(page, 'Reunião em pausa')
   await expect(paused.getByRole('button', { name: 'Continuar' })).toBeDisabled()
 })
@@ -103,7 +106,7 @@ test('a meeting left on asks after a long silence, and pauses when nobody answer
   await page.clock.install()
   await open(page, 0)
   await takeNotes(page)
-  await expect(card(page)).toBeVisible()
+  await listening(page)
   await page.clock.fastForward('10:00')
   await expect(card(page)).toContainText('A reunião continua?')
   await press(page, 'Continuar')
@@ -118,7 +121,8 @@ test('two hours are counted, and it stops at the limit of hours', async ({ page 
   await page.clock.install()
   await open(page)
   await takeNotes(page)
-  await expect(card(page).locator('.meter .filled').first()).toBeVisible()
+  await listening(page)
+  await expect(filled(page)).toBeVisible()
   await page.clock.fastForward('02:00:00')
   await expect(card(page)).toContainText(/2:00:\d\d/)
   await page.clock.fastForward('02:00:00')

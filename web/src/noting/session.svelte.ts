@@ -248,7 +248,7 @@ export class NotingSession {
     this.state = 'listening'
     this.#quiet = 0
     this.#counted = Date.now()
-    this.#clock = setInterval(() => this.#count(), EVERY_MS)
+    this.#clock = setInterval(() => this.#tick(), EVERY_MS)
   }
 
   #count(): void {
@@ -258,6 +258,11 @@ export class NotingSession {
     this.#quiet = this.#loud || this.level >= QUIET ? 0 : this.#quiet + (now - this.#counted)
     this.#loud = false
     this.#counted = now
+  }
+
+  /** Counts the time, and stops a meeting that was left on. */
+  #tick(): void {
+    this.#count()
     const what = watch(this.time, this.#quiet)
     this.asking = what === 'ask'
     if (what === 'limit') this.pause(t.noting.limit)

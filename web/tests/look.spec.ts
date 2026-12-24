@@ -20,7 +20,7 @@ import { connectAccount, toStep, turnOnHouse } from './preparing'
 import { PASSWORDS } from './sitesFile'
 import { composer, QUIET, say } from './steer'
 import { chooseIn, messageOf } from './talk'
-import { answeredAloud, holdMic, notingCard, recorded, SPEAKING_VOLUME, takeNotes, TALK, VOICE } from './talking'
+import { answeredAloud, filled, holdMic, listening, notingCard, recorded, SPEAKING_VOLUME, takeNotes, TALK, VOICE } from './talking'
 import { SHEET } from './madeFile'
 
 const phone = { width: 390, height: 844 }
@@ -613,7 +613,8 @@ function notingScreens(): Screen[] {
     },
     prepare: async (page) => {
       await takeNotes(page)
-      await expect(notingCard(page)).toBeVisible()
+      await listening(page)
+      await expect(filled(page)).toBeVisible()
       await page.clock.fastForward('24:10')
       await expect(notingCard(page)).toContainText('24:1')
     },

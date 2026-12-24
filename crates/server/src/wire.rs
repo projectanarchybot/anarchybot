@@ -1120,6 +1120,7 @@ pub(crate) enum Command {
     Inside(InsideCommand),
     #[serde(untagged)]
     Meeting(MeetingCommand),
+    #[serde(untagged)]
     Noting(NotingCommand),
     /// The app of files.
     #[serde(untagged)]

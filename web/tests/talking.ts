@@ -90,3 +90,9 @@ export async function takeNotes(page: Page): Promise<void> {
 
 /** The card of the meeting being noted, by how it stands. */
 export const notingCard = (page: Page, name = 'Ouvindo a reunião') => page.getByRole('region', { name })
+
+/** It hears: the server took the asking, and time counts from here. */
+export const listening = (page: Page) => expect(page.getByRole('button', { name: 'Pausar', exact: true })).toBeEnabled()
+
+/** The lines of the meter that are filled. */
+export const filled = (page: Page) => notingCard(page).locator('.meter .filled').first()

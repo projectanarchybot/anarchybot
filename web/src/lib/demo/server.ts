@@ -1512,10 +1512,7 @@ export class DemoServer implements Connection {
 
   #note(question: MeetingQuestion | NotingQuestion): undefined {
     const record = this.#noting.ask(question)
-    const conversation = this.#conversations.get(record.conversationId)!
-    const meetings = [record]
-    this.#conversations.set(conversation.id, { ...conversation, meetings })
-    this.#emit({ type: 'meetings', conversationId: conversation.id, meetings })
+    this.#emit({ type: 'meetings', conversationId: record.conversationId, meetings: [record] })
   }
 
   #meet(question: MeetingQuestion): undefined {
