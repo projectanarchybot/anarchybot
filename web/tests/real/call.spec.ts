@@ -83,7 +83,8 @@ test('a call: what is heard, spoken over, muted, minimized, written, a fall of t
     await expect(page.getByText('Sem conexão. Tentando voltar…')).toHaveCount(0)
 
     await press(page, 'Desligar')
-    await expect(page.getByText('Ligação de menos de 1 min')).toBeVisible()
+    // On a slow machine all of the above takes longer than a minute.
+    await expect(page.getByText(/^Ligação de (menos de 1|\d+) min$/)).toBeVisible()
     await press(page, 'Ver o que foi dito')
     await expect(page.getByText(HEARD).or(page.getByText('por escrito')).first()).toBeVisible()
   } finally {
