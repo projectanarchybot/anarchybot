@@ -64,6 +64,40 @@ test('the panel tells what is unusual, what comes and who looks after it', async
   expect(problems).toEqual([])
 })
 
+test('how far a bot decides, chosen on it, is said in the panel of its team', async ({ page }) => {
+  await open(page, '/?scene=teams#/agentes/ivo')
+  await page.getByRole('radiogroup', { name: 'E-mail' }).getByRole('radio', { name: 'Só olha' }).check()
+  await page.evaluate(() => (location.hash = '#/equipe/faculdade'))
+  await expect(page.getByRole('link', { name: /Ivo, trabalhos/ })).toContainText('E-mail: Só olha')
+  await expect(page.getByText('Pagar é sempre com você. Nenhum bot paga.')).toBeVisible()
+})
+
+test('who takes care of the program calls a person into a group, by a link', async ({ page }) => {
+  await open(page, '/?scene=teams#/conversa/faculdade')
+  await page.getByRole('button', { name: 'Mais opções' }).click()
+  await page.getByRole('button', { name: 'Chamar uma pessoa' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Chamar uma pessoa' })
+  await dialog.getByRole('textbox', { name: 'Nome ou e-mail' }).fill('Bia')
+  await dialog.getByRole('button', { name: 'Criar link' }).click()
+  await expect(dialog.getByText('#invite=')).toBeVisible()
+  await clean(page)
+  await dialog.getByRole('button', { name: 'Pronto' }).click()
+  await expect(dialog).toHaveCount(0)
+})
+
+test('someone from outside has the group they were invited to, and nothing around it', async ({ page }) => {
+  const problems = problemsOf(page)
+  await open(page, '/?scene=guest#/configuracoes')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Faculdade')
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Mais opções|Voltar|Reunir/ })).toHaveCount(0)
+  await page.getByRole('textbox', { name: 'Peça, anote ou pergunte' }).fill('Posso ajudar no tema?')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('article').filter({ hasText: 'Posso ajudar no tema?' })).toBeVisible()
+  await clean(page)
+  expect(problems).toEqual([])
+})
+
 test('a system is linked by its address and a key that goes to the vault', async ({ page }) => {
   const problems = problemsOf(page)
   await open(page, '/?scene=teams#/conversa/faculdade')

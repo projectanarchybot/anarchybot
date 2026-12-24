@@ -5,7 +5,7 @@
   import { roughNow } from '../lib/clock.svelte'
   import { latest } from '../lib/latest.svelte'
   import { t } from '../lib/page-texts'
-  import type { Block, Team, Workspace } from '../lib/protocol'
+  import type { Area, Block, Team, Workspace } from '../lib/protocol'
   import { AGENDA, CHATS, agentHref, meetingHref } from '../lib/route'
   import { STATE_TINTS } from '../lib/state'
   import { changedWhen } from '../live-pages/values'
@@ -43,6 +43,22 @@
   const busy = $derived(bots.filter((bot) => app.stateOf(bot.id) !== 'resting' && bot.id !== page?.agentId))
   const caring = $derived(busy.length > 0 ? busy : bots)
   const saying = (id: string) => lineOf(workspace, id, app.stateOf(id), conversationWith(workspace, id)?.title) ?? t.botState[app.stateOf(id)]
+  /** How far each was let to decide: chosen on the bot, and only said here. */
+  const careIds = $derived(caring.map((bot) => bot.id).join())
+  const trusts = latest(() => {
+    const ids = careIds.split(',').filter(Boolean)
+    return () => Promise.all(ids.map(async (agentId) => [agentId, await app.ask({ type: 'trust', agentId })] as const))
+  })
+  const limits = $derived(
+    new Map(
+      (trusts.value ?? []).map(([agentId, { areas }]) => [
+        agentId,
+        Object.entries(areas)
+          .map(([area, level]) => `${t.trust.areas[area as Area]}: ${t.trust.levels[level]}`)
+          .join(' · '),
+      ]),
+    ),
+  )
   const seenWhen = (at: number) => (roughNow() - at < 60_000 ? t.teams.now : changedWhen(at, roughNow()))
 </script>
 
@@ -83,11 +99,13 @@
                   <span class="flex min-w-0 flex-col">
                     <span class="truncate font-semibold">{bot.name}, {bot.role}</span>
                     <span class={['truncate text-13', STATE_TINTS[app.stateOf(bot.id)]]}>{saying(bot.id)}</span>
+                    {#if limits.get(bot.id)}<span class="truncate text-13 text-muted">{limits.get(bot.id)}</span>{/if}
                   </span>
                 </a>
               </li>
             {/each}
           </ul>
+          {#if [...limits.values()].some(Boolean)}<p class="text-13 text-muted">{t.trust.pay}</p>{/if}
         </section>
       </div>
     </div>

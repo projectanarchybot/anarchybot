@@ -43,6 +43,7 @@ const pt = {
   olderSubjects: 'Outros assuntos',
   askMe: 'Diga o que precisa',
   mayISend: 'Posso enviar?',
+  inviteGuest: 'Chamar uma pessoa',
   linkSystem: 'Ligar um sistema',
   newTeam: 'Nova equipe',
   newGroup: 'Novo grupo',

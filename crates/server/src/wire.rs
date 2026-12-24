@@ -1064,6 +1064,8 @@ pub(crate) enum Command {
     Invite {
         label: String,
         role: Role,
+        /// For a guest: the one group they take part in.
+        conversation_id: Option<ConversationId>,
         /// With `ends_at`, a link for that many people.
         places: Option<u32>,
         ends_at: Option<i64>,
@@ -2054,6 +2056,30 @@ pub(crate) struct Member<'a> {
 }
 
 impl<'a> Member<'a> {
+    /// A bot as a guest of its group knows it: who it is and what it looks like.
+    pub(crate) fn to_guest(agent: &'a Agent) -> Self {
+        let profile = &agent.profile;
+        Self {
+            id: &agent.id,
+            name: &profile.name,
+            role: "",
+            engine: profile.engine,
+            model: "",
+            shape: profile.shape,
+            color: profile.color,
+            removed: agent.removed,
+            use_only: true,
+            retired: agent.retired,
+            paused_until: None,
+            browses: false,
+            free_since: None,
+            spent_usd: None,
+            spent_estimated: false,
+            limit_usd: None,
+            team: None,
+        }
+    }
+
     pub(crate) fn new(
         agent: &'a Agent,
         free_since: Option<i64>,
@@ -2453,6 +2479,26 @@ pub(crate) enum Change {
 }
 
 impl Change {
+    /// Whether a guest is sent it: what is said and who is at it. Nothing of what was done on the
+    /// machine, asked of the person or kept with the conversation. Listed, so that a new change
+    /// reaches no guest until someone says it may.
+    pub(crate) fn for_guests(&self) -> bool {
+        matches!(
+            self,
+            Self::Team { .. }
+                | Self::Message { .. }
+                | Self::Text { .. }
+                | Self::Closed { .. }
+                | Self::Title { .. }
+                | Self::Removed { .. }
+                | Self::Reacted { .. }
+                | Self::Gone { .. }
+                | Self::Activities { .. }
+                | Self::Meetings { .. }
+                | Self::Marked { .. }
+        )
+    }
+
     /// The change an event makes to one conversation, and to which.
     pub(crate) fn of(event: Event) -> Option<(ConversationId, Self)> {
         let change = match event {

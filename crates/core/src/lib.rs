@@ -839,6 +839,8 @@ impl Core {
     pub async fn send_typed(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
         let message = accepted(request)?;
         let inner = &self.inner;
+        // What a guest says stays in their group: it is never offered apart.
+        let guest = inner.store.guest_of(sender(&message)).await?.is_some();
         let (conversation, agents) = tokio::try_join!(
             inner.store.conversation(id.clone()),
             inner.team_of(Some(sender(&message))),
@@ -846,7 +848,8 @@ impl Core {
         let order = inner.order.lock().await;
         // What is said in a meeting is of it, whatever it seems to be about.
         let meeting = inner.store.going_meeting(id.clone()).await?;
-        if meeting.is_none() && inner.held_apart(&conversation, &agents, &message).await? {
+        if !guest && meeting.is_none() && inner.held_apart(&conversation, &agents, &message).await?
+        {
             return Ok(());
         }
         drop(order);

@@ -1266,6 +1266,8 @@ screens.push(
     { name: `${name}painelequipe`, size, path: '/?scene=teams#/equipe/faculdade', setup: atDrawingHour, prepare: panelShown },
   ]),
   { name: 'equipe-conversa', path: '/?scene=teams#/conversa/faculdade', setup: atDrawingHour },
+  { name: 'equipe-convidado', path: '/?scene=guest', setup: atDrawingHour },
+  { name: 'celular-equipe-convidado', size: phone, path: '/?scene=guest', setup: atDrawingHour },
   { name: 'equipe-ligar', path: '/?scene=teams#/conversa/faculdade', setup: atDrawingHour, prepare: linkingSystem },
 )
 

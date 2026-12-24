@@ -177,6 +177,9 @@ pub(crate) struct Toolbox {
     whose: String,
     /// The conversation keeps nothing.
     unkept: bool,
+    /// Someone from outside reads the conversation: of the tools, only those of its meeting are
+    /// left, and nothing of anybody's is told.
+    pub(crate) guested: bool,
     connected: HashMap<String, (Arc<Link>, String)>,
     secrets: Vec<(String, Secret)>,
     inner: Arc<Inner>,
@@ -691,6 +694,10 @@ impl Toolbox {
 
     /// What a use would do, or why it cannot be done.
     pub(crate) fn prepare(self: &Arc<Self>, call: &ToolCall) -> Result<Use, ToolReply> {
+        // By name, and not by what was offered: a tool not offered is still known.
+        if self.guested && !in_a_meeting_of_guests(&call.tool) {
+            return Err(ToolReply::failed(NOT_WITH_GUESTS));
+        }
         if let Some((of, request)) = self.browsing(&call.tool, &call.input) {
             let request = request.map_err(|why| agent_browser::misused(&why))?;
             // Described just before, from the same input.
@@ -982,6 +989,7 @@ impl Inner {
         ahead: Option<PersonId>,
     ) -> Arc<Toolbox> {
         let lent = turn.and_then(|turn| turn.errand.as_ref());
+        let guested = self.guested(conversation_id).await;
         let mut secrets = Vec::new();
         let mut secret_ids = Vec::new();
         match self.store.granted(agent.id.clone()).await {
@@ -1255,6 +1263,13 @@ impl Inner {
             offered.clear();
             brief.clear();
         }
+        // The same where someone from outside reads, but for what a meeting is run with.
+        if guested {
+            offered.retain(|tool| in_a_meeting_of_guests(&tool.name));
+            brief.clear();
+            secrets.clear();
+            connected.clear();
+        }
         Arc::new(Toolbox {
             offered: offered.into(),
             desk: Arc::new(desk),
@@ -1277,6 +1292,7 @@ impl Inner {
             brief,
             whose,
             unkept: self.unkept.has(conversation_id),
+            guested,
             connected,
             secrets,
             inner: Arc::clone(self),
@@ -1287,6 +1303,14 @@ impl Inner {
             sites,
         })
     }
+}
+
+pub(crate) const NOT_WITH_GUESTS: &str =
+    "Someone from outside is in this conversation: nothing is done on the machine here.";
+
+/// Whether a tool is left where a guest reads: those that keep what a meeting says.
+pub(crate) fn in_a_meeting_of_guests(tool: &str) -> bool {
+    matches!(tool, meeting::NOTE | meeting::RAISE)
 }
 
 #[cfg(test)]

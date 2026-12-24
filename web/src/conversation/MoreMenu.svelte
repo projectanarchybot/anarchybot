@@ -3,6 +3,7 @@
 
   const confirm = later(() => import('../ui/Confirm.svelte'))
   const renameDialog = later(() => import('./RenameDialog.svelte'))
+  const guestDialog = later(() => import('./GuestDialog.svelte'))
   const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
 </script>
 
@@ -39,6 +40,7 @@
   let moving = $state(false)
   let removing = $state(false)
   let jumping = $state(false)
+  let inviting = $state(false)
 
   /** The menu goes first, so that the focus is back on its button before anything else opens. */
   function choose(then: () => void) {
@@ -91,6 +93,9 @@
     {#if team && app.owns}
       {@render line('plug', t.linkSystem, () => (app.linking = conversation.id))}
     {/if}
+    {#if app.manages && !unsent(conversation)}
+      {@render line('userPlus', t.inviteGuest, () => (inviting = true))}
+    {/if}
     {#if app.owns}{@render line('squareTerminal', t.panelNames.terminal, () => app.showPanel('terminal'))}{/if}
     {#if app.participates}{@render line('appWindow', t.panelNames.preview, () => app.showPanel('preview'))}{/if}
     {#if browses}
@@ -109,6 +114,11 @@
 {#if jumping && opener}
   {#await loadLong() then { JumpList }}
     <JumpList {conversation} {opener} onclose={() => (jumping = false)} />
+  {/await}
+{/if}
+{#if inviting}
+  {#await guestDialog() then { default: GuestDialog }}
+    <GuestDialog {conversation} onclose={() => (inviting = false)} />
   {/await}
 {/if}
 {#if renaming}

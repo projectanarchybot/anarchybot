@@ -98,6 +98,18 @@ export const teamsWorkspace: Workspace = {
   teams: [{ conversationId: 'faculdade', ready: 'course', icon: 'bookOpen', color: 'violet', pageId: 'painel-faculdade' }],
 }
 
+/** The same group as the server tells it to someone from outside: it alone. */
+export const guestWorkspace: Workspace = {
+  project: { id: 'casa', name: '', path: '' },
+  projects: [],
+  models,
+  agents,
+  conversations: summaries.slice(0, 1),
+  requests: [],
+  live: [],
+  me: { id: 'bia', role: 'guest' },
+}
+
 const panel = (): LivePage => ({
   id: 'painel-faculdade',
   title: 'Faculdade',

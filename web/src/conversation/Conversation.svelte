@@ -119,7 +119,7 @@
   let field = $state<HTMLTextAreaElement>()
   let files = $state<HTMLInputElement>()
   // A file goes to a conversation the server knows.
-  const attaches = $derived(app.canAttach && app.participates && !unsent(conversation))
+  const attaches = $derived(app.canAttach && app.participates && !app.guest && !unsent(conversation))
   const attach = $derived(attaches ? () => files?.click() : undefined)
   const add = $derived(attaches ? (more: File[]) => app.attach(conversation, more) : undefined)
   const takeOut = (id: string) => app.removeAttachment(conversation, id)
@@ -225,7 +225,7 @@
     {/if}
     <header class={['flex-none mid:border-b mid:border-line', run && 'border-b border-line', unkept && 'hidden']}>
       <div class={['flex items-center gap-2 px-6 max-mid:gap-2.5 max-mid:px-3', run ? 'pt-4.5 pb-4 max-mid:py-2' : 'h-[72px] max-mid:h-15']}>
-      {#if narrow.current}
+      {#if narrow.current && !app.guest}
         <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={CHATS} />
       {/if}
       <div class="min-w-0 flex-1">
@@ -244,20 +244,20 @@
         </Button>
       {/if}
       {#if team && !narrow.current}{@render tabs()}{/if}
-      {#if app.participates && app.voice && agents.length === 1 && agents[0]}
+      {#if app.participates && !app.guest && app.voice && agents.length === 1 && agents[0]}
         {const agentId = $derived(agents[0]!.id)}
         {#await phoneButton() then { default: PhoneButton }}<PhoneButton {conversation} {agentId} />{/await}
       {/if}
-      {#if app.participates && agents.length > 1}
+      {#if app.participates && !app.guest && agents.length > 1}
         {#await meetingButton() then { default: MeetingButton }}<MeetingButton {conversation} />{/await}
       {/if}
-      {#if !narrow.current && app.participates}
+      {#if !narrow.current && app.participates && !app.guest}
         <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
       {/if}
-      {#if app.participates && agents.length === 1 && agents[0]}
+      {#if app.participates && !app.guest && agents.length === 1 && agents[0]}
         <IconButton icon="squarePen" label={t.newSubject} look="outline" href={newConversationHref(agents[0].id)} />
       {/if}
-      <MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />
+      {#if !app.guest}<MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />{/if}
       </div>
       {#if team && narrow.current}<div class="flex justify-center pb-2">{@render tabs()}</div>{/if}
       {#if run}

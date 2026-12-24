@@ -123,6 +123,8 @@ export class App {
 
   /** On a wide screen, the page of conversations is already the latest one. */
   currentId = $derived.by(() => {
+    // A guest is in their group, whatever the address says.
+    if (this.workspace?.me?.role === 'guest') return this.workspace.conversations[0]?.id
     const { page } = this.route
     if (page === 'conversation' || page === 'browser' || page === 'call' || page === 'meeting') return this.route.id
     const latest = this.route.page === 'chats' || this.route.page === 'folder'
@@ -133,6 +135,8 @@ export class App {
   requestsWaiting = $derived(this.workspace?.requests.length ?? 0)
   /** What the role lets show. The server is what refuses. */
   participates = $derived(this.workspace?.me?.role !== 'viewer')
+  /** Someone from outside, who has one group and nothing around it. */
+  guest = $derived(this.workspace?.me?.role === 'guest')
   /** Absent where the server cannot hear and speak. */
   voice = $derived(this.workspace?.voice)
   owns = $derived(this.workspace?.me === undefined)

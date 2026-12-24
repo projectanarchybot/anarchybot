@@ -191,7 +191,12 @@
     {#await entering() then { default: Entering }}<Entering {expired} />{/await}
   {/if}
 {:else if workspace}
-  {#if starting && step !== undefined}
+  {#if app.guest}
+    <!-- The group they were invited to, and nothing else of the program. -->
+    <div class="flex h-full mid:p-3">
+      {#if app.current}<Conversation conversation={app.current} />{:else}{@render blank()}{/if}
+    </div>
+  {:else if starting && step !== undefined}
     {#await preparing() then { default: Preparing }}<Preparing {workspace} {step} />{/await}
   {:else if starting}
     {#await firstBot() then { default: FirstBot }}<FirstBot {workspace} />{/await}

@@ -12,8 +12,8 @@ use anarchy_engine::{
 use anarchy_store::{
     Autonomy, Barred, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard,
     Interrupted, KeptBriefing, MeetingPart, Message, MessageId, Next, StartedTurn, Step, StepKind,
-    StepStatus, StoreError, SwitchWhy, Switched, Times, TurnEnd, TurnResult, Usage, Via, is_not_so,
-    model_of,
+    StepStatus, StoreError, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnResult,
+    Usage, Via, is_not_so, model_of,
 };
 use tokio::{
     task::JoinSet,
@@ -360,6 +360,18 @@ impl Inner {
             if errand.outside {
                 turn.agent.persona = None;
             }
+        }
+        // Where a guest reads, a bot works with what was said there and nothing else: it reads and
+        // changes nothing on the machine, and nothing of the person's is told to it.
+        if self.guested(&turn.conversation_id).await {
+            turn.agent.profile.autonomy = Autonomy::Read;
+            turn.agent.profile.tools = Tools::default();
+            turn.agent.profile.team = Teamwork::default();
+            turn.agent.persona = None;
+            // A session it kept was told what is not for a guest.
+            turn.session = None;
+            turn.briefing = None;
+            turn.recalled = None;
         }
         // A run of an automation never does by itself what leaves, and a test changes nothing.
         let guard = turn.step.as_ref().and_then(|step| step.guard);
@@ -895,6 +907,7 @@ impl Inner {
         // What is due today is the person's, and no word of it goes out to an app.
         let day = match &turn.errand {
             Some(errand) if errand.outside => String::new(),
+            _ if draft.toolbox.guested => String::new(),
             _ => self.day_line(turn).await,
         };
         let current = prompt::briefing(&turn.agent, draft.toolbox.brief());

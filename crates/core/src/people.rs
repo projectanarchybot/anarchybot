@@ -3,8 +3,8 @@
 use std::sync::{Arc, PoisonError};
 
 use anarchy_store::{
-    AgentId, Audience, BotUsers, Browser, BrowserId, Invitation, InvitationId, NamedRole, Person,
-    PersonId, PersonName, Role, RoleId, Share, UsesBot,
+    AgentId, Audience, BotUsers, Browser, BrowserId, ConversationId, Invitation, InvitationId,
+    NamedRole, Person, PersonId, PersonName, Role, RoleId, Share, UsesBot,
 };
 
 use crate::{
@@ -86,8 +86,47 @@ impl Core {
             id: InvitationId::random(),
             label,
             role,
+            conversation_id: None,
             ends_at,
             places,
+            used: 0,
+        };
+        Ok(self
+            .inner
+            .store
+            .add_invitation(invitation, token_hash, at)
+            .await?)
+    }
+
+    /// The one group a person is a guest of, when they are one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn guest_of(&self, id: PersonId) -> Result<Option<ConversationId>, CoreError> {
+        Ok(self.inner.store.guest_of(id).await?)
+    }
+
+    /// Makes an invitation for one person from outside to take part in one group, and nothing
+    /// else.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the label cannot be used or too many invitations wait.
+    pub async fn invite_guest(
+        &self,
+        label: &str,
+        conversation_id: ConversationId,
+        token_hash: [u8; 32],
+    ) -> Result<(), CoreError> {
+        let at = now();
+        let invitation = Invitation {
+            id: InvitationId::random(),
+            label: trimmed(label, LONGEST_TITLE)?,
+            role: Role::Guest,
+            conversation_id: Some(conversation_id),
+            ends_at: at + INVITED_FOR,
+            places: 1,
             used: 0,
         };
         Ok(self
@@ -148,6 +187,8 @@ impl Core {
             .accept_invitation(invited, name, token_hash, browser, now() - IDLE_END)
             .await?;
         if accepted {
+            // What waits ready for a conversation was made before anybody from outside read it.
+            self.inner.engines.forget_warm();
             self.inner.read_people().await?;
         }
         Ok(accepted)
@@ -309,6 +350,7 @@ fn given(role: Role) -> Result<Role, CoreError> {
     match role {
         Role::Viewer | Role::Member | Role::Admin => Ok(role),
         Role::Owner => Err(CoreError::Invalid("there is only one owner")),
+        Role::Guest => Err(CoreError::Invalid("a guest is invited to a group")),
     }
 }
 

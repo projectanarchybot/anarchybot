@@ -8,6 +8,23 @@ use crate::{
     wire::{Command, GeneralCommand},
 };
 
+/// Whether someone may ask this. A guest reads and writes in their one group, which the rule of
+/// sight holds them to, and asks nothing else: what is not listed here is refused to them.
+pub(crate) fn allows(role: Role, command: &Command) -> bool {
+    match role {
+        Role::Guest => matches!(
+            command,
+            Command::Start { .. }
+                | Command::Open { .. }
+                | Command::Older { .. }
+                | Command::Send { .. }
+                | Command::Typing { .. }
+                | Command::Watching { .. }
+        ),
+        role => role >= least(command),
+    }
+}
+
 /// The least that may ask this. Without a wildcard, so that a new command does not build until
 /// someone decides. Each role's are kept by name.
 pub(crate) fn least(command: &Command) -> Role {

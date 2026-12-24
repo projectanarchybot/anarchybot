@@ -148,7 +148,8 @@ export type Spend = { usedUsd: number; limitUsd?: number; estimated?: true }
  * Each may do all of the one before it: only read, give orders to the team, also see to the people
  * and the bots, or decide everything.
  */
-export type Role = 'viewer' | 'member' | 'admin' | 'owner'
+/** A guest is let into one group and sees nothing else. */
+export type Role = 'guest' | 'viewer' | 'member' | 'admin' | 'owner'
 
 /** Who is at this tab. */
 export type Me = { id: string; role: Role }
@@ -2005,7 +2006,7 @@ export type ToolTrial = { answered: boolean; signedIn: boolean; asks?: boolean }
 export type PeopleQuestion =
   | { type: 'people' }
   /** With `places` and `endsAt`, a link for that many people. */
-  | { type: 'invite'; label: string; role: Role; places?: number; endsAt?: number }
+  | { type: 'invite'; label: string; role: Role; conversationId?: string; places?: number; endsAt?: number }
   /** Another link for an invitation that waits, which ends the older one. */
   | { type: 'inviteLink'; id: string }
   | { type: 'removeInvite'; id: string }

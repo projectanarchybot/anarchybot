@@ -10,8 +10,8 @@ use std::{
 
 use anarchy_core::{CoreError, Models, Who};
 use anarchy_store::{
-    Agent, AgentId, ConversationSummary, Group, Mode, PersonId, ProjectId, ProjectUse, Spending,
-    StoreError, Team,
+    Agent, AgentId, ConversationSummary, Group, Mode, PersonId, ProjectId, ProjectUse, Role,
+    Spending, StoreError, Team,
 };
 use axum::extract::ws::Utf8Bytes;
 use tokio::{sync::watch, time::sleep};
@@ -157,6 +157,9 @@ async fn read(
     shown: &ProjectUse,
     who: &Who,
 ) -> Result<Utf8Bytes, CoreError> {
+    if who.role == Role::Guest {
+        return to_guest(app, common, shown, who).await;
+    }
     let (person, project) = (Some(who.person.clone()), &shown.project.id);
     let own_spending = async {
         match who.spends() {
@@ -301,6 +304,115 @@ async fn read(
             used_usd: spending.used_usd,
             estimated: spending.agents.iter().any(|one| one.estimated),
             limit_usd: spending.limit_usd,
+        },
+    };
+    Ok(frame(&Notice::Workspace { workspace }))
+}
+
+/// What a guest has: their group and who is in it, and nothing else of the server. Whatever is
+/// added to the workspace stays empty here until someone says a guest may have it.
+async fn to_guest(
+    app: &App,
+    common: &Common,
+    shown: &ProjectUse,
+    who: &Who,
+) -> Result<Utf8Bytes, CoreError> {
+    // A group that was removed leaves them with nothing to see.
+    let theirs = match app.core.guest_of(who.person.clone()).await? {
+        Some(id) => app
+            .core
+            .open(id, 1)
+            .await
+            .ok()
+            .map(|open| open.conversation),
+        None => None,
+    };
+    let agents: Vec<_> = common
+        .agents
+        .iter()
+        .filter(|agent| {
+            theirs
+                .as_ref()
+                .is_some_and(|one| one.agent_ids.contains(&agent.id))
+        })
+        .map(Member::to_guest)
+        .collect();
+    let conversations: Vec<_> = theirs
+        .into_iter()
+        .map(|one| Summary {
+            id: one.id,
+            title: one.title,
+            agent_ids: one.agent_ids,
+            latest: String::new(),
+            waiting: 0,
+            folder_id: None,
+        })
+        .collect();
+    let mut live = app.hub.working();
+    live.retain(|live| {
+        conversations
+            .iter()
+            .any(|one| one.id == live.conversation_id)
+    });
+    let people: Vec<_> = app
+        .core
+        .person_names()
+        .iter()
+        .filter(|one| one.id.is_owner() || one.id == who.person)
+        .cloned()
+        .collect();
+    // The folder of the project is named after the group: its own name and path stay here.
+    let project = || Project {
+        id: shown.project.id.clone(),
+        name: String::new(),
+        path: String::new(),
+    };
+    let workspace = Workspace {
+        people: &people,
+        browser: false,
+        voice: None,
+        calls: false,
+        loads_outside: false,
+        preparing: None,
+        project: project(),
+        projects: vec![ProjectListing {
+            project: project(),
+            conversations: 0,
+        }],
+        agents,
+        modes: &[],
+        models: Choices {
+            claude: &[],
+            codex: &[],
+            providers: &[],
+            tools: &[],
+            new_bot: None,
+        },
+        conversations,
+        groups: &[],
+        teams: &[],
+        folders: &[],
+        calendar_of: &[],
+        mail_of: &[],
+        runs: Vec::new(),
+        live,
+        requests: &[],
+        items_rev: 0,
+        pages_rev: 0,
+        calendar_rev: 0,
+        mail_rev: 0,
+        routines_rev: 0,
+        automations_rev: 0,
+        flows_rev: 0,
+        memory_rev: 0,
+        proposals: 0,
+        skills_rev: 0,
+        skill_proposals: 0,
+        connectors_rev: 0,
+        spend: Spend {
+            used_usd: 0.0,
+            estimated: false,
+            limit_usd: None,
         },
     };
     Ok(frame(&Notice::Workspace { workspace }))

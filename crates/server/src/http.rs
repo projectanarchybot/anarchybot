@@ -220,7 +220,9 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         let Some(who) = who else {
             return Err(entry::CLOSED.into_response());
         };
-        if who.role < least(path, uploading) {
+        // A guest has the live connection alone, which holds them to their group.
+        let guest = who.role == Role::Guest;
+        if guest && path != LIVE || !guest && who.role < least(path, uploading) {
             return refuse(StatusCode::FORBIDDEN, "Your role does not reach this.");
         }
         request.extensions_mut().insert(who);

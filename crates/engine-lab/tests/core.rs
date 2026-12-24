@@ -28,6 +28,8 @@ mod cost;
 mod firm;
 #[path = "core/flows.rs"]
 mod flows;
+#[path = "core/guests.rs"]
+mod guests;
 #[path = "core/house.rs"]
 mod house;
 #[path = "core/in_day.rs"]

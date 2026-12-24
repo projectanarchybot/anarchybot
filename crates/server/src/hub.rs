@@ -128,6 +128,7 @@ struct Kept {
     seq: u64,
     conversation_id: ConversationId,
     frame: Utf8Bytes,
+    for_guests: bool,
 }
 
 #[derive(Debug)]
@@ -148,6 +149,10 @@ struct Follower {
 }
 
 impl Follower {
+    fn may_hear(&self, for_guests: bool) -> bool {
+        for_guests || self.who.role != Role::Guest
+    }
+
     fn push(&self, frame: Utf8Bytes) {
         self.unread.fetch_add(frame.len(), Ordering::Relaxed);
         // Failing means the connection is ending.
@@ -593,14 +598,16 @@ impl State {
         self.seq += 1;
         let seq = self.seq;
         let frame = frame(&Stamped { seq, change });
+        let for_guests = change.for_guests();
         self.send_where(&frame, |tab| {
-            !tab.held && tab.following.contains(&conversation_id)
+            !tab.held && tab.may_hear(for_guests) && tab.following.contains(&conversation_id)
         });
         self.kept_bytes += frame.len();
         self.kept.push_back(Kept {
             seq,
             conversation_id,
             frame,
+            for_guests,
         });
         while self.kept.len() > KEPT_CHANGES || self.kept_bytes > KEPT_BYTES {
             let Some(oldest) = self.kept.pop_front() else {
@@ -785,7 +792,9 @@ impl Sender {
 /// Sends the kept changes that come after the number `after` gives for their conversation.
 fn replay(kept: &VecDeque<Kept>, tab: &Follower, after: impl Fn(&ConversationId) -> Option<u64>) {
     for change in kept {
-        if after(&change.conversation_id).is_some_and(|seq| change.seq > seq) {
+        if tab.may_hear(change.for_guests)
+            && after(&change.conversation_id).is_some_and(|seq| change.seq > seq)
+        {
             tab.push(change.frame.clone());
         }
     }

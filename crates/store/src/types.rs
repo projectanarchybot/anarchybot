@@ -249,6 +249,9 @@ text_enums! {
     }
     /// From the one that may do least to the one that may do most.
     Role {
+        /// Sees the one group they were invited to, and says things there. Kept as a viewer with
+        /// that group, so that only an invitation makes one.
+        Guest = "guest",
         /// Reads, and orders nothing.
         Viewer = "viewer",
         /// Gives orders to the agents.

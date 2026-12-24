@@ -34,7 +34,7 @@ use crate::{
     reports::CEILING,
     steps::{command_of, cut, kind_of, target_of},
     together::APART,
-    toolbox::{Toolbox, Use},
+    toolbox::{NOT_WITH_GUESTS, Toolbox, Use, in_a_meeting_of_guests},
     turn::Draft,
 };
 
@@ -620,6 +620,12 @@ impl<'a> Draft<'a> {
                 Verdict::Refuse(CEILING)
             }
             _ => verdict,
+        };
+        // Where a guest reads, not even the engine's own tools are used.
+        let verdict = if toolbox.guested && !in_a_meeting_of_guests(&call.tool) {
+            Verdict::Refuse(NOT_WITH_GUESTS)
+        } else {
+            verdict
         };
         wanted.deed = doing.deed();
         let changes = doing.changes();
