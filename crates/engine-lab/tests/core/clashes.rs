@@ -134,18 +134,20 @@ async fn who_did_not_ask_to_be_offered_is_told_nothing_later() -> Result<()> {
     Ok(())
 }
 
-/// Keeps an event as the reading of a calendar would, spanning the whole year around today.
+/// Keeps an event as the reading of a calendar would, with the span it takes.
 fn keep(database: &Connection, source: &str, number: i32, text: &str) -> Result<()> {
     let sql = "INSERT INTO calendar_objects (source_id, href, etag, text, first_at, last_at)
         VALUES (?1, ?2, '', ?3, ?4, ?5)";
-    let at = noon()? + i64::from(number % 250 - 100) * 24 * 60 * 60 * 1000;
-    let day = 24 * 60 * 60 * 1000;
+    let (hour, day) = (60 * 60 * 1000, 24 * 60 * 60 * 1000);
+    // Noon of tomorrow is a day and a half past the midnight today began at.
+    let midnight = noon()? - 36 * hour;
+    let start = midnight + i64::from(number % 250 - 100) * day + i64::from(number / 250) * hour;
     database.prepare_cached(sql)?.execute((
         source,
         format!("m{number}"),
         text,
-        at - day,
-        at + day,
+        start,
+        start + hour / 2,
     ))?;
     Ok(())
 }

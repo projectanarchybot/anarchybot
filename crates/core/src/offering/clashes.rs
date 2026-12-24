@@ -254,12 +254,7 @@ impl Inner {
                 .await?;
             let mut others = self.appointments(agenda, from, to).await?;
             for kept in &kept {
-                others.extend(Self::times_of_event(
-                    agenda,
-                    kept,
-                    from - MARGIN,
-                    to + MARGIN,
-                ));
+                others.extend(Self::times_of_event(agenda, kept, from, to));
             }
             others.retain(|other| other.reference != mine.reference);
             others.sort_by_key(|other| (other.start, other.reference.clone()));
