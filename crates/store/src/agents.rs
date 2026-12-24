@@ -365,7 +365,7 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
 
 /// Two bots one person uses never have the same name. What another keeps to themselves does not
 /// count, or the name would tell that it exists.
-fn free_name(
+pub(crate) fn free_name(
     connection: &Connection,
     name: &str,
     id: &AgentId,

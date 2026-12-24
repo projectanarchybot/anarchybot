@@ -109,6 +109,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::LearnFrom {
             conversation_id, ..
         }
+        | Command::LinkTeam {
+            conversation_id, ..
+        }
         | Command::WholeFile {
             conversation_id, ..
         }
@@ -401,6 +404,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Quiet { .. }
         | Command::ReadBots { .. }
         | Command::ReadyBots
+        | Command::ReadyTeams
+        | Command::MakeTeam { .. }
         | Command::RefreshCalendars
         | Command::RefreshMail
         | Command::RemoveAccount { .. }
@@ -633,6 +638,7 @@ mod tests {
         // Made anew.
         "createAgent",
         "addBot",
+        "makeTeam",
         // Of the installation, which the role holds.
         "setRole",
         "inviteLink",

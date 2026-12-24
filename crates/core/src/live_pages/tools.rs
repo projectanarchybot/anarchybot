@@ -12,7 +12,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::{
-    CoreError, Event, Inner, now,
+    CoreError, Event, Inner,
+    notices::Happened,
+    now,
     prompt::marked,
     toolbox::{asker_of, own_reply, own_use},
 };
@@ -144,14 +146,37 @@ impl Binder {
                 if changes.is_empty() {
                     return Ok(told(&store.live_page(Some(person), id).await?));
                 }
+                let warning = changes.iter().find_map(warning);
                 for change in changes {
                     let (person, id) = (person.clone(), id.clone());
                     store.change_live_page(person, id, change, now()).await?;
                 }
                 self.inner.tell(Event::Pages);
+                if let Some(warning) = warning {
+                    self.tell_unusual(id, warning).await?;
+                }
                 Ok("Changed.".to_owned())
             }
         }
+    }
+
+    /// A warning put on the panel of a team reaches the person.
+    async fn tell_unusual(&self, id: LivePageId, about: String) -> Result<(), CoreError> {
+        let Some(conversation_id) = self.inner.store.team_of_panel(id).await? else {
+            return Ok(());
+        };
+        let conversation = self
+            .inner
+            .store
+            .conversation(conversation_id.clone())
+            .await?;
+        self.inner.notices.happened(Happened::OutOfUsual {
+            name: conversation.title,
+            conversation_id,
+            agent_id: self.agent_id.clone(),
+            about,
+        });
+        Ok(())
     }
 
     async fn make(
@@ -229,6 +254,17 @@ impl Binder {
                 lines
             });
         Ok(marked(&lines))
+    }
+}
+
+/// What a change warns of, when it puts a warning on the page.
+fn warning(change: &LivePageChange) -> Option<String> {
+    match change {
+        LivePageChange::Block {
+            to: Some(Body::Alert { title, .. }),
+            ..
+        } => Some(title.clone()),
+        _ => None,
     }
 }
 

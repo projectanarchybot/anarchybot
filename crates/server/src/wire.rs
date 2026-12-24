@@ -7,8 +7,8 @@ use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     CalendarSummary, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm, FoundSkill,
     ItemInput, Kept, LearnedSkill, LinkCard, Look, MailAccountSummary, MailList, MailMessage, Make,
-    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret,
-    ServiceProblem, SpokenLanguage, VoiceStatus,
+    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, ReadyTeam,
+    Secret, ServiceProblem, SpokenLanguage, TeamRequest, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
@@ -17,14 +17,14 @@ use anarchy_store::{
     ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact,
     FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found,
     Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language,
-    ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
-    MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Message, MessageId,
-    Mode, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences,
-    NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
-    PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId,
-    Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShownSource, Sign,
-    SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
-    StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
+    Linked, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited,
+    MailDraft, MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Message,
+    MessageId, Mode, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
+    NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId,
+    PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote,
+    Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
+    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview,
+    Spare, Stage, Step, StepKind, Team, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -785,6 +785,19 @@ pub(crate) enum Command {
     RemoveGroup {
         id: GroupId,
     },
+    /// The teams offered ready.
+    ReadyTeams,
+    /// Makes the bots of a team, their conversation and its panel: all of it or nothing.
+    MakeTeam {
+        #[serde(flatten)]
+        team: TeamRequest,
+    },
+    /// Says how a team reaches the system the person already uses.
+    LinkTeam {
+        conversation_id: ConversationId,
+        linked: Linked,
+        app: Option<ConnectorId>,
+    },
     /// Creates or renames a folder of conversations of a project.
     PutFolder {
         project_id: ProjectId,
@@ -1375,6 +1388,7 @@ pub(crate) enum Payload {
     Answered(Vec<Asked>),
     Home(Home),
     ReadyBots(&'static [ReadyBot]),
+    ReadyTeams(&'static [ReadyTeam]),
     BotDownload(BotDownload),
     BotsRead(Box<BotsRead>),
     LearnedSkill(LearnedSkill),
@@ -1891,6 +1905,9 @@ pub(crate) struct Workspace<'a> {
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) groups: &'a [Group],
+    /// The teams whose conversation is in the list.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) teams: &'a [Team],
     /// The folders of every project, by name.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) folders: &'a [ConversationFolder],

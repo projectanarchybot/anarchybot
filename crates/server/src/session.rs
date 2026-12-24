@@ -8,7 +8,8 @@ use std::{
 };
 
 use anarchy_core::{
-    Accepted, Along, CoreError, NewAssistant, OpenConversation, READY_BOTS, Request, Secret, Who,
+    Accepted, Along, CoreError, NewAssistant, OpenConversation, READY_BOTS, READY_TEAMS, Request,
+    Secret, Who,
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView, May,
@@ -872,6 +873,16 @@ impl Session {
             }
             Command::ReadyBots => return Ok(Some(Payload::ReadyBots(&READY_BOTS))),
             Command::AddBot { bot } => core.add_bot(self.who.person.clone(), bot).await?,
+            Command::ReadyTeams => return Ok(Some(Payload::ReadyTeams(&READY_TEAMS))),
+            Command::MakeTeam { team } => core.make_team(self.who.person.clone(), team).await?,
+            Command::LinkTeam {
+                conversation_id,
+                linked,
+                app,
+            } => {
+                let person = self.who.person.clone();
+                core.link_team(person, conversation_id, linked, app).await?;
+            }
             Command::StartAssistant {
                 bot,
                 conversation_id,

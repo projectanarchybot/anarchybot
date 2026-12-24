@@ -952,6 +952,25 @@ impl Inner {
         brief
     }
 
+    /// What a bot of a team is told of its panel.
+    async fn panel_brief(&self, conversation_id: &ConversationId) -> String {
+        match self.store.team(conversation_id.clone()).await {
+            Ok(Some(team)) => format!(
+                "\n\nThis conversation is a team. Its panel is the page {}: keep it true with \
+                 page_change. Besides the usual blocks it takes dates{{title,items:[\
+                 {{day:YYYY-MM-DD,title,note?,bot?}}]}}, progress{{title,items:[{{label,done,of}}]}} \
+                 and, only when something leaves what is usual, alert{{title,text,bot?,label?,ask?}}; \
+                 take that one out once it is over.",
+                team.page_id
+            ),
+            Ok(None) => String::new(),
+            Err(error) => {
+                log("could not read the team of a conversation", &error);
+                String::new()
+            }
+        }
+    }
+
     /// What a turn of this agent offers in a conversation. Without `wait`, only what is already
     /// known. `turn` is the one about to run, absent for a process started ahead.
     pub(crate) async fn toolbox(
@@ -998,6 +1017,7 @@ impl Inner {
         let whose_bots = sight.clone();
         let mut brief = desk.brief(sight.clone()).await + &skills.brief().await;
         brief.push_str(&self.rules_brief(sight).await);
+        brief.push_str(&self.panel_brief(conversation_id).await);
         let mut offered = memory_tools();
         offered.extend(skill_tools().into_iter().map(OfferedTool::rare));
         offered.extend(thing_tools());

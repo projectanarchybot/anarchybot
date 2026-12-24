@@ -106,6 +106,13 @@ pub(crate) enum Happened {
     Spent(f64),
     /// The disk of the server is nearly full.
     DiskFilling,
+    /// Something on the panel of a team left what is usual.
+    OutOfUsual {
+        name: String,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        about: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +131,7 @@ enum Kind {
     LimitReached,
     DiskFilling,
     Reminder,
+    OutOfUsual,
     /// What quiet hours held, told once: how many.
     Held(u32),
 }
@@ -132,7 +140,7 @@ impl Kind {
     fn wanted(self, kinds: NoticeKinds) -> bool {
         match self {
             Self::Request => kinds.requests,
-            Self::Answered | Self::Failed => kinds.answers,
+            Self::Answered | Self::Failed | Self::OutOfUsual => kinds.answers,
             Self::RoutineFailed
             | Self::WatchStopped
             | Self::AutomationOff
@@ -159,6 +167,7 @@ impl Kind {
                 | Self::AutomationOff
                 | Self::TooOften
                 | Self::GaveUp(_)
+                | Self::OutOfUsual
         )
     }
 }
@@ -426,6 +435,17 @@ impl Inner {
                 conversation_id,
                 routine_id: Some(routine_id),
                 ..Notice::of(Kind::RoutineFailed, name)
+            },
+            Happened::OutOfUsual {
+                name,
+                conversation_id,
+                agent_id,
+                about,
+            } => Notice {
+                conversation_id: Some(conversation_id),
+                agent_id: Some(agent_id),
+                about,
+                ..Notice::of(Kind::OutOfUsual, name)
             },
             Happened::WatchStopped {
                 name,
@@ -803,6 +823,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::LimitReached => words.limit_reached,
         Kind::DiskFilling => words.disk_filling,
         Kind::Reminder => words.reminder,
+        Kind::OutOfUsual => words.out_of_usual,
         Kind::Held(count) => return words.held_back(count),
     };
     let happened = match notice

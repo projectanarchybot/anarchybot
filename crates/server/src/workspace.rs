@@ -11,7 +11,7 @@ use std::{
 use anarchy_core::{CoreError, Models, Who};
 use anarchy_store::{
     Agent, AgentId, ConversationSummary, Group, Mode, PersonId, ProjectId, ProjectUse, Spending,
-    StoreError,
+    StoreError, Team,
 };
 use axum::extract::ws::Utf8Bytes;
 use tokio::{sync::watch, time::sleep};
@@ -40,6 +40,7 @@ struct Common {
     tools: Vec<ProviderModels>,
     new_bot: Option<ModelPick>,
     groups: Vec<Group>,
+    teams: Vec<Team>,
     spending: Spending,
     board_rev: u32,
     calendar_of: Vec<PersonId>,
@@ -62,6 +63,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         tools,
         new_bot,
         preparing,
+        teams,
     ) = tokio::try_join!(
         // Every project is there, whoever's the conversations are.
         app.core.project_uses(None),
@@ -77,6 +79,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.ready_tools(),
         app.core.new_bot(),
         app.core.preparing(),
+        app.core.teams(),
     )?;
     Ok(Common {
         projects,
@@ -85,6 +88,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         calendar_of,
         mail_of,
         preparing,
+        teams,
         free_since,
         models: app.core.models(),
         new_bot: new_bot.map(|(engine, model)| ModelPick { engine, model }),
@@ -195,6 +199,16 @@ async fn read(
             (!group.agent_ids.is_empty()).then_some(group)
         })
         .collect();
+    let teams: Vec<Team> = common
+        .teams
+        .iter()
+        .filter(|team| {
+            conversations
+                .iter()
+                .any(|one| one.id == team.conversation_id)
+        })
+        .cloned()
+        .collect();
     let mine = |people: &[PersonId]| -> Vec<PersonId> {
         people
             .iter()
@@ -263,6 +277,7 @@ async fn read(
         },
         conversations,
         groups: &groups,
+        teams: &teams,
         folders: &folders,
         calendar_of: &calendar_of,
         mail_of: &mail_of,

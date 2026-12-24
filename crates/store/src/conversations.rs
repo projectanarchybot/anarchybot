@@ -403,26 +403,41 @@ impl Store {
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let Conversation {
-                id,
-                project_id,
-                title,
-                agent_ids,
-            } = conversation;
-            let owner = owner_of_new(connection, &person)?;
-            if !insert(connection, &id, &project_id, &title, at, owner.as_ref())? {
-                return Ok(());
-            }
-            for agent_id in &agent_ids {
-                join(connection, &id, agent_id)?;
-                let sql = "INSERT INTO messages (id, conversation_id, agent_id, at, text)
-                    VALUES (?1, ?2, ?3, ?4, ?5)";
-                connection.execute(sql, params![message_id, id, agent_id, at, text])?;
-            }
+            greet(connection, &person, conversation, &message_id, &text, at)?;
             Ok(())
         };
         self.writer.write(change).await
     }
+}
+
+/// A conversation opened for `person`, where each of its bots says `text`.
+pub(crate) fn greet(
+    connection: &Connection,
+    person: &PersonId,
+    conversation: Conversation,
+    message_id: &MessageId,
+    text: &str,
+    at: i64,
+) -> Result<bool, StoreError> {
+    let Conversation {
+        id,
+        project_id,
+        title,
+        agent_ids,
+    } = conversation;
+    let owner = owner_of_new(connection, person)?;
+    if !insert(connection, &id, &project_id, &title, at, owner.as_ref())? {
+        return Ok(false);
+    }
+    for agent_id in &agent_ids {
+        join(connection, &id, agent_id)?;
+    }
+    if let Some(agent_id) = agent_ids.first() {
+        let sql = "INSERT INTO messages (id, conversation_id, agent_id, at, text)
+            VALUES (?1, ?2, ?3, ?4, ?5)";
+        connection.execute(sql, params![message_id, id, agent_id, at, text])?;
+    }
+    Ok(true)
 }
 
 /// Returns `false` when there already was one with this id. `owner` is whom it is made for, the

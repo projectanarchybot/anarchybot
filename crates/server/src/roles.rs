@@ -61,6 +61,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Sources { .. }
         | Command::Persona
         | Command::ReadyBots
+        | Command::ReadyTeams
         | Command::Start { .. }
         | Command::Subscribe { .. }
         | Command::Unsubscribe
@@ -221,6 +222,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::BotLater => Role::Member,
         // The people and how the bots work for everybody, without seeing what is private.
         Command::AddBot { .. }
+        // As many bots as it has.
+        | Command::MakeTeam { .. }
         | Command::Invite { .. }
         | Command::InviteLink { .. }
         | Command::People
@@ -261,6 +264,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::OpenTerminal { .. }
         | Command::PutAccount { .. }
         | Command::PutConnector { .. }
+        | Command::LinkTeam { .. }
         | Command::PutProvider { .. }
         | Command::PutSecret { .. }
         | Command::RemoveAccount { .. }
@@ -354,7 +358,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 304);
+        assert_eq!(kinds.len(), 307);
         Ok(())
     }
 }
