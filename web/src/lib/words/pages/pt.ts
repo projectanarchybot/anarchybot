@@ -797,7 +797,7 @@ const pt = {
     forgetText: 'Os bots deixam de entrar nesse site com ela.',
     bring: 'Trazer do navegador',
     safe: 'Quem preenche é o programa, só no site certo. Os bots nunca veem a senha nem o código.',
-    code: 'código',
+    keptCode: 'código',
     codeKey: 'Chave do aplicativo de códigos',
     codeKeyEmpty: 'Opcional',
     codeKeyHelp: 'Só se o site pedir um código ao entrar. Ele mostra a chave ao lado do código quadrado.',

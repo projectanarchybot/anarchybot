@@ -30,6 +30,14 @@ const APP: Then = Then::App {
 /// The code the shop sends by e-mail.
 const CODE: &str = "482913";
 
+/// The key as the whole address of the square code, which says how the shop makes its codes.
+fn address(period: u64) -> String {
+    format!(
+        "otpauth://totp/Loja:ana?secret={}&algorithm=SHA256&period={period}",
+        FakeShop::KEY
+    )
+}
+
 /// A bot with a browser, and a shop it is to sign in to.
 struct Day {
     team: Team,
@@ -195,7 +203,7 @@ impl Day {
 
 #[tokio::test]
 async fn every_day_the_code_of_the_application_is_written_and_never_twice() -> Result<()> {
-    let day = Day::start(APP, FakeShop::PASSWORD, Some(FakeShop::KEY), false).await?;
+    let day = Day::start(APP, FakeShop::PASSWORD, Some(&address(3)), false).await?;
 
     let first = day.sign_in().await?;
     let second = day.sign_in().await?;
@@ -215,7 +223,7 @@ async fn a_code_refused_once_is_tried_in_the_next_step_and_twice_calls_the_perso
         period: 4,
         ahead: 2,
     };
-    let day = Day::start(off, FakeShop::PASSWORD, Some(FakeShop::KEY), false).await?;
+    let day = Day::start(off, FakeShop::PASSWORD, Some(&address(4)), false).await?;
     day.shop.refuse_codes(1);
 
     day.sign_in().await?.inside()?;
@@ -230,7 +238,7 @@ async fn a_code_refused_once_is_tried_in_the_next_step_and_twice_calls_the_perso
 
 #[tokio::test]
 async fn a_code_is_written_only_right_after_the_password() -> Result<()> {
-    let day = Day::start(APP, FakeShop::PASSWORD, Some(FakeShop::KEY), false).await?;
+    let day = Day::start(APP, FakeShop::PASSWORD, Some(&address(3)), false).await?;
     let page = format!("{}/code", day.shop.site());
 
     let went = day.run(&signing_in(&page)).await?;

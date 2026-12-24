@@ -252,7 +252,8 @@ async fn a_code_of_entry_goes_only_where_one_is_asked() -> Result<()> {
             .await
     };
     ground.open("nina", "/other-codes").await?;
-    assert_eq!(survey().await?.code, 0);
+    let none = survey().await;
+    assert!(matches!(none, Err(Unfilled::NoFields)), "{none:?}");
 
     ground.open("nina", "/boxes").await?;
     assert_eq!(survey().await?.code, 6);

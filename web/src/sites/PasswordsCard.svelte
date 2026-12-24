@@ -38,7 +38,7 @@
   function detail({ user, agentIds, hasKey }: SitePassword): string {
     const names = list(app.agentsOf(agentIds).map((agent) => agent.name))
     const use = agentIds.length === 0 ? t.sites.unused : t.sites.usedBy(names)
-    const what = [user, hasKey ? t.sites.code : ''].filter(Boolean)
+    const what = [user, hasKey ? t.sites.keptCode : ''].filter(Boolean)
     return what.length > 0 ? `${list(what)}, ${use}` : use
   }
 

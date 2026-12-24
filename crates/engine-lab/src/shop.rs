@@ -118,7 +118,7 @@ async fn confirm(State(kept): State<Arc<Kept>>, body: String) -> Html<String> {
     codes.push(code.clone());
     let refuses = kept
         .refusing
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
             left.checked_sub(1)
         });
     let right = match &kept.then {

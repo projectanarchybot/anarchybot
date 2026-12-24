@@ -795,7 +795,7 @@ const en: PageWords = {
     forgetText: 'The bots no longer sign in to that site with it.',
     bring: 'Bring from the browser',
     safe: 'The program fills it in, only on the right site. The bots never see the password nor the code.',
-    code: 'code',
+    keptCode: 'code',
     codeKey: 'Key of the code app',
     codeKeyEmpty: 'Optional',
     codeKeyHelp: 'Only if the site asks for a code to sign in. It shows the key beside the square code.',
