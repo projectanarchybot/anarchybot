@@ -29,7 +29,7 @@ async fn seen(team: &Team, person: &PersonId, things: Vec<Named>) -> Result<Vec<
 }
 
 async fn talk(team: &Team, agent: &AgentId) -> Result<ConversationId> {
-    converse_and_wait(team, &[agent], "Bom dia").await
+    converse_and_wait(team, agent, "Bom dia").await
 }
 
 #[tokio::test]

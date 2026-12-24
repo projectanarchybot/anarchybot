@@ -11,7 +11,7 @@
 </script>
 
 <!-- How far each got, said in numbers beside the bars that show it. -->
-<h3 class="text-16 font-semibold">{body.title}</h3>
+<h2 class="text-16 font-semibold">{body.title}</h2>
 <ul class="flex flex-col gap-3">
   {#each body.items as item, at (at)}
     <li class="flex flex-col gap-2">

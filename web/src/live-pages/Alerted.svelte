@@ -16,7 +16,7 @@
 <section class="flex w-full flex-wrap items-center gap-3.5 rounded-[24px] bg-orange-soft p-4">
   <Bot agent={bot} size={44} state="waiting" still />
   <div class="flex min-w-0 flex-1 basis-60 flex-col">
-    <h3 class="font-semibold">{body.title}</h3>
+    <h2 class="font-semibold">{body.title}</h2>
     <p class="text-13">{body.text}</p>
   </div>
   {#if body.label && body.ask && app.participates}
