@@ -291,18 +291,6 @@ impl Pictures {
                 tracing::debug!(%error, "could not change the pictures");
             }
         }
-        eprintln!(
-            "PROBE {} shown sent={} owed={} next={} takes={:?} light={}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|at| at.as_millis() % 1_000_000)
-                .unwrap_or_default(),
-            self.sent.len(),
-            self.owed.len(),
-            self.next.is_some(),
-            self.takes,
-            self.light
-        );
         let next = self.next.take()?;
         Some(self.send(viewer, next))
     }
@@ -319,24 +307,7 @@ impl Pictures {
             return None;
         }
         self.moved = None;
-        eprintln!(
-            "PROBE {} sharp asked sent={} owed={}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|at| at.as_millis() % 1_000_000)
-                .unwrap_or_default(),
-            self.sent.len(),
-            self.owed.len()
-        );
         let jpeg = viewer.sharp().await.ok()??;
-        eprintln!(
-            "PROBE {} sharp {}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|at| at.as_millis() % 1_000_000)
-                .unwrap_or_default(),
-            jpeg.len()
-        );
         self.cleared = Some(Instant::now());
         self.sent.push_back(Instant::now());
         Some(Message::Binary(jpeg))

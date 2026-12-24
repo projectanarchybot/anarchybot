@@ -87,7 +87,7 @@ pub struct Frame {
     pub jpeg: Bytes,
     /// What the browser is told once somebody took it, so that it sends the next, and in which
     /// window it was taken.
-    pub(crate) ack: i64,
+    ack: i64,
     session: String,
     /// Whether whoever looks took it, and is then who tells the browser.
     pub(crate) seen: AtomicBool,
@@ -291,16 +291,6 @@ impl Page {
             (state.size, state.casting, state.light)
         };
         let at = Some(session);
-        eprintln!(
-            "PROBE {} apply casting={casting} light={light} {}x{}@{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|at| at.as_millis() % 1_000_000)
-                .unwrap_or_default(),
-            size.width,
-            size.height,
-            size.scale
-        );
         if anew && casting {
             self.cdp.call(at, "Page.stopScreencast", json!({})).await?;
         }
@@ -442,17 +432,6 @@ impl Page {
                     .as_str()
                     .and_then(|data| STANDARD.decode(data).ok());
                 if let Some(jpeg) = jpeg {
-                    {
-                        eprintln!(
-                            "PROBE {} frame {} {}",
-                            std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .map(|at| at.as_millis() % 1_000_000)
-                                .unwrap_or_default(),
-                            params["sessionId"],
-                            jpeg.len()
-                        );
-                    }
                     let frame = Frame {
                         jpeg: jpeg.into(),
                         ack: params["sessionId"].as_i64().unwrap_or_default(),
@@ -632,13 +611,6 @@ impl Page {
             if state.casting == on {
                 return Ok(());
             }
-            eprintln!(
-                "PROBE {} cast {on}",
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|at| at.as_millis() % 1_000_000)
-                    .unwrap_or_default()
-            );
             state.casting = on;
             // Who looks next may be on a near line.
             state.light = false;
@@ -658,14 +630,6 @@ impl Page {
 
     /// Somebody took a picture, and the next may come.
     pub(crate) fn taken(&self, frame: &Frame) {
-        eprintln!(
-            "PROBE {} ack {}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|at| at.as_millis() % 1_000_000)
-                .unwrap_or_default(),
-            frame.ack
-        );
         let ack = json!({"sessionId": frame.ack});
         self.cdp
             .tell(Some(&frame.session), "Page.screencastFrameAck", ack);
