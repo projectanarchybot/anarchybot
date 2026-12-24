@@ -12,6 +12,7 @@ pub(crate) fn begin_joined(
     connection: &Connection,
     lead: &StartedTurn,
     at: i64,
+    codex_models: Option<&[String]>,
 ) -> Result<Vec<StartedTurn>, StoreError> {
     let sql = "SELECT t.id, t.conversation_id FROM turns t
         JOIN conversations c ON c.id = t.conversation_id
@@ -32,6 +33,7 @@ pub(crate) fn begin_joined(
                 lead.agent.id.clone(),
                 MessageId::random(),
                 at,
+                codex_models,
             )
         })
         .collect()

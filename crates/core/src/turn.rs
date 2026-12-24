@@ -277,7 +277,12 @@ impl Inner {
             let order = self.order.lock().await;
             match self
                 .store
-                .next_turn(MessageId::random(), now(), self.turns_of_one_bot())
+                .next_turn(
+                    MessageId::random(),
+                    now(),
+                    self.turns_of_one_bot(),
+                    self.accounts.codex_models.get().cloned(),
+                )
                 .await?
             {
                 Some(Next::Started(turn)) => {

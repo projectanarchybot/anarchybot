@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use super::{
     Level, Of, Setting,
     apply::{ALL_BOTS, AUTO, Current, KINDS, WAYS, switched},
-    bots::{TOOLS as TOOLS_OF_BOT, does_line},
+    bots::{THE_BOTS, TOOLS as TOOLS_OF_BOT, does_line},
     placing::wanted_place,
     quieter::wanted_until,
     services::wanted_amount,
@@ -96,6 +96,9 @@ const TOOLS: [(&str, Answers); 37] = [
     (FIND, Answers::Own),
     (CHANGE, Answers::Own),
 ];
+
+/// The longest the road between two places may be said to take, in minutes.
+const LONGEST_ROAD: u32 = 240;
 
 /// Whether what a use of a tool reads may have been written by somebody else.
 fn brings_outside(call: &ToolCall) -> bool {
@@ -560,6 +563,15 @@ impl Adjuster {
             }
             Setting::NewBot | Setting::BotName => Ok(asked.to_owned()),
             Setting::BotModel => self.inner.model_asked(asked).await,
+            Setting::RoutineModel if lower == THE_BOTS => Ok(lower),
+            Setting::RoutineModel => self.inner.model_asked(asked).await,
+            Setting::RoadTime if lower == "off" => Ok(lower),
+            Setting::RoadTime => lower
+                .parse::<u32>()
+                .ok()
+                .filter(|minutes| (1..=LONGEST_ROAD).contains(minutes))
+                .map(|minutes| minutes.to_string())
+                .ok_or(refused),
             Setting::Reserve if lower == "off" => Ok(lower),
             Setting::Reserve => self.inner.model_asked(asked).await,
             Setting::BotEffort => one_of(&["fast", "balanced", "careful"]),
@@ -627,7 +639,8 @@ impl Adjuster {
             | Setting::RoutineTime
             | Setting::RoutineDays
             | Setting::RoutineBot
-            | Setting::RoutineSkip => self
+            | Setting::RoutineSkip
+            | Setting::RoutineModel => self
                 .inner
                 .store
                 .routines(of.project.clone(), Some(of.person.clone()))

@@ -65,7 +65,7 @@ async fn turns_cut_together_do_not_come_back_together() -> Result<()> {
     assert!(later > NOW);
     let held = fixture
         .store
-        .next_turn(MessageId::random(), later, u32::MAX)
+        .next_turn(MessageId::random(), later, u32::MAX, None)
         .await?;
     assert!(matches!(held, Some(Next::Started(_))));
     Ok(())

@@ -108,6 +108,8 @@ settings! {
     Listed = "listed",
     Ticked = "ticked",
     Reminded = "reminded",
+    RoadTime = "road_time",
+    RoutineModel = "routine_model",
 }
 
 /// What a setting is, for the tools and for the roles.
@@ -348,6 +350,18 @@ impl Setting {
                 "sem ia pedidos simples atalho shortcuts simple asks without",
             ),
             Self::Listed | Self::Ticked | Self::Reminded => row(Now, Member, "", ""),
+            Self::RoadTime => row(
+                Now,
+                Viewer,
+                "1-240 minutes|off",
+                "caminho deslocamento trajeto trânsito agenda compromissos road travel minutos minutes",
+            ),
+            Self::RoutineModel => row(
+                Shown,
+                Member,
+                "opus|sonnet|haiku|a Codex model|<service> <model>|bot; which: routine name",
+                "rotina modelo model routine trocar change",
+            ),
         }
     }
 

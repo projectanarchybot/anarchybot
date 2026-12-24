@@ -45,6 +45,44 @@ enum Source {
     Csv(Table),
 }
 
+fn read_source(
+    kind: Kind,
+    bytes: Vec<u8>,
+    tab: u32,
+    comma: bool,
+) -> Result<(Source, Grid), CoreError> {
+    Ok(match kind {
+        Kind::Xlsx => {
+            let book = Book::open(bytes)?;
+            let grid = book.grid(tab)?;
+            (Source::Xlsx(book), grid)
+        }
+        Kind::Csv => {
+            let table = Table::open(bytes)?;
+            let grid = table.grid(Written { comma });
+            (Source::Csv(table), grid)
+        }
+    })
+}
+
+/// The rows of the first tab of a sheet that is held in memory, and how many it has.
+pub(super) fn rows_held(
+    kind: Kind,
+    bytes: Vec<u8>,
+    (from, count): (u32, u32),
+) -> Result<(u32, Vec<Vec<CellView>>), CoreError> {
+    let (source, grid) = read_source(kind, bytes, 0, false)?;
+    let loaded = Loaded {
+        id: FileId::random(),
+        tab: 0,
+        comma: false,
+        stamp: (0, None),
+        source,
+        grid,
+    };
+    Ok(loaded.rows(from, count))
+}
+
 /// One tab of one file, as it was read.
 #[derive(Debug)]
 pub(super) struct Loaded {
@@ -69,6 +107,22 @@ impl Loaded {
             Source::Xlsx(book) => book.format(style),
             Source::Csv(_) => Format::default(),
         }
+    }
+
+    /// Its rows from `from`, at most `count`, and how many it has.
+    fn rows(&self, from: u32, count: u32) -> (u32, Vec<Vec<CellView>>) {
+        let total = u32::try_from(self.grid.rows.len()).unwrap_or(u32::MAX);
+        let end = from.saturating_add(count.min(MOST_ROWS_SHOWN)).min(total);
+        let columns = self.grid.columns().min(MOST_COLUMNS_SHOWN);
+        let mut counting = Counting::new(&self.grid);
+        let rows = (from.min(end)..end)
+            .map(|row| {
+                (0..columns)
+                    .map(|column| self.view(&mut counting, row, column))
+                    .collect()
+            })
+            .collect();
+        (total, rows)
     }
 
     fn dates_from_1904(&self) -> bool {
@@ -226,18 +280,7 @@ impl Inner {
         let bytes = tokio::fs::read(&opened.path).await?;
         let id = opened.kept.id.clone();
         let loaded = tokio::task::spawn_blocking(move || {
-            let (source, grid) = match kind {
-                Kind::Xlsx => {
-                    let book = Book::open(bytes)?;
-                    let grid = book.grid(tab)?;
-                    (Source::Xlsx(book), grid)
-                }
-                Kind::Csv => {
-                    let table = Table::open(bytes)?;
-                    let grid = table.grid(Written { comma });
-                    (Source::Csv(table), grid)
-                }
-            };
+            let (source, grid) = read_source(kind, bytes, tab, comma)?;
             Ok::<_, CoreError>(Loaded {
                 id,
                 tab,
@@ -361,17 +404,9 @@ impl Core {
             .shelf_changes(opened.kept.id.clone())
             .await?;
         let grid = &loaded.grid;
-        let total = u32::try_from(grid.rows.len()).unwrap_or(u32::MAX);
+        let (total, rows) = loaded.rows(from, count);
         let end = from.saturating_add(count.min(MOST_ROWS_SHOWN)).min(total);
         let columns = grid.columns().min(MOST_COLUMNS_SHOWN);
-        let mut counting = Counting::new(grid);
-        let rows = (from.min(end)..end)
-            .map(|row| {
-                (0..columns)
-                    .map(|column| loaded.view(&mut counting, row, column))
-                    .collect()
-            })
-            .collect();
         let merges = grid.merges.iter().filter(|merge| {
             merge.row < end && merge.row + merge.rows > from && merge.column < columns
         });

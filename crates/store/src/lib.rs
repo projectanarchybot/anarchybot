@@ -30,6 +30,7 @@ mod care;
 mod changes;
 mod chats;
 mod checks;
+mod clashes;
 mod connector_use;
 mod connectors;
 mod contacts;
@@ -149,6 +150,7 @@ pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use calls::{Call, CallStart, Said};
 pub use care::{Held as PausedTurns, NextCard, Record, Retired};
 pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumber};
+pub use clashes::ClashLook;
 pub use connector_use::ConnectorUse;
 pub use connectors::Connector;
 pub use contacts::{About, Muted, MutedKind, Shelved};
@@ -217,7 +219,7 @@ pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;
 pub use routines::{
-    Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, Unattended, When,
+    Check, Fired, Firing, Routine, RoutineModel, RoutinePlan, RoutineRun, Rules, Unattended, When,
 };
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Transcript, Within};

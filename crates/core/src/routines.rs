@@ -18,7 +18,7 @@ use sha2::Sha256;
 use tokio::task::JoinSet;
 
 use crate::{
-    Core, CoreError, Event, Inner, LONGEST_TASK, existing_folder, log,
+    Core, CoreError, Event, Inner, LONGEST_TASK, check_model, existing_folder, log,
     notices::Happened,
     now,
     prompt::outside_data,
@@ -74,7 +74,14 @@ impl Core {
         if let Some(fixed) = store.person_time(by.clone()).await?.fixed {
             plan.zone = fixed;
         }
+        // A flow runs by the bots of its steps, each on its own model.
+        if plan.flow_id.is_some() {
+            plan.rules.model = None;
+        }
         let (plan, zone) = checked(plan)?;
+        if let Some(own) = &plan.rules.model {
+            check_model(own.engine, &own.model)?;
+        }
         self.inner.check_rules(&plan)?;
         self.inner.check_watch(&plan, &by).await?;
         let at = now();

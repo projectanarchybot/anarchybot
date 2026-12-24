@@ -1106,7 +1106,11 @@ export type RoutinePlan = {
   check?: { when: WaitCondition; of: string }
   /** Looks, remembers what it saw and only tells what changed. A page or a price goes with `check`. */
   watch?: Watch
+  /** Without one, its runs are of the model of the bot. */
+  model?: ModelOfRoutine
 }
+
+export type ModelOfRoutine = { engine: Engine; model: string }
 
 export type Price = { cents: number; currency: string }
 

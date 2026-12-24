@@ -5,12 +5,15 @@ use std::sync::Arc;
 
 use anarchy_store::{
     Agent, AgentId, AnswerLength, AutomationId, FlowId, ItemId, Manner, NoticeKinds, NoticeWay,
-    PersonId, Persona, Quiet, Removable, Routine, RoutineId, StoreError, When,
+    PersonId, Persona, Quiet, Removable, Routine, RoutineId, RoutineModel, StoreError, When,
 };
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
-use super::{Of, Setting};
+use super::{
+    Of, Setting,
+    bots::{THE_BOTS, read_model, written},
+};
 use crate::{Core, CoreError, Event, Inner, items::schedule::instant, now};
 
 /// A value and the name of what it is of, when there are many.
@@ -197,7 +200,8 @@ impl Inner {
             Setting::Routine
             | Setting::RoutineTime
             | Setting::RoutineDays
-            | Setting::RoutineBot => {
+            | Setting::RoutineBot
+            | Setting::RoutineModel => {
                 let Some(routine) = self.routine_of(of, target).await? else {
                     return match setting {
                         Setting::Routine => Ok(Current::of(REMOVED)),
@@ -208,6 +212,10 @@ impl Inner {
                 let value = match (setting, &plan.when) {
                     (Setting::Routine, _) => switched(plan.on).to_owned(),
                     (Setting::RoutineBot, _) => self.bot_name(&plan.agent_id).await?,
+                    (Setting::RoutineModel, _) => plan.rules.model.map_or_else(
+                        || THE_BOTS.to_owned(),
+                        |own| written(own.engine, &own.model),
+                    ),
                     (Setting::RoutineTime, When::Clock { at, .. }) => at.clone(),
                     (Setting::RoutineDays, When::Clock { days, .. }) => days_as_text(days),
                     _ => return Err(CoreError::Invalid("this routine does not run at an hour")),
@@ -293,6 +301,10 @@ impl Inner {
                 self.spending_now(setting).await?
             }
             Setting::Shortcuts => Current::of(switched(self.store.pace().await?.shortcuts)),
+            Setting::RoadTime => {
+                let minutes = self.store.road_minutes(of.person.clone()).await?;
+                Current::of(minutes.map_or_else(|| "off".to_owned(), |one| one.to_string()))
+            }
             Setting::Listed | Setting::Ticked | Setting::Reminded => {
                 let id: ItemId = id_of(target)?;
                 let item = self.store.item(Some(of.person.clone()), id).await;
@@ -362,7 +374,8 @@ impl Inner {
             Setting::Routine
             | Setting::RoutineTime
             | Setting::RoutineDays
-            | Setting::RoutineBot => {
+            | Setting::RoutineBot
+            | Setting::RoutineModel => {
                 let Some(routine) = self.routine_of(of, target).await? else {
                     return self.put_back(Removable::Routine, kept).await.map(|()| None);
                 };
@@ -374,6 +387,16 @@ impl Inner {
                     }
                     Setting::Routine => plan.on = value == "on",
                     Setting::RoutineBot => plan.agent_id = self.bot_named(&person, value).await?,
+                    Setting::RoutineModel if value == THE_BOTS => plan.rules.model = None,
+                    Setting::RoutineModel => {
+                        if plan.flow_id.is_some() {
+                            return Err(CoreError::Invalid(
+                                "a flow runs by the bots of its steps, each on its own model",
+                            ));
+                        }
+                        let (engine, model) = read_model(value)?;
+                        plan.rules.model = Some(RoutineModel { engine, model });
+                    }
                     _ => {
                         let When::Clock { days, at, .. } = &mut plan.when else {
                             return Err(CoreError::Invalid("this routine does not run at an hour"));
@@ -448,6 +471,11 @@ impl Inner {
             | Setting::BotEffort
             | Setting::BotTools => self.set_bot(of, setting, target, value, kept).await?,
             Setting::Service => self.set_service(target, value, kept).await?,
+            Setting::RoadTime => {
+                self.store
+                    .set_road_minutes(person, value.parse().ok())
+                    .await?;
+            }
             Setting::AccountInUse => {
                 let (id, _) = self.account_named(target, value).await?;
                 core.use_account(id).await?;
