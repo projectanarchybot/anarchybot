@@ -374,6 +374,7 @@ impl Desk<'_> {
             text,
             subject,
             origin,
+            until: None,
         };
         let proposed = self
             .inner
