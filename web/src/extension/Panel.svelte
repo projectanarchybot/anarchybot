@@ -82,7 +82,7 @@
     <form class="flex flex-col gap-3.5" onsubmit={link}>
       <Field label={words.link.address}>
         {#snippet children(field)}
-          <input class="control h-12" autocomplete="off" spellcheck="false" required placeholder="http://127.0.0.1:8080" {...field} bind:value={address} />
+          <input class="control h-12" autocomplete="off" spellcheck="false" required placeholder="http://localhost:4317" {...field} bind:value={address} />
         {/snippet}
       </Field>
       <Field label={words.link.code}>
