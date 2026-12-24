@@ -131,8 +131,9 @@ impl Draft<'_> {
             return String::new();
         }
         let briefing = self.briefing.as_ref();
-        let told =
-            briefing.map_or_else(String::new, |kept| format!("{}{}", kept.began, kept.heard));
+        let told = briefing.map_or_else(String::new, |kept| {
+            format!("{}{}", kept.began.memory, kept.heard.memory)
+        });
         let holds = Holds {
             anew: false,
             told: &told,

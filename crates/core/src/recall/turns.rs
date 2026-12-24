@@ -13,7 +13,7 @@ use crate::{CoreError, Event, Inner, items::schedule, log, now};
 pub(crate) struct Holds<'a> {
     /// It begins now and holds nothing of before.
     pub(crate) anew: bool,
-    /// What it was told it is, when it began and since.
+    /// The memory and the skills it was told of, when it began and since.
     pub(crate) told: &'a str,
 }
 

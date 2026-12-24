@@ -1010,7 +1010,7 @@ impl Inner {
                     for one in once(turn).chain(&turn.joined) {
                         let holds = Holds {
                             anew: true,
-                            told: &current,
+                            told: &current.memory,
                         };
                         found.push(self.go_with(one, holds).await);
                     }
@@ -1063,7 +1063,7 @@ impl Inner {
         let looks = !draft.toolbox.guested && draft.together.is_none();
         let holds = Holds {
             anew: session.is_none(),
-            told: &format!("{began}{current}"),
+            told: &format!("{}{}", began.memory, current.memory),
         };
         let found = match looks {
             true => self.go_with(turn, holds).await,
@@ -1107,7 +1107,7 @@ impl Inner {
         // The tool forgot the conversation, but we did not.
         let holds = Holds {
             anew: true,
-            told: &current,
+            told: &current.memory,
         };
         let found = match looks {
             true => self.go_with(turn, holds).await,
