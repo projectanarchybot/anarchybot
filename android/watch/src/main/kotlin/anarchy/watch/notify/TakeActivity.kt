@@ -13,7 +13,8 @@ class TakeActivity : Activity() {
         super.onCreate(savedInstanceState)
         graph.answering = intent.getStringExtra(RING)
         Notices.rang(this)
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        startActivity(Intent(this, MainActivity::class.java).addFlags(flags))
         finish()
     }
 

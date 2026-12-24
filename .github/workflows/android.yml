@@ -216,8 +216,9 @@ jobs:
           results=(android/benchmark/build/outputs/**/*benchmarkData.json)
           test ${#results[@]} -gt 0
           reference=$(cat android/build/ci/measures/reference)
-          # What the settings of the system take to open cold on a machine of the usual speed.
-          usual=100000
+          # What the settings of the system take to open cold on a machine of the usual speed, where
+          # ours takes about 1.4 s: they took 0.62 s on one where ours took 1.0 s.
+          usual=850
           limit=$((reference > usual ? 2000 * reference / usual : 2000))
           {
             echo '### Measures, on an emulator'

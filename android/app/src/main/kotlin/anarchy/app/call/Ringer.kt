@@ -27,7 +27,15 @@ fun rings(
             rang = ringing?.id
             if (ringing != null) {
                 take(context, ringing, answered = false)
-                Watch.rings(context, Rung(ringing, session.state.value.agent(ringing.agentId).name))
+                Watch.rings(
+                    context,
+                    Rung(
+                        ringing,
+                        session.state.value
+                            .agent(ringing.agentId)
+                            .name,
+                    ),
+                )
             }
         }
     }

@@ -54,6 +54,7 @@
         <activity
             android:name=".notify.TakeActivity"
             android:exported="false"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
         <receiver

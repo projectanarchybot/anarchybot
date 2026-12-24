@@ -7,8 +7,8 @@ import anarchy.shared.state.TeamState
 import anarchy.watch.MainActivity
 import anarchy.watch.Page
 import anarchy.watch.glance.Glances
-import anarchy.watch.notify.Notices
 import anarchy.watch.graph
+import anarchy.watch.notify.Notices
 import anarchy.watch.ui.Black
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background

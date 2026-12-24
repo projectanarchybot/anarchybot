@@ -361,7 +361,13 @@ class WatchWalkTest : Walk() {
             )
         for ((title, shown, picture) in pictures) {
             waitOnScreen("$title was not read") { graph.day.items.any { it.title == title } }
-            open(Page.Thing(graph.day.items.first { it.title == title }.id))
+            open(
+                Page.Thing(
+                    graph.day.items
+                        .first { it.title == title }
+                        .id,
+                ),
+            )
             await(hasText(shown, substring = true))
             seen(picture)
         }
@@ -397,6 +403,8 @@ class WatchWalkTest : Walk() {
         seen("anotar")
         press(hasText(words.app_watch_right))
         waitOnScreen("what was said was not kept") { kept("reminder", "Pagar a conta de luz") == 1 }
+        // Gone from the screen, or opening it again would find it as it was left.
+        awaitGone(hasText(words.app_watch_right))
         expense()
     }
 
@@ -510,7 +518,11 @@ class WatchWalkTest : Walk() {
                 },
             )
         val answer = OtherDevice(requireNotNull(graph.session).server).use { it.tell(put) }.single()
-        val id = requireNotNull(answer["mailDraft"]).jsonObject.getValue("id").jsonPrimitive.content
+        val id =
+            requireNotNull(answer["mailDraft"])
+                .jsonObject
+                .getValue("id")
+                .jsonPrimitive.content
         open(Page.Draft(id))
         await(hasText("chego ao meio-dia", substring = true))
         seen("rascunho")

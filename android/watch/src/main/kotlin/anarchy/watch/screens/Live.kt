@@ -1,19 +1,15 @@
 // The live call, the meeting of a team, its record and what only the person can decide in it.
 package anarchy.watch.screens
 
+import anarchy.shared.contract.Frame
 import anarchy.shared.contract.Meeting
 import anarchy.shared.contract.MeetingCommands
 import anarchy.shared.contract.Point
 import anarchy.shared.generated.Icons
+import anarchy.shared.link.LinkState
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalWords
 import anarchy.watch.Page
-import java.time.ZoneId
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.CompletableDeferred
-import androidx.compose.runtime.rememberCoroutineScope
-import anarchy.shared.link.LinkState
-import anarchy.shared.contract.Frame
 import anarchy.watch.live.LiveCall
 import anarchy.watch.ui.Ball
 import anarchy.watch.ui.Both
@@ -35,10 +31,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 /** The bots and the groups there is a conversation with, to call or to meet. */
 @Composable

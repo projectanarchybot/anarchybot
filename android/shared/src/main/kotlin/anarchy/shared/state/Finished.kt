@@ -42,7 +42,11 @@ class Endings {
         val working = now.working()
         val left = before.working() - working
         val ended = left + (quick - working - unhoured)
-        val freedNow = now.agents.filter { it.freeSince != freed[it.id] }.map { it.id }.toSet()
+        val freedNow =
+            now.agents
+                .filter { it.freeSince != freed[it.id] }
+                .map { it.id }
+                .toSet()
         unhoured.removeAll { it.agentId in freedNow || it in working }
         unhoured += left.filter { it.agentId !in freedNow }
         return ended

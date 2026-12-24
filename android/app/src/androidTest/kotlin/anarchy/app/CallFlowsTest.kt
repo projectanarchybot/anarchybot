@@ -229,8 +229,9 @@ class CallFlowsTest : Walking() {
         val way = ComponentName(context, DialActivity::class.java)
         assertFalse("another app can make the app call", context.packageManager.getActivityInfo(way, 0).exported)
         context.startActivity(DialActivity.intent(context, spokenTo))
-        listening()
+        // The screen takes what was asked of it, which only goes on while Compose is asked.
         await(tag("callBody"))
+        listening()
         assertEquals(spokenTo, graph.call?.agentId)
         hangUp()
         // A bot never spoken to alone has no conversation to call in: it is opened.

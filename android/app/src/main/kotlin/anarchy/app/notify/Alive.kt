@@ -3,8 +3,8 @@
 package anarchy.app.notify
 
 import anarchy.app.graph
-import anarchy.shared.state.Questions
 import anarchy.shared.state.Endings
+import anarchy.shared.state.Questions
 import anarchy.shared.state.TeamState
 import android.app.Notification
 import android.app.Service
