@@ -38,7 +38,7 @@
 <!-- What a bot shows within what it says: the same blocks as a page, answered by touch. -->
 {#if page}
   <div class="flex flex-col gap-2">
-    <Blocks blocks={page.blocks} small ontick={mine ? tick : undefined} />
+    <Blocks blocks={page.blocks} {page} small ontick={mine ? tick : undefined} />
     {#each buttons as button (button.label)}
       {#if mine}<Button class="h-11 self-start px-4" onclick={() => (acting = button)}>{button.label}</Button>{/if}
     {/each}

@@ -10,6 +10,7 @@
   const meetingStrip = lazy(() => import('../meetings/Strip.svelte'))
   // Only where a flow runs.
   const runStrip = later(() => import('./RunStrip.svelte'))
+  const teamTabs = later(() => import('../teams/TeamTabs.svelte'))
   const stopRun = later(() => import('../flows/StopRun.svelte'))
   // Only while two or more requests wait.
   const joinedRequests = later(() => import('./JoinedRequests.svelte'))
@@ -88,6 +89,8 @@
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
   const run = $derived(app.workspace?.runs?.find((one) => one.conversationId === conversation.id))
+  /** The group of a team has its panel beside the talk. */
+  const team = $derived(app.workspace?.teams?.some((one) => one.conversationId === conversation.id))
 
   /** Two or more requests are answered together, above the field, instead of each in its message. */
   const joined = $derived.by(() => {
@@ -206,6 +209,10 @@
   }
 </script>
 
+{#snippet tabs()}
+  {#await teamTabs() then { default: TeamTabs }}<TeamTabs conversationId={conversation.id} value="conversation" />{/await}
+{/snippet}
+
 {#snippet pills()}<Pills {conversation} {joined} brief={!beside || short.current} onsee={see} />{/snippet}
 
 <div class="flex h-full min-w-0 flex-1 flex-col gap-3">
@@ -236,6 +243,7 @@
           <LineCount {...totals} class="gap-1.5 font-semibold" />
         </Button>
       {/if}
+      {#if team && !narrow.current}{@render tabs()}{/if}
       {#if app.participates && app.voice && agents.length === 1 && agents[0]}
         {const agentId = $derived(agents[0]!.id)}
         {#await phoneButton() then { default: PhoneButton }}<PhoneButton {conversation} {agentId} />{/await}
@@ -251,6 +259,7 @@
       {/if}
       <MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />
       </div>
+      {#if team && narrow.current}<div class="flex justify-center pb-2">{@render tabs()}</div>{/if}
       {#if run}
         {#await runStrip() then { default: RunStrip }}<RunStrip {run} />{/await}
       {/if}

@@ -42,6 +42,8 @@ const en: Words = {
   olderSubjects: 'Other subjects',
   askMe: 'Say what you need',
   mayISend: 'May I send it?',
+  linkSystem: 'Link a system',
+  newTeam: 'New team',
   newGroup: 'New group',
   conversations: 'Conversations',
   newSubject: 'New subject',

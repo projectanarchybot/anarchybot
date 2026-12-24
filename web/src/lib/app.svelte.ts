@@ -80,6 +80,8 @@ export class App {
   openingFolder = $state(false)
   /** The dialog where a coordinator proposes a team. */
   assembling = $state(false)
+  /** The group whose team is being linked to a system the person already uses. */
+  linking = $state<string>()
   /** The panels beside the conversation. A phone gives each a screen of its own instead. */
   docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
   searching = $state(false)

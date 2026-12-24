@@ -29,6 +29,7 @@
   const app = useApp()
   const browses = $derived(app.workspace?.browser && app.agentsOf(conversation.agentIds).some((agent) => agent.browses))
   const id = $props.id()
+  const team = $derived(app.workspace?.teams?.some((one) => one.conversationId === conversation.id))
 
   let menu = $state<HTMLElement>()
   let opener = $state<HTMLElement>()
@@ -86,6 +87,9 @@
   <ul class="flex flex-col gap-1">
     {#if onattachments}
       {@render line('paperclip', t.conversationMenu.attachments(conversation.attachments.length), onattachments)}
+    {/if}
+    {#if team && app.owns}
+      {@render line('plug', t.linkSystem, () => (app.linking = conversation.id))}
     {/if}
     {#if app.owns}{@render line('squareTerminal', t.panelNames.terminal, () => app.showPanel('terminal'))}{/if}
     {#if app.participates}{@render line('appWindow', t.panelNames.preview, () => app.showPanel('preview'))}{/if}

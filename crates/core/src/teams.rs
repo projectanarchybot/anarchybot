@@ -34,7 +34,8 @@ pub struct TeamMember {
 pub struct TeamRequest {
     pub conversation_id: ConversationId,
     pub message_id: MessageId,
-    pub project_id: ProjectId,
+    /// Absent where no folder was chosen yet: the conversation goes to the one of the bots.
+    pub project_id: Option<ProjectId>,
     pub ready: Option<String>,
     pub name: String,
     /// What the conductor says first, written by the screen in the person's language.
@@ -89,6 +90,10 @@ impl Core {
             .first()
             .map(|(id, _)| id.clone())
             .ok_or(CoreError::Invalid("a team has 1 to 8 bots"))?;
+        let project_id = match request.project_id {
+            Some(id) => id,
+            None => self.open_project(&self.bots_folder().await?).await?,
+        };
         let at = now();
         let numbers = request.numbers.into_iter().map(|label| Number {
             label,
@@ -113,7 +118,7 @@ impl Core {
             owner: person.clone(),
             conversation: Conversation {
                 id: request.conversation_id.clone(),
-                project_id: request.project_id,
+                project_id,
                 title: name,
                 agent_ids: bots.iter().map(|(id, _)| id.clone()).collect(),
             },

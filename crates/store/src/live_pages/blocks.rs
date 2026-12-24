@@ -117,6 +117,7 @@ pub struct Number {
 pub enum Tone {
     Good,
     Attention,
+    Urgent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

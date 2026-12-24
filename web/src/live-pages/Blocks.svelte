@@ -1,11 +1,14 @@
 <script lang="ts">
   import { t } from '../lib/page-texts'
-  import type { Block } from '../lib/protocol'
+  import type { Block, LivePage } from '../lib/protocol'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { more } from '../ui/moreIcons'
+  import Alerted from './Alerted.svelte'
   import Chart from './Chart.svelte'
+  import Dates from './Dates.svelte'
+  import Parts from './Parts.svelte'
   import { noteInk, withUnit } from './values'
 
   type Props = {
@@ -14,10 +17,16 @@
     small?: boolean
     /** Asks for another of one block. Absent where only looking is possible. */
     onchange?: (block: Block) => void
+    /** The numbers of the panel of a team, drawn larger. */
+    big?: boolean
+    /** The page they are of, where a warning can be acted on. */
+    page?: LivePage
+    /** Where the calendar is, for dates that offer to open it. */
+    agenda?: string
     /** A line of a checklist was touched. Absent, the marks only show how things are. */
     ontick?: (block: Block, item: number, done: boolean) => void
   }
-  let { blocks, small = false, onchange, ontick }: Props = $props()
+  let { blocks, small = false, big = false, page, agenda, onchange, ontick }: Props = $props()
 
   /** The charts whose numbers are shown as a table. */
   let tables = $state<Record<number, boolean>>({})
@@ -87,9 +96,9 @@
       <div class="group relative flex w-full flex-col gap-1">
         <dl class="flex flex-wrap gap-3">
           {#each body.items as item, at (at)}
-            <div class="flex min-w-40 flex-1 flex-col rounded-[22px] border border-line bg-card p-4">
+            <div class={['flex min-w-40 flex-1 flex-col border border-line bg-card', big ? 'gap-1.5 rounded-[24px] p-4.5' : 'rounded-[22px] p-4']}>
               <dt class="text-13 text-muted">{item.label}</dt>
-              <dd class="text-28 font-semibold">{item.value}</dd>
+              <dd class={['font-semibold', big ? 'text-34' : 'text-28']}>{item.value}</dd>
               {#if item.note}
                 <dd class={['text-13', noteInk(item.tone)]}>{item.note}</dd>
               {/if}
@@ -98,6 +107,15 @@
         </dl>
         {@render change(block, 'self-end mid:absolute mid:top-1.5 mid:right-1.5')}
       </div>
+    {:else if body.kind === 'alert'}
+      {#if page}
+        <Alerted {page} {body} />
+      {:else}
+        <section class="w-full rounded-[24px] bg-orange-soft p-4">
+          <h3 class="font-semibold">{body.title}</h3>
+          <p class="text-13">{body.text}</p>
+        </section>
+      {/if}
     {:else if body.kind === 'button'}
       <!-- A button is drawn by who shows the page, which knows what it does. -->
     {:else}
@@ -121,6 +139,10 @@
           {:else}
             <div class="mt-auto"><Chart title={body.title} unit={body.unit} points={body.points} {small} /></div>
           {/if}
+        {:else if body.kind === 'dates'}
+          <Dates {body} {agenda} />
+        {:else if body.kind === 'progress'}
+          <Parts {body} />
         {:else if body.kind === 'checklist'}
           {@render head(block, body.title)}
           <ul class="flex flex-col">

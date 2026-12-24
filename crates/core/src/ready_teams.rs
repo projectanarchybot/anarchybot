@@ -77,7 +77,7 @@ const LEAD: TeamBot = bot("lead", Shape::Petals, Color::Violet);
 pub const READY_TEAMS: [ReadyTeam; 7] = [
     ReadyTeam {
         key: "shop",
-        icon: "store",
+        icon: "shoppingBasket",
         color: Color::Orange,
         bots: &[
             LEAD,
@@ -90,7 +90,7 @@ pub const READY_TEAMS: [ReadyTeam; 7] = [
     },
     ReadyTeam {
         key: "company",
-        icon: "briefcase",
+        icon: "chartColumn",
         color: Color::Blue,
         bots: &[
             LEAD,
@@ -103,7 +103,7 @@ pub const READY_TEAMS: [ReadyTeam; 7] = [
     },
     ReadyTeam {
         key: "course",
-        icon: "graduationCap",
+        icon: "bookOpen",
         color: Color::Violet,
         bots: &[
             LEAD,
@@ -128,7 +128,7 @@ pub const READY_TEAMS: [ReadyTeam; 7] = [
     },
     ReadyTeam {
         key: "event",
-        icon: "partyPopper",
+        icon: "gift",
         color: Color::Pink,
         bots: &[
             LEAD,
@@ -140,7 +140,7 @@ pub const READY_TEAMS: [ReadyTeam; 7] = [
     },
     ReadyTeam {
         key: "content",
-        icon: "clapperboard",
+        icon: "camera",
         color: Color::Yellow,
         bots: &[
             LEAD,
@@ -152,7 +152,7 @@ pub const READY_TEAMS: [ReadyTeam; 7] = [
     },
     ReadyTeam {
         key: "works",
-        icon: "hammer",
+        icon: "wrench",
         color: Color::Orange,
         bots: &[
             LEAD,

@@ -1249,6 +1249,26 @@ async function looked(page: Page, name: string, problems: string[], expected?: R
   expect(problems.filter((problem) => !expected?.test(problem))).toEqual([])
 }
 
+const shopChosen = async (page: Page) => page.getByRole('button', { name: /^Loja na internet/ }).click()
+const panelShown = appears('heading', 'Faculdade')
+const linkingSystem = async (page: Page) => {
+  await press(page, 'Mais opções')
+  await press(page, 'Ligar um sistema')
+  await expect(page.getByRole('dialog', { name: 'Ligar um sistema' })).toBeVisible()
+}
+screens.push(
+  ...[
+    { name: '', size: undefined },
+    { name: 'tablet-', size: tablet },
+    { name: 'celular-', size: phone },
+  ].flatMap(({ name, size }): Screen[] => [
+    { name: `${name}equipe`, size, path: '/?scene=nobody#/equipe', prepare: shopChosen },
+    { name: `${name}painelequipe`, size, path: '/?scene=teams#/equipe/faculdade', setup: atDrawingHour, prepare: panelShown },
+  ]),
+  { name: 'equipe-conversa', path: '/?scene=teams#/conversa/faculdade', setup: atDrawingHour },
+  { name: 'equipe-ligar', path: '/?scene=teams#/conversa/faculdade', setup: atDrawingHour, prepare: linkingSystem },
+)
+
 for (const theme of ['light', 'dark'] as const) {
   for (const screen of screens) {
     test(`${screen.name}, ${theme}`, async ({ page }) => {

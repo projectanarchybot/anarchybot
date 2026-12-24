@@ -63,6 +63,9 @@
   }
   const quickNote = lazy(() => import('./things/QuickNote.svelte'))
 
+  const newTeamPage = lazy(() => import('./teams/NewTeamPage.svelte'))
+  const teamPanel = lazy(() => import('./teams/TeamPanel.svelte'))
+  const linkDialog = lazy(() => import('./teams/LinkDialog.svelte'))
   const meetingPage = lazy(() => import('./meetings/PlanPage.svelte'))
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
   const callBar = lazy(() => import('./calls/CallBar.svelte'))
@@ -229,6 +232,17 @@
         {#await ofLife[app.route.page]() then { default: Page }}<Page {workspace} />{/await}
       {:else if app.route.page === 'prontos'}
         {#await readyPage() then { default: ReadyPage }}<ReadyPage {workspace} />{/await}
+      {:else if app.route.page === 'team'}
+        {const team = $derived(workspace.teams?.find((one) => one.conversationId === (app.route.page === 'team' ? app.route.id : undefined)))}
+        {#if team}
+          {#await teamPanel() then { default: TeamPanel }}
+            {#key team.conversationId}<TeamPanel {workspace} {team} />{/key}
+          {/await}
+        {:else if app.route.id === undefined && app.manages}
+          {#await newTeamPage() then { default: NewTeamPage }}<NewTeamPage {workspace} />{/await}
+        {:else}
+          {@render blank()}
+        {/if}
       {:else if app.route.page === 'folder' && narrow.current}
         {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
       {:else if app.route.page === 'settings'}
@@ -290,6 +304,12 @@
   {/if}
   {#if app.searching}
     {#await search() then { default: Search }}<Search />{/await}
+  {/if}
+  {#if app.linking}
+    {const team = $derived(workspace.teams?.find((one) => one.conversationId === app.linking))}
+    {#if team && app.owns}
+      {#await linkDialog() then { default: LinkDialog }}<LinkDialog {workspace} {team} />{/await}
+    {/if}
   {/if}
   {#if app.assembling}
     {#await assembleDialog() then { default: AssembleDialog }}<AssembleDialog {workspace} />{/await}

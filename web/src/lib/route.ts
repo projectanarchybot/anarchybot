@@ -48,6 +48,8 @@ export type Route =
   | { page: 'health' }
   /** `id` is a list of the person, or `@` and a kind for one of the ready ones; absent for the lists. */
   | { page: 'lists'; id?: string }
+  /** Where a team is put together; with an `id`, the panel of the team of that group. */
+  | { page: 'team'; id?: string }
   /** Every app, and which are in the bar. */
   | { page: 'apps' }
   /** The bots, routines and flows made ready by us. */
@@ -91,6 +93,8 @@ export const CHATS = '#/conversas'
 export const APPS = '#/apps'
 export const READY = '#/prontos'
 export const PAGES = '#/paginas'
+export const TEAM = '#/equipe'
+export const teamHref = (conversationId: string): string => `${TEAM}/${encodeURIComponent(conversationId)}`
 export const livePageHref = (id: string): string => `${PAGES}/${encodeURIComponent(id)}`
 export const MONEY = '#/dinheiro'
 export const LISTS = '#/listas'
@@ -154,6 +158,8 @@ export function readRoute(hash: string): Route {
   if (hash === READY) return { page: 'prontos' }
   if (hash === MONEY) return { page: 'money' }
   if (hash === HEALTH) return { page: 'health' }
+  const team = /^#\/equipe(?:\/(.+))?$/.exec(hash)
+  if (team) return { page: 'team', id: team[1] && decodeURIComponent(team[1]) }
   const lists = /^#\/listas(?:\/(.+))?$/.exec(hash)
   if (lists) return { page: 'lists', id: lists[1] && decodeURIComponent(lists[1]) }
   if (hash === SHARE) return { page: 'share' }
