@@ -1501,7 +1501,7 @@ export type EngineInfo = {
   engine: CliEngine
   installed: boolean
   version?: string
-  account?: 'login' | 'key'
+  account?: AccountInfo['account']
   /** The last characters of the key in use. */
   keyEnd?: string
 }
