@@ -72,12 +72,14 @@ class Alive : Service() {
         val new = now.workspace ?: return
         if (old === new || graph.visible) return
         val words = graph.words()
+        // One that keeps nothing is not listed, and is told of nowhere.
+        val listed = new.conversations.map { it.id }.toSet()
         val asked = old.requests.map { it.approval.id }.toSet()
-        new.requests.filter { it.approval.id !in asked }.forEach {
+        new.requests.filter { it.approval.id !in asked && it.conversationId in listed }.forEach {
             Notices.show(this, words, noticeOf(it, now.agent(it.agentId).name, words))
         }
         val stillAsked = new.requests.map { it.conversationId }.toSet()
-        old.requests.filter { it.conversationId !in stillAsked }.forEach { Notices.cancel(this, it.conversationId) }
+        old.requests.filter { it.conversationId !in stillAsked }.forEach { Notices.answered(this, it.conversationId) }
         val working =
             new.live
                 .filter { it.activity.state == "working" }
@@ -85,7 +87,7 @@ class Alive : Service() {
                 .toSet()
         old.live
             .filter { it.activity.state == "working" && (it.conversationId to it.activity.agentId) !in working }
-            .filter { it.conversationId !in stillAsked }
+            .filter { it.conversationId !in stillAsked && it.conversationId in listed }
             .forEach {
                 Notices.show(
                     this,

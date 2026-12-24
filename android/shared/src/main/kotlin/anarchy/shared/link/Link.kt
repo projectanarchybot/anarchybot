@@ -19,6 +19,8 @@ import kotlinx.serialization.json.put
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import kotlin.math.min
 import kotlin.random.Random
 
@@ -29,6 +31,10 @@ private const val STEADY_MS = 5_000L
 private const val ENDED = 1008
 private const val DONE = 1000
 private const val MOST_DOUBLINGS = 10
+
+/** The first byte of a binary frame says what the rest is (crates/server/src/talking.rs). */
+private const val MICROPHONE: Byte = 1
+private const val SPEECH: Byte = 2
 
 sealed interface LinkState {
     data object Connecting : LinkState
@@ -56,6 +62,9 @@ interface Listener {
     fun link(state: LinkState)
 
     fun frame(frame: Frame)
+
+    /** The sound of the call of this app: 16-bit samples of one channel at 24 kHz. */
+    fun sound(samples: ByteArray) = Unit
 
     /** A message of the person got there. */
     fun taken(command: Command)
@@ -177,6 +186,11 @@ class Link(
             }.toString(),
         )
 
+    /** What the microphone of a call took: dropped while there is no connection. */
+    fun microphone(samples: ByteArray) {
+        if (open) socket?.send(byteArrayOf(MICROPHONE, *samples).toByteString())
+    }
+
     private fun write(frame: String) {
         if (open) socket?.send(frame)
     }
@@ -197,6 +211,13 @@ class Link(
                         webSocket: WebSocket,
                         text: String,
                     ) = on(webSocket) { frameOf(text)?.let(::receive) }
+
+                    override fun onMessage(
+                        webSocket: WebSocket,
+                        bytes: ByteString,
+                    ) {
+                        if (bytes.size > 0 && bytes[0] == SPEECH) on(webSocket) { listener.sound(bytes.substring(1).toByteArray()) }
+                    }
 
                     override fun onClosing(
                         webSocket: WebSocket,
@@ -263,7 +284,7 @@ class Link(
                 } else if (frame.seq != null) {
                     shown[frame.conversationId] = frame.seq
                 }
-            is Frame.Look -> Unit
+            is Frame.Look, is Frame.Call -> Unit
         }
         if (frame !is Frame.Reply) listener.frame(frame)
     }

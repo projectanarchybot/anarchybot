@@ -6,9 +6,9 @@ use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     CalendarSummary, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm, FoundSkill,
-    ItemInput, Kept, LearnedSkill, LinkCard, Look, MailAccountSummary, MailList, MailMessage, Make,
-    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret,
-    ServiceProblem, SpokenLanguage, VoiceStatus,
+    ItemInput, Kept, LearnedSkill, LinkCard, Listened, Look, MailAccountSummary, MailList,
+    MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem,
+    ReadyBot, Secret, ServiceProblem, Spoken, SpokenLanguage, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
@@ -250,6 +250,17 @@ pub(crate) enum Command {
         english: bool,
     },
     VoiceCancel,
+    /// Answers a request with what was said, by the rule of the yes of a call. Who drives says
+    /// it to the car.
+    AnswerSaid {
+        approval_id: ApprovalId,
+        said: String,
+        language: SpokenLanguage,
+    },
+    /// What the bots made that may be heard, as audio.
+    Listening {
+        language: SpokenLanguage,
+    },
     /// Calls the bot of a conversation, or joins the meeting of its group. The sound then comes
     /// and goes in binary frames.
     CallStart {
@@ -1267,6 +1278,9 @@ pub(crate) struct Shown {
 pub(crate) struct Written {
     pub(crate) id: MessageId,
     pub(crate) text: String,
+    /// Said from a car, so the answer is made to be heard there.
+    #[serde(default)]
+    pub(crate) driving: bool,
     /// The pieces of earlier messages it is about.
     #[serde(default)]
     pub(crate) quotes: Vec<Quote>,
@@ -1370,6 +1384,8 @@ pub(crate) enum Payload {
     Kept(Kept),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
+    Said(Spoken),
+    Listening(Listened),
     Tools(Tools),
     ToolTrial(ToolTrial),
     CallId(CallId),

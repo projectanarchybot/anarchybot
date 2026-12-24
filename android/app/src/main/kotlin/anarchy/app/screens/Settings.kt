@@ -107,6 +107,7 @@ fun SettingsScreen(
             }
             Say(w.app_noticesKeepNote, size = LetterSizes.s13, color = colors.muted)
         }
+        CarCard(activity)
         if (leaving) {
             Card(edge = colors.red) {
                 Title(w.app_leaveTitle, size = LetterSizes.s16)
@@ -126,6 +127,32 @@ fun SettingsScreen(
         } else {
             Button(w.app_leave, { leaving = true }, Modifier.fillMaxWidth().testTag("leave"))
         }
+    }
+}
+
+/** The screens of the car that are still in trial: off until the person turns them on. */
+@Composable
+private fun CarCard(activity: MainActivity) {
+    val w = LocalWords.current
+    val graph = activity.graph
+    var denied by remember { mutableStateOf(false) }
+    // A call needs the microphone, and the system asks every call for a notice.
+    val needed =
+        listOfNotNull(
+            Manifest.permission.RECORD_AUDIO,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.POST_NOTIFICATIONS else null,
+        )
+    val permission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+            denied = granted.values.any { !it }
+            if (!denied) graph.carTrial(true)
+        }
+    Card {
+        Switch(w.app_carTrial, graph.choices.carTrial) { on ->
+            if (on) permission.launch(needed.toTypedArray()) else graph.carTrial(false)
+        }
+        Say(w.app_carTrialNote, size = LetterSizes.s13, color = LocalColors.current.muted)
+        if (denied) Failure(w.app_carDenied)
     }
 }
 

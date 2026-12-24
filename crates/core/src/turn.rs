@@ -925,9 +925,11 @@ impl Inner {
         let preparing = preparing.is_some_and(|meeting| meeting.part == MeetingPart::Prepare);
         let in_call = call.is_some() || preparing;
         let call = call.unwrap_or_default();
+        let road = self.driving.note(&turn.conversation_id);
         let news = with_interruption(told, interrupted, &turn.unfinished)
             + &self.files.told(&turn.conversation_id, &turn.files, false)
             + &changes
+            + road
             + &day
             + &call;
         let answer = self
@@ -963,6 +965,7 @@ impl Inner {
                 let story = with_answers(story, &turn.answered);
                 with_interruption(story, interrupted, &turn.unfinished)
                     + &self.files.told(&turn.conversation_id, &turn.files, true)
+                    + road
                     + &day
                     + &call
             }

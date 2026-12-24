@@ -15,10 +15,11 @@ use std::{
 
 use anarchy_engine::ToolCall;
 use anarchy_store::{
-    AgentId, ApprovalId, BrowserId, CallId, CallStart, ConversationId, May, Named, Paired,
+    AgentId, Answer, ApprovalId, BrowserId, CallId, CallStart, ConversationId, May, Named, Paired,
     PersonId, StoreError,
 };
 use anarchy_voice::{Failure, Language, Microphone, PartKind};
+use serde::Serialize;
 use tokio::sync::mpsc;
 
 use crate::{Core, CoreError, Inner, log, now};
@@ -194,12 +195,9 @@ impl Calls {
         Some(note)
     }
 
-    /// Decides, as a request is made in a call, whether a spoken yes may answer it.
-    pub(crate) fn weigh(&self, conversation_id: &ConversationId, id: &ApprovalId, call: &ToolCall) {
-        let in_call = lock(&self.live)
-            .values()
-            .any(|live| live.conversation_id == *conversation_id);
-        if in_call && consent::may_be_spoken(call) {
+    /// Decides, as a request is made, whether a spoken yes may answer it.
+    pub(crate) fn weigh(&self, id: &ApprovalId, call: &ToolCall) {
+        if consent::may_be_spoken(call) {
             lock(&self.speakable).insert(id.clone());
         }
     }
@@ -209,7 +207,7 @@ impl Calls {
     }
 
     /// An answered request is not asked about again.
-    fn answered(&self, id: &ApprovalId) {
+    pub(crate) fn answered(&self, id: &ApprovalId) {
         lock(&self.speakable).remove(id);
     }
 
@@ -433,5 +431,45 @@ impl Inner {
             }),
             Err(error) => log("could not read the calls", &error),
         }
+    }
+}
+
+/// What became of an answer given by voice outside a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Spoken {
+    Allowed,
+    Refused,
+    /// A yes to what only a touch may allow.
+    NeedsTouch,
+    /// Neither a yes nor a no: nothing was done.
+    Unsure,
+}
+
+impl Core {
+    /// Answers a request with what was said, by the rule of the yes of a call: a yes or a no and
+    /// nothing besides, and a yes only for what reads or looks.
+    ///
+    /// # Errors
+    ///
+    /// Fails as answering by a touch does.
+    pub async fn answer_said(
+        &self,
+        id: ApprovalId,
+        said: &str,
+        language: Language,
+        by: Option<PersonId>,
+    ) -> Result<Spoken, CoreError> {
+        let (answer, spoken) = if consent::is_no(said, language) {
+            (Answer::Refuse, Spoken::Refused)
+        } else if !consent::is_yes(said, language) {
+            return Ok(Spoken::Unsure);
+        } else if !self.inner.calls.speakable(&id) {
+            return Ok(Spoken::NeedsTouch);
+        } else {
+            (Answer::Once, Spoken::Allowed)
+        };
+        self.answer_by(id, answer, by).await?;
+        Ok(spoken)
     }
 }

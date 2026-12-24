@@ -446,6 +446,10 @@ export class DemoServer implements Connection {
       case 'callPlayed':
       case 'callCardShown':
         return this.#call?.ask(question.type)
+      // Asked only by the app in a car.
+      case 'answerSaid':
+      case 'listening':
+        throw new Refusal('invalid')
       case 'sources':
         return rentSources
       case 'older':

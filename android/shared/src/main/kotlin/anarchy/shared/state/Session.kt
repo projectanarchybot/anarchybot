@@ -2,12 +2,14 @@
 // the car, only read `state` and call these.
 package anarchy.shared.state
 
+import anarchy.shared.contract.CallNews
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Conversation
 import anarchy.shared.contract.Event
 import anarchy.shared.contract.Frame
 import anarchy.shared.contract.Home
+import anarchy.shared.contract.Listening
 import anarchy.shared.contract.Message
 import anarchy.shared.contract.Older
 import anarchy.shared.contract.Wire
@@ -39,6 +41,13 @@ private const val KEPT_ALREADY = 200
 
 fun newId(): String = UUID.randomUUID().toString().replace("-", "")
 
+/** What takes the frames of the call of this app. */
+interface CallListener {
+    fun news(news: CallNews)
+
+    fun sound(samples: ByteArray)
+}
+
 /** `scope` must run one thing at a time, and everything is called in it. */
 class Session(
     private val door: Door,
@@ -53,6 +62,9 @@ class Session(
 
     /** A look the server asks this device to take, `theme` or `language` and its value. */
     var onLook: (String, String) -> Unit = { _, _ -> }
+
+    /** Who hears the call of this app, while there is one. */
+    var call: CallListener? = null
 
     private var keeping: Job? = null
     private var kept = TeamState()
@@ -69,6 +81,10 @@ class Session(
                 }
 
                 override fun frame(frame: Frame) = take(frame)
+
+                override fun sound(samples: ByteArray) {
+                    call?.sound(samples)
+                }
 
                 override fun taken(command: Command) {
                     val id = command.messageId() ?: return
@@ -115,11 +131,14 @@ class Session(
         conversationId: String,
         text: String,
         steer: String? = null,
+        driving: Boolean = false,
     ) {
         val id = newId()
         show(conversationId) { it.said(Message(id = id, at = clock(), text = text)) }
         mutable.update { it.copy(queued = it.queued + id, refused = it.refused - conversationId) }
-        link.tell(if (steer == null) Commands.send(conversationId, id, text) else Commands.steer(conversationId, steer, id, text))
+        link.tell(
+            if (steer == null) Commands.send(conversationId, id, text, driving) else Commands.steer(conversationId, steer, id, text),
+        )
     }
 
     /** A new conversation with these bots, and its first message. */
@@ -127,6 +146,7 @@ class Session(
         agentIds: List<String>,
         text: String,
         conversationId: String = newId(),
+        driving: Boolean = false,
     ): String {
         val id = newId()
         val begun =
@@ -137,7 +157,7 @@ class Session(
                 messages = listOf(Message(id = id, at = clock(), text = text)),
             )
         mutable.update { it.copy(conversations = it.conversations + (conversationId to begun), queued = it.queued + id) }
-        link.tell(Commands.create(conversationId, agentIds, id, text))
+        link.tell(Commands.create(conversationId, agentIds, id, text, driving))
         return conversationId
     }
 
@@ -157,6 +177,49 @@ class Session(
         answer: String,
         done: (String?) -> Unit = {},
     ) = link.tell(Commands.answer(approvalId, answer)) { reply -> done(reply.error?.let { reply.reason }) }
+
+    /** A yes or a no said. `done` is told what became of it: `allowed`, `refused`, `needsTouch` or `unsure`. */
+    fun answerSaid(
+        approvalId: String,
+        said: String,
+        language: String,
+        done: (String?) -> Unit,
+    ) = link.tell(Commands.answerSaid(approvalId, said, language)) { reply ->
+        done((reply.body["said"] as? JsonPrimitive)?.content)
+    }
+
+    fun markRead(conversationId: String) = link.tell(Commands.markRead(conversationId)) {}
+
+    fun listening(
+        language: String,
+        done: (Listening?) -> Unit,
+    ) = link.tell(Commands.listening(language)) { reply ->
+        done(reply.body["listening"]?.let { Wire.decodeFromJsonElement(Listening.serializer(), it) })
+    }
+
+    /** Calls the bot of a conversation, or joins the meeting of its group. */
+    fun callStart(
+        conversationId: String,
+        language: String,
+        done: (String?) -> Unit,
+    ) = link.tell(Commands.callStart(conversationId, language)) { reply ->
+        done((reply.body["callId"] as? JsonPrimitive)?.content)
+    }
+
+    fun callBack(
+        callId: String,
+        done: (String?) -> Unit,
+    ) = link.tell(Commands.callBack(callId)) { reply -> done(reply.error) }
+
+    fun callHangUp(callId: String) = link.tell(Commands.callHangUp(callId)) {}
+
+    fun callPlayed(
+        callId: String,
+        sentence: Int,
+        done: Boolean,
+    ) = link.tell(Commands.callPlayed(callId, sentence, done)) {}
+
+    fun microphone(samples: ByteArray) = link.microphone(samples)
 
     fun addBot(
         name: String,
@@ -252,6 +315,7 @@ class Session(
                 keepSoon()
             }
             is Frame.Look -> onLook(frame.setting, frame.value)
+            is Frame.Call -> call?.news(frame.news)
             else -> Unit
         }
     }

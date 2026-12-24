@@ -66,6 +66,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Unsubscribe
         | Command::Usage { .. }
         | Command::Voice
+        | Command::Listening { .. }
         | Command::General(GeneralCommand::Read | GeneralCommand::SetTimeZone { .. })
         | Command::Waits
         | Command::SetDevice { .. }
@@ -93,6 +94,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AddCalendar { .. }
         | Command::AddMailAccount { .. }
         | Command::Answer { .. }
+        | Command::AnswerSaid { .. }
         // What is written in a request answers it.
         | Command::WriteSignIn { .. }
         | Command::WritePayment { .. }
@@ -354,7 +356,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 304);
+        assert_eq!(kinds.len(), 306);
         Ok(())
     }
 }

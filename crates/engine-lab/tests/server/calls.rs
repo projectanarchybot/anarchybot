@@ -18,14 +18,7 @@ struct Calling {
 
 /// A server with the imitated voice, on, and a call just answered.
 async fn calling() -> Result<Calling> {
-    let folders = Folders::new()?;
-    let mut config = folders.config(PING_EVERY);
-    config.voice = Some(env!("CARGO_BIN_EXE_fake-voice").into());
-    let running = Running::configured(folders, config).await?;
-    let mut tab = running.tab().await?;
-    tab.done(json!({"type": "voiceInstall", "english": false}))
-        .await?;
-    tab.workspace_where(|it| it["calls"] == true).await?;
+    let (running, mut tab) = voiced().await?;
     let nina = tab.new_agent("Nina").await?;
     let conversation = new_id();
     tab.done(create(&conversation, &nina, "echo oi")).await?;
