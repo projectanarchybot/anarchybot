@@ -57,15 +57,25 @@ abstract class Walk {
     /** What was on screen when the walk gave up, which is gone by the time the run is over. */
     private fun stuck() = keep("stuck", instrumentation.uiAutomation.takeScreenshot())
 
-    protected fun await(matcher: SemanticsMatcher) {
+    /**
+     * With the app in sight: what a screen itself launched goes on only while Compose is asked, so
+     * what comes of it is waited for here and not by [until].
+     */
+    protected fun waitOnScreen(
+        otherwise: String,
+        holds: () -> Boolean,
+    ) {
         try {
-            compose.waitUntil(PATIENCE_MS) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(PATIENCE_MS, holds)
         } catch (never: ComposeTimeoutException) {
             stuck()
             compose.onAllNodes(isRoot()).printToLog("stuck")
-            throw AssertionError("never ${matcher.description}", never)
+            throw AssertionError(otherwise, never)
         }
     }
+
+    protected fun await(matcher: SemanticsMatcher) =
+        waitOnScreen("never ${matcher.description}") { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
     protected fun awaitGone(matcher: SemanticsMatcher) {
         compose.waitUntil(PATIENCE_MS) { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }

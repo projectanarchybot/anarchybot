@@ -153,7 +153,7 @@ class WatchWalkTest : Walk() {
         seen("falar-sem-voz")
         back()
         tell(Command("voiceInstall", buildJsonObject { put("english", false) }))
-        until("the voice was not turned on") { workspace()?.voice == "on" }
+        waitOnScreen("the voice was not turned on") { workspace()?.voice == "on" }
         press(hasText("Nina"))
         await(hasText(words.app_watch_tapToSend))
         seen("ouvindo")
@@ -186,7 +186,7 @@ class WatchWalkTest : Walk() {
         seen("sem-rede")
         wall.open()
         press(hasText(words.pill_retry))
-        until("what was spoken did not arrive") { said() > before }
+        waitOnScreen("what was spoken did not arrive") { said() > before }
         await(hasText("ok"))
         assertEquals(before + 1, said())
     }
@@ -200,7 +200,7 @@ class WatchWalkTest : Walk() {
         await(hasText(words.app_watch_may))
         seen("pedido")
         press(hasText(words.app_watch_may))
-        until("the request was not answered") { workspace()?.requests?.isEmpty() == true }
+        waitOnScreen("the request was not answered") { workspace()?.requests?.isEmpty() == true }
     }
 
     private fun tooMuchForTheWrist() {
@@ -218,7 +218,7 @@ class WatchWalkTest : Walk() {
         seen("pedido-no-celular")
         val asked = requireNotNull(workspace()?.requests?.firstOrNull()).approval.id
         graph.tell { answer(asked, "refuse") {} }
-        until("the long request was not refused") { workspace()?.requests?.isEmpty() == true }
+        waitOnScreen("the long request was not refused") { workspace()?.requests?.isEmpty() == true }
     }
 
     private fun thing(
@@ -264,7 +264,7 @@ class WatchWalkTest : Walk() {
             Commands.saveItem(card),
         )
         graph.tell { graph.day.ask(this) }
-        until("the things of the day were not read") { graph.day.items.size == 9 }
+        waitOnScreen("the things of the day were not read") { graph.day.items.size == 9 }
         open(Page.Home)
         press(hasText(words.app_watch_label_day))
         await(hasText("Dentista"))
@@ -336,13 +336,13 @@ class WatchWalkTest : Walk() {
     private fun calling() {
         val group = newId()
         tell(Commands.create(group, listOf(nina, bento), newId(), "echo oi"))
-        until("the group did not show") { workspace()?.conversations?.any { it.id == group } == true }
+        waitOnScreen("the group did not show") { workspace()?.conversations?.any { it.id == group } == true }
         open(Page.Calls)
         await(hasText(words.app_watch_meeting))
         seen("ligar")
         press(hasText("Nina"))
         await(hasContentDescription(words.app_watch_hangUp))
-        until("the server did not take the call") { graph.live?.since != null }
+        waitOnScreen("the server did not take the call") { graph.live?.since != null }
         seen("ligacao")
         press(hasContentDescription(words.app_watch_mute))
         await(hasContentDescription(words.app_watch_unmute))
@@ -369,7 +369,7 @@ class WatchWalkTest : Walk() {
         press(hasText(words.app_watch_finish))
         await(hasText(words.app_watch_sentRecording))
         seen("gravada")
-        until("the recording did not get there") { conversations() == before + 1 }
+        waitOnScreen("the recording did not get there") { conversations() == before + 1 }
         // Without a network nothing is lost: it goes once there is one.
         recordFor()
         wall.shut()
@@ -378,7 +378,7 @@ class WatchWalkTest : Walk() {
         wall.open()
         screen.moveToState(Lifecycle.State.CREATED)
         screen.moveToState(Lifecycle.State.RESUMED)
-        until("what was recorded without a network was lost") { conversations() == before + 2 }
+        waitOnScreen("what was recorded without a network was lost") { conversations() == before + 2 }
     }
 
     /** Twice the size: everything is still reached by scrolling. */
@@ -404,22 +404,22 @@ class WatchWalkTest : Walk() {
     private fun noticesOfThePhone() {
         open(Page.Home)
         graph.tell { send(talk, "use bash make") }
-        until("nothing was asked") { workspace()?.requests?.isNotEmpty() == true }
+        waitOnScreen("nothing was asked") { workspace()?.requests?.isNotEmpty() == true }
         val approval = requireNotNull(workspace()?.requests?.firstOrNull()).approval.id
         val told = Told(talk, "Nina", "make", "#/conversa/$talk", approval)
         // Told twice, as after a reconnection: one notice.
         repeat(2) { phoneTells(told) }
-        until("no notice of the request") { noticeOf(talk) != null }
+        waitOnScreen("no notice of the request") { noticeOf(talk) != null }
         assertEquals(1, notices.activeNotifications.count { it.tag == talk })
         val may = NotificationCompat.getAction(requireNotNull(noticeOf(talk)), 1)
         requireNotNull(may?.actionIntent).send()
-        until("not answered from the notice") { workspace()?.requests?.isEmpty() == true }
-        until("the answered notice stayed") { noticeOf(talk) == null }
+        waitOnScreen("not answered from the notice") { workspace()?.requests?.isEmpty() == true }
+        waitOnScreen("the answered notice stayed") { noticeOf(talk) == null }
         // Taken off on the phone, it leaves the watch.
         phoneTells(Told("conta", "Nina", "A conta de luz vence hoje"))
-        until("no notice of the reminder") { noticeOf("conta") != null }
+        waitOnScreen("no notice of the reminder") { noticeOf("conta") != null }
         FromPhone.heard(context, Paired.GONE, "conta".encodeToByteArray())
-        until("the notice taken off on the phone stayed") { noticeOf("conta") == null }
+        waitOnScreen("the notice taken off on the phone stayed") { noticeOf("conta") == null }
     }
 
     private fun pausing() {
