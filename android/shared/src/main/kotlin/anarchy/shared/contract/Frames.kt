@@ -30,6 +30,11 @@ sealed interface Frame {
         val workspace: Workspace,
     ) : Frame
 
+    /** The order of whoever this is: sent as the connection opens, and again when it changes. */
+    class Order(
+        val order: Arrangement,
+    ) : Frame
+
     /** What changes inside one conversation. `seq` is where the next connection goes on from. */
     class Change(
         val seq: Long?,
@@ -104,6 +109,7 @@ val EVENTS_READ =
         "reply",
         "appearance",
         "workspace",
+        "arranged",
         "conversation",
         "team",
         "title",
@@ -142,6 +148,7 @@ fun frameOf(text: String): Frame? {
             )
         "appearance" -> Frame.Look(json.need("setting"), json.need("value"))
         "workspace" -> Frame.Teams(json.read("workspace", Workspace.serializer()))
+        "arranged" -> Frame.Order(json.read("order", Arrangement.serializer()))
         null -> null
         else -> changeOf(type, json)
     }

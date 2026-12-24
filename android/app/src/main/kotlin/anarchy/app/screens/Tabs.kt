@@ -1,4 +1,4 @@
-// The bar at the foot of the three screens one goes between.
+// The bar at the foot of the screens one goes between.
 package anarchy.app.screens
 
 import anarchy.app.ui.Count
@@ -32,7 +32,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private val TABS = listOf("inicio" to Place.Home, "conversas" to Place.Chats, "apps" to Place.Apps)
+private val TABS = listOf("inicio" to Place.Home, "conversas" to Place.Chats, "quadro" to Place.Board, "apps" to Place.Apps)
 
 @Composable
 fun Tabs(

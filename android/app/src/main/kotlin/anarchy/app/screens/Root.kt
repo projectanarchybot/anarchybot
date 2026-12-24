@@ -41,10 +41,26 @@ sealed interface Place {
 
     data object NewBot : Place
 
-    /** A conversation, or one still to be begun with these bots. */
+    data object Search : Place
+
+    data class Folder(
+        val id: String,
+    ) : Place
+
+    /** The form of a new conversation, with what was already written. */
+    data class New(
+        val draft: String = "",
+    ) : Place
+
+    data object Board : Place
+
+    data object Agenda : Place
+
+    /** A conversation, or one still to be begun with these bots. `seek` is a message to be shown. */
     data class Chat(
         val id: String?,
         val agentIds: List<String> = emptyList(),
+        val seek: String? = null,
     ) : Place
 }
 
@@ -126,10 +142,15 @@ fun Inside(
     when (val place = way.here) {
         Place.Home -> HomeScreen(activity, state, way)
         Place.Chats -> ChatsScreen(activity, state, way)
-        Place.Apps -> AppsScreen(state, way)
+        Place.Apps -> AppsScreen(activity, state, way)
         Place.Requests -> RequestsScreen(activity, state, way)
         Place.Settings -> SettingsScreen(activity, way)
         Place.NewBot -> NewBotScreen(activity, state, way)
+        Place.Search -> SearchScreen(activity, state, way)
+        is Place.Folder -> FolderScreen(state, way, place.id)
+        is Place.New -> NewTalkScreen(activity, state, way, place)
+        Place.Board -> BoardScreen(activity, state, way)
+        Place.Agenda -> AgendaScreen(activity, state, way)
         is Place.Chat -> ChatScreen(activity, state, way, place)
     }
 }

@@ -42,7 +42,7 @@ sealed interface LinkState {
     data object SignedOut : LinkState
 }
 
-/** Where messages wait that have not been taken by the server, to outlive the app. */
+/** Where what the person wrote waits until the server takes it, to outlive the app. */
 interface Outbox {
     fun all(): List<Command>
 
@@ -57,7 +57,7 @@ interface Listener {
 
     fun frame(frame: Frame)
 
-    /** A message of the person got there. */
+    /** Something the person wrote got there. */
     fun taken(command: Command)
 
     /** The server did not take it: the screen already showed it. */
@@ -134,9 +134,9 @@ class Link(
     ) {
         val conversationId = command.conversationId
         if (command.type == "open" && conversationId != null) shown.putIfAbsent(conversationId, null)
+        if (command.key != null) outbox.put(command)
         if (command.isMessage) {
             if (command.type == "create" && conversationId != null) shown[conversationId] = null
-            outbox.put(command)
             val files = held[conversationId]
             if (conversationId != null && files != null) {
                 held[conversationId] = files.first to files.second + command
@@ -263,15 +263,15 @@ class Link(
                 } else if (frame.seq != null) {
                     shown[frame.conversationId] = frame.seq
                 }
-            is Frame.Look -> Unit
+            is Frame.Look, is Frame.Order -> Unit
         }
         if (frame !is Frame.Reply) listener.frame(frame)
     }
 
     private fun settle(reply: Frame.Reply) {
         val one = waiting.remove(reply.request) ?: return
-        if (one.command.isMessage) outbox.remove(one.command)
-        if (reply.error == null && one.command.isMessage) listener.taken(one.command)
+        if (one.command.key != null) outbox.remove(one.command)
+        if (reply.error == null && one.command.key != null) listener.taken(one.command)
         if (reply.error != null && one.reply == null) {
             val id = one.command.conversationId
             if (id != null && one.command.type == "create") shown.remove(id)

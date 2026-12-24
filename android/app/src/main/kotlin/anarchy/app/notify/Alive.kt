@@ -83,9 +83,16 @@ class Alive : Service() {
                 .filter { it.activity.state == "working" }
                 .map { it.conversationId to it.activity.agentId }
                 .toSet()
+        // Who was silenced says nothing of what ended; what it asks still comes, above.
+        val moment = System.currentTimeMillis()
+        val silent =
+            now.arranged.muted
+                .filter { one -> one.until?.let { it > moment } != false }
+                .map { it.id }
+                .toSet()
         old.live
             .filter { it.activity.state == "working" && (it.conversationId to it.activity.agentId) !in working }
-            .filter { it.conversationId !in stillAsked }
+            .filter { it.conversationId !in stillAsked && it.activity.agentId !in silent }
             .forEach {
                 Notices.show(
                     this,

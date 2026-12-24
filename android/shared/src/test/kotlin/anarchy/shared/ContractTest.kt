@@ -8,7 +8,10 @@ import org.junit.Test
 import java.io.File
 
 class ContractTest {
-    private val wire = File(System.getProperty("repository"), "crates/server/src/wire.rs").readText()
+    private fun source(name: String) = File(System.getProperty("repository"), "crates/server/src/$name").readText()
+
+    /** `wire.rs`, and the file whose commands it takes in as its own. */
+    private val wire = source("wire.rs") + source("team_care.rs")
 
     /** The variants of an enum of `wire.rs`, as they are named on the wire. */
     private fun variants(name: String): Set<String> {
@@ -18,7 +21,7 @@ class ContractTest {
 
     @Test
     fun theServerHasEveryCommandTheAppSends() {
-        assertEquals(emptyList<String>(), COMMANDS_SENT - variants("Command"))
+        assertEquals(emptyList<String>(), COMMANDS_SENT - (variants("Command") + variants("TeamCareCommand")))
     }
 
     @Test

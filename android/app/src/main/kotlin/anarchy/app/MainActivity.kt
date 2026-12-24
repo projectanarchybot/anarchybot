@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         letGo = graph.hold()
-        graph.visible = true
+        graph.seen()
         // The system may have ended it, or the device started again.
         if (graph.choices.keepOpen && graph.session != null) Alive.start(this)
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        graph.visible = false
+        graph.unseen()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         letGo?.invoke()
     }

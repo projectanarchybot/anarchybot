@@ -170,7 +170,7 @@ class FlowsTest {
         node(tag("address")).performTextInput("http://127.0.0.1:$port")
         node(tag("code")).performTextInput(requireNotNull(arguments.getString("code")) { "give the code" })
         tap(hasText(words.enter_button))
-        await(hasText(words.app_noBots))
+        await(hasText(words.noBot_title))
         picture("inicio-sem-bots")
     }
 

@@ -9,7 +9,7 @@ const HEADER = `// Made from the web by native/from-web.mjs. Never edit it here.
 const text = (value) => JSON.stringify(value).replaceAll('$', '\\$')
 const list = (values) => `listOf(${values.map(text).join(', ')})`
 
-const KOTLIN_TYPES = { string: 'String', number: 'Int' }
+const KOTLIN_TYPES = { string: 'String', number: 'Int', boolean: 'Boolean' }
 
 // A name of the web may be a word of Kotlin, which takes it only between backticks.
 const KEYWORDS = new Set(
@@ -48,6 +48,8 @@ function formulaBody({ parameters, body }, types) {
     if ('group' in node) return `(${expression(node.group)})`
     if ('join' in node) return node.join.length === 0 ? '""' : `("" + ${node.join.map(expression).join(' + ')})`
     if ('show' in node) return `(${expression(node.show)}).toString()`
+    // Divided as the web does, not as two whole numbers.
+    if (node.round?.op === '/') return `Math.round(${expression(node.round.left)}.toDouble() / ${expression(node.round.right)}).toInt()`
     if ('round' in node) return `Math.round((${expression(node.round)}).toDouble()).toInt()`
     if ('lower' in node) return `(${expression(node.lower)}).lowercase()`
     if ('if' in node) return `(if (${truth(node.if)}) ${expression(node.then)} else ${expression(node.else)})`
@@ -107,7 +109,7 @@ function words({ pt, en }) {
 const camel = (name) => name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())
 const color = (value) => `Color(0x${value.length === 9 ? value.slice(7) + value.slice(1, 7) : `ff${value.slice(1)}`})`
 
-function colors({ light, dark, sizes }) {
+function colors({ light, dark, sizes, turning }) {
   const names = Object.keys(light)
   const palette = (name, held) => `val ${name} = Palette(\n${names.map((one) => `    ${camel(one)} = ${color(held[one])},`).join('\n')}\n)\n`
   const letters = Object.entries(sizes).map(([size, { font, line }]) => `    val s${size} = LetterSize(${font}f, ${line}f)`)
@@ -125,6 +127,11 @@ class LetterSize(val font: Float, val line: Float)
 object LetterSizes {
 ${letters.join('\n')}
 }
+
+/** The gradient that turns around who is working, each colour at its place of the turn. */
+val TurningStops = arrayOf(
+${turning.map((one) => `    ${one.at}f to ${color(one.color)},`).join('\n')}
+)
 `
 }
 
@@ -193,9 +200,19 @@ ${paths.join('\n')}
 `
 }
 
-function resources({ launcher: { circles, background } }) {
+/** The names of the shortcuts of the icon, which only a resource may give. The system reads them in its language. */
+function shortcutNames(said) {
+  const escaped = (value) => value.replace(/[\\'"]/g, '\\$&').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+  const names = { shortcut_new: 'newConversation', shortcut_talk: 'talk', shortcut_waits: 'app_waits' }
+  const lines = Object.entries(names).map(([name, word]) => `    <string name="${name}">${escaped(said[word].value)}</string>`)
+  return `<resources>\n${lines.join('\n')}\n</resources>\n`
+}
+
+function resources({ launcher: { circles, background } }, { pt, en }) {
   const white = () => '#ffffff'
   return {
+    'values/shortcut_names.xml': shortcutNames(en),
+    'values-pt/shortcut_names.xml': shortcutNames(pt),
     'values/launcher.xml': `<resources>\n    <color name="launcher_background">${background}</color>\n</resources>\n`,
     'drawable/launcher_front.xml': mark(circles, 108, 56, (held) => held),
     'drawable/launcher_one_color.xml': mark(circles, 108, 56, white),
@@ -217,5 +234,5 @@ export function writeAndroid(out, said, tokens) {
   write('kotlin/anarchy/shared/generated/Words.kt', words(said))
   write('kotlin/anarchy/shared/generated/Colors.kt', colors(tokens))
   write('kotlin/anarchy/shared/generated/Drawings.kt', drawings(tokens))
-  for (const [path, content] of Object.entries(resources(tokens))) write(`res/${path}`, content)
+  for (const [path, content] of Object.entries(resources(tokens, said))) write(`res/${path}`, content)
 }

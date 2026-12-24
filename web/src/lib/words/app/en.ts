@@ -37,6 +37,12 @@ const en: AppWords = {
   chooseLook: 'Look',
   portuguese: 'Português',
   english: 'English',
+  lock: 'Open with face or finger',
+  lockNote: 'Or with the lock of the device. Signing in stays the same.',
+  lockTitle: 'Open anarchy',
+  lockMissing: 'Turn on a screen lock on the device to use this.',
+  noMicrophone: 'The app cannot use the microphone. Allow it in the permissions of the device.',
+  waits: 'What waits for you',
 }
 
 export default en

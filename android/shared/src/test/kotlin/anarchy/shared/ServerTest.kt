@@ -2,6 +2,7 @@
 // ANARCHY_ORIGIN and ANARCHY_CODE say where it is.
 package anarchy.shared
 
+import anarchy.shared.contract.Arrangement
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Conversation
 import anarchy.shared.contract.Home
@@ -15,7 +16,6 @@ import anarchy.shared.state.Kept
 import anarchy.shared.state.Session
 import anarchy.shared.state.Store
 import anarchy.shared.state.TeamState
-import anarchy.shared.state.messageId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonElement
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -35,13 +36,20 @@ private const val PATIENCE_MS = 30_000L
 private class Memory : Store {
     private val waiting = mutableListOf<Command>()
 
-    override fun load() = Kept(null, null, emptyList())
+    override fun load() = Kept(null, null, emptyList(), null, emptyMap())
 
     override fun keep(workspace: Workspace) = Unit
 
     override fun keep(home: Home) = Unit
 
     override fun keep(conversation: Conversation) = Unit
+
+    override fun keep(order: Arrangement) = Unit
+
+    override fun keep(
+        name: String,
+        read: JsonElement,
+    ) = Unit
 
     override fun keepOnly(conversationIds: Set<String>) = Unit
 
@@ -50,11 +58,11 @@ private class Memory : Store {
     override fun all() = waiting.toList()
 
     override fun put(command: Command) {
-        if (waiting.none { it.messageId() == command.messageId() }) waiting.add(command)
+        if (waiting.none { it.key == command.key }) waiting.add(command)
     }
 
     override fun remove(command: Command) {
-        waiting.removeAll { it.messageId() == command.messageId() }
+        waiting.removeAll { it.key == command.key }
     }
 }
 

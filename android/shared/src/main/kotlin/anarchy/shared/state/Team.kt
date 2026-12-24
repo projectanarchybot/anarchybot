@@ -2,12 +2,18 @@
 package anarchy.shared.state
 
 import anarchy.shared.contract.Agent
+import anarchy.shared.contract.Arrangement
 import anarchy.shared.contract.Conversation
 import anarchy.shared.contract.Home
+import anarchy.shared.contract.Item
+import anarchy.shared.contract.Wire
 import anarchy.shared.contract.Workspace
 import anarchy.shared.link.LinkState
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
 
-private const val OWNER = "owner"
+internal const val OWNER = "owner"
 private const val JUST_DONE_MS = 600_000L
 
 /** A file on its way, or one the server did not take. */
@@ -27,17 +33,40 @@ data class TeamState(
     /** Why the last message of a conversation did not go, and what it said. */
     val refused: Map<String, Pair<String, String>> = emptyMap(),
     val sending: List<Sending> = emptyList(),
+    val order: Arrangement = Arrangement(),
+    /** What the pages read, by name, as it came from the server. */
+    val read: Map<String, JsonElement> = emptyMap(),
+    val writes: List<Write> = emptyList(),
+    /** Why the last thing written here was not taken. */
+    val denied: String? = null,
 ) {
     val me: String get() = workspace?.me?.id ?: OWNER
+
+    /** Whether the person only looks. */
+    val watches: Boolean get() = workspace?.me?.role == "viewer"
+
+    /** Whoever turned the advanced mode on is offered more. */
+    val advanced: Boolean get() = mode?.advanced == true
+
+    /** The order of the person, as they last left it. */
+    val arranged: Arrangement get() = order.after(writes)
+
+    /** Whether what is called `id` was written here and has not got there. */
+    fun waits(id: String): Boolean =
+        writes.any { write ->
+            !write.taken && write.command.let { it.key == id || it.fields.toString().contains("\"$id\"") }
+        }
 
     /** Who can still be talked to, the person's assistant first. */
     val bots: List<Agent>
         get() {
             val main = assistantId
+            val ranks = arranged.bots.map { it.id }
             return workspace
                 ?.agents
                 .orEmpty()
                 .filterNot { it.removed }
+                .inOrder(ranks) { it.id }
                 .sortedByDescending { it.id == main }
         }
 
@@ -55,8 +84,30 @@ data class TeamState(
                     ?.name
                     .orEmpty()
 
+    /** What a page read under `name`, as what it is. */
+    fun <T> readAs(
+        name: String,
+        serializer: KSerializer<T>,
+    ): T? = read[name]?.let { Wire.decodeFromJsonElement(serializer, it) }
+
+    /** The things read under these names, with what was just written over them. */
+    fun things(vararg names: String): List<Item> =
+        names.flatMap { readAs(it, ListSerializer(Item.serializer())).orEmpty() }.after(writes, bots)
+
     fun agent(id: String): Agent = workspace?.agents?.find { it.id == id } ?: Agent(id = id, name = "")
+
+    /** The name of whoever wrote, when it was not the one looking. Nothing for their own. */
+    fun otherPerson(by: String?): String? {
+        val who = by ?: OWNER
+        return if (who == me) null else workspace?.people?.find { it.id == who }?.name?.takeIf { it.isNotEmpty() }
+    }
 }
+
+/** The list in the order the person gave it. What they never moved stays after, as it came. */
+fun <T> List<T>.inOrder(
+    order: List<String>,
+    id: (T) -> String,
+): List<T> = sortedBy { one -> order.indexOf(id(one)).let { if (it < 0) order.size else it } }
 
 /** What a bot is doing, of all there is to say the one that matters most. As web/src/lib/state.ts. */
 fun TeamState.stateOf(

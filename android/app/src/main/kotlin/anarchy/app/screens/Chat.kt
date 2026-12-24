@@ -10,6 +10,7 @@ import anarchy.app.ui.Header
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
+import anarchy.app.ui.Strip
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
@@ -126,16 +127,33 @@ fun ChatScreen(
         // One's own message is followed to the end, wherever the reading was.
         LaunchedEffect(messages.lastOrNull()?.takeIf { it.agentId == null }?.id) { list.scrollToItem(0) }
 
+        // What the search found is shown, loading what came before it until it is there.
+        var sought by rememberSaveable(id) { mutableStateOf(place.seek) }
+        LaunchedEffect(sought, messages.firstOrNull()?.id, messages.size) {
+            val wanted = sought ?: return@LaunchedEffect
+            val at = messages.asReversed().indexOfFirst { it.id == wanted }
+            if (at >= 0) {
+                list.scrollToItem(at)
+                sought = null
+            } else if (id != null && conversation?.hasOlder == true) {
+                graph.tell { loadOlder(id) }
+            }
+        }
+
+        state.workspace?.runs?.filter { it.conversationId == id && it.state == "running" }?.forEach { run ->
+            Strip(state, run, Modifier.padding(horizontal = 16.dp))
+        }
+
         // Laid from the end, so that an answer that grows pushes what is above it.
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth().testTag("messages"),
             list,
             reverseLayout = true,
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Top),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
             contentPadding = PaddingValues(16.dp),
         ) {
             items(messages.asReversed(), key = { it.id }, contentType = { it.agentId == null }) { message ->
-                MessageRow(activity, state, message, queued = message.id in state.queued)
+                MessageRow(activity, state, id.orEmpty(), message, queued = message.id in state.queued)
             }
         }
 
@@ -158,9 +176,9 @@ fun ChatScreen(
                 }
             }
             if (attaching && id != null) {
-                AttachMenu(activity, id) { attaching = false }
+                AttachMenu(activity, { files -> graph.tell { attach(id, files) } }) { attaching = false }
             }
-            AskBox(draft, { draft = it }, attach = id?.let { { attaching = !attaching } }, onSend = ::send)
+            AskBox(draft, { draft = it }, plus = id?.let { w.attach to { attaching = !attaching } }, onSend = ::send)
         }
     }
 }

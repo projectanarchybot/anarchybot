@@ -2,6 +2,7 @@
 // the car, only read `state` and call these.
 package anarchy.shared.state
 
+import anarchy.shared.contract.Arrangement
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Conversation
@@ -10,6 +11,7 @@ import anarchy.shared.contract.Frame
 import anarchy.shared.contract.Home
 import anarchy.shared.contract.Message
 import anarchy.shared.contract.Older
+import anarchy.shared.contract.PAGE_OF_THINGS
 import anarchy.shared.contract.Wire
 import anarchy.shared.link.Door
 import anarchy.shared.link.Link
@@ -26,6 +28,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -57,6 +62,9 @@ class Session(
     private var keeping: Job? = null
     private var kept = TeamState()
 
+    /** The pages being read, each with what was asked again meanwhile. */
+    private val asking = mutableMapOf<String, Question?>()
+
     private val link =
         Link(
             door,
@@ -71,8 +79,17 @@ class Session(
                 override fun frame(frame: Frame) = take(frame)
 
                 override fun taken(command: Command) {
-                    val id = command.messageId() ?: return
-                    mutable.update { it.copy(queued = it.queued - id) }
+                    val id = command.messageId()
+                    if (id != null) {
+                        mutable.update { it.copy(queued = it.queued - id) }
+                        return
+                    }
+                    mutable.update { state ->
+                        state.copy(writes = state.writes.map { if (it.command.key == command.key) it.copy(taken = true) else it })
+                    }
+                    // Nothing says by itself that these changed.
+                    if (command.type == "lineUp") read(Questions.line)
+                    if (command.type == "keepRoutines") askHome()
                 }
 
                 override fun refused(
@@ -94,6 +111,9 @@ class Session(
                 home = loaded.home,
                 conversations = loaded.conversations.associateBy { it.id },
                 queued = waiting.mapNotNull { it.messageId() }.toSet(),
+                order = loaded.order ?: Arrangement(),
+                read = loaded.read,
+                writes = waiting.filter { it.messageId() == null }.map { Write(it) },
             )
         mutable.value = kept
     }
@@ -111,35 +131,94 @@ class Session(
 
     fun watching(conversationId: String?) = link.watching(conversationId)
 
+    /** Asks what a page shows. What was kept of it shows meanwhile, and stays without network. */
+    fun read(question: Question) {
+        if (question.name in asking) {
+            asking[question.name] = question
+            return
+        }
+        asking[question.name] = null
+        val shows = SHOWS[question.field].orEmpty()
+        // What was taken before it was asked is in the answer.
+        page(question, emptyList(), state.value.writes.filter { it.taken && it.command.type in shows })
+    }
+
+    private fun page(
+        question: Question,
+        before: List<JsonElement>,
+        settled: List<Write>,
+    ): Unit =
+        link.tell(question.command(before.size / PAGE_OF_THINGS)) { reply ->
+            val value = reply.body[question.field]
+            val all = if (question.paged && value is JsonArray) before + value else null
+            if (all != null && all.size > before.size && all.size % PAGE_OF_THINGS == 0) {
+                page(question, all, settled)
+            } else {
+                val whole = all?.let(::JsonArray) ?: value
+                if (whole != null && whole !is JsonNull) {
+                    mutable.update { it.copy(read = it.read + (question.name to whole), writes = it.writes - settled.toSet()) }
+                    keepSoon()
+                }
+                asking.remove(question.name)?.let(::read)
+            }
+        }
+
+    /** Something the person writes that is not a message: it shows at once and waits for the network. */
+    fun write(command: Command) {
+        val kept = command.keptAs(newId())
+        mutable.update { it.copy(writes = it.writes + Write(kept), denied = null) }
+        link.tell(kept)
+    }
+
+    /** Something whose answer the screen waits for, and nothing keeps. */
+    fun ask(
+        command: Command,
+        done: (Frame.Reply) -> Unit,
+    ) = link.tell(command, done)
+
+    fun openProject(projectId: String) = link.tell(Commands.project(projectId))
+
+    fun forgetDenied() = mutable.update { it.copy(denied = null) }
+
     fun send(
         conversationId: String,
         text: String,
         steer: String? = null,
     ) {
         val id = newId()
-        show(conversationId) { it.said(Message(id = id, at = clock(), text = text)) }
+        show(conversationId) { it.said(mine(id, text)) }
         mutable.update { it.copy(queued = it.queued + id, refused = it.refused - conversationId) }
         link.tell(if (steer == null) Commands.send(conversationId, id, text) else Commands.steer(conversationId, steer, id, text))
     }
 
-    /** A new conversation with these bots, and its first message. */
+    /** A new conversation with these bots and its first message, kept in a folder and with files if asked. */
     fun create(
         agentIds: List<String>,
         text: String,
         conversationId: String = newId(),
+        folderId: String? = null,
+        files: List<Pair<String, RequestBody>> = emptyList(),
     ): String {
+        // The message waits until the files are there.
+        attach(conversationId, files)
         val id = newId()
         val begun =
             Conversation(
                 id = conversationId,
                 title = text.lineSequence().first().take(TITLE),
                 agentIds = agentIds,
-                messages = listOf(Message(id = id, at = clock(), text = text)),
+                messages = listOf(mine(id, text)),
             )
         mutable.update { it.copy(conversations = it.conversations + (conversationId to begun), queued = it.queued + id) }
-        link.tell(Commands.create(conversationId, agentIds, id, text))
+        link.tell(Commands.create(conversationId, agentIds, id, text, folderId))
         return conversationId
     }
+
+    /** A message as it shows before the server says it. */
+    private fun mine(
+        id: String,
+        text: String,
+    ) = Message(id = id, at = clock(), text = text, by = state.value.me.takeIf { it != OWNER })
 
     fun stop(
         conversationId: String,
@@ -155,8 +234,10 @@ class Session(
     fun answer(
         approvalId: String,
         answer: String,
+        text: String? = null,
+        way: Int? = null,
         done: (String?) -> Unit = {},
-    ) = link.tell(Commands.answer(approvalId, answer)) { reply -> done(reply.error?.let { reply.reason }) }
+    ) = link.tell(Commands.answer(approvalId, answer, text, way)) { reply -> done(reply.error?.let { reply.reason }) }
 
     fun addBot(
         name: String,
@@ -183,7 +264,9 @@ class Session(
         link.tell(Commands.home()) { reply ->
             val home = reply.body["home"]?.let { Wire.decodeFromJsonElement(Home.serializer(), it) }
             if (home != null) {
-                mutable.update { it.copy(home = home) }
+                mutable.update { state ->
+                    state.copy(home = home, writes = state.writes.filterNot { it.taken && it.command.type == "keepRoutines" })
+                }
                 keepSoon()
             }
         }
@@ -251,6 +334,13 @@ class Session(
                 }
                 keepSoon()
             }
+            is Frame.Order -> {
+                // What was done to the order is in this one.
+                mutable.update { state ->
+                    state.copy(order = frame.order, writes = state.writes.filterNot { it.taken && it.command.type in ORDER_WRITES })
+                }
+                keepSoon()
+            }
             is Frame.Look -> onLook(frame.setting, frame.value)
             else -> Unit
         }
@@ -271,8 +361,8 @@ class Session(
         command: Command,
         reason: String,
     ) {
+        val messageId = command.messageId() ?: return deny(command, reason)
         val id = command.conversationId ?: return
-        val messageId = command.messageId() ?: return
         val text = command.messageText().orEmpty()
         mutable.update {
             val one = it.conversations[id]
@@ -288,6 +378,19 @@ class Session(
                 queued = it.queued - messageId,
                 refused = it.refused + (id to (reason to text)),
             )
+        }
+    }
+
+    /** A write sent twice, when the answer to the first was lost, is refused for what it already did. */
+    private fun deny(
+        command: Command,
+        reason: String,
+    ) {
+        val key = command.key ?: return
+        val made = ((command.fields["item"] as? JsonObject)?.get("version") as? JsonPrimitive)?.content == "0"
+        val done = (made && reason == "changed") || (command.type == "removeItem" && reason == "missing")
+        mutable.update { state ->
+            state.copy(writes = state.writes.filterNot { it.command.key == key }, denied = if (done) null else reason)
         }
     }
 
@@ -311,6 +414,8 @@ class Session(
             store.keepOnly(listed)
         }
         now.home?.takeIf { it !== kept.home }?.let(store::keep)
+        if (now.order !== kept.order) store.keep(now.order)
+        now.read.filter { (name, value) -> value !== kept.read[name] }.forEach { (name, value) -> store.keep(name, value) }
         now.conversations.values
             .filter { it.id in listed && it !== kept.conversations[it.id] }
             .forEach(store::keep)
@@ -319,5 +424,10 @@ class Session(
 
     private companion object {
         const val TITLE = 60
+        val ORDER_WRITES = setOf("arrange", "mute", "shelve", "hide")
+        val THING_WRITES = setOf("saveItem", "moveItem", "startItem", "removeItem", "putEvent")
+
+        /** The writes each kind of answer shows. */
+        val SHOWS = mapOf("items" to THING_WRITES, "agenda" to THING_WRITES, "boardLine" to setOf("lineUp"))
     }
 }

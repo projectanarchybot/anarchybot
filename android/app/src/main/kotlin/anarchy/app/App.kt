@@ -2,10 +2,12 @@
 package anarchy.app
 
 import anarchy.app.notify.Notices
+import anarchy.app.notify.noticeOf
 import anarchy.shared.cache.Keeper
 import anarchy.shared.cache.SqliteStore
 import anarchy.shared.generated.Words
 import anarchy.shared.link.Door
+import anarchy.shared.link.LinkState
 import anarchy.shared.link.Server
 import anarchy.shared.look.wordsOf
 import anarchy.shared.state.Session
@@ -18,7 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
@@ -73,6 +77,30 @@ class Choices(
         notices = value
         kept.edit { putBoolean("notices", value) }
     }
+
+    /** The folders of bots this device keeps closed. */
+    var shut by mutableStateOf(kept.getStringSet("shut", emptySet()).orEmpty().toSet())
+        private set
+
+    fun shut(
+        folderId: String,
+        value: Boolean,
+    ) {
+        shut = if (value) shut + folderId else shut - folderId
+        kept.edit { putStringSet("shut", shut) }
+    }
+
+    /** The calendars this device does not show. */
+    var unshown by mutableStateOf(kept.getStringSet("unshown", emptySet()).orEmpty().toSet())
+        private set
+
+    fun show(
+        calendarId: String,
+        value: Boolean,
+    ) {
+        unshown = if (value) unshown - calendarId else unshown + calendarId
+        kept.edit { putStringSet("unshown", unshown) }
+    }
 }
 
 class Graph(
@@ -93,6 +121,12 @@ class Graph(
 
     /** Whether a screen of the app is in front of the person. */
     @Volatile var visible = false
+        private set
+
+    private var watching: Job? = null
+
+    /** The requests that waited when the app came to be seen, as the server then told. */
+    @Volatile private var known: Set<String>? = null
 
     /** Off only while a test takes pictures of the screens. */
     var guarded = true
@@ -139,6 +173,32 @@ class Graph(
                 }
             }
         }
+    }
+
+    fun seen() {
+        visible = true
+        known = null
+        val now = session ?: return
+        watching =
+            scope.launch {
+                val fresh = now.state.first { it.link == LinkState.Online && it.workspace != null }
+                known = fresh.workspace?.requests.orEmpty().map { it.approval.id }.toSet()
+            }
+    }
+
+    /** What came in while the app was seen and was not answered is told as the app leaves the screen. */
+    fun unseen() {
+        visible = false
+        watching?.cancel()
+        val before = known ?: return
+        val state = session?.state?.value ?: return
+        if (!choices.notices && !choices.keepOpen) return
+        val words = words()
+        state.workspace
+            ?.requests
+            .orEmpty()
+            .filter { it.approval.id !in before }
+            .forEach { Notices.show(context, words, noticeOf(it, state.agent(it.agentId).name, words)) }
     }
 
     fun enter(server: Server) {

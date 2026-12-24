@@ -31,7 +31,7 @@ class AnswerReceiver : BroadcastReceiver() {
         val done = goAsync()
         graph.scope.launch {
             val reply = CompletableDeferred<String?>()
-            session.answer(approvalId, answer, reply::complete)
+            session.answer(approvalId, answer, done = reply::complete)
             val failed = withTimeoutOrNull(PATIENCE_MS) { reply.await() ?: "" }
             val words = graph.words()
             if (failed == "") {

@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 fun MessageRow(
     activity: MainActivity,
     state: TeamState,
+    conversationId: String,
     message: Message,
     queued: Boolean,
 ) {
@@ -66,6 +67,7 @@ fun MessageRow(
     val agentId = message.agentId
     if (agentId == null) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+            state.otherPerson(message.by)?.let { Say(it, size = LetterSizes.s13, color = colors.muted) }
             val shape = RoundedCornerShape(22.dp, 22.dp, 8.dp, 22.dp)
             Box(Modifier.fillMaxWidth(0.84f), Alignment.CenterEnd) {
                 SelectionContainer {
@@ -94,7 +96,7 @@ fun MessageRow(
         message.asked?.let { Say(w.askedBy(state.agent(it.agentId).name, it.task), size = LetterSizes.s13, color = colors.muted) }
         if (message.text.isNotEmpty()) SelectionContainer { Markdown(message.text) }
         if (message.steps.isNotEmpty()) Steps(message.id, message.steps)
-        message.approval?.let { ApprovalCard(activity, agent.name, it) }
+        message.approval?.let { ApprovalCard(activity, state, conversationId, agent.name, it) }
     }
 }
 

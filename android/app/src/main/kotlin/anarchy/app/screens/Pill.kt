@@ -2,6 +2,7 @@
 package anarchy.app.screens
 
 import anarchy.app.ui.Button
+import anarchy.app.ui.Lit
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.doing
@@ -43,7 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-private const val SECOND_MS = 1_000L
+internal const val SECOND_MS = 1_000L
 
 /** What can be done from the pill: stop who is at work, go on with who stopped. */
 fun Session.stopOrResume(
@@ -74,10 +75,8 @@ fun Pill(
     activity: Activity,
     act: () -> Unit,
 ) {
-    val colors = LocalColors.current
     val w = LocalWords.current
-    val agent = state.agent(activity.agentId)
-    val name = agent.name
+    val name = state.agent(activity.agentId).name
     val title =
         when (activity.state) {
             "working" -> {
@@ -96,6 +95,25 @@ fun Pill(
             "limit" -> w.pill_limit(name)
             else -> return
         }
+    // Only who is working right now has the light around.
+    if (activity.state == "working") {
+        Lit(Modifier.fillMaxWidth()) { Said(state, activity, title, act) }
+    } else {
+        Said(state, activity, title, act)
+    }
+}
+
+@Composable
+private fun Said(
+    state: TeamState,
+    activity: Activity,
+    title: String,
+    act: () -> Unit,
+) {
+    val colors = LocalColors.current
+    val w = LocalWords.current
+    val agent = state.agent(activity.agentId)
+    val name = agent.name
     Row(
         Modifier
             .fillMaxWidth()
