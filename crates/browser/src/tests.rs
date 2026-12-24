@@ -322,7 +322,8 @@ async fn an_agent_reads_and_acts_on_a_page() -> Result<()> {
         text: Some("Second page".into()),
         seconds: Some(5),
     };
-    assert!(ground.run("nina", waited).await.ok);
+    let waited = ground.run("nina", waited).await;
+    assert!(waited.ok, "{}", waited.text);
     assert!(ground.run("nina", Request::Back {}).await.ok);
     assert!(ground.read("nina").await?.contains("Orders"));
 

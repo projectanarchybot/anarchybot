@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use axum::Extension;
+use axum::{Extension, serve::ListenerExt};
 use serde::Serialize;
 use tokio::{net::TcpListener, sync::Mutex, time::sleep};
 use tokio_util::sync::CancellationToken;
@@ -47,6 +47,8 @@ pub(crate) struct Network {
 struct Open {
     at: Ipv4Addr,
     stop: CancellationToken,
+    /// Said once nobody else is taken in.
+    closed: CancellationToken,
 }
 
 pub(crate) struct House {
@@ -121,6 +123,7 @@ pub(crate) async fn turn(app: &Arc<App>, on: bool) -> Option<Barrier> {
     } else {
         if let Some(open) = house.open.lock().await.take() {
             open.stop.cancel();
+            open.closed.cancelled().await;
         }
         app.access.set_house(None);
         match fs::remove_file(&house.kept) {
@@ -150,6 +153,9 @@ async fn open(app: &Arc<App>) -> Result<(), Barrier> {
         return Ok(());
     }
     let stop = app.stop.child_token();
+    let closed = CancellationToken::new();
+    // Goes with what listens, however that ends.
+    let listening = closed.clone().drop_guard();
     if !house.everywhere {
         let listener = TcpListener::bind((at, house.port)).await;
         let listener = listener.map_err(|error| match error.kind() {
@@ -157,8 +163,11 @@ async fn open(app: &Arc<App>) -> Result<(), Barrier> {
             _ => Barrier::Failed,
         })?;
         let router = http::router(Arc::clone(app)).layer(Extension(Door::House));
-        let serving = axum::serve(prompt_listener(listener), router)
-            .with_graceful_shutdown(stop.clone().cancelled_owned());
+        let listener = prompt_listener(listener).tap_io(move |_| {
+            let _ = &listening;
+        });
+        let serving =
+            axum::serve(listener, router).with_graceful_shutdown(stop.clone().cancelled_owned());
         app.tasks.spawn(async move {
             if let Err(error) = serving.await {
                 tracing::warn!(%error, "the network of the house is no longer answered");
@@ -167,7 +176,7 @@ async fn open(app: &Arc<App>) -> Result<(), Barrier> {
     }
     app.access
         .set_house(Some(format!("http://{at}:{}", house.port)));
-    if let Some(before) = open.replace(Open { at, stop }) {
+    if let Some(before) = open.replace(Open { at, stop, closed }) {
         before.stop.cancel();
     }
     Ok(())
