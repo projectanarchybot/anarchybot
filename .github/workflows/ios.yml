@@ -76,8 +76,7 @@ jobs:
     needs: shared
     # The Mac is disputed with the packages of what is out: one at a time, and only when asked for.
     if: ${{ !contains(github.event.head_commit.message, '[linux]') }}
-    # The machine of Apple that GitHub is handing out: those of Apple silicon are not being given.
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 60
     concurrency:
       group: ios-mac
