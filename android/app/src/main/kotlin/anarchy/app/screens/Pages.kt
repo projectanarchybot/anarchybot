@@ -69,7 +69,11 @@ fun ColumnScope.Listing(
 ) {
     val w = LocalWords.current
     LazyColumn(
-        Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp).testTag(tag),
+        Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .padding(horizontal = 16.dp)
+            .testTag(tag),
         verticalArrangement = Arrangement.spacedBy(spacing.dp),
     ) {
         item { Line(state) { activity.graph.tell { retryNow() } } }

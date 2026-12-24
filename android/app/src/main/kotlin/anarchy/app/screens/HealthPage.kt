@@ -105,7 +105,11 @@ fun HealthScreen(
         }
     val next =
         remember(state.read[appointments.name], state.writes) {
-            state.things(appointments.name).firstOrNull { it.kind == "appointment" && it.doneAt == null && dateOrNull(it.day)?.isBefore(today) == false }
+            state.things(appointments.name).firstOrNull {
+                it.kind == "appointment" &&
+                    it.doneAt == null &&
+                    dateOrNull(it.day)?.isBefore(today) == false
+            }
         }
     val noted =
         remember(state.read[health.name], state.writes) {
@@ -171,7 +175,12 @@ fun HealthScreen(
                                     Say(medicine.field("dose"), size = LetterSizes.s13, color = colors.muted, lines = 2)
                                 }
                                 medicine.doses(today).forEach { dose ->
-                                    Chip(dose.time, dose.taken, pages.things_doseNamed(medicine.title, clockTime(dose.time)), state.participates) {
+                                    Chip(
+                                        dose.time,
+                                        dose.taken,
+                                        pages.things_doseNamed(medicine.title, clockTime(dose.time)),
+                                        state.participates,
+                                    ) {
                                         activity.graph.tell { write(Commands.finishItem(medicine.id, it, dose.time)) }
                                     }
                                 }

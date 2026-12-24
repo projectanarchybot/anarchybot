@@ -213,7 +213,12 @@ fun AboutScreen(
                             Heading(pages.subject(subject))
                             Card {
                                 of.forEach { fact ->
-                                    FactRow(pages, fact, origin(fact), { write(PageCommands.pinFact(fact.id, !fact.pinned)) }) { menu = fact }
+                                    FactRow(
+                                        pages,
+                                        fact,
+                                        origin(fact),
+                                        { write(PageCommands.pinFact(fact.id, !fact.pinned)) },
+                                    ) { menu = fact }
                                 }
                             }
                         }
@@ -247,7 +252,13 @@ fun AboutScreen(
                     Card(Modifier.then(if (open == null) Modifier else Modifier.clickable(role = Role.Button, onClick = open))) {
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                             Icon(
-                                if (ends != null) Icons.contact else if (expires != null) Icons.calendarClock else Icons.fileText,
+                                if (ends != null) {
+                                    Icons.contact
+                                } else if (expires != null) {
+                                    Icons.calendarClock
+                                } else {
+                                    Icons.fileText
+                                },
                                 colors.muted,
                                 size = 24.dp,
                             )
@@ -294,7 +305,12 @@ fun AboutScreen(
             }
         }
         if (part == "known" && wanted.isEmpty()) {
-            val days = state.things(diary.name).filter { it.kind == "diary" }.sortedByDescending { it.day.orEmpty() }.take(DIARY_SHOWN)
+            val days =
+                state
+                    .things(diary.name)
+                    .filter { it.kind == "diary" }
+                    .sortedByDescending { it.day.orEmpty() }
+                    .take(DIARY_SHOWN)
             if (days.isNotEmpty()) {
                 item {
                     Card {
@@ -365,7 +381,12 @@ private fun LazyListScope.questions(
     state: TeamState,
 ) {
     val overview = state.readAs(PageQuestions.memory.name, MemoryOverview.serializer())
-    val proposals = overview?.proposals.orEmpty().answered(state.writes).filter { it.origin != "imported" }
+    val proposals =
+        overview
+            ?.proposals
+            .orEmpty()
+            .answered(state.writes)
+            .filter { it.origin != "imported" }
     proposals.forEach { proposal ->
         item(key = "proposal-${proposal.id}") { ProposalAsked(activity, state, proposal) }
     }
@@ -415,7 +436,7 @@ private fun FindingAsked(
     val colors = LocalColors.current
     val today = LocalDate.now()
     val clash = finding.kind == "clash"
-    /* Both are sentences kept, so that one of them may be chosen or the two become one. */
+    // Both are sentences kept, so that one of them may be chosen or the two become one.
     val kept = finding.one.noteId != null && finding.other.noteId != null
 
     fun decide(verdict: String) = activity.graph.tell { write(PageCommands.answerFinding(finding.id, verdict)) }

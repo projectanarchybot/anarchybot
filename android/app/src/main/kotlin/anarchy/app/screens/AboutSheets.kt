@@ -117,7 +117,12 @@ fun ImportSheet(
     var left by rememberSaveable { mutableStateOf(ArrayList<String>()) }
     val overview = state.readAs(PageQuestions.memory.name, MemoryOverview.serializer())
     // What was read and waits for a yes, whether now or before the page was left.
-    val waiting = overview?.proposals.orEmpty().answered(state.writes).filter { it.origin == "imported" }
+    val waiting =
+        overview
+            ?.proposals
+            .orEmpty()
+            .answered(state.writes)
+            .filter { it.origin == "imported" }
     val reviewing = waiting.isNotEmpty()
 
     fun read() {
@@ -142,7 +147,7 @@ fun ImportSheet(
         onClose()
     }
 
-    /* Giving up the review lets go of all that was read. */
+    // Giving up the review lets go of all that was read.
     fun giveUp() {
         if (reviewing) activity.graph.tell { write(PageCommands.answerImports(false)) }
         onClose()

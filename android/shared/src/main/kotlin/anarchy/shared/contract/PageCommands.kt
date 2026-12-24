@@ -7,12 +7,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
 
 /** Every command of these pages. */
-internal val PAGE_COMMANDS = listOf("startMenu", "itemLists", "itemChanges", "undoItem", "changeList", "money") +
-    listOf("facts", "memory", "memoryFindings", "documentFiles", "removeMemoryNote", "confirmFact", "pinFact") +
-    listOf("correctFact", "restoreFact", "answerProposal", "answerImports", "answerFinding", "importMemory", "revealItemField") +
-    listOf("files", "putFileFolder", "removeFileFolder", "moveFile", "fileChanges", "undoCell", "restoreText") +
-    listOf("mailAccounts", "addMailAccount", "removeMailAccount", "refreshMail", "mailList", "mailMessage", "mailDrafts") +
-    listOf("putMailDraft", "removeMailDraft", "sendMailDraft", "sortMail", "undoMailSort", "unsubscribeMail", "mailAwaited")
+internal val PAGE_COMMANDS =
+    listOf("startMenu", "itemLists", "itemChanges", "undoItem", "changeList", "money") +
+        listOf("facts", "memory", "memoryFindings", "documentFiles", "removeMemoryNote", "confirmFact", "pinFact") +
+        listOf("correctFact", "restoreFact", "answerProposal", "answerImports", "answerFinding", "importMemory", "revealItemField") +
+        listOf("files", "putFileFolder", "removeFileFolder", "moveFile", "fileChanges", "undoCell", "restoreText") +
+        listOf("mailAccounts", "addMailAccount", "removeMailAccount", "refreshMail", "mailList", "mailMessage", "mailDrafts") +
+        listOf("putMailDraft", "removeMailDraft", "sendMailDraft", "sortMail", "undoMailSort", "unsubscribeMail", "mailAwaited")
 
 object PageCommands {
     /** The menu the person already had, kept by the server before it is moved. */

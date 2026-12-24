@@ -164,43 +164,43 @@ fun ListsScreen(
             if (state.participates) AddButton(pages.things_note, "note") { noting = true }
         }
     PageList(activity, state, way, "listas", "lists", actions) {
-            if (searching) {
-                item { Field(words, { words = it }, pages.things_searchAll, leading = Icons.search) }
-            }
-            if (searching && text.isNotEmpty()) {
-                val found = state.things("found")
-                if (found.isEmpty()) item { Say(pages.things_nothingFound, color = colors.muted) }
-                items(found, key = { it.id }) { thing -> Found(state, way, thing) }
-            } else {
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Say(pages.things_yourLists, Modifier.weight(1f), LetterSizes.s13, colors.muted, FontWeight.Medium)
-                        if (state.participates) {
-                            IconButton(
-                                Icons.plus,
-                                pages.things_createList,
-                                { creating = true },
-                                Modifier.testTag("createList"),
-                                size = 44.dp,
-                            )
-                        }
+        if (searching) {
+            item { Field(words, { words = it }, pages.things_searchAll, leading = Icons.search) }
+        }
+        if (searching && text.isNotEmpty()) {
+            val found = state.things("found")
+            if (found.isEmpty()) item { Say(pages.things_nothingFound, color = colors.muted) }
+            items(found, key = { it.id }) { thing -> Found(state, way, thing) }
+        } else {
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Say(pages.things_yourLists, Modifier.weight(1f), LetterSizes.s13, colors.muted, FontWeight.Medium)
+                    if (state.participates) {
+                        IconButton(
+                            Icons.plus,
+                            pages.things_createList,
+                            { creating = true },
+                            Modifier.testTag("createList"),
+                            size = 44.dp,
+                        )
                     }
                 }
-                items(own, key = { "own-${it.address}" }) { one -> Entrance(one) { way.go(Place.Page("listas", one.address)) } }
-                item { Heading(pages.things_readyLists) }
-                items(ready, key = { it.address }) { one -> Entrance(one) { way.go(Place.Page("listas", one.address)) } }
-                val nothing = counts != null && own.isEmpty() && ready.all { it.count == 0 }
-                if (nothing && state.participates) {
-                    item {
-                        Examples(
-                            pages.things_examplesTitle,
-                            state,
-                            pages.things_listExamples_name.zip(pages.things_listExamples_detail),
-                        ) { create(it, true) }
-                    }
+            }
+            items(own, key = { "own-${it.address}" }) { one -> Entrance(one) { way.go(Place.Page("listas", one.address)) } }
+            item { Heading(pages.things_readyLists) }
+            items(ready, key = { it.address }) { one -> Entrance(one) { way.go(Place.Page("listas", one.address)) } }
+            val nothing = counts != null && own.isEmpty() && ready.all { it.count == 0 }
+            if (nothing && state.participates) {
+                item {
+                    Examples(
+                        pages.things_examplesTitle,
+                        state,
+                        pages.things_listExamples_name.zip(pages.things_listExamples_detail),
+                    ) { create(it, true) }
                 }
             }
         }
+    }
     if (creating) NameSheet(pages.things_createList, "", { creating = false }) { create(it, false) }
     if (noting) NoteSheet(activity, state, way) { noting = false }
 }

@@ -137,166 +137,166 @@ fun MoneyScreen(
             if (state.participates) AddButton(pages.things_kinds_add["expense"].orEmpty(), "addMoney") { add() }
         }
     PageList(activity, state, way, "dinheiro", "money", actions, 20) {
-            if (money != null) {
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        Column(Modifier.weight(1f)) {
-                            val title = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", w.locale))
+        if (money != null) {
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        val title = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", w.locale))
+                        Say(
+                            title.replaceFirstChar(Char::titlecase),
+                            size = LetterSizes.s13,
+                            color = colors.muted,
+                        )
+                        Say(
+                            written(main?.total ?: 0, main?.currency ?: homeCurrency(w.language)),
+                            size = LetterSizes.s34,
+                            weight = FontWeight.SemiBold,
+                        )
+                        if (main != null && main.before != 0L) {
+                            val difference = written(kotlin.math.abs(main.total - main.before), main.currency)
+                            val previous = monthName(month.minusMonths(1))
+                            val less = main.total <= main.before
                             Say(
-                                title.replaceFirstChar(Char::titlecase),
-                                size = LetterSizes.s13,
-                                color = colors.muted,
+                                if (less) pages.things_less(difference, previous) else pages.things_more(difference, previous),
+                                color = if (less) colors.greenInk else colors.orangeInk,
+                                weight = FontWeight.Medium,
                             )
-                            Say(
-                                written(main?.total ?: 0, main?.currency ?: homeCurrency(w.language)),
-                                size = LetterSizes.s34,
-                                weight = FontWeight.SemiBold,
-                            )
-                            if (main != null && main.before != 0L) {
-                                val difference = written(kotlin.math.abs(main.total - main.before), main.currency)
-                                val previous = monthName(month.minusMonths(1))
-                                val less = main.total <= main.before
-                                Say(
-                                    if (less) pages.things_less(difference, previous) else pages.things_more(difference, previous),
-                                    color = if (less) colors.greenInk else colors.orangeInk,
-                                    weight = FontWeight.Medium,
-                                )
-                            }
-                            months.drop(1).forEach { Say(written(it.total, it.currency), weight = FontWeight.SemiBold) }
                         }
-                        IconButton(Icons.chevronLeft, pages.things_previousMonth, { back += 1 }, size = 44.dp)
-                        if (back > 0) IconButton(Icons.chevronRight, pages.things_nextMonth, { back -= 1 }, size = 44.dp)
+                        months.drop(1).forEach { Say(written(it.total, it.currency), weight = FontWeight.SemiBold) }
                     }
+                    IconButton(Icons.chevronLeft, pages.things_previousMonth, { back += 1 }, size = 44.dp)
+                    if (back > 0) IconButton(Icons.chevronRight, pages.things_nextMonth, { back -= 1 }, size = 44.dp)
                 }
             }
-            val nothing = money != null && toPay.isEmpty() && subscribed.isEmpty() && months.isEmpty()
-            if (nothing && state.participates) {
-                item {
-                    val names = pages.things_moneyExamples_name
-                    Examples(pages.things_examplesTitle, state, names.zip(pages.things_moneyExamples_detail)) { name ->
-                        add(pages.things_moneyExamples_kind[names.indexOf(name)], Begun(name))
-                    }
+        }
+        val nothing = money != null && toPay.isEmpty() && subscribed.isEmpty() && months.isEmpty()
+        if (nothing && state.participates) {
+            item {
+                val names = pages.things_moneyExamples_name
+                Examples(pages.things_examplesTitle, state, names.zip(pages.things_moneyExamples_detail)) { name ->
+                    add(pages.things_moneyExamples_kind[names.indexOf(name)], Begun(name))
                 }
             }
-            if (toPay.isNotEmpty()) {
-                item {
-                    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                        Heading(pages.things_toPay)
-                        Card {
-                            (if (everyBill) toPay else toPay.take(BILLS_SHOWN)).forEach { bill ->
-                                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f).heightIn(min = 44.dp).clickable(role = Role.Button) { change(bill) }) {
-                                        Say(bill.title, weight = FontWeight.SemiBold, lines = 2)
-                                        due(bill)?.let { (text, late) ->
-                                            Say(text, size = LetterSizes.s13, color = if (late) colors.orangeInk else colors.muted)
-                                        }
-                                    }
-                                    bill.amount?.let { Say(w.money(it), weight = FontWeight.Medium) }
-                                    val code = bill.field("pay_code")
-                                    if (code.isNotEmpty()) {
-                                        IconButton(Icons.copy, pages.things_copyCode(bill.title), {
-                                            val board = activity.getSystemService(ClipboardManager::class.java)
-                                            board.setPrimaryClip(ClipData.newPlainText(bill.title, code))
-                                            copied = bill.id
-                                        }, size = 44.dp)
-                                    }
-                                }
-                            }
-                        }
-                        if (toPay.size > BILLS_SHOWN && !everyBill) {
-                            Button(pages.things_seeAll(toPay.size), { everyBill = true }, look = Look.Quiet, height = 44.dp)
-                        }
-                        val note =
-                            when {
-                                copied != null -> w.copied
-                                helper != null -> pages.things_neverPays(helper.name)
-                                else -> pages.things_youPay
-                            }
-                        Say(note, size = LetterSizes.s13, color = colors.muted)
-                    }
-                }
-            }
-            if (months.isNotEmpty()) {
-                item {
-                    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                        Heading(pages.things_whereTo)
-                        Card {
-                            months.forEach { one ->
-                                val amounts = one.categories.map { it.categoryOfPair() to it.centsOfPair() }
-                                val most = amounts.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
-                                amounts.take(CATEGORIES_SHOWN).forEach { (category, cents) ->
-                                    val look = Categories.find { it.key == categoryOf(category) }
-                                    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-                                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                                            Say(categoryName(category), Modifier.weight(1f), weight = FontWeight.Medium, lines = 1)
-                                            Say(written(cents, one.currency), weight = FontWeight.Medium)
-                                        }
-                                        Box(Modifier.fillMaxWidth().height(6.dp).background(colors.line, CircleShape)) {
-                                            val tone = look?.tone ?: "field"
-                                            Box(
-                                                Modifier
-                                                    .fillMaxWidth(cents.toFloat() / most)
-                                                    .height(6.dp)
-                                                    .background(if (tone == "field") colors.muted else colors.named(tone), CircleShape),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (subscribed.isNotEmpty()) {
-                item {
+        }
+        if (toPay.isNotEmpty()) {
+            item {
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    Heading(pages.things_toPay)
                     Card {
-                        Say(pages.things_subscriptions, size = LetterSizes.s16, weight = FontWeight.SemiBold)
-                        val pays = money?.subscriptions.orEmpty().map { written(it.monthly, it.currency) }
-                        val sentence = pages.things_youPayMonthly(pays)
-                        Say(if (unused.isEmpty()) sentence else "$sentence ${pages.things_unused(unused.size)}")
-                        (if (everySubscription) subscribed else unused).forEach { one ->
+                        (if (everyBill) toPay else toPay.take(BILLS_SHOWN)).forEach { bill ->
                             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).heightIn(min = 44.dp).clickable(role = Role.Button) { change(one) }) {
-                                    Say(one.title, weight = FontWeight.SemiBold, lines = 2)
-                                    if (one in unused) {
-                                        dateOrNull(one.field("used").ifEmpty { null })?.let {
-                                            val since = it.month.getDisplayName(TextStyle.FULL, w.locale)
-                                            Say(pages.things_unusedSince(since), size = LetterSizes.s13, color = colors.muted)
-                                        }
+                                Column(Modifier.weight(1f).heightIn(min = 44.dp).clickable(role = Role.Button) { change(bill) }) {
+                                    Say(bill.title, weight = FontWeight.SemiBold, lines = 2)
+                                    due(bill)?.let { (text, late) ->
+                                        Say(text, size = LetterSizes.s13, color = if (late) colors.orangeInk else colors.muted)
                                     }
                                 }
-                                one.amount?.let { Say(w.money(it), weight = FontWeight.Medium) }
+                                bill.amount?.let { Say(w.money(it), weight = FontWeight.Medium) }
+                                val code = bill.field("pay_code")
+                                if (code.isNotEmpty()) {
+                                    IconButton(Icons.copy, pages.things_copyCode(bill.title), {
+                                        val board = activity.getSystemService(ClipboardManager::class.java)
+                                        board.setPrimaryClip(ClipData.newPlainText(bill.title, code))
+                                        copied = bill.id
+                                    }, size = 44.dp)
+                                }
                             }
                         }
-                        if (subscribed.size > unused.size) {
-                            Button(
-                                if (everySubscription) pages.things_seeFewer else pages.things_seeAll(subscribed.size),
-                                { everySubscription = !everySubscription },
-                                look = Look.Quiet,
-                                height = 44.dp,
-                            )
-                        }
                     }
+                    if (toPay.size > BILLS_SHOWN && !everyBill) {
+                        Button(pages.things_seeAll(toPay.size), { everyBill = true }, look = Look.Quiet, height = 44.dp)
+                    }
+                    val note =
+                        when {
+                            copied != null -> w.copied
+                            helper != null -> pages.things_neverPays(helper.name)
+                            else -> pages.things_youPay
+                        }
+                    Say(note, size = LetterSizes.s13, color = colors.muted)
                 }
             }
-            val last = money?.last.orEmpty()
-            if (last.isNotEmpty()) {
-                item {
-                    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
-                        Say(pages.things_latest, size = LetterSizes.s16, weight = FontWeight.SemiBold)
-                        last.forEach { spent ->
-                            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).heightIn(min = 52.dp).clickable(role = Role.Button) { change(spent) }) {
-                                    Say(spent.title, weight = FontWeight.SemiBold, lines = 2)
-                                    Say(added(state, spent), size = LetterSizes.s13, color = colors.muted)
+        }
+        if (months.isNotEmpty()) {
+            item {
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    Heading(pages.things_whereTo)
+                    Card {
+                        months.forEach { one ->
+                            val amounts = one.categories.map { it.categoryOfPair() to it.centsOfPair() }
+                            val most = amounts.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
+                            amounts.take(CATEGORIES_SHOWN).forEach { (category, cents) ->
+                                val look = Categories.find { it.key == categoryOf(category) }
+                                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+                                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                                        Say(categoryName(category), Modifier.weight(1f), weight = FontWeight.Medium, lines = 1)
+                                        Say(written(cents, one.currency), weight = FontWeight.Medium)
+                                    }
+                                    Box(Modifier.fillMaxWidth().height(6.dp).background(colors.line, CircleShape)) {
+                                        val tone = look?.tone ?: "field"
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth(cents.toFloat() / most)
+                                                .height(6.dp)
+                                                .background(if (tone == "field") colors.muted else colors.named(tone), CircleShape),
+                                        )
+                                    }
                                 }
-                                spent.amount?.let { Say(w.money(it), weight = FontWeight.Medium) }
                             }
                         }
                     }
                 }
             }
         }
+        if (subscribed.isNotEmpty()) {
+            item {
+                Card {
+                    Say(pages.things_subscriptions, size = LetterSizes.s16, weight = FontWeight.SemiBold)
+                    val pays = money?.subscriptions.orEmpty().map { written(it.monthly, it.currency) }
+                    val sentence = pages.things_youPayMonthly(pays)
+                    Say(if (unused.isEmpty()) sentence else "$sentence ${pages.things_unused(unused.size)}")
+                    (if (everySubscription) subscribed else unused).forEach { one ->
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).heightIn(min = 44.dp).clickable(role = Role.Button) { change(one) }) {
+                                Say(one.title, weight = FontWeight.SemiBold, lines = 2)
+                                if (one in unused) {
+                                    dateOrNull(one.field("used").ifEmpty { null })?.let {
+                                        val since = it.month.getDisplayName(TextStyle.FULL, w.locale)
+                                        Say(pages.things_unusedSince(since), size = LetterSizes.s13, color = colors.muted)
+                                    }
+                                }
+                            }
+                            one.amount?.let { Say(w.money(it), weight = FontWeight.Medium) }
+                        }
+                    }
+                    if (subscribed.size > unused.size) {
+                        Button(
+                            if (everySubscription) pages.things_seeFewer else pages.things_seeAll(subscribed.size),
+                            { everySubscription = !everySubscription },
+                            look = Look.Quiet,
+                            height = 44.dp,
+                        )
+                    }
+                }
+            }
+        }
+        val last = money?.last.orEmpty()
+        if (last.isNotEmpty()) {
+            item {
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
+                    Say(pages.things_latest, size = LetterSizes.s16, weight = FontWeight.SemiBold)
+                    last.forEach { spent ->
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).heightIn(min = 52.dp).clickable(role = Role.Button) { change(spent) }) {
+                                Say(spent.title, weight = FontWeight.SemiBold, lines = 2)
+                                Say(added(state, spent), size = LetterSizes.s13, color = colors.muted)
+                            }
+                            spent.amount?.let { Say(w.money(it), weight = FontWeight.Medium) }
+                        }
+                    }
+                }
+            }
+        }
+    }
     writing?.let { form ->
         ThingForm(activity, state, form.kinds, form.item, { writing = null }, form.start) { askHelper(state, way, "recibo") }
     }
