@@ -69,7 +69,7 @@ impl Inner {
         &self,
         turn: &StartedTurn,
         result: &TurnResult,
-        context: u64,
+        (context, window): (u64, u64),
         at: i64,
     ) -> Option<i64> {
         let subscription = matches!(&turn.via, Via::Account(account)
@@ -81,7 +81,14 @@ impl Inner {
             && turn.step.is_none()
             && *result == TurnResult::Done
             && context >= self.summaries.least_tokens;
-        pays.then(|| at.saturating_add(millis(self.summaries.after)))
+        // Four fifths full, it is due: better while it rests than when the person comes back.
+        let due = window > 0 && context.saturating_mul(5) >= window.saturating_mul(4);
+        let after = if due {
+            self.summaries.due_after
+        } else {
+            self.summaries.after
+        };
+        pays.then(|| at.saturating_add(millis(after)))
     }
 
     /// When the next one is due. Not while one is being written: its end wakes the clock.

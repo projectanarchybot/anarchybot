@@ -358,6 +358,23 @@ impl Inner {
         }
     }
 
+    /// Stops a run of a routine that passed the time it may take, so that it does not hold the
+    /// next ones. What is given back says whether it did.
+    fn limit_time(&self, minutes: Option<u32>, stop: &CancellationToken) -> CancellationToken {
+        let over = CancellationToken::new();
+        if let Some(minutes) = minutes {
+            let (passed, stop) = (over.clone(), stop.clone());
+            let time = self.patience.run_minute.saturating_mul(minutes);
+            self.spawn(async move {
+                if stop.run_until_cancelled(sleep(time)).await.is_some() {
+                    passed.cancel();
+                    stop.cancel();
+                }
+            });
+        }
+        over
+    }
+
     /// Ends the requests nobody answered and goes on with what waited for a limit.
     async fn attend(self: &Arc<Self>) {
         self.expire().await;
@@ -435,12 +452,15 @@ impl Inner {
 
         let signals = self.signals(turn.id).await;
         let asked = signals.stop.clone();
-        // A stop of any of those answered together ends the request they share.
-        let stop = if turn.joined.is_empty() {
+        // A stop of any of those answered together ends the request they share. The end of the time
+        // a run may take stops it too, and that is not the person stopping it.
+        let stop = if turn.joined.is_empty() && turn.max_minutes.is_none() {
             asked.clone()
         } else {
             asked.child_token()
         };
+        let over = self.limit_time(turn.max_minutes, &stop);
+        let _timed = turn.max_minutes.map(|_| stop.clone().drop_guard());
         let together = self.together(&turn, &stop).await;
         let mut draft = Draft {
             inner: self,
@@ -549,6 +569,13 @@ impl Inner {
                 resets_at: None,
             });
         }
+        if over.is_cancelled() && !asked.is_cancelled() {
+            end.result = TurnResult::Failed(Failure {
+                kind: FailureKind::Overtime,
+                message: turn.max_minutes.unwrap_or_default().to_string(),
+                resets_at: None,
+            });
+        }
         if draft.unasked {
             if let Via::Tool(tool) = &ran.via {
                 self.tool_did_not_ask(tool.id.clone()).await;
@@ -559,7 +586,8 @@ impl Inner {
                 resets_at: None,
             });
         }
-        end.summarize_at = self.summarize_at(ran, &end.result, context, at);
+        let room = (context, u64::from(end.window));
+        end.summarize_at = self.summarize_at(ran, &end.result, room, at);
         let mut switch_to = None;
         if let TurnResult::Failed(failure) = &mut end.result
             && failure.kind == FailureKind::QuotaExceeded
@@ -569,7 +597,8 @@ impl Inner {
             failure.resets_at = resets_at;
             // What it already did is in the session, where it goes on without doing it again.
             end.session = end.session.filter(|_| did_something);
-            match self.at_limit(&ran.via, resets_at).await {
+            let since = turn.held_since.unwrap_or(at);
+            match self.at_limit(&ran.via, resets_at, turn.alone, since).await {
                 AtLimit::Stop => {}
                 AtLimit::Wait => end.result = TurnResult::Paused(failure.clone()),
                 AtLimit::Switch(account) => switch_to = Some(account),

@@ -364,6 +364,8 @@ const en: PageWords = {
       silent: 'No answer came.',
       unasked: 'It stopped without asking you.',
       off: 'The bot is turned off.',
+      overtime: 'It passed the time it may take.',
+      repeating: 'It kept repeating the same step.',
       other: 'Something went wrong.',
     },
     triedAgain: (name) => `${name} already tried again.`,
@@ -2263,7 +2265,7 @@ const en: PageWords = {
       outside_content: 'Pictures and links from outside', program: 'The program', restart: 'Restart', running: 'Running behind', bot_defaults: 'Bot defaults',
       silence: 'Silence', routine_skip: 'Routine held', new_bot: 'New bot', bot_does: 'What it does', bot_name: 'Name', bot_model: 'Which AI', bot_effort: 'Thinking',
       bot_tools: 'Tool', limit_month: 'Limit of the month', limit_day: 'Limit of the day', kept_part: 'Kept for you',
-      reserve_bot: 'Reserve', shortcuts: 'Simple requests at once', road_time: 'Travel time', routine_model: 'Which AI', many: 'Several changes',
+      reserve_bot: 'Reserve', shortcuts: 'Simple requests at once', road_time: 'Travel time', routine_model: 'Which AI', routine_limit: 'Time limit', many: 'Several changes',
       pause: 'Pause', hide: 'Hidden from the list',
     } as Record<string, string>,
     values: {

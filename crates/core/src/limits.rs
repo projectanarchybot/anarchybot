@@ -3,7 +3,8 @@
 
 use anarchy_engine::{FailureKind as EngineFailure, QuotaWindow};
 use anarchy_store::{
-    Account, AccountId, AgentId, Choices, ConversationId, Profile, Spare, StartedTurn, Via,
+    ASK_AFTER_MS, Account, AccountId, AgentId, Choices, ConversationId, Profile, Spare,
+    StartedTurn, Via,
 };
 
 use crate::{Core, CoreError, Event, Inner, checked, log, now};
@@ -45,7 +46,15 @@ pub(crate) fn has_room(account: &Account, now: i64) -> bool {
 }
 
 impl Inner {
-    pub(crate) async fn at_limit(&self, via: &Via, resets_at: Option<i64>) -> AtLimit {
+    /// What to do with what a limit stopped. `alone` is that of nobody at the screen, which waits
+    /// by itself; `since` is when it began to wait.
+    pub(crate) async fn at_limit(
+        &self,
+        via: &Via,
+        resets_at: Option<i64>,
+        alone: bool,
+        since: i64,
+    ) -> AtLimit {
         let choices = self.store.choices().await.unwrap_or_else(|error| {
             log("could not read what to do at a limit", &error);
             Choices::default()
@@ -63,7 +72,9 @@ impl Inner {
                 return AtLimit::Switch(other);
             }
         }
-        if choices.auto_wait && resets_at.is_some() {
+        // Past a day of waiting it asks instead.
+        let soon = resets_at.is_some_and(|back| back.saturating_sub(since) <= ASK_AFTER_MS);
+        if (alone || choices.auto_wait) && soon {
             AtLimit::Wait
         } else {
             AtLimit::Stop
@@ -154,6 +165,21 @@ impl Inner {
         next.session = None;
         (next.news, next.recalled) = self.store.whole_story(turn.id).await?;
         Ok(Some(next))
+    }
+
+    /// Takes up again what stopped because an account was signed out, now that it is in.
+    pub(crate) async fn signed_in_again(&self, account: AccountId) {
+        match self.store.signed_in_again(account, now()).await {
+            Ok(changed) => {
+                if !changed.is_empty() {
+                    self.wake.notify_one();
+                }
+                for conversation_id in changed {
+                    self.tell_activities(&conversation_id, None).await;
+                }
+            }
+            Err(error) => log("could not go on after signing in", &error),
+        }
     }
 
     /// Puts an account in use and takes up again what the limit stopped.

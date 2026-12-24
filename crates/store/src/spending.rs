@@ -201,7 +201,7 @@ pub(crate) fn over(
 }
 
 /// The first limit of which `part` was used.
-fn reached(
+pub(crate) fn reached(
     connection: &Connection,
     agent_id: Option<&AgentId>,
     at: i64,

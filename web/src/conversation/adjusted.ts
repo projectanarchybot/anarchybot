@@ -46,7 +46,7 @@ export function valueOf(setting: string, value: string): string {
   if (setting === MOVES) return value || t.adjust.stopped
   if (value.startsWith(UNTIL)) return t.adjust.until(shortDay(new Date(`${value.slice(UNTIL.length)}T00:00`)))
   if (setting === 'routine_model' && value === 'bot') return t.inside.sameAsBot
-  if (setting === 'road_time' && value !== 'off') return `${value} min`
+  if ((setting === 'road_time' && value !== 'off') || setting === 'routine_limit') return `${value} min`
   if (['bot_model', 'reserve_bot', 'routine_model'].includes(setting) && value.includes(':')) {
     return capitalized(rest!.replace(/^@[^:]*:/, '') || value.split(':').pop() || word)
   }

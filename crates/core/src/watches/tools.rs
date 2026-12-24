@@ -174,6 +174,7 @@ impl WatchRequest {
             place: Place::Same,
             rules: Rules {
                 model: None,
+                max_minutes: None,
                 until: None,
                 only_news: true,
                 check: check.map(|of| Check {

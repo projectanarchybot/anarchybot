@@ -15,6 +15,8 @@ pub struct Patience {
     pub command_margin: Duration,
     /// The limit of a command that names none: the longest the tools let one have.
     pub command: Duration,
+    /// A minute of the time a run of a routine may take.
+    pub run_minute: Duration,
 }
 
 impl Default for Patience {
@@ -27,6 +29,7 @@ impl Default for Patience {
             tool: minutes(6),
             command_margin: minutes(3),
             command: minutes(10),
+            run_minute: minutes(1),
         }
     }
 }
@@ -36,6 +39,8 @@ impl Default for Patience {
 pub struct Summaries {
     /// How long it must have been quiet.
     pub after: Duration,
+    /// How long, for one so long that it would be summed up on the person's return anyway.
+    pub due_after: Duration,
     /// Past this long quiet, the service may have forgotten the beginning.
     pub too_late: Duration,
     /// Only one at least this big pays for its summary.
@@ -46,6 +51,7 @@ impl Default for Summaries {
     fn default() -> Self {
         Self {
             after: Duration::from_secs(45 * 60),
+            due_after: Duration::from_secs(5 * 60),
             too_late: Duration::from_secs(58 * 60),
             least_tokens: 40_000,
         }

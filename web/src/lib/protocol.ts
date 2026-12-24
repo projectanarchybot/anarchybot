@@ -737,7 +737,7 @@ export type Switched = { account: string; why: 'limit' | 'changed' | 'spare' | '
 
 export type Chosen = { agentId: string; why: 'last' | 'role' | 'only' }
 
-export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'unasked' | 'off' | 'other'
+export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'unasked' | 'off' | 'overtime' | 'repeating' | 'other'
 
 /** What one agent is doing in a conversation. An agent with nothing to show has no activity. */
 export type Activity = { agentId: string } & (
@@ -1108,6 +1108,8 @@ export type RoutinePlan = {
   watch?: Watch
   /** Without one, its runs are of the model of the bot. */
   model?: ModelOfRoutine
+  /** The most a run may take, in minutes; an hour without one. */
+  maxMinutes?: number
 }
 
 export type ModelOfRoutine = { engine: Engine; model: string }

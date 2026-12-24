@@ -102,7 +102,14 @@ pub struct Rules {
     /// Without one, its runs are of the model of the bot, whatever it is then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<RoutineModel>,
+    /// The most a run may take, in minutes; without one, [`MOST_MINUTES`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_minutes: Option<u32>,
 }
+
+/// What a run may take when its routine says nothing of it: one that is stuck must not hold the
+/// next ones.
+pub const MOST_MINUTES: u32 = 60;
 
 /// What the person decides about a routine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -865,7 +872,7 @@ fn select(
     let sql = format!(
         "SELECT id, name, agent_id, task, enabled, schedule, zone, place, project_id,
             conversation_id, next_at, off_reason, flow_id, ends_on, only_news, check_first,
-            check_seen, watch, ring, model_engine, model
+            check_seen, watch, ring, model_engine, model, max_minutes
         FROM routines WHERE {filter}"
     );
     connection
@@ -898,6 +905,7 @@ fn select(
                         watch,
                         ring: row.get(18)?,
                         model: model_of_routine(row.get(19)?, row.get(20)?),
+                        max_minutes: row.get(21)?,
                     },
                 },
                 project_id: row.get(8)?,
@@ -1087,15 +1095,16 @@ pub(crate) fn write_routine(
     // Saved by the person, it starts over: no failures counted, and not paused.
     let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
             schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,
-            only_news, check_first, watch, owner, ring, model_engine, model)
+            only_news, check_first, watch, owner, ring, model_engine, model, max_minutes)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-            ?17, ?18, ?19, ?20, ?21)
+            ?17, ?18, ?19, ?20, ?21, ?22)
         ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
                 person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
             off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
             flow_id = ?12, ends_on = ?14, only_news = ?15, failures = 0, rested = 0,
             check_seen = iif(check_first IS ?16 AND watch IS ?17, check_seen, NULL),
-            check_first = ?16, watch = ?17, ring = ?19, model_engine = ?20, model = ?21";
+            check_first = ?16, watch = ?17, ring = ?19, model_engine = ?20, model = ?21,
+            max_minutes = ?22";
     connection.execute(
         sql,
         params![
@@ -1119,7 +1128,8 @@ pub(crate) fn write_routine(
             owner_of_new(connection, &by)?,
             plan.rules.ring,
             plan.rules.model.as_ref().map(|one| one.engine),
-            plan.rules.model.as_ref().map(|one| &one.model)
+            plan.rules.model.as_ref().map(|one| &one.model),
+            plan.rules.max_minutes
         ],
     )?;
     // Whoever saves a routine is there: nothing is left to be answered.

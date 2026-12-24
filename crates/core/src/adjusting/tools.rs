@@ -30,6 +30,7 @@ use crate::{
     general::MOST_AT_ONCE,
     now,
     planning::PLAN,
+    routines::LONGEST_RUN,
     toolbox::{asker_of, own_reply, own_use},
 };
 
@@ -566,12 +567,8 @@ impl Adjuster {
             Setting::RoutineModel if lower == THE_BOTS => Ok(lower),
             Setting::RoutineModel => self.inner.model_asked(asked).await,
             Setting::RoadTime if lower == "off" => Ok(lower),
-            Setting::RoadTime => lower
-                .parse::<u32>()
-                .ok()
-                .filter(|minutes| (1..=LONGEST_ROAD).contains(minutes))
-                .map(|minutes| minutes.to_string())
-                .ok_or(refused),
+            Setting::RoadTime => wanted_minutes(&lower, LONGEST_ROAD).ok_or(refused),
+            Setting::RoutineLimit => wanted_minutes(&lower, LONGEST_RUN).ok_or(refused),
             Setting::Reserve if lower == "off" => Ok(lower),
             Setting::Reserve => self.inner.model_asked(asked).await,
             Setting::BotEffort => one_of(&["fast", "balanced", "careful"]),
@@ -640,7 +637,8 @@ impl Adjuster {
             | Setting::RoutineDays
             | Setting::RoutineBot
             | Setting::RoutineSkip
-            | Setting::RoutineModel => self
+            | Setting::RoutineModel
+            | Setting::RoutineLimit => self
                 .inner
                 .store
                 .routines(of.project.clone(), Some(of.person.clone()))
@@ -1115,4 +1113,10 @@ mod tests {
         assert_eq!(time("25h"), None);
         assert_eq!(time("noon"), None);
     }
+}
+
+/// A count of minutes from one up to `most`.
+fn wanted_minutes(asked: &str, most: u32) -> Option<String> {
+    let minutes = asked.parse::<u32>().ok()?;
+    (1..=most).contains(&minutes).then(|| minutes.to_string())
 }

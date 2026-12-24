@@ -543,6 +543,7 @@ fn arriving(
                     watch: None,
                     ring: false,
                     model: None,
+                    max_minutes: None,
                 },
             };
             routines.push(routines::checked(plan)?.0);

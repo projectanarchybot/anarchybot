@@ -222,6 +222,8 @@ const en: Words = {
       silent: () => 'It stopped answering',
       unasked: () => 'It acted without asking, and was stopped',
       off: (_engine, message) => `${message} is off`,
+      overtime: (_engine, minutes) => `It passed ${minutes} minutes`,
+      repeating: (_engine, what) => `It kept repeating: ${what}`,
       other: (_engine, message) => message,
     },
     connect: 'Connect',

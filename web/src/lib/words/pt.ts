@@ -224,6 +224,8 @@ const pt = {
       silent: () => 'Parou de responder',
       unasked: () => 'Agiu sem pedir, e foi parado',
       off: (_engine: string, message: string) => `${message} está desligado`,
+      overtime: (_engine: string, minutes: string) => `Passou de ${minutes} minutos`,
+      repeating: (_engine: string, what: string) => `Ficava repetindo: ${what}`,
       other: (_engine: string, message: string) => message,
     },
     connect: 'Conectar',

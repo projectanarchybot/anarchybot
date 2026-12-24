@@ -564,6 +564,10 @@ text_enums! {
         Unasked = "unasked",
         /// What it works with is switched off. The message names it.
         Off = "off",
+        /// A run of a routine passed the time it may take.
+        Overtime = "overtime",
+        /// It went round the same steps after being told so. The message names them.
+        Repeating = "repeating",
         Other = "other",
     }
     /// Why the session an answer works in is not the one of the answer before it.
@@ -629,6 +633,8 @@ impl FailureKind {
             Self::Silent => "silent",
             Self::Unasked => "unasked",
             Self::Off => "off",
+            Self::Overtime => "overtime",
+            Self::Repeating => "repeating",
             Self::Other => "other",
         }
     }
@@ -1236,6 +1242,12 @@ pub struct StartedTurn {
     pub down: Option<Down>,
     /// It answers what a routine wrote.
     pub routine: bool,
+    /// Nobody is at the screen for it: a routine, an automation, a form or a step of a flow.
+    pub alone: bool,
+    /// Since when it has been going on by itself after a limit of the account.
+    pub held_since: Option<i64>,
+    /// The most a run of a routine may take.
+    pub max_minutes: Option<u32>,
     /// What the session does not know yet, oldest first.
     pub news: Vec<Line>,
     /// What a summary left of the messages before those, when the session begins.

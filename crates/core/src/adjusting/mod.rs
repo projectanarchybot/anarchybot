@@ -110,6 +110,7 @@ settings! {
     Reminded = "reminded",
     RoadTime = "road_time",
     RoutineModel = "routine_model",
+    RoutineLimit = "routine_limit",
 }
 
 /// What a setting is, for the tools and for the roles.
@@ -361,6 +362,12 @@ impl Setting {
                 Member,
                 "opus|sonnet|haiku|a Codex model|<service> <model>|bot; which: routine name",
                 "rotina modelo model routine trocar change",
+            ),
+            Self::RoutineLimit => row(
+                Shown,
+                Member,
+                "1-600 minutes; which: routine name",
+                "rotina tempo máximo demora passar routine time limit timeout longer",
             ),
         }
     }
