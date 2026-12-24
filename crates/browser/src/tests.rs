@@ -594,6 +594,25 @@ async fn pictures_are_taken_only_while_somebody_looks() -> Result<()> {
     assert!(frame.jpeg.starts_with(&[0xff, 0xd8]));
     viewer.received(&frame);
 
+    // Ones that are replaced before anybody takes them are not waited for, or no more would come.
+    let tick = "setInterval(() => document.body.append('.'), 50)";
+    page.evaluate(tick.to_owned()).await?;
+    for _ in 0..3 {
+        sleep(Duration::from_millis(500)).await;
+        for _ in 0..3 {
+            let taken = timeout(Duration::from_secs(10), async {
+                loop {
+                    if let Seen::Frame(frame) = viewer.next().await {
+                        return frame;
+                    }
+                }
+            })
+            .await
+            .context("the pictures stopped")?;
+            viewer.received(&taken);
+        }
+    }
+
     drop(viewer);
     sleep(Duration::from_millis(500)).await;
     let down = Request::Scroll {
