@@ -18,7 +18,7 @@ use anarchy_core::{Core, CoreError, now};
 use anarchy_store::{Looking, backups};
 use anarchy_tools::{DownloadError, Http, Wanted, download, read};
 use anyhow::{Context, Result, bail, ensure};
-use axum::{extract::State, http::StatusCode};
+use axum::{extract, http::StatusCode};
 use tokio::{process::Command, time::timeout};
 use tokio_util::sync::CancellationToken;
 
@@ -59,7 +59,7 @@ fn package() -> &'static str {
 pub(crate) const PATH: &str = "/program/update";
 
 /// Asks to update, as `updateProgram` does.
-pub(crate) async fn asked(State(app): State<Arc<App>>) -> StatusCode {
+pub(crate) async fn asked(extract::State(app): extract::State<Arc<App>>) -> StatusCode {
     match app.update_program() {
         true => StatusCode::ACCEPTED,
         false => StatusCode::CONFLICT,

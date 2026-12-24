@@ -37,7 +37,8 @@ export type Item = { id: string; name: string; size: number }
 export type Look = { theme: 'a' | 'b' }
 export type Area = 'x' | 'y'
 export const WORDS = ['u', 'v'] as const
-export type Data = { count: number }
+export type Data = { count: number; note?: NonNullable<Note> }
+export type Note = 'n' | null
 export type Heard =
   | ({ type: 'reply'; request: number; error?: string } & Partial<Data>)
   | { type: 'changed'; look: Look['theme']; words: (typeof WORDS)[number][]; all: Record<Area, Item> }
@@ -76,6 +77,7 @@ test('removing, renaming, changing a type or requiring more is found', () => {
     ['request: number; error', 'request?: number; error', /request: it may now be left out/],
     ["type: 'changed';", "type: 'moved';", /receive\.changed: it is gone/],
     ['count: number', 'count: string', /count: now it may be any string/],
+    ['NonNullable<Note>', 'Note', /note: now it may be any null/],
     ['(typeof WORDS)[number][]', 'string[]', /words\[\]: now it may be any string/],
     ["['u', 'v']", "['u']", /words\[\]: "v" is gone/],
     ["'x' | 'y'", "'x'", /all\.y: it is gone/],

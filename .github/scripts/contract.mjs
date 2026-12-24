@@ -106,6 +106,7 @@ export function shapeOf(read, channels = CHANNELS) {
     if (name === 'Array' || name === 'ReadonlyArray') return { list: given[0] }
     if (name === 'Readonly') return given[0]
     if (name === 'Partial') return { partial: given[0] }
+    if (name === 'NonNullable') return { present: given[0] }
     if (name === 'Record') return { record: given }
     if (name === 'Pick') return { pick: given }
     if (name === 'Omit') return { omit: given }
@@ -163,6 +164,7 @@ function cases(shape, types) {
   if ('fields' in shape) return [object(shape.fields)]
   if ('list' in shape) return [{ kind: 'list', item: shape.list }]
   if ('map' in shape) return [{ kind: 'map', item: shape.map }]
+  if ('present' in shape) return cases(shape.present, types).filter((one) => one.kind !== 'null')
   if ('tuple' in shape) return [{ kind: 'tuple', items: shape.tuple }]
   const changed = (inner, change) =>
     cases(inner, types).map((one) => (one.kind === 'object' ? object(change(Object.entries(one.fields))) : one))

@@ -17,6 +17,8 @@ RUN docker/sherpa-lib /sherpa > /sherpa.dir
 COPY crates crates
 RUN --mount=type=bind,from=web,source=/web/node_modules,target=/modules docker/notices /modules > /NOTICES.txt
 COPY web/content-security-policy.txt web/
+# The page of a form is drawn with the colours of the screen.
+COPY web/src/app.css web/src/
 COPY --from=web /web/dist /screen
 RUN SHERPA_ONNX_LIB_DIR=$(cat /sherpa.dir) ANARCHY_WEB=/screen cargo build --release --locked \
     --bin anarchy-bot --bin anarchy-voice --features anarchy-voice/sherpa \
