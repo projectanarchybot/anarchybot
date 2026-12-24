@@ -69,7 +69,8 @@ async fn looked(team: &Team, at: i64) -> Result<()> {
     until_routine(team, &mut events, |routine| {
         routine.runs.iter().any(|run| run.quiet)
     })
-    .await
+    .await?;
+    Ok(())
 }
 
 #[tokio::test]
