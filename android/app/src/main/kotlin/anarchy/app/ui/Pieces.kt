@@ -94,6 +94,8 @@ fun Say(
     style = size.style(color, weight, family).copy(textAlign = align),
     maxLines = lines,
     overflow = TextOverflow.Ellipsis,
+    // A word broken into lines is taken by the sizing as one that fits.
+    softWrap = !fitted,
     // The least is a length on the screen: in letters it would grow with them, and nothing would fit.
     autoSize =
         if (fitted) {
