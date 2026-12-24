@@ -35,6 +35,7 @@ const SAID = [
   'appNotes', 'form.shape', 'form.color', 'form.shapes', 'form.colors', 'unreachable', 'sayNow', 'sayAfter',
   'newConversation', 'askMe', 'readBy', 'cancel', 'close', 'copy', 'copied', 'toEnd', 'emptyTitle', 'notStarted', 'tomorrow', 'app',
   'voice.listen', 'voice.recording', 'voice.unheard', 'voice.failedToHear', 'call.states', 'call.phone',
+  'routinesPage.none', 'automations.none',
 ]
 /** Looked up by a name that comes from the server, so they stay tables. */
 const TABLES = ['requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes', 'form.colors', 'apps', 'settingsPage.groups']

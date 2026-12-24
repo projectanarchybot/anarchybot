@@ -30,6 +30,9 @@ data class TeamState(
 ) {
     val me: String get() = workspace?.me?.id ?: OWNER
 
+    /** Whether who is here is the owner, which the server says by saying nothing of who is. */
+    val owns: Boolean get() = workspace?.me?.role.let { it == null || it == OWNER }
+
     /** Who can still be talked to, the person's assistant first. */
     val bots: List<Agent>
         get() {

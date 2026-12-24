@@ -102,7 +102,6 @@ private fun Here.BotRow(bot: Agent) {
 fun Here.More() {
     val w = LocalWords.current
     val items = graph.day.items
-    val owner = state.workspace?.me?.role == "owner"
     Screen {
         Strong(w.app_watch_more, 15f, 20f)
 
@@ -129,6 +128,6 @@ fun Here.More() {
         if (state.workspace?.voice == "on") Entry(w.app_watch_record, Icons.mic, Colors.violet) { open(Page.Record) }
         row(appName("uso"), "uso", Page.Usage)
         Entry(w.app_watch_pauseAll, Icons.pause, Colors.ink) { open(Page.Pause) }
-        if (owner) Entry(w.app_server, Icons.server, Colors.green) { open(Page.Server) }
+        if (state.owns) Entry(w.app_server, Icons.server, Colors.green) { open(Page.Server) }
     }
 }

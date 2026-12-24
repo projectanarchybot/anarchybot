@@ -87,6 +87,7 @@ fun Here.Routines() {
     val routines = asked("routines", Listed.serializer(Routine.serializer())) { Commands.routines() }?.list
     Screen {
         Strong(appName("rotinas"), 15f, 20f)
+        if (routines?.isEmpty() == true) Say(w.routinesPage_none, color = Colors.muted)
         routines?.forEach { routine ->
             val next = routine.next?.takeIf { routine.on }?.let { "${day(it)}, ${time(it)}" }
             Line(
@@ -106,10 +107,12 @@ fun Here.Routines() {
 
 @Composable
 fun Here.Automations() {
+    val w = LocalWords.current
     var turned by remember { mutableStateOf(mapOf<String, Boolean>()) }
     val automations = asked("automations", Listed.serializer(Automation.serializer())) { Commands.automations() }?.list
     Screen {
         Strong(appName("automacoes"), 15f, 20f)
+        if (automations?.isEmpty() == true) Say(w.automations_none, color = Colors.muted)
         automations?.forEach { automation ->
             val on = turned[automation.id] ?: automation.on
             Line(
@@ -153,16 +156,18 @@ fun Here.Usage() {
     val accounts = asked("accountLimits", ListSerializer(AccountLimit.serializer())) { Commands.accountLimits() }.orEmpty()
     val account = accounts.find { it.inUse } ?: accounts.firstOrNull()
     val window = account?.windows?.maxByOrNull { it.usedPercent ?: 0.0 }
+    // The name the person gave it, or else that of the tool.
+    val called = account?.run { name.ifEmpty { engine.orEmpty().replaceFirstChar(Char::uppercase) } }
     Screen(gap = 10.dp) {
         val used = window?.usedPercent
         if (account == null || used == null) {
             Strong(appName("uso"), 15f, 20f)
-            account?.let { Small(it.name.ifEmpty { it.engine.orEmpty() }) }
+            called?.let { Small(it) }
             Say("—", color = Colors.muted)
         } else {
             Ring((used / 100).toFloat(), Colors.green, 150.dp) {
                 Strong("${used.roundToInt()}%", 30f, 38f)
-                Small(account.name.ifEmpty { account.engine.orEmpty().replaceFirstChar(Char::uppercase) })
+                called?.let { Small(it) }
             }
             window.resetsAt?.let { Small(w.app_watch_renews("${day(it)}, ${time(it)}")) }
         }
