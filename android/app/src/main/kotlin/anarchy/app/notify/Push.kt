@@ -2,8 +2,10 @@
 // app, so the deliverer reads nothing of it.
 package anarchy.app.notify
 
+import anarchy.app.Graph
 import anarchy.app.graph
 import anarchy.shared.contract.Wire
+import anarchy.shared.state.Session
 import android.app.Activity
 import android.content.Context
 import kotlinx.coroutines.CompletableDeferred
@@ -18,6 +20,9 @@ import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
 
 private const val PATIENCE_MS = 8_000L
+
+/** The tag the server puts on the notice of a call (crates/core/src/calls). */
+private const val CALLING = "calling"
 
 @Serializable
 private data class Told(
@@ -91,7 +96,9 @@ class Push : PushService() {
         val graph = graph
         val session = graph.session ?: return
         val context = applicationContext
-        Notices.show(context, graph.words(), Notice(told.tag, told.title, told.body, told.url))
+        val notice = Notice(told.tag, told.title, told.body, told.url)
+        if (told.tag == CALLING) return waitForTheRing(graph, session, notice)
+        Notices.show(context, graph.words(), notice)
         // The message does not say what is asked, so the server does, and the notice gains its buttons.
         val conversationId = told.url.removePrefix("#/conversa/").takeIf { it != told.url } ?: return
         // What was kept on the device may still list a request answered since.
@@ -111,6 +118,21 @@ class Push : PushService() {
                 val words = graph.words()
                 Notices.show(context, words, noticeOf(request, name, words))
             }
+            letGo()
+        }
+    }
+
+    /** A bot calls: the link is opened so that it rings as a call. One no longer ringing is only told. */
+    private fun waitForTheRing(
+        graph: Graph,
+        session: Session,
+        notice: Notice,
+    ) {
+        val context = applicationContext
+        val letGo = graph.hold()
+        graph.scope.launch {
+            val rings = withTimeoutOrNull(PATIENCE_MS) { session.state.first { it.phone.ringing != null } }
+            if (rings == null || !Notices.allowed(context)) Notices.show(context, graph.words(), notice)
             letGo()
         }
     }

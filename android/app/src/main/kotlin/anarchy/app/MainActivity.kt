@@ -14,8 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Where a notice may lead: the first screen or a conversation, as the addresses of the web. */
-private val PLACE = Regex("#/(conversa/[A-Za-z0-9_-]{1,64})?")
+/** Where a notice may lead: the first screen, a conversation or its call, as the addresses of the web. */
+private val PLACE = Regex("#/((conversa|ligacao)/[A-Za-z0-9_-]{1,64})?")
 
 const val EXTRA_PLACE = "place"
 

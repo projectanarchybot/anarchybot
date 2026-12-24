@@ -3,6 +3,7 @@
 package anarchy.app.screens
 
 import anarchy.app.MainActivity
+import anarchy.app.call.From
 import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
@@ -16,6 +17,7 @@ import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
+import anarchy.shared.state.rows
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import anarchy.shared.state.Card as Held
+import anarchy.shared.state.Row as Told
 
 @Composable
 fun ChatScreen(
@@ -59,6 +63,10 @@ fun ChatScreen(
     var after by rememberSaveable(id) { mutableStateOf(false) }
     var attaching by rememberSaveable(id) { mutableStateOf(false) }
     var listing by rememberSaveable(id) { mutableStateOf(false) }
+    // The cards of calls and meetings whose words are shown.
+    var opened by rememberSaveable(id) { mutableStateOf(arrayListOf<String>()) }
+    val call = rememberCaller(activity) { way.go(Place.Call(it)) }
+    val going = conversation?.meetings?.find { it.state == "going" }
 
     // What the server does not give without being asked, and who is looking.
     DisposableEffect(id) {
@@ -95,6 +103,22 @@ fun ChatScreen(
         val names = agents.joinToString(", ") { it.name }
         val attachments = conversation?.attachments.orEmpty()
         Header(conversation?.title?.ifEmpty { null } ?: names.ifEmpty { w.newConversation }, way::back, under = names) {
+            if (id != null && state.participates) {
+                val calls = state.workspace?.calls == true
+                when {
+                    agentIds.size == 1 -> {
+                        if (calls) IconButton(Icons.phone, w.call_phone, { call(id, agentIds.first(), From.New) })
+                    }
+
+                    agentIds.size > 1 && going == null -> {
+                        IconButton(Icons.phone, w.meetings_start, { way.go(Place.Meeting(id)) })
+                    }
+
+                    going != null && calls && graph.call == null -> {
+                        IconButton(Icons.phone, w.meetings_join, { call(id, going.chair, From.New) })
+                    }
+                }
+            }
             if (attachments.isNotEmpty()) {
                 IconButton(Icons.paperclip, "${w.conversationMenu_attachments}, ${attachments.size}", { listing = !listing })
             }
@@ -103,6 +127,7 @@ fun ChatScreen(
             }
         }
         Line(state, Modifier.padding(horizontal = 16.dp)) { graph.tell { retryNow() } }
+        going?.let { MeetingStrip(activity, state, it) }
         if (listing) {
             Card(Modifier.padding(horizontal = 16.dp)) {
                 attachments.forEach { Say(it.name, lines = 2) }
@@ -110,6 +135,11 @@ fun ChatScreen(
         }
 
         val messages = conversation?.messages.orEmpty()
+        val rows = conversation?.rows(opened.toSet()).orEmpty()
+
+        fun toggle(card: String) {
+            opened = ArrayList(if (card in opened) opened - card else opened + card)
+        }
         val list = rememberLazyListState()
         val nearOldest by remember(list) {
             derivedStateOf {
@@ -134,8 +164,30 @@ fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Top),
             contentPadding = PaddingValues(16.dp),
         ) {
-            items(messages.asReversed(), key = { it.id }, contentType = { it.agentId == null }) { message ->
-                MessageRow(activity, state, message, queued = message.id in state.queued)
+            items(
+                rows.asReversed(),
+                key = {
+                    when (it) {
+                        is Told.Said -> it.message.id
+                        is Told.Stood -> it.card.id
+                    }
+                },
+                contentType = { (it as? Told.Said)?.message?.agentId == null },
+            ) { row ->
+                when (row) {
+                    is Told.Said -> {
+                        MessageRow(activity, state, row.message, queued = row.message.id in state.queued)
+                    }
+
+                    is Told.Stood -> {
+                        val card = row.card
+                        val open = card.id in opened
+                        when (card) {
+                            is Held.OfCall -> CallCard(card.call, open) { toggle(card.id) }
+                            is Held.OfMeeting -> RecordCard(activity, state, card.meeting, open) { toggle(card.id) }
+                        }
+                    }
+                }
             }
         }
 
@@ -149,6 +201,7 @@ fun ChatScreen(
                     }
                 }
             }
+            OnCall(activity, state, way)
             refused?.let { Failure(w.notDelivered(w.refusal[it.first] ?: it.first)) }
             activities.forEach { doing -> Pill(state, doing) { graph.tell { if (id != null) stopOrResume(id, doing) } } }
             if (working != null) {

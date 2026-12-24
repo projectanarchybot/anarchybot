@@ -158,7 +158,7 @@ private fun CarCard(activity: MainActivity) {
 
 /** One of a few, side by side; they go on to the next line when the letters are large. */
 @Composable
-private fun Choice(
+fun Choice(
     options: List<Pair<String, String>>,
     chosen: String,
     choose: (String) -> Unit,

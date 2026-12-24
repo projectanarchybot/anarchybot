@@ -44,3 +44,16 @@ fun whenOf(at: Long): String {
         else -> DateFormat.getDateFormat(context).format(date)
     }
 }
+
+/** When something of the past was: "Hoje, 14:33", "Ontem, 09:10", or the day when farther. */
+@Composable
+fun writtenAt(at: Long): String {
+    val w = LocalWords.current
+    val day =
+        when {
+            DateUtils.isToday(at) -> w.today
+            DateUtils.isToday(at + DateUtils.DAY_IN_MILLIS) -> w.yesterday
+            else -> return DateUtils.formatDateTime(LocalContext.current, at, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+        }
+    return "${day.replaceFirstChar(Char::uppercase)}, ${DateFormat.getTimeFormat(LocalContext.current).format(Date(at))}"
+}

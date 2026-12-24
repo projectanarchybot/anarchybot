@@ -30,9 +30,12 @@ class ContractTest {
 
     @Test
     fun theServerHasEveryCommandTheAppSends() {
-        // Those of a call are apart, each with its name written.
-        val ofCalls = Regex("rename = \"(\\w+)\"").findAll(body("CallCommand")).map { it.groupValues[1] }
-        assertEquals(emptyList<String>(), COMMANDS_SENT - variants("Command") - ofCalls.toSet())
+        // Those of a call and of a meeting are apart, each with its name written.
+        val apart =
+            listOf("CallCommand", "MeetingCommand").flatMap { kind ->
+                Regex("rename = \"(\\w+)\"").findAll(body(kind)).map { it.groupValues[1] }
+            }
+        assertEquals(emptyList<String>(), COMMANDS_SENT - variants("Command") - apart.toSet())
     }
 
     @Test

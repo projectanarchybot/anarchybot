@@ -24,16 +24,12 @@ val COMMANDS_SENT =
         "answerSaid",
         "listening",
         "arrange",
-        "callStart",
-        "callBack",
-        "callHangUp",
-        "callPlayed",
         "home",
         "addBot",
         "settings",
         "subscribe",
         "unsubscribe",
-    )
+    ) + CALL_COMMANDS
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
 class Command(
@@ -156,37 +152,6 @@ object Commands {
                 put("pinned", false)
             },
         )
-
-    fun callStart(
-        conversationId: String,
-        language: String,
-    ) = Command(
-        "callStart",
-        buildJsonObject {
-            put("conversationId", conversationId)
-            put("language", language)
-            put("phone", true)
-        },
-    )
-
-    /** The line of this app's call came back. */
-    fun callBack(callId: String) = Command("callBack", buildJsonObject { put("callId", callId) })
-
-    fun callHangUp(callId: String) = Command("callHangUp", buildJsonObject { put("callId", callId) })
-
-    /** The latest sentence that began to sound, and whether all the sound has played. */
-    fun callPlayed(
-        callId: String,
-        sentence: Int,
-        done: Boolean,
-    ) = Command(
-        "callPlayed",
-        buildJsonObject {
-            put("callId", callId)
-            put("sentence", sentence)
-            put("done", done)
-        },
-    )
 
     fun home() = Command("home", JsonObject(emptyMap()))
 

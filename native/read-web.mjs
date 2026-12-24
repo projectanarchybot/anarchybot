@@ -32,11 +32,11 @@ const SAID = [
   'conversationMenu', 'enter', 'homePage', 'requests', 'themes', 'settingsPage.groups', 'people.roles', 'form.name',
   'form.does', 'form.newAgent', 'attachments', 'authorize', 'authorizeAlways', 'authorizeTurn', 'sendingAnswer',
   'refuse', 'answers', 'goOn', 'stopHere', 'wants', 'appsPage.work', 'appsPage.note', 'appsPage.search', 'appsPage.tip',
-  'appNotes', 'form.shape', 'form.color', 'form.shapes', 'form.colors', 'unreachable', 'sayNow', 'sayAfter',
-  'newConversation', 'askMe', 'readBy', 'cancel', 'close', 'copy', 'copied', 'toEnd', 'emptyTitle', 'notStarted', 'tomorrow', 'app',
+  'appNotes', 'form.save', 'form.shape', 'form.color', 'form.shapes', 'form.colors', 'unreachable', 'sayNow', 'sayAfter',
+  'newConversation', 'askMe', 'readBy', 'cancel', 'close', 'copy', 'copied', 'toEnd', 'emptyTitle', 'notStarted', 'tomorrow', 'app', 'call', 'meetings', 'board.up', 'board.down',
 ]
 /** Looked up by a name that comes from the server, so they stay tables. */
-const TABLES = ['requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes', 'form.colors', 'apps', 'settingsPage.groups']
+const TABLES = ['requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes', 'form.colors', 'apps', 'settingsPage.groups', 'call.states', 'meetings.every']
 
 async function readWords(language) {
   const first = (await load(`src/lib/words/${language}.ts`)).default
@@ -131,7 +131,7 @@ function formula(written, name) {
 }
 
 /** Built code no longer says the types: the name of the parameter does. */
-const NUMBERS = new Set(['n', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left'])
+const NUMBERS = new Set(['n', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'requests', 'count', 'at', 'of'])
 const typeOf = (name) => (NUMBERS.has(name) ? 'number' : 'string')
 
 /** The colours and the sizes of the letters of the web. */

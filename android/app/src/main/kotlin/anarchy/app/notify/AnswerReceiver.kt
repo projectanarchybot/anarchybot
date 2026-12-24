@@ -25,7 +25,7 @@ class AnswerReceiver : BroadcastReceiver() {
         intent: Intent,
     ) {
         if (intent.action == HANG_UP) {
-            context.graph.carCall?.hangUp()
+            context.graph.call?.hangUp()
             return
         }
         val tag = intent.getStringExtra(TAG) ?: return

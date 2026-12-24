@@ -130,6 +130,22 @@ fun BotFace(
     Canvas(modifier.size(size)) { onGrid(GRID) { face(shape, tone, eyes, size.value, state, move) } }
 }
 
+/** Only the body of a bot, without its face, as the echoes of who speaks. */
+@Composable
+fun BotBody(
+    shape: String,
+    tone: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+) {
+    Canvas(modifier.size(size)) { onGrid(GRID) { body(shape, tone) } }
+}
+
+private fun DrawScope.body(
+    shape: String,
+    tone: Color,
+) = drawPath(pathOf(Bodies[shape] ?: Bodies.getValue("petals")), tone)
+
 private fun DrawScope.face(
     shape: String,
     tone: Color,
@@ -138,7 +154,7 @@ private fun DrawScope.face(
     state: String?,
     move: Float,
 ) {
-    drawPath(pathOf(Bodies[shape] ?: Bodies.getValue("petals")), tone)
+    body(shape, tone)
     drawRoundRect(DARK_PIECE, Offset(6.8f, 12f), Size(26.4f, 14.4f), CornerRadius(7.2f))
     look(eyes, shownAt, state, move)
 }

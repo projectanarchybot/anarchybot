@@ -1,7 +1,10 @@
 // The one thing that lives as long as the process: the server the app is in and what it knows of it.
 package anarchy.app
 
-import anarchy.app.car.CarCall
+import anarchy.app.call.Ear
+import anarchy.app.call.LiveCall
+import anarchy.app.call.microphone
+import anarchy.app.call.rings
 import anarchy.app.car.Library
 import anarchy.app.car.Templates
 import anarchy.app.notify.Notices
@@ -103,8 +106,14 @@ class Graph(
 
     private var holders = 0
 
-    /** The one call of the car, while there is one: as the web keeps one in a tab. */
-    @Volatile var carCall: CarCall? = null
+    /** The one call of this device, while there is one: as the web keeps one in a tab. */
+    var call by mutableStateOf<LiveCall?>(null)
+
+    /** Where the voice of the person comes from. A test speaks for itself. */
+    var ears: () -> Ear = ::microphone
+
+    /** The conversation whose call could not be made and why, until the person has seen it. */
+    var callProblem by mutableStateOf<Pair<String, String>?>(null)
 
     /** Whether a screen of the app is in front of the person. */
     @Volatile var visible = false
@@ -136,7 +145,12 @@ class Graph(
                 "language" -> choices.language(value)
             }
         }
+        rings(context, scope, made)
         return made
+    }
+
+    fun callFailed(conversationId: String) {
+        callProblem = conversationId to words().call_failed
     }
 
     fun carTrial(on: Boolean) {
@@ -180,7 +194,7 @@ class Graph(
 
     fun leave() {
         val before = session ?: return
-        carCall?.hangUp()
+        call?.hangUp()
         Library.quiet()
         carTrial(false)
         session = null

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -86,7 +87,8 @@ fun Title(
     size: LetterSize = LetterSizes.s28,
 ) = Say(text, modifier.semantics { heading() }, size, weight = FontWeight.SemiBold)
 
-enum class Look { Outline, Strong, Quiet }
+/** `Light` is the one of the black pill. */
+enum class Look { Outline, Strong, Quiet, Light, Danger }
 
 /** As web/src/ui/Button.svelte: a pill, never smaller than the finger. */
 @Composable
@@ -104,6 +106,8 @@ fun Button(
             Look.Strong -> colors.onStrong
             Look.Quiet -> colors.muted
             Look.Outline -> colors.ink
+            Look.Light -> colors.pill
+            Look.Danger -> colors.redInk
         }
     Box(
         modifier
@@ -115,6 +119,8 @@ fun Button(
                     Look.Strong -> Modifier.background(colors.strong)
                     Look.Outline -> Modifier.background(colors.panel).border(1.dp, colors.line, CircleShape)
                     Look.Quiet -> Modifier
+                    Look.Light -> Modifier.background(Color.White)
+                    Look.Danger -> Modifier.background(colors.redSoft)
                 },
             ).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 8.dp),
@@ -287,22 +293,28 @@ fun Count(
     }
 }
 
-/** A line that is on or off, the whole of it to touch. */
+/** A line that is on or off, the whole of it to touch. `content` takes the place of the label. */
 @Composable
 fun Switch(
     label: String,
     on: Boolean,
+    enabled: Boolean = true,
+    content: (@Composable RowScope.() -> Unit)? = null,
     change: (Boolean) -> Unit,
 ) {
     val colors = LocalColors.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, role = Role.Switch, onValueChange = change),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, enabled, Role.Switch, onValueChange = change),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        Say(label, Modifier.weight(1f))
+        if (content == null) Say(label, Modifier.weight(1f)) else content()
         Box(
-            Modifier.size(width = 48.dp, height = 28.dp).background(if (on) colors.strong else colors.line, CircleShape).padding(3.dp),
+            Modifier
+                .alpha(if (enabled) 1f else 0.6f)
+                .size(width = 48.dp, height = 28.dp)
+                .background(if (on) colors.strong else colors.line, CircleShape)
+                .padding(3.dp),
             if (on) Alignment.CenterEnd else Alignment.CenterStart,
         ) { Box(Modifier.size(22.dp).background(colors.thumb, CircleShape)) }
     }

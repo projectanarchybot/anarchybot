@@ -35,6 +35,7 @@ private const val MOST_DOUBLINGS = 10
 /** The first byte of a binary frame says what the rest is (crates/server/src/talking.rs). */
 private const val MICROPHONE: Byte = 1
 private const val SPEECH: Byte = 2
+private const val PICTURE: Byte = 3
 
 sealed interface LinkState {
     data object Connecting : LinkState
@@ -187,8 +188,16 @@ class Link(
         )
 
     /** What the microphone of a call took: dropped while there is no connection. */
-    fun microphone(samples: ByteArray) {
-        if (open) socket?.send(byteArrayOf(MICROPHONE, *samples).toByteString())
+    fun microphone(samples: ByteArray) = binary(MICROPHONE, samples)
+
+    /** What the camera of a call sees: nothing ends the showing. */
+    fun picture(jpeg: ByteArray) = binary(PICTURE, jpeg)
+
+    private fun binary(
+        kind: Byte,
+        rest: ByteArray,
+    ) {
+        if (open) socket?.send(byteArrayOf(kind, *rest).toByteString())
     }
 
     private fun write(frame: String) {
@@ -284,7 +293,7 @@ class Link(
                 } else if (frame.seq != null) {
                     shown[frame.conversationId] = frame.seq
                 }
-            is Frame.Look, is Frame.Call -> Unit
+            is Frame.Look, is Frame.Call, is Frame.Phoned -> Unit
         }
         if (frame !is Frame.Reply) listener.frame(frame)
     }

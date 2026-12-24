@@ -4,6 +4,7 @@ package anarchy.shared.state
 import anarchy.shared.contract.Agent
 import anarchy.shared.contract.Conversation
 import anarchy.shared.contract.Home
+import anarchy.shared.contract.Phone
 import anarchy.shared.contract.Workspace
 import anarchy.shared.link.LinkState
 
@@ -27,8 +28,12 @@ data class TeamState(
     /** Why the last message of a conversation did not go, and what it said. */
     val refused: Map<String, Pair<String, String>> = emptyMap(),
     val sending: List<Sending> = emptyList(),
+    val phone: Phone = Phone(),
 ) {
     val me: String get() = workspace?.me?.id ?: OWNER
+
+    /** A viewer reads, and neither writes, calls nor meets. */
+    val participates: Boolean get() = workspace?.me?.role != "viewer"
 
     /** Who can still be talked to, the person's assistant first. */
     val bots: List<Agent>

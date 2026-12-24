@@ -40,6 +40,9 @@ data class Agent(
     val color: String = "blue",
     val removed: Boolean = false,
     val freeSince: Long? = null,
+    /** What runs it and on which model, which say whether it sees what is shown to it. */
+    val engine: String = "",
+    val model: String = "",
 )
 
 @Serializable
@@ -124,6 +127,8 @@ data class Workspace(
     val conversations: List<ConversationSummary> = emptyList(),
     val requests: List<Request> = emptyList(),
     val live: List<Live> = emptyList(),
+    /** What a call needs is on the server. */
+    val calls: Boolean = false,
 )
 
 @Serializable
@@ -174,6 +179,10 @@ data class Conversation(
     val hasOlder: Boolean = false,
     val activities: List<Activity> = emptyList(),
     val attachments: List<Attachment> = emptyList(),
+    /** The ended calls, the oldest first. */
+    val calls: List<CallRecord> = emptyList(),
+    /** The one marked or going on, and the ended ones, the oldest first. */
+    val meetings: List<Meeting> = emptyList(),
 )
 
 @Serializable
@@ -234,4 +243,7 @@ data class CallNews(
     val state: String? = null,
     val number: Int = 0,
     val text: String = "",
+    val markdown: String = "",
+    val minutes: Int = 0,
+    val why: String? = null,
 )
