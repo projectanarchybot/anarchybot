@@ -94,7 +94,8 @@ async function linkedPanel(page: Page, server: RealServer, context: BrowserConte
   await panel.getByRole('textbox', { name: 'Endereço' }).fill(new URL(server.link).origin)
   await panel.getByRole('textbox', { name: 'Código' }).fill(code)
   await press(panel, 'Ligar')
-  await expect(panel.getByText('Nunca entra em banco')).toBeVisible()
+  // A device is written and a second Chrome is at work: a machine of Windows took over 5 s of it.
+  await expect(panel.getByText('Nunca entra em banco')).toBeVisible({ timeout: 20_000 })
   return panel
 }
 
