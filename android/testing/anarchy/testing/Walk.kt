@@ -54,12 +54,14 @@ abstract class Walk {
             it.readBytes().decodeToString()
         }
 
+    /** What was on screen when the walk gave up, which is gone by the time the run is over. */
+    private fun stuck() = keep("stuck", instrumentation.uiAutomation.takeScreenshot())
+
     protected fun await(matcher: SemanticsMatcher) {
         try {
             compose.waitUntil(PATIENCE_MS) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
         } catch (never: ComposeTimeoutException) {
-            // What was on screen instead, which is gone by the time the run is over.
-            keep("stuck", instrumentation.uiAutomation.takeScreenshot())
+            stuck()
             compose.onAllNodes(isRoot()).printToLog("stuck")
             throw AssertionError("never ${matcher.description}", never)
         }
@@ -120,7 +122,10 @@ abstract class Walk {
     ) {
         val end = SystemClock.uptimeMillis() + PATIENCE_MS
         while (!holds()) {
-            assertTrue(otherwise, SystemClock.uptimeMillis() < end)
+            if (SystemClock.uptimeMillis() >= end) {
+                stuck()
+                throw AssertionError(otherwise)
+            }
             SystemClock.sleep(LOOK_MS)
         }
     }
