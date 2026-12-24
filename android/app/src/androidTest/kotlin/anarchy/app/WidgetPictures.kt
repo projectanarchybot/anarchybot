@@ -25,6 +25,7 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
@@ -35,6 +36,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import java.io.File
 import java.time.LocalDate
@@ -151,6 +153,8 @@ private fun draw(
         view.layout(0, 0, width, height)
         made = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(made))
+        // Inside the line around it, the card is of the card colour and not of the line's.
+        assertEquals("the colour of the card", paint.palette.card.toArgb(), made.getPixel(paint.pixels(5), height / 2))
         named(view)
     }
     return made

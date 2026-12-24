@@ -45,7 +45,7 @@ fun Note(
         val drawn = note.art
         Picture(if (drawn == null) paint.mark(side) else paint.icon(drawn, side, note.color), side)
     }
-    Surface(paint, note.tap, words) {
+    Surface(paint, note.tap, words, padding = if (size.height < LOW.dp) LOW_PADDING else PADDING) {
         if (size.height < LOW.dp) {
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 art(32)
@@ -76,7 +76,7 @@ fun Ask(
     val said = "${words.talk}, ${words.app_withBot(ask.name)}"
     when {
         size.height < LOW.dp -> {
-            Surface(paint, ask.open, said, padding = 10) {
+            Surface(paint, ask.open, said, padding = LOW_PADDING) {
                 Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                     FaceOf(paint, ask.face, 44)
                     Gap(10)
@@ -316,7 +316,8 @@ private fun StageOf(
 ) = Column(GlanceModifier.width(width).said(stage.label), horizontalAlignment = Alignment.CenterHorizontally) {
     val face = stage.face
     if (face == null) {
-        Box(GlanceModifier.size(44.dp).shape(R.drawable.widget_circle, paint.color { outline }), Alignment.Center) {
+        val round = R.drawable.widget_oval
+        Outlined(paint, round, round, paint.color { outline }, 2, GlanceModifier.size(44.dp)) {
             Say(paint, paint.words.you, Type.Small, 40.dp)
         }
     } else {

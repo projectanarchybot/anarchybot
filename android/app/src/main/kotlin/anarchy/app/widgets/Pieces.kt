@@ -37,6 +37,9 @@ import androidx.glance.unit.ColorProvider
 
 internal const val PADDING = 16
 
+/** Of what is one line high. */
+internal const val LOW_PADDING = 10
+
 fun GlanceModifier.shape(
     drawable: Int,
     color: ColorProvider,
@@ -44,6 +47,23 @@ fun GlanceModifier.shape(
 
 /** Said by TalkBack in the place of its pictures. */
 fun GlanceModifier.said(words: String) = semantics { contentDescription = words }
+
+/**
+ * A line around the card colour. One shape over another: a shape of only a line comes out filled
+ * once the widget tints it.
+ */
+@Composable
+fun Outlined(
+    paint: Paint,
+    outer: Int,
+    inner: Int,
+    line: ColorProvider,
+    width: Int,
+    modifier: GlanceModifier,
+    content: @Composable () -> Unit = {},
+) = Box(modifier.shape(outer, line).padding(width.dp)) {
+    Box(GlanceModifier.fillMaxSize().shape(inner, paint.color { card }), Alignment.Center) { content() }
+}
 
 @Composable
 fun Say(
@@ -172,7 +192,8 @@ fun CheckRow(
                 Picture(paint.icon(Icons.check, 14), 14, tint = paint.color { card })
             }
         } else {
-            Box(GlanceModifier.size(24.dp).shape(R.drawable.widget_circle, paint.color { outline }), content = {})
+            val round = R.drawable.widget_oval
+            Outlined(paint, round, round, paint.color { outline }, 2, GlanceModifier.size(24.dp))
         }
         Gap(10)
         Column(GlanceModifier.defaultWeight()) {
@@ -193,17 +214,12 @@ fun Surface(
     padding: Int = PADDING,
     content: @Composable () -> Unit,
 ) {
-    Box(
-        GlanceModifier
-            .fillMaxSize()
-            .shape(R.drawable.widget_round_26, paint.color { card })
-            .clickable(paint.action(tap))
-            .said(words),
-    ) {
-        val edge = if (marked) R.drawable.widget_mark_26 else R.drawable.widget_line_26
+    Box(GlanceModifier.fillMaxSize().clickable(paint.action(tap)).said(words)) {
+        val inner = if (marked) R.drawable.widget_round_24 else R.drawable.widget_round_25
         val line = if (marked) paint.color { orange } else paint.color { line }
-        Box(GlanceModifier.fillMaxSize().shape(edge, line).padding(padding.dp)) {
-            Column(GlanceModifier.fillMaxSize()) {
+        val edge = if (marked) 2 else 1
+        Outlined(paint, R.drawable.widget_round_26, inner, line, edge, GlanceModifier.fillMaxSize()) {
+            Column(GlanceModifier.fillMaxSize().padding((padding - edge).dp)) {
                 Column(GlanceModifier.fillMaxWidth().defaultWeight()) { content() }
                 since?.let { Say(paint, it, Type.Small, 200.dp, paint.color { muted }) }
             }
