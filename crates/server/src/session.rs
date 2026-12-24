@@ -608,13 +608,13 @@ impl Session {
             }
             Command::AnswerImports { keep } => core.answer_imports(person, keep).await?,
             Command::MemoryFindings => {
-                let (list, off) = core.findings(person).await?;
-                return Ok(Some(Payload::Findings(Findings { list, off })));
+                let (list, every) = core.findings(person).await?;
+                return Ok(Some(Payload::Findings(Findings { list, every })));
             }
             Command::AnswerFinding { id, verdict } => {
                 core.answer_finding(person, id, verdict).await?;
             }
-            Command::SetTidying { off } => core.set_tidying_off(person, off).await?,
+            Command::SetTidying { every } => core.set_tidy_every(person, every).await?,
             Command::KeepDocument {
                 attachment_id,
                 title,

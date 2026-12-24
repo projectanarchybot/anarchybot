@@ -84,9 +84,9 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
         inner.end_idle_unkept().await;
         match inner.take_due_tidying(now()).await {
             // It waits for a model, and the clock waits for nobody.
-            Ok(looks) if !looks.is_empty() => {
+            Ok(due) if !due.is_empty() => {
                 let inner_of_looks = Arc::clone(&inner);
-                inner.spawn(async move { inner_of_looks.judge(looks, now()).await });
+                inner.spawn(async move { inner_of_looks.judge(due, now()).await });
             }
             Ok(_) => {}
             Err(error) => log("could not tidy the memory", &error),

@@ -250,7 +250,7 @@
     {"type": "answerImports", "keep": true},
     {"type": "memoryFindings"},
     {"type": "answerFinding", "id": "a", "verdict": "neither"},
-    {"type": "setTidying", "off": true},
+    {"type": "setTidying", "every": "month"},
     {"type": "keepDocument", "attachmentId": "a"},
     {"type": "documentFiles"},
     {"type": "removeSkill", "id": "a"},

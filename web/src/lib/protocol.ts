@@ -1345,7 +1345,9 @@ export type Finding = {
   suggestion: string
 }
 
-export type Findings = { list: Finding[]; off: boolean }
+/** How often the memory of a person is tidied. */
+export type TidyEvery = 'never' | 'week' | 'month'
+export type Findings = { list: Finding[]; every: TidyEvery }
 
 /** A page with the words searched for, and the piece of it around them. */
 export type PageFound = { id: string; title: string; before: string; match: string; after: string }
@@ -2652,7 +2654,7 @@ export type KnownQuestion =
   | { type: 'memoryFindings' }
   /** `join` takes the suggestion, `one` or `other` the one that holds. */
   | { type: 'answerFinding'; id: string; verdict: 'join' | 'one' | 'other' | 'neither' }
-  | { type: 'setTidying'; off: boolean }
+  | { type: 'setTidying'; every: TidyEvery }
   | { type: 'keepDocument'; attachmentId: string; title?: string }
   | { type: 'documentFiles' }
 

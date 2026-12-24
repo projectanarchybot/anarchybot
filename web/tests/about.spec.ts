@@ -43,6 +43,21 @@ test('a sentence is confirmed, kept at hand, corrected, forgotten and brought ba
   await expect(page).toHaveURL(/#\/conversa\/viagem/)
 })
 
+test('the memory is tidied as often as chosen', async ({ page }) => {
+  await open(page)
+  await press(page, 'Mais')
+  await press(page, 'Arrumar a memória')
+  const dialog = page.getByRole('dialog', { name: 'Arrumar a memória' })
+  await expect(dialog.getByRole('radio', { name: 'Toda semana' })).toBeChecked()
+  await dialog.getByRole('radio', { name: 'Todo mês' }).check()
+  await press(page, 'Salvar')
+  await expect(dialog).toHaveCount(0)
+
+  await press(page, 'Mais')
+  await press(page, 'Arrumar a memória')
+  await expect(dialog.getByRole('radio', { name: 'Todo mês' })).toBeChecked()
+})
+
 test('what is known is searched, and what faded comes back', async ({ page }) => {
   await open(page)
   await press(page, 'Buscar')

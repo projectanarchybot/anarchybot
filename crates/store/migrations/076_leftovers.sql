@@ -21,3 +21,8 @@ DELETE FROM browser_profile_agents
 WHERE agent_id IN (SELECT id FROM agents WHERE removed_at IS NOT NULL);
 DELETE FROM browser_taught
 WHERE agent_id IN (SELECT id FROM agents WHERE removed_at IS NOT NULL);
+
+-- The tidying of the memory can be monthly, and remembers what it compared last, so that nothing
+-- is asked again of what did not change.
+ALTER TABLE memory_tidying ADD COLUMN monthly INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE memory_tidying ADD COLUMN compared BLOB;

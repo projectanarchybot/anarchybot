@@ -822,6 +822,7 @@ export class DemoServer implements Connection {
       case 'facts':
       case 'factHistory':
       case 'memoryFindings':
+      case 'setTidying':
       case 'documentFiles':
         return this.#memory.known.answer(question)
       case 'correctFact':
@@ -843,8 +844,6 @@ export class DemoServer implements Connection {
         return this.#memoryChanged()
       case 'privateConversations':
         return []
-      case 'setTidying':
-        return undefined
       // It would answer with the thing made of a file, and the demonstration keeps no files.
       case 'keepDocument':
         throw new Refusal('invalid')
