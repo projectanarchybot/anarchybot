@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openConversation, showCart } from './imitated'
 import { composer, sayRefused } from './steer'
+import { chooseIn, messageOf } from './talk'
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
@@ -77,4 +78,14 @@ test('the way back to the end counts what came meanwhile', async ({ page }) => {
   came('n1')
   came('n2')
   await expect(toEnd).toContainText('2 mensagens novas')
+})
+
+test('an e-mail waiting to be sent takes a thumbs up, and nothing else, from the menu of its message', async ({ page }) => {
+  const server = await openConversation(page)
+  server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: '', open: true } })
+  server.tell({ type: 'approval', conversationId: 'c1', messageId: 'r1', approval: { id: 'a1', kind: 'tool', target: 'mail_send', expiresAt: Date.now() + 600_000 } })
+  await chooseIn(page, messageOf(page, 'r1'), 'Reagir com 👍')
+  expect(await server.next('react')).toMatchObject({ messageId: 'r1', sign: '👍' })
+  await messageOf(page, 'r1').getByRole('button', { name: 'Opções da mensagem' }).click()
+  await expect(page.getByRole('button', { name: 'Responder a esta' })).toHaveCount(0)
 })
