@@ -524,7 +524,22 @@ export type Home = {
   coming: { agentId: string; name: string; at: number }[]
   /** Present while the question about keeping the routines on waits: after `days` with nobody there. */
   away?: { days: number; routines: number; pausesAt: number }
+  /** What the main bot offers to help with. */
+  help?: HelpOffer
+  /** A linked app that waits for the person to sign in again. */
+  stopped?: StoppedApp
+  /** What makes their week a good one. */
+  week?: WeekNumber[]
 }
+
+/** One thing offered, with one button. */
+export type HelpOffer = { id: string; agentId: string; title: string; detail: string; button: string }
+export type StoppedApp = { key: string; app: 'mail' | 'calendar'; name: string; at: number }
+/** `done` is absent while there is nothing to count by. Money is in cents of `currency`. */
+export type WeekNumber = { label: string; done?: number; of: number; currency?: string }
+/** How much the main bot looks for the person. */
+export type Reach = 'calm' | 'normal' | 'active'
+export type Offering = { on: boolean; reach: Reach }
 
 /** A piece an answer was read from, as the one looking may see it now. */
 export type AnswerSource = {
@@ -2352,6 +2367,10 @@ export type ItemQuestion =
   | { type: 'revealItemField'; id: string; field: string }
   /** Reads the quiet hours of the person, or sets them when `set` is given. */
   | { type: 'quiet'; set?: Quiet }
+  /** Reads whether the main bot offers help, or sets it when `set` is given. */
+  | { type: 'offering'; set?: Offering }
+  /** `id` of an offer, or `key` of an app that stopped. */
+  | { type: 'answerOffer'; id: string; yes: boolean }
 
 /** How the bots go about their work, as picked for the whole installation. */
 export type Pace = {
@@ -2708,6 +2727,7 @@ type ReplyData = {
   filledForm: FilledForm
   /** Null when the person has none. */
   quiet: Quiet | null
+  offering: Offering
   callAddress: CallAddress
   terminals: Terminals
   preview: PreviewPorts
@@ -2921,6 +2941,7 @@ export const ANSWERED_IN = {
   itemChanges: 'itemChanges',
   revealItemField: 'revealed',
   quiet: 'quiet',
+  offering: 'offering',
   newCallAddress: 'callAddress',
   setTerminal: 'settings',
   keptForPages: 'kept',

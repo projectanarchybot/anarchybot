@@ -151,7 +151,7 @@ export class DemoThings {
       .slice(page * PAGE, (page + 1) * PAGE)
   }
 
-  answer(question: Exclude<ItemQuestion, { type: 'items' | 'moveItem' | 'startItem' | 'itemHistory' | 'revealItemField' | 'quiet' }>): Item | Money | KindCount[] | ListChange[] | undefined {
+  answer(question: Exclude<ItemQuestion, { type: 'items' | 'moveItem' | 'startItem' | 'itemHistory' | 'revealItemField' | 'quiet' | 'offering' | 'answerOffer' }>): Item | Money | KindCount[] | ListChange[] | undefined {
     switch (question.type) {
       case 'saveItem':
         return this.#save(question.item)

@@ -7,6 +7,7 @@
   import Segmented from '../ui/Segmented.svelte'
   import Switch from '../ui/Switch.svelte'
   import ItemRow from './ItemRow.svelte'
+  import QuietRow from './QuietRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
 
   type Props = { notices: Notices; wanted: boolean }
@@ -49,5 +50,6 @@
       {@render row(t.notices[kind], t.notices[`${kind}Note`], kinds[kind], (on) => turn(kind, on))}
     {/each}
     {@render row(t.notices.withText, t.notices.withTextNote, notices.withText, turnText)}
+    <QuietRow />
   </ul>
 </SettingsCard>

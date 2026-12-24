@@ -1,7 +1,7 @@
 //! What was offered to a person, what they said no to and the apps that stopped.
 
 use anarchy_store::{
-    HelpKept, MailAccount, MailAccountId, MailServer, NewHelpOffer, Sealed, SourceError,
+    HelpKept, MailAccount, MailAccountId, MailLook, MailServer, NewHelpOffer, Sealed, SourceError,
 };
 
 use super::*;
@@ -160,5 +160,19 @@ async fn an_app_that_stopped_is_told_until_it_is_back_or_refused() -> Result<()>
         .fail_mail_account(&account, SourceError::Refused, 400)
         .await?;
     assert_eq!(stopped().await?.len(), 1);
+
+    // Back by itself before the card was seen.
+    let account = MailAccount {
+        error: Some(SourceError::Refused),
+        ..account
+    };
+    let back = MailLook {
+        uid_validity: 1,
+        last_uid: 1,
+        news: Vec::new(),
+        answered: Vec::new(),
+    };
+    store.save_mail_look(&account, back, 500).await?;
+    assert_eq!(stopped().await?, []);
     Ok(())
 }
