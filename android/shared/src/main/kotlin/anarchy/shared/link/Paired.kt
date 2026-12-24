@@ -4,6 +4,8 @@ package anarchy.shared.link
 
 import android.content.Context
 import com.google.android.gms.wearable.Wearable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.serialization.Serializable
 
 object Paired {
@@ -22,13 +24,17 @@ object Paired {
     /** From the watch: the tag of a notice answered on it. */
     const val ANSWERED = "/anarchy/answered"
 
+    // Away from the caller, which may be the thread that takes what the server says, and one at a
+    // time so that what was told first is heard first.
+    private val apart = Dispatchers.IO.limitedParallelism(1).asExecutor()
+
     /** To every device paired with this one; who has no app of ours hears nothing. */
     fun send(
         context: Context,
         path: String,
         data: ByteArray = ByteArray(0),
         failed: () -> Unit = {},
-    ) {
+    ) = apart.execute {
         val messages = Wearable.getMessageClient(context)
         Wearable
             .getNodeClient(context)

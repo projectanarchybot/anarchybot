@@ -14,6 +14,7 @@ import anarchy.watch.Page
 import anarchy.watch.assistant
 import anarchy.watch.data.appointments
 import anarchy.watch.data.dayRows
+import anarchy.watch.data.look
 import anarchy.watch.data.pressing
 import anarchy.watch.data.shopping
 import anarchy.watch.data.tasks
@@ -50,7 +51,10 @@ fun Here.Today() {
                 row.title,
                 row.sub,
                 onClick = row.page?.let { page -> { open(page) } },
-                leading = { Icon(row.look.first, Colors.named(row.look.second), size = 34.dp, lit = true) },
+                leading = {
+                    val (icon, tone) = look(row.kind)
+                    Icon(icon, Colors.named(tone), size = 34.dp, lit = true)
+                },
             )
         }
         if (state.workspace?.voice == "on") {

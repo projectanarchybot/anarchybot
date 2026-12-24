@@ -23,8 +23,10 @@ import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.DimensionBuilders.sp
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.ModifiersBuilders
+import androidx.wear.protolayout.ProtoLayoutScope
 import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.protolayout.TimelineBuilders
+import androidx.wear.protolayout.layout.basicImage
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
@@ -34,17 +36,10 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-private const val VERSION = "1"
 private const val DRAWN = 316f
 private const val MOST_ROWS = 2
 private const val PICTURE_PX = 68
 private const val MIC = "mic"
-
-private val KINDS =
-    listOf("appointment", "medicine", "bill", "expense", "parcel", "upkeep", "meal", "contact", "habit", "entry", "task", "reminder")
-
-/** The name a picture goes by in the card: the same icon in the same colour is one picture. */
-private fun name(look: Pair<Art, String>) = KINDS.first { look(it).first === look.first }
 
 private fun picture(
     art: Art,
@@ -70,23 +65,14 @@ class DayTile : TileService() {
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> =
         CallbackToFutureAdapter.getFuture { completer ->
             val scale = requestParams.deviceConfiguration.screenWidthDp / DRAWN
-            completer.set(tile(scale))
+            completer.set(tile(requestParams.scope, scale))
             "day"
         }
 
-    override fun onTileResourcesRequest(requestParams: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
-        CallbackToFutureAdapter.getFuture { completer ->
-            val resources = ResourceBuilders.Resources.Builder().setVersion(VERSION)
-            KINDS.forEach {
-                val (icon, tone) = look(it)
-                resources.addIdToImageMapping(it, picture(icon, DarkPalette.named(tone)))
-            }
-            resources.addIdToImageMapping(MIC, picture(Icons.mic, Color.White))
-            completer.set(resources.build())
-            "pictures"
-        }
-
-    private fun tile(scale: Float): TileBuilders.Tile {
+    private fun tile(
+        scope: ProtoLayoutScope,
+        scale: Float,
+    ): TileBuilders.Tile {
         val words = graph.words()
         val rows = if (graph.session == null) emptyList() else dayRows(graph.day.items, graph.day.events, words).take(MOST_ROWS)
         val column = LayoutElementBuilders.Column.Builder()
@@ -94,15 +80,14 @@ class DayTile : TileService() {
         if (rows.isEmpty()) column.addContent(text(words.app_watch_nothingToday, 13f * scale, DarkPalette.muted))
         rows.forEach {
             column.addContent(gap(8f * scale))
-            column.addContent(row(it, scale))
+            column.addContent(row(scope, it, scale))
         }
         column.addContent(gap(8f * scale))
-        column.addContent(pill(words.app_watch_talk, scale))
+        column.addContent(pill(scope, words.app_watch_talk, scale))
         // Another day, other things: read again from what is kept at midnight, and not before.
         val tomorrow = Duration.between(LocalDateTime.now(), LocalDate.now().plusDays(1).atStartOfDay())
         return TileBuilders.Tile
             .Builder()
-            .setResourcesVersion(VERSION)
             .setFreshnessIntervalMillis(tomorrow.toMillis())
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(column.build()))
             .build()
@@ -140,15 +125,12 @@ class DayTile : TileService() {
             .setWidth(dp(width))
             .build()
 
-    private fun image(
+    /** The library keeps the picture with the card, under `id`, and sends it when it is asked for. */
+    private fun ProtoLayoutScope.image(
         id: String,
+        picture: ResourceBuilders.ImageResource,
         size: Float,
-    ) = LayoutElementBuilders.Image
-        .Builder()
-        .setResourceId(id)
-        .setWidth(dp(size))
-        .setHeight(dp(size))
-        .build()
+    ) = basicImage(picture, dp(size), dp(size), id)
 
     /** A rounded shape that opens `page` of the app. */
     private fun shape(
@@ -195,17 +177,19 @@ class DayTile : TileService() {
     }
 
     private fun row(
+        scope: ProtoLayoutScope,
         row: Row,
         scale: Float,
     ): LayoutElementBuilders.Box {
         val words = LayoutElementBuilders.Column.Builder().setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
         words.addContent(text(row.title, 15f * scale, DarkPalette.ink, bold = true))
         row.sub?.let { words.addContent(text(it, 12f * scale, DarkPalette.muted)) }
+        val (icon, tone) = look(row.kind)
         val content =
             LayoutElementBuilders.Row
                 .Builder()
                 .addContent(space(12f * scale))
-                .addContent(image(name(row.look), 34f * scale))
+                .addContent(scope.image(row.kind, picture(icon, DarkPalette.named(tone)), 34f * scale))
                 .addContent(space(10f * scale))
                 .addContent(words.build())
                 .build()
@@ -220,13 +204,14 @@ class DayTile : TileService() {
     }
 
     private fun pill(
+        scope: ProtoLayoutScope,
         label: String,
         scale: Float,
     ): LayoutElementBuilders.Box {
         val content =
             LayoutElementBuilders.Row
                 .Builder()
-                .addContent(image(MIC, 17f * scale))
+                .addContent(scope.image(MIC, picture(Icons.mic, Color.White), 17f * scale))
                 .addContent(space(7f * scale))
                 .addContent(text(label, 15f * scale, Color.White, bold = true))
                 .build()

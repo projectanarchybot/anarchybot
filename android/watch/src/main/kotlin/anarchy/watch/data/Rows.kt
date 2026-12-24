@@ -51,7 +51,7 @@ fun due(
 class Row(
     val title: String,
     val sub: String?,
-    val look: Pair<Art, String>,
+    val kind: String,
     val page: Page?,
 )
 
@@ -69,7 +69,7 @@ private fun rowOf(
             "reminder" -> item.dueAt?.let(::time)
             else -> due(item, words)
         }
-    return Row(item.title, sub, look(item.kind), Page.Thing(item.id))
+    return Row(item.title, sub, item.kind, Page.Thing(item.id))
 }
 
 fun dayRows(
@@ -80,14 +80,14 @@ fun dayRows(
     val coming =
         appointments(items, events).map { one ->
             val sub = listOfNotNull(one.at?.let(::time), one.place).joinToString(", ")
-            Row(one.title, sub.ifEmpty { null }, look("appointment"), one.item?.let { Page.Thing(it.id) })
+            Row(one.title, sub.ifEmpty { null }, "appointment", one.item?.let { Page.Thing(it.id) })
         }
     val rest = pressing(items).map { rowOf(it, words) }
     val tasks = tasks(items).size
     val shopping = shopping(items).size
     return coming + rest +
         listOfNotNull(
-            Row(words.app_watch_forToday, words.app_watch_tasks(tasks), look("task"), Page.Tasks).takeIf { tasks > 0 },
-            Row(words.app_watch_shopping, shopping.toString(), look("entry"), Page.Shopping).takeIf { shopping > 0 },
+            Row(words.app_watch_forToday, words.app_watch_tasks(tasks), "task", Page.Tasks).takeIf { tasks > 0 },
+            Row(words.app_watch_shopping, shopping.toString(), "entry", Page.Shopping).takeIf { shopping > 0 },
         )
 }
