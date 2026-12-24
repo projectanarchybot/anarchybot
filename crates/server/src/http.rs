@@ -322,7 +322,11 @@ async fn browser_of(
     if app.core.reach(&who.person, &conversation).await.is_err() {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let Ok(viewer) = app.core.watch_browser(conversation.clone()).await else {
+    let Ok(viewer) = app
+        .core
+        .watch_browser(conversation.clone(), &who.person)
+        .await
+    else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let tracked = app.tasks.token();

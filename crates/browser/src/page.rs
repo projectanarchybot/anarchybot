@@ -1,9 +1,12 @@
-//! One page of a browser: where it is, what it shows, and what is done to it. A window the page
-//! opens takes its place until it closes, so that there is always one to be seen.
+//! One page of a browser: where it is, what it shows, and what is done to it. It has tabs, one of
+//! them shown; a window the page opens is one more, shown until it closes.
 
 use std::{
     collections::HashSet,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -21,9 +24,15 @@ use crate::{
     cdp::{Cdp, Event},
     dom::{Dom, Element},
     hush::{Hush, Known},
+    pool::Running,
     read,
     sites::allows_site,
 };
+
+mod tabs;
+
+use tabs::Tab;
+pub use tabs::TabSeen;
 
 /// How long a page has to load before it is used as it is.
 const LOAD_WITHIN: Duration = Duration::from_secs(15);
@@ -35,6 +44,10 @@ const NO_PAGE_YET: &str = "Not attached to an active page";
 const A_MOMENT: Duration = Duration::from_millis(20);
 const BETWEEN_PAGES: u8 = 50;
 const PICTURE_QUALITY: u8 = 60;
+/// Of the pictures of a page that moves, on a line too slow for larger ones.
+const LIGHT_QUALITY: u8 = 40;
+/// Of the one taken once such a page is still again.
+const SHARP_QUALITY: u8 = 80;
 const BLANK: &str = "about:blank";
 
 /// The size of what is shown, in the pixels of a page.
@@ -72,8 +85,12 @@ impl Size {
 #[derive(Debug)]
 pub struct Frame {
     pub jpeg: Bytes,
-    /// What the browser is told once somebody took it, so that it sends the next.
+    /// What the browser is told once somebody took it, so that it sends the next, and in which
+    /// window it was taken.
     ack: i64,
+    session: String,
+    /// Whether whoever looks took it, and is then who tells the browser.
+    pub(crate) seen: AtomicBool,
 }
 
 /// What the person does with the mouse, the keyboard or the clipboard.
@@ -141,10 +158,17 @@ pub struct Place {
 }
 
 struct State {
-    /// The windows of this page, each by its target and its session, the one shown last.
-    open: Vec<(String, String)>,
+    /// In the order they were opened.
+    tabs: Vec<Tab>,
+    /// The target of the tab that is seen, and that of the one the bot works in.
+    shown: String,
+    bot: String,
+    /// Whether the person was the last to do something, so that what opens then is theirs.
+    by_person: bool,
     size: Size,
     casting: bool,
+    /// Whether what moves is pictured smaller, for a slow line.
+    light: bool,
     loading: bool,
     /// What the dialogs of the page said since it was last asked.
     said: Vec<String>,
@@ -162,32 +186,33 @@ pub(crate) struct Page {
     /// Told when where it is, or what it is doing, changes.
     pub(crate) changed: watch::Sender<()>,
     pub(crate) frames: watch::Sender<Option<Arc<Frame>>>,
+    /// Pictures are started and stopped one at a time, as last asked.
+    casts: tokio::sync::Mutex<()>,
     loading: watch::Sender<bool>,
     hushed: Arc<Hush>,
+    running: Arc<Running>,
 }
 
 impl Page {
     /// A window of its own, so that it is drawn however many others there are.
     pub(crate) async fn open(
-        cdp: Cdp,
+        running: Arc<Running>,
         size: Size,
         hushed: Arc<Hush>,
     ) -> Result<Arc<Self>, BrowserError> {
+        let cdp = running.cdp.clone();
         let events = cdp.events();
-        let made = cdp
-            .call(
-                None,
-                "Target.createTarget",
-                json!({"url": BLANK, "newWindow": true}),
-            )
-            .await?;
-        let target = text_of(&made["targetId"]);
+        let target = new_window(&cdp).await?;
         let page = Arc::new(Self {
             cdp,
             state: Mutex::new(State {
-                open: Vec::new(),
+                tabs: Vec::new(),
+                shown: String::new(),
+                bot: String::new(),
+                by_person: false,
                 size,
                 casting: false,
+                light: false,
                 loading: false,
                 said: Vec::new(),
                 secrets: HashSet::new(),
@@ -197,9 +222,11 @@ impl Page {
             hushed,
             changed: watch::Sender::new(()),
             frames: watch::Sender::new(None),
+            casts: tokio::sync::Mutex::default(),
             loading: watch::Sender::new(false),
+            running,
         });
-        page.enter(target).await?;
+        page.enter(target, None, false).await?;
         tokio::spawn(Arc::clone(&page).follow(events));
         Ok(page)
     }
@@ -235,7 +262,7 @@ impl Page {
 
     fn session(&self) -> Result<String, BrowserError> {
         let state = self.state();
-        let shown = state.open.last().map(|(_, session)| session.clone());
+        let shown = state.shown_tab().map(|tab| tab.session.clone());
         shown.ok_or(BrowserError::Gone)
     }
 
@@ -255,39 +282,13 @@ impl Page {
         }
     }
 
-    /// Takes a window as the one of this page.
-    async fn enter(&self, target: String) -> Result<(), BrowserError> {
-        let attached = self
-            .cdp
-            .call(
-                None,
-                "Target.attachToTarget",
-                json!({"targetId": target, "flatten": true}),
-            )
-            .await?;
-        let session = text_of(&attached["sessionId"]);
-        let (size, casting, kept) = {
-            let mut state = self.state();
-            state.open.push((target, session.clone()));
-            (state.size, state.casting, state.only.is_some())
+    /// Lays the page out as it is to be, and takes its pictures anew when somebody looks.
+    async fn apply(&self, session: &str) -> Result<(), BrowserError> {
+        let _one = self.casts.lock().await;
+        let (size, casting, light) = {
+            let state = self.state();
+            (state.size, state.casting, state.light)
         };
-        if kept {
-            self.intercept(&session, true).await?;
-        }
-        let cdp = &self.cdp;
-        let at = Some(session.as_str());
-        cdp.call(at, "Page.enable", json!({})).await?;
-        // No file of the computer is ever chosen.
-        cdp.call(
-            at,
-            "Page.setInterceptFileChooserDialog",
-            json!({"enabled": true}),
-        )
-        .await?;
-        self.apply(&session, size, casting).await
-    }
-
-    async fn apply(&self, session: &str, size: Size, casting: bool) -> Result<(), BrowserError> {
         let at = Some(session);
         let metrics = json!({
             "width": size.width, "height": size.height,
@@ -297,14 +298,26 @@ impl Page {
             .call(at, "Emulation.setDeviceMetricsOverride", metrics)
             .await?;
         if casting {
-            let pixels = |side: u32| (f64::from(side) * size.scale).round();
+            let (quality, scale) = if light {
+                (LIGHT_QUALITY, 1.0)
+            } else {
+                (PICTURE_QUALITY, size.scale)
+            };
+            let pixels = |side: u32| (f64::from(side) * scale).round();
             let options = json!({
-                "format": "jpeg", "quality": PICTURE_QUALITY,
+                "format": "jpeg", "quality": quality,
                 "maxWidth": pixels(size.width), "maxHeight": pixels(size.height),
             });
+            // Stopped first: the browser refuses to start the ones that go on.
+            self.cdp.call(at, "Page.stopScreencast", json!({})).await?;
             self.cdp.call(at, "Page.startScreencast", options).await?;
         }
         Ok(())
+    }
+
+    /// Takes the pictures anew, as the page now is.
+    async fn recast(&self) -> Result<(), BrowserError> {
+        self.apply(&self.session()?).await
     }
 
     /// Keeps the page itself to these sites: neither a link nor a redirect loads another. With
@@ -314,7 +327,7 @@ impl Page {
             let mut state = self.state();
             let was = state.only.is_some();
             state.only = sites.map(<[String]>::to_vec);
-            let sessions = state.open.iter().map(|(_, session)| session.clone());
+            let sessions = state.tabs.iter().map(|tab| tab.session.clone());
             (was, sessions.collect())
         };
         if was || sites.is_some() {
@@ -341,12 +354,11 @@ impl Page {
     fn paused(&self, session: &str, params: &Value) {
         let allowed = {
             let state = self.state();
-            let window = state.open.iter().find(|(_, one)| one == session);
-            let Some((target, _)) = window else {
+            let Some(tab) = state.tabs.iter().find(|tab| tab.session == session) else {
                 return;
             };
             let url = params["request"]["url"].as_str().unwrap_or_default();
-            params["frameId"].as_str() != Some(target.as_str())
+            params["frameId"].as_str() != Some(tab.target.as_str())
                 || state
                     .only
                     .as_ref()
@@ -369,7 +381,7 @@ impl Page {
                 Err(broadcast::error::RecvError::Lagged(_)) => {}
                 Err(broadcast::error::RecvError::Closed) => break,
             }
-            if self.state().open.is_empty() {
+            if self.state().tabs.is_empty() {
                 break;
             }
         }
@@ -378,14 +390,38 @@ impl Page {
     async fn heard(&self, event: &Event) {
         let params = &event.params;
         let Some(session) = &event.session else {
-            return self.heard_of_windows(event).await;
+            return self.heard_of_windows(&event.method, &event.params).await;
         };
         // Of any window of this page, shown or not.
-        if event.method == "Fetch.requestPaused" {
-            return self.paused(session, params);
+        match event.method.as_str() {
+            "Fetch.requestPaused" => return self.paused(session, params),
+            "Page.loadEventFired" => {
+                if let Err(error) = self.retitle(session).await {
+                    tracing::debug!(%error, "could not ask what a tab is called");
+                }
+                return;
+            }
+            "Page.javascriptDialogOpening" => {
+                if !self.state().tabs.iter().any(|tab| &tab.session == session) {
+                    return;
+                }
+                // Only a warning and the question of leaving are gone on with.
+                let kind = params["type"].as_str().unwrap_or_default();
+                let accept = matches!(kind, "alert" | "beforeunload");
+                self.cdp.tell(
+                    Some(session),
+                    "Page.handleJavaScriptDialog",
+                    json!({"accept": accept}),
+                );
+                let message = text_of(&params["message"]);
+                if !message.is_empty() {
+                    self.state().said.push(message);
+                }
+                return;
+            }
+            _ => {}
         }
-        let shown = self.session().ok();
-        if event.session != shown {
+        if self.session().ok().as_ref() != Some(session) {
             return;
         }
         match event.method.as_str() {
@@ -397,31 +433,42 @@ impl Page {
                     let frame = Frame {
                         jpeg: jpeg.into(),
                         ack: params["sessionId"].as_i64().unwrap_or_default(),
+                        session: session.clone(),
+                        seen: AtomicBool::new(false),
                     };
-                    self.frames.send_replace(Some(Arc::new(frame)));
-                }
-            }
-            "Page.javascriptDialogOpening" => {
-                // Only a warning and the question of leaving are gone on with.
-                let kind = params["type"].as_str().unwrap_or_default();
-                let accept = matches!(kind, "alert" | "beforeunload");
-                self.cdp.tell(
-                    shown.as_deref(),
-                    "Page.handleJavaScriptDialog",
-                    json!({"accept": accept}),
-                );
-                let message = text_of(&params["message"]);
-                if !message.is_empty() {
-                    self.state().said.push(message);
+                    // Taking a sharp picture may give the last one again, which would blur it.
+                    let again = self
+                        .frames
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|last| last.jpeg == frame.jpeg);
+                    if again {
+                        self.taken(&frame);
+                    } else if let Some(before) = self.frames.send_replace(Some(Arc::new(frame)))
+                        && !before.seen.load(Ordering::Relaxed)
+                    {
+                        // Nobody took it, and nobody will: the browser sends no more while two
+                        // are not told of.
+                        self.taken(&before);
+                    }
                 }
             }
             "Page.frameStartedLoading" | "Page.frameStoppedLoading" => {
                 // Only the page as a whole, whose frame has the name of its window.
-                let target = self.state().open.last().map(|(target, _)| target.clone());
-                if params["frameId"].as_str() == target.as_deref() {
+                let target = self.state().shown.clone();
+                if params["frameId"].as_str() == Some(target.as_str()) {
                     let loading = event.method == "Page.frameStartedLoading";
                     self.state().loading = loading;
                     self.loading.send_replace(loading);
+                    // Asked for while a page loads, pictures sometimes never come: they are
+                    // asked for again once it has.
+                    let casting = self.state().casting;
+                    if !loading
+                        && casting
+                        && let Err(error) = self.recast().await
+                    {
+                        tracing::debug!(%error, "could not take the pictures again");
+                    }
                     self.changed.send_replace(());
                 }
             }
@@ -432,64 +479,22 @@ impl Page {
         }
     }
 
-    /// A window opened from this one takes its place, and gives it back when it closes.
-    async fn heard_of_windows(&self, event: &Event) {
-        let info = &event.params["targetInfo"];
-        match event.method.as_str() {
-            "Target.targetCreated" if info["type"] == "page" => {
-                let opener = info["openerId"].as_str();
-                let ours = self
-                    .state()
-                    .open
-                    .iter()
-                    .any(|(target, _)| Some(target.as_str()) == opener);
-                if ours {
-                    if let Err(error) = self.enter(text_of(&info["targetId"])).await {
-                        tracing::debug!(%error, "could not follow a new window");
-                    }
-                    self.changed.send_replace(());
-                }
-            }
-            "Target.targetDestroyed" => {
-                let gone = event.params["targetId"].as_str();
-                let back = {
-                    let mut state = self.state();
-                    let before = state.open.len();
-                    state
-                        .open
-                        .retain(|(target, _)| Some(target.as_str()) != gone);
-                    let closed = before != state.open.len();
-                    let shown = state.open.last().map(|(_, session)| session.clone());
-                    closed.then_some(shown.map(|shown| (shown, state.size, state.casting)))
-                };
-                let closed = back.is_some();
-                if let Some(Some((session, size, casting))) = back
-                    && let Err(error) = self.apply(&session, size, casting).await
-                {
-                    tracing::debug!(%error, "could not go back to the window before");
-                }
-                if closed {
-                    self.changed.send_replace(());
-                }
-            }
-            _ => {}
-        }
-    }
-
     pub(crate) async fn close(&self) {
-        let windows = std::mem::take(&mut self.state().open);
-        for (target, _) in windows {
+        let tabs = std::mem::take(&mut self.state().tabs);
+        self.running.tabs.fetch_sub(tabs.len(), Ordering::Relaxed);
+        for tab in tabs {
+            self.running.rule.at(&tab.target, None);
             // Failing means it is already gone.
             let _ = self
                 .cdp
-                .call(None, "Target.closeTarget", json!({"targetId": target}))
+                .call(None, "Target.closeTarget", json!({"targetId": tab.target}))
                 .await;
         }
         self.changed.send_replace(());
     }
 
     pub(crate) fn is_open(&self) -> bool {
-        !self.state().open.is_empty()
+        !self.state().tabs.is_empty()
     }
 
     pub(crate) fn is_loading(&self) -> bool {
@@ -520,18 +525,7 @@ impl Page {
             // The blank page a window starts with is nowhere to go back to.
             back: index > 0 && url(index - 1).is_some_and(|url| url != BLANK),
             forward: index + 1 < entries.len(),
-            url: if current == BLANK {
-                String::new()
-            } else {
-                // The site is what it is: only what comes after it may hold what was written.
-                let after = current
-                    .find("://")
-                    .and_then(|at| current[at + 3..].find('/').map(|path| at + 3 + path));
-                match after {
-                    Some(at) => format!("{}{}", &current[..at], known.scrub(&current[at..])),
-                    None => current,
-                }
-            },
+            url: said_url(current, &known),
         })
     }
 
@@ -571,21 +565,37 @@ impl Page {
 
     pub(crate) async fn resize(&self, size: Size) -> Result<(), BrowserError> {
         let size = size.within_bounds();
-        let casting = {
+        {
             let mut state = self.state();
             if state.size == size {
                 return Ok(());
             }
             state.size = size;
-            state.casting
-        };
-        let session = self.session()?;
-        if casting {
-            self.cdp
-                .call(Some(&session), "Page.stopScreencast", json!({}))
-                .await?;
         }
-        self.apply(&session, size, casting).await
+        self.recast().await
+    }
+
+    /// Pictures what moves smaller, or as large as it is looked at.
+    pub(crate) async fn lighter(&self, light: bool) -> Result<(), BrowserError> {
+        {
+            let mut state = self.state();
+            if state.light == light {
+                return Ok(());
+            }
+            state.light = light;
+            if !state.casting {
+                return Ok(());
+            }
+        }
+        self.recast().await
+    }
+
+    /// A picture of what is on the screen now, as large and clear as who looks sees it.
+    pub(crate) async fn sharp(&self) -> Result<Bytes, BrowserError> {
+        let options = json!({"format": "jpeg", "quality": SHARP_QUALITY});
+        let taken = self.call("Page.captureScreenshot", options).await?;
+        let jpeg = STANDARD.decode(text_of(&taken["data"]));
+        Ok(jpeg.map_err(|_| BrowserError::Gone)?.into())
     }
 
     pub(crate) fn size(&self) -> Size {
@@ -594,18 +604,20 @@ impl Page {
 
     /// Takes pictures of what changes, or stops: nothing is captured while nobody looks.
     pub(crate) async fn cast(&self, on: bool) -> Result<(), BrowserError> {
-        let size = {
+        {
             let mut state = self.state();
             if state.casting == on {
                 return Ok(());
             }
             state.casting = on;
-            state.size
-        };
+            // Who looks next may be on a near line.
+            state.light = false;
+        }
         let session = self.session()?;
         if on {
-            self.apply(&session, size, true).await
+            self.apply(&session).await
         } else {
+            let _one = self.casts.lock().await;
             self.cdp
                 .call(Some(&session), "Page.stopScreencast", json!({}))
                 .await?;
@@ -616,14 +628,14 @@ impl Page {
 
     /// Somebody took a picture, and the next may come.
     pub(crate) fn taken(&self, frame: &Frame) {
-        if let Ok(session) = self.session() {
-            let ack = json!({"sessionId": frame.ack});
-            self.cdp
-                .tell(Some(&session), "Page.screencastFrameAck", ack);
-        }
+        let ack = json!({"sessionId": frame.ack});
+        self.cdp
+            .tell(Some(&frame.session), "Page.screencastFrameAck", ack);
     }
 
+    /// What the person does, which only they do this way.
     pub(crate) async fn input(&self, input: Input) -> Result<(), BrowserError> {
+        self.state().by_person = true;
         match input {
             Input::Mouse {
                 kind,
@@ -651,7 +663,13 @@ impl Page {
                     "type": kind, "x": x, "y": y, "button": button, "clickCount": count,
                     "deltaX": dx, "deltaY": dy, "modifiers": modifiers,
                 });
-                self.call("Input.dispatchMouseEvent", event).await?;
+                // A move and a turn of the wheel are answered only with the next picture the page
+                // draws, which may take seconds: all the person does next would wait behind it.
+                if matches!(kind, "mouseMoved" | "mouseWheel") {
+                    self.tell("Input.dispatchMouseEvent", event)?;
+                } else {
+                    self.call("Input.dispatchMouseEvent", event).await?;
+                }
             }
             Input::Key {
                 down,
@@ -814,4 +832,26 @@ impl Page {
 
 fn text_of(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
+}
+
+/// A window of its own, so that it is drawn however many others there are.
+async fn new_window(cdp: &Cdp) -> Result<String, BrowserError> {
+    let blank = json!({"url": BLANK, "newWindow": true});
+    let made = cdp.call(None, "Target.createTarget", blank).await?;
+    Ok(text_of(&made["targetId"]))
+}
+
+/// An address as it may be said. The site is what it is: only what comes after it may hold what
+/// was written.
+fn said_url(url: String, known: &Known) -> String {
+    if url == BLANK {
+        return String::new();
+    }
+    let after = url
+        .find("://")
+        .and_then(|at| url[at + 3..].find('/').map(|path| at + 3 + path));
+    match after {
+        Some(at) => format!("{}{}", &url[..at], known.scrub(&url[at..])),
+        None => url,
+    }
 }

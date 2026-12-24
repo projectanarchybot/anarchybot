@@ -20,6 +20,7 @@ mod automations;
 mod away;
 mod backup;
 mod board;
+mod bot_browser;
 mod bot_tables;
 mod briefing;
 mod browsers;
@@ -110,7 +111,7 @@ use std::{
 };
 
 use anarchy_platform::files::private_options;
-use rusqlite::Connection;
+use rusqlite::{Connection, types::FromSql};
 
 pub use access::{BotLimits, BotList, May, Named};
 pub use accounts::{Account, Choices, Provider, Via, model_of};
@@ -130,6 +131,7 @@ pub use automations::{
 };
 pub use backup::{Backup, back_up, backups, restore};
 pub use board::Start;
+pub use bot_browser::{BrowserProfile, Taught};
 pub use bot_tables::{BotRow, BotTable, Column, ColumnKind, MOST_ROWS, MOST_TABLES, RowChange};
 pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;
@@ -222,11 +224,11 @@ pub use types::{
     FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId,
     Language, Learned, Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId,
     MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
-    PageId, PersonId, Persona, Place, PointKind, Profile, Project, ProjectId, ProposalId, Proposed,
-    ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
-    SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, StartedTurn, Step,
-    StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId,
-    TurnResult, TurnState, Usage, Voice, WaitId, Why,
+    PageId, PersonId, Persona, Place, PointKind, Profile, ProfileId, Project, ProjectId,
+    ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState,
+    SecretId, Shape, Site, SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage,
+    StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork,
+    Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
@@ -294,6 +296,19 @@ impl Store {
         tokio::task::spawn_blocking(move || readers.read(query))
             .await
             .map_err(|_| StoreError::Stopped)?
+    }
+
+    /// The first column of every row of a query that asks nothing.
+    async fn column<T: FromSql + Send + 'static>(
+        &self,
+        sql: &'static str,
+    ) -> Result<Vec<T>, StoreError> {
+        self.read(move |connection| {
+            let mut query = connection.prepare_cached(sql)?;
+            let found = query.query_map([], |row| row.get(0))?;
+            Ok(found.collect::<Result<_, _>>()?)
+        })
+        .await
     }
 }
 

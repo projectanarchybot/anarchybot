@@ -6,8 +6,8 @@ use serde_json::{Map, Value};
 
 /// The kinds of request and of work in progress whose target may quote a page. A step that was
 /// done says for itself whether it was of one.
-const PAGE_KINDS: [&str; 9] = [
-    "web", "read", "press", "fill", "handover", "signIn", "pay", "details", "confirm",
+const PAGE_KINDS: [&str; 10] = [
+    "web", "read", "press", "fill", "handover", "signIn", "pay", "details", "confirm", "location",
 ];
 
 /// The frame without what quotes a page. Most hold nothing of the kind, and go as they are.

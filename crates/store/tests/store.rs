@@ -4,6 +4,8 @@
 mod arranged;
 #[path = "store/automations.rs"]
 mod automations;
+#[path = "store/browser_profiles.rs"]
+mod browser_profiles;
 #[path = "store/contacts.rs"]
 mod contacts;
 #[path = "store/firm.rs"]

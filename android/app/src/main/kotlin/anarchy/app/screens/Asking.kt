@@ -44,8 +44,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** A sign in or a payment is written in a form the app does not have yet. */
-private val WRITTEN = setOf("signIn", "pay")
+/** A sign in or a payment is written in a form, and a place told, in what the app does not have yet. */
+private val WRITTEN = setOf("signIn", "pay", "location")
 
 /** What only the person does, by writing it or by taking over the browser: never just allowed. */
 private val BY_HAND = WRITTEN + "handover"

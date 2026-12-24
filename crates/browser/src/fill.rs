@@ -238,7 +238,7 @@ impl Browsers {
     /// The site of the page the agent has open in a conversation, when something may be written
     /// there.
     pub async fn site_shown(&self, conversation: &str, agent: &str) -> Option<String> {
-        let shown = self.window(conversation).shown_to(agent)?;
+        let shown = self.window(conversation).shown_of(agent)?;
         let place = shown.page.place().await.ok()?;
         site_of_address(&place.url)
     }
@@ -305,7 +305,7 @@ impl Browsers {
         if *window.held.borrow() {
             return Err(Unfilled::Held);
         }
-        let shown = window.shown_to(agent).ok_or(Unfilled::NoPage)?;
+        let shown = window.shown_of(agent).ok_or(Unfilled::NoPage)?;
         Ok((window, shown))
     }
 }

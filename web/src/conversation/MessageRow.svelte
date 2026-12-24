@@ -214,7 +214,7 @@
       {#if message.approval && !joined}
         {#key message.approval.id}
           {#await approvalCard() then { default: ApprovalCard }}
-            {#if message.approval}<ApprovalCard approval={message.approval} agentName={agent.name} onleave={forgetApproval} />{/if}
+            {#if message.approval}<ApprovalCard approval={message.approval} {agent} onleave={forgetApproval} />{/if}
           {/await}
         {/key}
       {/if}

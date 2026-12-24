@@ -225,7 +225,10 @@ impl Quiet {
         let running = draft.steps.values().map(|(step, ..)| step);
         let mut at = None;
         for step in running.filter(|step| step.status == StepStatus::Running) {
-            if matches!(step.kind, StepKind::Ask | StepKind::Handover) {
+            if matches!(
+                step.kind,
+                StepKind::Ask | StepKind::Handover | StepKind::Location
+            ) {
                 return None;
             }
             let command = self.commands.get(&step.id);

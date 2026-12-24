@@ -29,11 +29,12 @@ use tokio::{
 };
 
 use crate::{
-    AT_ONCE, Browsers, Direction, Done, IDLE, LocalPorts, Request, Seen, Setup, Use, find,
+    AT_ONCE, Browsers, Direction, Done, IDLE, LocalPorts, Profile, Request, Seen, Setup, Use, find,
 };
 
 mod booking;
 mod filling;
+mod person;
 
 const FORM: &str = r#"<title>Orders</title><h1>Orders</h1>
 <a href="/next">Next page</a>
@@ -188,6 +189,7 @@ impl Ground {
             folder: self.folder.path().to_owned(),
             request,
             sites: None,
+            profile: Profile::default(),
         }
     }
 
@@ -508,7 +510,7 @@ async fn a_bot_kept_to_some_sites_loads_no_other() -> Result<()> {
     assert_eq!(visits.load(Ordering::Relaxed), 0);
 
     // The person goes anywhere, and so does a bot that is not kept.
-    let mut viewer = ground.browsers.watch("with-nina", true);
+    let mut viewer = ground.browsers.watch("with-nina", true, "owner");
     // It has the page once it told where it is.
     viewer.next().await;
     assert!(viewer.go(&elsewhere).await?);
@@ -533,7 +535,7 @@ async fn taken_over_the_tools_wait_and_then_are_told() -> Result<()> {
         r#ref: mark(&page, "\"Greet\"")?,
     };
 
-    let viewer = ground.browsers.watch("with-nina", true);
+    let viewer = ground.browsers.watch("with-nina", true, "owner");
     viewer.take_over();
     let using = ground.using("nina", greet);
     let intent = ground.browsers.inspect(&using).await;
@@ -559,8 +561,8 @@ async fn taken_over_the_tools_wait_and_then_are_told() -> Result<()> {
 async fn taken_over_and_left_it_is_given_back_whoever_only_looks() -> Result<()> {
     let ground = Ground::new().await?;
     let window = ground.browsers.window("with-nina");
-    let _looking = ground.browsers.watch("with-nina", false);
-    let acting = ground.browsers.watch("with-nina", true);
+    let _looking = ground.browsers.watch("with-nina", false, "owner");
+    let acting = ground.browsers.watch("with-nina", true, "owner");
     acting.take_over();
     window.give_back_if_left(Duration::ZERO);
     assert!(window.is_held());
@@ -580,7 +582,7 @@ async fn pictures_are_taken_only_while_somebody_looks() -> Result<()> {
     let page = window.shown().context("no page")?.page;
     assert!(page.frames.borrow().is_none());
 
-    let mut viewer = ground.browsers.watch("with-nina", true);
+    let mut viewer = ground.browsers.watch("with-nina", true, "owner");
     let frame = timeout(Duration::from_secs(10), async {
         loop {
             if let Seen::Frame(frame) = viewer.next().await {
@@ -591,6 +593,22 @@ async fn pictures_are_taken_only_while_somebody_looks() -> Result<()> {
     .await?;
     assert!(frame.jpeg.starts_with(&[0xff, 0xd8]));
     viewer.received(&frame);
+
+    // The browser holds back after a few it was not told of: ones replaced before anybody
+    // took them are told of, or what is taken late would be old.
+    let tick = "setInterval(() => document.querySelector('h1').textContent = Date.now(), 50)";
+    page.evaluate(tick.to_owned()).await?;
+    let mut frames = page.frames.subscribe();
+    let mut came = 0;
+    let until = std::time::Instant::now() + Duration::from_secs(2);
+    while came < 10 && std::time::Instant::now() < until {
+        came += u32::from(
+            timeout(Duration::from_millis(200), frames.changed())
+                .await
+                .is_ok(),
+        );
+    }
+    ensure!(came >= 10, "only {came} came while none was taken");
 
     drop(viewer);
     sleep(Duration::from_millis(500)).await;
@@ -675,7 +693,7 @@ async fn holds_a_browser_until_killed() -> Result<()> {
         return Ok(());
     };
     let browsers = browsers(Path::new(&profiles), Vec::new())?;
-    browsers.running_for("nina").await?;
+    browsers.running_for("nina", &Profile::default()).await?;
     println!("ready");
     sleep(Duration::from_secs(60)).await;
     Ok(())

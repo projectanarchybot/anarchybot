@@ -543,6 +543,7 @@ fn did(kind: StepKind) -> &'static str {
         StepKind::Press => "pressed",
         StepKind::Fill => "wrote in",
         StepKind::Handover => "handed the person",
+        StepKind::Location => "asked where the person is",
         StepKind::Step => "began the step",
         StepKind::Adjust => "changed a setting",
         StepKind::Plan => "showed a plan",

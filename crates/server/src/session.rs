@@ -1347,6 +1347,15 @@ impl Session {
                 return self.shown_skill(skill).await;
             }
             Command::RefuseSkillProposal { id } => core.refuse_skill_proposal(id).await?,
+            Command::ShareLocation {
+                approval_id,
+                latitude,
+                longitude,
+            } => {
+                let person = self.who.person.clone();
+                core.share_location(approval_id, person, latitude, longitude)
+                    .await?;
+            }
             command @ (Command::People
             | Command::Invite { .. }
             | Command::InviteLink { .. }
@@ -1360,6 +1369,9 @@ impl Session {
             | Command::SetShare { .. }
             | Command::RemovePerson { .. }
             | Command::Rename { .. }) => return self.people(command).await,
+            command @ (Command::BrowserProfiles
+            | Command::PutBrowserProfile { .. }
+            | Command::RemoveBrowserProfile { .. }) => return self.profiles(command).await,
             command @ (Command::KeptForPages
             | Command::PutSitePassword { .. }
             | Command::RemoveSitePassword { .. }

@@ -119,6 +119,7 @@ const pt = {
     signIn: ['Entrando em', 'Entrou em', 'Entrar em'],
     pay: ['Pagando em', 'Pagou em', 'Pagar em'],
     details: ['Preenchendo seus dados em', 'Preencheu seus dados em', 'Preencher seus dados em'],
+    location: ['Perguntando onde você está:', 'Perguntou onde você está:', 'Perguntar onde você está:'],
     confirm: ['Apertando o último botão:', 'Apertou o último botão:', 'Apertar o último botão:'],
   } as Record<StepKind, [string, string, string]>,
   requestNames: {
@@ -138,6 +139,7 @@ const pt = {
     signIn: 'Entrar em um site',
     pay: 'Pagar em um site',
     details: 'Preencher seus dados',
+    location: 'Saber onde você está',
     confirm: 'Apertar o último botão',
   } as Record<StepKind, string>,
   panelNames: { terminal: 'Terminal', preview: 'Prévia do app', browser: 'Navegador' },

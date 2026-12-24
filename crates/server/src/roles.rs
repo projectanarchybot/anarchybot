@@ -100,9 +100,14 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AddMailAccount { .. }
         | Command::Answer { .. }
         | Command::AnswerSaid { .. }
-        // What is written in a request answers it.
+        // What is written in a request answers it, as saying where one is does.
+        | Command::ShareLocation { .. }
         | Command::WriteSignIn { .. }
         | Command::WritePayment { .. }
+        // The profiles of the browser, each seen as the one who asks sees it.
+        | Command::BrowserProfiles
+        | Command::PutBrowserProfile { .. }
+        | Command::RemoveBrowserProfile { .. }
         // What each person keeps of their own to be filled into pages.
         | Command::KeptForPages
         | Command::PutSitePassword { .. }
@@ -369,7 +374,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 342);
+        assert_eq!(kinds.len(), 346);
         Ok(())
     }
 }

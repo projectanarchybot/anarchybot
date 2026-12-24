@@ -50,6 +50,7 @@ mod limit;
 mod limits;
 mod listening;
 mod live_pages;
+mod locating;
 mod logins;
 mod long;
 mod long_results;
@@ -75,6 +76,7 @@ mod proposing;
 mod providers;
 mod quotas;
 mod ready_bots;
+mod repeating;
 mod reports;
 mod resting;
 mod routines;
@@ -403,6 +405,7 @@ struct Inner {
     acp: AcpTools,
     connectors: Connectors,
     browsers: Arc<anarchy_browser::Browsers>,
+    places: locating::Places,
     notices: Notices,
     voice: voice::Voice,
     calls: calls::Calls,
@@ -554,6 +557,7 @@ impl Core {
             wake: Notify::new(),
             ended: watch::Sender::new(()),
             browsers: settings.browsing.start()?,
+            places: locating::Places::default(),
             rescheduled: Notify::new(),
             noted_through: AtomicI64::new(i64::MIN),
             signals: Mutex::default(),
@@ -590,6 +594,7 @@ impl Core {
         // Before the first turn, which may need them.
         inner.load_connectors().await?;
         inner.take_up_downloaded().await?;
+        inner.load_browser().await?;
         inner.keep_to(inner.store.pace().await?);
         let watched = inner.events.subscribe();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));

@@ -60,7 +60,11 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
             match inner.next_turn().await {
                 Ok(Some(turn)) => {
                     let inner = Arc::clone(&inner);
-                    running.spawn(async move { inner.run(turn).await });
+                    let conversation = turn.conversation_id.to_string();
+                    running.spawn(async move {
+                        inner.run(turn).await;
+                        inner.places.forget(&conversation);
+                    });
                 }
                 Ok(None) => break,
                 // Tried again at the next sign of life, or in a minute.
@@ -396,6 +400,12 @@ impl Inner {
         }
         let watch = self.watch_changes(&turn);
         let conversation_id = &turn.conversation_id;
+        // Nobody was writing to start it for: a routine has its browser started as it begins.
+        if turn.routine {
+            let asker = self.store.turn_asker(turn.id).await.ok().flatten();
+            let agent_id = turn.agent.id.clone();
+            self.ready_browser(conversation_id.clone(), agent_id, asker);
+        }
         self.tell_activities(conversation_id, None).await;
 
         let signals = self.signals(turn.id).await;

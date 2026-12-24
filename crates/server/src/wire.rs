@@ -14,19 +14,20 @@ use anarchy_core::{
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
     ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation,
-    AutomationId, AutomationPlan, BotLimits, BotUsers, BrowserId, CalendarId, Call, CallId, Chosen,
-    Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine,
-    Fact, FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId,
-    Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId,
-    KeptServer, KindCount, Language, ListChange, LivePage, LivePageId, LivePageLine, Made,
-    MailAccountId, MailAwaited, MailDraft, MailDraftId, Meeting, MeetingEdit, MeetingId,
-    MemoryOverview, MemoryPage, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
-    MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
-    PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, PersonalData, Picked,
-    Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine,
-    RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign,
-    SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
-    StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
+    AutomationId, AutomationPlan, BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call,
+    CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed,
+    Document, Engine, Fact, FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun,
+    FlowRunId, FolderId, Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item,
+    ItemChange, ItemId, KeptServer, KindCount, Language, ListChange, LivePage, LivePageId,
+    LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, Meeting, MeetingEdit,
+    MeetingId, MemoryOverview, MemoryPage, Message, MessageId, Mode, ModelChange, Money,
+    MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay,
+    PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
+    PersonalData, Picked, Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote,
+    Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
+    ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
+    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait,
+    WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -452,6 +453,28 @@ pub(crate) enum Command {
     },
     RemoveSecret {
         id: SecretId,
+    },
+    /// The profiles of the browser of the bots.
+    BrowserProfiles,
+    PutBrowserProfile {
+        id: ProfileId,
+        name: String,
+        color: Color,
+        private: bool,
+        proxy: Option<String>,
+        proxy_user: Option<String>,
+        /// Without one, the password stays as it is, unless the address changed.
+        password: Option<Secret>,
+        agent_ids: Vec<AgentId>,
+    },
+    RemoveBrowserProfile {
+        id: ProfileId,
+    },
+    /// Where the person is, said by their browser for the request that asked.
+    ShareLocation {
+        approval_id: ApprovalId,
+        latitude: f64,
+        longitude: f64,
     },
     /// What the person keeps to be written into pages.
     KeptForPages,
@@ -1445,6 +1468,7 @@ pub(crate) enum Payload {
     Proposals(Vec<Profile>),
     Settings(Box<Settings>),
     Kept(Kept),
+    BrowserProfiles(Vec<BrowserProfile>),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
     Said(Spoken),

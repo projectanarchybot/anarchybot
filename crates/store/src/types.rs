@@ -114,8 +114,23 @@ text_ids!(
     MailDraftId,
     WaitId,
     FileId,
-    MeetingId
+    MeetingId,
+    ProfileId,
+    TaughtId
 );
+
+impl ProfileId {
+    /// The profile there always was, which every bot without another uses.
+    #[must_use]
+    pub fn first() -> Self {
+        Self("first".into())
+    }
+
+    #[must_use]
+    pub fn is_first(&self) -> bool {
+        &*self.0 == "first"
+    }
+}
 
 impl PersonId {
     /// Whoever holds the code of the server, there from the start.
@@ -406,6 +421,8 @@ text_enums! {
         Fill = "fill",
         /// What only the person does in the browser.
         Handover = "handover",
+        /// Where the person is, which their browser says.
+        Location = "location",
         /// A change of the program, shown as before and after.
         Adjust = "adjust",
         /// A flow that asks before its next step.

@@ -260,11 +260,14 @@ impl Core {
     ///
     /// Fails when there is no such person besides the owner.
     pub async fn remove_person(&self, id: PersonId) -> Result<Vec<BrowserId>, CoreError> {
+        // Read before the profiles of theirs go with them.
+        let profiles = self.inner.store.browser_profiles(id.clone()).await?;
         let ended = self.inner.store.remove_person(id.clone(), now()).await?;
         self.inner.stop_barred().await?;
         // What they signed in to goes with them.
         self.inner.forget_browsers(|pair| pair.person == id).await?;
         self.forget_heard(&id).await?;
+        self.inner.forget_profiles(&id, &profiles).await;
         Ok(ended)
     }
 

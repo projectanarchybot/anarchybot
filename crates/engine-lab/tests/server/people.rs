@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use engine_lab::{Came, Watching};
+use engine_lab::Watching;
 use jiff::Timestamp;
 
 use super::{
@@ -122,17 +122,6 @@ async fn each_role_is_refused_what_is_not_its_own() -> Result<()> {
     Ok(())
 }
 
-/// The next thing the socket of a browser says about one kind.
-async fn told(watching: &mut Watching, kind: &str) -> Result<Value> {
-    loop {
-        if let Came::Told(told) = watching.next().await?
-            && told["type"] == kind
-        {
-            return Ok(told);
-        }
-    }
-}
-
 #[tokio::test]
 async fn a_viewer_does_not_reach_a_browser_and_a_member_takes_it_over() -> Result<()> {
     let running = Running::start().await?;
@@ -144,11 +133,11 @@ async fn a_viewer_does_not_reach_a_browser_and_a_member_takes_it_over() -> Resul
     owner.done(create(&conversation, &agent, "hello")).await?;
 
     let cookie = running.joined(&mut owner, "Bia", "viewer").await?;
-    let refused = Watching::open(&running.host, &conversation, &cookie).await;
+    let refused = Watching::open(&running.host, &running.host, &conversation, &cookie).await;
     assert!(refused.is_err(), "a viewer got into the browser");
 
     let cookie = running.joined(&mut owner, "Caio", "member").await?;
-    let mut acting = Watching::open(&running.host, &conversation, &cookie).await?;
+    let mut acting = Watching::open(&running.host, &running.host, &conversation, &cookie).await?;
     acting.say(json!({"type": "take"})).await?;
     acting.state(|state| state["held"] == true).await?;
     running.server.shutdown().await;
@@ -498,25 +487,25 @@ async fn each_person_of_a_shared_bot_browses_apart() -> Result<()> {
     } = running.with_bia_in().await?;
     let (nina, his, _) = asked_to_open(&mut owner, &url).await?;
     let_browse(&mut owner, &his).await.context("the owner")?;
-    let mut of_owner = Watching::open(&running.host, &his, &running.cookie).await?;
+    let mut of_owner = Watching::open(&running.host, &running.host, &his, &running.cookie).await?;
     of_owner.state(|state| state["title"] == "First").await?;
 
     // The same conversation, seen by Bia, has no page of the owner, nor a way to take it over.
-    let mut beside = Watching::open(&running.host, &his, &cookie).await?;
+    let mut beside = Watching::open(&running.host, &running.host, &his, &cookie).await?;
     let state = beside.state(|_| true).await?;
     assert_eq!((&state["open"], &state["url"]), (&json!(false), &json!("")));
     beside.say(json!({"type": "take"})).await?;
-    told(&mut beside, "refused").await?;
+    beside.told("refused").await?;
 
     // Bia's browser never was there, and what Bia does is out of the owner's sight.
     let hers = new_id();
     let open = format!("tool browser_open {}", json!({"url": url}));
     bia.done(create(&hers, &nina, &open)).await?;
     let_browse(&mut bia, &hers).await.context("Bia")?;
-    let mut of_bia = Watching::open(&running.host, &hers, &cookie).await?;
+    let mut of_bia = Watching::open(&running.host, &running.host, &hers, &cookie).await?;
     let state = of_bia.state(|state| state["title"] == "First").await?;
     assert_eq!(state["agentId"], json!(nina));
-    let peeking = Watching::open(&running.host, &hers, &running.cookie).await;
+    let peeking = Watching::open(&running.host, &running.host, &hers, &running.cookie).await;
     assert!(peeking.is_err());
 
     // Without the bot, Bia's browser closes at once.

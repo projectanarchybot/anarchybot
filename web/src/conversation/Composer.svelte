@@ -23,8 +23,8 @@
     onsend: (text: string) => void
     /** A recording to be sent as a message. `false` when nothing was understood. Absent in a call. */
     onspeak?: (recording: File) => Promise<boolean>
-    /** What the "+" opens. Absent in a call. `pick` is absent when files cannot be attached. */
-    plus?: { pick?: (accept?: string, camera?: boolean) => void }
+    /** What the "+" opens. Absent in a call. `pick` and `add` are absent when files cannot be attached. */
+    plus?: { pick?: (accept?: string, camera?: boolean) => void; add?: (files: File[]) => void }
   }
   let { conversation, field = $bindable(), onsend, onspeak, plus }: Props = $props()
 
@@ -35,7 +35,6 @@
   $effect(() => {
     if (calls !== undefined) untrack(() => app.typing(conversation, conversation.draft))
   })
-
 
   function send() {
     const text = conversation.draft.trim()
@@ -62,7 +61,7 @@
         {#await plusMenu()}
           <IconButton icon="plus" label={t.attach} size={44} disabled />
         {:then { default: PlusMenu }}
-          <PlusMenu {conversation} pick={plus.pick} />
+          <PlusMenu {conversation} {...plus} />
         {/await}
       {:else}
         <IconButton icon="plus" label={t.attach} size={44} disabled />

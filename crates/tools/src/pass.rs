@@ -11,7 +11,7 @@ use hyper::{
     upgrade::OnUpgrade,
 };
 use hyper_util::rt::TokioIo;
-use tokio::{io::copy_bidirectional, net::TcpStream};
+use tokio::io::{AsyncRead, AsyncWrite, copy_bidirectional};
 
 /// About one connection, not about what is sent.
 const HOP_BY_HOP: [&str; 7] = [
@@ -38,12 +38,13 @@ pub fn drop_hop_by_hop(headers: &mut HeaderMap) {
 
 /// Asks `request` over a connection already made. The connection goes on while the answer is read,
 /// and until then or until `until` ends.
-pub async fn send_over<B>(
-    stream: TcpStream,
+pub async fn send_over<S, B>(
+    stream: S,
     request: Request<B>,
     until: impl Future<Output = ()> + Send + 'static,
 ) -> Option<Response<Incoming>>
 where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     B: Body + Send + 'static,
     B::Data: Send,
     B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,

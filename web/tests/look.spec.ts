@@ -14,6 +14,7 @@ import { problemsOf } from './problems'
 import { publicCopy } from './publicCopy'
 import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
+import { sharedScreen } from './sharedScreen'
 import { shareBill } from './sharing'
 import { keepServer } from './keptServers'
 import { connectAccount, toStep, turnOnHouse } from './preparing'
@@ -54,7 +55,7 @@ const goUp = async (page: Page) => {
   }).toPass()
 }
 
-const appears = (role: 'dialog' | 'textbox' | 'heading' | 'link', name: string | RegExp) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
+const appears = (role: 'button' | 'dialog' | 'textbox' | 'heading' | 'link', name: string | RegExp) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
 const inTheFolderOfTheTrip = async (page: Page) => page.getByRole('button', { name: /^Viagem/ }).click()
 const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
@@ -454,11 +455,74 @@ const watched = async (page: Page) => {
   await pictureFillsRoom(page)
 }
 
-const browsing = (prefix: string, size?: Screen['size']): Screen[] =>
-  [
-    { name: 'navegador', prepare: watched },
-    { name: 'navegador-assumido', prepare: takeOver },
-  ].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, path: '/?scene=still#/navegador/pix', size }))
+/** A phone has the page over the whole screen, and what was beside it behind a button. */
+const watchedOnPhone = async (page: Page) => {
+  await appears('button', 'Como usar')(page)
+  await pictureFillsRoom(page)
+}
+
+const pressed =
+  (...names: (string | RegExp)[]) =>
+  async (page: Page) => {
+    for (const name of names) await press(page, name)
+  }
+
+const teaching = async (page: Page) => {
+  await press(page, 'Ensinar mostrando')
+  await expect(page.getByRole('region', { name: 'Mostre para Nina' })).toBeVisible()
+}
+
+const repeating = async (page: Page) => {
+  await press(page, 'Repetir Baixar a conta de luz')
+  await expect(page.getByRole('region', { name: 'Baixar a conta de luz' })).toBeVisible()
+}
+
+/** Apart from the account of the same word, which the side of the screen lists. */
+const workProfile = (page: Page) => page.getByRole('region', { name: 'Navegador dos bots' }).getByRole('button', { name: /Trabalho/ })
+
+const profileOpened = async (page: Page) => {
+  await workProfile(page).click()
+  await expect(page.getByRole('dialog', { name: 'Trabalho' })).toBeVisible()
+}
+
+/** Offered only where a screen can be shared, which a phone does not. */
+const piece: Screen = {
+  name: 'recorte',
+  path: '/?scene=still#/conversa/pix',
+  setup: (page) => page.addInitScript(sharedScreen, false),
+  prepare: async (page) => {
+    await page.getByRole('button', { name: 'Anexar arquivo' }).first().click()
+    await page.getByRole('button', { name: 'Pedaço da tela' }).click()
+    await expect(page.getByRole('dialog', { name: 'Mostrar um pedaço da tela' }).getByRole('button', { name: 'Usar' })).toBeEnabled()
+  },
+}
+
+const browsing = (prefix: string, size?: Screen['size']): Screen[] => {
+  const onPhone = size?.width === phone.width
+  const own: Screen[] = [
+    { name: 'navegador', path: '', prepare: onPhone ? watchedOnPhone : watched },
+    { name: 'navegador-assumido', path: '', prepare: takeOver },
+    ...(onPhone
+      ? [
+          { name: 'navegador-abas', path: '', prepare: pressed('Assumir', '2 abas') },
+          { name: 'navegador-como-usar', path: '', prepare: pressed('Como usar') },
+          { name: 'navegador-mais', path: '', prepare: pressed('Mais') },
+        ]
+      : [
+          { name: 'navegador-abas', path: '', prepare: pressed('2 abas') },
+          { name: 'navegador-ensinando', path: '', prepare: teaching },
+          { name: 'navegador-repetindo', path: '', prepare: repeating },
+        ]),
+  ].map((screen) => ({ ...screen, path: '/?scene=still#/navegador/pix' }))
+  const nearby: Screen[] = [
+    // Its buttons come after the card, with their own code.
+    { name: 'localizacao', path: '/?scene=nearby#/conversa/farmacia', prepare: (page) => expect(page.getByRole('button', { name: 'Só desta vez' })).toBeVisible() },
+    // Far down the page of the passwords.
+    { name: 'perfis', path: '/?scene=nearby#/configuracoes/senhas', prepare: (page) => workProfile(page).scrollIntoViewIfNeeded() },
+    { name: 'perfil', path: '/?scene=nearby#/configuracoes/senhas', prepare: profileOpened },
+  ]
+  return [...own, ...nearby, ...(onPhone ? [] : [piece])].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, size }))
+}
 
 const limitsWindow = async (page: Page) => {
   await press(page, 'Limites das contas')

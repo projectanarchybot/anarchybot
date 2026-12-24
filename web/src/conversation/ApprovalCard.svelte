@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Approval } from '../lib/protocol'
+  import type { Agent, Approval } from '../lib/protocol'
   import { t } from '../lib/page-texts'
+  import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
@@ -10,21 +11,24 @@
 
   type Props = {
     approval: Approval
-    agentName: string
+    agent: Agent
     /** The card showed the result and is gone from view. */
     onleave: () => void
   }
-  let { approval, agentName, onleave }: Props = $props()
+  let { approval, agent, onleave }: Props = $props()
 
   const change = $derived(approval.change)
   const form = $derived(titleOfForm(approval))
+  const whereabouts = $derived(approval.kind === 'location')
   const title = $derived(
-    form ?? (change ? `${verbOf(change)} ${labelOf(change.setting, change.name)}` : t.wants(agentName, t.requestNames[approval.kind])),
+    whereabouts
+      ? t.location.title
+      : (form ?? (change ? `${verbOf(change)} ${labelOf(change.setting, change.name)}` : t.wants(agent.name, t.requestNames[approval.kind]))),
   )
 </script>
 
 <section
-  class={['card', change && 'change', approval.answer && 'leaving']}
+  class={['card', (change || whereabouts) && 'plain', approval.answer && 'leaving']}
   aria-label={title}
   onanimationend={(event) => approval.answer && event.target === event.currentTarget && onleave()}
 >
@@ -47,6 +51,15 @@
     </dl>
 
     <AnswerButtons {approval} pair={{ allow: verbOf(change), refuse: t.adjust.notNow }} />
+  {:else if whereabouts}
+    <div class="flex items-center gap-3">
+      <Bot {agent} size={40} state="waiting" />
+      <div class="min-w-0">
+        <h3 class="text-16 leading-[22px] font-semibold">{title}</h3>
+        <p class="text-13 leading-[18px] text-muted [overflow-wrap:anywhere]">{approval.reason}</p>
+      </div>
+    </div>
+    <AnswerButtons {approval} />
   {:else if approval.kind === 'confirm'}
     <div class="flex items-center gap-3">
       <span class="max-mid:hidden"><IconTile icon="hand" tone="orange" /></span>
@@ -96,8 +109,8 @@
     }
   }
 
-  /* A change is read, not warned of. */
-  .change {
+  /* A change is read, and a place asked for is no warning. */
+  .plain {
     gap: 12px;
     padding: 16px;
     border: 1px solid var(--line);

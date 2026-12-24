@@ -6,8 +6,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     AgentId, ApprovalId, AttachmentId, BotTableId, ConversationId, FlowRunId, FolderId, GroupId,
-    PageId, PersonId, ProposalId, RoleId, RoutineId, SecretId, Sight, SitePasswordId, SkillId,
-    Store, StoreError,
+    PageId, PersonId, ProfileId, ProposalId, RoleId, RoutineId, SecretId, Sight, SitePasswordId,
+    SkillId, Store, StoreError,
 };
 
 /// The one rule of what has an owner, for a query of one table: theirs, or of everybody. The
@@ -173,6 +173,7 @@ pub enum BotList {
     SitePassword(SitePasswordId),
     Group(GroupId),
     Role(RoleId),
+    BrowserProfile(ProfileId),
 }
 
 impl Store {
@@ -206,6 +207,10 @@ impl Store {
                 ),
                 BotList::Role(id) => (
                     "SELECT j.value FROM roles r, json_each(r.bots) j WHERE r.id = ?1",
+                    id.as_str(),
+                ),
+                BotList::BrowserProfile(id) => (
+                    "SELECT agent_id FROM browser_profile_agents WHERE profile_id = ?1",
                     id.as_str(),
                 ),
             };

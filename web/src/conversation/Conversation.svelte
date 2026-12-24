@@ -405,7 +405,7 @@
         {#await loadConversing() then { Using }}<Using {conversation} />{/await}
       {/if}
       {#if app.participates}
-        <Composer {conversation} bind:field onsend={send} onspeak={speak} plus={{ pick: attaches ? pick : undefined }} />
+        <Composer {conversation} bind:field onsend={send} onspeak={speak} plus={{ pick: attaches ? pick : undefined, add }} />
       {:else}
         <p class="text-center text-13 text-muted">{t.onlyReading}</p>
       {/if}

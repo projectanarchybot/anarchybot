@@ -383,7 +383,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details' | 'confirm'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details' | 'location' | 'confirm'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -1570,7 +1570,7 @@ export type Terminals = { on: boolean; list: string[]; opened?: string }
 export type PreviewPorts = { on: boolean; ports: number[] }
 
 /** What the agent did in the browser. */
-export type BrowserDeed = 'open' | 'look' | 'click' | 'type' | 'choose' | 'key' | 'scroll' | 'back' | 'wait' | 'picture' | 'download' | 'handOver'
+export type BrowserDeed = 'open' | 'look' | 'click' | 'type' | 'choose' | 'key' | 'scroll' | 'back' | 'wait' | 'picture' | 'download' | 'handOver' | 'locate'
 
 /** The browser of a conversation, as it is now. Sizes and places are in the pixels of the page. */
 export type BrowserState = {
@@ -1591,9 +1591,43 @@ export type BrowserState = {
   /** Where the agent last acted. */
   mark: { x: number; y: number; width: number; height: number } | null
   log: { deed: BrowserDeed; on: string; ok: boolean | null; afterMs: number }[]
+  tabs: BrowserTab[]
+  /** Everything is fetched at the site shown, advertising included. */
+  whole: boolean
+  /** What is being repeated here. */
+  replay: BrowserReplay | null
 }
 
-export type BrowserTold = BrowserState | { type: 'text'; text: string } | { type: 'notAddress' } | { type: 'refused' }
+export type BrowserTab = { id: string; title: string; url: string; shown: boolean }
+
+/** Something taught being repeated: the step it is at, from 1, and what it waits for. */
+export type BrowserReplay = { name: string; step: number; total: number; waiting: { for: 'yes'; on: string } | { for: 'you' } | null }
+
+/** A thing of a page, by what it is, never by where it is. */
+export type StepTarget = { role: string; name: string; url: string; near: string }
+
+/** One thing the person did while showing. `yours`: done by them each time, such as a password. */
+export type TaughtStep =
+  | { do: 'open'; url: string }
+  | { do: 'click'; target: StepTarget; signsIn: boolean; passing: boolean }
+  | { do: 'type'; target: StepTarget; text: string }
+  | { do: 'choose'; target: StepTarget; option: string }
+  | { do: 'press' | 'yours'; target: StepTarget | null }
+  | { do: 'back' }
+
+export type Taught = { id: string; name: string; steps: TaughtStep[] }
+
+export type BrowserTold =
+  | BrowserState
+  | { type: 'text'; text: string }
+  /** What was noted of what is being shown; null once it ends. */
+  | { type: 'teaching'; steps: TaughtStep[] | null }
+  /** What the person taught the bot of the page shown. */
+  | { type: 'learned'; agentId: string; learned: Taught[] }
+  | { type: 'copied'; text: string }
+  | { type: 'tooManyTabs' }
+  | { type: 'notAddress' }
+  | { type: 'refused' }
 
 /** What the person does with the mouse, the keyboard or the clipboard. */
 export type BrowserInput =
@@ -1603,7 +1637,13 @@ export type BrowserInput =
 
 export type BrowserCommand =
   | { type: 'size'; width: number; height: number; scale: number }
-  | { type: 'take' | 'give' | 'back' | 'forward' | 'reload' | 'read' }
+  | { type: 'take' | 'give' | 'back' | 'forward' | 'reload' | 'read' | 'copy' | 'newTab' | 'teach' | 'stopRepeat' }
+  | { type: 'switchTab' | 'closeTab' | 'repeat' | 'forget'; id: string }
+  /** Ends a showing: kept under a name, or thrown away without one. */
+  | { type: 'taught'; name?: string }
+  /** Fetches everything at the site shown, or no longer. */
+  | { type: 'whole'; on: boolean }
+  | { type: 'allow'; yes: boolean }
   | { type: 'go'; url: string }
   | { type: 'input'; input: BrowserInput }
 
@@ -1989,12 +2029,15 @@ export type Question =
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
+  /** Where the person is, told by their browser to the request that asked. */
+  | { type: 'shareLocation'; approvalId: string; latitude: number; longitude: number }
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
   /** What is written in the form of a request goes to the page, never to the conversation. */
   | { type: 'writeSignIn'; approvalId: string; user: string; password: string; keep: boolean }
   /** The yes to a purchase, with the code on the back of the card, which is not kept. */
   | { type: 'writePayment'; approvalId: string; code: string }
+  | BrowserQuestion
   | KeptQuestion
   | { type: 'home' }
   | { type: 'persona' }
@@ -2633,6 +2676,27 @@ export type Order =
   /** The person began to write: whoever is going to answer gets ready. */
   | { type: 'typing'; conversationId: string; text: string }
 
+/** A profile of the browser of the bots. The first has all the bots that use no other. */
+export type BrowserProfile = {
+  id: string
+  /** Empty in the first until a person names it. */
+  name: string
+  color: AgentColor
+  owner: string
+  private: boolean
+  /** The other address it goes out by. */
+  proxy: string | null
+  proxyUser: string | null
+  hasPassword: boolean
+  agentIds: string[]
+}
+
+/** Each of these is answered with the profiles of the browser after it. */
+export type BrowserQuestion =
+  | { type: 'browserProfiles' }
+  | { type: 'putBrowserProfile'; id: string; name: string; color: AgentColor; private: boolean; proxy?: string; proxyUser?: string; password?: string; agentIds: string[] }
+  | { type: 'removeBrowserProfile'; id: string }
+
 /** Who could keep the routines of a bot that is retired, and how many there are. */
 export type Retiring = { routines: number; heirs: { agentId: string; lacks: string[] }[] }
 
@@ -2677,6 +2741,7 @@ type ReplyData = {
   found: Found[]
   usage: MonthUsage
   accountLimits: AccountLimit[]
+  browserProfiles: BrowserProfile[]
   flows: Flow[]
   routines: Routines
   livePages: LivePageLine[]
@@ -2923,6 +2988,9 @@ export const ANSWERED_IN = {
   quiet: 'quiet',
   newCallAddress: 'callAddress',
   setTerminal: 'settings',
+  browserProfiles: 'browserProfiles',
+  putBrowserProfile: 'browserProfiles',
+  removeBrowserProfile: 'browserProfiles',
   keptForPages: 'kept',
   putSitePassword: 'kept',
   removeSitePassword: 'kept',

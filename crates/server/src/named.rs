@@ -242,6 +242,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         Command::Answer { approval_id, .. }
         | Command::AnswerSaid { approval_id, .. }
         | Command::Call(CallCommand::CardShown { approval_id, .. })
+        | Command::ShareLocation { approval_id, .. }
         | Command::WriteSignIn { approval_id, .. }
         | Command::WritePayment { approval_id, .. } => {
             vec![Approval(approval_id)]
@@ -271,6 +272,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Trust { agent_id } => vec![Bot(agent_id)],
         Command::Deeds { agent_id } | Command::Items { agent_id, .. } => {
             agent_id.iter_mut().map(Bot).collect()
+        }
+        Command::PutBrowserProfile { id, agent_ids, .. } => {
+            vec![Bots(agent_ids, Some(BotList::BrowserProfile(id.clone())))]
         }
         Command::PutGroup { id, agent_ids, .. } => {
             vec![Bots(agent_ids, Some(BotList::Group(id.clone())))]
@@ -427,6 +431,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemoveRule { .. }
         | Command::RemoveSecret { .. }
         | Command::KeptForPages
+        | Command::BrowserProfiles
+        | Command::RemoveBrowserProfile { .. }
         | Command::RemoveSitePassword { .. }
         | Command::ImportSitePasswords { .. }
         | Command::PutCard { .. }
@@ -674,6 +680,8 @@ mod tests {
         "meetingEnd",
         "meetingKeep",
         "meetingConfirm",
+        // Only of its owner, or of the server's, which is looked up where it is done.
+        "removeBrowserProfile",
         // Of everybody.
         "project",
         "skill",

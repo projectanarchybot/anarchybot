@@ -1,7 +1,9 @@
-//! What a person asks about what they keep to be written into pages, and what they write in the
-//! forms of the requests. Everything here is of whoever asks, never of another.
+//! What a person asks about what they keep to be written into pages, what they write in the forms
+//! of the requests, and the profiles of the browser. Everything here is seen as whoever asks sees
+//! it, never as another does.
 
 use anarchy_core::CoreError;
+use anarchy_store::BrowserProfile;
 
 use crate::{
     named,
@@ -65,5 +67,48 @@ impl Session {
             named::out_of_sight(&mut site.agent_ids, &unused);
         }
         Ok(Some(Payload::Kept(kept)))
+    }
+
+    /// What changes a profile answers with those the person sees after.
+    pub(crate) async fn profiles(&self, command: Command) -> Result<Option<Payload>, CoreError> {
+        let core = &self.app.core;
+        let person = self.who.person.clone();
+        match command {
+            Command::PutBrowserProfile {
+                id,
+                name,
+                color,
+                private,
+                proxy,
+                proxy_user,
+                password,
+                agent_ids,
+            } => {
+                let profile = BrowserProfile {
+                    id,
+                    name,
+                    color,
+                    owner: person.clone(),
+                    private,
+                    proxy,
+                    proxy_user,
+                    proxy_local: false,
+                    has_password: false,
+                    agent_ids,
+                };
+                core.put_browser_profile(person.clone(), profile, password)
+                    .await?;
+            }
+            Command::RemoveBrowserProfile { id } => {
+                core.remove_browser_profile(person.clone(), id).await?;
+            }
+            _ => {}
+        }
+        let unused = core.bot_limits(&person).await?.unused;
+        let mut profiles = core.browser_profiles(person).await?;
+        for profile in &mut profiles {
+            named::out_of_sight(&mut profile.agent_ids, &unused);
+        }
+        Ok(Some(Payload::BrowserProfiles(profiles)))
     }
 }

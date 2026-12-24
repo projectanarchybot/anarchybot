@@ -84,12 +84,7 @@ impl Store {
     ///
     /// Fails when the database cannot be read.
     pub async fn changed_conversations(&self) -> Result<Vec<ConversationId>, StoreError> {
-        self.read(|connection| {
-            let mut query = connection.prepare("SELECT conversation_id FROM changes")?;
-            let found = query.query_map([], |row| row.get(0))?;
-            Ok(found.collect::<Result<_, _>>()?)
-        })
-        .await
+        self.column("SELECT conversation_id FROM changes").await
     }
 
     /// # Errors
