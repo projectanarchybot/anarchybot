@@ -88,7 +88,6 @@ private fun prepareSomethingToHear(server: Server) {
 
 class FromTheCar(
     private val instrumentation: Instrumentation,
-    private val until: (String, () -> Boolean) -> Unit,
 ) {
     private val context = instrumentation.targetContext
     private val graph = context.graph

@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Response
@@ -35,6 +36,9 @@ private const val MOST_DOUBLINGS = 10
 /** The first byte of a binary frame says what the rest is (crates/server/src/talking.rs). */
 private const val MICROPHONE: Byte = 1
 private const val SPEECH: Byte = 2
+
+/** The error of a command sent once whose connection fell before the answer. */
+const val UNANSWERED = "unanswered"
 
 sealed interface LinkState {
     data object Connecting : LinkState
@@ -89,6 +93,8 @@ class Link(
     private class Waiting(
         val command: Command,
         val reply: ((Frame.Reply) -> Unit)?,
+        /** Not sent again on a new connection: whoever asked looks first at how things stand. */
+        val once: Boolean = false,
     )
 
     private var socket: WebSocket? = null
@@ -127,6 +133,7 @@ class Link(
         socket = null
         open = false
         welcomed = null
+        giveUpOnce()
     }
 
     /** The network is back, or the person is: no reason to keep waiting. */
@@ -139,6 +146,7 @@ class Link(
 
     fun tell(
         command: Command,
+        once: Boolean = false,
         reply: ((Frame.Reply) -> Unit)? = null,
     ) {
         val conversationId = command.conversationId
@@ -153,7 +161,7 @@ class Link(
             }
         }
         val request = ++requests
-        waiting[request] = Waiting(command, reply)
+        waiting[request] = Waiting(command, reply, once)
         write(command.frame(request))
     }
 
@@ -308,6 +316,7 @@ class Link(
         val steady = welcomed?.let { now() - it >= STEADY_MS } == true
         val wasIn = welcomed != null
         welcomed = null
+        giveUpOnce()
         if (!wanted) return
         if (steady) failures = 0
         scope.launch {
@@ -317,6 +326,15 @@ class Link(
             } else {
                 later()
             }
+        }
+    }
+
+    /** What is sent only once and had no answer is answered here as not having got there. */
+    private fun giveUpOnce() {
+        val lost = waiting.filterValues { it.once }
+        lost.forEach { (request, one) ->
+            waiting.remove(request)
+            one.reply?.invoke(Frame.Reply(request, UNANSWERED, UNANSWERED, JsonObject(emptyMap())))
         }
     }
 

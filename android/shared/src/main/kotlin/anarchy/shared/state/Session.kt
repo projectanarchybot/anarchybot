@@ -123,6 +123,18 @@ class Session(
 
     fun retryNow() = link.retryNow()
 
+    /** Something whose answer the screen waits for, and nothing keeps. */
+    fun ask(
+        command: Command,
+        done: (Frame.Reply) -> Unit,
+    ) = link.tell(command, reply = done)
+
+    /** Sent on this connection only: without an answer, `done` is told `UNANSWERED`. */
+    fun askOnce(
+        command: Command,
+        done: (Frame.Reply) -> Unit,
+    ) = link.tell(command, once = true, reply = done)
+
     fun open(conversationId: String) = link.tell(Commands.open(conversationId))
 
     fun watching(conversationId: String?) = link.watching(conversationId)

@@ -193,9 +193,20 @@ ${paths.join('\n')}
 `
 }
 
-function resources({ launcher: { circles, background } }) {
+/** The names and the lines the system shows in its list of widgets, which only resources may give. */
+function widgetNames(said) {
+  const escaped = (value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replace(/[\\'"]/g, '\\$&')
+  const lines = Object.entries(said)
+    .filter(([name]) => name.startsWith('app_widgetName_') || name.startsWith('app_widgetAbout_'))
+    .map(([name, word]) => `    <string name="${name.slice('app_'.length)}">${escaped(word.value)}</string>`)
+  return `<resources>\n${lines.join('\n')}\n</resources>\n`
+}
+
+function resources({ launcher: { circles, background } }, { pt, en }) {
   const white = () => '#ffffff'
   return {
+    'values/widget_names.xml': widgetNames(en),
+    'values-pt/widget_names.xml': widgetNames(pt),
     'values/launcher.xml': `<resources>\n    <color name="launcher_background">${background}</color>\n</resources>\n`,
     'drawable/launcher_front.xml': mark(circles, 108, 56, (held) => held),
     'drawable/launcher_one_color.xml': mark(circles, 108, 56, white),
@@ -217,5 +228,5 @@ export function writeAndroid(out, said, tokens) {
   write('kotlin/anarchy/shared/generated/Words.kt', words(said))
   write('kotlin/anarchy/shared/generated/Colors.kt', colors(tokens))
   write('kotlin/anarchy/shared/generated/Drawings.kt', drawings(tokens))
-  for (const [path, content] of Object.entries(resources(tokens))) write(`res/${path}`, content)
+  for (const [path, content] of Object.entries(resources(tokens, said))) write(`res/${path}`, content)
 }

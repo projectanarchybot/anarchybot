@@ -161,6 +161,8 @@ class FlowsTest {
             largeLetters()
             answeringFromANotice()
             inTheCar()
+            picturesOfWidgets(context, outputs())
+            pressingAWidget(context, wall)
             leaving()
         }
     }
@@ -272,18 +274,6 @@ class FlowsTest {
             ?.workspace
             ?.requests
 
-    /** Not asked of Compose: with the app out of sight, its wait for a still screen has no end. */
-    private fun until(
-        otherwise: String,
-        holds: () -> Boolean,
-    ) {
-        val end = SystemClock.uptimeMillis() + PATIENCE_MS
-        while (!holds()) {
-            assertTrue(otherwise, SystemClock.uptimeMillis() < end)
-            SystemClock.sleep(LOOK_MS)
-        }
-    }
-
     /** The link kept while the app is not seen, so that notices are the way. */
     private fun keepOpen(on: Boolean) =
         instrumentation.runOnMainSync {
@@ -337,7 +327,7 @@ class FlowsTest {
     }
 
     private fun inTheCar() {
-        val car = FromTheCar(instrumentation, ::until)
+        val car = FromTheCar(instrumentation)
         val talk = firstTalk()
         car.playsWhatThereIsToHear()
         car.calls(talk, "Nina")
@@ -357,6 +347,12 @@ class FlowsTest {
         node(tag("leave")).performScrollTo().performClick()
         node(tag("leaveNow")).performScrollTo().performClick()
         await(hasText(words.enter_title))
+        // Nothing of the server stays for the widgets.
+        assertTrue(
+            graph.shelf.pending.isEmpty() &&
+                graph.shelf.fetched.items
+                    .isEmpty(),
+        )
         // Nothing of the app keeps running by itself.
         @Suppress("DEPRECATION")
         val running = context.getSystemService(ActivityManager::class.java).getRunningServices(Int.MAX_VALUE)

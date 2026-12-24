@@ -5,6 +5,9 @@ import anarchy.app.car.CarCall
 import anarchy.app.car.Library
 import anarchy.app.car.Templates
 import anarchy.app.notify.Notices
+import anarchy.app.widgets.Shelf
+import anarchy.app.widgets.follow
+import anarchy.app.widgets.redraw
 import anarchy.shared.cache.Keeper
 import anarchy.shared.cache.SqliteStore
 import anarchy.shared.generated.Words
@@ -14,6 +17,7 @@ import anarchy.shared.look.wordsOf
 import anarchy.shared.state.Session
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import androidx.car.app.connection.CarConnection
@@ -23,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -38,7 +43,14 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = Graph(this)
+        graph.follow()
         Notices.channels(this, graph.words())
+    }
+
+    /** Light or dark, the language and the size of the letters: the widgets are pictures of them. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        graph.scope.launch { redraw(this@App) }
     }
 }
 
@@ -97,6 +109,8 @@ class Graph(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
 
     val choices = Choices(context)
+    val shelf = Shelf(context)
+    private var following: Job? = null
 
     var session by mutableStateOf<Session?>(null)
         private set
@@ -167,11 +181,18 @@ class Graph(
         }
     }
 
+    /** The widgets follow the session from the moment the app can be asked for this graph. */
+    fun follow() {
+        following?.cancel()
+        following = session?.let { scope.follow(context, it) }
+    }
+
     fun enter(server: Server) {
         val before = session
         keeper.keep(server)
         val made = open(server)
         session = made
+        follow()
         scope.launch {
             before?.stop()
             if (holders > 0) made.start()
@@ -184,9 +205,13 @@ class Graph(
         Library.quiet()
         carTrial(false)
         session = null
+        following?.cancel()
         keeper.forget()
         Notices.forget(context)
+        // Nothing of the server stays on the screens of the device.
+        shelf.forget()
         scope.launch {
+            redraw(context)
             before.unsubscribe()
             before.stop()
             store.erase()

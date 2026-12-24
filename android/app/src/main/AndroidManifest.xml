@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Asked of nobody: it lets the work that goes on be shown as a live update, where allowed. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <uses-feature
         android:name="android.hardware.camera.any"
@@ -89,6 +91,16 @@
                 <category android:name="androidx.car.app.category.CALLING" />
             </intent-filter>
         </service>
+
+        <!-- Widgets: the system alone reaches them, and what their buttons send stays in the app.
+             Each widget is declared by the build (build.gradle.kts). -->
+        <activity
+            android:name=".widgets.ConfigureActivity"
+            android:exported="false" />
+
+        <receiver
+            android:name=".widgets.ActionReceiver"
+            android:exported="false" />
 
         <service
             android:name=".notify.Push"

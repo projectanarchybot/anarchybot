@@ -1,7 +1,9 @@
 package anarchy.app
 
 import anarchy.app.notify.Alive
+import anarchy.app.notify.Working
 import anarchy.app.screens.Root
+import anarchy.app.widgets.redraw
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
@@ -13,9 +15,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 
-/** Where a notice may lead: the first screen or a conversation, as the addresses of the web. */
-private val PLACE = Regex("#/(conversa/[A-Za-z0-9_-]{1,64})?")
+/**
+ * Where a notice or a widget may lead: the first screen, a conversation, the making of a bot or a
+ * conversation to begin with one, as the addresses of the web.
+ */
+private val PLACE =
+    Regex("#/(novo-bot|nova/[A-Za-z0-9_-]{1,64}(/(foto|gasto|tarefa|lista))?|conversa/[A-Za-z0-9_-]{1,64})?")
 
 const val EXTRA_PLACE = "place"
 
@@ -60,6 +67,11 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         graph.visible = false
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+        // What was chosen here, and the work going on, show outside from now on.
+        graph.tell {
+            Working.follow(applicationContext, server.origin, state.value)
+            graph.scope.launch { redraw(applicationContext) }
+        }
         letGo?.invoke()
     }
 

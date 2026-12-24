@@ -21,6 +21,8 @@ media3 = "1.11.2"
 carApp = "1.8.0"
 telecom = "1.1.0"
 junit = "4.13.2"
+glance = "1.2.0"
+work = "2.12.0"
 ktlint = "15.0.1"
 
 [libraries]
@@ -52,6 +54,8 @@ media3-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.r
 car-app = { module = "androidx.car.app:app", version.ref = "carApp" }
 car-app-projected = { module = "androidx.car.app:app-projected", version.ref = "carApp" }
 telecom = { module = "androidx.core:core-telecom", version.ref = "telecom" }
+glance = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
+work = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

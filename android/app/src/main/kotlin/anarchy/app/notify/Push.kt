@@ -3,6 +3,7 @@
 package anarchy.app.notify
 
 import anarchy.app.graph
+import anarchy.app.widgets.Looks
 import anarchy.shared.contract.Wire
 import android.app.Activity
 import android.content.Context
@@ -93,7 +94,11 @@ class Push : PushService() {
         val context = applicationContext
         Notices.show(context, graph.words(), Notice(told.tag, told.title, told.body, told.url))
         // The message does not say what is asked, so the server does, and the notice gains its buttons.
-        val conversationId = told.url.removePrefix("#/conversa/").takeIf { it != told.url } ?: return
+        val conversationId = told.url.removePrefix("#/conversa/").takeIf { it != told.url }
+        // Something happened: what the widgets show is read again, and a work told of is over.
+        Looks.soon(context)
+        if (conversationId == null) return
+        Working.cancel(context, conversationId)
         // What was kept on the device may still list a request answered since.
         val kept = session.state.value.workspace
         val letGo = graph.hold()

@@ -33,6 +33,10 @@ val COMMANDS_SENT =
         "settings",
         "subscribe",
         "unsubscribe",
+        "items",
+        "saveItem",
+        "finishItem",
+        "agenda",
     )
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
@@ -227,4 +231,48 @@ object Commands {
     )
 
     fun unsubscribe() = Command("unsubscribe", JsonObject(emptyMap()))
+
+    /** The things of one kind, a page at a time. */
+    fun itemsOfKind(
+        kind: String,
+        page: Int,
+        done: Boolean? = null,
+        doneSince: Long? = null,
+    ) = Command(
+        "items",
+        buildJsonObject {
+            put("kind", kind)
+            done?.let { put("done", it) }
+            doneSince?.let { put("doneSince", it) }
+            put("page", page)
+        },
+    )
+
+    /** `item` has what changes of it, and the version it was read at, 0 for a new one. */
+    fun saveItem(item: JsonObject) = Command("saveItem", buildJsonObject { put("item", item) })
+
+    /** `at` says which dose of a medicine, `HH:MM`. */
+    fun finishItem(
+        id: String,
+        done: Boolean,
+        at: String? = null,
+    ) = Command(
+        "finishItem",
+        buildJsonObject {
+            put("id", id)
+            put("done", done)
+            at?.let { put("at", it) }
+        },
+    )
+
+    fun agenda(
+        from: String,
+        to: String,
+    ) = Command(
+        "agenda",
+        buildJsonObject {
+            put("from", from)
+            put("to", to)
+        },
+    )
 }

@@ -2,6 +2,7 @@
 // crates/server/src/wire.rs: what is not used is not declared, and what is not declared is ignored.
 package anarchy.shared.contract
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -124,6 +125,41 @@ data class Workspace(
     val conversations: List<ConversationSummary> = emptyList(),
     val requests: List<Request> = emptyList(),
     val live: List<Live> = emptyList(),
+    val runs: List<FlowRun> = emptyList(),
+    /** Another one means the things, or the events, are to be asked for again. */
+    val itemsRev: Long = 0,
+    val calendarRev: Long = 0,
+)
+
+@Serializable
+data class RunStep(
+    val agentId: String? = null,
+    val task: String = "",
+    val title: String? = null,
+    val wait: Boolean = false,
+    val state: String = "next",
+    val ways: List<Way> = emptyList(),
+    /** How long it took, once it ran. */
+    val tookMs: Long? = null,
+)
+
+/** From a step of a flow to a later one, by its position from 0. */
+@Serializable
+data class Way(
+    val to: Int,
+    @SerialName("if") val condition: String? = null,
+)
+
+@Serializable
+data class FlowRun(
+    val id: String,
+    val conversationId: String,
+    val name: String = "",
+    val state: String = "running",
+    val step: Int = 0,
+    val waiting: Boolean = false,
+    val paused: Boolean = false,
+    val steps: List<RunStep> = emptyList(),
 )
 
 @Serializable

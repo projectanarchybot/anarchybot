@@ -145,26 +145,41 @@ private fun DrawScope.face(
 
 private fun picture(
     px: Int,
+    grid: Float = GRID,
     draw: DrawScope.() -> Unit,
 ): ImageBitmap {
     val made = ImageBitmap(px, px)
     val side = Size(px.toFloat(), px.toFloat())
-    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, PictureCanvas(made), side) { onGrid(GRID, draw) }
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, PictureCanvas(made), side) { onGrid(grid, draw) }
     return made
 }
 
-/** A bot as a picture, for what the system draws: notices, the car and the audio. */
+/** A bot as a picture, for what the system draws: notices, widgets, the car and the audio. */
 fun facePicture(
     shape: String,
     tone: Color,
     px: Int,
-): ImageBitmap = picture(px) { face(shape, tone, EyesByState.getValue("listening"), px.toFloat(), null, 0f) }
+    state: String = "listening",
+): ImageBitmap =
+    picture(px) {
+        // A picture does not move: the eyes are as they are between two blinks.
+        val move = if (state == "working") 0f else 1f
+        val eyes = EyesByState[state] ?: EyesByState.getValue("listening")
+        face(shape, tone, eyes, px.toFloat(), state.takeUnless { it == "resting" }, move)
+    }
 
 fun iconPicture(
     art: Art,
     tone: Color,
     px: Int,
-): ImageBitmap = picture(px) { icon(art, tone, lit = true) }
+    lit: Boolean = true,
+): ImageBitmap = picture(px) { icon(art, tone, lit) }
+
+fun markPicture(
+    ink: Color,
+    tone: (String) -> Color,
+    px: Int,
+): ImageBitmap = picture(px, MARK_GRID) { mark(ink, tone) }
 
 private fun DrawScope.look(
     eyes: Eyes,
@@ -192,18 +207,19 @@ fun Mark(
     modifier: Modifier = Modifier,
     size: Dp = 52.dp,
 ) {
-    Canvas(modifier.size(size)) {
-        onGrid(MARK_GRID) {
-            translate(-MARK_EDGE, -MARK_EDGE) {
-                MarkDots.forEach { dot ->
-                    val center = Offset(dot.x, dot.y)
-                    if (dot.stroke > 0f) {
-                        drawCircle(ink, dot.radius, center, style = Stroke(dot.stroke))
-                    } else {
-                        drawCircle(tone(dot.color), dot.radius, center)
-                    }
-                }
-            }
+    Canvas(modifier.size(size)) { onGrid(MARK_GRID) { mark(ink, tone) } }
+}
+
+private fun DrawScope.mark(
+    ink: Color,
+    tone: (String) -> Color,
+) = translate(-MARK_EDGE, -MARK_EDGE) {
+    MarkDots.forEach { dot ->
+        val center = Offset(dot.x, dot.y)
+        if (dot.stroke > 0f) {
+            drawCircle(ink, dot.radius, center, style = Stroke(dot.stroke))
+        } else {
+            drawCircle(tone(dot.color), dot.radius, center)
         }
     }
 }
