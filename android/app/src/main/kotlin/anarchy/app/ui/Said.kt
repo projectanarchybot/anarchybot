@@ -8,6 +8,12 @@ import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -32,15 +38,68 @@ fun took(ms: Long): String {
     }
 }
 
+/** An hour of the day, as the system writes it. */
+@Composable
+fun timeOf(at: Long): String = DateFormat.getTimeFormat(LocalContext.current).format(Date(at))
+
 /** The hour for today, "ontem" for the day before and the date for the rest. */
 @Composable
-fun whenOf(at: Long): String {
-    val context = LocalContext.current
-    val date = Date(at)
-    return when {
+fun whenOf(at: Long): String =
+    when {
         at <= 0 -> ""
-        DateUtils.isToday(at) -> DateFormat.getTimeFormat(context).format(date)
+        DateUtils.isToday(at) -> timeOf(at)
         DateUtils.isToday(at + DateUtils.DAY_IN_MILLIS) -> LocalWords.current.yesterday
-        else -> DateFormat.getDateFormat(context).format(date)
+        else -> DateFormat.getDateFormat(LocalContext.current).format(Date(at))
+    }
+
+/** When something comes: at a time today, on a date and time otherwise. */
+@Composable
+fun comingAt(at: Long): String {
+    val w = LocalWords.current
+    val time = timeOf(at)
+    if (DateUtils.isToday(at)) return w.atTime(time)
+    return w.onDay("${DateFormat.getDateFormat(LocalContext.current).format(Date(at))}, $time")
+}
+
+private fun Words.capitalized(text: String): String = text.replaceFirstChar { it.titlecase(Locale.forLanguageTag(language)) }
+
+/** "Quinta": a day of the week by its name, in the language of the app. */
+fun Words.weekday(day: LocalDate): String =
+    capitalized(day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.forLanguageTag(language)).replace("-feira", ""))
+
+/** A day and its month, as short as the language writes them. */
+fun Words.shortDay(day: LocalDate): String {
+    val locale = Locale.forLanguageTag(language)
+    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMM"), locale).format(day)
+}
+
+/** The day something is for, `YYYY-MM-DD`: "Hoje", "Quinta" or a date (dayFor of board/board.ts). */
+fun Words.dayFor(day: String): String {
+    val date = runCatching { LocalDate.parse(day) }.getOrNull() ?: return day
+    return when (ChronoUnit.DAYS.between(LocalDate.now(), date)) {
+        0L -> capitalized(today)
+        1L -> capitalized(tomorrow)
+        in 2L..6L -> weekday(date)
+        else -> shortDay(date)
+    }
+}
+
+/** When something was finished this week: the hour today, the day of the week before. */
+@Composable
+fun finishedAt(at: Long): String {
+    if (DateUtils.isToday(at)) return whenOf(at)
+    return LocalWords.current.weekday(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate())
+}
+
+/** A running time, "2:14" or "1:02:14". */
+fun stopwatch(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    val hours = total / 3600
+    val minutes = total / 60 % 60
+    val seconds = total % 60
+    return if (hours > 0) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.ROOT, "%d:%02d", minutes, seconds)
     }
 }

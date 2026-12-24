@@ -35,8 +35,27 @@ val COMMANDS_SENT =
         "unsubscribe",
         "items",
         "saveItem",
+        "moveItem",
+        "startItem",
         "finishItem",
+        "removeItem",
+        "boardLine",
+        "lineUp",
         "agenda",
+        "calendars",
+        "putEvent",
+        "addCalendar",
+        "removeCalendar",
+        "refreshCalendars",
+        "keepRoutines",
+        "mute",
+        "shelve",
+        "hide",
+        "search",
+        "voice",
+        "voiceInstall",
+        "voiceCancel",
+        "project",
     )
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
@@ -44,9 +63,15 @@ class Command(
     val type: String,
     val fields: JsonObject,
     val conversationId: String? = null,
+    /** Given to something the person wrote that is not a message. */
+    private val written: String? = null,
 ) {
-    /** A message of the person: it waits without a connection, even after the app is closed. */
     val isMessage get() = type == "create" || type == "send" || type == "steer"
+
+    /** What the person wrote waits without a connection, even after the app is closed, under this name. */
+    val key: String? get() = written ?: ((fields["message"] as? JsonObject)?.get("id") as? JsonPrimitive)?.content
+
+    fun keptAs(key: String) = Command(type, fields, conversationId, key)
 
     fun frame(request: Long): String =
         JsonObject(fields + ("type" to JsonPrimitive(type)) + ("request" to JsonPrimitive(request))).toString()
@@ -63,6 +88,12 @@ private fun written(
 }
 
 private fun texts(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
+
+/** A command about no conversation in particular. */
+private fun plain(
+    type: String,
+    build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {},
+) = Command(type, buildJsonObject(build))
 
 private fun of(
     type: String,
@@ -90,11 +121,16 @@ object Commands {
         agentIds: List<String>,
         messageId: String,
         text: String,
+        folderId: String? = null,
         driving: Boolean = false,
     ) = of("create", conversationId) {
         put("agentIds", texts(agentIds))
         put("message", written(messageId, text, driving))
+        folderId?.let { put("folderId", it) }
     }
+
+    /** Another project is the one on screen: what is said of conversations is of it. */
+    fun project(projectId: String) = plain("project") { put("projectId", projectId) }
 
     fun send(
         conversationId: String,
@@ -123,76 +159,61 @@ object Commands {
         agentId: String,
     ) = of("resume", conversationId) { put("agentId", agentId) }
 
+    /** `text` goes along with a step of a flow, and `way` says which one it takes. */
     fun answer(
         approvalId: String,
         answer: String,
-    ) = Command(
-        "answer",
-        buildJsonObject {
-            put("approvalId", approvalId)
-            put("answer", answer)
-        },
-    )
+        text: String? = null,
+        way: Int? = null,
+    ) = plain("answer") {
+        put("approvalId", approvalId)
+        put("answer", answer)
+        text?.let { put("text", it) }
+        way?.let { put("way", it) }
+    }
 
     /** A yes or a no said, judged by the server by the rule of the yes of a call. */
     fun answerSaid(
         approvalId: String,
         said: String,
         language: String,
-    ) = Command(
-        "answerSaid",
-        buildJsonObject {
-            put("approvalId", approvalId)
-            put("said", said)
-            put("language", language)
-        },
-    )
+    ) = plain("answerSaid") {
+        put("approvalId", approvalId)
+        put("said", said)
+        put("language", language)
+    }
 
-    fun listening(language: String) = Command("listening", buildJsonObject { put("language", language) })
+    fun listening(language: String) = plain("listening") { put("language", language) }
 
     /** Takes off the mark the person put on a conversation to see it later: it was read. */
-    fun markRead(conversationId: String) =
-        Command(
-            "arrange",
-            buildJsonObject {
-                put("kind", "unread")
-                put("id", conversationId)
-                put("pinned", false)
-            },
-        )
+    fun markRead(conversationId: String) = arrange("unread", conversationId, pinned = false)
 
     fun callStart(
         conversationId: String,
         language: String,
-    ) = Command(
-        "callStart",
-        buildJsonObject {
-            put("conversationId", conversationId)
-            put("language", language)
-            put("phone", true)
-        },
-    )
+    ) = plain("callStart") {
+        put("conversationId", conversationId)
+        put("language", language)
+        put("phone", true)
+    }
 
     /** The line of this app's call came back. */
-    fun callBack(callId: String) = Command("callBack", buildJsonObject { put("callId", callId) })
+    fun callBack(callId: String) = plain("callBack") { put("callId", callId) }
 
-    fun callHangUp(callId: String) = Command("callHangUp", buildJsonObject { put("callId", callId) })
+    fun callHangUp(callId: String) = plain("callHangUp") { put("callId", callId) }
 
     /** The latest sentence that began to sound, and whether all the sound has played. */
     fun callPlayed(
         callId: String,
         sentence: Int,
         done: Boolean,
-    ) = Command(
-        "callPlayed",
-        buildJsonObject {
-            put("callId", callId)
-            put("sentence", sentence)
-            put("done", done)
-        },
-    )
+    ) = plain("callPlayed") {
+        put("callId", callId)
+        put("sentence", sentence)
+        put("done", done)
+    }
 
-    fun home() = Command("home", JsonObject(emptyMap()))
+    fun home() = plain("home")
 
     fun addBot(
         agentId: String,
@@ -200,79 +221,170 @@ object Commands {
         does: String,
         shape: String,
         color: String,
-    ) = Command(
-        "addBot",
-        buildJsonObject {
-            put("agentId", agentId)
-            put("name", name)
-            put("role", does)
-            put("instructions", does)
-            put("shape", shape)
-            put("color", color)
-        },
-    )
+    ) = plain("addBot") {
+        put("agentId", agentId)
+        put("name", name)
+        put("role", does)
+        put("instructions", does)
+        put("shape", shape)
+        put("color", color)
+    }
 
-    fun settings() = Command("settings", JsonObject(emptyMap()))
+    fun settings() = plain("settings")
 
     fun subscribe(
         endpoint: String,
         p256dh: String,
         auth: String,
         language: String,
-    ) = Command(
-        "subscribe",
-        buildJsonObject {
-            put("endpoint", endpoint)
-            put("p256dh", p256dh)
-            put("auth", auth)
-            put("language", language)
-            put("app", true)
-        },
-    )
+    ) = plain("subscribe") {
+        put("endpoint", endpoint)
+        put("p256dh", p256dh)
+        put("auth", auth)
+        put("language", language)
+        put("app", true)
+    }
 
-    fun unsubscribe() = Command("unsubscribe", JsonObject(emptyMap()))
+    fun unsubscribe() = plain("unsubscribe")
 
-    /** The things of one kind, a page at a time. */
-    fun itemsOfKind(
-        kind: String,
+    /** The things that pass, a page at a time. Without `kind`, of all of them. */
+    fun items(
         page: Int,
+        stage: String? = null,
+        from: String? = null,
+        to: String? = null,
         done: Boolean? = null,
         doneSince: Long? = null,
-    ) = Command(
-        "items",
-        buildJsonObject {
-            put("kind", kind)
-            done?.let { put("done", it) }
-            doneSince?.let { put("doneSince", it) }
-            put("page", page)
-        },
-    )
+        kind: String? = null,
+    ) = plain("items") {
+        kind?.let { put("kind", it) }
+        stage?.let { put("stage", it) }
+        from?.let { put("from", it) }
+        to?.let { put("to", it) }
+        done?.let { put("done", it) }
+        doneSince?.let { put("doneSince", it) }
+        put("page", page)
+    }
 
     /** `item` has what changes of it, and the version it was read at, 0 for a new one. */
-    fun saveItem(item: JsonObject) = Command("saveItem", buildJsonObject { put("item", item) })
+    fun saveItem(item: JsonObject) = plain("saveItem") { put("item", item) }
+
+    fun moveItem(
+        id: String,
+        stage: String,
+        before: String? = null,
+    ) = plain("moveItem") {
+        put("id", id)
+        put("stage", stage)
+        before?.let { put("before", it) }
+    }
 
     /** `at` says which dose of a medicine, `HH:MM`. */
     fun finishItem(
         id: String,
         done: Boolean,
         at: String? = null,
-    ) = Command(
-        "finishItem",
-        buildJsonObject {
-            put("id", id)
-            put("done", done)
-            at?.let { put("at", it) }
-        },
-    )
+    ) = plain("finishItem") {
+        put("id", id)
+        put("done", done)
+        at?.let { put("at", it) }
+    }
+
+    fun startItem(id: String) = plain("startItem") { put("id", id) }
+
+    fun removeItem(id: String) = plain("removeItem") { put("id", id) }
+
+    fun boardLine() = plain("boardLine")
+
+    fun lineUp(
+        projectId: String,
+        ids: List<String>,
+    ) = plain("lineUp") {
+        put("projectId", projectId)
+        put("ids", texts(ids))
+    }
 
     fun agenda(
         from: String,
         to: String,
-    ) = Command(
-        "agenda",
-        buildJsonObject {
-            put("from", from)
-            put("to", to)
-        },
-    )
+    ) = plain("agenda") {
+        put("from", from)
+        put("to", to)
+    }
+
+    fun calendars() = plain("calendars")
+
+    fun putEvent(event: JsonObject) = plain("putEvent") { put("event", event) }
+
+    /** Takes an event out of its calendar. */
+    fun takeOut(eventId: String) =
+        putEvent(
+            buildJsonObject {
+                put("id", eventId)
+                put("remove", true)
+            },
+        )
+
+    fun addCalendar(calendar: JsonObject) = plain("addCalendar") { put("calendar", calendar) }
+
+    fun removeCalendar(id: String) = plain("removeCalendar") { put("id", id) }
+
+    fun refreshCalendars() = plain("refreshCalendars")
+
+    fun keepRoutines(keep: Boolean) = plain("keepRoutines") { put("keep", keep) }
+
+    /** Takes a bot or a group ahead of `before`, or marks a conversation as not read when `pinned`. */
+    fun arrange(
+        kind: String,
+        id: String,
+        pinned: Boolean,
+        before: String? = null,
+    ) = plain("arrange") {
+        put("kind", kind)
+        put("id", id)
+        put("pinned", pinned)
+        before?.let { put("before", it) }
+    }
+
+    /** Without `lasting` the notices are back on. */
+    fun mute(
+        kind: String,
+        id: String,
+        lasting: String? = null,
+    ) = plain("mute") {
+        put("kind", kind)
+        put("id", id)
+        lasting?.let { put("lasting", it) }
+    }
+
+    fun shelve(
+        agentId: String,
+        folderId: String?,
+    ) = plain("shelve") {
+        put("agentId", agentId)
+        folderId?.let { put("folderId", it) }
+    }
+
+    fun hide(
+        agentIds: List<String>,
+        hidden: Boolean,
+    ) = plain("hide") {
+        put("agentIds", texts(agentIds))
+        put("hidden", hidden)
+    }
+
+    /** In one project, or in all of them without it. */
+    fun search(
+        text: String,
+        projectId: String? = null,
+    ) = plain("search") {
+        put("text", text)
+        projectId?.let { put("projectId", it) }
+    }
+
+    fun voice() = plain("voice")
+
+    fun voiceInstall(english: Boolean) = plain("voiceInstall") { put("english", english) }
+
+    fun voiceCancel() = plain("voiceCancel")
 }

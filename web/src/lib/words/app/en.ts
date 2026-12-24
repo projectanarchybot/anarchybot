@@ -160,6 +160,12 @@ const en: AppWords = {
   oldSince: (time: string) => `Since ${time}`,
   channelWorking: 'Work going on',
   stepOf: (done: number, total: number) => `step ${done} of ${total}`,
+  lock: 'Open with face or finger',
+  lockNote: 'Or with the lock of the device. Signing in stays the same.',
+  lockTitle: 'Open anarchy',
+  lockMissing: 'Turn on a screen lock on the device to use this.',
+  noMicrophone: 'The app cannot use the microphone. Allow it in the permissions of the device.',
+  waits: 'What waits for you',
 }
 
 export default en

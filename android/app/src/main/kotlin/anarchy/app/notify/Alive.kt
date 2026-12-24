@@ -3,6 +3,7 @@
 package anarchy.app.notify
 
 import anarchy.app.graph
+import anarchy.shared.state.Questions
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.finished
 import android.app.Notification
@@ -14,6 +15,7 @@ import android.os.Build
 import android.os.IBinder
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import anarchy.shared.R as Shared
 
 private const val ID = 1
@@ -57,11 +59,25 @@ class Alive : Service() {
                     var before: TeamState? = null
                     session.state.collect { now ->
                         before?.let { tell(it, now) }
+                        remind(before, now)
                         before = now
                     }
                 }
         }
         return START_STICKY
+    }
+
+    /** Keeps the clock of the system with the next reminder, when no notice would come by push. */
+    private fun remind(
+        before: TeamState?,
+        now: TeamState,
+    ) {
+        val session = graph.session ?: return
+        val things = now.workspace?.itemsRev ?: return
+        if (things != before?.workspace?.itemsRev) session.read(Questions.ahead(LocalDate.now().toString()))
+        if (before != null && before.read["ahead"] == now.read["ahead"] && before.writes == now.writes) return
+        if (graph.choices.notices && Deliverer.name(this) != null) return
+        remindNext(this, now.things("ahead"), System.currentTimeMillis())
     }
 
     /** A request that was not there, and a bot that was at work and is not. */
@@ -81,8 +97,15 @@ class Alive : Service() {
         }
         val stillAsked = new.requests.map { it.conversationId }.toSet()
         old.requests.filter { it.conversationId !in stillAsked }.forEach { Notices.answered(this, it.conversationId) }
+        // Who was silenced says nothing of what ended; what it asks still comes, above.
+        val moment = System.currentTimeMillis()
+        val silent =
+            now.arranged.muted
+                .filter { one -> one.until?.let { it > moment } != false }
+                .map { it.id }
+                .toSet()
         finished(old, new)
-            .filter { it.conversationId !in stillAsked && it.conversationId in listed }
+            .filter { it.conversationId !in stillAsked && it.conversationId in listed && it.agentId !in silent }
             .forEach {
                 Notices.show(
                     this,
@@ -101,6 +124,7 @@ class Alive : Service() {
         watching?.cancel()
         letGo?.invoke()
         letGo = null
+        remindNext(this, emptyList(), 0)
         super.onDestroy()
     }
 

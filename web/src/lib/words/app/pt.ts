@@ -159,6 +159,12 @@ const pt = {
   oldSince: (time: string) => `Desde ${time}`,
   channelWorking: 'Trabalho em andamento',
   stepOf: (done: number, total: number) => `passo ${done} de ${total}`,
+  lock: 'Abrir com o rosto ou o dedo',
+  lockNote: 'Ou com o bloqueio do aparelho. A entrada continua a mesma.',
+  lockTitle: 'Abrir o anarchy',
+  lockMissing: 'Ligue um bloqueio de tela no aparelho para usar isto.',
+  noMicrophone: 'O app não pode usar o microfone. Libere nas permissões do aparelho.',
+  waits: 'O que espera você',
 }
 
 export type AppWords = typeof pt

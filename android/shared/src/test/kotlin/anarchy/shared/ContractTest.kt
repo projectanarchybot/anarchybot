@@ -9,7 +9,8 @@ import org.junit.Test
 import java.io.File
 
 class ContractTest {
-    private val wire = source("wire")
+    /** `wire.rs`, and the file whose commands it takes in as its own. */
+    private val wire = source("wire") + source("team_care")
     private val talking = source("talking")
 
     private fun source(name: String) = File(System.getProperty("repository"), "crates/server/src/$name.rs").readText()
@@ -32,7 +33,7 @@ class ContractTest {
     fun theServerHasEveryCommandTheAppSends() {
         // Those of a call are apart, each with its name written.
         val ofCalls = Regex("rename = \"(\\w+)\"").findAll(body("CallCommand")).map { it.groupValues[1] }
-        assertEquals(emptyList<String>(), COMMANDS_SENT - variants("Command") - ofCalls.toSet())
+        assertEquals(emptyList<String>(), COMMANDS_SENT - (variants("Command") + variants("TeamCareCommand") + ofCalls))
     }
 
     @Test

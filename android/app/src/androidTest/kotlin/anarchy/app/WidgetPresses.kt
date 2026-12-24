@@ -32,7 +32,7 @@ private fun Graph.reply(command: Command): Frame.Reply =
     }
 
 private fun Graph.tasks(done: Boolean): List<Item> {
-    val items = reply(Commands.itemsOfKind("task", 0, done)).body["items"] ?: return emptyList()
+    val items = reply(Commands.items(0, done = done, kind = "task")).body["items"] ?: return emptyList()
     return Wire.decodeFromJsonElement(ListSerializer(Item.serializer()), items)
 }
 

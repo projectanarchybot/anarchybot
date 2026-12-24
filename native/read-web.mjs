@@ -31,12 +31,34 @@ const SAID = [
   'requestNames', 'pill', 'refusal', 'notDelivered', 'atTime', 'onDay', 'loadingOlder', 'onlyReading',
   'conversationMenu', 'enter', 'homePage', 'requests', 'themes', 'settingsPage.groups', 'people.roles', 'form.name',
   'form.does', 'form.newAgent', 'attachments', 'authorize', 'authorizeAlways', 'authorizeTurn', 'sendingAnswer',
-  'refuse', 'answers', 'goOn', 'stopHere', 'wants', 'appsPage.work', 'appsPage.note', 'appsPage.search', 'appsPage.tip',
+  'refuse', 'answers', 'goOn', 'stopHere', 'wants', 'appsPage.work', 'appsPage.life', 'appsPage.note', 'appsPage.search', 'appsPage.tip',
   'appNotes', 'form.shape', 'form.color', 'form.shapes', 'form.colors', 'unreachable', 'sayNow', 'sayAfter',
-  'newConversation', 'askMe', 'readBy', 'cancel', 'close', 'copy', 'copied', 'toEnd', 'emptyTitle', 'notStarted', 'tomorrow', 'app', 'talk', 'board.short', 'things.shopping', 'things.shoppingList',
+  'newConversation', 'askMe', 'readBy', 'cancel', 'close', 'copy', 'copied', 'toEnd', 'emptyTitle', 'notStarted', 'tomorrow', 'app',
+  'voice', 'share', 'board', 'strip', 'arrange', 'folders', 'search', 'contacts', 'addForStep', 'chooseWay', 'start',
+  'talk', 'unread', 'choose', 'noBot', 'teamCare.hide', 'teamCare.show', 'teamCare.hiddenCount', 'teamCare.line',
+  'teamCare.unline', 'teamCare.next', 'teamCare.inLine', 'agendaPage.previous', 'agendaPage.next', 'agendaPage.add',
+  'agendaPage.days', 'agendaPage.today', 'agendaPage.tomorrow', 'agendaPage.until', 'agendaPage.between',
+  'agendaPage.at', 'agendaPage.allDay', 'agendaPage.nothing', 'agendaPage.change', 'agendaPage.takeOut',
+  'agendaPage.calendarNamed', 'agendaPage.calendars', 'agendaPage.linkAnother', 'agendaPage.ours', 'agendaPage.show',
+  'agendaPage.reminder', 'agendaPage.task', 'agendaPage.mayAdd', 'agendaPage.mayChange', 'agendaPage.mayRemove',
+  'agendaPage.yes', 'agendaPage.no', 'agendaPage.maybe', 'agendaPage.newTitle', 'agendaPage.changeTitle',
+  'agendaPage.where', 'agendaPage.day', 'agendaPage.from', 'agendaPage.to', 'agendaPage.place', 'agendaPage.notes',
+  'agendaPage.repeats', 'agendaPage.removeTitle', 'agendaPage.removeText', 'agendaPage.removeConfirm',
+  'agendaPage.nextWeek', 'agendaPage.previousWeek', 'agendaPage.details', 'linking.calendarTitle',
+  'linking.calendarNote', 'linking.link', 'linking.linking', 'linking.other', 'linking.back', 'linking.address',
+  'linking.addressHelp', 'linking.server', 'linking.user', 'linking.password', 'linking.passwordHelp', 'linking.how',
+  'linking.howText', 'linking.failed', 'linking.linked', 'linking.removeTitle', 'linking.removeText',
+  'linking.unlink', 'linking.remove', 'linking.errors', 'linking.retry',
+  'form.save', 'adjust.pinned', 'adjust.unpinned', 'request', 'emptyPlaceholder', 'agents',
+  'whoJoins', 'takeOut', 'addAgent', 'folder', 'use', 'useNamed', 'form.removeTitle', 'form.removeConfirm',
+  'things.shopping', 'things.shoppingList',
 ]
 /** Looked up by a name that comes from the server, so they stay tables. */
-const TABLES = ['requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes', 'form.colors', 'apps', 'settingsPage.groups', 'board.short']
+const TABLES = [
+  'requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes',
+  'form.colors', 'apps', 'settingsPage.groups', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
+  'linking.errors',
+]
 
 async function readWords(language) {
   const first = (await load(`src/lib/words/${language}.ts`)).default
@@ -131,8 +153,9 @@ function formula(written, name) {
 }
 
 /** Built code no longer says the types: the name of the parameter does. */
-const NUMBERS = new Set(['n', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left'])
-const typeOf = (name) => (NUMBERS.has(name) ? 'number' : 'string')
+const NUMBERS = new Set(['n', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'count'])
+const BOOLEANS = new Set(['mine'])
+const typeOf = (name) => (NUMBERS.has(name) ? 'number' : BOOLEANS.has(name) ? 'boolean' : 'string')
 
 /** The colours and the sizes of the letters of the web. */
 function readColors() {
@@ -149,6 +172,17 @@ function readColors() {
     sizes[size] = { font: +font, line: +line }
   }
   return { light, dark, sizes }
+}
+
+/** The light that turns around who is working: the colours of its gradient and where each sits, from 0 to 1. */
+function readTurning() {
+  const [, stops] = /conic-gradient\(\s*from 90deg,([^)]*)\)/.exec(read('src/ui/Light.svelte'))
+  const found = stops.split(',').flatMap((stop) => {
+    const [color, ...at] = stop.trim().split(/\s+/)
+    return at.length > 0 ? at.map((one) => [color, parseFloat(one) / 100]) : [[color]]
+  })
+  // The first and the last may leave their place unsaid: the two ends.
+  return found.map(([color, at], index) => ({ color, at: at ?? (index === 0 ? 0 : 1) }))
 }
 
 /** The script of a Svelte component, run for the names asked of it. */
@@ -201,6 +235,7 @@ export async function readWeb() {
   const tokens = {
     ...readColors(),
     icons: await readIcons(),
+    turning: readTurning(),
     bodies: BODIES,
     eyes: EYES,
     logo: circles(read('src/ui/Logo.svelte')),

@@ -202,7 +202,7 @@ private suspend fun Session.items(
     done: Boolean? = null,
     doneSince: Long? = null,
 ): List<Item>? {
-    val reply = reply(Commands.itemsOfKind(kind, 0, done, doneSince)) ?: return null
+    val reply = reply(Commands.items(0, done = done, doneSince = doneSince, kind = kind)) ?: return null
     val items = reply.body["items"] ?: return null
     return Wire.decodeFromJsonElement(ListSerializer(Item.serializer()), items).take(PAGE_OF_THINGS)
 }

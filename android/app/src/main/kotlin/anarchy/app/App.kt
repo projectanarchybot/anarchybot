@@ -5,6 +5,8 @@ import anarchy.app.car.CarCall
 import anarchy.app.car.Library
 import anarchy.app.car.Templates
 import anarchy.app.notify.Notices
+import anarchy.app.notify.noticeOf
+import anarchy.app.voice.Player
 import anarchy.app.widgets.Shelf
 import anarchy.app.widgets.follow
 import anarchy.app.widgets.redraw
@@ -12,6 +14,7 @@ import anarchy.shared.cache.Keeper
 import anarchy.shared.cache.SqliteStore
 import anarchy.shared.generated.Words
 import anarchy.shared.link.Door
+import anarchy.shared.link.LinkState
 import anarchy.shared.link.Server
 import anarchy.shared.look.wordsOf
 import anarchy.shared.state.Session
@@ -20,6 +23,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import androidx.car.app.connection.CarConnection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,9 +33,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
+
+private const val GRACE_MS = 30_000L
 
 /** The server lists this device by it (crates/server/src/access.rs). */
 val DEVICE = "anarchy-android (Android ${Build.VERSION.RELEASE})"
@@ -72,6 +79,8 @@ class Choices(
         private set
     var carTrial by mutableStateOf(kept.getBoolean("carTrial", false))
         private set
+    var lock by mutableStateOf(kept.getBoolean("lock", false))
+        private set
 
     fun theme(value: String) {
         theme = value
@@ -93,9 +102,38 @@ class Choices(
         kept.edit { putBoolean("carTrial", value) }
     }
 
+    fun lock(value: Boolean) {
+        lock = value
+        kept.edit { putBoolean("lock", value) }
+    }
+
     fun notices(value: Boolean) {
         notices = value
         kept.edit { putBoolean("notices", value) }
+    }
+
+    /** The folders of bots this device keeps closed. */
+    var shut by mutableStateOf(kept.getStringSet("shut", emptySet()).orEmpty().toSet())
+        private set
+
+    fun shut(
+        folderId: String,
+        value: Boolean,
+    ) {
+        shut = if (value) shut + folderId else shut - folderId
+        kept.edit { putStringSet("shut", shut) }
+    }
+
+    /** The calendars this device does not show. */
+    var unshown by mutableStateOf(kept.getStringSet("unshown", emptySet()).orEmpty().toSet())
+        private set
+
+    fun show(
+        calendarId: String,
+        value: Boolean,
+    ) {
+        unshown = if (value) unshown - calendarId else unshown + calendarId
+        kept.edit { putStringSet("unshown", unshown) }
     }
 }
 
@@ -112,6 +150,9 @@ class Graph(
     val shelf = Shelf(context)
     private var following: Job? = null
 
+    /** What sounds, whichever screen asked for it. */
+    val player = Player()
+
     var session by mutableStateOf<Session?>(null)
         private set
 
@@ -122,12 +163,35 @@ class Graph(
 
     /** Whether a screen of the app is in front of the person. */
     @Volatile var visible = false
+        private set
+
+    private var watching: Job? = null
+
+    /** The requests that waited when the app came to be seen, as the server then told. */
+    @Volatile private var known: Set<String>? = null
 
     /** Whether the phone is showing on a car. A test says so for itself. */
     var driving: () -> Boolean = { onACar(context) }
 
     /** Off only while a test takes pictures of the screens. */
     var guarded = true
+
+    /** Whether the screen is closed until the person shows who they are. */
+    var locked by mutableStateOf(choices.lock)
+        private set
+
+    private var leftAt = 0L
+
+    /**
+     * How long one may be away without being asked again, so that choosing a file or taking a picture
+     * is not leaving. Shortened only by the tests.
+     */
+    var grace = GRACE_MS
+
+    fun unlock() {
+        leftAt = 0L
+        locked = false
+    }
 
     init {
         keeper.server()?.let { session = open(it) }
@@ -185,6 +249,40 @@ class Graph(
     fun follow() {
         following?.cancel()
         following = session?.let { scope.follow(context, it) }
+    }
+
+    fun seen() {
+        if (choices.lock && leftAt != 0L && SystemClock.elapsedRealtime() - leftAt >= grace) locked = true
+        visible = true
+        known = null
+        val now = session ?: return
+        watching =
+            scope.launch {
+                val fresh = now.state.first { it.link == LinkState.Online && it.workspace != null }
+                known =
+                    fresh.workspace
+                        ?.requests
+                        .orEmpty()
+                        .map { it.approval.id }
+                        .toSet()
+            }
+    }
+
+    /** What came in while the app was seen and was not answered is told as the app leaves the screen. */
+    fun unseen() {
+        visible = false
+        leftAt = SystemClock.elapsedRealtime()
+        player.stop()
+        watching?.cancel()
+        val before = known ?: return
+        val state = session?.state?.value ?: return
+        if (!choices.notices && !choices.keepOpen) return
+        val words = words()
+        state.workspace
+            ?.requests
+            .orEmpty()
+            .filter { it.approval.id !in before }
+            .forEach { Notices.show(context, words, noticeOf(it, state.agent(it.agentId).name, words)) }
     }
 
     fun enter(server: Server) {

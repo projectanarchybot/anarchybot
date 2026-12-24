@@ -1,7 +1,8 @@
-// The bar at the foot of the three screens one goes between.
+// The bar at the foot of the screens one goes between.
 package anarchy.app.screens
 
 import anarchy.app.ui.Count
+import anarchy.app.ui.Header
 import anarchy.app.ui.Say
 import anarchy.shared.generated.AppLooks
 import anarchy.shared.generated.LetterSizes
@@ -9,12 +10,15 @@ import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.named
+import anarchy.shared.state.TeamState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -32,7 +36,32 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private val TABS = listOf("inicio" to Place.Home, "conversas" to Place.Chats, "apps" to Place.Apps)
+private val TABS = listOf("inicio" to Place.Home, "conversas" to Place.Chats, "quadro" to Place.Board, "apps" to Place.Apps)
+
+/** The tab a page reached from another marks, as `marked` of the web: settings are of none. */
+private fun tabOf(here: Place): Place? =
+    when (here) {
+        Place.Agenda -> Place.Apps
+        is Place.Folder -> Place.Chats
+        Place.Settings -> null
+        else -> here
+    }
+
+/** A page reached from a tab: its title, what scrolls under it, and the bar of sections. */
+@Composable
+fun Section(
+    title: String,
+    way: Way,
+    state: TeamState,
+    actions: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Header(title, way::back, section = true, actions = actions)
+        content()
+        Tabs(way, state.workspace?.requests?.size ?: 0)
+    }
+}
 
 @Composable
 fun Tabs(
@@ -53,7 +82,7 @@ fun Tabs(
     ) {
         TABS.forEach { (key, place) ->
             val look = AppLooks.getValue(key)
-            val current = way.here == place
+            val current = tabOf(way.here) == place
             val count = if (place == Place.Home) waiting else 0
             Box(
                 Modifier

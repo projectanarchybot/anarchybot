@@ -41,12 +41,28 @@ sealed interface Place {
 
     data object NewBot : Place
 
-    /** A conversation, or one still to be begun with these bots. */
+    data object Search : Place
+
+    data class Folder(
+        val id: String,
+    ) : Place
+
+    /** The form of a new conversation, with what was already written. */
+    data class New(
+        val draft: String = "",
+    ) : Place
+
+    data object Board : Place
+
+    data object Agenda : Place
+
+    /** A conversation, or one still to be begun with these bots. `seek` is a message to be shown. */
     data class Chat(
         val id: String?,
         val agentIds: List<String> = emptyList(),
         /** What a widget asked to begin with: `foto`, `gasto`, `tarefa` or `lista`. */
         val start: String = "",
+        val seek: String? = null,
     ) : Place
 }
 
@@ -96,12 +112,18 @@ fun Root(activity: MainActivity) {
                     Entrance(activity, expired = false)
                     return@Column
                 }
-                val state by session.state.collectAsState()
-                if (state.link == LinkState.SignedOut) {
-                    Entrance(activity, expired = true)
-                } else {
-                    Inside(activity, state)
+                // What was on screen stays under the lock; before a first opening nothing is drawn.
+                val opened = remember { booleanArrayOf(false) }
+                if (!graph.locked) opened[0] = true
+                if (opened[0]) {
+                    val state by session.state.collectAsState()
+                    if (state.link == LinkState.SignedOut) {
+                        Entrance(activity, expired = true)
+                    } else {
+                        Inside(activity, state)
+                    }
                 }
+                if (graph.locked) Locked(activity)
             }
         }
     }
@@ -112,7 +134,8 @@ private fun placeOf(address: String): Place? {
     val parts = address.removePrefix("#/").split('/')
     return when (parts.first()) {
         "conversa" -> Place.Chat(parts[1])
-        "nova" -> Place.Chat(null, listOf(parts[1]), parts.getOrElse(2) { "" })
+        "nova" -> if (parts.size == 1) Place.New() else Place.Chat(null, listOf(parts[1]), parts.getOrElse(2) { "" })
+        "pedidos" -> Place.Requests
         "novo-bot" -> Place.NewBot
         else -> null
     }
@@ -128,6 +151,8 @@ fun Inside(
     LaunchedEffect(asked) {
         if (asked == null) return@LaunchedEffect
         way.tab(Place.Home)
+        // The box of the first screen listens.
+        if (asked == "#/falar") activity.talking = true
         placeOf(asked)?.let(way::go)
         activity.asked = null
     }
@@ -135,10 +160,21 @@ fun Inside(
     when (val place = way.here) {
         Place.Home -> HomeScreen(activity, state, way)
         Place.Chats -> ChatsScreen(activity, state, way)
-        Place.Apps -> AppsScreen(state, way)
+        Place.Apps -> AppsScreen(activity, state, way)
         Place.Requests -> RequestsScreen(activity, state, way)
         Place.Settings -> SettingsScreen(activity, way)
         Place.NewBot -> NewBotScreen(activity, state, way)
+        Place.Search -> SearchScreen(activity, state, way)
+        is Place.Folder -> FolderScreen(state, way, place.id)
+        is Place.New -> NewTalkScreen(activity, state, way, place)
+        Place.Board -> BoardScreen(activity, state, way)
+        Place.Agenda -> AgendaScreen(activity, state, way)
         is Place.Chat -> ChatScreen(activity, state, way, place)
+    }
+    // It waits while the bot it needs is being made.
+    val shared = activity.shared
+    if (shared != null && way.here != Place.NewBot && !activity.graph.locked) {
+        // Who only reads here cannot send anything, as in the web.
+        if (state.watches) activity.shared = null else ShareSheet(activity, state, way, shared)
     }
 }

@@ -30,6 +30,8 @@ data class Mode(
     val personId: String,
     val assistantId: String? = null,
     val callsMe: String? = null,
+    /** Who turned the advanced mode on is offered more choices. */
+    val advanced: Boolean = false,
 )
 
 @Serializable
@@ -41,6 +43,8 @@ data class Agent(
     val color: String = "blue",
     val removed: Boolean = false,
     val freeSince: Long? = null,
+    /** Until when it starts nothing. */
+    val pausedUntil: Long? = null,
 )
 
 @Serializable
@@ -51,6 +55,8 @@ data class ConversationSummary(
     val latest: String = "",
     val waiting: Int = 0,
     val updatedAt: Long = 0,
+    /** Nothing for a loose one. */
+    val folderId: String? = null,
 )
 
 @Serializable
@@ -77,6 +83,8 @@ data class Approval(
     val expiresAt: Long = 0,
     val answer: String? = null,
     val change: Proposed? = null,
+    /** Asked every time, so "always" is not offered. */
+    val eachTime: Boolean = false,
 )
 
 @Serializable
@@ -125,10 +133,30 @@ data class Workspace(
     val conversations: List<ConversationSummary> = emptyList(),
     val requests: List<Request> = emptyList(),
     val live: List<Live> = emptyList(),
+    val groups: List<Group> = emptyList(),
+    val folders: List<Folder> = emptyList(),
     val runs: List<FlowRun> = emptyList(),
+    /** Who has a calendar linked. */
+    val calendarOf: List<String> = emptyList(),
     /** Another one means the things, or the events, are to be asked for again. */
     val itemsRev: Long = 0,
     val calendarRev: Long = 0,
+    /** `off` or `on`, and nothing where the server cannot hear and speak. */
+    val voice: String? = null,
+)
+
+@Serializable
+data class Group(
+    val id: String,
+    val name: String = "",
+    val agentIds: List<String> = emptyList(),
+)
+
+/** A folder of conversations. */
+@Serializable
+data class Folder(
+    val id: String,
+    val name: String = "",
 )
 
 @Serializable
@@ -191,6 +219,8 @@ data class Message(
     val routine: String? = null,
     val app: String? = null,
     val asked: Asked? = null,
+    /** Who wrote it, when it was one of the people and not the owner. */
+    val by: String? = null,
 )
 
 @Serializable
@@ -199,6 +229,10 @@ data class Attachment(
     val name: String,
     val bytes: Long = 0,
     val kind: String = "other",
+    /** The message that is this recording written down. */
+    val saidIn: String? = null,
+    /** The message it went with. */
+    val messageId: String? = null,
 )
 
 @Serializable
@@ -224,6 +258,16 @@ data class Ready(
     val title: String = "",
     val agentId: String,
     val at: Long = 0,
+    /** The bot changed files in it. */
+    val files: Boolean = false,
+)
+
+/** After days with nobody there, whether the routines go on. */
+@Serializable
+data class Away(
+    val days: Int,
+    val routines: Int,
+    val pausesAt: Long = 0,
 )
 
 @Serializable
@@ -238,6 +282,7 @@ data class Home(
     val callsMe: String = "",
     val ready: List<Ready> = emptyList(),
     val coming: List<Coming> = emptyList(),
+    val away: Away? = null,
 )
 
 /** One thing to hear, spoken by the server at `/listen/{id}`. */

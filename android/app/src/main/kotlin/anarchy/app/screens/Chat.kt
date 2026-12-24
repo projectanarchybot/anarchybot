@@ -10,6 +10,7 @@ import anarchy.app.ui.Header
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
+import anarchy.app.ui.Strip
 import anarchy.shared.contract.Message
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
@@ -75,13 +76,18 @@ fun ChatScreen(
 
     // What the server does not give without being asked, and who is looking.
     DisposableEffect(id) {
+        // The sound stops with the conversation.
+        val player = graph.player
         if (id != null) {
             graph.tell {
                 open(id)
                 watching(id)
             }
         }
-        onDispose { graph.tell { watching(null) } }
+        onDispose {
+            player.stop()
+            graph.tell { watching(null) }
+        }
     }
 
     // A refused message gives its text back to be changed.
@@ -100,6 +106,21 @@ fun ChatScreen(
         } else {
             val steer = working?.agentId?.takeUnless { after }
             graph.tell { send(id, text, steer) }
+        }
+    }
+
+    // What was said aloud is kept already, and goes as a message of its words.
+    fun said(
+        conversationId: String,
+        messageId: String,
+        text: String,
+    ) {
+        if (id == null) {
+            graph.tell { create(agentIds, text, conversationId, id = messageId) }
+            way.replace(Place.Chat(conversationId))
+        } else {
+            val steer = working?.agentId?.takeUnless { after }
+            graph.tell { send(conversationId, text, steer, messageId) }
         }
     }
 
@@ -122,6 +143,18 @@ fun ChatScreen(
         }
 
         val messages = conversation?.messages.orEmpty()
+        val recordings = attachments.mapNotNull { file -> file.saidIn?.let { it to file } }.toMap()
+        // The answers to what was asked aloud show their button to be heard.
+        val answeringAloud =
+            remember(messages, attachments) {
+                var aloud = false
+                messages
+                    .filter { one ->
+                        if (one.agentId == null) aloud = one.id in recordings
+                        one.agentId != null && aloud
+                    }.map { it.id }
+                    .toSet()
+            }
         val list = rememberLazyListState()
         val nearOldest by remember(list) {
             derivedStateOf {
@@ -137,16 +170,41 @@ fun ChatScreen(
         }
         FollowTheEnd(list, messages)
 
+        // What the search found is shown, loading what came before it until it is there.
+        var sought by rememberSaveable(id) { mutableStateOf(place.seek) }
+        LaunchedEffect(sought, messages.firstOrNull()?.id, messages.size) {
+            val wanted = sought ?: return@LaunchedEffect
+            val at = messages.asReversed().indexOfFirst { it.id == wanted }
+            if (at >= 0) {
+                list.scrollToItem(at)
+                sought = null
+            } else if (id != null && conversation?.hasOlder == true) {
+                graph.tell { loadOlder(id) }
+            }
+        }
+
+        state.workspace?.runs?.filter { it.conversationId == id && it.state == "running" }?.forEach { run ->
+            Strip(state, run, Modifier.padding(horizontal = 16.dp))
+        }
+
         // Laid from the end, so that an answer that grows pushes what is above it.
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth().testTag("messages"),
             list,
             reverseLayout = true,
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Top),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
             contentPadding = PaddingValues(16.dp),
         ) {
             items(messages.asReversed(), key = { it.id }, contentType = { it.agentId == null }) { message ->
-                MessageRow(activity, state, message, queued = message.id in state.queued)
+                MessageRow(
+                    activity,
+                    state,
+                    id.orEmpty(),
+                    message,
+                    queued = message.id in state.queued,
+                    recording = recordings[message.id],
+                    spoken = message.id in answeringAloud,
+                )
             }
         }
 
@@ -170,10 +228,12 @@ fun ChatScreen(
             }
             val attaches = id != null || photo
             if (attaching && attaches) {
-                AttachMenu(activity, target) { attaching = false }
+                AttachMenu(activity, { files -> graph.tell { attach(target, files) } }) { attaching = false }
             }
-            val attach = { attaching = !attaching }.takeIf { attaches }
-            AskBox(draft, { draft = it }, attach = attach, onSend = ::send)
+            Talk(activity, state, id ?: early.takeIf { photo }, { draft = dictated(draft, it) }, ::said) { mic ->
+                val plus = (w.attach to { attaching = !attaching }).takeIf { attaches }
+                AskBox(draft, { draft = it }, plus = plus, mic = mic, onSend = ::send)
+            }
         }
     }
 }

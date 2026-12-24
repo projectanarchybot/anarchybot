@@ -6,6 +6,7 @@ package anarchy.shared.link
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Event
 import anarchy.shared.contract.Frame
+import anarchy.shared.contract.Me
 import anarchy.shared.contract.frameOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +53,7 @@ sealed interface LinkState {
     data object SignedOut : LinkState
 }
 
-/** Where messages wait that have not been taken by the server, to outlive the app. */
+/** Where what the person wrote waits until the server takes it, to outlive the app. */
 interface Outbox {
     fun all(): List<Command>
 
@@ -70,7 +71,7 @@ interface Listener {
     /** The sound of the call of this app: 16-bit samples of one channel at 24 kHz. */
     fun sound(samples: ByteArray) = Unit
 
-    /** A message of the person got there. */
+    /** Something the person wrote got there. */
     fun taken(command: Command)
 
     /** The server did not take it: the screen already showed it. */
@@ -104,6 +105,9 @@ class Link(
     private var failures = 0
     private var requests = 0L
     private var run: String? = null
+
+    /** Who is in, when not the owner: said on each connection, and part of every workspace of it. */
+    private var me: Me? = null
     private var watched: String? = null
     private var project: String? = null
 
@@ -151,9 +155,9 @@ class Link(
     ) {
         val conversationId = command.conversationId
         if (command.type == "open" && conversationId != null) shown.putIfAbsent(conversationId, null)
+        if (command.key != null) outbox.put(command)
         if (command.isMessage) {
             if (command.type == "create" && conversationId != null) shown[conversationId] = null
-            outbox.put(command)
             val files = held[conversationId]
             if (conversationId != null && files != null) {
                 held[conversationId] = files.first to files.second + command
@@ -281,6 +285,7 @@ class Link(
                 // Another run of the server counts from the start again.
                 if (frame.run != run) shown.keys.toList().forEach { shown[it] = null }
                 run = frame.run
+                me = frame.me
                 welcomed = now()
                 listener.link(LinkState.Online)
             }
@@ -292,15 +297,19 @@ class Link(
                 } else if (frame.seq != null) {
                     shown[frame.conversationId] = frame.seq
                 }
-            is Frame.Look, is Frame.Call -> Unit
+            is Frame.Look, is Frame.Call, is Frame.Order -> Unit
         }
-        if (frame !is Frame.Reply) listener.frame(frame)
+        when (frame) {
+            is Frame.Reply -> Unit
+            is Frame.Teams -> listener.frame(Frame.Teams(frame.workspace.copy(me = me)))
+            else -> listener.frame(frame)
+        }
     }
 
     private fun settle(reply: Frame.Reply) {
         val one = waiting.remove(reply.request) ?: return
-        if (one.command.isMessage) outbox.remove(one.command)
-        if (reply.error == null && one.command.isMessage) listener.taken(one.command)
+        if (one.command.key != null) outbox.remove(one.command)
+        if (reply.error == null && one.command.key != null) listener.taken(one.command)
         if (reply.error != null && one.reply == null) {
             val id = one.command.conversationId
             if (id != null && one.command.type == "create") shown.remove(id)
