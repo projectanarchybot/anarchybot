@@ -456,6 +456,7 @@ export class DemoServer implements Connection {
       case 'places':
       case 'setPrivate':
       case 'setNetwork':
+      case 'linkExtension':
         return this.#places.ask(question)
       case 'pair':
         if (this.#workspace.preparing === undefined) return this.#places.ask(question)

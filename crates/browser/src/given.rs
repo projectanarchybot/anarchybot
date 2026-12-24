@@ -264,9 +264,10 @@ impl Tab {
         told.nodes.truncate(MOST_NODES);
         let mut dom = Dom::default();
         for node in &told.nodes {
-            let attributes = node.attributes.chunks_exact(2);
-            let mut attributes: HashMap<_, _> = attributes
-                .map(|pair| (pair[0].to_ascii_lowercase(), pair[1].clone()))
+            let (pairs, _) = node.attributes.as_chunks::<2>();
+            let mut attributes: HashMap<_, _> = pairs
+                .iter()
+                .map(|[name, value]| (name.to_ascii_lowercase(), value.clone()))
                 .collect();
             // A box is as the person left it, not as the page first wrote it.
             attributes.remove("checked");
