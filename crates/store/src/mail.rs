@@ -104,6 +104,8 @@ pub struct MailMove {
 /// What an automation is told of a message that arrived.
 #[derive(Debug, Clone)]
 pub struct MailNews {
+    /// Its `Message-ID`, which tells one the person moved back from one that is new.
+    pub message_id: Option<String>,
     /// Tells it from the others, so that it fires once.
     pub key: String,
     pub data: Map<String, Value>,
@@ -262,7 +264,22 @@ impl Store {
                     .prepare_cached(sql)?
                     .execute(params![id, message_id])?;
             }
-            for MailNews { key, data } in look.news {
+            for MailNews {
+                message_id,
+                key,
+                data,
+            } in look.news
+            {
+                if let Some(message_id) = message_id {
+                    let sql = "DELETE FROM mail_returned WHERE account_id = ?1 AND message_id = ?2";
+                    if connection
+                        .prepare_cached(sql)?
+                        .execute(params![id, message_id])?
+                        > 0
+                    {
+                        continue;
+                    }
+                }
                 let happening = Happening {
                     event: MAIL_ARRIVED,
                     owner: Some(person.as_str()),
@@ -499,6 +516,26 @@ impl Store {
                     at
                 ],
             )?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Says that a message is about to be put back in the inbox, so that its arriving there is
+    /// news to no automation.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn expect_mail_back(
+        &self,
+        account: MailAccountId,
+        message_id: String,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql =
+                "INSERT OR IGNORE INTO mail_returned (account_id, message_id) VALUES (?1, ?2)";
+            connection.execute(sql, params![account, message_id])?;
             Ok(())
         };
         self.writer.write(change).await

@@ -15,6 +15,8 @@ impl Fixture {
             event: CALLED.to_owned(),
             with: Default::default(),
             only_if: None,
+            missing: None,
+            gather: None,
             steps: vec![FlowStep {
                 agent_id: self.nina.clone(),
                 task: "Avise".to_owned(),
@@ -58,7 +60,8 @@ async fn an_event_of_one_that_was_turned_off_is_let_go() -> Result<()> {
         plan,
         conversation_id: ConversationId::random(),
         message: message("Aviso"),
-        attachment: None,
+        attachments: Vec::new(),
+        joined: Vec::new(),
     };
     let taken = fixture.store.fire_automation(seq, opened).await?;
 

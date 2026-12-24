@@ -54,6 +54,7 @@ impl crate::Inner {
                 title,
                 cause,
                 back,
+                turn,
                 at: now(),
             };
             self.store.keep_deed(done).await
@@ -84,12 +85,22 @@ impl Core {
     ///
     /// Fails when it does not come back, is of someone else or changed since.
     pub async fn undo_deed(&self, person: PersonId, id: &str) -> Result<(), CoreError> {
+        self.undo_record(person, id, true).await
+    }
+
+    /// [`Core::undo_deed`]. With `tell`, the automations hear of what comes back.
+    pub(crate) async fn undo_record(
+        &self,
+        person: PersonId,
+        id: &str,
+        tell: bool,
+    ) -> Result<(), CoreError> {
         let nothing = || CoreError::Invalid(NOTHING);
         let (record, name) = id.split_once(':').ok_or_else(nothing)?;
         match record {
             "deed" => {
                 let seq = name.parse().map_err(|_| nothing())?;
-                self.take_back(person, seq).await
+                self.take_back(person, seq, tell).await
             }
             "item" => {
                 let (item, version) = name.split_once(':').ok_or_else(nothing)?;
@@ -114,7 +125,7 @@ impl Core {
         }
     }
 
-    async fn take_back(&self, person: PersonId, seq: i64) -> Result<(), CoreError> {
+    async fn take_back(&self, person: PersonId, seq: i64, tell: bool) -> Result<(), CoreError> {
         let taken = self
             .inner
             .store
@@ -129,7 +140,7 @@ impl Core {
                 after,
             }) => {
                 self.inner
-                    .take_back_event(person, source, href, before, after)
+                    .take_back_event(person, source, href, before, after, tell)
                     .await
             }
             Ok(TakeBack::Sort { moves }) => self.inner.move_back(person, moves).await.map(drop),

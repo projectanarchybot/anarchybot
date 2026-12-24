@@ -30,9 +30,9 @@ use crate::{
     shelf::{self, FilesCommand},
     talking, team_care, tools,
     wire::{
-        CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings,
-        GeneralCommand, Listed, Notice, OfferingSet, Older, Payload, Reason, Recap, Refusal, Shown,
-        Stamped, Topic, TriedRead, Written, frame,
+        AutomationsShown, CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing,
+        Findings, GeneralCommand, Listed, Notice, OfferingSet, Older, Payload, Reason, Recap,
+        Refusal, Shown, Stamped, Topic, TriedRead, Written, frame,
     },
     workspace,
     workspace::summaries,
@@ -1371,6 +1371,42 @@ impl Session {
                     .await?;
                 self.show(&[conversation_id]).await?;
             }
+            Command::AutomationPast { automation } => {
+                let past = core
+                    .automation_past(self.who.person.clone(), automation)
+                    .await?;
+                return Ok(Some(Payload::AutomationPast(Box::new(past))));
+            }
+            Command::AutomationRuns { id } => {
+                let runs = core.automation_runs(self.who.person.clone(), id).await?;
+                return Ok(Some(Payload::AutomationRuns(runs)));
+            }
+            Command::UndoRun { id, run } => {
+                let left = core.undo_run(self.who.person.clone(), id, run).await?;
+                return Ok(Some(Payload::RunLeft(left)));
+            }
+            Command::MarkPlace {
+                name,
+                latitude,
+                longitude,
+            } => {
+                let by = self.who.person.clone();
+                core.mark_place(by, &name, latitude, longitude).await?;
+                return self.automations().await;
+            }
+            Command::RemovePlace { id } => {
+                core.remove_place(self.who.person.clone(), id).await?;
+                return self.automations().await;
+            }
+            Command::ReportPosition {
+                latitude,
+                longitude,
+                accuracy,
+            } => {
+                let by = self.who.person.clone();
+                core.report_position(by, latitude, longitude, accuracy)
+                    .await?;
+            }
             Command::Memory => {
                 let memory = core.memory(self.project()?, self.who.sight()).await?;
                 return Ok(Some(Payload::Memory(memory)));
@@ -1712,11 +1748,23 @@ impl Session {
     }
 
     async fn automations(&self) -> Result<Option<Payload>, CoreError> {
-        let automations = Listed {
-            list: self.app.core.automations(self.who.sight()).await?,
-            public: self.app.access.is_public(),
+        let core = &self.app.core;
+        let (watches, places) = match self.who.sight() {
+            Some(person) => (
+                core.watched(person.clone()).await?,
+                core.places(person).await?,
+            ),
+            None => Default::default(),
         };
-        Ok(Some(Payload::Automations(automations)))
+        let automations = AutomationsShown {
+            listed: Listed {
+                list: core.automations(self.who.sight()).await?,
+                public: self.app.access.is_public(),
+            },
+            watches,
+            places,
+        };
+        Ok(Some(Payload::Automations(Box::new(automations))))
     }
 
     async fn calendars(&self) -> Result<Option<Payload>, CoreError> {

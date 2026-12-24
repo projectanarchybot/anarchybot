@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use anarchy_store::{AskBefore, Color, Condition, Place, Shape, SkillIcon, When};
+use anarchy_store::{AskBefore, Color, Condition, Gather, Missing, Place, Shape, SkillIcon, When};
 use anarchy_tools::text::{clean, is_hidden};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -104,6 +104,10 @@ pub(crate) struct FileAutomation {
     pub(crate) with: BTreeMap<String, String>,
     #[serde(default)]
     pub(crate) only_if: Option<Condition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) missing: Option<Missing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) gather: Option<Gather>,
     pub(crate) steps: Vec<FileStep>,
 }
 

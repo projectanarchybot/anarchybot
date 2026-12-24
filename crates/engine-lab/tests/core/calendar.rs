@@ -457,6 +457,8 @@ pub(super) fn automation(
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
             .collect(),
         only_if: None,
+        missing: None,
+        gather: None,
         steps: vec![FlowStep {
             agent_id: agent.clone(),
             task: task.to_owned(),

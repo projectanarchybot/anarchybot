@@ -32,6 +32,8 @@ pub(super) fn plan(event: &str, steps: Vec<FlowStep>) -> AutomationPlan {
         event: event.to_owned(),
         with: Default::default(),
         only_if: None,
+        missing: None,
+        gather: None,
         steps,
         ask: AskBefore::Outside,
         on: true,

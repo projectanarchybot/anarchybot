@@ -74,6 +74,7 @@ mod parts;
 mod people;
 mod performance;
 mod pins;
+mod places;
 mod preferences;
 mod preparing;
 mod proposals;
@@ -135,9 +136,11 @@ pub use asked::counting;
 pub use audience::{Barred, BarredTurn, BotUsers, Paired, UsesBot};
 pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,
-    CALLED, Compared, Condition, EVENT_CHANGED, EVENT_SOON, FILE_ARRIVED, HOURLY, Happening,
-    ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, Listening, MAIL_ARRIVED, MAIL_FROM, MAIL_SUBJECT,
-    Opened, Pending, TELEGRAM, Taken, Timed, item_data,
+    CALLED, Compared, Condition, EVENT_CHANGED, EVENT_SOON, Expecting, FILE_ARRIVED, Gathering,
+    HOURLY, Happening, ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, Listening, MAIL_ARRIVED,
+    MAIL_FROM, MAIL_SUBJECT, MEETING_ENDED, Missing, OVER, Opened, PAGE_CHANGED, PLACE_CROSSED,
+    PRICE_UNDER, PastEntry, PastVerdict, Pending, RunBack, RunEntry, RunSpan, SPENT_OVER, TELEGRAM,
+    Taken, Tally, Timed, UNDER, item_data,
 };
 pub use backup::{Backup, back_up, backups, restore};
 pub use board::Start;
@@ -207,6 +210,7 @@ pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use performance::{BotWork, Deliveries, Span, WorkDone};
 pub use pins::{MOST_PINS, Pin};
+pub use places::{MarkedPlace, NEAR_METRES};
 pub use preferences::Mode;
 pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
@@ -249,12 +253,12 @@ pub use types::{
     BrowserId, CalendarId, CalendarKind, CallId, Care, Cause, Ceiling, Changed, Chosen, Color,
     ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST,
     Down, Engine, Errand, Every, Exact, FactSubject, Failure, FailureKind, FileId, FindingId,
-    FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId,
-    ItemId, Language, Late, Learned, LearnedState, Line, LivePageId, MadeFile, MailAccountId,
-    MailDraftId, Manner, MeetingId, MeetingPart, MeetingState, Message, MessageId, NewMessage,
-    NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona, Place, PointKind,
-    Priority, Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId,
-    ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
+    FindingKind, FlowId, FlowRunId, FolderId, Gather, GroupId, Guard, Interrupted, InvalidId,
+    InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, LivePageId, MadeFile,
+    MailAccountId, MailDraftId, Manner, MeetingId, MeetingPart, MeetingState, Message, MessageId,
+    NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona, Place,
+    PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId, ProposalId, Proposed,
+    ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
     SitePasswordId, SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand,
     StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork,
     Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
@@ -262,7 +266,7 @@ pub use types::{
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};
-pub use watches::{News, Price, Trouble, Watch, WatchKind, WatchState};
+pub use watches::{News, Price, Trouble, Watch, WatchKind, WatchState, Watched};
 
 use readers::Readers;
 use writer::Writer;

@@ -561,7 +561,7 @@ impl Inner {
         Ok(())
     }
 
-    async fn undo(&self, writing: Writing, what: Undo) -> Result<Undone, CoreError> {
+    pub(crate) async fn undo(&self, writing: Writing, what: Undo) -> Result<Undone, CoreError> {
         let sight = writing.sight.clone();
         let undone = self
             .store

@@ -395,6 +395,8 @@ impl Inner {
                 .only_if
                 .filter(|text| !text.trim().is_empty())
                 .map(|text| Condition::Sentence { text }),
+            missing: None,
+            gather: None,
             steps,
             ask: proposal.ask.unwrap_or(AskBefore::Outside),
             on: false,

@@ -230,11 +230,13 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             );
             things
         }
-        Command::PutAutomation { automation } => automation
-            .steps
-            .iter_mut()
-            .map(|step| Bot(&mut step.agent_id))
-            .collect(),
+        Command::PutAutomation { automation } | Command::AutomationPast { automation } => {
+            automation
+                .steps
+                .iter_mut()
+                .map(|step| Bot(&mut step.agent_id))
+                .collect()
+        }
         Command::PutFlow { steps, .. } => steps
             .iter_mut()
             .filter_map(|step| step.agent_id.as_mut().map(Bot))
@@ -456,6 +458,11 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RefreshMail
         | Command::RemoveAccount { .. }
         | Command::RemoveAutomation { .. }
+        | Command::AutomationRuns { .. }
+        | Command::UndoRun { .. }
+        | Command::MarkPlace { .. }
+        | Command::RemovePlace { .. }
+        | Command::ReportPosition { .. }
         | Command::RemoveCalendar { .. }
         | Command::RemoveConnector { .. }
         | Command::RemoveFlow { .. }
@@ -754,6 +761,9 @@ mod tests {
         "goFlowItems",
         "setAutomation",
         "removeAutomation",
+        "automationRuns",
+        "undoRun",
+        "removePlace",
         // Made anew.
         "createAgent",
         "addBot",

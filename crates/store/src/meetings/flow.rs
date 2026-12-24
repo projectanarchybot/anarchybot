@@ -10,7 +10,7 @@ use super::{
 };
 use crate::{
     AgentId, Body, ConversationId, MeetingId, MeetingPart, MeetingState, PersonId, PointKind,
-    StoreError, TurnId, TurnState, access::used, items::written,
+    StoreError, TurnId, TurnState, access::used, automations, items::written,
 };
 
 /// The longest thing a bot notes, in letters, and each answer it offers.
@@ -308,7 +308,7 @@ fn stop_turns(
 
 const EVERY_PART: &str = r#"["prepare", "speak", "close"]"#;
 
-fn end(connection: &Connection, id: &MeetingId, at: i64) -> rusqlite::Result<Vec<TurnId>> {
+fn end(connection: &Connection, id: &MeetingId, at: i64) -> Result<Vec<TurnId>, StoreError> {
     let running = stop_turns(connection, id, EVERY_PART, at)?;
     let sql = "DELETE FROM meeting_hands WHERE meeting_id = ?1";
     connection.prepare_cached(sql)?.execute([id])?;
@@ -317,7 +317,9 @@ fn end(connection: &Connection, id: &MeetingId, at: i64) -> rusqlite::Result<Vec
             last_message = (SELECT ifnull(max(seq), 0) FROM messages
                 WHERE conversation_id = meetings.conversation_id)
         WHERE id = ?1 AND state = 'going'";
-    connection.prepare_cached(sql)?.execute(params![id, at])?;
+    if connection.prepare_cached(sql)?.execute(params![id, at])? > 0 {
+        automations::note_meeting(connection, id, at)?;
+    }
     Ok(running)
 }
 

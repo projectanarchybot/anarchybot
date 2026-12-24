@@ -243,6 +243,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::FlowVersions { .. }
         | Command::RestoreFlow { .. }
         | Command::TestAutomation { .. }
+        | Command::AutomationPast { .. }
+        | Command::AutomationRuns { .. }
+        | Command::UndoRun { .. }
+        | Command::MarkPlace { .. }
+        | Command::RemovePlace { .. }
+        | Command::ReportPosition { .. }
         | Command::TickPage { .. }
         | Command::Typing { .. }
         | Command::UndoItem { .. }
@@ -419,7 +425,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 372);
+        assert_eq!(kinds.len(), 378);
         Ok(())
     }
 }

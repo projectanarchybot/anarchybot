@@ -4,7 +4,7 @@
 use anarchy_store::{
     AFTER, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS, CALLED, EVENT_CHANGED, EVENT_SOON,
     FILE_ARRIVED, ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, MAIL_ARRIVED, MAIL_FROM, MAIL_SUBJECT,
-    TELEGRAM,
+    MEETING_ENDED, OVER, PAGE_CHANGED, PLACE_CROSSED, PRICE_UNDER, SPENT_OVER, TELEGRAM, UNDER,
 };
 use serde_json::{Map, Value};
 
@@ -110,6 +110,43 @@ pub(crate) const TRIGGERS: &[Trigger] = &[
         name: TELEGRAM,
         fields: &[],
         example: A_MESSAGE,
+    },
+    Trigger {
+        name: PAGE_CHANGED,
+        fields: &["watch"],
+        example: &[
+            ("title", "Vagas do curso"),
+            ("address", "https://example.com/vagas"),
+        ],
+    },
+    Trigger {
+        name: PRICE_UNDER,
+        fields: &["watch", UNDER],
+        example: &[
+            ("title", "Cadeira de escritório"),
+            ("price", "449.9"),
+            ("before", "520"),
+            ("currency", "BRL"),
+        ],
+    },
+    Trigger {
+        name: SPENT_OVER,
+        fields: &[OVER],
+        example: &[
+            ("amount", "1240.5"),
+            ("currency", "BRL"),
+            ("month", "2026-12"),
+        ],
+    },
+    Trigger {
+        name: MEETING_ENDED,
+        fields: &[],
+        example: &[("title", "Planejamento da semana")],
+    },
+    Trigger {
+        name: PLACE_CROSSED,
+        fields: &["place", "moved"],
+        example: &[("place", "Casa"), ("moved", "arrived")],
     },
 ];
 

@@ -182,6 +182,7 @@ impl Store {
                 let point_id = crate::ItemId::random();
                 insert.execute(params![point_id, id, point.kind, point.text, point.due])?;
             }
+            automations::note_meeting(connection, &id, crate::moments::now())?;
             drop_it(connection, &id)
         };
         self.writer.write(change).await

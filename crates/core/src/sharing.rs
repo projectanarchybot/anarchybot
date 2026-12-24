@@ -481,8 +481,10 @@ fn file_automation(
     going: &[&AgentId],
 ) -> Option<FileAutomation> {
     let plan = &automation.plan;
-    let names_someone =
-        plan.with.values().any(|value| value.contains('@')) || plan.with.contains_key(MAIL_FROM);
+    // A watch and a place are the person's own, as a sender is.
+    let own = [MAIL_FROM, "watch", "place"];
+    let names_someone = plan.with.values().any(|value| value.contains('@'))
+        || own.iter().any(|name| plan.with.contains_key(*name));
     let its_own = plan
         .steps
         .first()
@@ -503,6 +505,8 @@ fn file_automation(
         event: plan.event.clone(),
         with: plan.with.clone(),
         only_if: plan.only_if.clone(),
+        missing: plan.missing,
+        gather: plan.gather,
         steps,
     })
 }
@@ -568,6 +572,8 @@ fn arriving(
                 event: automation.event.clone(),
                 with,
                 only_if: automation.only_if.clone(),
+                missing: automation.missing,
+                gather: automation.gather,
                 steps: steps.collect::<Result<_, _>>()?,
                 ask: ARRIVES_ASKING,
                 on: false,

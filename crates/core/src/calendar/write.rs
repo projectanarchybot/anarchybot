@@ -353,11 +353,12 @@ impl Inner {
 
     /// Writes what was planned, on the server first and then in the copy, and returns the mark
     /// of what is there afterwards. `conversation` is where an agent wrote it, absent when the
-    /// person did.
+    /// person did. With `tell`, the automations hear of it.
     pub(super) async fn write_event(
         self: &Arc<Self>,
         planned: Planned,
         conversation: Option<ConversationId>,
+        tell: bool,
     ) -> Result<Option<String>, CoreError> {
         let Planned {
             source,
@@ -394,7 +395,9 @@ impl Inner {
                     last_at,
                 };
                 let change = if new { "new" } else { "changed" };
-                let told = news(&source, &object, change, &zone);
+                let told = tell
+                    .then(|| news(&source, &object, change, &zone))
+                    .flatten();
                 sync.put.push((object, told));
             }
             None => {
@@ -416,6 +419,7 @@ impl Inner {
         href: String,
         before: Option<String>,
         after: Option<String>,
+        tell: bool,
     ) -> Result<(), CoreError> {
         let source = self.calendar(person, &source_id).await?;
         let calendar = match before {
@@ -430,7 +434,7 @@ impl Inner {
             calendar,
             shown: String::new(),
         };
-        self.write_event(planned, None).await.map(drop)
+        self.write_event(planned, None, tell).await.map(drop)
     }
 }
 
@@ -444,7 +448,7 @@ impl Core {
     /// server does not take it.
     pub async fn put_event(&self, person: PersonId, event: EventInput) -> Result<(), CoreError> {
         let planned = self.inner.plan_event(person, &event).await?;
-        self.inner.write_event(planned, None).await.map(drop)
+        self.inner.write_event(planned, None, true).await.map(drop)
     }
 }
 

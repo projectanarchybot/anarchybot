@@ -245,7 +245,7 @@ impl Diary {
                 let before = planned.before.clone();
                 let after = self
                     .inner
-                    .write_event(planned, Some(self.conversation_id.clone()))
+                    .write_event(planned, Some(self.conversation_id.clone()), true)
                     .await?;
                 let kind = match (&before, &after) {
                     (None, _) => "eventAdded",

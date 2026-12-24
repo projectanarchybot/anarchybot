@@ -2,12 +2,22 @@
 //! becomes a conversation and a run of its steps, as a flow runs, so that the queue, the
 //! permissions, the limits and stopping work as they always do.
 
-use std::sync::{Arc, atomic::Ordering};
+mod missing;
+mod past;
+mod places;
+mod undo;
+
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, atomic::Ordering},
+};
 
 use anarchy_store::{
-    AFTER, Attachment, AttachmentId, Automation, AutomationId, AutomationPlan, BEFORE, Condition,
-    ConversationId, ITEM_DUE, ITEM_LATE, ITEM_MADE, ItemFilter, MessageId, NewMessage, Opened,
-    Pending, PersonId, ProjectId, Sight, StoreError, Taken, Timed, item_data,
+    AFTER, Attachment, AttachmentId, Automation, AutomationId, AutomationPlan, BEFORE, BOT_DONE,
+    CALLED, Condition, ConversationId, EVENT_CHANGED, FILE_ARRIVED, Gather, Gathering, ITEM_DONE,
+    ITEM_DUE, ITEM_LATE, ITEM_MADE, Item, ItemFilter, MAIL_ARRIVED, MEETING_ENDED, MessageId,
+    Missing, NewMessage, OVER, Opened, PAGE_CHANGED, PLACE_CROSSED, PRICE_UNDER, Pending, Period,
+    PersonId, ProjectId, SPENT_OVER, Sight, StoreError, TELEGRAM, Taken, UNDER, item_data,
 };
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
 use serde_json::{Map, Value};
@@ -25,7 +35,24 @@ const LATE_AFTER: i64 = 1;
 const MORNING: i8 = 9;
 const HOUR: i64 = 60 * 60 * 1000;
 /// Of what an event carries, what is for the server and not for the bot to read.
-const INTERNAL: [&str; 3] = ["item", "bot", "file"];
+const INTERNAL: [&str; 4] = ["item", "bot", "file", "watch"];
+/// Events told one by one in a run of many; the others are only counted.
+const TOLD: usize = 50;
+/// Events whose not happening can be told.
+const MISSABLE: [&str; 12] = [
+    ITEM_MADE,
+    ITEM_DONE,
+    FILE_ARRIVED,
+    MAIL_ARRIVED,
+    BOT_DONE,
+    CALLED,
+    TELEGRAM,
+    EVENT_CHANGED,
+    MEETING_ENDED,
+    PAGE_CHANGED,
+    PRICE_UNDER,
+    PLACE_CROSSED,
+];
 
 impl Core {
     /// The automations of whom the sight is of. Whoever only reads has none.
@@ -109,7 +136,7 @@ impl Core {
         }
         let data = inner.event_to_test(&by, &plan).await?;
         let opened = inner
-            .opened(project_id, by, plan, conversation_id.clone(), &data)
+            .opened(project_id, by, plan, conversation_id.clone(), &[&data])
             .await?;
         let order = inner.order.lock().await;
         let message = opened.message.clone();
@@ -151,9 +178,16 @@ impl Inner {
         let through = self.noted_through.load(Ordering::Relaxed);
         let request = self.store.next_wait(through).await?;
         let items = self.store.timed_items().await?;
-        let item = items.iter().filter_map(time_of).filter(|at| *at > through);
+        let item = items
+            .iter()
+            .filter_map(|timed| time_of(&timed.event, &timed.with, &timed.item))
+            .filter(|at| *at > through);
         let event = self.next_event_soon(through).await?;
-        Ok(request.into_iter().chain(item).chain(event).min())
+        let gathering = self.next_gathering().await?;
+        let missing = self.next_missing(through).await?;
+        let crossing = self.store.next_crossing().await?;
+        let others = [request, event, gathering, missing, crossing];
+        Ok(others.into_iter().flatten().chain(item).min())
     }
 
     pub(crate) async fn run_automations(self: &Arc<Self>, at: i64) -> Result<(), CoreError> {
@@ -162,11 +196,14 @@ impl Inner {
             self.note_times(at).await?;
         }
         for pending in self.store.pending_events().await? {
-            let seq = pending.seq;
-            if let Err(error) = self.fire_automation(pending).await {
-                log("could not run an automation", &error);
-                self.store.fail_event(seq).await?;
-                self.tell(Event::Automations);
+            self.fire_or_give_up(vec![pending]).await?;
+        }
+        if timed {
+            for gathering in self.store.gathering().await? {
+                if self.due(&gathering).await? <= at {
+                    let waited = self.store.gathered(gathering.automation).await?;
+                    self.fire_or_give_up(waited).await?;
+                }
             }
         }
         for conversation_id in self.store.skipped_conversations().await? {
@@ -176,12 +213,51 @@ impl Inner {
         Ok(())
     }
 
-    /// Notes what only time brings: a thing that is due or late, a request that waits and an
-    /// event about to start.
-    async fn note_times(&self, at: i64) -> Result<(), CoreError> {
+    /// Fires one run of these events, or gives them up, so that none is tried for ever.
+    async fn fire_or_give_up(self: &Arc<Self>, pending: Vec<Pending>) -> Result<(), CoreError> {
+        let seqs: Vec<i64> = pending.iter().map(|one| one.seq).collect();
+        if let Err(error) = self.fire_automation(pending).await {
+            log("could not run an automation", &error);
+            for seq in seqs {
+                self.store.fail_event(seq).await?;
+            }
+            self.tell(Event::Automations);
+        }
+        Ok(())
+    }
+
+    /// When what waits to be run together is run.
+    async fn due(&self, gathering: &Gathering) -> Result<i64, CoreError> {
+        let first = gathering.first_at;
+        Ok(match gathering.gather {
+            Gather::TenMinutes => first + HOUR / 6,
+            Gather::Hour => first + HOUR,
+            Gather::Day => {
+                let (zone, _) = self.zone_of(Some(gathering.person_id.clone())).await?;
+                let day = schedule::local(&zone, first).map(|local| local.date().to_string());
+                day.and_then(|day| schedule::end_of(&zone, &day))
+                    .unwrap_or(first)
+            }
+        })
+    }
+
+    async fn next_gathering(&self) -> Result<Option<i64>, CoreError> {
+        let mut next = None;
+        for gathering in self.store.gathering().await? {
+            let due = self.due(&gathering).await?;
+            next = Some(next.map_or(due, |next: i64| next.min(due)));
+        }
+        Ok(next)
+    }
+
+    /// Notes what only time brings: a thing that is due or late, a request that waits, an event
+    /// about to start, a place arrived at for long enough and what did not happen.
+    async fn note_times(self: &Arc<Self>, at: i64) -> Result<(), CoreError> {
         self.store.note_waits(at).await?;
+        self.store.settle_places(at).await?;
         for timed in self.store.timed_items().await? {
-            let due = time_of(&timed).is_some_and(|time| time <= at && time >= timed.since);
+            let time = time_of(&timed.event, &timed.with, &timed.item);
+            let due = time.is_some_and(|time| time <= at && time >= timed.since);
             if !due {
                 continue;
             }
@@ -203,16 +279,27 @@ impl Inner {
                 .await?;
         }
         self.note_events_soon(at).await?;
+        self.note_missing(at).await?;
         self.noted_through.fetch_max(at, Ordering::Relaxed);
         Ok(())
     }
 
-    async fn fire_automation(&self, pending: Pending) -> Result<(), CoreError> {
-        let Pending {
+    /// One run of the events, all of the same automation, the oldest first.
+    async fn fire_automation(&self, pending: Vec<Pending>) -> Result<(), CoreError> {
+        let mut pending = pending.into_iter();
+        let Some(Pending {
             seq,
             automation,
             data,
-        } = pending;
+        }) = pending.next()
+        else {
+            return Ok(());
+        };
+        let (mut joined, mut others) = (Vec::new(), Vec::new());
+        for one in pending {
+            joined.push(one.seq);
+            others.push(one.data);
+        }
         let Automation {
             plan,
             project_id,
@@ -229,9 +316,17 @@ impl Inner {
         }
         let conversation_id = ConversationId::random();
         let owner = person_id.clone();
-        let opened = self
-            .opened(project_id, person_id, plan, conversation_id.clone(), &data)
+        let events: Vec<_> = std::iter::once(&data).chain(&others).collect();
+        let mut opened = self
+            .opened(
+                project_id,
+                person_id,
+                plan,
+                conversation_id.clone(),
+                &events,
+            )
             .await?;
+        opened.joined = joined;
         let message = opened.message.clone();
         let order = self.order.lock().await;
         match self.store.fire_automation(seq, opened).await? {
@@ -260,23 +355,25 @@ impl Inner {
         });
     }
 
-    /// A run about to begin: its message, and a copy of the file the event is about.
+    /// A run about to begin: its message, and copies of the files the events are about.
     async fn opened(
         &self,
         project_id: ProjectId,
         person_id: PersonId,
         plan: AutomationPlan,
         conversation_id: ConversationId,
-        data: &Map<String, Value>,
+        events: &[&Map<String, Value>],
     ) -> Result<Opened, CoreError> {
-        let attachment = match data.get("file").and_then(Value::as_str) {
-            Some(file) => self.copy_file(file, &conversation_id).await?,
-            None => None,
-        };
+        let mut attachments = Vec::new();
+        for data in events.iter().take(TOLD) {
+            if let Some(file) = data.get("file").and_then(Value::as_str) {
+                attachments.extend(self.copy_file(file, &conversation_id).await?);
+            }
+        }
         let message = NewMessage {
             id: MessageId::random(),
             at: now(),
-            text: told(&plan.name, data),
+            text: told(&plan.name, events),
             answered: None,
             by: (!person_id.is_owner()).then(|| person_id.clone()),
             quotes: Vec::new(),
@@ -288,7 +385,8 @@ impl Inner {
             plan,
             conversation_id,
             message,
-            attachment,
+            attachments,
+            joined: Vec::new(),
         })
     }
 
@@ -369,6 +467,20 @@ pub(crate) fn checked_event(plan: &mut AutomationPlan) -> Result<(), CoreError> 
             return Err(CoreError::Invalid("say how long with a number"));
         }
     }
+    if plan.event == SPENT_OVER && !plan.with.contains_key(OVER) {
+        return Err(CoreError::Invalid("say over which amount"));
+    }
+    let amounts = [UNDER, OVER];
+    for value in amounts.iter().filter_map(|name| plan.with.get_mut(*name)) {
+        // As it is typed where the comma parts the cents.
+        *value = value.replace(',', ".");
+        if value.parse::<f64>().is_err() {
+            return Err(CoreError::Invalid("say the amount with a number"));
+        }
+    }
+    if let Some(missing) = plan.missing {
+        check_missing(plan, missing)?;
+    }
     match &mut plan.only_if {
         Some(Condition::Sentence { text }) => {
             *text = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -387,30 +499,68 @@ pub(crate) fn checked_event(plan: &mut AutomationPlan) -> Result<(), CoreError> 
     Ok(())
 }
 
-/// What the event brought, as the message that opens the run: the name, then the data marked as
-/// what came from outside.
-fn told(name: &str, data: &Map<String, Value>) -> String {
-    let lines: Vec<_> = data
-        .iter()
-        .filter(|(field, _)| !INTERNAL.contains(&field.as_str()))
-        .map(|(field, value)| match value {
-            Value::String(text) => format!("{field}: {text}"),
-            other => format!("{field}: {other}"),
-        })
-        .collect();
-    with_data(name, lines.join("\n").as_bytes())
+fn check_missing(plan: &AutomationPlan, missing: Missing) -> Result<(), CoreError> {
+    let no = |why| Err(CoreError::Invalid(why));
+    if !MISSABLE.contains(&plan.event.as_str()) {
+        return no("this cannot be waited for by a day");
+    }
+    if plan.gather.is_some() {
+        return no("what did not happen is not gathered");
+    }
+    // Nothing that did not happen can be judged by a bot.
+    if matches!(plan.only_if, Some(Condition::Sentence { .. })) {
+        return no("this condition cannot be said of what did not happen");
+    }
+    let days = match missing.every {
+        Period::Week => 7,
+        Period::Month => 31,
+        _ => return no("say a day of the week or of the month"),
+    };
+    if !(1..=days).contains(&missing.day) || missing.hour.is_some_and(|hour| hour > 23) {
+        return no("say a day that exists");
+    }
+    Ok(())
+}
+
+/// What the events brought, as the message that opens the run: the name, then the data marked as
+/// what came from outside. Of many, each in a line of its own and the last ones only counted.
+fn told(name: &str, events: &[&Map<String, Value>]) -> String {
+    let fields = |data: &Map<String, Value>| {
+        data.iter()
+            .filter(|(field, _)| !INTERNAL.contains(&field.as_str()))
+            .map(|(field, value)| match value {
+                Value::String(text) => format!("{field}: {text}"),
+                other => format!("{field}: {other}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    let text = match events {
+        [one] => fields(one).join("\n"),
+        many => {
+            let mut lines: Vec<_> = many
+                .iter()
+                .take(TOLD)
+                .enumerate()
+                .map(|(number, one)| format!("{}. {}", number + 1, fields(one).join("; ")))
+                .collect();
+            if let Some(more) = many.len().checked_sub(TOLD).filter(|more| *more > 0) {
+                lines.push(format!("+ {more}"));
+            }
+            lines.join("\n")
+        }
+    };
+    with_data(name, text.as_bytes())
 }
 
 /// When a thing is due, or late, for an automation that listens for it.
-fn time_of(timed: &Timed) -> Option<i64> {
-    let item = &timed.item;
+fn time_of(event: &str, with: &BTreeMap<String, String>, item: &Item) -> Option<i64> {
     let zone = TimeZone::get(&item.zone).unwrap_or_else(|_| TimeZone::system());
     let day: Date = item.day.as_deref()?.parse().ok()?;
     let at = |date: Date, hour| schedule::instant(&zone, date.at(hour, 0, 0, 0));
-    if timed.event != ITEM_LATE {
+    if event != ITEM_LATE {
         return item.due_at.or_else(|| at(day, MORNING));
     }
-    let after = timed.with.get(AFTER);
+    let after = with.get(AFTER);
     let after = after.and_then(|after| after.parse().ok());
     let passed = match item.due_at {
         Some(due_at) => Some(due_at),
