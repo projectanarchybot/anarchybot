@@ -82,7 +82,11 @@ private fun fieldWords(
         "list" -> FieldWords(pages.automations_fields_list_lead, pages.automations_fields_list_name, pages.automations_fields_list_any)
         "bot" -> FieldWords(pages.automations_fields_bot_lead, pages.automations_fields_bot_name, pages.automations_fields_bot_any)
         "calendar" ->
-            FieldWords(pages.automations_fields_calendar_lead, pages.automations_fields_calendar_name, pages.automations_fields_calendar_any)
+            FieldWords(
+                pages.automations_fields_calendar_lead,
+                pages.automations_fields_calendar_name,
+                pages.automations_fields_calendar_any,
+            )
         "after" -> FieldWords(pages.automations_fields_after_lead, pages.automations_fields_after_name, pages.automations_fields_after_any)
         else -> FieldWords(pages.automations_fields_before_lead, pages.automations_fields_before_name, pages.automations_fields_before_any)
     }
@@ -109,7 +113,13 @@ internal fun reasonOf(
     reason: String?,
 ): String {
     val w = LocalWords.current
-    val bot = state.agent(draft.steps.firstOrNull()?.agentId.orEmpty())
+    val bot =
+        state.agent(
+            draft.steps
+                .firstOrNull()
+                ?.agentId
+                .orEmpty(),
+        )
     val engine = mapOf("claude" to "Claude", "codex" to "Codex")[bot.engine].orEmpty()
     return when (reason) {
         "signedOut" -> w.pill_failure_signedOut(engine)

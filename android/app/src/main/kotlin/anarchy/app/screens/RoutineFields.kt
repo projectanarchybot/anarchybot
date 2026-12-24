@@ -165,7 +165,9 @@ internal fun RoutineBody(
     }
     val asked = if (flow != null) pages.routinesPage_request else pages.routinesPage_task
     Label(asked)
-    Field(draft.task, { change(draft.copy(task = it)) }, pages.routinesPage_taskPlaceholder, Modifier.fillMaxWidth().testTag("routineTask"), lines = 3)
+    Field(draft.task, {
+        change(draft.copy(task = it))
+    }, pages.routinesPage_taskPlaceholder, Modifier.fillMaxWidth().testTag("routineTask"), lines = 3)
     Label(pages.routinesPage_when)
     WhenPart(draft.`when`) { change(draft.copy(`when` = it)) }
     Label(pages.routinesPage_where)
@@ -187,7 +189,11 @@ private fun WhenPart(
     val colors = LocalColors.current
     Segmented(
         pages.routinesPage_when,
-        listOf("clock" to pages.routinesPage_kinds_clock, "every" to pages.routinesPage_kinds_every, "call" to pages.routinesPage_kinds_call),
+        listOf(
+            "clock" to pages.routinesPage_kinds_clock,
+            "every" to pages.routinesPage_kinds_every,
+            "call" to pages.routinesPage_kinds_call,
+        ),
         at.kind,
         { change(startOf(it)) },
     )
@@ -200,7 +206,10 @@ private fun WhenPart(
             ) {
                 (1..7).forEach { day ->
                     val on = day in at.days
-                    val name = java.time.DayOfWeek.of(day).getDisplayName(TextStyle.FULL, Locale.forLanguageTag(w.language))
+                    val name =
+                        java.time.DayOfWeek
+                            .of(day)
+                            .getDisplayName(TextStyle.FULL, Locale.forLanguageTag(w.language))
                     Box(
                         Modifier
                             .size(48.dp)
@@ -271,7 +280,12 @@ private fun WatchPart(
         typed,
         { written ->
             typed = written
-            val amount = written.replace(',', '.').toBigDecimalOrNull()?.movePointRight(2)?.toLong()
+            val amount =
+                written
+                    .replace(',', '.')
+                    .toBigDecimalOrNull()
+                    ?.movePointRight(2)
+                    ?.toLong()
             change(draft.copy(watch = watch.copy(below = amount?.takeIf { it > 0 }?.let { Price(it, currency) })))
         },
         "",
@@ -308,9 +322,13 @@ private fun Rules(
     if (until != null) {
         val day = runCatching { LocalDate.parse(until) }.getOrNull()
         val said = day?.let { w.shortDay(it) } ?: until
-        Button(said, dayPicker(until) { change(draft.copy(until = it)) }, Modifier.semantics {
-            contentDescription = "${pages.routinesPage_lastRunDay}: $said"
-        })
+        Button(
+            said,
+            dayPicker(until) { change(draft.copy(until = it)) },
+            Modifier.semantics {
+                contentDescription = "${pages.routinesPage_lastRunDay}: $said"
+            },
+        )
         Say(pages.routinesPage_untilHelp, size = LetterSizes.s13, color = colors.muted)
     }
 }
@@ -354,7 +372,12 @@ private fun CheckPart(
             Pick(pages.routinesPage_chooseTask, gone + tasks, of, choose = ::watch)
         }
         "conversation" -> {
-            val titles = state.workspace?.conversations.orEmpty().map { it.title }.distinct()
+            val titles =
+                state.workspace
+                    ?.conversations
+                    .orEmpty()
+                    .map { it.title }
+                    .distinct()
             val all = (titles + of).filter { it.isNotEmpty() }.distinct()
             Pick(pages.routinesPage_chooseConversation, all.map { it to it }, of, choose = ::watch)
         }

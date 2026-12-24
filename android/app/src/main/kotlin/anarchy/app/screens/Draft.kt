@@ -22,12 +22,12 @@ import kotlinx.serialization.json.jsonObject
 
 class Draft<T>(
     private val serializer: KSerializer<T>,
-    kept: MutableState<String>,
-    saved: MutableState<String>,
+    held: MutableState<String>,
+    sent: MutableState<String>,
     private val words: Words,
 ) {
-    private var kept by kept
-    private var saved by saved
+    private var kept by held
+    private var saved by sent
 
     /** Why the server did not take what was asked of it. */
     var failure by mutableStateOf<String?>(null)

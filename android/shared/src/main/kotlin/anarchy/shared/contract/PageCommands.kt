@@ -3,6 +3,7 @@
 // this against.
 package anarchy.shared.contract
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
 

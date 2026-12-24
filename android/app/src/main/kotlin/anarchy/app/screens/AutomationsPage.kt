@@ -72,7 +72,13 @@ fun AutomationsScreen(
             item { Say(if (botless) w.noBot_title else pages.automations_none, color = colors.muted) }
         }
         items(automations.list, key = { it.id }) { one ->
-            val bot = state.agent(one.steps.firstOrNull()?.agentId.orEmpty())
+            val bot =
+                state.agent(
+                    one.steps
+                        .firstOrNull()
+                        ?.agentId
+                        .orEmpty(),
+                )
             val end =
                 @Composable {
                     if (one.proposed) {
@@ -85,7 +91,13 @@ fun AutomationsScreen(
                 Faced(bot, 44.dp, after = end) {
                     Say(one.name, weight = FontWeight.SemiBold, lines = 2)
                     Say(
-                        pages.automations_sentence(bot.name, one.steps.firstOrNull()?.task.orEmpty()),
+                        pages.automations_sentence(
+                            bot.name,
+                            one.steps
+                                .firstOrNull()
+                                ?.task
+                                .orEmpty(),
+                        ),
                         size = LetterSizes.s13,
                         color = colors.muted,
                         lines = 2,

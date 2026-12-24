@@ -274,7 +274,9 @@ class ServerTest {
     }
 
     private suspend fun theRoutinesAreAnswered(session: Session) {
-        val bot = session.state.value.bots.first()
+        val bot =
+            session.state.value.bots
+                .first()
         val routine = newRoutine(newId(), "America/Sao_Paulo").copy(name = "Resumo", agentId = bot.id, task = "echo resumo")
         session.run {
             write(PageCommands.putRoutine(planOf(routine)))
@@ -286,7 +288,12 @@ class ServerTest {
             session.until("read the routines") { state ->
                 state.denied == null && listOf("routines", "waits", "flows").all { it in state.read }
             }
-        val kept = read.readAs("routines", Listed.serializer(Routine.serializer()))?.list.orEmpty().single()
+        val kept =
+            read
+                .readAs("routines", Listed.serializer(Routine.serializer()))
+                ?.list
+                .orEmpty()
+                .single()
         assertEquals(planOf(routine), planOf(kept))
         theAutomationsAreAnswered(session, bot.id)
     }

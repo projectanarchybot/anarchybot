@@ -19,7 +19,8 @@ private fun nextInLine(
 private val PathStep.out: List<Way> get() = ways.orEmpty()
 
 /** With every way written out, as it is changed on screen. */
-fun spelled(steps: List<PathStep>): List<PathStep> = steps.mapIndexed { at, step -> step.copy(ways = step.ways ?: nextInLine(at, steps.size)) }
+fun spelled(steps: List<PathStep>): List<PathStep> =
+    steps.mapIndexed { at, step -> step.copy(ways = step.ways ?: nextInLine(at, steps.size)) }
 
 /** As it is sent: a plain line says nothing of its ways, and one way alone says no "if". */
 fun written(steps: List<PathStep>): List<PathStep> =
@@ -113,7 +114,16 @@ fun removeWay(
     from: Int,
     at: Int,
 ): List<PathStep> {
-    var next = steps.mapIndexed { position, step -> if (position == from) step.copy(ways = step.out.filterIndexed { i, _ -> i != at }) else step }
+    var next =
+        steps.mapIndexed { position, step ->
+            if (position ==
+                from
+            ) {
+                step.copy(ways = step.out.filterIndexed { i, _ -> i != at })
+            } else {
+                step
+            }
+        }
     while (true) {
         val reached = next.flatMap { step -> step.out.map { it.to } }.toSet() + 0
         val lost = next.indices.firstOrNull { it !in reached } ?: return next

@@ -189,7 +189,11 @@ private fun Waiting(
             "page_answers", "page_changed" -> pages.routinesPage_watchingPage(wait.of.substringAfter("://"))
             "file_exists", "file_changed" -> pages.routinesPage_watchingFile(wait.of)
             else -> {
-                val title = state.workspace?.conversations?.find { it.id == wait.conversationId }?.title
+                val title =
+                    state.workspace
+                        ?.conversations
+                        ?.find { it.id == wait.conversationId }
+                        ?.title
                 pages.routinesPage_waitIn(title.orEmpty()).trim()
             }
         }

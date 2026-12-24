@@ -71,10 +71,7 @@ private const val WHEN_MOST = 120
 private const val YOU = "you"
 
 @Composable
-private fun beginning(
-    state: TeamState,
-    arg: String,
-): Flow {
+private fun beginning(arg: String): Flow {
     val pages = pageWords()
     return remember(arg) {
         // A flow begins with a bot, which the person chooses.
@@ -95,7 +92,7 @@ fun FlowScreen(
 ) {
     val flows = flowsOf(activity, state) ?: return
     val isNew = arg.substringBefore(':') == NEW_ONE
-    val opened = if (isNew) beginning(state, arg) else flows.find { it.id == arg }
+    val opened = if (isNew) beginning(arg) else flows.find { it.id == arg }
     if (opened == null) {
         // Removed here or elsewhere.
         LaunchedEffect(arg) { way.back() }
@@ -235,7 +232,10 @@ private fun StepNode(
             "waiting" -> pages.flows_waiting to colors.inkOf("orange")
             "next" -> (led ?: pages.flows_queued) to colors.muted
             "notTaken" -> (led ?: pages.flows_notTaken) to colors.muted
-            else -> (led ?: if (step.wait) pages.flows_before else bot?.name ?: w.you.takeIf { step.agentId == null }.orEmpty()) to colors.muted
+            else -> {
+                val who = bot?.name ?: w.you.takeIf { step.agentId == null }.orEmpty()
+                (led ?: if (step.wait) pages.flows_before else who) to colors.muted
+            }
         }
     Card(
         Modifier

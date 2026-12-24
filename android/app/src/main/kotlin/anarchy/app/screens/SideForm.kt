@@ -82,7 +82,11 @@ fun SideForm(
             Field(form.name, rename, nameLabel, Modifier.weight(1f).testTag("formName"))
         }
         Column(
-            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
             Arrangement.spacedBy(16.dp),
         ) {
             form.failure?.let { Say(it, color = LocalColors.current.red) }
@@ -102,7 +106,9 @@ fun SideForm(
         }
     }
     if (leaving) {
-        Confirm(Icons.trash, pages.form_discardTitle, pages.form_discardText, pages.form_discard, leave, { leaving = false }, pages.form_keepEditing)
+        Confirm(Icons.trash, pages.form_discardTitle, pages.form_discardText, pages.form_discard, leave, {
+            leaving = false
+        }, pages.form_keepEditing)
     }
     if (removing && removal != null) {
         Confirm(
