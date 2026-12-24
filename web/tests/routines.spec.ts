@@ -35,6 +35,24 @@ test('a routine is made, changed, run and removed', async ({ page }) => {
   await expect(inList(page, 'Olhar os avisos')).toHaveCount(0)
 })
 
+test('a routine takes a model of its own, and gives it back', async ({ page }) => {
+  await open(page)
+  await inList(page, 'Conferir os testes da noite').click()
+  const field = (chosen: string) => page.getByRole('button', { name: new RegExp(`^Modelo: ${chosen}`, 'i') })
+  const pick = async (from: string, option: string) => {
+    await field(from).click()
+    await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${option}`, 'i') }).check()
+  }
+
+  await pick('O mesmo do bot', 'Haiku')
+  await save(page)
+  await expect(field('Haiku')).toBeVisible()
+
+  await pick('Haiku', 'O mesmo do bot')
+  await save(page)
+  await expect(field('O mesmo do bot')).toBeVisible()
+})
+
 test('a routine is turned off in the list', async ({ page }) => {
   await open(page)
   const on = page.getByRole('switch', { name: 'Ligar Conferir os testes da noite' })
