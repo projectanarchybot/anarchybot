@@ -1,11 +1,11 @@
 import { once } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, expect, type BrowserContext, type Page } from '@playwright/test'
-import { createAgent, enter, go, press, test as base, type RealServer } from './server'
+import { createAgent, enter, go, press, said, test as base, type RealServer } from './server'
 
 /** Where `npm run extension` leaves it. */
 const EXTENSION = resolve('dist-extension')
@@ -19,25 +19,29 @@ const shop = (other: string) => `<!doctype html><meta charset="utf-8"><title>Loj
 <form onsubmit="event.preventDefault()"><label>Senha <input type="password" name="senha"></label></form>
 <iframe title="outro" src="${other}/frame"></iframe>`
 
-type Fixtures = { sites: { shop: string; other: string }; browser2: { context: BrowserContext; id: string; trigger(tab: Page): Promise<void> } }
+type Fixtures = { granted: boolean; sites: { shop: string; other: string; plain: string }; browser2: { context: BrowserContext; id: string; trigger(tab: Page): Promise<void> } }
 
 const test = base.extend<Fixtures>({
+  // Whether the extension already has the leave a person gives to learn from a site of 127.0.0.1:
+  // the question of the browser can be answered by nobody here.
+  granted: [false, { option: true }],
   sites: async ({}, use) => {
     // Two hosts of this computer are two sites to the browser.
     let other = ''
     const server: Server = createServer((request, response) => {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-      response.end(request.url === '/loja' ? shop(other) : request.url === '/frame' ? 'SEGREDO DO QUADRO' : '<title>Fora</title><h1>Outro site</h1>')
+      const pages: Record<string, string> = { '/loja': shop(other), '/frame': 'SEGREDO DO QUADRO', '/horarios': '<meta charset="utf-8"><title>Horários da praça</title>' }
+      response.end(pages[request.url ?? ''] ?? '<title>Fora</title><h1>Outro site</h1>')
     })
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const { port } = server.address() as AddressInfo
     other = `http://localhost:${port}`
-    await use({ shop: `http://127.0.0.1:${port}/loja`, other: `${other}/fora` })
+    await use({ shop: `http://127.0.0.1:${port}/loja`, other: `${other}/fora`, plain: `http://127.0.0.1:${port}/horarios` })
     server.close()
     server.closeAllConnections()
   },
-  browser2: async ({}, use) => {
+  browser2: async ({ granted }, use) => {
     const home = await mkdtemp(join(tmpdir(), 'anarchy-chrome-'))
     const context = await chromium.launchPersistentContext(home, {
       channel: 'chrome',
@@ -45,9 +49,17 @@ const test = base.extend<Fixtures>({
       args: ['--enable-unsafe-extension-debugging'],
       ignoreDefaultArgs: ['--disable-extensions'],
     })
+    let path = EXTENSION
+    if (granted) {
+      path = join(home, 'granted-extension')
+      await cp(EXTENSION, path, { recursive: true })
+      const file = join(path, 'manifest.json')
+      const manifest = JSON.parse(await readFile(file, 'utf8')) as object
+      await writeFile(file, JSON.stringify({ ...manifest, host_permissions: ['http://127.0.0.1/*'] }))
+    }
     const session = await context.browser()!.newBrowserCDPSession()
     const send = session.send.bind(session) as (method: string, params: object) => Promise<Record<string, unknown>>
-    const { id } = (await send('Extensions.loadUnpacked', { path: EXTENSION })) as { id: string }
+    const { id } = (await send('Extensions.loadUnpacked', { path })) as { id: string }
     /** What a click on the icon does: the tab is given to the extension. */
     const trigger = async (tab: Page) => {
       const { targetInfos } = (await send('Target.getTargets', { filter: [{ type: 'tab' }] })) as { targetInfos: { targetId: string; url: string }[] }
@@ -183,4 +195,24 @@ test('a second window takes the tab from the first', async ({ page, server, brow
   await browser2.trigger(tab)
   await slowlyIn(second)
   await expect(bar(panel)).toHaveCount(0)
+})
+
+test.describe('learning from what the person browses', () => {
+  test.use({ granted: true })
+
+  test('keeps the pages of the chosen site alone, and none with a password', async ({ page, server, browser2, sites }) => {
+    await enter(page, server)
+    await linkedPanel(page, server, browser2.context, browser2.id)
+    const options = await browser2.context.newPage()
+    await options.goto(`chrome-extension://${browser2.id}/options.html`)
+    await options.getByRole('textbox', { name: 'Endereço do site' }).fill(new URL(sites.plain).origin)
+    await press(options, 'Aprender com este site')
+    await expect(options.getByRole('button', { name: `Parar de aprender com ${new URL(sites.plain).origin}` })).toBeVisible()
+    // The ones not to be learned first: once the last is there, they would be too.
+    for (const url of [sites.shop, sites.other, sites.plain]) await (await browser2.context.newPage()).goto(url)
+    await go(page, '#/listas/Do%20navegador')
+    await expect(said(page, 'Horários da praça')).toBeVisible()
+    await expect(said(page, 'Loja da Dora')).toHaveCount(0)
+    await expect(said(page, 'Fora')).toHaveCount(0)
+  })
 })
