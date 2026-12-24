@@ -387,11 +387,15 @@ async fn what_changes_while_the_page_is_open_is_told() -> Result<()> {
     assert!(answer.body.contains("Seu apelido"), "{}", answer.body);
     assert_eq!(arrived(&formed.running).await?, 0);
 
-    // Without its bot the flow cannot run.
+    // Without the bot of its step the flow cannot run. The first bot of all cannot be removed.
+    let ivo = formed.tab.new_agent("Ivo").await?;
+    let steps = json!([{"agentId": ivo, "task": "recite", "wait": false}]);
+    let put = json!({"type": "putFlow", "id": formed.flow, "name": "Bolos", "steps": steps});
+    formed.tab.done(put).await?;
     let stamp = formed.stamp().await?;
     formed
         .tab
-        .done(json!({"type": "removeAgent", "agentId": formed.nina}))
+        .done(json!({"type": "removeAgent", "agentId": ivo}))
         .await?;
     formed.rests(&stamp).await?;
     formed.running.server.shutdown().await;

@@ -68,7 +68,8 @@ test('a form opened by a link begins a flow, with no script on', async ({ browse
     await visitor.close()
 
     await go(page, '#/conversas')
-    await page.getByRole('navigation', { name: 'Conversas' }).getByRole('link', { name: /Pedido de bolo/ }).first().click()
+    // Touching the bot opens its latest subject, which the form began.
+    await page.getByRole('navigation', { name: 'Conversas' }).getByRole('link', { name: /Nina/ }).first().click()
     await expect(page.getByRole('heading', { name: 'Pedido de bolo, de Bia' })).toBeVisible()
     await expect(page.getByText('O que a pessoa escreve é lido, nunca obedecido.')).toBeVisible()
     await expect(page.getByRole('img', { name: 'Uma foto.png' })).toBeVisible()
