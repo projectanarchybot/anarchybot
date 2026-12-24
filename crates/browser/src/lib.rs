@@ -17,6 +17,7 @@ mod page;
 mod pool;
 mod process;
 mod profile;
+mod proof;
 mod read;
 mod sites;
 mod surface;

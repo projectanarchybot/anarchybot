@@ -146,7 +146,7 @@ impl Viewer {
         let Some(shown) = self.shown() else {
             return Ok(None);
         };
-        self.window.take_over();
+        self.take_over();
         shown.page.keep_to(None).await?;
         Ok(Some(shown))
     }
@@ -183,6 +183,7 @@ impl Viewer {
 
     pub fn take_over(&self) {
         self.window.take_over();
+        self.window.touched(&self.person);
     }
 
     pub fn give_back(&self) {
@@ -204,6 +205,7 @@ impl Viewer {
         }
         let shown = &looked.shown;
         shown.running.touch();
+        self.window.touched(&self.person);
         if let Some(lesson) = &mut self.lesson
             && let Err(error) = lesson.before(&shown.page, &input).await
         {

@@ -32,6 +32,7 @@ use crate::{
         self, Doing, Ground, NEVER, TOOL_OFF, Verdict, is_never, judge, kept_to, trusted_by_all,
         within_seen,
     },
+    proofs::asks_a_proof,
     reports::CEILING,
     sites::entering::PersonCall,
     steps::{command_of, cut, kind_of, target_of},
@@ -44,7 +45,7 @@ use crate::{
 const STOP_GRACE: Duration = Duration::from_secs(5);
 /// How long a call for the person to sign in on a site can be answered.
 const CALL_LASTS: Duration = Duration::from_secs(7 * 24 * 60 * 60);
-const HAND_OVER: &str = "browser_hand_over";
+pub(crate) const HAND_OVER: &str = "browser_hand_over";
 
 const TESTING: &str = "This is a test: nothing is changed. Say what you would do instead.";
 const NOT_FOR_APPS: &str = "Another program asked: it may not change anything.";
@@ -55,6 +56,9 @@ const LATER: &str = "The person has not answered yet. Do not try to do this anot
     you are waiting for and end your answer: you will be told when they answer.";
 const COULD_NOT_ASK: &str = "The person could not be asked, so this may not be done.";
 const SILENT: &str = "This took too long with nothing said, so it was stopped.";
+const PROOF_AGAIN: &str = "This site asked for a proof of being human three times in this run, \
+    so the person is not called again. Do not try the site again nor try to pass the proof: stop \
+    what needs it and say so once in your answer.";
 const UNASKED: &str = "You acted without asking first, so you were stopped.";
 
 /// What a bot may do right now.
@@ -743,6 +747,7 @@ impl<'a> Draft<'a> {
         let refusal = match verdict {
             Verdict::Allow => return Decided::Now(wanted, Decision::Allow),
             Verdict::Refuse(why) => why,
+            Verdict::Ask if self.proofs.too_many(&call) => PROOF_AGAIN,
             Verdict::Ask => {
                 let exact = Exact {
                     folder: self.turn.folder.clone(),
@@ -940,6 +945,7 @@ impl<'a> Draft<'a> {
             answer: None,
             by: None,
             each_time,
+            proof: asks_a_proof(call),
         };
         let id = approval.id.clone();
         inner.calls.weigh(&id, call);
@@ -984,6 +990,12 @@ impl<'a> Draft<'a> {
             if let Err(error) = called.await {
                 log("could not keep a call to sign in", &error);
             }
+        }
+        // Before it is told, so that no answer to it is missed.
+        if asked.approval.proof
+            && let Some(inner) = self.toolbox.browser()
+        {
+            inner.watch_proof(self.turn.conversation_id.clone(), id.clone(), lasts);
         }
         inner.tell_approval(asked).await;
         let wait = inner.approval_wait.min(inner.approval_lifetime);

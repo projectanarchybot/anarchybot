@@ -8,6 +8,7 @@
   import { titleOfForm } from '../sites/title'
   import { linesOf, lookOf, titleOf, verbOf } from './adjusted'
   import AnswerButtons from './AnswerButtons.svelte'
+  import { reasonOf } from './reason'
 
   type Props = {
     approval: Approval
@@ -81,7 +82,7 @@
       <span class="max-mid:hidden"><IconTile icon="hand" tone="orange" /></span>
       <div class="min-w-0">
         <h3 class="text-16 font-semibold">{title}</h3>
-        {#if approval.reason}<p class="text-13 text-muted [overflow-wrap:anywhere]">{approval.reason}</p>{/if}
+        {#if reasonOf(approval)}<p class="text-13 text-muted [overflow-wrap:anywhere]">{reasonOf(approval)}</p>{/if}
       </div>
     </div>
 

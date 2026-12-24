@@ -216,6 +216,8 @@ struct Notice {
     change: Option<Proposed>,
     /// Only the person at the screen does what is asked.
     by_hand: bool,
+    /// A call to prove they are human, which leads straight to the browser.
+    proof: bool,
     /// The only one to hear of it, when it is of something of theirs.
     person: Option<PersonId>,
 }
@@ -231,6 +233,11 @@ fn by_hand(asked: &Asked) -> bool {
             | StepKind::Pay
             | StepKind::Confirm
     )
+}
+
+/// The part of the program where a notice about a conversation is answered.
+fn screen_of(browser: bool) -> &'static str {
+    if browser { "navegador" } else { "conversa" }
 }
 
 /// What a reminder says of its thing, besides the title.
@@ -261,12 +268,16 @@ impl Notice {
             item: None,
             change: None,
             by_hand: false,
+            proof: false,
             person: None,
         }
     }
 
     /// What was said or asked, as read in the language of these words.
     fn about_in(&self, words: &words::Words) -> Cow<'_, str> {
+        if self.proof {
+            return Cow::Borrowed(words.proof);
+        }
         match &self.change {
             Some(change) => Cow::Owned(buttons::visible(&words.change(change))),
             None => Cow::Borrowed(&self.about),
@@ -279,8 +290,10 @@ impl Notice {
             return (item.id.to_string(), "#/".to_owned());
         }
         match (&self.conversation_id, self.kind) {
-            (Some(id), Kind::SignInCall) => (id.to_string(), format!("#/navegador/{id}")),
-            (Some(id), _) => (id.to_string(), format!("#/conversa/{id}")),
+            (Some(id), kind) => {
+                let screen = screen_of(kind == Kind::SignInCall || self.proof);
+                (id.to_string(), format!("#/{screen}/{id}"))
+            }
             (None, Kind::NearLimit | Kind::LimitReached) => {
                 ("limit".to_owned(), "#/uso".to_owned())
             }
@@ -449,6 +462,7 @@ impl Inner {
                     about,
                     person: called,
                     by_hand: by_hand(&asked),
+                    proof: asked.approval.proof,
                     conversation_id: Some(asked.conversation_id),
                     approval_id: Some(asked.approval.id),
                     change: asked.approval.change,
@@ -904,6 +918,10 @@ fn payload(notice: &Notice, with_text: bool, language: Language) -> String {
 
 /// What happened and, only when the person turned it on, how what was said begins.
 fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
+    // Our own words, which say nothing of what was said: they go whether or not text does.
+    if notice.proof {
+        return words.proof.to_owned();
+    }
     let happened = match notice.kind {
         Kind::Request => words.request,
         Kind::SignInCall => words.call.needed,
@@ -1102,6 +1120,17 @@ mod tests {
             assert!(!payload(&notice, false, Language::Pt).contains("senha"));
             assert!(payload(&notice, true, Language::Pt).contains(secret));
         }
+    }
+
+    #[test]
+    fn a_call_for_a_proof_leads_to_the_browser_and_says_what_to_do() {
+        let mut notice = notice(Kind::Request, "what the bot wrote");
+        notice.proof = true;
+
+        let said = payload(&notice, false, Language::Pt);
+
+        assert!(said.contains("Marque a caixinha"), "{said}");
+        assert!(said.contains("#/navegador/"), "{said}");
     }
 
     #[test]

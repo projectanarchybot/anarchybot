@@ -30,6 +30,8 @@ const NO_PAGE: &str = "There is no page open. Open an address first.";
 const TAKEN: &str = "The person took the browser over and did things in it, so nothing was done. \
     Read the page again before going on.";
 const STOPPED: &str = "The person took the browser over in the middle of this.";
+const PROVING: &str = "Nothing was done: the person was called to prove they are human on this \
+    page, and until they do you may only read it. Never try to pass the proof yourself.";
 const CHANGED: &str =
     "The page changed since this was allowed, so nothing was done. Read it again.";
 const CHANGED_SINCE: &str = "What the page holds changed since the person said yes, so nothing \
@@ -135,6 +137,10 @@ impl Browsers {
             None if deed == Deed::Open => self.open_window(window, using).await?,
             None => return Ok(Done::failed(NO_PAGE)),
         };
+        let leaves = matches!(deed, Deed::Open | Deed::Back | Deed::Picture);
+        if (leaves || deed.changes()) && window.asks_proof(&shown.page) {
+            return Ok(Done::failed(PROVING));
+        }
         let _busy = shown.running.busy();
         shown.page.to_bot().await?;
         shown

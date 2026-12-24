@@ -48,6 +48,9 @@ pub enum Request {
     },
     HandOver {
         task: String,
+        /// Whether what the person does is a proof of being human.
+        #[serde(default)]
+        proof: bool,
     },
     Fill {
         fields: Vec<Field>,
@@ -207,8 +210,16 @@ pub fn browser_tools(changes: bool) -> Vec<OfferedTool> {
             "hand_over",
             "Hands the browser to the person, waits until they give it back and reads the page. \
              For what only they do: a password, a code, a card, a payment or a proof of being \
-             human. Get to the page where it is done, then use this instead of asking in words.",
-            &[("task", text_property("What they have to do, in few words"))],
+             human. Get to the page where it is done, then use this instead of asking in words. \
+             A proof of being human is never yours to press or to answer.",
+            &[
+                ("task", text_property("What they have to do, in few words")),
+                (
+                    "proof",
+                    json!({"type": "boolean", "description":
+                        "True only for a proof of being human, such as a box to mark or a puzzle"}),
+                ),
+            ],
             &["task"],
         ),
     ];

@@ -35,6 +35,7 @@ use crate::{
 mod booking;
 mod filling;
 mod person;
+mod proof;
 mod video;
 
 const FORM: &str = r#"<title>Orders</title><h1>Orders</h1>
@@ -389,6 +390,7 @@ async fn passwords_codes_and_cards_stay_with_the_person() -> Result<()> {
     }
     let hand = Request::HandOver {
         task: "Sign in".into(),
+        proof: false,
     };
     let elsewhere = ground.using("bruno", hand.clone());
     assert_eq!(

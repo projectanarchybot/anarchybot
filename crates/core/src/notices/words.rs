@@ -94,6 +94,8 @@ pub(super) struct Words {
     pub(super) all_marked: &'static str,
     /// What only the person at the screen does, and how to get there without an address.
     pub(super) needs_you: &'static str,
+    /// What a call for a proof of being human asks, whatever the bot wrote of it.
+    pub(super) proof: &'static str,
     pub(super) open_the_program: &'static str,
     /// What opens a list of choices where the service shows one.
     pub(super) pick: &'static str,
@@ -304,6 +306,7 @@ const PT: Words = Words {
     listed: "O que falta. Toque para marcar.",
     all_marked: "Tudo marcado.",
     needs_you: "Isto precisa de você na tela.",
+    proof: "Marque a caixinha e o trabalho continua.",
     open_the_program: "Abra o programa para continuar.",
     pick: "Ver opções",
     spoken: "resposta.wav",
@@ -453,6 +456,7 @@ const EN: Words = Words {
     listed: "What is left. Press to mark.",
     all_marked: "All marked.",
     needs_you: "This needs you at the screen.",
+    proof: "Tick the box and the work goes on.",
     open_the_program: "Open the program to go on.",
     pick: "See options",
     spoken: "answer.wav",

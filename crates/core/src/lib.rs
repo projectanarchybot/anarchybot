@@ -78,6 +78,7 @@ mod preparing;
 mod prices;
 mod projects;
 mod prompt;
+mod proofs;
 mod proposing;
 mod providers;
 mod quotas;

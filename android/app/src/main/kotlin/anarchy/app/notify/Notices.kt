@@ -15,6 +15,7 @@ import anarchy.shared.generated.Words
 import anarchy.shared.glance.ANSWERED_FROM_OUTSIDE
 import anarchy.shared.look.facePicture
 import anarchy.shared.look.named
+import anarchy.shared.look.pageWordsOf
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -47,6 +48,9 @@ private val BY_VOICE = setOf("read", "search", "web", "ask")
 private const val FACE_PX = 128
 private const val CONVERSATION = "#/conversa/"
 
+/** The browser of a conversation, which the app opens on the web. */
+const val BROWSER_PLACE = "#/navegador/"
+
 class Notice(
     /** Two notices with the same tag take each other's place. */
     val tag: String,
@@ -64,7 +68,8 @@ class Notice(
     /** What a locked device that hides the words says in their place. */
     val locked: String? = null,
 ) {
-    val conversationId: String? get() = place.removePrefix(CONVERSATION).takeIf { it != place }
+    val conversationId: String?
+        get() = listOf(CONVERSATION, BROWSER_PLACE).firstOrNull(place::startsWith)?.let(place::removePrefix)
 
     fun with(
         body: String = this.body,
@@ -81,8 +86,13 @@ fun noticeOf(
 ) = Notice(
     tag = request.conversationId,
     title = words.wants(name, words.requestNames[request.approval.kind] ?: request.approval.kind),
-    body = request.approval.command ?: request.approval.target,
-    place = "$CONVERSATION${request.conversationId}",
+    body =
+        if (request.approval.proof) {
+            pageWordsOf(words.language).browser_proof
+        } else {
+            request.approval.command ?: request.approval.target
+        },
+    place = "${if (request.approval.proof) BROWSER_PLACE else CONVERSATION}${request.conversationId}",
     approvalId = request.approval.id.takeIf { request.approval.kind in ANSWERED_FROM_OUTSIDE },
     spoken = request.approval.kind in BY_VOICE,
     locked = words.app_waitsForYou(name),

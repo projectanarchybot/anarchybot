@@ -23,6 +23,8 @@ use crate::{
 };
 
 const MOST_REMEMBERED: usize = 50;
+/// How long the person leaves the page alone before anything is taken from their hands.
+const QUIET: Duration = Duration::from_secs(3);
 
 /// One thing the agent did.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +93,10 @@ struct State {
     able: usize,
     /// When the last one who may act left.
     unattended: Option<Instant>,
+    /// When the person last did something here, and who.
+    touched: Option<(Instant, String)>,
+    /// The pages the person was called to prove themselves on, one for each call that waits.
+    proofs: Vec<Arc<Page>>,
     /// What is being repeated, with what stops it.
     replay: Option<(Replay, CancellationToken)>,
 }
@@ -111,6 +117,25 @@ impl Default for Window {
             held: watch::Sender::new(false),
             changed: watch::Sender::new(()),
             answered: watch::Sender::new(None),
+        }
+    }
+}
+
+/// Holds a page as one a proof is asked on. Dropped, it is one like any other.
+pub(crate) struct Asking {
+    window: Arc<Window>,
+    page: Arc<Page>,
+}
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        let mut state = self.window.state();
+        let at = state
+            .proofs
+            .iter()
+            .position(|one| Arc::ptr_eq(one, &self.page));
+        if let Some(at) = at {
+            state.proofs.swap_remove(at);
         }
     }
 }
@@ -274,6 +299,34 @@ impl Window {
 
     pub(crate) fn is_held(&self) -> bool {
         *self.held.borrow()
+    }
+
+    pub(crate) fn touched(&self, person: &str) {
+        self.state().touched = Some((Instant::now(), person.to_owned()));
+    }
+
+    pub(crate) fn is_quiet(&self) -> bool {
+        let touched = &self.state().touched;
+        touched.as_ref().is_none_or(|(at, _)| at.elapsed() >= QUIET)
+    }
+
+    /// Gives it back for the person, who is done, and says who they were.
+    pub(crate) fn hand_back(&self) -> Option<String> {
+        let by = self.state().touched.take().map(|(_, person)| person);
+        self.give_back();
+        by
+    }
+
+    pub(crate) fn ask_proof(self: &Arc<Self>, page: Arc<Page>) -> Asking {
+        self.state().proofs.push(Arc::clone(&page));
+        Asking {
+            window: Arc::clone(self),
+            page,
+        }
+    }
+
+    pub(crate) fn asks_proof(&self, page: &Arc<Page>) -> bool {
+        self.state().proofs.iter().any(|one| Arc::ptr_eq(one, page))
     }
 
     pub(crate) fn is_watched(&self) -> bool {

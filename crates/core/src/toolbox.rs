@@ -608,7 +608,7 @@ impl Toolbox {
                 && let Ok(using) = of.using(request).await
             {
                 let intent = of.inner.browsers.inspect(&using).await;
-                if let Request::HandOver { task } = using.request {
+                if let Request::HandOver { task, .. } = using.request {
                     call.reason = Some(task);
                 }
                 let mut last = intent.last;
@@ -749,6 +749,11 @@ impl Toolbox {
     fn locating(&self, tool: &str) -> Option<(Arc<Inner>, String)> {
         let of = self.browsing.as_ref()?;
         (tool == locating::LOCATE).then(|| (Arc::clone(&of.inner), of.conversation.to_string()))
+    }
+
+    /// What runs the browser of this turn, when it has one.
+    pub(crate) fn browser(&self) -> Option<&Arc<Inner>> {
+        self.browsing.as_ref().map(|of| &of.inner)
     }
 
     /// What a tool of the browser was asked, when the agent has one.

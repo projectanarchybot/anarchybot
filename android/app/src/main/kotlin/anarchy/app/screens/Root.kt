@@ -4,6 +4,7 @@ package anarchy.app.screens
 import anarchy.app.MainActivity
 import anarchy.app.call.From
 import anarchy.app.graph
+import anarchy.app.notify.BROWSER_PLACE
 import anarchy.app.ui.Button
 import anarchy.shared.contract.CallCommands
 import anarchy.shared.link.LinkState
@@ -164,7 +165,8 @@ fun Root(activity: MainActivity) {
 private fun placeOf(address: String): Place? {
     val parts = address.removePrefix("#/").split('/')
     return when (parts.first()) {
-        "conversa" -> Place.Chat(parts[1])
+        // The app has no browser of its own: its conversation shows behind the one opened on the web.
+        "conversa", "navegador" -> Place.Chat(parts[1])
         "ligacao" -> Place.Call(parts[1])
         "nova" -> if (parts.size == 1) Place.New() else Place.Chat(null, listOf(parts[1]), parts.getOrElse(2) { "" })
         "pedidos" -> Place.Requests
@@ -187,6 +189,8 @@ fun Inside(
         // The box of the first screen listens.
         if (asked.endsWith("/falar")) activity.talking = true
         placeOf(asked)?.let(way::go)
+        val server = activity.graph.session?.server
+        if (server != null && asked.startsWith(BROWSER_PLACE)) open(activity, "${server.origin}/$asked")
         activity.asked = null
     }
     BackHandler(way.canGoBack) { way.back() }

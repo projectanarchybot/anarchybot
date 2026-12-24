@@ -1,6 +1,7 @@
 <script lang="ts">
   import { lineOf } from '../conversation/adjusted'
   import { asking, sends } from '../conversation/describe'
+  import { reasonOf } from '../conversation/reason'
   import { narrow, useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
   import { minutesUntil } from '../lib/page-format'
@@ -34,7 +35,7 @@
     form ? undefined : approval.change ? lineOf(approval.change) : out ? approval.command : (approval.command ?? approval.target),
   )
   // Of a last button, the reason is the question in the heading.
-  const why = $derived(narrow.current || approval.kind === 'confirm' ? undefined : approval.reason)
+  const why = $derived(narrow.current || approval.kind === 'confirm' ? undefined : reasonOf(approval))
 </script>
 
 <WaitingCard {agent} title={form ?? asking(approval)} {first}>

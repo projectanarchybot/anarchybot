@@ -33,6 +33,7 @@ use crate::{
     notices::{Happened, news_words},
     now, prices,
     prompt::{self, with_answers, with_interruption},
+    proofs::ProofsAsked,
     spent::{Clock, Phase},
     team,
     together::Together,
@@ -118,6 +119,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) writing: HashMap<String, Vec<String>>,
     /// The files written where the agent works, for who waits for them in a chat.
     pub(crate) made: Vec<PathBuf>,
+    /// The sites that called for a proof of being human in this answer.
+    pub(crate) proofs: ProofsAsked,
     /// The person did not answer in time: the answer ends waiting for them.
     pub(crate) gave_up: bool,
     /// What the engine was at when it was ended for saying nothing.
@@ -448,6 +451,7 @@ impl Inner {
             steps: HashMap::new(),
             writing: HashMap::new(),
             made: Vec::new(),
+            proofs: ProofsAsked::default(),
             gave_up: false,
             silent: None,
             unasked: false,

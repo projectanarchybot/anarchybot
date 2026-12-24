@@ -117,6 +117,10 @@ const SEARCH_NAMES: &[&str] = &["q", "query", "search", "s", "busca", "pesquisa"
 const SIGNING_IN: &[&str] = &["sign in", "sign out", "sign-in", "sign-out", "log in"];
 /// Longer than this is a text that happens to say one of the words.
 const LONGEST_BUTTON: usize = 40;
+/// The classes of the widgets that hold a proof of being human, and the words of their boxes.
+const PROOF_WIDGETS: &[&str] = &["g-recaptcha", "h-captcha", "cf-turnstile", "captcha"];
+const PROOF_NAMES: &[&str] = &["captcha", "turnstile"];
+const PROOF_WORDS: &[&str] = &["not a robot", "não sou um robô"];
 /// The characters of a label that are kept.
 const LONGEST_LABEL: usize = 60;
 /// The characters of a label that are read before it is taken as long enough.
@@ -596,6 +600,36 @@ impl<'a> Element<'a> {
             form.descendants()
                 .any(|field| field.secret() == Some(Secret::Payment))
         })
+    }
+
+    /// Whether it is what a proof of being human is done with: a box or a field that names itself
+    /// one, or that the widget of one holds. A button is none: forms are sent by buttons that
+    /// carry such a name.
+    pub(crate) fn is_proof_box(self) -> bool {
+        let control = self.control();
+        let kind = control.attribute("type").map(str::to_ascii_lowercase);
+        let filled = matches!(control.name(), "INPUT" | "TEXTAREA" | "LABEL")
+            && !matches!(
+                kind.as_deref(),
+                Some("submit" | "button" | "image" | "reset")
+            );
+        if !filled && self.attribute("role") != Some("checkbox") {
+            return false;
+        }
+        let names = ["id", "name", "class", "aria-label"]
+            .iter()
+            .filter_map(|name| control.attribute(name))
+            .map(str::to_ascii_lowercase)
+            .any(|value| PROOF_NAMES.iter().any(|one| value.contains(one)));
+        let held = self.and_ancestors().any(|one| {
+            one.attribute("class").is_some_and(|classes| {
+                classes
+                    .split_whitespace()
+                    .any(|class| PROOF_WIDGETS.contains(&class))
+            })
+        });
+        let label = self.label().to_lowercase();
+        names || held || PROOF_WORDS.iter().any(|words| label.contains(words))
     }
 
     pub(crate) fn is_within(self, other: Self) -> bool {
