@@ -136,7 +136,7 @@ fun MailScreen(
         groupMail(messages, mail.drafts, mail.awaited, account.ifEmpty { null }, search.orEmpty())
     val today = LocalDate.now()
 
-    /* Makes a draft and opens it. */
+    // Makes a draft and opens it.
     fun write(
         name: String,
         value: String,

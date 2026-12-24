@@ -257,7 +257,13 @@ private fun Reply(
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             Button(if (reply) pages.mailPage_drop else pages.mailPage_discard, { dropping = true }, Modifier.weight(1f))
-            Button(pages.mailPage_send, ::send, Modifier.weight(1f).testTag("sendMail"), Look.Strong, enabled = !conflict && !busy && text.isNotBlank())
+            Button(
+                pages.mailPage_send,
+                ::send,
+                Modifier.weight(1f).testTag("sendMail"),
+                Look.Strong,
+                enabled = !conflict && !busy && text.isNotBlank(),
+            )
         }
     }
     if (dropping) {
