@@ -2,9 +2,9 @@
 //! hours, and the numbers of a week.
 
 use anarchy_core::OfferingState;
-use anarchy_store::{Home, PersonId, Quiet, Reach, RoutinePlan};
+use anarchy_store::{Home, Often, PersonId, Quiet, RoutinePlan};
 use anyhow::Context;
-use jiff::{Timestamp, ToSpan, Zoned, tz::TimeZone};
+use jiff::{Timestamp, ToSpan, ZonedDateTime, tz::TimeZone};
 use serde_json::json;
 
 use super::{
@@ -24,16 +24,20 @@ async fn turned(team: &Team, on: bool) -> Result<OfferingState> {
     let project = team.project_id.clone();
     let state = team
         .core
-        .set_offering(PersonId::owner(), project, on, Reach::Normal)
+        .set_offering(PersonId::owner(), project, on, Often::Normal)
         .await?;
     Ok(state)
 }
 
 /// Noon of tomorrow, when the routine may look.
 fn noon() -> Result<i64> {
-    let tomorrow = Zoned::now().with_time_zone(TimeZone::system()).date();
+    let tomorrow = ZonedDateTime::now()
+        .with_time_zone(TimeZone::system())
+        .date();
     let tomorrow = tomorrow.checked_add(1.day())?;
-    let noon = tomorrow.at(12, 0, 0, 0).to_zoned(TimeZone::system())?;
+    let noon = tomorrow
+        .at(12, 0, 0, 0)
+        .to_zoned_datetime(TimeZone::system())?;
     Ok(noon.timestamp().as_millisecond())
 }
 
@@ -148,7 +152,7 @@ async fn a_date_that_passed_is_not_offered() -> Result<()> {
     let (team, new) = started().await?;
     turned(&team, true).await?;
     let yesterday = Timestamp::now()
-        .to_zoned(TimeZone::system())
+        .to_zoned_datetime(TimeZone::system())
         .date()
         .checked_sub(1.day())?;
     let input = json!({

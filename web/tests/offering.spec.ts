@@ -18,7 +18,7 @@ test('what is declined leaves, and a stopped app is linked again where it was', 
   await page.goto('/?scene=offers')
   await offer(page).getByRole('button', { name: 'Não, obrigado' }).click()
   await expect(offer(page)).toHaveCount(0)
-  await expect(stopped(page)).toContainText('às 07:10. Nada se perdeu.')
+  await expect(stopped(page)).toContainText('às 7:10. Nada se perdeu.')
   await stopped(page).getByRole('button', { name: 'Ligar de novo' }).click()
   await expect(page).toHaveURL(/#\/email$/)
 })
