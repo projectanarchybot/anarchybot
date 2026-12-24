@@ -481,6 +481,8 @@ impl Writing {
             // A dose taken ahead or late leaves the clock where it is.
             if done && !marked && (!dosed || standing.as_ref() == Some(&mark)) {
                 self.move_on(kind, &mut item, &today);
+            } else if !done && marked && dosed {
+                self.step_back(kind, &mut item, &mark);
             }
         } else if item.repeat.is_some() && done {
             self.move_on(kind, &mut item, &today);
@@ -493,6 +495,20 @@ impl Writing {
             item.remind_at = self.planned(kind, &item);
         }
         Ok(item)
+    }
+
+    /// Stands a medicine on the dose of `mark` again when it is taken back before its hour, so
+    /// that it is told.
+    fn step_back(&self, kind: &Kind, item: &mut Item, mark: &str) {
+        let typed = schedule::typed(&self.zone, &mark.replace(' ', "T"));
+        let Some((day, Some(at))) = typed else {
+            return;
+        };
+        let passed_over = item.done_at.is_some() || item.due_at.is_none_or(|due_at| at < due_at);
+        if at > self.now && passed_over {
+            (item.day, item.due_at, item.done_at) = (Some(day), Some(at), None);
+            item.remind_at = self.planned(kind, item);
+        }
     }
 
     /// Moves a thing that repeats to its next time, which is not before today. Past its last one it

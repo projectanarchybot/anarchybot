@@ -261,7 +261,7 @@ mod tests {
     use anyhow::{Context, Result};
     use serde_json::Map;
 
-    use super::*;
+    use super::{super::change::Writing, *};
 
     fn at(text: &str) -> Result<i64> {
         let zone = TimeZone::get("America/Sao_Paulo")?;
@@ -401,6 +401,49 @@ mod tests {
             assert_eq!(tellings, ["01 08:00", "01 20:00", "02 20:00"], "{name}");
             assert_eq!(done_at, schedule::end_of(&zone, "2027-03-02"), "{name}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_dose_marked_before_its_hour_is_not_told_and_one_taken_back_is() -> Result<()> {
+        let writing = Writing {
+            sight: None,
+            divides: None,
+            zone: TimeZone::get("America/Sao_Paulo")?,
+            zone_name: "America/Sao_Paulo".to_owned(),
+            now: at("2027-03-01T07:00")?,
+            by: "Ana".to_owned(),
+            conversation_id: None,
+        };
+        let mut item = Item {
+            repeat: Some(Repeat {
+                every: Period::Day,
+                weekdays: Vec::new(),
+                month_day: None,
+                month: None,
+                times: vec!["08:00".to_owned(), "20:00".to_owned()],
+                until: Some("2027-03-01".to_owned()),
+            }),
+            ..thing("medicine", "2027-03-01T08:00")?
+        };
+        item.data.insert("until".to_owned(), "2027-03-01".into());
+        let morning = item.remind_at.context("no time")?;
+        // Minutes after the hour of the morning dose.
+        let evening = 12 * 60;
+
+        let taken = writing.mark(item, true, Some("08:00"))?;
+        assert_eq!(tellings(taken.clone(), None), [0]);
+        assert_eq!(taken.remind_at, Some(morning + evening * MINUTE));
+
+        let back = writing.mark(taken, false, Some("08:00"))?;
+        assert_eq!(back.remind_at, Some(morning));
+        assert_eq!(tellings(back.clone(), None), [0, evening]);
+
+        // The one still to come is left where it is, and not told while it is marked.
+        let ahead = writing.mark(back, true, Some("20:00"))?;
+        assert_eq!(tellings(ahead.clone(), None), [0]);
+        let back = writing.mark(ahead, false, Some("20:00"))?;
+        assert_eq!(tellings(back, None), [0, evening]);
         Ok(())
     }
 
