@@ -158,7 +158,7 @@ impl Mask {
     /// Whether the start of a word may still turn out to be a hidden one.
     fn may_begin(&self, start: &str) -> bool {
         let lower = start.to_lowercase();
-        let mut from = self.words.range::<str, _>(lower.as_str()..);
+        let mut from = self.words.range(lower.clone()..);
         from.next().is_some_and(|word| word.starts_with(&lower))
     }
 }
