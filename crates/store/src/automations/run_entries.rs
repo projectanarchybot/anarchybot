@@ -125,7 +125,8 @@ fn entries(
     Ok(entries)
 }
 
-/// The things the run changed, the latest first.
+/// The things the run changed: those it made first, as they are what it is called by, and the
+/// latest first.
 fn things(
     connection: &Connection,
     person: &PersonId,
@@ -143,7 +144,7 @@ fn things(
                 ORDER BY x.seq DESC LIMIT 1)
         FROM item_changes c
         WHERE c.conversation = ?2 AND c.at BETWEEN ?3 AND ?4 AND {SEEN}
-        GROUP BY c.item ORDER BY max(c.seq) DESC"
+        GROUP BY c.item ORDER BY min(c.before IS NULL) DESC, max(c.seq) DESC"
     );
     let values = params![person, span.conversation_id, span.from, span.to];
     let found = connection
