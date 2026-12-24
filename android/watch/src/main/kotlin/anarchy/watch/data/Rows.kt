@@ -8,6 +8,7 @@ import anarchy.shared.generated.Icons
 import anarchy.shared.generated.Words
 import anarchy.watch.Page
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.util.Currency
 
 /** The icon and the colour of each kind of thing, as the web draws it. */
@@ -57,7 +58,10 @@ fun due(
     val of = item.day ?: return null
     return when {
         of == day -> words.app_watch_dueToday
-        of < day -> words.app_watch_wasDueOn(dayName(of))
+        of < day -> {
+            val yesterday = LocalDate.parse(day).minusDays(1).toString()
+            words.app_watch_wasDueOn(if (of == yesterday) words.yesterday else dayName(of))
+        }
         else -> words.app_watch_dueOn(dayName(of))
     }
 }

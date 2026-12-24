@@ -354,7 +354,7 @@ class WatchWalkTest : Walk() {
         // The thing, what its screen says of it and the name of the picture.
         val pictures =
             listOf(
-                Triple("Fone novo", "Saiu para entrega", "encomenda"),
+                Triple("Fone novo", "Fone novo saiu para entrega", "encomenda"),
                 Triple("Troca de óleo", "Troca de óleo", "carro-e-casa"),
                 Triple("Marina", "Marina", "aniversario"),
                 Triple("Consulta", "Consulta", "compromisso"),
