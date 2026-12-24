@@ -65,6 +65,10 @@ test('folders are made, a file is moved and found, and a text is written', async
   await press(page, 'Salvar')
   await expect(page.getByRole('button', { name: 'Salvar' })).toHaveCount(0)
   await expect(text).toHaveValue('Dia 1: praia.')
+  // The same box as under a sheet asks the bot of the file.
+  await page.getByRole('textbox', { name: 'Peça uma mudança neste texto' }).fill('ponha o dia 2')
+  await press(page, 'Enviar')
+  await expect(page.getByText('Enviado.')).toBeVisible()
 
   await press(page, 'Google Drive Ligar')
   await expect(dialog(page, 'Ligar o Google Drive')).toContainText('Nada é enviado para fora.')
