@@ -4,7 +4,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::MOST_POINTS;
-use crate::{ConversationId, MeetingId, PersonId, PointKind, Store, StoreError};
+use crate::{ConversationId, MeetingId, PersonId, PointKind, Store, StoreError, automations};
 
 /// Notes being taken.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -321,9 +321,11 @@ fn logged(
             UNION ALL
             SELECT min(since) FROM automations WHERE person_id = ?2 AND event = ?1 AND enabled
                 AND ifnull(id = ?3, 1))";
-    tally.since = connection
+    let since: Option<i64> = connection
         .prepare_cached(sql)?
         .query_row(params![event, person, called], |row| row.get(0))?;
+    // What nobody ever listened for is known from now on, not from always.
+    tally.since = Some(since.unwrap_or(to));
     each(
         connection,
         "SELECT at, data FROM event_log WHERE event = ?1 AND at BETWEEN ?2 AND ?3

@@ -353,6 +353,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::AnswerProposal { .. }
         | Command::Answered
         | Command::Arrange { .. }
+        | Command::AutomationRuns { .. }
+        | Command::MarkPlace { .. }
         | Command::Mute { .. }
         | Command::Assemble { .. }
         | Command::Automations
@@ -387,6 +389,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Export { .. }
         | Command::ExportPlan
         | Command::Files(_)
+        | Command::RemovePlace { .. }
+        | Command::ReportPosition { .. }
         | Command::SetLargestFile { .. }
         | Command::FactHistory { .. }
         | Command::Facts { .. }
@@ -458,11 +462,6 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RefreshMail
         | Command::RemoveAccount { .. }
         | Command::RemoveAutomation { .. }
-        | Command::AutomationRuns { .. }
-        | Command::UndoRun { .. }
-        | Command::MarkPlace { .. }
-        | Command::RemovePlace { .. }
-        | Command::ReportPosition { .. }
         | Command::RemoveCalendar { .. }
         | Command::RemoveConnector { .. }
         | Command::RemoveFlow { .. }
@@ -556,6 +555,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::UndoDeed { .. }
         | Command::UndoItem { .. }
         | Command::UndoMailSort
+        | Command::UndoRun { .. }
         | Command::UnlinkPage { .. }
         | Command::Unsubscribe
         | Command::UnsubscribeMail { .. }
