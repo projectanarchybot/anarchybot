@@ -6,6 +6,7 @@ import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
+import anarchy.app.ui.Header
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.Submit
@@ -15,10 +16,12 @@ import anarchy.shared.contract.Condition
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.PathStep
 import anarchy.shared.contract.When
+import anarchy.shared.generated.AppLooks
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.PageWords
 import anarchy.shared.generated.Words
 import anarchy.shared.look.BotFace
+import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.named
@@ -144,7 +147,10 @@ internal fun LinkedOffers(
     var on by rememberSaveable { mutableIntStateOf(1) }
     var bot by rememberSaveable { mutableStateOf("") }
     BackHandler(onBack = done)
+    val app = if (mail) "email" else "agenda"
+    val look = AppLooks.getValue(app)
     Column(Modifier.fillMaxSize().testTag("offers")) {
+        Header(w.apps[app].orEmpty(), done)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -153,6 +159,7 @@ internal fun LinkedOffers(
                 .padding(16.dp),
             Arrangement.spacedBy(12.dp),
         ) {
+            Icon(look.icon, colors.named(look.color), size = 64.dp, lit = true)
             val title = if (mail) pages.linking_offers_mailTitle else pages.linking_offers_calendarTitle
             Say(title, size = LetterSizes.s22, weight = FontWeight.SemiBold)
             Say(pages.linking_offers_question, color = colors.muted)

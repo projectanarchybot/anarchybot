@@ -182,11 +182,13 @@ fun Pick(
     options: List<Pair<String, String>>,
     chosen: String,
     modifier: Modifier = Modifier,
+    /** What shows before anything is chosen. */
+    unchosen: String = name,
     choose: (String) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val shown = options.find { it.first == chosen }?.second.orEmpty()
-    Button(shown.ifEmpty { name }, { open = true }, modifier.fillMaxWidth().semantics { contentDescription = "$name: $shown" })
+    Button(shown.ifEmpty { unchosen }, { open = true }, modifier.fillMaxWidth().semantics { contentDescription = "$name: $shown" })
     if (open) {
         Sheet(name, { open = false }) {
             options.forEach { (value, text) ->

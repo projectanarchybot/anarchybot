@@ -116,7 +116,8 @@ internal fun BotPick(
     choose: (String) -> Unit,
 ) {
     val gone = state.agent(chosen).takeIf { one -> chosen.isNotEmpty() && state.bots.none { it.id == one.id } }
-    Pick(name, (state.bots + listOfNotNull(gone)).map { it.id to it.name }, chosen, choose = choose)
+    val bots = (state.bots + listOfNotNull(gone)).map { it.id to it.name }
+    Pick(name, bots, chosen, unchosen = pageWords().chooseBot, choose = choose)
 }
 
 @Composable
