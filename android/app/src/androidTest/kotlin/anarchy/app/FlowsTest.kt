@@ -586,13 +586,15 @@ class FlowsTest {
         device.pressHome()
         until("the app is still in front") { !graph.visible }
         arrive {}
+        // The test draws the app only while it looks at it, and the closed screen is what asks.
+        await(tag("unlock"))
+        compose.waitForIdle()
         val pin = By.pkg("com.android.systemui").clazz("android.widget.EditText")
         // Asked at once. Leaving the prompt leaves the app closed.
         assertTrue("the system did not ask who it is", device.wait(Until.hasObject(pin), SHOWN_MS))
         // The first back may only put the keyboard away.
         device.pressBack()
         if (!device.wait(Until.gone(pin), SHOWN_MS)) device.pressBack()
-        await(tag("unlock"))
         assertTrue(graph.locked)
         picture("trancado")
         everythingIsNamed()
