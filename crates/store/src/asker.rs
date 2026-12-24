@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::{ConversationId, PersonId, Sight, Store, StoreError, TurnId};
 
 /// Nobody in particular.
-const NOBODY: &str = "";
+pub(crate) const NOBODY: &str = "";
 
 /// Who wrote message `m`: a routine writes for whom it says.
 pub(crate) const AUTHOR: &str = "coalesce((SELECT asker FROM routine_runs WHERE message = m.seq),

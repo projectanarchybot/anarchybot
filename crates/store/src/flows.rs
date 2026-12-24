@@ -224,6 +224,10 @@ impl Store {
     /// proposals already wait.
     pub async fn put_flow(&self, flow: Flow) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
+            // The very proposal that already waits is not put there twice.
+            if flow.proposed && waits_already(connection, &flow)? {
+                return Ok(());
+            }
             let sql = "SELECT count(*) >= ?2 FROM flows WHERE project_id = ?1 AND proposed";
             if flow.proposed
                 && connection.query_row(sql, params![flow.project_id, MOST_WAITING], |row| {
@@ -477,6 +481,23 @@ impl Store {
         })
         .await
     }
+}
+
+/// Whether another flow of the project, proposed and not yet accepted, is this one.
+fn waits_already(connection: &Connection, flow: &Flow) -> rusqlite::Result<bool> {
+    let sql = "SELECT id FROM flows WHERE project_id = ?1 AND name = ?2 AND proposed AND id <> ?3";
+    let others = connection
+        .prepare_cached(sql)?
+        .query_map(params![flow.project_id, flow.name, flow.id], |row| {
+            row.get(0)
+        })?
+        .collect::<rusqlite::Result<Vec<FlowId>>>()?;
+    for other in others {
+        if steps(connection, &other)? == flow.steps {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Keeps the steps as they are now, and puts the first one in line.

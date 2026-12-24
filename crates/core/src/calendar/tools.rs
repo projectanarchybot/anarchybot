@@ -5,6 +5,7 @@ use std::{fmt::Write, sync::Arc};
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{AgentId, Cause, ConversationId, PersonId, StoreError, TurnId};
+use anarchy_tools::{text::LEFT_OUT, unseen::in_page};
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -282,6 +283,7 @@ fn told(zone: &TimeZone, events: &[CalendarEvent]) -> String {
     if events.is_empty() {
         return "Nothing was found.".to_owned();
     }
+    let mut hidden = false;
     let lines: Vec<_> = events
         .iter()
         .take(MOST_FOUND)
@@ -306,12 +308,19 @@ fn told(zone: &TimeZone, events: &[CalendarEvent]) -> String {
             }
             let _ = write!(line, " [{}]", event.calendar);
             if !event.notes.is_empty() {
-                let _ = write!(line, " - {}", event.notes);
+                // Invites are written in HTML by some calendars.
+                let notes = in_page(&event.notes);
+                hidden |= notes.left_out;
+                let _ = write!(line, " - {}", notes.text);
             }
             cut_line(&line, LINE)
         })
         .collect();
     let mut told = marked(&lines.join("\n"));
+    if hidden {
+        told.push('\n');
+        told.push_str(LEFT_OUT);
+    }
     if events.len() > MOST_FOUND {
         let _ = write!(
             told,

@@ -785,6 +785,7 @@ pub(crate) fn begin(
         .optional()?
         .unwrap_or(false);
     let unfinished = approvals::take_unfinished(connection, &conversation_id, &agent_id, id)?;
+    let waiting = approvals::waiting_elsewhere(connection, &conversation_id, &agent_id, id, at)?;
     let beside = if apart {
         Vec::new()
     } else {
@@ -820,6 +821,7 @@ pub(crate) fn begin(
         briefing,
         interrupted,
         unfinished,
+        waiting,
         down,
     })
 }

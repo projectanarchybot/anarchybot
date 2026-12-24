@@ -22,6 +22,7 @@ mod sse;
 mod telegram;
 pub mod text;
 mod translate;
+pub mod unseen;
 mod wall;
 mod whatsapp;
 

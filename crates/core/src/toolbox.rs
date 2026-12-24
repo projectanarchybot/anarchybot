@@ -3,6 +3,7 @@
 //! and the web request with its secrets. Their use is judged like any other, and done here.
 
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     path::PathBuf,
@@ -15,7 +16,10 @@ use anarchy_store::{
     Agent, AgentId, Autonomy, Cause, ConnectorId, ConversationId, MeetingPart, MessageId, PersonId,
     Sight, StartedTurn, StoreError, Tools, TurnId,
 };
-use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
+use anarchy_tools::{
+    Http, REQUEST_TOOL, SecretRequest, request_tool,
+    text::{seen, slug},
+};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -351,8 +355,18 @@ impl Use {
         }
     }
 
-    /// Does it. `cause` is why it went ahead, for what keeps a record of it.
+    /// Does it. `cause` is why it went ahead, for what keeps a record of it. Whatever a tool
+    /// answers is read by a bot only as a person would see it.
     pub(crate) async fn run(self, cause: Cause) -> ToolReply {
+        let mut reply = self.answer(cause).await;
+        let looked = seen(&reply.text);
+        if matches!(looked.text, Cow::Owned(_)) {
+            reply.text = looked.noted().into_owned();
+        }
+        reply
+    }
+
+    async fn answer(self, cause: Cause) -> ToolReply {
         match self {
             Self::Ask { envoy, request } => envoy.ask(request).await,
             Self::Memory { request, desk } => desk.run(request).await,

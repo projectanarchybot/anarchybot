@@ -208,13 +208,9 @@ impl Proposer {
         let plan = self.inner.planned(proposal, &agents).await?;
         let conversation = self.conversation_id.clone();
         let project = store.conversation(conversation.clone()).await?.project_id;
-        let id = plan.id.clone();
         store
-            .save_automation(plan, project, by, Some(conversation), now())
+            .propose_automation(plan, project, by, conversation, replaced, now())
             .await?;
-        if let Some(routine) = replaced {
-            store.set_replaced(id, routine).await?;
-        }
         self.inner.automations_changed();
         Ok(WAITS.to_owned())
     }

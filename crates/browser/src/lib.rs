@@ -21,6 +21,7 @@ mod teach;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod unseen;
 mod use_of;
 mod viewer;
 mod wall;

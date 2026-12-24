@@ -20,6 +20,7 @@ use crate::{
     http::read_body,
     mcp::MODEL_READS,
     text::{clean, cut, is_hidden},
+    unseen::in_page,
 };
 
 /// The name the tool is offered by.
@@ -255,9 +256,11 @@ impl SecretRequest {
             answer.push_str("\n\n");
             answer.push_str(&String::from_utf8_lossy(&read));
         }
+        let mut looked = in_page(&answer);
+        looked.text = cut(scrubber.scrub(&looked.text), MODEL_READS).into();
         Ok(ToolReply {
             ok: status.is_success(),
-            ..ToolReply::done(cut(scrubber.scrub(&clean(&answer)), MODEL_READS))
+            ..ToolReply::done(looked.noted())
         })
     }
 }

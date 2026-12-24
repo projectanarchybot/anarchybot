@@ -35,7 +35,7 @@ use crate::{
     reports::CEILING,
     steps::{command_of, cut, kind_of, target_of},
     together::APART,
-    toolbox::{NOT_WITH_GUESTS, Toolbox, Use, in_a_meeting_of_guests},
+    toolbox::{NOT_WITH_GUESTS, Toolbox, Use, WAITS, in_a_meeting_of_guests},
     turn::Draft,
 };
 
@@ -104,6 +104,15 @@ async fn hear(open: Option<&mut Open<'_>>) -> Option<Answer> {
         Some(open) => open.hear().await,
         None => pending().await,
     }
+}
+
+/// What came of putting a request to the person.
+enum Put {
+    /// How the answer arrives, and until when it is waited.
+    Open(ApprovalId, oneshot::Receiver<Answer>, Instant),
+    /// The person already has it to answer, of another conversation.
+    Waits,
+    Failed,
 }
 
 /// What the engine waits for: a permission, or what one of our tools answers.
@@ -717,7 +726,7 @@ impl<'a> Draft<'a> {
                     }
                     Ok(None) if self.gave_up => LATER,
                     Ok(None) => match self.ask(&call, exact, each_time).await {
-                        Some((id, answer, until)) => {
+                        Put::Open(id, answer, until) => {
                             return Decided::Asked(Open {
                                 inner: self.inner,
                                 id,
@@ -727,7 +736,8 @@ impl<'a> Draft<'a> {
                                 until,
                             });
                         }
-                        None => COULD_NOT_ASK,
+                        Put::Waits => WAITS,
+                        Put::Failed => COULD_NOT_ASK,
                     },
                     Err(error) => {
                         log("could not look up what was allowed", &error);
@@ -834,13 +844,8 @@ impl<'a> Draft<'a> {
         }
     }
 
-    /// Puts a request to the person. Returns how the answer arrives, and until when it is waited.
-    async fn ask(
-        &mut self,
-        call: &ToolCall,
-        exact: Exact,
-        each_time: bool,
-    ) -> Option<(ApprovalId, oneshot::Receiver<Answer>, Instant)> {
+    /// Puts a request to the person.
+    async fn ask(&mut self, call: &ToolCall, exact: Exact, each_time: bool) -> Put {
         let inner = self.inner;
         let at = now();
         let lifetime = i64::try_from(inner.approval_lifetime.as_millis()).unwrap_or(i64::MAX);
@@ -877,11 +882,17 @@ impl<'a> Draft<'a> {
             at,
         });
         let asked = match asked.await {
-            Ok(asked) => asked,
-            Err(error) => {
-                log("could not keep a request", &error);
+            Ok(Some(asked)) => asked,
+            not_kept => {
                 inner.listeners().remove(&id);
-                return None;
+                inner.calls.answered(&id);
+                return match not_kept {
+                    Ok(_) => Put::Waits,
+                    Err(error) => {
+                        log("could not keep a request", &error);
+                        Put::Failed
+                    }
+                };
             }
         };
         // It no longer holds a place among the turns that run.
@@ -889,7 +900,7 @@ impl<'a> Draft<'a> {
         inner.wake.notify_one();
         inner.tell_approval(asked).await;
         let wait = inner.approval_wait.min(inner.approval_lifetime);
-        Some((id, answer, Instant::now() + wait))
+        Put::Open(id, answer, Instant::now() + wait)
     }
 }
 

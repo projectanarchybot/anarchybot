@@ -7,6 +7,7 @@ use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{
     AgentId, Cause, ConversationId, MailDraft, MailDraftId, PersonId, StoreError, TurnId,
 };
+use anarchy_tools::text::LEFT_OUT;
 use jiff::{Timestamp, tz::TimeZone};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -473,7 +474,12 @@ fn read(zone: &TimeZone, message: &MailMessage) -> String {
     if message.cut {
         data.push_str("\n[The text goes on.]");
     }
-    marked(&data)
+    let mut told = marked(&data);
+    if message.left_out {
+        told.push('\n');
+        told.push_str(LEFT_OUT);
+    }
+    told
 }
 
 #[cfg(test)]
