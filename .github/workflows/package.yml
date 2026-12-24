@@ -67,8 +67,8 @@ jobs:
           - { name: macos-arm64, os: macos-26-intel, archive: tar.gz, target: aarch64-apple-darwin, library: Darwin-arm64 }
           - { name: windows-x64, os: windows-2025, archive: zip }
     runs-on: ${{ matrix.os }}
-    # Windows takes the longest to link.
-    timeout-minutes: 40
+    # The program for the newer Mac, made on the older one, takes the longest.
+    timeout-minutes: 80
     steps:
       - *checkout
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
