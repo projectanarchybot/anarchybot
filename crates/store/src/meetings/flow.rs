@@ -435,7 +435,7 @@ pub(super) fn wrap_up(
         .prepare_cached(sql)?
         .query_row([id], |row| row.get(0))?;
     if closing {
-        return Ok(end(connection, id, at)?);
+        return end(connection, id, at);
     }
     let sql = "UPDATE meeting_topics SET done = 1 WHERE meeting_id = ?1";
     connection.prepare_cached(sql)?.execute([id])?;

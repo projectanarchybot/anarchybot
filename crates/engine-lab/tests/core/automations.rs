@@ -17,7 +17,7 @@ use super::{
 /// A time after every date these tests write down.
 const FAR: i64 = 4_102_444_800_000;
 
-fn step(agent: &AgentId, task: &str) -> FlowStep {
+pub(super) fn step(agent: &AgentId, task: &str) -> FlowStep {
     FlowStep {
         agent_id: agent.clone(),
         task: task.to_owned(),
@@ -40,7 +40,7 @@ pub(super) fn plan(event: &str, steps: Vec<FlowStep>) -> AutomationPlan {
     }
 }
 
-fn with(mut plan: AutomationPlan, name: &str, value: &str) -> AutomationPlan {
+pub(super) fn with(mut plan: AutomationPlan, name: &str, value: &str) -> AutomationPlan {
     plan.with.insert(name.to_owned(), value.to_owned());
     plan
 }
@@ -53,14 +53,14 @@ pub(super) async fn save(team: &Team, plan: &AutomationPlan) -> Result<()> {
         .await?)
 }
 
-async fn kept(team: &Team, id: &AutomationId) -> Result<Automation> {
+pub(super) async fn kept(team: &Team, id: &AutomationId) -> Result<Automation> {
     let automations = team.core.automations(Some(PersonId::owner())).await?;
     let found = automations.into_iter().find(|one| one.plan.id == *id);
     found.context("no automation")
 }
 
 /// Waits until an automation is as wanted, looking again after each thing told.
-async fn until_automation(
+pub(super) async fn until_automation(
     team: &Team,
     events: &mut Receiver<Event>,
     id: &AutomationId,

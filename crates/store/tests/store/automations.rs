@@ -1,9 +1,13 @@
 //! What waits to be fired never stays for ever, and proposals have an end.
 
+use std::io::Write as _;
+
 use anarchy_store::{
     AskBefore, AutomationId, AutomationPlan, AutomationState, CALLED, FlowStep, Opened, PersonId,
     Taken,
 };
+
+use rusqlite::Connection;
 
 use super::*;
 
@@ -124,5 +128,39 @@ async fn the_very_proposal_that_waits_is_not_put_twice() -> Result<()> {
     };
     assert!(propose(other).await?);
     assert_eq!(fixture.store.automations(PersonId::owner()).await?.len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_month_of_ten_thousand_events_is_looked_at_at_once() -> Result<()> {
+    const MONTH: i64 = 30 * 86_400_000;
+    let fixture = Fixture::new().await?;
+    let mut plan = fixture.plan();
+    plan.event = "telegram".to_owned();
+    Connection::open(fixture.folder.path().join("test.db"))?.execute(
+        "INSERT INTO event_log (event, owner, at, data)
+        WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 10000)
+        SELECT 'telegram', 'owner', i * 250000, json_object('text', 'recado ' || i) FROM n",
+        [],
+    )?;
+    let look = || {
+        fixture
+            .store
+            .past_events(PersonId::owner(), plan.clone(), 0, MONTH)
+    };
+    // The first read opens what the next ones find ready.
+    look().await?;
+
+    let began = std::time::Instant::now();
+    let tally = look().await?.close();
+    let took = began.elapsed();
+
+    // Past what the harness keeps to itself, so that the time is in the log.
+    writeln!(std::io::stderr(), "10000 events looked at in {took:?}")?;
+    assert_eq!(
+        (tally.total, tally.would, tally.entries.len()),
+        (10_000, 10_000, 200)
+    );
+    assert!(took.as_millis() < 200, "{took:?}");
     Ok(())
 }

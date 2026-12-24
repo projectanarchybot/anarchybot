@@ -6,8 +6,11 @@ use anarchy_store::{
 };
 use anyhow::Context;
 
-use super::guests::invited;
-use super::*;
+use super::{
+    automations::{done, plan, save, step},
+    guests::invited,
+    *,
+};
 
 /// A task of Ivo, noted with the tool a meeting gives.
 const NOTES_A_TASK: &str = r#"tool meeting_note {"kind":"task","text":"Pedir café","whose":"Ivo"}"#;
@@ -181,6 +184,20 @@ async fn a_written_meeting_goes_from_the_agenda_to_the_board() -> Result<()> {
     let items = core.items(owner, ItemFilter::default(), 0).await?;
     let titles: Vec<&str> = items.iter().map(|item| item.title.as_str()).collect();
     assert_eq!(titles, ["Pedir café"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_end_of_a_meeting_sets_an_automation_off() -> Result<()> {
+    let mut group = group().await?;
+    let (nina, ivo) = (group.nina.clone(), group.ivo.clone());
+    let summed = plan("meeting_ended", vec![step(&nina, "echo resumo")]);
+    save(&group.team, &summed).await?;
+
+    held(&mut group, &[("echo café", Some(&ivo))]).await?;
+
+    let run = done(&group.team, &mut group.events, &summed.id).await?;
+    assert_eq!(last_text(&group.team, &run).await?, "resumo");
     Ok(())
 }
 
