@@ -511,10 +511,18 @@ class Session(
 
     private companion object {
         const val TITLE = 60
-        val ORDER_WRITES = setOf("arrange", "mute", "shelve", "hide")
-        val THING_WRITES = setOf("saveItem", "moveItem", "startItem", "removeItem", "putEvent")
+        val ORDER_WRITES = setOf("arrange", "mute", "shelve", "hide", "startMenu")
+        val THING_WRITES = setOf("saveItem", "moveItem", "startItem", "removeItem", "putEvent", "finishItem", "undoItem", "changeList")
 
         /** The writes each kind of answer shows. */
-        val SHOWS = mapOf("items" to THING_WRITES, "agenda" to THING_WRITES, "boardLine" to setOf("lineUp"))
+        val SHOWS =
+            mapOf(
+                "items" to THING_WRITES,
+                "itemLists" to THING_WRITES,
+                "itemChanges" to THING_WRITES,
+                "money" to THING_WRITES,
+                "agenda" to THING_WRITES,
+                "boardLine" to setOf("lineUp"),
+            )
     }
 }

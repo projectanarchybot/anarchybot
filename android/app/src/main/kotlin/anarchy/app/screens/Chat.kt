@@ -16,6 +16,7 @@ import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
 import androidx.compose.foundation.layout.Arrangement
@@ -61,10 +62,11 @@ fun ChatScreen(
     // One still to be begun has its id at once, for a picture taken before the first message.
     val early = rememberSaveable(place) { newId() }
     val target = id ?: early
-    val photo = id == null && place.start == "foto"
+    val photo = id == null && (place.start == "foto" || place.start == "recibo")
     val begun =
         when (place.start) {
             "gasto" -> w.app_draftExpense
+            "recibo" -> pageWords().things_photoRequest
             "tarefa" -> w.app_draftTask
             "lista" -> w.app_draftList
             else -> ""

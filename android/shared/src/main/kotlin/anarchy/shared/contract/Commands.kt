@@ -56,7 +56,7 @@ val COMMANDS_SENT =
         "voiceInstall",
         "voiceCancel",
         "project",
-    )
+    ) + PAGE_COMMANDS
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
 class Command(
@@ -87,10 +87,10 @@ private fun written(
     if (driving) put("driving", true)
 }
 
-private fun texts(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
+internal fun texts(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
 
 /** A command about no conversation in particular. */
-private fun plain(
+internal fun plain(
     type: String,
     build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {},
 ) = Command(type, buildJsonObject(build))
@@ -256,8 +256,12 @@ object Commands {
         done: Boolean? = null,
         doneSince: Long? = null,
         kind: String? = null,
+        list: String? = null,
+        text: String? = null,
     ) = plain("items") {
         kind?.let { put("kind", it) }
+        list?.let { put("list", it) }
+        text?.let { put("text", it) }
         stage?.let { put("stage", it) }
         from?.let { put("from", it) }
         to?.let { put("to", it) }

@@ -28,7 +28,7 @@ jobs:
   app:
     name: Build, tests, emulator and APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 100
     permissions:
       contents: read
       # To fetch the pictures the web took, to be seen beside those of the app.
@@ -73,7 +73,7 @@ jobs:
         run: |
           # Ten apart, because each server also takes the port after its own. One at a time, so
           # that a server that does not start stops the run here.
-          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121; do
+          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 PAGES:4131; do
             # The walk talks, so its server has the imitated voice. The measures stay without it, to
             # be of the same screens as before.
             voice=()
@@ -145,7 +145,7 @@ jobs:
       # Without a server there is nothing to try, and no emulator to start.
       - name: Flows and pictures
         if: ${{ !cancelled() && env.FLOWS_CODE != '' }}
-        timeout-minutes: 25
+        timeout-minutes: 32
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34

@@ -24,11 +24,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -77,6 +82,8 @@ fun Sheet(
         }
     }
 }
+
+private const val NAME_MOST = 100
 
 /** The one way out that does what the sheet is for, the whole width. */
 @Composable
@@ -144,4 +151,23 @@ fun Confirm(
         onConfirm()
     }, Modifier.fillMaxWidth(), Look.Danger)
     Button(LocalWords.current.cancel, onClose, Modifier.fillMaxWidth(), Look.Quiet)
+}
+
+/** Asks for a name, or for another one, as web/src/ui/NameDialog.svelte. */
+@Composable
+fun NameSheet(
+    title: String,
+    name: String,
+    onClose: () -> Unit,
+    save: (String) -> Unit,
+) {
+    val w = LocalWords.current
+    var typed by rememberSaveable { mutableStateOf(name) }
+    Sheet(title, onClose) {
+        Field(typed, { typed = it.take(NAME_MOST) }, w.form_name, Modifier.testTag("nameText"))
+        Submit(w.form_save, {
+            onClose()
+            save(typed.trim())
+        }, Modifier.testTag("nameSave"), enabled = typed.isNotBlank())
+    }
 }

@@ -9,6 +9,8 @@ import anarchy.shared.look.Geist
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.inkOf
+import anarchy.shared.look.soft
 import anarchy.shared.look.style
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -335,11 +337,25 @@ fun Switch(
             Say(label)
             if (note.isNotEmpty()) Say(note, size = LetterSizes.s13, color = colors.muted)
         }
+        // As web/src/ui/Switch.svelte, in both themes.
         Box(
-            Modifier.size(width = 48.dp, height = 28.dp).background(if (on) colors.strong else colors.line, CircleShape).padding(3.dp),
+            Modifier.size(width = 44.dp, height = 26.dp).background(if (on) colors.blue else colors.outline, CircleShape).padding(3.dp),
             if (on) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.size(22.dp).background(colors.thumb, CircleShape)) }
+        ) { Box(Modifier.size(20.dp).background(Color.White, CircleShape)) }
     }
+}
+
+/** A short word on a soft ground, as web/src/ui/Tag.svelte. */
+@Composable
+fun Tag(
+    text: String,
+    tone: String = "field",
+) {
+    val colors = LocalColors.current
+    Box(
+        Modifier.heightIn(min = 26.dp).background(colors.soft(tone), CircleShape).padding(horizontal = 10.dp),
+        Alignment.Center,
+    ) { Say(text, size = LetterSizes.s12, color = colors.inkOf(tone), weight = FontWeight.Medium, lines = 1) }
 }
 
 /** A few choices drawn as one control, as web/src/ui/Segmented.svelte: they share the width. */

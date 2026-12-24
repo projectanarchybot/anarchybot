@@ -41,7 +41,7 @@ private val TABS = listOf("inicio" to Place.Home, "conversas" to Place.Chats, "q
 /** The tab a page reached from another marks, as `marked` of the web: settings are of none. */
 private fun tabOf(here: Place): Place? =
     when (here) {
-        Place.Agenda -> Place.Apps
+        Place.Agenda, is Place.Page -> Place.Apps
         is Place.Folder -> Place.Chats
         Place.Settings -> null
         else -> here

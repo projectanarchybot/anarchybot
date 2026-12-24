@@ -4,8 +4,11 @@ package anarchy.shared
 
 import anarchy.shared.contract.Arrangement
 import anarchy.shared.contract.Command
+import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Conversation
 import anarchy.shared.contract.Home
+import anarchy.shared.contract.KindCount
+import anarchy.shared.contract.ListChange
 import anarchy.shared.contract.Workspace
 import anarchy.shared.link.Address
 import anarchy.shared.link.Door
@@ -14,9 +17,11 @@ import anarchy.shared.link.LinkState
 import anarchy.shared.link.Server
 import anarchy.shared.link.addressOf
 import anarchy.shared.state.Kept
+import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.Session
 import anarchy.shared.state.Store
 import anarchy.shared.state.TeamState
+import anarchy.shared.state.newId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -159,6 +165,8 @@ class ServerTest {
                         .map { it.text }
                 assertEquals(listOf("echo bom dia", "use bash make", "slow", "echo depois"), said)
 
+                thePagesAreAnswered(session)
+
                 session.run { attach(talk, listOf("nota.txt" to "uma nota".toByteArray().toRequestBody())) }
                 // The server may tell of the file before it answers who sent it.
                 session.until("attached") { state ->
@@ -169,6 +177,41 @@ class ServerTest {
                 scope.cancel()
             }
         }
+
+    /** What the pages write and read is taken and answered by the server as the app reads it. */
+    private suspend fun thePagesAreAnswered(session: Session) {
+        val entry =
+            buildJsonObject {
+                put("id", newId())
+                put("version", 0)
+                put("kind", "entry")
+                put("title", "Café")
+                put("list", "Mercado")
+            }
+        session.run {
+            write(Commands.saveItem(entry))
+            read(PageQuestions.lists)
+            read(PageQuestions.things("entry", "Mercado"))
+            read(PageQuestions.changes("entry", "Mercado"))
+        }
+        val read =
+            session.until("read what was noted") { state ->
+                state.denied == null &&
+                    state.things("things:entry:Mercado").any { it.title == "Café" } &&
+                    "itemLists" in state.read &&
+                    "changes:entry:Mercado" in state.read
+            }
+        val counted = read.readAs("itemLists", ListSerializer(KindCount.serializer()))
+        assertEquals(listOf("Mercado"), counted.orEmpty().filter { it.kind == "entry" }.map { it.list })
+        val changes = read.readAs("changes:entry:Mercado", ListSerializer(ListChange.serializer()))
+        assertEquals(
+            "added",
+            changes
+                .orEmpty()
+                .single()
+                .what,
+        )
+    }
 
     @Test
     fun whoOnlyReadsIsToldNoAndTheAppKnowsIt(): Unit =

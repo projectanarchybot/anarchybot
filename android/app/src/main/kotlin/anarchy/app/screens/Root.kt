@@ -54,6 +54,12 @@ sealed interface Place {
 
     data object Board : Place
 
+    /** A page opened from the apps: which app, and what of it is open. */
+    data class Page(
+        val app: String,
+        val arg: String = "",
+    ) : Place
+
     data object Agenda : Place
 
     /** A conversation, or one still to be begun with these bots. `seek` is a message to be shown. */
@@ -170,6 +176,7 @@ fun Inside(
         Place.Board -> BoardScreen(activity, state, way)
         Place.Agenda -> AgendaScreen(activity, state, way)
         is Place.Chat -> ChatScreen(activity, state, way, place)
+        is Place.Page -> PageScreen(activity, state, way, place)
     }
     // It waits while the bot it needs is being made.
     val shared = activity.shared

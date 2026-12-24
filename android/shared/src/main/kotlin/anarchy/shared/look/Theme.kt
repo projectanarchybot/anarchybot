@@ -5,10 +5,13 @@ package anarchy.shared.look
 
 import anarchy.shared.R
 import anarchy.shared.generated.DarkPalette
+import anarchy.shared.generated.EnPageWords
 import anarchy.shared.generated.EnWords
 import anarchy.shared.generated.LetterSize
 import anarchy.shared.generated.LightPalette
+import anarchy.shared.generated.PageWords
 import anarchy.shared.generated.Palette
+import anarchy.shared.generated.PtPageWords
 import anarchy.shared.generated.PtWords
 import anarchy.shared.generated.Words
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -16,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -66,6 +68,38 @@ fun Palette.named(name: String): Color =
         "red" -> red
         else -> ink
     }
+
+/** The soft ground of a tone, as the web's `bg-*-soft`. */
+fun Palette.soft(tone: String): Color =
+    when (tone) {
+        "orange" -> orangeSoft
+        "blue" -> blueSoft
+        "green" -> greenSoft
+        "violet" -> violetSoft
+        "pink" -> pinkSoft
+        "yellow" -> yellowSoft
+        "red" -> redSoft
+        else -> field
+    }
+
+/** What is written on that ground. */
+fun Palette.inkOf(tone: String): Color =
+    when (tone) {
+        "orange" -> orangeInk
+        "blue" -> blueInk
+        "green" -> greenInk
+        "violet" -> violetInk
+        "pink" -> pinkInk
+        "yellow" -> yellowInk
+        "red" -> redInk
+        else -> ink
+    }
+
+/** The words of the pages opened from the apps, read the first time one of them asks. */
+fun pageWordsOf(language: String): PageWords = if (language.startsWith("pt")) PtPageWords else EnPageWords
+
+@Composable
+fun pageWords(): PageWords = pageWordsOf(LocalWords.current.language)
 
 /** `theme`: `light`, `dark` or `system`. */
 @Composable

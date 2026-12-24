@@ -57,8 +57,10 @@ const SAID = [
 const TABLES = [
   'requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes',
   'form.colors', 'apps', 'settingsPage.groups', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
-  'linking.errors',
+  'linking.errors', 'things.categories', 'things.fields', 'things.ready',
 ]
+/** A table of kinds whose words are asked one at a time, turned into a table for each word. */
+const TURNED = new Set(['things.kinds'])
 
 /**
  * What only the pages opened from the apps say, read when one of them opens so that the first screen
@@ -80,13 +82,23 @@ const at = (words, path) => path.split('.').reduce((held, key) => held?.[key], w
 /** Every word as `name`, `kind` and what it holds. */
 function flatten(words, said) {
   const found = new Map()
-  const add = (path, value) => {
+  const add = (path, value, table = false) => {
     if (NOT_ON_APPS.has(path)) return
+    if (TURNED.has(path)) {
+      const kinds = Object.entries(value)
+      for (const word of ['name', 'add', 'change', 'title']) {
+        add(`${path}_${word}`, Object.fromEntries(kinds.map(([kind, one]) => [kind, one[word]])), true)
+      }
+      return
+    }
     const name = path.replaceAll('.', '_')
-    if (TABLES.includes(path)) found.set(name, { kind: 'table', value })
+    if (table || TABLES.includes(path)) found.set(name, { kind: 'table', value })
     else if (typeof value === 'string') found.set(name, { kind: 'text', value })
     else if (typeof value === 'function') found.set(name, { kind: 'formula', ...formula(value, name) })
-    else if (Array.isArray(value)) found.set(name, { kind: 'list', value })
+    // A list of examples is told column by column: one list for each thing said of them.
+    else if (Array.isArray(value) && value[0] && typeof value[0] === 'object') {
+      for (const key of Object.keys(value[0])) found.set(`${name}_${key}`, { kind: 'list', value: value.map((one) => String(one[key])) })
+    } else if (Array.isArray(value)) found.set(name, { kind: 'list', value })
     else if (value && typeof value === 'object') for (const [key, under] of Object.entries(value)) add(`${path}.${key}`, under)
     else throw new Error(`no word at ${path}`)
   }

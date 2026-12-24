@@ -141,6 +141,8 @@ data class Workspace(
     /** Another one means the things, or the events, are to be asked for again. */
     val itemsRev: Long = 0,
     val calendarRev: Long = 0,
+    /** Whether the bots can call. */
+    val calls: Boolean = false,
     /** `off` or `on`, and nothing where the server cannot hear and speak. */
     val voice: String? = null,
 )
