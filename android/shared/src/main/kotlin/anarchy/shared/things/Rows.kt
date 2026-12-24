@@ -69,8 +69,7 @@ private fun birthdayIn(
     return daysUntil(next, today).toInt()
 }
 
-private fun Item.dayText(reader: Reader): String =
-    date?.let { dayLabel(reader.words, reader.pages, it, reader.today) }.orEmpty()
+private fun Item.dayText(reader: Reader): String = date?.let { dayLabel(reader.words, reader.pages, it, reader.today) }.orEmpty()
 
 private fun contact(
     item: Item,
@@ -92,7 +91,14 @@ private fun parcel(
     val arrived = item.doneAt != null
     val pages = reader.pages
     val day = item.dayText(reader)
-    val at = if (day.isEmpty()) "" else if (arrived) pages.things_delivered(day) else pages.things_arrives(day)
+    val at =
+        if (day.isEmpty()) {
+            ""
+        } else if (arrived) {
+            pages.things_delivered(day)
+        } else {
+            pages.things_arrives(day)
+        }
     return RowView(
         if (arrived) Lead.Drawn(Icons.packageCheck, "green") else drawn("parcel"),
         item.title,

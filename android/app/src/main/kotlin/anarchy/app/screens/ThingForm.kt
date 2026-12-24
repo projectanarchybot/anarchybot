@@ -140,7 +140,13 @@ fun ThingForm(
                 } ?: JsonNull
             field.type == "number" -> typed.replace(',', '.').toDoubleOrNull()?.let(::JsonPrimitive) ?: JsonNull
             field.type == "texts" ->
-                JsonArray(typed.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map(::JsonPrimitive))
+                JsonArray(
+                    typed
+                        .split(',')
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .map(::JsonPrimitive),
+                )
             else -> JsonPrimitive(typed)
         }
     }

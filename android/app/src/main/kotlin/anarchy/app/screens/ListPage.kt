@@ -15,6 +15,7 @@ import anarchy.app.ui.Menu
 import anarchy.app.ui.NameSheet
 import anarchy.app.ui.Say
 import anarchy.app.ui.Sheet
+import anarchy.app.ui.whenOf
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Item
 import anarchy.shared.contract.ListChange
@@ -66,7 +67,11 @@ private const val CHANGES_SHOWN = 6
 @Composable
 private fun ago(at: Long): String {
     val pages = pageWords()
-    return if (System.currentTimeMillis() - at < 60_000) pages.things_now else anarchy.app.ui.whenOf(at).replaceFirstChar(Char::titlecase)
+    return if (System.currentTimeMillis() - at < 60_000) {
+        pages.things_now
+    } else {
+        whenOf(at).replaceFirstChar(Char::titlecase)
+    }
 }
 
 private class ListView(

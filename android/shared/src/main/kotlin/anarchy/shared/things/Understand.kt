@@ -249,8 +249,7 @@ fun understand(
     val spent = rules.spent.containsMatchIn(text)
     val owed = !spent && rules.bill.containsMatchIn(text)
 
-    fun hasCurrency(words: String) =
-        CURRENCIES.any { it.first.containsMatchIn(words) } || rules.currencyWords.containsMatchIn(words)
+    fun hasCurrency(words: String) = CURRENCIES.any { it.first.containsMatchIn(words) } || rules.currencyWords.containsMatchIn(words)
     // What was paid happened; a bill and what is to be remembered are still to come.
     val dated = dayIn(text, rules, now, spent || (!owed && hasCurrency(text)))
     val amount = AMOUNT.find(dated.rest)
@@ -265,7 +264,10 @@ fun understand(
                 cents = value,
                 currency = currency,
                 day = dated.day ?: if (owed) null else now,
-                category = rules.categories.entries.find { it.value.containsMatchIn(title) }?.key,
+                category =
+                    rules.categories.entries
+                        .find { it.value.containsMatchIn(title) }
+                        ?.key,
             )
         }
     }

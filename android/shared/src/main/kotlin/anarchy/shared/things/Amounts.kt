@@ -19,7 +19,12 @@ fun centsOf(text: String): Long? {
     if (digits.none(Char::isDigit)) return null
     val part = CENTS_AT_THE_END.find(digits)
     val whole = digits.dropLast(part?.value?.length ?: 0).filter(Char::isDigit)
-    val cents = part?.groupValues?.get(1).orEmpty().padEnd(2, '0')
+    val cents =
+        part
+            ?.groupValues
+            ?.get(1)
+            .orEmpty()
+            .padEnd(2, '0')
     return (whole.toLongOrNull() ?: 0) * 100 + cents.toLong()
 }
 

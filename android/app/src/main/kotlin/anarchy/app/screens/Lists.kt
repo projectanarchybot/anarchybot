@@ -176,7 +176,13 @@ fun ListsScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Say(pages.things_yourLists, Modifier.weight(1f), LetterSizes.s13, colors.muted, FontWeight.Medium)
                         if (state.participates) {
-                            IconButton(Icons.plus, pages.things_createList, { creating = true }, Modifier.testTag("createList"), size = 44.dp)
+                            IconButton(
+                                Icons.plus,
+                                pages.things_createList,
+                                { creating = true },
+                                Modifier.testTag("createList"),
+                                size = 44.dp,
+                            )
                         }
                     }
                 }

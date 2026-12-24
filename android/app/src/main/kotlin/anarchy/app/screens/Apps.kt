@@ -116,7 +116,11 @@ fun AppsScreen(
         into: Boolean,
     ) = activity.graph.tell {
         // The menu is moved on the server, which has to hold it first.
-        if (state.value.arranged.apps.isEmpty()) write(PageCommands.startMenu(menuOf(emptyList())))
+        if (state.value.arranged.apps
+                .isEmpty()
+        ) {
+            write(PageCommands.startMenu(menuOf(emptyList())))
+        }
         write(Commands.arrange("app", key, into, placeInMenu(key, state.value.arranged.apps)))
     }
 
@@ -149,7 +153,17 @@ fun AppsScreen(
                                 if (card) {
                                     AppCard(key, key in shown, big, { OPENS.getValue(key)(way) }) { move(key, it) }
                                 } else {
-                                    App(key, small, if (key == "conversas") waiting else if (key == "quadro") cards else 0) {
+                                    App(
+                                        key,
+                                        small,
+                                        if (key == "conversas") {
+                                            waiting
+                                        } else if (key == "quadro") {
+                                            cards
+                                        } else {
+                                            0
+                                        },
+                                    ) {
                                         OPENS.getValue(key)(way)
                                     }
                                 }
