@@ -5,7 +5,6 @@ package anarchy.app.screens
 import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Button
-import anarchy.app.ui.Card
 import anarchy.app.ui.Choice
 import anarchy.app.ui.Field
 import anarchy.app.ui.IconButton
@@ -14,6 +13,7 @@ import anarchy.app.ui.Menu
 import anarchy.app.ui.NameSheet
 import anarchy.app.ui.Say
 import anarchy.app.ui.Sheet
+import anarchy.app.ui.Submit
 import anarchy.app.ui.shortDay
 import anarchy.app.ui.timeOf
 import anarchy.shared.contract.Command
@@ -39,14 +39,19 @@ import anarchy.shared.state.TeamState
 import anarchy.shared.state.after
 import anarchy.shared.state.newId
 import anarchy.shared.things.fileSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +61,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +76,9 @@ import java.time.temporal.ChronoUnit
 
 private const val WEEK_DAYS = 7L
 private const val INDENT = 16
+
+/** The places outside the web offers to link, by the names of their makers. */
+private val ELSEWHERE = listOf("Google Drive", "OneDrive")
 
 private val SHEETS = Regex("\\.(xlsx|xlsm|csv|tsv)$", RegexOption.IGNORE_CASE)
 private val TEXTS = Regex("\\.(txt|md|markdown|json|log|xml|yaml|yml|toml|ini)$", RegexOption.IGNORE_CASE)
@@ -181,6 +191,7 @@ fun FilesScreen(
     var creating by rememberSaveable { mutableStateOf(false) }
     var options by remember { mutableStateOf<FileFolder?>(null) }
     var moving by remember { mutableStateOf<FileEntry?>(null) }
+    var elsewhere by rememberSaveable { mutableStateOf<String?>(null) }
     val search = words.trim()
     LaunchedEffect(state.workspace?.filesRev, state.workspace?.itemsRev, search) {
         activity.graph.tell {
@@ -205,14 +216,22 @@ fun FilesScreen(
 
     val actions =
         @Composable {
-            if (state.participates) AddButton(pages.shelf_bring, "bringFile", adding.choose)
+            if (state.participates) {
+                Button(
+                    if (adding.busy) pages.shelf_bringing else pages.shelf_bring,
+                    adding.choose,
+                    Modifier.testTag("bringFile"),
+                    height = 44.dp,
+                    enabled = !adding.busy,
+                    icon = Icons.arrowUp,
+                )
+            }
         }
-    PageList(activity, state, way, "arquivos", "files", actions) {
+    PageList(activity, state, way, "arquivos", "files", actions, 2) {
         item { Field(words, { words = it }, pages.shelf_search, leading = Icons.search) }
-        if (adding.busy) item { Say(pages.shelf_bringing, size = LetterSizes.s13, color = colors.muted) }
         item { Failure(adding.failure.let { if (it == "offline") w.pill_offline else w.refusal[it] ?: it }) }
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Say(pages.shelf_yours, Modifier.weight(1f), LetterSizes.s13, colors.muted, FontWeight.Medium)
                 IconButton(Icons.folderPlus, pages.shelf_newFolder, { creating = true }, Modifier.testTag("newFolder"), size = 44.dp)
             }
@@ -223,27 +242,49 @@ fun FilesScreen(
                 IconButton(Icons.ellipsis, pages.shelf_folderOptions(one.name), { options = one }, size = 44.dp)
             }
         }
+        item { Box(Modifier.padding(start = 10.dp, top = 8.dp, bottom = 4.dp)) { Heading(pages.shelf_elsewhere) } }
+        items(ELSEWHERE, key = { "elsewhere-$it" }) { place -> ElsewhereLine(place, pages.shelf_link) { elsewhere = place } }
         if (all != null && shown.isEmpty() && (search.isEmpty() || found != null)) {
-            item { Say(if (search.isEmpty()) pages.shelf_empty else pages.shelf_nothingFound, color = colors.muted) }
+            item {
+                Say(
+                    if (search.isEmpty()) pages.shelf_empty else pages.shelf_nothingFound,
+                    Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
+                    color = colors.muted,
+                )
+            }
         }
+        item { Spacer(Modifier.height(10.dp)) }
         items(shown, key = { "file-${it.id}" }) { file ->
             val sort = sortOf(file)
-            Card(Modifier.clickable(role = Role.Button) { opened = file.id }, padding = 10.dp) {
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Tile(sort.icon, sort.tone)
-                    Column(Modifier.weight(1f)) {
-                        Say(titleOf(file.name), weight = FontWeight.SemiBold, lines = 2)
-                        Say(lineOf(state, file), size = LetterSizes.s13, color = colors.muted, lines = 2)
-                    }
-                    file.agentId?.let { id ->
-                        val bot = state.agent(id)
-                        BotFace(bot.shape, colors.named(bot.color), size = 28.dp)
-                    }
-                    if (folders.any { it.id != file.folder } || file.folder != null) {
-                        IconButton(Icons.ellipsis, pages.shelf_fileOptions(titleOf(file.name)), { moving = file }, size = 44.dp)
-                    }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(role = Role.Button) { opened = file.id }
+                    .padding(start = 12.dp),
+                Arrangement.spacedBy(12.dp),
+                Alignment.CenterVertically,
+            ) {
+                Tile(sort.icon, sort.tone)
+                Column(Modifier.weight(1f)) {
+                    Say(titleOf(file.name), weight = FontWeight.SemiBold, lines = 2)
+                    Say(lineOf(state, file), size = LetterSizes.s13, color = colors.muted, lines = 2)
+                }
+                if (folders.any { it.id != file.folder } || file.folder != null) {
+                    IconButton(Icons.ellipsis, pages.shelf_fileOptions(titleOf(file.name)), { moving = file }, size = 44.dp)
+                }
+                file.agentId?.let { id ->
+                    val bot = state.agent(id)
+                    BotFace(bot.shape, colors.named(bot.color), Modifier.padding(end = 12.dp), size = 28.dp)
                 }
             }
+        }
+    }
+    elsewhere?.let { place ->
+        Sheet(pages.shelf_linkTitle(place), { elsewhere = null }) {
+            Say(pages.shelf_linkMissing(place), color = colors.muted)
+            Submit(pages.shelf_close, { elsewhere = null })
         }
     }
     val file = (all?.files.orEmpty() + found?.files.orEmpty()).find { it.id == opened }
@@ -285,21 +326,47 @@ private fun FolderLine(
     more: @Composable () -> Unit = {},
 ) {
     val colors = LocalColors.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (on) Modifier.shadow(1.dp, shape).background(colors.card, shape) else Modifier)
+            .padding(end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Row(
             Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
                 .clickable(role = Role.Tab, onClick = choose)
-                .padding(start = (depth * INDENT).dp),
+                .padding(start = (12 + depth * INDENT).dp, end = 8.dp),
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
         ) {
             Icon(Icons.folder, if (on) colors.ink else colors.muted, size = 19.dp)
             Say(name, Modifier.weight(1f), LetterSizes.s16, weight = if (on) FontWeight.SemiBold else FontWeight.Medium, lines = 2)
-            Say(count.toString(), size = LetterSizes.s13, color = colors.muted)
         }
         more()
+        Say(count.toString(), size = LetterSizes.s13, color = colors.muted)
+    }
+}
+
+/** A place outside to link, which says what is missing for it. */
+@Composable
+private fun ElsewhereLine(
+    place: String,
+    link: String,
+    choose: () -> Unit,
+) {
+    val colors = LocalColors.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = choose).padding(horizontal = 12.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(Icons.folder, colors.muted, size = 19.dp)
+        Say(place, Modifier.weight(1f), LetterSizes.s16, weight = FontWeight.Medium, lines = 2)
+        Say(link, size = LetterSizes.s13, color = colors.muted)
     }
 }
 
