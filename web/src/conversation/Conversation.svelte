@@ -13,6 +13,7 @@
   const meetingStrip = lazy(() => import('../meetings/Strip.svelte'))
   // Only where a flow runs.
   const runStrip = later(() => import('./RunStrip.svelte'))
+  const teamTabs = later(() => import('../teams/TeamTabs.svelte'))
   const stopRun = later(() => import('../flows/StopRun.svelte'))
   // Only while two or more requests wait.
   const joinedRequests = later(() => import('./JoinedRequests.svelte'))
@@ -99,6 +100,8 @@
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
   const run = $derived(app.workspace?.runs?.find((one) => one.conversationId === conversation.id))
+  /** The group of a team has its panel beside the talk. */
+  const team = $derived(app.workspace?.teams?.some((one) => one.conversationId === conversation.id))
 
   /** Two or more requests are answered together, above the field, instead of each in its message. */
   const joined = $derived.by(() => {
@@ -200,14 +203,14 @@
   /** What the last answer suggests asking next, while nothing is being written. */
   const suggested = $derived.by(() => {
     const last = conversation.messages.at(-1)
-    return conversation.draft === '' && !answering && app.participates && last?.agentId !== undefined && !last.open ? last.next : undefined
+    return conversation.draft === '' && !answering && (app.participates || app.guest) && last?.agentId !== undefined && !last.open ? last.next : undefined
   })
   const trips = $derived(conversation.beside.trips ?? [])
 
   /** One that keeps nothing has no title, a header of its own and a notice before what is said. */
   const unkept = $derived(conversation.title === '')
   /** The one bot of a conversation with a name, whose other subjects it leads to. */
-  const only = $derived(!unkept && agents.length === 1 ? agents[0] : undefined)
+  const only = $derived(!unkept && !app.guest && agents.length === 1 ? agents[0] : undefined)
 
   /** With nobody to call yet, the way is to make the first agent. */
   function callSomeone() {
@@ -228,6 +231,10 @@
   }
 </script>
 
+{#snippet tabs()}
+  {#await teamTabs() then { default: TeamTabs }}<TeamTabs conversationId={conversation.id} value="conversation" />{/await}
+{/snippet}
+
 {#snippet pills()}<Pills {conversation} {joined} brief={!beside || short.current} onsee={see} />{/snippet}
 
 <div class="flex h-full min-w-0 flex-1 flex-col gap-3">
@@ -240,7 +247,7 @@
     {/if}
     <header class={['flex-none mid:border-b mid:border-line', run && 'border-b border-line', unkept && 'hidden']}>
       <div class={['flex items-center gap-2 px-6 max-mid:gap-2.5 max-mid:px-3', run ? 'pt-4.5 pb-4 max-mid:py-2' : 'h-[72px] max-mid:h-15']}>
-      {#if narrow.current}
+      {#if narrow.current && !app.guest}
         <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={CHATS} />
       {/if}
       <div class="min-w-0 flex-1">
@@ -267,6 +274,7 @@
           <LineCount {...totals} class="gap-1.5 font-semibold" />
         </Button>
       {/if}
+      {#if team && !narrow.current}{@render tabs()}{/if}
       {#if app.participates && app.voice && agents.length === 1 && agents[0]}
         {const agentId = $derived(agents[0]!.id)}
         {#await phoneButton() then { default: PhoneButton }}<PhoneButton {conversation} {agentId} />{/await}
@@ -281,8 +289,9 @@
       {#if app.participates && agents.length === 1 && agents[0] && !(narrow.current && only)}
         <IconButton icon="squarePen" label={t.newSubject} look="outline" href={newConversationHref(agents[0].id)} />
       {/if}
-      <MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />
+      {#if !app.guest}<MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />{/if}
       </div>
+      {#if team && narrow.current}<div class="flex justify-center pb-2">{@render tabs()}</div>{/if}
       {#if run}
         {#await runStrip() then { default: RunStrip }}<RunStrip {run} />{/await}
       {/if}
@@ -404,8 +413,8 @@
       {#if conversation.using.length > 0}
         {#await loadConversing() then { Using }}<Using {conversation} />{/await}
       {/if}
-      {#if app.participates}
-        <Composer {conversation} bind:field onsend={send} onspeak={speak} plus={{ pick: attaches ? pick : undefined, add }} />
+      {#if app.participates || app.guest}
+        <Composer {conversation} bind:field onsend={send} onspeak={speak} plus={app.guest ? undefined : { pick: attaches ? pick : undefined, add }} />
       {:else}
         <p class="text-center text-13 text-muted">{t.onlyReading}</p>
       {/if}

@@ -84,6 +84,8 @@ export class App {
   openingFolder = $state(false)
   /** The dialog where a coordinator proposes a team. */
   assembling = $state(false)
+  /** The group whose team is being linked to a system the person already uses. */
+  linking = $state<string>()
   /** The panels beside the conversation. A phone gives each a screen of its own instead. */
   docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
   searching = $state(false)
@@ -129,6 +131,8 @@ export class App {
 
   /** On a wide screen, the page of conversations is already the latest one. */
   currentId = $derived.by(() => {
+    // A guest is in their group, whatever the address says.
+    if (this.workspace?.me?.role === 'guest') return this.workspace.conversations[0]?.id
     const { page } = this.route
     if (page === 'conversation' || page === 'browser' || page === 'call' || page === 'pins' || page === 'meeting') return this.route.id
     const latest = this.route.page === 'chats' || this.route.page === 'folder'
@@ -137,8 +141,10 @@ export class App {
   })
   current = $derived(this.currentId === undefined ? undefined : this.#conversations.get(this.currentId))
   requestsWaiting = $derived(this.workspace?.requests.length ?? 0)
+  /** Someone from outside, who reads and writes in one group and does nothing else in it. */
+  guest = $derived(this.workspace?.me?.role === 'guest')
   /** What the role lets show. The server is what refuses. */
-  participates = $derived(this.workspace?.me?.role !== 'viewer')
+  participates = $derived(this.workspace?.me?.role !== 'viewer' && !this.guest)
   /** Absent where the server cannot hear and speak. */
   voice = $derived(this.workspace?.voice)
   owns = $derived(this.workspace?.me === undefined)

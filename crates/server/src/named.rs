@@ -113,6 +113,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::LearnFrom {
             conversation_id, ..
         }
+        | Command::LinkTeam {
+            conversation_id, ..
+        }
         | Command::WholeFile {
             conversation_id, ..
         }
@@ -310,6 +313,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         }
         // A key reaches only bots its maker uses.
         Command::Care(CareCommand::MakeAppKey { bots, .. }) => vec![Bots(bots, None)],
+        Command::Invite {
+            conversation_id, ..
+        } => conversation_id.iter_mut().map(Conversation).collect(),
         // What these name is theirs who asks by the query that does them, is everybody's, or is
         // made anew.
         // By name, so that a new one finds its place.
@@ -370,7 +376,6 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Home
         | Command::ImportMemory { .. }
         | Command::InstallTool { .. }
-        | Command::Invite { .. }
         | Command::InviteLink { .. }
         | Command::ItemChanges { .. }
         | Command::ItemHistory { .. }
@@ -411,6 +416,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Quiet { .. }
         | Command::ReadBots { .. }
         | Command::ReadyBots
+        | Command::ReadyTeams
+        | Command::MakeTeam { .. }
         | Command::RefreshCalendars
         | Command::RefreshMail
         | Command::RemoveAccount { .. }
@@ -696,6 +703,7 @@ mod tests {
         // Made anew.
         "createAgent",
         "addBot",
+        "makeTeam",
         // Of the installation, which the role holds.
         "setRole",
         "inviteLink",

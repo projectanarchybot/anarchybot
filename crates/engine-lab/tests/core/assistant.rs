@@ -23,7 +23,7 @@ fn persona(manner: Manner) -> Persona {
 }
 
 /// A team with a key for Claude, so that there is an account for the assistant to use.
-async fn connected() -> Result<Team> {
+pub(super) async fn connected() -> Result<Team> {
     let team = Team::start(fake(), 2).await?;
     let key = Secret::new("sk-test-0123456789abcdef".to_owned());
     team.core.set_api_key(Engine::Claude, Some(key)).await?;

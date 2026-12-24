@@ -89,6 +89,7 @@ mod spending;
 mod steering;
 mod steps;
 mod team;
+mod teams;
 mod tidying;
 mod together;
 mod trust;
@@ -169,8 +170,8 @@ pub use kept_servers::KeptServer;
 pub use limits::{LimitChoices, Spare, Spent};
 pub use listening::Hearable;
 pub use live_pages::{
-    Block, Body, CheckLine, LinkRow, LinkState, LivePage, LivePageChange, LivePageLine, Made,
-    MadeKind, NewLivePage, Number, Opened as OpenedLink, Tone,
+    Block, Body, CheckLine, Dated, LinkRow, LinkState, LivePage, LivePageChange, LivePageLine,
+    Made, MadeKind, NewLivePage, Number, Opened as OpenedLink, Part, Tone,
 };
 pub use long::{LongView, Recap, SoFar, Topic};
 pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};
@@ -211,6 +212,7 @@ pub use skills::{
 };
 pub use spending::{AgentSpending, Over, Spending};
 pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
+pub use teams::{Linked, NewTeam, Team};
 pub use tidying::{Finding, Look, Matched, NewFinding, Sentence, Side, Verdict};
 pub use trust::{Area, Level, Reach, Rule, Trust};
 pub use turns::Next;

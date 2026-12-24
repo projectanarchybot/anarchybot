@@ -184,6 +184,9 @@ pub(crate) struct Toolbox {
     whose: String,
     /// The conversation keeps nothing.
     unkept: bool,
+    /// Someone from outside reads the conversation: of the tools, only those of its meeting are
+    /// left, and nothing of anybody's is told.
+    pub(crate) guested: bool,
     connected: HashMap<String, (Arc<Link>, String)>,
     secrets: Vec<(String, Secret)>,
     inner: Arc<Inner>,
@@ -753,6 +756,10 @@ impl Toolbox {
 
     /// What a use would do, or why it cannot be done.
     pub(crate) fn prepare(self: &Arc<Self>, call: &ToolCall) -> Result<Use, ToolReply> {
+        // By name, and not by what was offered: a tool not offered is still known.
+        if self.guested && !in_a_meeting_of_guests(&call.tool) {
+            return Err(ToolReply::failed(NOT_WITH_GUESTS));
+        }
         if let Some((inner, conversation)) = self.locating(&call.tool) {
             locating::parse(&call.input).map_err(|why| agent_browser::misused(&why))?;
             return Ok(Use::Locate {
@@ -1033,6 +1040,25 @@ impl Inner {
         brief
     }
 
+    /// What a bot of a team is told of its panel.
+    async fn panel_brief(&self, conversation_id: &ConversationId) -> String {
+        match self.store.team(conversation_id.clone()).await {
+            Ok(Some(team)) => format!(
+                "\n\nThis conversation is a team. Its panel is the page {}: keep it true with \
+                 page_change. Besides the usual blocks it takes dates{{title,items:[\
+                 {{day:YYYY-MM-DD,title,note?,bot?}}]}}, progress{{title,items:[{{label,done,of}}]}} \
+                 and, only when something leaves what is usual, alert{{title,text,bot?,label?,ask?}}; \
+                 take that one out once it is over.",
+                team.page_id
+            ),
+            Ok(None) => String::new(),
+            Err(error) => {
+                log("could not read the team of a conversation", &error);
+                String::new()
+            }
+        }
+    }
+
     /// What a turn of this agent offers in a conversation. Without `wait`, only what is already
     /// known. `turn` is the one about to run, absent for a process started ahead.
     pub(crate) async fn toolbox(
@@ -1044,6 +1070,7 @@ impl Inner {
         ahead: Option<PersonId>,
     ) -> Arc<Toolbox> {
         let lent = turn.and_then(|turn| turn.errand.as_ref());
+        let guested = self.guested(conversation_id).await;
         let mut secrets = Vec::new();
         let mut secret_ids = Vec::new();
         match self.store.granted(agent.id.clone()).await {
@@ -1079,6 +1106,7 @@ impl Inner {
         let whose_bots = sight.clone();
         let mut brief = desk.brief(sight.clone()).await + &skills.brief().await;
         brief.push_str(&self.rules_brief(sight).await);
+        brief.push_str(&self.panel_brief(conversation_id).await);
         let mut offered = memory_tools();
         offered.extend(skill_tools().into_iter().map(OfferedTool::rare));
         offered.extend(thing_tools());
@@ -1341,6 +1369,13 @@ impl Inner {
             offered.clear();
             brief.clear();
         }
+        // The same where someone from outside reads, but for what a meeting is run with.
+        if guested {
+            offered.retain(|tool| in_a_meeting_of_guests(&tool.name));
+            brief.clear();
+            secrets.clear();
+            connected.clear();
+        }
         Arc::new(Toolbox {
             offered: offered.into(),
             desk: Arc::new(desk),
@@ -1365,6 +1400,7 @@ impl Inner {
             brief,
             whose,
             unkept: self.unkept.has(conversation_id),
+            guested,
             connected,
             secrets,
             inner: Arc::clone(self),
@@ -1375,6 +1411,14 @@ impl Inner {
             sites,
         })
     }
+}
+
+pub(crate) const NOT_WITH_GUESTS: &str =
+    "Someone from outside is in this conversation: nothing is done on the machine here.";
+
+/// Whether a tool is left where a guest reads: those that keep what a meeting says.
+pub(crate) fn in_a_meeting_of_guests(tool: &str) -> bool {
+    matches!(tool, meeting::NOTE | meeting::RAISE)
 }
 
 #[cfg(test)]

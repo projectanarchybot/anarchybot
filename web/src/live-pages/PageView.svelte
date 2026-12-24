@@ -96,6 +96,7 @@
   {#if page}
     <Blocks
       blocks={page.blocks}
+      {page}
       onchange={mine ? (block) => (changing = block) : undefined}
       ontick={mine ? (block, item, done) => tell({ type: 'tickPage', id, block: block.id, item, done }) : undefined}
     />

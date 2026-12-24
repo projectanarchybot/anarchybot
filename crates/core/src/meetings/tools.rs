@@ -29,7 +29,10 @@ pub(crate) fn meeting_tools() -> Vec<OfferedTool> {
                     json!({"type": "string", "enum": ["decided", "task", "open"]}),
                 ),
                 ("text", json!({"type": "string"})),
-                ("whose", text_property("the name of the bot that does it")),
+                (
+                    "whose",
+                    text_property("the name of the bot, or of the person invited, that does it"),
+                ),
                 ("due", text_property("YYYY-MM-DD")),
                 (
                     "options",

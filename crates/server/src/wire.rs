@@ -8,8 +8,8 @@ use anarchy_core::{
     CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm,
     FoundSkill, ItemInput, Kept, LearnedSkill, LinkCard, Listened, Look, MailAccountSummary,
     MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, Phone,
-    ProviderProblem, ReadyBot, Secret, ServiceProblem, SheetView, Spoken, SpokenLanguage, TextView,
-    VoiceStatus,
+    ProviderProblem, ReadyBot, ReadyTeam, Secret, ServiceProblem, SheetView, Spoken,
+    SpokenLanguage, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
@@ -18,7 +18,7 @@ use anarchy_store::{
     CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed,
     Document, Engine, Fact, FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun,
     FlowRunId, FolderId, Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item,
-    ItemChange, ItemId, KeptServer, KindCount, Language, ListChange, LivePage, LivePageId,
+    ItemChange, ItemId, KeptServer, KindCount, Language, Linked, ListChange, LivePage, LivePageId,
     LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, Meeting, MeetingEdit,
     MeetingId, MemoryOverview, MemoryPage, Message, MessageId, Mode, ModelChange, Money,
     MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay,
@@ -26,8 +26,8 @@ use anarchy_store::{
     PersonalData, Picked, Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote,
     Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
     ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
-    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait,
-    WaitId,
+    SkillsOverview, Spare, Stage, Step, StepKind, Team, Teamwork, Trip, Trust, UsesBot, Verdict,
+    Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -819,6 +819,19 @@ pub(crate) enum Command {
     RemoveGroup {
         id: GroupId,
     },
+    /// The teams offered ready.
+    ReadyTeams,
+    /// Makes the bots of a team, their conversation and its panel: all of it or nothing.
+    MakeTeam {
+        #[serde(flatten)]
+        team: TeamRequest,
+    },
+    /// Says how a team reaches the system the person already uses.
+    LinkTeam {
+        conversation_id: ConversationId,
+        linked: Linked,
+        app: Option<ConnectorId>,
+    },
     /// Creates or renames a folder of conversations of a project.
     PutFolder {
         project_id: ProjectId,
@@ -1085,6 +1098,8 @@ pub(crate) enum Command {
     Invite {
         label: String,
         role: Role,
+        /// For a guest: the one group they take part in.
+        conversation_id: Option<ConversationId>,
         /// With `ends_at`, a link for that many people.
         places: Option<u32>,
         ends_at: Option<i64>,
@@ -1481,6 +1496,7 @@ pub(crate) enum Payload {
     Answered(Vec<Asked>),
     Home(Home),
     ReadyBots(&'static [ReadyBot]),
+    ReadyTeams(&'static [ReadyTeam]),
     BotDownload(BotDownload),
     BotsRead(Box<BotsRead>),
     LearnedSkill(LearnedSkill),
@@ -2008,6 +2024,9 @@ pub(crate) struct Workspace<'a> {
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) groups: &'a [Group],
+    /// The teams whose conversation is in the list.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) teams: &'a [Team],
     /// The folders of every project, by name.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) folders: &'a [ConversationFolder],
@@ -2159,6 +2178,30 @@ pub(crate) struct Member<'a> {
 }
 
 impl<'a> Member<'a> {
+    /// A bot as a guest of its group knows it: who it is and what it looks like.
+    pub(crate) fn to_guest(agent: &'a Agent) -> Self {
+        let profile = &agent.profile;
+        Self {
+            id: &agent.id,
+            name: &profile.name,
+            role: "",
+            engine: profile.engine,
+            model: "",
+            shape: profile.shape,
+            color: profile.color,
+            removed: agent.removed,
+            use_only: true,
+            retired: agent.retired,
+            paused_until: None,
+            browses: false,
+            free_since: None,
+            spent_usd: None,
+            spent_estimated: false,
+            limit_usd: None,
+            team: None,
+        }
+    }
+
     pub(crate) fn new(
         agent: &'a Agent,
         free_since: Option<i64>,
@@ -2581,6 +2624,26 @@ pub(crate) enum Change {
 }
 
 impl Change {
+    /// Whether a guest is sent it: what is said and who is at it. Nothing of what was done on the
+    /// machine, asked of the person or kept with the conversation. Listed, so that a new change
+    /// reaches no guest until someone says it may.
+    pub(crate) fn for_guests(&self) -> bool {
+        matches!(
+            self,
+            Self::Team { .. }
+                | Self::Message { .. }
+                | Self::Text { .. }
+                | Self::Closed { .. }
+                | Self::Title { .. }
+                | Self::Removed { .. }
+                | Self::Reacted { .. }
+                | Self::Gone { .. }
+                | Self::Activities { .. }
+                | Self::Meetings { .. }
+                | Self::Marked { .. }
+        )
+    }
+
     /// The change an event makes to one conversation, and to which.
     pub(crate) fn of(event: Event) -> Option<(ConversationId, Self)> {
         let change = match event {

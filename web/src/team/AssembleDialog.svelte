@@ -1,10 +1,10 @@
 <script lang="ts">
   import ModelChoice from '../agents/ModelChoice.svelte'
   import { useApp } from '../lib/app.svelte'
-  import { choosable } from '../lib/agents'
+  import { coordinator } from './coordinator'
   import { nameProblem, type NameProblem } from '../lib/page-agents'
   import { Asking } from '../lib/asking.svelte'
-  import type { Engine, Profile, Workspace } from '../lib/protocol'
+  import type { Profile, Workspace } from '../lib/protocol'
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
@@ -20,13 +20,8 @@
   const app = useApp()
   const asking = new Asking()
 
-  /** The coordinator starts on what the latest agent runs on, or else on the program with an account. */
-  function start(): { engine: Engine; model: string } {
-    const latest = choosable(workspace.agents).at(-1)
-    if (latest) return { engine: latest.engine, model: latest.model }
-    const engine = app.settings?.engines.find((one) => one.account)?.engine ?? 'claude'
-    return { engine, model: workspace.models[engine][0] ?? '' }
-  }
+  /** Read once: what the person chooses afterwards stays. */
+  const start = () => coordinator(app, workspace)
 
   let goal = $state('')
   let engine = $state(start().engine)

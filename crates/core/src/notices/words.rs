@@ -22,6 +22,7 @@ pub(super) struct Words {
     pub(super) failed: &'static str,
     pub(super) routine_failed: &'static str,
     pub(super) watch_stopped: &'static str,
+    pub(super) out_of_usual: &'static str,
     /// What a watched price did: fell, rose, is now at, and what changed of a page.
     moved: [&'static str; 4],
     /// Before the value it had.
@@ -206,6 +207,7 @@ const PT: Words = Words {
     failed: "Não conseguiu responder",
     routine_failed: "A rotina falhou",
     watch_stopped: "O site que está sendo olhado não respondeu. Vou olhar com menos frequência.",
+    out_of_usual: "Algo saiu do normal",
     moved: ["caiu para", "subiu para", "agora está em", "mudou"],
     was: "Era",
     automation_off: "A automação foi desligada: um bot ou uma pasta dela não existe mais",
@@ -324,6 +326,7 @@ const EN: Words = Words {
     failed: "Could not answer",
     routine_failed: "The routine failed",
     watch_stopped: "The watched site did not answer. I will look less often.",
+    out_of_usual: "Something is out of the usual",
     moved: ["fell to", "rose to", "is now at", "changed"],
     was: "It was",
     automation_off: "The automation was turned off: one of its bots or folders is gone",

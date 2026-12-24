@@ -122,6 +122,70 @@ async fn each_role_is_refused_what_is_not_its_own() -> Result<()> {
     Ok(())
 }
 
+/// All a guest may ask, which the rule of sight holds to their group.
+const OF_GUESTS: [&str; 6] = ["start", "open", "older", "send", "typing", "watching"];
+
+#[tokio::test]
+async fn a_guest_has_one_group_and_nothing_of_the_work_in_it() -> Result<()> {
+    let running = Running::start().await?;
+    let mut owner = running.tab().await?;
+    let nina = owner.new_agent("Nina").await?;
+    let (group, other) = (new_id(), new_id());
+    owner.done(create(&other, &nina, "hello")).await?;
+    owner.done(create(&group, &nina, "use bash make")).await?;
+    let asks = |it: &Value| it["requests"][0]["approval"]["command"] == "make";
+    let workspace = owner.workspace_where(asks).await?;
+    let request = workspace["requests"][0]["approval"]["id"].clone();
+
+    let invite =
+        json!({"type": "invite", "label": "Rui", "role": "guest", "conversationId": group});
+    let token = Running::token(&mut owner, invite).await?;
+    let cookie = running.accept(&token, "Rui", "").await?.cookie()?;
+    let mut rui = running.connect_as(&cookie).await?;
+    rui.say(json!({"type": "start", "open": [group]})).await?;
+
+    let seen = rui
+        .until(|told| told["type"] == "conversation")
+        .await
+        .context("the group was not shown")?;
+    let workspace = seen
+        .iter()
+        .find(|told| told["type"] == "workspace")
+        .context("no workspace")?;
+    let workspace = &workspace["workspace"];
+    let ids: Vec<_> = workspace["conversations"]
+        .as_array()
+        .context("no list")?
+        .iter()
+        .map(|one| &one["id"])
+        .collect();
+    assert_eq!(ids, [&json!(group)]);
+    assert_eq!(workspace["requests"], json!([]));
+    let shown = &seen.last().context("nothing")?["conversation"];
+    assert_eq!(shown["messages"][0]["text"], "use bash make");
+    assert_eq!(shown["messages"][1]["steps"], Value::Null, "{shown}");
+    assert_eq!(shown["messages"][1]["approval"], Value::Null, "{shown}");
+    let waiting = &shown["activities"][0];
+    assert_eq!(waiting["state"], "waiting", "{shown}");
+    assert_eq!(waiting["approval"]["target"], "", "{shown}");
+
+    let (_, reason) = rui
+        .refusal(json!({"type": "open", "conversationId": other}))
+        .await?;
+    assert_eq!(reason, "missing");
+    let table: BTreeMap<String, Vec<Value>> = serde_json::from_str(TABLE)?;
+    let refused = |command: &&Value| !OF_GUESTS.iter().any(|one| command["type"] == *one);
+    for command in table.values().flatten().filter(refused) {
+        let (_, reason) = rui.refusal(command.clone()).await?;
+        assert_eq!(reason, "role", "{command}");
+    }
+    let picture = format!("/approvals/{}/picture", request.as_str().context("no id")?);
+    let picture = running.get(&picture, &[("cookie", &cookie)]).await?;
+    assert_eq!(picture.status, 403);
+    running.server.shutdown().await;
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_viewer_does_not_reach_a_browser_and_a_member_takes_it_over() -> Result<()> {
     let running = Running::start().await?;

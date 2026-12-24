@@ -162,7 +162,8 @@ export type Spend = { usedUsd: number; limitUsd?: number; estimated?: true }
  * Each may do all of the one before it: only read, give orders to the team, also see to the people
  * and the bots, or decide everything.
  */
-export type Role = 'viewer' | 'member' | 'admin' | 'owner'
+/** A guest is let into one group and sees nothing else. */
+export type Role = 'guest' | 'viewer' | 'member' | 'admin' | 'owner'
 
 /** Who is at this tab. */
 export type Me = { id: string; role: Role }
@@ -295,6 +296,25 @@ export type ReadyBot = {
   shelf?: Shelf
 }
 
+/** One bot of a ready team. Its name and job are words of the screen. */
+export type TeamBot = { key: string; shape: AgentShape; color: AgentColor; on: boolean }
+
+/** A team offered ready. The first of its bots conducts. */
+export type ReadyTeam = {
+  key: 'shop' | 'company' | 'course' | 'home' | 'event' | 'content' | 'works'
+  icon: string
+  color: AgentColor
+  bots: TeamBot[]
+  /** The keys of the numbers its panel begins with. */
+  numbers: string[]
+}
+
+/** How the system the person already uses is reached. */
+export type Linked = 'app' | 'key' | 'file'
+
+/** A team in the list of conversations: its conversation and what is kept of it. */
+export type Team = { conversationId: string; ready?: ReadyTeam['key']; icon: string; color: AgentColor; pageId: string; linked?: Linked }
+
 /** How one person has the program. Whoever is not listed has the simple screens. */
 export type Mode = {
   personId: string
@@ -340,6 +360,8 @@ export type Workspace = {
   conversations: ConversationSummary[]
   /** Of every project. Absent while there is none. */
   groups?: Group[]
+  /** The teams whose conversation is in the list. */
+  teams?: Team[]
   /** Of every project, by name. */
   folders?: ConversationFolder[]
   /** Who has a calendar linked, and who an e-mail account. Absent while nobody does. */
@@ -758,6 +780,8 @@ export type MeetingPoint = {
   kind: 'decided' | 'task' | 'open'
   text: string
   agentId?: string
+  /** The name of the person from outside it was given to. */
+  person?: string
   /** `YYYY-MM-DD`. */
   due?: string
   topic: string
@@ -890,8 +914,12 @@ export type BlockBody =
   | { kind: 'text'; title?: string; text: string }
   | { kind: 'table'; title?: string; columns: string[]; rows: string[][] }
   | { kind: 'chart'; title: string; unit?: string; points: [string, number][] }
-  | { kind: 'numbers'; items: { label: string; value: string; note?: string; tone?: 'good' | 'attention' }[] }
+  | { kind: 'numbers'; items: { label: string; value: string; note?: string; tone?: 'good' | 'attention' | 'urgent' }[] }
   | { kind: 'checklist'; title?: string; items: { text: string; done: boolean }[] }
+  /** Something that left what is usual, with what its bot needs from the person. */
+  | { kind: 'alert'; title: string; text: string; bot?: string; label?: string; ask?: string }
+  | { kind: 'dates'; title: string; items: { day: string; title: string; note?: string; bot?: string }[] }
+  | { kind: 'progress'; title: string; items: { label: string; done: number; of: number }[] }
   /** `at` is `HH:MM`, for when it is asked every day. */
   | { kind: 'button'; label: string; does: string; ask: string; question?: string; minutes?: number; at?: string }
   /** `data` in place of `file` in the copy of a link, which has no other way to a picture. */
@@ -2042,6 +2070,22 @@ export type Question =
   | { type: 'home' }
   | { type: 'persona' }
   | { type: 'readyBots' }
+  | { type: 'readyTeams' }
+  | {
+      type: 'makeTeam'
+      conversationId: string
+      messageId: string
+      /** Absent where no folder was chosen yet: the bots go to their own. */
+      projectId: string | null
+      ready: ReadyTeam['key'] | null
+      name: string
+      greeting: string
+      bots: { agentId: string; ready: null; area: string | null; name: string; role: string; instructions: string; shape: AgentShape; color: AgentColor }[]
+      numbers: string[]
+      meeting: boolean
+      zone: string
+    }
+  | { type: 'linkTeam'; conversationId: string; linked: Linked; app: string | null }
   /** Makes a bot without asking about engines: a ready one, or one the person described. */
   | { type: 'addBot'; agentId: string; ready?: string; name: string; role: string; instructions: string; shape: AgentShape; color: AgentColor }
   /** The first bot of whoever asks, and the conversation where it greets them. */
@@ -2198,7 +2242,7 @@ export type ToolTrial = { answered: boolean; signedIn: boolean; asks?: boolean }
 export type PeopleQuestion =
   | { type: 'people' }
   /** With `places` and `endsAt`, a link for that many people. */
-  | { type: 'invite'; label: string; role: Role; places?: number; endsAt?: number }
+  | { type: 'invite'; label: string; role: Role; conversationId?: string; places?: number; endsAt?: number }
   /** Another link for an invitation that waits, which ends the older one. */
   | { type: 'inviteLink'; id: string }
   | { type: 'removeInvite'; id: string }
@@ -2726,6 +2770,7 @@ type ReplyData = {
   home: Home
   persona: Persona
   readyBots: ReadyBot[]
+  readyTeams: ReadyTeam[]
   botDownload: BotDownload
   botsRead: BotsRead
   learnedSkill: LearnedSkill
@@ -2858,6 +2903,7 @@ export const ANSWERED_IN = {
   home: 'home',
   persona: 'persona',
   readyBots: 'readyBots',
+  readyTeams: 'readyTeams',
   botFile: 'botDownload',
   readBots: 'botsRead',
   learnFrom: 'learnedSkill',

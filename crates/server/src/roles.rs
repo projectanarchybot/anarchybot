@@ -8,6 +8,23 @@ use crate::{
     wire::{CallCommand, Command, GeneralCommand},
 };
 
+/// Whether someone may ask this. A guest reads and writes in their one group, which the rule of
+/// sight holds them to, and asks nothing else: what is not listed here is refused to them.
+pub(crate) fn allows(role: Role, command: &Command) -> bool {
+    match role {
+        Role::Guest => matches!(
+            command,
+            Command::Start { .. }
+                | Command::Open { .. }
+                | Command::Older { .. }
+                | Command::Send { .. }
+                | Command::Typing { .. }
+                | Command::Watching { .. }
+        ),
+        role => role >= least(command),
+    }
+}
+
 /// The least that may ask this. Without a wildcard, so that a new command does not build until
 /// someone decides. Each role's are kept by name.
 pub(crate) fn least(command: &Command) -> Role {
@@ -62,6 +79,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Sources { .. }
         | Command::Persona
         | Command::ReadyBots
+        | Command::ReadyTeams
         | Command::Start { .. }
         | Command::Subscribe { .. }
         | Command::Unsubscribe
@@ -229,6 +247,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::BotLater => Role::Member,
         // The people and how the bots work for everybody, without seeing what is private.
         Command::AddBot { .. }
+        // As many bots as it has.
+        | Command::MakeTeam { .. }
         | Command::Invite { .. }
         | Command::InviteLink { .. }
         | Command::People
@@ -269,6 +289,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::OpenTerminal { .. }
         | Command::PutAccount { .. }
         | Command::PutConnector { .. }
+        | Command::LinkTeam { .. }
         | Command::PutProvider { .. }
         | Command::PutSecret { .. }
         | Command::RemoveAccount { .. }
@@ -374,7 +395,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 346);
+        assert_eq!(kinds.len(), 349);
         Ok(())
     }
 }

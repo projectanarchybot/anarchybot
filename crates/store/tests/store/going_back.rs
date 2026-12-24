@@ -17,6 +17,7 @@ async fn joined(store: &Store, name: &str) -> Result<PersonId> {
         ends_at: i64::MAX,
         places: 1,
         used: 0,
+        conversation_id: None,
     };
     store.add_invitation(invitation, [1; 32], 1).await?;
     let person = PersonId::random();

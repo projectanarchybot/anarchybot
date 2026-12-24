@@ -76,6 +76,7 @@ mod proposing;
 mod providers;
 mod quotas;
 mod ready_bots;
+mod ready_teams;
 mod repeating;
 mod reports;
 mod resting;
@@ -94,6 +95,7 @@ mod steering;
 mod steps;
 mod tables;
 mod team;
+mod teams;
 mod tidying;
 mod together;
 mod toolbox;
@@ -185,6 +187,7 @@ pub use people::Several;
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
+pub use ready_teams::{READY_TEAMS, ReadyTeam, TeamBot};
 pub use routines::Proof;
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
 pub use shelf::{
@@ -196,6 +199,7 @@ pub use signin::{
 };
 pub use sites::{Brought, Kept};
 pub use skills::import::{FoundSkill, ImportProblem};
+pub use teams::{TeamMember, TeamRequest};
 pub use uploads::{DEFAULT_LARGEST, Piece, Received, Sending};
 pub use vault::{Secret, Vault};
 pub use warm::Ahead;
@@ -886,6 +890,8 @@ impl Core {
     pub async fn send_typed(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
         let message = accepted(request)?;
         let inner = &self.inner;
+        // What a guest says stays in their group: it is never offered apart.
+        let guest = inner.store.guest_of(sender(&message)).await?.is_some();
         let (conversation, agents) = tokio::try_join!(
             inner.store.conversation(id.clone()),
             inner.team_of(Some(sender(&message))),
@@ -893,7 +899,8 @@ impl Core {
         let order = inner.order.lock().await;
         // What is said in a meeting is of it, whatever it seems to be about.
         let meeting = inner.store.going_meeting(id.clone()).await?;
-        if meeting.is_none() && inner.held_apart(&conversation, &agents, &message).await? {
+        if !guest && meeting.is_none() && inner.held_apart(&conversation, &agents, &message).await?
+        {
             return Ok(());
         }
         drop(order);

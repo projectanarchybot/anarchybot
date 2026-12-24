@@ -90,6 +90,10 @@ impl Core {
             // Once begun it ends by itself: half a start would leave a process nobody knows of.
             let starting = Arc::clone(&inner);
             inner.spawn(async move {
+                // What waits ready was given more than a turn where a guest reads may have.
+                if starting.guested(&conversation_id).await {
+                    return;
+                }
                 let started = match starting.may_start_ahead().await {
                     Ok(true) => starting.warm(conversation_id, "", person).await,
                     Ok(false) => Ok(()),
@@ -104,6 +108,17 @@ impl Core {
 }
 
 impl Inner {
+    /// Whether someone from outside reads a conversation. Unreadable, it is taken as one does.
+    pub(crate) async fn guested(&self, id: &ConversationId) -> bool {
+        self.store
+            .has_guest(id.clone())
+            .await
+            .unwrap_or_else(|error| {
+                log("could not read who reads a conversation", &error);
+                true
+            })
+    }
+
     /// Whether there is memory to spare, and nobody waiting for a place to answer in.
     async fn may_start_ahead(&self) -> Result<bool, StoreError> {
         Ok(self.ahead.has_memory() && !self.store.turns_waiting(now()).await?)
@@ -116,7 +131,8 @@ impl Inner {
             && !turn.routine
             && turn.errand.is_none()
             && turn.step.is_none()
-            && !self.unkept.has(&turn.conversation_id);
+            && !self.unkept.has(&turn.conversation_id)
+            && !self.guested(&turn.conversation_id).await;
         if !of_the_person || !self.may_start_ahead().await? {
             return Ok(());
         }
@@ -188,6 +204,10 @@ impl Inner {
         person: PersonId,
     ) -> Result<(), CoreError> {
         let inner = self;
+        // Nothing waits ready where a guest reads: a turn there is given less.
+        if inner.guested(&conversation_id).await {
+            return Ok(());
+        }
         let store = &inner.store;
         let (conversation, agents, last) = tokio::try_join!(
             store.conversation(conversation_id.clone()),

@@ -110,7 +110,7 @@
       <li class="flex min-h-14 items-center gap-3">
         <Bot {agent} size={40} {state} />
         <span class="flex min-w-0 flex-1 flex-col">
-          <a class="truncate leading-5 font-semibold" href={agentHref(agent.id)}>{agent.name}</a>
+          <a class="truncate leading-5 font-semibold" href={app.guest ? undefined : agentHref(agent.id)}>{agent.name}</a>
           <span class={['truncate text-13', STATE_TINTS[state]]}>{about(agent.id, state, agent.role)}</span>
         </span>
       </li>

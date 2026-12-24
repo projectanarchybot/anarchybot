@@ -8,13 +8,13 @@ use std::{
 };
 
 use anarchy_core::{
-    Accepted, Along, CoreError, NewAssistant, OpenConversation, Phone, READY_BOTS, Request, Secret,
-    Who,
+    Accepted, Along, CoreError, NewAssistant, OpenConversation, Phone, READY_BOTS, READY_TEAMS,
+    Request, Secret, Who,
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView, May,
-    MessageId, Month, Move, Named, NoticeWay, Profile, ProjectId, ProposalAnswer, ProviderId,
-    PushSubscription, Role, RoutineId, Skill, StoreError,
+    Message, MessageId, Month, Move, Named, NoticeWay, Profile, ProjectId, ProposalAnswer,
+    ProviderId, PushSubscription, Role, RoutineId, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -175,7 +175,8 @@ impl Session {
     pub(crate) async fn handle(&mut self, request: u64, mut command: Command) {
         self.note_use().await;
         // The one place where a role is held to what it may ask.
-        if self.who.role < roles::least(&command) || !self.who.answers && roles::is_answer(&command)
+        if !roles::allows(self.who.role, &command)
+            || !self.who.answers && roles::is_answer(&command)
         {
             return self.tab.send(refused(request, Reason::Role, NOT_YOURS));
         }
@@ -797,7 +798,7 @@ impl Session {
                 }
                 // Who only reads asks for nothing.
                 self.opening = conversation_id
-                    .filter(|_| self.who.role != Role::Viewer)
+                    .filter(|_| self.who.role > Role::Viewer)
                     .map(|id| core.open_ahead(id, self.who.person.clone()));
             }
             Command::Home => {
@@ -922,6 +923,16 @@ impl Session {
             }
             Command::ReadyBots => return Ok(Some(Payload::ReadyBots(&READY_BOTS))),
             Command::AddBot { bot } => core.add_bot(self.who.person.clone(), bot).await?,
+            Command::ReadyTeams => return Ok(Some(Payload::ReadyTeams(&READY_TEAMS))),
+            Command::MakeTeam { team } => core.make_team(self.who.person.clone(), team).await?,
+            Command::LinkTeam {
+                conversation_id,
+                linked,
+                app,
+            } => {
+                let person = self.who.person.clone();
+                core.link_team(person, conversation_id, linked, app).await?;
+            }
             Command::StartAssistant {
                 bot,
                 conversation_id,
@@ -1861,7 +1872,10 @@ impl Session {
                 match opened {
                     Ok((open, beside)) => {
                         follow.push(id.clone());
-                        frames.push(snapshot(&moment, open, beside));
+                        frames.push(match self.who.role {
+                            Role::Guest => snapshot(&moment, said_only(open), LongView::default()),
+                            _ => snapshot(&moment, open, beside),
+                        });
                     }
                     // Anything else matters more than a conversation that is not there.
                     Err(error) => {
@@ -1905,6 +1919,9 @@ impl Session {
             let frame = match page {
                 Ok(mut page) => {
                     moment.settle(&mut page.messages);
+                    if self.who.role == Role::Guest {
+                        bare(&mut page.messages);
+                    }
                     let older = Older {
                         messages: page.messages,
                         has_older: page.has_older,
@@ -1917,6 +1934,25 @@ impl Session {
                 return;
             }
         }
+    }
+}
+
+/// A conversation as a guest reads it: what was said and the meetings, without what was done on
+/// the machine or kept with it.
+fn said_only(mut open: OpenConversation) -> OpenConversation {
+    bare(&mut open.latest.messages);
+    open.attachments.clear();
+    open.changes = None;
+    open.calls.clear();
+    open
+}
+
+fn bare(messages: &mut [Message]) {
+    for message in messages {
+        message.steps.clear();
+        message.approval = None;
+        message.sourced = false;
+        message.adjustments.clear();
     }
 }
 

@@ -16,8 +16,8 @@
 
   function under(point: MeetingPoint): string {
     const due = point.due && dueDay(point.due, roughNow())
-    if (!point.agentId) return due ?? ''
-    const { name } = app.agent(point.agentId)
+    const name = point.agentId ? app.agent(point.agentId).name : point.person
+    if (!name) return due ?? ''
     return due ? t.meetings.until(name, due) : name
   }
 </script>

@@ -14,6 +14,8 @@ const MOST_ROWS: usize = 50;
 const MOST_POINTS: usize = 12;
 const MOST_NUMBERS: usize = 4;
 const MOST_CHECKS: usize = 40;
+const MOST_DATES: usize = 12;
+const MOST_PARTS: usize = 8;
 /// Characters of a title, a label or a cell.
 const LINE: usize = 120;
 const TEXT: usize = 2_000;
@@ -69,6 +71,29 @@ pub enum Body {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<String>,
     },
+    /// Something that left what is usual, with what the bot of it needs from the person.
+    Alert {
+        title: String,
+        text: String,
+        /// The name of the bot it is of.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bot: Option<String>,
+        /// What the button says, and what it asks the bot.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ask: Option<String>,
+    },
+    /// What comes, by date.
+    Dates {
+        title: String,
+        items: Vec<Dated>,
+    },
+    /// How far each of several things got.
+    Progress {
+        title: String,
+        items: Vec<Part>,
+    },
     /// A picture the person sent to the conversation.
     Image {
         file: AttachmentId,
@@ -92,6 +117,27 @@ pub struct Number {
 pub enum Tone {
     Good,
     Attention,
+    Urgent,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dated {
+    /// `YYYY-MM-DD`.
+    pub day: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub label: String,
+    pub done: u32,
+    pub of: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,7 +184,10 @@ impl Body {
     #[must_use]
     pub fn title(&self) -> Option<&str> {
         match self {
-            Self::Chart { title, .. } => Some(title),
+            Self::Chart { title, .. }
+            | Self::Alert { title, .. }
+            | Self::Dates { title, .. }
+            | Self::Progress { title, .. } => Some(title),
             Self::Table { title, .. }
             | Self::Checklist { title, .. }
             | Self::Text { title, .. } => title.as_deref(),
@@ -217,6 +266,47 @@ impl Body {
                     _ => Ok(()),
                 }
             }
+            Self::Alert {
+                title,
+                text,
+                bot,
+                label,
+                ask,
+            } => {
+                line("the title", title)?;
+                sized("the text", text, ASK)?;
+                optional(bot.as_deref())?;
+                match (label, ask) {
+                    (Some(label), Some(ask)) => {
+                        line("the label", label)?;
+                        sized("what it asks", ask, ASK)
+                    }
+                    (None, None) => Ok(()),
+                    _ => Err("a button of a warning has label and ask".to_owned()),
+                }
+            }
+            Self::Dates { title, items } => {
+                line("the title", title)?;
+                count("dates", items.len(), MOST_DATES)?;
+                items.iter().try_for_each(|item| {
+                    if !is_day(&item.day) {
+                        return Err("a day is YYYY-MM-DD".to_owned());
+                    }
+                    line("what happens", &item.title)?;
+                    optional(item.note.as_deref())?;
+                    optional(item.bot.as_deref())
+                })
+            }
+            Self::Progress { title, items } => {
+                line("the title", title)?;
+                count("parts", items.len(), MOST_PARTS)?;
+                items.iter().try_for_each(|item| {
+                    line("a label", &item.label)?;
+                    (item.of > 0 && item.done <= item.of)
+                        .then_some(())
+                        .ok_or_else(|| "a part is done from 0 to all of it".to_owned())
+                })
+            }
             Self::Image { file: _, alt } => line("what the picture shows", alt),
         }
     }
@@ -261,6 +351,18 @@ fn plain(what: &str, text: &str, most: usize, lines: bool) -> Result<(), String>
         return Err(format!("{what} has characters that are not text"));
     }
     Ok(())
+}
+
+fn is_day(day: &str) -> bool {
+    let mut parts = day.splitn(3, '-');
+    let mut number = |digits: usize| {
+        let part = parts.next().filter(|part| part.len() == digits)?;
+        part.parse::<u16>().ok()
+    };
+    matches!(
+        (number(4), number(2), number(2)),
+        (Some(_), Some(1..=12), Some(1..=31))
+    )
 }
 
 fn is_time(at: &str) -> bool {

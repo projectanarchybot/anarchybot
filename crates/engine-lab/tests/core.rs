@@ -28,6 +28,8 @@ mod cost;
 mod firm;
 #[path = "core/flows.rs"]
 mod flows;
+#[path = "core/guests.rs"]
+mod guests;
 #[path = "core/house.rs"]
 mod house;
 #[path = "core/in_day.rs"]
@@ -68,6 +70,8 @@ mod sources;
 mod steering;
 #[path = "core/team.rs"]
 mod team;
+#[path = "core/teams.rs"]
+mod teams;
 #[path = "core/trust.rs"]
 mod trust;
 #[path = "core/waits.rs"]

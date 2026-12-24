@@ -69,6 +69,9 @@
   }
   const quickNote = lazy(() => import('./things/QuickNote.svelte'))
 
+  const newTeamPage = lazy(() => import('./teams/NewTeamPage.svelte'))
+  const teamPanel = lazy(() => import('./teams/TeamPanel.svelte'))
+  const linkDialog = lazy(() => import('./teams/LinkDialog.svelte'))
   const meetingPage = lazy(() => import('./meetings/PlanPage.svelte'))
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
   const callBar = lazy(() => import('./calls/CallBar.svelte'))
@@ -197,7 +200,12 @@
     {#await entering() then { default: Entering }}<Entering {expired} />{/await}
   {/if}
 {:else if workspace}
-  {#if starting && step !== undefined}
+  {#if app.guest}
+    <!-- The group they were invited to, and nothing else of the program. -->
+    <div class="flex h-full gap-3 mid:p-3">
+      {#if app.current}<Conversation conversation={app.current} />{:else}{@render blank()}{/if}
+    </div>
+  {:else if starting && step !== undefined}
     {#await preparing() then { default: Preparing }}<Preparing {workspace} {step} />{/await}
   {:else if starting}
     {#await firstBot() then { default: FirstBot }}<FirstBot {workspace} />{/await}
@@ -238,6 +246,17 @@
         {#await ofLife[app.route.page]() then { default: Page }}<Page {workspace} />{/await}
       {:else if app.route.page === 'prontos'}
         {#await readyPage() then { default: ReadyPage }}<ReadyPage {workspace} />{/await}
+      {:else if app.route.page === 'team'}
+        {const team = $derived(workspace.teams?.find((one) => one.conversationId === (app.route.page === 'team' ? app.route.id : undefined)))}
+        {#if team}
+          {#await teamPanel() then { default: TeamPanel }}
+            {#key team.conversationId}<TeamPanel {workspace} {team} />{/key}
+          {/await}
+        {:else if app.route.id === undefined && app.manages}
+          {#await newTeamPage() then { default: NewTeamPage }}<NewTeamPage {workspace} />{/await}
+        {:else}
+          {@render blank()}
+        {/if}
       {:else if app.route.page === 'folder' && narrow.current}
         {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
       {:else if app.route.page === 'settings'}
@@ -319,6 +338,12 @@
   {/if}
   {#if app.searching}
     {#await search() then { default: Search }}<Search />{/await}
+  {/if}
+  {#if app.linking}
+    {const team = $derived(workspace.teams?.find((one) => one.conversationId === app.linking))}
+    {#if team && app.owns}
+      {#await linkDialog() then { default: LinkDialog }}<LinkDialog {workspace} {team} />{/await}
+    {/if}
   {/if}
   {#if app.assembling}
     {#await assembleDialog() then { default: AssembleDialog }}<AssembleDialog {workspace} />{/await}
