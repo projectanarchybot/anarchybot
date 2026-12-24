@@ -6,7 +6,6 @@
   const guestDialog = later(() => import('./GuestDialog.svelte'))
   const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
   const apartSheet = lazy(() => import('../inside/ApartSheet.svelte'))
-  const keptLines = lazy(() => import('./KeptLines.svelte'))
   // The drawings of some of its lines, which the first screen does not download.
   const moreIcons = later(() => import('../ui/moreIcons'))
 </script>
@@ -16,6 +15,7 @@
   import type { ConversationView } from '../lib/conversation.svelte'
   import { foldersOf } from '../folders/folders'
   import { browserHref, pinsHref } from '../lib/route'
+  import { loadConversing } from './loadConversing'
   import { loadLong } from './loadLong'
   import { t } from '../lib/texts'
   import { hangUnder } from '../ui/hang'
@@ -114,7 +114,7 @@
     {/if}
     <!-- Drawn once the menu was opened, and left there: a link taken out as it is pressed downloads nothing. -->
     {#if kept && extra}
-      {#await keptLines() then { default: KeptLines }}<KeptLines {conversation} {choose} oncopied={(said) => (copied = said)} />{/await}
+      {#await loadConversing() then { KeptLines }}<KeptLines {conversation} {choose} oncopied={(said) => (copied = said)} />{/await}
     {/if}
     {#if app.participates}
       <MenuItem name={t.conversationMenu.remove} icon="trash" danger onclick={() => choose(() => (removing = true))} />

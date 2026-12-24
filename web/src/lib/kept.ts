@@ -57,6 +57,8 @@ function write<T extends Kept>(prefix: string, name: string, value: T): void {
 export function rest(conversation: { readonly id: string; readonly draft: string }, by: string): void {
   const { id } = conversation
   clearTimeout(resting.get(id)?.timer)
+  // What was only shown is not written again: another tab may have sent it meanwhile.
+  if (conversation.draft !== '' && conversation.draft === draftOf(id, by)) return
   const save = () => {
     clearTimeout(resting.get(id)?.timer)
     resting.delete(id)
@@ -75,6 +77,8 @@ function draftOf(conversationId: string, by: string): string {
 
 /** Written down until the server says it has it, so that leaving the page meanwhile loses nothing. */
 export function sending(view: ConversationView | undefined, conversationId: string, by: string, message: Message, begins?: true): void {
+  // Sent before what writes the drafts was there: it is not a draft any more.
+  if (draftOf(conversationId, by).trim() === message.text) remembered.write(DRAFT + conversationId)
   // Nothing of one that keeps nothing; what waits for files is kept with them.
   if (view && (view.title === '' || view.uploads.length > 0)) return
   going.add(message.id)

@@ -254,10 +254,7 @@ export class App {
   /** The message looked for was gone to, or is not there: the address is the one of the conversation again. */
   reached(): void {
     this.sought = undefined
-    if (this.route.page !== 'conversation' || !this.route.messageId) return
-    this.route = { page: 'conversation', id: this.route.id }
-    this.#address = conversationHref(this.route.id)
-    history.replaceState(history.state, '', this.#address)
+    if (this.route.page === 'conversation' && this.route.messageId) location.replace(conversationHref(this.route.id))
   }
 
   /** A refusal is already logged by the connection, and everything stays where it was. */

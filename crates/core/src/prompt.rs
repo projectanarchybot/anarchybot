@@ -32,7 +32,7 @@ const BEFORE_SLOW: &str = "Before your first slow tool, say in one sentence what
     give news after a minute, thrice at most. Quick answers need neither.";
 
 /// For whoever uses the simple mode, to whom these are noise.
-const PLAIN_WORDS: &str = "Show no folder path and no tool's technical name.\n";
+const PLAIN_WORDS: &str = "Show no folder paths or tool names.\n";
 
 /// What a session is told it is, as things stand now.
 pub(crate) fn briefing(agent: &Agent, memory: &str) -> Briefing {

@@ -32,8 +32,6 @@
   const uploads = later(() => import('./Uploads.svelte'))
   // Only in the conversation of a routine.
   const learnedNotice = lazy(() => import('../routines/LearnedNotice.svelte'))
-  // Only where a message did not go.
-  const notSent = lazy(() => import('./NotSent.svelte'))
   // Only in a conversation that keeps nothing.
   const unkeptHeader = lazy(() => import('./UnkeptHeader.svelte'))
   const unkeptNotice = lazy(() => import('./UnkeptNotice.svelte'))
@@ -361,7 +359,7 @@
               <MessageRow {conversation} message={conversation.expected.answer} newest={false} joined={false} />
             {/if}
             {#if conversation.failed.length > 0}
-              {#await notSent() then { default: NotSent }}<NotSent {conversation} onleave={() => field?.focus()} />{/await}
+              {#await loadConversing() then { NotSent }}<NotSent {conversation} onleave={() => field?.focus()} />{/await}
             {/if}
           </div>
         </div>
