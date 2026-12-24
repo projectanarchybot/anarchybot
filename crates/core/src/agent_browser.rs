@@ -115,6 +115,8 @@ impl BrowserOf {
         Ok(Use {
             conversation: self.conversation.to_string(),
             agent,
+            bot: self.agent.to_string(),
+            person: person.map(|person| person.to_string()),
             folder: self.folder.clone(),
             request,
             sites: None,

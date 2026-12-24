@@ -60,14 +60,28 @@ class FromTheCar(
         semantic: Int,
     ) = notice(tag)?.let { made -> NotificationCompat.getInvisibleActions(made).find { it.semanticAction == semantic } }
 
-    private fun lastSaid(tag: String) =
+    private fun told(tag: String) =
         notice(tag)
             ?.let(NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification)
             ?.messages
-            ?.lastOrNull()
-            ?.text
-            ?.toString()
             .orEmpty()
+            .map { it.text?.toString().orEmpty() }
+
+    private fun lastSaid(tag: String) = told(tag).lastOrNull().orEmpty()
+
+    /**
+     * Told by itself: a notice that was answered keeps the end from before under what was said, and
+     * another end may still come while the bot is at work.
+     */
+    private fun endTold(tag: String) =
+        told(tag).singleOrNull() == words.botState["done"] &&
+            graph.session
+                ?.state
+                ?.value
+                ?.workspace
+                ?.live
+                .orEmpty()
+                .none { it.conversationId == tag }
 
     /** The action as it was seen: the notice may be posted again between two looks. */
     private fun awaitAction(
@@ -118,7 +132,7 @@ class FromTheCar(
 
         notices.cancelAll()
         graph.tell { send(talk, "echo pronto de novo") }
-        until("no notice of the answer") { lastSaid(talk) == words.botState["done"] }
+        until("no notice of the answer") { endTold(talk) }
         answerByVoice(talk, "echo do carro")
         until("what was said by voice did not reach the bot") {
             graph.session
@@ -130,7 +144,7 @@ class FromTheCar(
                 ?.any { it.agentId != null && it.text.startsWith("do carro") } == true
         }
         // The end of that answer is a notice of its own, which would come after the one read here.
-        until("the end of what was asked by voice was not told") { lastSaid(talk) == words.botState["done"] }
+        until("the end of what was asked by voice was not told") { endTold(talk) }
 
         val read = awaitAction("no action to mark as read", talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
         requireNotNull(read.actionIntent).send()

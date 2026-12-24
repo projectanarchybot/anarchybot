@@ -1009,7 +1009,9 @@ impl Inner {
         }
         let picture = picture.as_deref();
         // What ends every request, whether the tool has the conversation or is told it again.
+        let tab = self.tab_note(turn.id, &turn.conversation_id, &turn.agent.id);
         let last = self.driving.note(&turn.conversation_id).to_owned()
+            + tab.await
             + &day
             + &call
             + &prompt::beside(&turn.beside)

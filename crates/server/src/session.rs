@@ -461,6 +461,7 @@ impl Session {
             | Command::Pair) => {
                 return self.places(request, command);
             }
+            Command::LinkExtension => return self.link_extension(request),
             // Takes as long as an answer does.
             Command::Inside(InsideCommand::AskApart {
                 id,
@@ -1486,6 +1487,7 @@ impl Session {
             | Command::SetPrivate { .. }
             | Command::SetNetwork { .. }
             | Command::Pair
+            | Command::LinkExtension
             | Command::PreviewPorts
             | Command::OpenPreview { .. }
             | Command::ExportPlan

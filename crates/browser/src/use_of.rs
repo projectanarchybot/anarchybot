@@ -9,17 +9,23 @@ use tokio::{sync::watch, time::sleep};
 use crate::{
     BrowserError,
     act::{self, Done, Intent, site_of},
+    given::Tab,
     page::{Page, Size},
     pool::{Browsers, key_of},
     profile::Profile,
     sites::allows_site,
+    surface::Surface,
     teach::{self, Target},
     tools::Request,
-    window::{Shown, Window},
+    window::{Shown, Window, of_new_site},
 };
 
 /// How long where it is about to act shows before it acts.
 const POINTING: Duration = Duration::from_millis(400);
+/// Of the tab the person gave: no window of the program shows it, so nothing is handed over.
+const THEIRS: &str = "Nothing was done: passwords, codes, payments and whatever else only the \
+    person does are done by them, in their own tab. Do not hand a browser over: say in your answer \
+    what they are to do there, and go on once they say it is done.";
 const NO_PAGE: &str = "There is no page open. Open an address first.";
 const TAKEN: &str = "The person took the browser over and did things in it, so nothing was done. \
     Read the page again before going on.";
@@ -43,7 +49,11 @@ struct Allowed<'a> {
 #[derive(Debug, Clone)]
 pub struct Use {
     pub conversation: String,
+    /// The profile it uses, which is of the bot, and of the person when it is not their own.
     pub agent: String,
+    /// The bot, and who the turn answers, when it answers one.
+    pub bot: String,
+    pub person: Option<String>,
     /// Where the agent works: what is downloaded goes there, and the apps of its project are
     /// reached.
     pub folder: PathBuf,
@@ -57,6 +67,20 @@ pub struct Use {
 impl Browsers {
     /// What this use would do and take, without doing it and without starting a browser.
     pub async fn inspect(&self, using: &Use) -> Intent {
+        if let Some(tab) = self.tab_of(using) {
+            let url = tab.url();
+            let found = act::intend(Some(Surface::Given(&tab)), &url, &using.request).await;
+            let found = match found {
+                Ok(found) => found,
+                Err(_) => unread(using).await,
+            };
+            let mut found = of_new_site(found, &tab.sites());
+            // What only the person does asks nothing here: they are told in the answer.
+            if found.needs == Needs::Person {
+                found.needs = Needs::Nothing;
+            }
+            return found;
+        }
         let window = self.window(&using.conversation);
         let shown = window.shown_to(using);
         if let Some(shown) = &shown
@@ -69,16 +93,7 @@ impl Browsers {
         // A page that does not answer is found out when it is used.
         let found = match found {
             Ok(found) => found,
-            Err(_) => intent(None, &using.request)
-                .await
-                .unwrap_or_else(|_| Intent {
-                    deed: using.request.deed(),
-                    on: String::new(),
-                    at: String::new(),
-                    needs: Needs::Person,
-                    site: None,
-                    last: None,
-                }),
+            Err(_) => unread(using).await,
         };
         window.needs(found)
     }
@@ -86,15 +101,18 @@ impl Browsers {
     /// Does it, having been allowed what `needs` says for what is at `at`, and, of a last
     /// button, what the page held when the person said yes.
     pub async fn act(&self, using: Use, needs: Needs, at: &str, stamp: Option<&str>) -> Done {
+        let allowed = Allowed { needs, at, stamp };
+        if let Some(tab) = self.tab_of(&using) {
+            return on_tab(&tab, &using, allowed).await;
+        }
         let window = self.window(&using.conversation);
         let mut held = window.held.subscribe();
         // The tools wait while the person has the browser.
         if held.wait_for(|held| !held).await.is_err() {
             return Done::failed(NO_PAGE);
         }
-        let allowed = Allowed { needs, at, stamp };
         let done = self.act_on(&window, &using, allowed, &mut held).await;
-        done.unwrap_or_else(|error| Done::failed(format!("It was not done: {error}.")))
+        done.unwrap_or_else(not_done)
     }
 
     async fn act_on(
@@ -151,6 +169,10 @@ impl Browsers {
         target: &Target,
         focus: bool,
     ) -> Result<Option<String>, BrowserError> {
+        // A taught step is of the bot's browser, never of a tab of the person.
+        if self.tab_of(using).is_some() {
+            return Ok(None);
+        }
         let Some(shown) = self.window(&using.conversation).shown_to(using) else {
             return Ok(None);
         };
@@ -170,22 +192,13 @@ impl Browsers {
         window: &Arc<Window>,
         shown: &Shown,
         using: &Use,
-        Allowed { needs, at, stamp }: Allowed<'_>,
+        allowed: Allowed<'_>,
         held: &mut watch::Receiver<bool>,
     ) -> Result<Done, BrowserError> {
         let deed = using.request.deed();
         let now = window.needs(intent(Some(&shown.page), &using.request).await?);
-        if let (Some(sites), Some(site)) = (&using.sites, &now.site)
-            && !allows_site(sites, &format!("https://{site}"))
-        {
-            return Ok(Done::failed(OUTSIDE_SITES));
-        }
-        let another_site = now.needs == Needs::NewSite && now.site != site_of(at);
-        if now.needs != Needs::Person && (now.needs > needs || another_site) {
-            return Ok(Done::failed(CHANGED));
-        }
-        if now.last.as_ref().map(|last| last.stamp.as_str()) != stamp {
-            return Ok(Done::failed(CHANGED_SINCE));
+        if let Some(why) = refused(&now, &allowed, using) {
+            return Ok(Done::failed(why));
         }
         if let Some(site) = now.site {
             window.allow(site);
@@ -199,7 +212,8 @@ impl Browsers {
             // Long enough to be seen before the page changes.
             sleep(POINTING).await;
         }
-        let performing = act::perform(&shown.page, &using.request, &using.folder);
+        let on = Surface::Own(&shown.page);
+        let performing = act::perform(on, &using.request, &using.folder);
         let (done, area) = tokio::select! {
             done = performing => done?,
             // A picture hides fields while it is taken, so it is finished.
@@ -231,6 +245,72 @@ impl Browsers {
     }
 }
 
+/// Why what was allowed is no longer what would be done.
+fn refused(now: &Intent, allowed: &Allowed<'_>, using: &Use) -> Option<&'static str> {
+    if let (Some(sites), Some(site)) = (&using.sites, &now.site)
+        && !allows_site(sites, &format!("https://{site}"))
+    {
+        return Some(OUTSIDE_SITES);
+    }
+    let another_site = now.needs == Needs::NewSite && now.site != site_of(allowed.at);
+    if now.needs != Needs::Person && (now.needs > allowed.needs || another_site) {
+        return Some(CHANGED);
+    }
+    if now.last.as_ref().map(|last| last.stamp.as_str()) != allowed.stamp {
+        return Some(CHANGED_SINCE);
+    }
+    None
+}
+
+/// Does it in the tab the person gave. What is under way is given up when they take it back.
+async fn on_tab(tab: &Tab, using: &Use, allowed: Allowed<'_>) -> Done {
+    let on = Surface::Given(tab);
+    let performed = async {
+        // The person's own page is never taken elsewhere to keep to the sites.
+        if let Some(sites) = &using.sites
+            && !allows_site(sites, &tab.url())
+        {
+            return Ok(Done::failed(OUTSIDE_SITES));
+        }
+        let now = act::intend(Some(on), &tab.url(), &using.request).await?;
+        let now = of_new_site(now, &tab.sites());
+        if let Some(why) = refused(&now, &allowed, using) {
+            return Ok(Done::failed(why));
+        }
+        if now.needs == Needs::Person {
+            return Ok(Done::failed(THEIRS));
+        }
+        if let Some(site) = now.site {
+            tab.allow(site);
+        }
+        let (done, _) = act::perform(on, &using.request, &using.folder).await?;
+        Ok::<_, BrowserError>(done)
+    };
+    let done = performed.await;
+    match tab.ending() {
+        Some(ending) => Done::failed(ending.told()),
+        None => done.unwrap_or_else(not_done),
+    }
+}
+
+fn not_done(error: BrowserError) -> Done {
+    Done::failed(format!("It was not done: {error}."))
+}
+
+/// What a use is taken to do on a page that could not be read: the most careful of all.
+async fn unread(using: &Use) -> Intent {
+    intent(None, &using.request)
+        .await
+        .unwrap_or_else(|_| Intent {
+            deed: using.request.deed(),
+            on: String::new(),
+            at: String::new(),
+            needs: Needs::Person,
+            site: None,
+            last: None,
+        })
+}
+
 /// Whether the page is at a site the bot may not open, which it then leaves.
 async fn left(page: &Page, using: &Use) -> Result<bool, BrowserError> {
     let Some(sites) = &using.sites else {
@@ -248,5 +328,5 @@ async fn intent(page: Option<&Page>, request: &Request) -> Result<Intent, Browse
         Some(page) => page.place().await?.url,
         None => String::new(),
     };
-    act::intend(page, &here, request).await
+    act::intend(page.map(Surface::Own), &here, request).await
 }

@@ -39,8 +39,9 @@
   <ul class="flex flex-col gap-2">
     {#each sessions as session (session.id)}
       {const whose = $derived(app.otherPerson(session.by))}
+      {const name = $derived(session.extension ? t.access.extensionOf(session.name) : session.name)}
       <ItemRow
-        title={whose ? `${whose}, ${session.name}` : session.name}
+        title={whose ? `${whose}, ${name}` : name}
         detail={session.current ? t.access.now : `${dayOf(session.at, now())}, ${timeOfDay(session.at)}`}
       >
         {#snippet end()}
@@ -49,7 +50,7 @@
           {:else}
             <RemoveButton
               label={t.access.end}
-              title={t.access.endTitle(session.name)}
+              title={t.access.endTitle(name)}
               text={t.access.endText}
               onremove={() => void asking.run(() => app.change({ type: 'endSession', id: session.id }))}
             />

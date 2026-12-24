@@ -4,7 +4,7 @@ on:
   push:
     # What is pushed to these was tried where it came from: two of them only start a workflow of their own.
     branches-ignore: [empacotar, vozes, servidor-nucleo]
-    paths: ['web/**', '.github/workflows/web.yml']
+    paths: ['web/**', 'extension/**', 'crates/browser/src/forbidden*.json', 'crates/browser/src/fill.js', '.github/workflows/web.yml']
   workflow_dispatch:
 
 permissions:
@@ -56,7 +56,7 @@ jobs:
       - *node
       - *install
       - &build
-        run: npm run build
+        run: npm run build && npm run extension
       - run: npm run size
       # The machine already has Chrome.
       - run: npm run browser -- --shard ${{ matrix.part }}/5

@@ -40,6 +40,7 @@ impl Fixture {
             name: "Firefox".to_owned(),
             seen_at: 9,
             person_id: person.clone(),
+            extension: false,
         };
         let entered = self
             .store

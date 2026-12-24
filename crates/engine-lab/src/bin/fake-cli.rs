@@ -193,7 +193,33 @@ struct Turn<'a> {
     hear: &'a dyn Fn(bool) -> Option<String>,
 }
 
+/// The first JSON value written, whatever comes after it, as what is told after the message.
+fn first_value(input: &str) -> Value {
+    serde_json::Deserializer::from_str(input)
+        .into_iter()
+        .next()
+        .and_then(Result::ok)
+        .unwrap_or_default()
+}
+
 impl Turn<'_> {
+    /// `rest` is a tool and the rest of its input, the element being the one named `label`.
+    fn use_on(&self, label: &str, rest: &str) {
+        let (name, input) = rest.split_once(' ').unwrap_or((rest, "{}"));
+        let (page, _) = (self.call)("browser_read", &json!({}));
+        let named = format!("\"{label}\"");
+        // Each line of the page is a role, a name and `[e12]`.
+        let mark = page
+            .lines()
+            .find(|line| line.contains(&named))
+            .and_then(|line| line.rsplit_once('['))
+            .and_then(|(_, mark)| mark.split_once(']'));
+        let mut input = first_value(input);
+        input["ref"] = mark.map_or("", |(mark, _)| mark).into();
+        let (text, ok) = (self.call)(name, &input);
+        (self.say)(&format!("{} {text}", if ok { "ok:" } else { "error:" }));
+    }
+
     /// Says whether each use was allowed.
     fn use_tool(&self, kind: &str, target: &str) {
         (self.say)(if (self.act)(kind, target) {
@@ -449,6 +475,10 @@ impl Turn<'_> {
             }
             .run();
         }
+        // What the extension asks of the tab comes after these words.
+        if let Some(prompt) = self.prompt.strip_prefix("Nesta aba: ") {
+            return Turn { prompt, ..*self }.run();
+        }
         let (command, argument) = self
             .prompt
             .split_once(char::is_whitespace)
@@ -480,13 +510,7 @@ impl Turn<'_> {
             // Uses one of them: `tool name {"an":"input"}`.
             "tool" => {
                 let (name, input) = argument.split_once(' ').unwrap_or((argument, "{}"));
-                // What is told after the message, as a change of the memory, is not part of it.
-                let input = serde_json::Deserializer::from_str(input)
-                    .into_iter()
-                    .next()
-                    .and_then(Result::ok)
-                    .unwrap_or_default();
-                let (text, ok) = (self.call)(name, &input);
+                let (text, ok) = (self.call)(name, &first_value(input));
                 (self.say)(&format!("{} {text}", if ok { "ok:" } else { "error:" }));
                 // Interrupted while the tool was still out, it ends as such.
                 if self.stop.load(Ordering::Acquire) {
@@ -504,6 +528,16 @@ impl Turn<'_> {
                     if !matches!(end, End::Completed) {
                         return end;
                     }
+                }
+            }
+            // Uses a tool of the browser on what has this name, as the page was just read:
+            // `on "Enviar" browser_click {}`.
+            "on" => {
+                let asked = argument
+                    .strip_prefix('"')
+                    .and_then(|rest| rest.split_once("\" "));
+                if let Some((label, rest)) = asked {
+                    self.use_on(label, rest);
                 }
             }
             // Asks each of the teammates the same, one after the other: `each Ivo,Dora echo oi`.
