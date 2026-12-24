@@ -236,9 +236,13 @@ test('the words of a video in the tab given come from its captions, or from its 
     await ask(panel, 'tool browser_video {}')
     await answered(panel, page, 'Bom dia a todos')
 
+    const link = panel.getByRole('link', { name: 'Ver a conversa' })
+    const first = (await link.getAttribute('href'))!
     await tab.goto(sites.mute)
     await browser2.trigger(tab)
     await ask(panel, 'tool browser_video {}')
+    // Until the server says which conversation this is, the link still leads to the one before.
+    await expect(link).not.toHaveAttribute('href', first)
     await answered(panel, page, 'Lembra de pagar a conta de luz sexta.')
     expect(await tab.locator('video').evaluate((video: HTMLVideoElement) => video.played.length)).toBe(0)
   } finally {

@@ -14,16 +14,16 @@ use super::*;
 const RATE: u32 = 16_000;
 
 /// Loud but for a fifth of a second at the thirteenth.
-fn clip(seconds: u32, rate: u32) -> Vec<u8> {
-    let quiet = 13 * rate..13 * rate + rate / 5;
-    let samples: Vec<u8> = (0..seconds * rate)
+fn clip(seconds: u32) -> Vec<u8> {
+    let quiet = 13 * RATE..13 * RATE + RATE / 5;
+    let samples: Vec<u8> = (0..seconds * RATE)
         .flat_map(|at| {
             let loud: i16 = if at / 30 % 2 == 0 { 8_000 } else { -8_000 };
             let sample = if quiet.contains(&at) { 0 } else { loud };
             sample.to_le_bytes()
         })
         .collect();
-    wav_file(rate, &samples)
+    wav_file(RATE, &samples)
 }
 
 /// Captions, one every `step` seconds.
@@ -102,14 +102,13 @@ async fn lessons() -> Result<Ground> {
     for (path, page) in pages {
         router = router.route(path, get(move || async move { Html(page) }));
     }
-    let sounds = [
-        ("/clip.wav", clip(40, RATE)),
-        ("/long.wav", clip(3_700, 8_000)),
-    ];
-    for (path, sound) in sounds {
-        let serve = move || async move { ([(CONTENT_TYPE, "audio/wav")], sound) };
-        router = router.route(path, get(serve));
-    }
+    let sound = |file: Vec<u8>| ([(CONTENT_TYPE, "audio/wav")], file);
+    let short = clip(40);
+    router = router.route("/clip.wav", get(move || async move { sound(short) }));
+    // Over an hour of silence, made only when asked for: making sound takes from the browsers
+    // that start meanwhile.
+    let long = move || async move { sound(wav_file(3_000, &vec![0; 3_700 * 3_000 * 2])) };
+    router = router.route("/long.wav", get(long));
     let said = |words: [&str; 2]| captions(words.map(str::to_owned), 3);
     let files = [
         ("/pt.vtt", said(["Bom dia a todos", "Vamos começar"])),
