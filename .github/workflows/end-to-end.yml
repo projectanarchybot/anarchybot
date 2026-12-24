@@ -4,7 +4,7 @@ on:
   push:
     # What is pushed to these was tried where it came from: two of them only start a workflow of their own.
     branches-ignore: [empacotar, vozes, servidor-nucleo]
-    paths-ignore: ['android/**', 'native/**', '.github/workflows/android.yml']
+    paths-ignore: ['android/**', 'native/**', '.github/workflows/android.yml', 'ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:

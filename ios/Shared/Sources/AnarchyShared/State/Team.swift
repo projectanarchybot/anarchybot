@@ -1,0 +1,86 @@
+// What a screen reads: everything the app knows of the team at one moment.
+import Foundation
+
+private let owner = "owner"
+private let justDone: Int64 = 600_000
+
+/// A file on its way, or one the server did not take.
+public struct Sending: Sendable, Equatable, Hashable {
+    public var conversationId: String
+    public var name: String
+    public var failed: String?
+}
+
+/// A message that did not go: why, and what it said.
+public struct Refusal: Sendable, Equatable {
+    public var reason: String
+    public var text: String
+}
+
+/// The answer shown as begun before the server says so.
+public struct Expected: Sendable, Equatable {
+    public var agentId: String
+    /// The message it answers.
+    public var after: String
+}
+
+/// What a bot is doing, of all there is to say the one that matters most. As web/src/lib/state.ts.
+public enum BotState: Sendable, Equatable {
+    case waiting, working, thinking, done, listening, resting
+}
+
+public struct TeamState: Sendable, Equatable {
+    public var link = LinkState.connecting
+    public var workspace: Workspace?
+    public var home: Home?
+    public var conversations: [String: Conversation] = [:]
+    /// Messages written here that the server has not taken.
+    public var queued: Set<String> = []
+    public var refused: [String: Refusal] = [:]
+    public var sending: [Sending] = []
+    public var expected: [String: Expected] = [:]
+
+    public var me: String { workspace?.me?.id ?? owner }
+
+    /// Who can still be talked to, the person's assistant first.
+    public var bots: [Agent] {
+        let main = assistantId
+        let all = workspace?.agents.filter { !$0.removed } ?? []
+        return all.filter { $0.id == main } + all.filter { $0.id != main }
+    }
+
+    private var mode: Mode? { workspace?.modes.first { $0.personId == me } }
+
+    public var assistantId: String? { mode?.assistantId }
+
+    public var myName: String {
+        if let called = home?.callsMe, !called.isEmpty { return called }
+        return mode?.callsMe ?? workspace?.people.first { $0.id == me }?.name ?? ""
+    }
+
+    public func agent(_ id: String) -> Agent {
+        workspace?.agents.first { $0.id == id } ?? Agent(id: id)
+    }
+
+    public func stateOf(_ agentId: String, now: Int64) -> BotState {
+        guard let workspace else { return .resting }
+        if workspace.requests.contains(where: { $0.agentId == agentId }) { return .waiting }
+        let working = workspace.live.lazy.map(\.activity).first { $0.agentId == agentId && $0.state == "working" }
+        if let working { return working.step != nil || working.writing ? .working : .thinking }
+        if let freeSince = agent(agentId).freeSince, now - freeSince < justDone { return .done }
+        return assistantId == agentId ? .listening : .resting
+    }
+
+    /// Who answers, where that is certain: one bot is called, or there is only one, and it has nothing else
+    /// to do. Where the server still chooses, or the turn waits, it says so itself.
+    func certainAnswerer(_ conversationId: String, _ text: String) -> String? {
+        guard link == .online, let conversation = conversations[conversationId] else { return nil }
+        let called = bots.filter { text.contains("@\($0.name)") }.map(\.id)
+        let answering = called.isEmpty ? conversation.agentIds : called
+        guard answering.count == 1, let only = answering.first else { return nil }
+        let busy =
+            conversation.activities.contains { ["working", "waiting", "queued"].contains($0.state) }
+            || workspace?.live.contains { $0.activity.agentId == only && $0.activity.state == "working" } == true
+        return busy ? nil : only
+    }
+}

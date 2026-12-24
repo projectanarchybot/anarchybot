@@ -1,0 +1,46 @@
+// What the app says of times and of the steps of a bot, in the words of the web.
+import Foundation
+
+public func words(for language: String) -> any Words {
+    language.hasPrefix("pt") ? PtWords() : EnWords()
+}
+
+extension Words {
+    public func stepName(_ kind: String, form: Int = 0) -> String {
+        step[kind].flatMap { $0.indices.contains(form) ? $0[form] : nil } ?? kind
+    }
+
+    public func doing(_ doing: Doing) -> String {
+        "\(stepName(doing.kind)) \(doing.target)".trimmingCharacters(in: .whitespaces)
+    }
+
+    public func request(_ kind: String) -> String {
+        kind == "press" ? mayISend : requestNames[kind] ?? kind
+    }
+
+    /// The hour for today, "ontem" for the day before and the date for the rest.
+    public func when(_ at: Int64, locale: Locale, now: Date = Date(), calendar: Calendar = .current) -> String {
+        if at <= 0 { return "" }
+        let date = Date(timeIntervalSince1970: Double(at) / 1000)
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = calendar.timeZone
+        if calendar.isDate(date, inSameDayAs: now) {
+            formatter.timeStyle = .short
+        } else if let before = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: before) {
+            return yesterday
+        } else {
+            formatter.dateStyle = .short
+        }
+        return formatter.string(from: date)
+    }
+}
+
+/// How long a step took, as the web writes it.
+public func took(_ ms: Int64, locale: Locale) -> String {
+    let total = Int((Double(ms) / 1000).rounded())
+    if ms < 10_000 { return String(format: "%.1f s", locale: locale, Double(ms) / 1000) }
+    if total < 60 { return "\(total) s" }
+    if total % 60 == 0 { return "\(total / 60) min" }
+    return "\(total / 60) min \(total % 60) s"
+}

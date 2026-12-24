@@ -2,21 +2,24 @@
 // icons, the faces of the bots and the mark.
 //
 // It reads into a neutral shape first (`tokens.json` and `words.json`, which any system can use) and then writes what
-// Android reads. Another system adds a writer of its own beside `kotlin.mjs`.
+// one system reads, each with a writer of its own.
 //
-// `node native/from-web.mjs <out>` writes `<out>/neutral`, `<out>/kotlin` and `<out>/res`.
+// `node native/from-web.mjs <out> [apple]` writes `<out>/neutral` and, for Android, `<out>/kotlin` and `<out>/res`;
+// for the iPhone, `<out>/apple`.
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAndroid } from './kotlin.mjs'
 import { readWeb } from './read-web.mjs'
+import { writeApple } from './swift.mjs'
 
-const [out] = process.argv.slice(2)
-if (!out) throw new Error('usage: node native/from-web.mjs <out>')
+const [out, system] = process.argv.slice(2)
+if (!out) throw new Error('usage: node native/from-web.mjs <out> [apple]')
 
 const { words, tokens } = await readWeb()
 rmSync(out, { recursive: true, force: true })
 mkdirSync(join(out, 'neutral'), { recursive: true })
 writeFileSync(join(out, 'neutral/words.json'), JSON.stringify(words, null, 1))
 writeFileSync(join(out, 'neutral/tokens.json'), JSON.stringify(tokens, null, 1))
-writeAndroid(out, words, tokens)
+const write = system === 'apple' ? writeApple : writeAndroid
+write(out, words, tokens)

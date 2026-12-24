@@ -1,0 +1,84 @@
+name: iOS
+
+on:
+  push:
+    # Only where the app is changed, where work is joined and in what is out.
+    branches: ['ios*', 'juntar-*', main]
+    paths:
+      - 'ios/**'
+      - 'native/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Trixie has a libcurl that speaks WebSocket, which the Foundation of Linux takes from the system.
+  SWIFT: swift:6.4-trixie
+
+jobs:
+  shared:
+    name: The shared package, on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The words, colours and drawings are read from the sources of the web with its TypeScript.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: web
+      - name: The Android generator writes what it wrote
+        run: |
+          git fetch --depth=1 origin juntar-celular
+          mkdir -p "$RUNNER_TEMP/before/native"
+          for file in from-web read-web kotlin; do
+            git show "FETCH_HEAD:native/$file.mjs" > "$RUNNER_TEMP/before/native/$file.mjs"
+          done
+          ln -s "$PWD/web" "$RUNNER_TEMP/before/web"
+          node "$RUNNER_TEMP/before/native/from-web.mjs" "$RUNNER_TEMP/before/out"
+          node native/from-web.mjs "$RUNNER_TEMP/after"
+          diff -r "$RUNNER_TEMP/before/out" "$RUNNER_TEMP/after"
+      - name: Words, colours and drawings from the web
+        if: ${{ !cancelled() }}
+        run: ios/ci/generate
+
+      - name: Server with the imitated engine
+        if: ${{ !cancelled() }}
+        run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice
+      - name: Unit tests, and the client against the real server
+        if: ${{ !cancelled() }}
+        run: |
+          code=$(android/ci/serve 4201)
+          docker run --rm --network host -v "$PWD:$PWD" -w "$PWD/ios/Shared" \
+            -e ANARCHY_ORIGIN=http://127.0.0.1:4201 -e ANARCHY_CODE="$code" "$SWIFT" bash -c \
+            'apt-get update -qq && apt-get install -qq -y libsqlite3-dev > /dev/null && swift test -Xswiftc -warnings-as-errors'
+
+      - name: Format
+        if: ${{ !cancelled() }}
+        run: |
+          mapfile -t files < <(git ls-files 'ios/*.swift')
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SWIFT" bash -c \
+            'swift format format --in-place "$@" && swift format lint --strict "$@"' format "${files[@]}" \
+            || failed=1
+          git diff --exit-code > "$RUNNER_TEMP/format.patch" || failed=1
+          cat "$RUNNER_TEMP/format.patch"
+          [ -z "${failed:-}" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: format
+          path: ${{ runner.temp }}/format.patch
+          if-no-files-found: ignore
+          retention-days: 7

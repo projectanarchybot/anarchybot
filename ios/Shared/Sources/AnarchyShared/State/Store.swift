@@ -1,0 +1,18 @@
+// What is kept on the device, so that what was seen opens at once and without the internet.
+
+public struct Kept: Sendable {
+    public var workspace: Workspace?
+    public var home: Home?
+    public var conversations: [Conversation]
+}
+
+@TeamActor
+public protocol Store: Outbox {
+    func load() -> Kept
+    func keep(_ workspace: Workspace)
+    func keep(_ home: Home)
+    func keep(_ conversation: Conversation)
+    /// Whatever conversation is not among these is taken off the device.
+    func keepOnly(_ conversationIds: Set<String>)
+    func erase()
+}

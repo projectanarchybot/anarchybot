@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Writes what the app reads of the web: see native/from-web.mjs.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+rm -rf build/from-web Shared/Sources/AnarchyShared/Generated App/Generated
+node ../native/from-web.mjs build/from-web apple
+mkdir -p Shared/Sources/AnarchyShared/Generated App
+cp build/from-web/apple/shared/*.swift Shared/Sources/AnarchyShared/Generated/
+cp -R build/from-web/apple/app App/Generated
