@@ -55,10 +55,11 @@ pub(crate) fn automation_tool() -> OfferedTool {
 }
 
 fn flow_tool() -> OfferedTool {
+    // Few words, as the main assistant is told of this in every turn.
     let way = json!({"type": "object", "properties": {
         "to": {"type": "integer"},
         "if": {"type": "string"},
-    }, "required": ["to"]});
+    }});
     let step = json!({"type": "object", "properties": {
         "bot": {"type": "string"},
         "do": {"type": "string"},
@@ -67,33 +68,26 @@ fn flow_tool() -> OfferedTool {
         "ways": {"type": "array", "items": way},
         "back": {"type": "object", "properties": {
             "to": {"type": "integer"}, "times": {"type": "integer"},
-        }, "required": ["to", "times"]},
+        }},
         "deadline": {"type": "object", "properties": {
             "minutes": {"type": "integer"},
-            "then": {"type": "string", "enum": ["remind", "hand", "tell"]},
-        }, "required": ["minutes", "then"]},
+            "then": {"enum": ["remind", "hand", "tell"]},
+        }},
     }, "required": ["do"]});
     OfferedTool::new(
         FLOW,
-        "Proposes a flow of steps the person starts. The person accepts it.",
+        "Proposes a flow. The person accepts it.",
         &[
             ("name", json!({"type": "string"})),
             (
                 "steps",
                 json!({"type": "array", "items": step, "description":
-                "No bot: the person does it. ask: a yes first. ways: none goes to the next; \
-                 `to` counts from 1; several with `if` choose one, without it all begin at once, \
-                 and where they meet waits for all. back: may send back to an earlier `to` when \
-                 not good, 1-5 times"}),
+                "No bot: the person. ask: yes first. ways (`to` from 1): with `if` one is chosen, \
+                 else all run at once and join. back: redo from `to`, 1-5 times. retries 0-2, \
+                 hand (another bot): on failure"}),
             ),
-            (
-                "retries",
-                json!({"type": "integer", "description": "0-2, when a service fails"}),
-            ),
-            (
-                "hand",
-                json!({"type": "boolean", "description": "Another bot takes a step that fails"}),
-            ),
+            ("retries", json!({"type": "integer"})),
+            ("hand", json!({"type": "boolean"})),
         ],
         &["name", "steps"],
     )

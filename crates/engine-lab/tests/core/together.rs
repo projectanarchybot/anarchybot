@@ -81,11 +81,13 @@ async fn started_party(middle: impl FnOnce(&AgentId, &AgentId) -> [FlowStep; 2])
     })
 }
 
+/// How many answers the bot wrote. A step that asks to begin leaves a message with no text, which
+/// holds the card of the request.
 async fn answers_of(team: &Team, id: &ConversationId, agent: &AgentId) -> Result<usize> {
     let messages = messages(team, id).await?;
     Ok(messages
         .iter()
-        .filter(|one| one.agent_id.as_ref() == Some(agent))
+        .filter(|one| one.agent_id.as_ref() == Some(agent) && !one.text.is_empty())
         .count())
 }
 
