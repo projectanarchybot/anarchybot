@@ -40,6 +40,9 @@ internal const val PADDING = 16
 /** Of what is one line high. */
 internal const val LOW_PADDING = 10
 
+/** The height of a button. */
+internal const val PRESS = 44
+
 fun GlanceModifier.shape(
     drawable: Int,
     color: ColorProvider,
@@ -143,7 +146,7 @@ fun Press(
     Box(
         modifier
             .width(width)
-            .height(44.dp)
+            .height(PRESS.dp)
             .shape(R.drawable.widget_round_22, fill)
             .clickable(paint.action(key.tap))
             .said(key.label),

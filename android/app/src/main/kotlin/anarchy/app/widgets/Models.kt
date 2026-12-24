@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.layout.Alignment
@@ -205,7 +206,10 @@ fun Said(
             Column {
                 Say(paint, said.title, Type.Title, inside() - 64.dp, lines = 2)
                 val tone = if (said.waits) paint.color { orangeInk } else paint.color { muted }
-                Say(paint, said.line, Type.Note, inside() - 64.dp, tone, lines = 2)
+                // With very large letters the second line would push the buttons out of the card.
+                val line = (Type.Note.line * LocalContext.current.resources.configuration.fontScale).toInt()
+                val lines = if (said.keys.isEmpty() || fitting(PRESS, line) > 2) 2 else 1
+                Say(paint, said.line, Type.Note, inside() - 64.dp, tone, lines = lines)
             }
         }
         Spacer(GlanceModifier.defaultWeight())

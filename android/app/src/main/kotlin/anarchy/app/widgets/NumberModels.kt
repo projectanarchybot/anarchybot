@@ -7,6 +7,7 @@ import anarchy.shared.glance.Scene
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalContext
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -16,6 +17,9 @@ import androidx.glance.layout.height
 
 private const val NUMBER = 41
 private const val HEAD = 44
+
+/** What the icon and the bar take of the card of the money. */
+private const val AROUND_AMOUNT = 54
 
 /** What the label and the value of a number leave for each other. */
 private const val VALUE = 0.55f
@@ -31,7 +35,12 @@ fun Spending(
             IconOf(paint, Icons.wallet, 40, "green")
             Spacer(GlanceModifier.defaultWeight())
             Say(paint, money.amount, Type.Value, inside())
-            Say(paint, money.note, Type.Note, inside(), paint.color(if (money.over) "orangeInk" else "muted"), lines = 2)
+            // With very large letters a second line would push the bar out of the card.
+            val scale = LocalContext.current.resources.configuration.fontScale
+            val taken = AROUND_AMOUNT + (Type.Value.line * scale).toInt()
+            val lines = if (money.part == null || fitting(taken, (Type.Note.line * scale).toInt()) >= 2) 2 else 1
+            val tone = paint.color(if (money.over) "orangeInk" else "muted")
+            Say(paint, money.note, Type.Note, inside(), tone, lines = lines)
             money.part?.let {
                 Gap(6)
                 Bar(paint, it, if (money.over) "orange" else "green", inside())
