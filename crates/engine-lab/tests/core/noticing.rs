@@ -1,14 +1,12 @@
 //! What the bots learn by themselves from conversations that went quiet, and from the skills.
 
 use anarchy_core::{Pace, SkillVerdict};
-use anarchy_store::{
-    Color, FolderId, Proposal, QUIET_AFTER, READINGS_A_DAY, SkillDraft, SkillFindingKind,
-    SkillIcon, SkillId,
-};
+use anarchy_store::{FolderId, Proposal, QUIET_AFTER, READINGS_A_DAY, SkillFindingKind};
 use serde_json::json;
 
 use super::{
     limits::{claude_answer, limit_of, signed_in},
+    skills::draft,
     *,
 };
 
@@ -277,24 +275,11 @@ async fn a_day_has_at_most_ten_readings_and_each_is_small() -> Result<()> {
     Ok(())
 }
 
-fn skill(name: &str, text: &str, agent_ids: &[&AgentId]) -> SkillDraft {
-    SkillDraft {
-        id: SkillId::random(),
-        name: name.to_owned(),
-        about: "Confere a conta".to_owned(),
-        text: text.to_owned(),
-        icon: SkillIcon::Flask,
-        color: Color::Green,
-        version: 0,
-        agent_ids: agent_ids.iter().copied().cloned().collect(),
-    }
-}
-
 #[tokio::test]
 async fn a_correction_made_twice_changes_the_skill_once() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let draft = skill("Conferir conta", "- Abra a pagina", &[&nina]);
-    team.core.save_skill(draft.clone(), None).await?;
+    let skill = draft("Conferir conta", "- Abra a pagina", &[&nina]);
+    team.core.save_skill(skill.clone(), None).await?;
     let read = format!("tool read_skill {}", json!({ "name": "Conferir conta" }));
     let correcting = [
         read.as_str(),
@@ -309,7 +294,7 @@ async fn a_correction_made_twice_changes_the_skill_once() -> Result<()> {
     let proposals = team.core.skills(owner()).await?.proposals;
     let proposal = proposals.first().context("nothing proposed")?;
     assert_eq!(proposals.len(), 1);
-    assert_eq!(proposal.skill_id, Some(draft.id.clone()));
+    assert_eq!(proposal.skill_id, Some(skill.id.clone()));
     assert_eq!(proposal.text, "- Abra a pagina\n- Parar no primeiro erro\n");
     assert_eq!(proposal.reason, "Você pediu duas vezes");
 
@@ -343,9 +328,9 @@ async fn without_a_skill_a_correction_is_a_note_for_the_bot() -> Result<()> {
 async fn skills_are_looked_over_weekly_and_what_was_dismissed_stays_so() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     let steps = "- Entrar na pagina da luz\n- Comparar com os ultimos meses";
-    let first = skill("Conferir conta", steps, &[&nina]);
-    let second = skill("Conferir conta de luz", steps, &[]);
-    let used = skill("Regar plantas", "- Regar de manha cedo", &[&nina]);
+    let first = draft("Conferir conta", steps, &[&nina]);
+    let second = draft("Conferir conta de luz", steps, &[]);
+    let used = draft("Regar plantas", "- Regar de manha cedo", &[&nina]);
     for draft in [&first, &second, &used] {
         team.core.save_skill(draft.clone(), None).await?;
     }
@@ -379,8 +364,8 @@ async fn joining_two_skills_shows_the_text_before_keeping_it() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     let ivo = team.agent("Ivo", Engine::Claude).await?;
     let steps = "- Entrar na pagina da luz\n- Comparar com os ultimos meses";
-    let first = skill("Conferir conta", steps, &[&nina]);
-    let second = skill("Conferir conta de luz", steps, &[&ivo]);
+    let first = draft("Conferir conta", steps, &[&nina]);
+    let second = draft("Conferir conta de luz", steps, &[&ivo]);
     for draft in [&first, &second] {
         team.core.save_skill(draft.clone(), None).await?;
     }

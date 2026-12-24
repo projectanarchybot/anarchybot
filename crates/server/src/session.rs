@@ -581,29 +581,20 @@ impl Session {
 
     /// A model is asked, and the tab goes on meanwhile.
     fn learn(&self, request: u64, conversation_id: ConversationId, message_id: MessageId) {
-        let app = Arc::clone(&self.app);
-        let sender = self.tab.sender();
-        let person = self.who.person.clone();
-        self.app.spawn(async move {
-            let learned = app.core.learn(person, conversation_id, message_id).await;
-            sender.send(reply(
-                request,
-                learned.map(|learned| Some(Payload::LearnedSkill(learned))),
-            ));
+        self.later(request, |app, who| async move {
+            let learned = app
+                .core
+                .learn(who.person, conversation_id, message_id)
+                .await;
+            learned.map(Payload::LearnedSkill)
         });
     }
 
     /// Asked of a model too.
     fn join_skills(&self, request: u64, id: FindingId) {
-        let app = Arc::clone(&self.app);
-        let sender = self.tab.sender();
-        let person = self.who.person.clone();
-        self.app.spawn(async move {
-            let joined = app.core.join_skills(person, id).await;
-            sender.send(reply(
-                request,
-                joined.map(|joined| Some(Payload::JoinedSkill(joined))),
-            ));
+        self.later(request, |app, who| async move {
+            let joined = app.core.join_skills(who.person, id).await;
+            joined.map(Payload::JoinedSkill)
         });
     }
 
