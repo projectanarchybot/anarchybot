@@ -89,12 +89,25 @@ impl Store {
     /// # Errors
     ///
     /// Fails when no run of that id is going on.
-    pub async fn pause_run(&self, run: FlowRunId, paused: bool) -> Result<Held, StoreError> {
+    pub async fn pause_run(
+        &self,
+        run: FlowRunId,
+        paused: bool,
+        at: i64,
+    ) -> Result<Held, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE flow_runs SET paused = ?2 WHERE id = ?1 AND state = 'running'
-                RETURNING conversation_id";
+            // What the person holds does not count against the deadline of a step.
+            if !paused {
+                let sql = "UPDATE flow_run_steps SET extra = extra + max(0, ?2 - r.held_at)
+                    FROM flow_runs r WHERE r.id = flow_run_steps.run_id AND r.id = ?1
+                        AND r.held_at IS NOT NULL AND flow_run_steps.state = 'on'";
+                connection.execute(sql, params![run, at])?;
+            }
+            let sql = "UPDATE flow_runs SET paused = ?2,
+                    held_at = iif(?2, coalesce(held_at, ?3), NULL)
+                WHERE id = ?1 AND state = 'running' RETURNING conversation_id";
             let conversation = connection
-                .query_row(sql, params![run, paused], |row| row.get(0))
+                .query_row(sql, params![run, paused, at], |row| row.get(0))
                 .optional()?
                 .ok_or(StoreError::NotFound("run"))?;
             let mut held = Held {
@@ -564,11 +577,11 @@ fn switch_off(
 ) -> Result<Vec<ConversationId>, StoreError> {
     let sql = "SELECT DISTINCT r.conversation_id FROM flow_runs r
         JOIN flow_run_steps s ON s.run_id = r.id
-        WHERE r.state = 'running' AND s.agent_id = ?1 AND s.position >= r.step";
+        WHERE r.state = 'running' AND s.agent_id = ?1 AND s.state IN ('wait', 'on')";
     let missions = ids(connection, sql, agent)?;
     let sql = "UPDATE flow_runs SET state = 'stopped', ended_at = ?2 WHERE state = 'running'
         AND id IN (SELECT r.id FROM flow_runs r JOIN flow_run_steps s ON s.run_id = r.id
-            WHERE s.agent_id = ?1 AND s.position >= r.step)";
+            WHERE s.agent_id = ?1 AND s.state IN ('wait', 'on'))";
     connection.execute(sql, params![agent, at])?;
     for sql in [
         "UPDATE routines SET enabled = 0, off_reason = 'retired', next_at = NULL

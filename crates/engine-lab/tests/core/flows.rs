@@ -1,6 +1,6 @@
 //! Flows of work: agents one after the other.
 
-use anarchy_store::{Answer, Choices, FlowId, FlowRun, FlowStep, PathStep, RunState};
+use anarchy_store::{Answer, Choices, FlowId, FlowRun, FlowStep, OnFail, PathStep, RunState};
 use anyhow::Context;
 
 use super::*;
@@ -23,15 +23,25 @@ pub(super) fn waiting_step(agent: &AgentId, task: &str) -> FlowStep {
 /// Saves a flow of these steps and runs it in a conversation of its own.
 pub(super) async fn run(team: &Team, steps: Vec<impl Into<PathStep>>) -> Result<ConversationId> {
     let flow = FlowId::random();
-    let project = team.project_id.clone();
-    team.core
-        .save_flow(project, flow.clone(), "Publicar", steps)
-        .await?;
+    save(team, &flow, steps, OnFail::default()).await?;
     let id = ConversationId::random();
     team.core
         .run_flow(flow, id.clone(), request("Corrija o Pix"))
         .await?;
     Ok(id)
+}
+
+pub(super) async fn save(
+    team: &Team,
+    flow: &FlowId,
+    steps: Vec<impl Into<PathStep>>,
+    on_fail: OnFail,
+) -> Result<()> {
+    let (project, by) = (team.project_id.clone(), PersonId::owner());
+    team.core
+        .save_flow(project, flow.clone(), "Publicar", steps, on_fail, by)
+        .await?;
+    Ok(())
 }
 
 pub(super) async fn kept_run(team: &Team) -> Result<FlowRun> {

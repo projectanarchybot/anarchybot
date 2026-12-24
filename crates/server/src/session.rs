@@ -8,12 +8,12 @@ use std::{
 };
 
 use anarchy_core::{
-    Accepted, Along, CoreError, NewAssistant, OpenConversation, Phone, READY_BOTS, READY_TEAMS,
-    Request, Secret, Who,
+    Accepted, Along, CoreError, ListPace, NewAssistant, OpenConversation, Phone, READY_BOTS,
+    READY_TEAMS, Request, Secret, Who,
 };
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView, May,
-    Message, MessageId, Month, Move, Named, NoticeWay, Profile, ProjectId, ProposalAnswer,
+    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FlowId, ItemFilter, LongView,
+    May, Message, MessageId, Month, Move, Named, NoticeWay, Profile, ProjectId, ProposalAnswer,
     ProviderId, PushSubscription, Role, RoutineId, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
@@ -1005,13 +1005,61 @@ impl Session {
                 folder_id,
             } => core.move_conversation(conversation_id, folder_id).await?,
             Command::Flows => return self.flows().await,
-            Command::PutFlow { id, name, steps } => {
-                core.save_flow(self.project()?, id, &name, steps).await?;
+            Command::PutFlow {
+                id,
+                name,
+                steps,
+                on_fail,
+            } => {
+                let (project, by) = (self.project()?, self.who.person.clone());
+                core.save_flow(project, id, &name, steps, on_fail, by)
+                    .await?;
                 return self.flows().await;
             }
             Command::AcceptFlow { id } => {
-                core.accept_flow(id).await?;
+                core.accept_flow(id, self.who.person.clone()).await?;
                 return self.flows().await;
+            }
+            Command::FlowVersions { id } => {
+                self.flow_shown(&id).await?;
+                let versions = core.flow_versions(id, self.who.person.clone()).await?;
+                return Ok(Some(Payload::FlowVersions(versions)));
+            }
+            Command::RestoreFlow { id, number } => {
+                self.flow_shown(&id).await?;
+                let (project, by) = (self.project()?, self.who.person.clone());
+                core.restore_flow(project, id, number, by).await?;
+                return self.flows().await;
+            }
+            Command::FlowSources { flow_id } => {
+                let (person, sight) = (self.who.person.clone(), self.who.sight());
+                let sources = core.flow_sources(flow_id, person, sight).await?;
+                return Ok(Some(Payload::FlowSources(sources)));
+            }
+            Command::RunFlowItems {
+                id,
+                flow_id,
+                source,
+                at_once,
+                first_alone,
+            } => {
+                let (person, sight) = (self.who.person.clone(), self.who.sight());
+                let pace = ListPace {
+                    at_once,
+                    first_alone,
+                };
+                core.run_flow_items(id, flow_id, source, pace, person, sight)
+                    .await?;
+            }
+            Command::StopFlowItems { id } => {
+                core.stop_flow_items(id, self.who.person.clone()).await?;
+            }
+            Command::GoFlowItems { id } => {
+                core.go_flow_items(id, self.who.person.clone()).await?;
+            }
+            Command::MendStep { run_id, step, mend } => {
+                core.mend_step(run_id, step, mend, self.who.person.clone())
+                    .await?;
             }
             Command::RemoveFlow { id } => {
                 core.remove_flow(id).await?;
@@ -1582,6 +1630,14 @@ impl Session {
     pub(crate) fn project(&self) -> Result<ProjectId, CoreError> {
         let project = self.project.clone();
         Ok(project.ok_or(StoreError::NotFound("project"))?)
+    }
+
+    /// Fails for a flow the person is not shown.
+    async fn flow_shown(&self, id: &FlowId) -> Result<(), CoreError> {
+        match self.flows().await? {
+            Some(Payload::Flows(flows)) if flows.iter().any(|flow| flow.id == *id) => Ok(()),
+            _ => Err(StoreError::NotFound("flow").into()),
+        }
     }
 
     async fn flows(&self) -> Result<Option<Payload>, CoreError> {

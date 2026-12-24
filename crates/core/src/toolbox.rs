@@ -30,7 +30,7 @@ use crate::{
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     connectors::Link,
     family_note::{Messenger, NoteRequest, note_tool},
-    flows::tools::{ChoiceRequest, Chooser, choose_tool},
+    flows::tools::{StepRequest, Stepping, step_tools},
     items::tools::{Counter, ThingsRequest, thing_tools},
     live_pages::tools::{Binder, PageRequest, page_tools},
     locating, log,
@@ -84,7 +84,7 @@ pub(crate) struct OneTurn {
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 22] = [
+const ONLY_READ: [&str; 24] = [
     PLAN,
     "nothing_new",
     "research_begin",
@@ -93,6 +93,8 @@ const ONLY_READ: [&str; 22] = [
     "read_skill",
     "things_find",
     "flow_choose",
+    "flow_send_back",
+    "flow_skip",
     // Only of the meeting itself.
     meeting::NOTE,
     meeting::RAISE,
@@ -194,7 +196,7 @@ pub(crate) struct Toolbox {
     /// Nothing new to remember is proposed in this turn, which nobody asked for.
     learns_nothing: bool,
     /// Only in the turn of a step of a flow with more than one way.
-    chooser: Option<Arc<Chooser>>,
+    stepping: Option<Arc<Stepping>>,
     /// Only in a turn that speaks in a meeting.
     minutes: Option<Arc<Minutes>>,
     /// What the agent is told is kept in memory, and the skills it has. Empty when there is none.
@@ -308,9 +310,9 @@ pub(crate) enum Use {
     Plan {
         attended: bool,
     },
-    Choice {
-        request: ChoiceRequest,
-        chooser: Arc<Chooser>,
+    Step {
+        request: StepRequest,
+        stepping: Arc<Stepping>,
     },
     Meeting {
         request: MeetingRequest,
@@ -409,7 +411,7 @@ impl Use {
                 adjuster,
                 agreed,
             } => adjuster.run(request, agreed.as_deref()).await,
-            Self::Choice { request, chooser } => chooser.run(request).await,
+            Self::Step { request, stepping } => stepping.run(request).await,
             Self::Meeting { request, minutes } => minutes.run(request).await,
             Self::Connector {
                 inner,
@@ -658,7 +660,7 @@ impl Toolbox {
                     .map(|request| request.map(|request| request.about()))
             })
             .or_else(|| {
-                ChoiceRequest::parse(&call.tool, &call.input)
+                StepRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
             })
             .or_else(|| {
@@ -982,12 +984,12 @@ impl Toolbox {
                 agreed: agreed_in(&call.action),
             });
         }
-        if let Some(chooser) = &self.chooser
-            && let Some(request) = ChoiceRequest::parse(&call.tool, &call.input)
+        if let Some(stepping) = &self.stepping
+            && let Some(request) = StepRequest::parse(&call.tool, &call.input)
         {
-            return Ok(Use::Choice {
+            return Ok(Use::Step {
                 request: request.map_err(ToolReply::failed)?,
-                chooser: Arc::clone(chooser),
+                stepping: Arc::clone(stepping),
             });
         }
         if let Some(minutes) = &self.minutes
@@ -1235,11 +1237,17 @@ impl Inner {
             let minutes = Minutes::new(Arc::clone(self), turn.id, conversation_id);
             Some(Arc::new(minutes))
         });
-        let chooser = turn.and_then(|turn| {
-            let step = turn.step.as_ref().filter(|step| !step.ways.is_empty())?;
-            offered.push(choose_tool(&step.ways));
-            let chooser = Chooser::new(Arc::clone(self), turn.id, step.ways.clone());
-            Some(Arc::new(chooser))
+        let stepping = turn.and_then(|turn| {
+            let step = turn.step.as_ref()?;
+            let (back, each) = (step.back, step.each.is_some());
+            let tools = step_tools(&step.ways, back, each);
+            if tools.is_empty() {
+                return None;
+            }
+            offered.extend(tools);
+            let ways = step.ways.clone();
+            let stepping = Stepping::new(Arc::clone(self), turn.id, ways, back, each);
+            Some(Arc::new(stepping))
         });
         let diary = agent.profile.tools.calendar.then(|| {
             offered.extend(calendar_tools());
@@ -1486,7 +1494,7 @@ impl Inner {
             adjuster,
             attended,
             learns_nothing: !learns && !attended,
-            chooser,
+            stepping,
             minutes,
             brief,
             whose,

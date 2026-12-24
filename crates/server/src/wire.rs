@@ -6,28 +6,28 @@ use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm,
-    FoundSkill, ItemInput, Kept, LearnedSkill, LinkCard, Listened, Look, MailAccountSummary,
-    MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer,
-    OfferingState, Phone, ProviderProblem, ReadyBot, ReadyTeam, Secret, ServiceProblem, SheetView,
-    Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
+    FoundSkill, ItemInput, ItemSource, Kept, LearnedSkill, LinkCard, Listened, Look,
+    MailAccountSummary, MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount,
+    Offer, OfferingState, Phone, ProviderProblem, ReadyBot, ReadyTeam, Secret, ServiceProblem,
+    SheetView, Sources, Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
     ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation,
-    AutomationId, AutomationPlan, BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call,
-    CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed,
-    Document, Engine, Fact, FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun,
-    FlowRunId, FolderId, Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item,
-    ItemChange, ItemId, KeptServer, KindCount, Language, Linked, ListChange, LivePage, LivePageId,
-    LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, Meeting, MeetingEdit,
-    MeetingId, MemoryOverview, MemoryPage, Message, MessageId, Mode, ModelChange, Money,
-    MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay,
-    Often, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
-    PersonalData, Picked, Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote,
-    Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
-    ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
-    SkillsOverview, Spare, Stage, Step, StepKind, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot,
-    Verdict, Wait, WaitId,
+    AutomationId, AutomationPlan, Batch, BatchId, BotLimits, BotUsers, BrowserId, BrowserProfile,
+    CalendarId, Call, CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
+    ConversationId, Deed, Document, Engine, Fact, FactSubject, FileList, Finding, FindingId, Flow,
+    FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, Former, Found, Group, GroupId, Handoff,
+    Home, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Linked,
+    ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
+    MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
+    MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, PersonId, PersonName, Persona, PersonalData, Picked, Profile, ProfileId,
+    ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine, RoutineId,
+    RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId,
+    Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Team,
+    Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -870,6 +870,8 @@ pub(crate) enum Command {
         id: FlowId,
         name: String,
         steps: Vec<PathStep>,
+        #[serde(default)]
+        on_fail: OnFail,
     },
     /// Accepts a flow a bot proposed.
     AcceptFlow {
@@ -886,6 +888,40 @@ pub(crate) enum Command {
     },
     StopFlow {
         run_id: FlowRunId,
+    },
+    /// Does a step that failed or is late again, hands it over, passes over it or waits more.
+    MendStep {
+        run_id: FlowRunId,
+        step: u32,
+        mend: Mend,
+    },
+    /// What a list may be read from. The answer is [`Payload::FlowSources`].
+    FlowSources {
+        flow_id: FlowId,
+    },
+    /// Runs a flow once for each item of a list.
+    RunFlowItems {
+        id: BatchId,
+        flow_id: FlowId,
+        source: ItemSource,
+        at_once: u32,
+        first_alone: bool,
+    },
+    StopFlowItems {
+        id: BatchId,
+    },
+    /// Goes on with the others, once the first one was seen.
+    GoFlowItems {
+        id: BatchId,
+    },
+    /// The answer is [`Payload::FlowVersions`].
+    FlowVersions {
+        id: FlowId,
+    },
+    /// Saves again what a version held, and answers with the flows.
+    RestoreFlow {
+        id: FlowId,
+        number: u32,
     },
     PutRoutine {
         routine: RoutinePlan,
@@ -1573,6 +1609,8 @@ pub(crate) enum Payload {
     BoardLine(Vec<ItemId>),
     Care(Care),
     Flows(Vec<Flow>),
+    FlowSources(Sources),
+    FlowVersions(Vec<FlowVersion>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),
     Facts(Vec<Fact>),
@@ -2083,6 +2121,9 @@ pub(crate) struct Workspace<'a> {
     /// The runs of flows the conversations of this project show.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) runs: Vec<FlowRun>,
+    /// The lists this person is doing with a flow of this project.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) batches: Vec<Batch>,
     pub(crate) live: Vec<Live>,
     /// Waiting for the person, in all projects.
     pub(crate) requests: &'a [Asked],

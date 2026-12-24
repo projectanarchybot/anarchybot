@@ -1,28 +1,45 @@
 //! Flows: a path of steps, done by bots or by the person. Every step of a bot is an ordinary turn
 //! in the conversation of the run, and what comes next is decided from the database, in the
 //! transaction that ends the turn: a server that goes down between two steps neither repeats one
-//! nor loses it. A way only leads to a later step, so a run cannot go round.
+//! nor loses it. A way only leads to a later step; going back is its own thing, counted, so no
+//! run goes round for ever.
+
+mod batches;
+mod brief;
+mod late;
+mod machine;
+mod mend;
+mod run;
+mod versions;
 
 use rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
 use serde::{Deserialize, Serialize};
 
+pub use batches::{Batch, BatchItem, BatchNews, ItemToDo, MOST_ITEMS, NewBatch};
+pub(crate) use brief::brief;
+pub use brief::{Returned, StepBrief};
+pub use late::Overdue;
+pub use machine::{MOST_AT_ONCE, chooses, leading_to};
+pub use mend::Mend;
+pub use run::{NOT_SO, is_not_so};
+pub(crate) use run::{Opening, begin_run, open_run, settle, settled_by_answer, undecided};
+pub use versions::{FlowVersion, Plan};
+
 use crate::{
-    AgentId, ApprovalId, Asked, AutomationState, ConversationId, FlowId, FlowRunId, Guard,
-    MessageId, NewMessage, ProjectId, RoutineId, RunState, Sent, Sight, StepKind, Store,
-    StoreError, TurnId, TurnState,
+    AgentId, ApprovalId, Asked, BatchId, ConversationId, FailureKind, FlowId, FlowRunId, Late,
+    NewMessage, PersonId, ProjectId, RunState, Sent, Sight, Stand, StepKind, Store, StoreError,
+    TurnId,
     access::{owner_of_new, seen, used},
     approvals,
-    conversations::{author, insert, join, receive, sender},
+    conversations::{author, insert, receive, sender},
     items::{json, written},
     proposals::MOST_WAITING,
 };
 
-/// Longer than other requests: a flow often waits for a person who is away.
-const STEP_REQUEST_LASTS: i64 = 7 * 24 * 60 * 60 * 1000;
 /// Stands for the tool in the request to go on, which no tool is: the bot of the step begins.
 const STEP_TOOL: &str = "flow_step";
-/// The same for a request that the answer itself settles: a step of the person, or a way to
-/// choose. Nobody is sent back to work by it.
+/// The same for a request that the answer itself settles: a step of the person, a way to choose
+/// or whether to go on after going back too often. Nobody is sent back to work by it.
 const CHOICE_TOOL: &str = "flow_way";
 
 /// A step in a line, done by a bot: what an automation keeps.
@@ -40,7 +57,8 @@ pub struct FlowStep {
 pub struct Way {
     /// The position of the step it leads to, from 0.
     pub to: u32,
-    /// When it is the one to take, in plain words. Set where there is more than one.
+    /// When it is the one to take, in plain words. Where no way of a step says so and there is
+    /// more than one, all of them are taken at once.
     #[serde(rename = "if", default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
 }
@@ -54,8 +72,38 @@ impl Way {
     }
 }
 
+/// From a step to an earlier one, with what is wrong, so that it is done again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SendBack {
+    pub to: u32,
+    /// How many times at most, after which the person is asked.
+    pub times: u32,
+}
+
+/// How long a step may take, not counting what it waits for the person, and what is done then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Deadline {
+    pub minutes: u32,
+    pub then: Late,
+}
+
+/// What is done when a step of a flow fails.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnFail {
+    /// Times it is tried again by itself, when a service failed and nothing was done yet.
+    pub retries: u32,
+    /// It then goes to another bot, instead of only asking the person.
+    pub hand: bool,
+}
+
+impl OnFail {
+    fn is_none(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// A step of a flow.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PathStep {
     /// Absent for a step of the person.
@@ -69,6 +117,10 @@ pub struct PathStep {
     /// Absent: on to the step after it, when there is one. Empty: the path ends here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ways: Option<Vec<Way>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<SendBack>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline: Option<Deadline>,
 }
 
 impl From<FlowStep> for PathStep {
@@ -77,8 +129,7 @@ impl From<FlowStep> for PathStep {
             agent_id: Some(step.agent_id),
             task: step.task,
             wait: step.wait,
-            title: None,
-            ways: None,
+            ..Self::default()
         }
     }
 }
@@ -98,6 +149,8 @@ pub struct Flow {
     pub project_id: ProjectId,
     pub name: String,
     pub steps: Vec<PathStep>,
+    #[serde(skip_serializing_if = "OnFail::is_none")]
+    pub on_fail: OnFail,
     /// A bot proposed it: it does not run until the person accepts it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub proposed: bool,
@@ -131,6 +184,9 @@ pub struct FlowRun {
     /// The person holds it where it is.
     pub paused: bool,
     pub steps: Vec<RunStep>,
+    /// The list whose item it is done for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub batch: Option<BatchId>,
 }
 
 /// Where a step of a run stands.
@@ -139,8 +195,11 @@ pub struct FlowRun {
 pub enum StepState {
     Done,
     Doing,
+    /// Its bot is on another step of the run, and does this one after it.
+    Lined,
     /// For the person.
     Waiting,
+    Failed,
     /// It may still be reached.
     Next,
     NotTaken,
@@ -156,6 +215,10 @@ pub struct RunStep {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub ways: Vec<Way>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub back: Option<SendBack>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deadline: Option<Deadline>,
     pub state: StepState,
     /// The way the run left it by.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -166,28 +229,26 @@ pub struct RunStep {
     /// When it was done.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub done_at: Option<i64>,
+    /// Past its deadline.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub late: bool,
+    /// Why the step that failed did, as the screens are told it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<&'static str>,
+    /// Times it was tried again by itself.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tried: bool,
+    /// Another bot that could take over a step that failed or is late.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heir: Option<AgentId>,
 }
 
-/// What the turn of a step is given.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StepBrief {
-    pub flow: String,
-    /// What the person asked, which opened the run.
-    pub request: String,
-    /// What the steps on the way here delivered: who did one and the last thing they said.
-    /// Nobody named is the person.
-    pub delivered: Vec<(Option<String>, String)>,
-    pub task: String,
-    /// What the person added when letting it go on.
-    pub added: Option<String>,
-    /// The ways to choose from, when there is more than one.
-    pub ways: Vec<Way>,
-    /// Nothing comes after it.
-    pub last: bool,
-    /// Set for the run of an automation.
-    pub guard: Option<Guard>,
-    /// What has to be so for anything to be done, told to the first step.
-    pub condition: Option<String>,
+/// What stopping leaves to be done: the running turns, which only the engine can stop, and the
+/// requests it was waiting with.
+#[derive(Debug, Default)]
+pub struct Stopping {
+    pub running: Vec<(TurnId, ConversationId, AgentId)>,
+    pub cancelled: Vec<Asked>,
 }
 
 impl Store {
@@ -198,7 +259,7 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn flows(&self, project_id: ProjectId) -> Result<Vec<Flow>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT id, name, proposed FROM flows WHERE project_id = ?1
+            let sql = "SELECT id, name, proposed, retries, hand FROM flows WHERE project_id = ?1
                 ORDER BY name COLLATE NOCASE, id";
             let mut query = connection.prepare_cached(sql)?;
             let flows = query.query_map([&project_id], |row| {
@@ -207,6 +268,10 @@ impl Store {
                     steps: steps(connection, &id)?,
                     name: row.get(1)?,
                     proposed: row.get(2)?,
+                    on_fail: OnFail {
+                        retries: row.get(3)?,
+                        hand: row.get(4)?,
+                    },
                     project_id: project_id.clone(),
                     id,
                 })
@@ -216,13 +281,14 @@ impl Store {
         .await
     }
 
-    /// Creates the flow, or changes it. It stays in its project.
+    /// Creates the flow, or changes it. It stays in its project. What was there before is kept as
+    /// a version.
     ///
     /// # Errors
     ///
     /// Fails when there is no such project or agent, or with [`StoreError::NoRoom`] when too many
     /// proposals already wait.
-    pub async fn put_flow(&self, flow: Flow) -> Result<(), StoreError> {
+    pub async fn put_flow(&self, flow: Flow, by: PersonId, at: i64) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             // The very proposal that already waits is not put there twice.
             if flow.proposed && waits_already(connection, &flow)? {
@@ -236,17 +302,32 @@ impl Store {
             {
                 return Err(StoreError::NoRoom("proposals"));
             }
-            let sql = "INSERT INTO flows (id, project_id, name, proposed) VALUES (?1, ?2, ?3, ?4)
-                ON CONFLICT (id) DO UPDATE SET name = excluded.name, proposed = excluded.proposed";
+            if !flow.proposed {
+                versions::keep_first(connection, &flow.id, at)?;
+            }
+            let sql = "INSERT INTO flows (id, project_id, name, proposed, retries, hand)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                ON CONFLICT (id) DO UPDATE SET name = excluded.name, proposed = excluded.proposed,
+                    retries = excluded.retries, hand = excluded.hand";
             connection.execute(
                 sql,
-                params![flow.id, flow.project_id, flow.name, flow.proposed],
+                params![
+                    flow.id,
+                    flow.project_id,
+                    flow.name,
+                    flow.proposed,
+                    flow.on_fail.retries,
+                    flow.on_fail.hand
+                ],
             )?;
             connection.execute("DELETE FROM flow_steps WHERE flow_id = ?1", [&flow.id])?;
             insert_steps(connection, "flow_steps (flow_id", &flow.id, &flow.steps)?;
             if let Some(first) = flow.steps.first().and_then(|step| step.agent_id.as_ref()) {
                 let sql = "UPDATE routines SET agent_id = ?2 WHERE flow_id = ?1";
                 connection.execute(sql, params![flow.id, first])?;
+            }
+            if !flow.proposed {
+                versions::keep(connection, &flow.id, Some(&by), at)?;
             }
             Ok(())
         };
@@ -277,13 +358,13 @@ impl Store {
     /// # Errors
     ///
     /// Fails when there is no such flow.
-    pub async fn accept_flow(&self, id: FlowId) -> Result<(), StoreError> {
+    pub async fn accept_flow(&self, id: FlowId, by: PersonId, at: i64) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "UPDATE flows SET proposed = 0 WHERE id = ?1";
-            match connection.execute(sql, [&id])? {
-                0 => Err(StoreError::NotFound("flow")),
-                _ => Ok(()),
+            if connection.execute(sql, [&id])? == 0 {
+                return Err(StoreError::NotFound("flow"));
             }
+            versions::keep(connection, &id, Some(&by), at)
         };
         self.writer.write(change).await
     }
@@ -309,15 +390,7 @@ impl Store {
                 .optional()?
                 .ok_or(StoreError::NotFound("flow"))?;
             let by = sender(message);
-            let kept = format!(
-                "SELECT 1 FROM flow_steps s JOIN agents a ON a.id = s.agent_id
-                    WHERE s.flow_id = ?1 AND NOT {} LIMIT 1",
-                used("a", "?2")
-            );
-            let mut query = connection.prepare_cached(&kept)?;
-            if query.exists(params![flow_id, by])? {
-                return Err(StoreError::NotFound("agent"));
-            }
+            usable(connection, flow_id, &by)?;
             insert(
                 connection,
                 conversation_id,
@@ -337,31 +410,16 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Ends a run where it is. Returns its running turn, which only the engine can stop, with
-    /// where and whose it is, and the request it was waiting with.
+    /// Ends a run where it is.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn stop_flow(
-        &self,
-        id: FlowRunId,
-        at: i64,
-    ) -> Result<(Option<(TurnId, ConversationId, AgentId)>, Vec<Asked>), StoreError> {
+    pub async fn stop_flow(&self, id: FlowRunId, at: i64) -> Result<Stopping, StoreError> {
         let change = move |connection: &Connection| {
-            end(connection, &id, RunState::Stopped, at)?;
-            let cancelled = approvals::cancel_run(connection, &id, at)?;
-            let sql = "UPDATE turns SET state = 'stopped', ended_at = ?2
-                WHERE run = ?1 AND state IN ('queued', 'waiting', 'limit', 'paused')";
-            connection.execute(sql, params![id, at])?;
-            let sql = "SELECT id, conversation_id, agent_id FROM turns
-                WHERE run = ?1 AND state = 'running'";
-            let running = connection
-                .query_row(sql, [&id], |row| {
-                    Ok((TurnId(row.get(0)?), row.get(1)?, row.get(2)?))
-                })
-                .optional()?;
-            Ok((running, cancelled))
+            let mut stopping = Stopping::default();
+            stop(connection, &id, at, &mut stopping)?;
+            Ok(stopping)
         };
         self.writer.write(change).await
     }
@@ -395,7 +453,7 @@ impl Store {
     /// Fails with [`StoreError::Refused`] when the step does not lead there.
     pub async fn choose_way(&self, id: ApprovalId, to: u32) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let Some((run_id, position, ways)) = asked_ways(connection, &id)? else {
+            let Some((run_id, position, ways)) = run::asked_ways(connection, &id)? else {
                 return Ok(());
             };
             if !ways.iter().any(|way| way.to == to) {
@@ -417,9 +475,9 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn ways_asked(&self, id: ApprovalId) -> Result<Vec<Way>, StoreError> {
         self.read(move |connection| {
-            let asked = asked_ways(connection, &id)?;
+            let asked = run::asked_ways(connection, &id)?;
             let ways = asked.map(|(.., ways)| ways).unwrap_or_default();
-            Ok(if ways.len() > 1 { ways } else { Vec::new() })
+            Ok(if chooses(&ways) { ways } else { Vec::new() })
         })
         .await
     }
@@ -430,13 +488,80 @@ impl Store {
     ///
     /// Fails when the database cannot be written.
     pub async fn take_way(&self, turn: TurnId, to: u32) -> Result<(), StoreError> {
+        self.of_step(turn, "chosen", to).await
+    }
+
+    /// Keeps what the bot of a turn says is wrong with what it received, so that it is done again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn send_back(&self, turn: TurnId, wrong: String) -> Result<(), StoreError> {
+        self.of_step(turn, "wrong", wrong).await
+    }
+
+    /// Writes `value` in a column of the step a turn is on.
+    async fn of_step(
+        &self,
+        turn: TurnId,
+        column: &'static str,
+        value: impl ToSql + Send + 'static,
+    ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE flow_run_steps SET chosen = ?2 WHERE (run_id, position) =
-                (SELECT run, run_step FROM turns WHERE id = ?1)";
-            connection.execute(sql, params![turn.0, to])?;
+            let sql = format!(
+                "UPDATE flow_run_steps SET {column} = ?2 WHERE (run_id, position) =
+                    (SELECT run, run_step FROM turns WHERE id = ?1)"
+            );
+            connection.execute(&sql, params![turn.0, value])?;
             Ok(())
         };
         self.writer.write(change).await
+    }
+
+    /// Keeps why the bot of a turn gave up on the item its run is done for.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn give_up_item(&self, turn: TurnId, why: String) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE flow_runs SET why = ?2
+                WHERE id = (SELECT run FROM turns WHERE id = ?1) AND batch IS NOT NULL";
+            connection.execute(sql, params![turn.0, why])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Notes that a turn did something that may not be done twice. Without waiting.
+    pub fn turn_touched(&self, turn: TurnId) {
+        self.writer.write_later(move |connection| {
+            let sql = "UPDATE turns SET touched = 1 WHERE id = ?1 AND run IS NOT NULL";
+            connection.prepare_cached(sql)?.execute([turn.0])?;
+            Ok(())
+        });
+    }
+
+    /// Whether the run of a turn still goes on, and whether the step of the turn has another one,
+    /// as when it is tried again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn goes_on(&self, turn: TurnId) -> Result<(bool, bool), StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT r.state = ?2, EXISTS (SELECT 1 FROM turns n
+                    WHERE n.run = t.run AND n.run_step = t.run_step AND n.id > t.id)
+                FROM turns t JOIN flow_runs r ON r.id = t.run WHERE t.id = ?1";
+            let found = connection
+                .prepare_cached(sql)?
+                .query_row(params![turn.0, RunState::Running], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
+                .optional()?;
+            Ok(found.unwrap_or_default())
+        })
+        .await
     }
 
     /// The requests to go on that nobody was told of yet. Each is given once.
@@ -465,7 +590,7 @@ impl Store {
             let sql = format!(
                 "SELECT r.id, r.flow_id, r.conversation_id, r.name, r.state, r.step,
                     EXISTS (SELECT 1 FROM turns t JOIN approvals a ON a.turn = t.id
-                        WHERE t.run = r.id AND a.answer IS NULL)
+                        WHERE t.run = r.id AND a.answer IS NULL), r.paused, r.batch
                 FROM flow_runs r JOIN conversations c ON c.id = r.conversation_id
                 WHERE c.project_id = ?1 AND c.removed_at IS NULL AND {seen}
                     AND r.rowid = (SELECT max(rowid) FROM flow_runs
@@ -481,6 +606,58 @@ impl Store {
         })
         .await
     }
+}
+
+/// Fails when some bot of a flow is not `person`'s to use.
+fn usable(connection: &Connection, flow_id: &FlowId, person: &PersonId) -> Result<(), StoreError> {
+    let kept = format!(
+        "SELECT 1 FROM flow_steps s JOIN agents a ON a.id = s.agent_id
+            WHERE s.flow_id = ?1 AND NOT {} LIMIT 1",
+        used("a", "?2")
+    );
+    let mut query = connection.prepare_cached(&kept)?;
+    if query.exists(params![flow_id, person])? {
+        return Err(StoreError::NotFound("agent"));
+    }
+    Ok(())
+}
+
+/// Ends a run, with what it was doing and waiting with.
+fn stop(
+    connection: &Connection,
+    id: &FlowRunId,
+    at: i64,
+    stopping: &mut Stopping,
+) -> rusqlite::Result<()> {
+    run::end(connection, id, RunState::Stopped, at)?;
+    stop_turns(connection, id, None, at, stopping)
+}
+
+/// Stops the turns of a run, or of one of its steps.
+fn stop_turns(
+    connection: &Connection,
+    id: &FlowRunId,
+    step: Option<u32>,
+    at: i64,
+    stopping: &mut Stopping,
+) -> rusqlite::Result<()> {
+    stopping
+        .cancelled
+        .extend(approvals::cancel_run(connection, id, step, at)?);
+    let sql = "UPDATE turns SET state = 'stopped', ended_at = ?2
+        WHERE run = ?1 AND ifnull(run_step = ?3, 1)
+            AND state IN ('queued', 'waiting', 'limit', 'paused')";
+    connection.execute(sql, params![id, at, step])?;
+    let sql = "SELECT id, conversation_id, agent_id FROM turns
+        WHERE run = ?1 AND ifnull(run_step = ?2, 1) AND state = 'running'";
+    let mut query = connection.prepare_cached(sql)?;
+    let running = query.query_map(params![id, step], |row| {
+        Ok((TurnId(row.get(0)?), row.get(1)?, row.get(2)?))
+    })?;
+    for turn in running {
+        stopping.running.push(turn?);
+    }
+    Ok(())
 }
 
 /// Whether another flow of the project, proposed and not yet accepted, is this one.
@@ -500,97 +677,6 @@ fn waits_already(connection: &Connection, flow: &Flow) -> rusqlite::Result<bool>
     Ok(false)
 }
 
-/// Keeps the steps as they are now, and puts the first one in line.
-pub(crate) fn begin_run(
-    connection: &Connection,
-    run_id: &FlowRunId,
-    flow_id: &FlowId,
-    conversation_id: &ConversationId,
-    request: &NewMessage,
-    routine_id: Option<&RoutineId>,
-) -> Result<(), StoreError> {
-    let sql = "SELECT name, proposed FROM flows WHERE id = ?1";
-    let (name, proposed): (String, bool) = connection
-        .query_row(sql, [flow_id], |row| Ok((row.get(0)?, row.get(1)?)))
-        .optional()?
-        .ok_or(StoreError::NotFound("flow"))?;
-    if proposed {
-        return Err(StoreError::Refused(
-            "the flow waits to be accepted".to_owned(),
-        ));
-    }
-    let steps = steps(connection, flow_id)?;
-    open_run(
-        connection,
-        &Opening {
-            run_id,
-            flow_id,
-            name: &name,
-            conversation_id,
-            request,
-            routine_id,
-            steps: &steps,
-            guard: None,
-            condition: None,
-        },
-    )
-}
-
-/// A run about to be kept: of a flow, or of an automation, which keeps its steps with itself.
-pub(crate) struct Opening<'a> {
-    pub(crate) run_id: &'a FlowRunId,
-    pub(crate) flow_id: &'a FlowId,
-    pub(crate) name: &'a str,
-    pub(crate) conversation_id: &'a ConversationId,
-    /// The message that asked for it, already kept.
-    pub(crate) request: &'a NewMessage,
-    pub(crate) routine_id: Option<&'a RoutineId>,
-    pub(crate) steps: &'a [PathStep],
-    pub(crate) guard: Option<Guard>,
-    pub(crate) condition: Option<&'a str>,
-}
-
-/// Keeps a run with its steps, and puts the first one in line.
-pub(crate) fn open_run(connection: &Connection, run: &Opening<'_>) -> Result<(), StoreError> {
-    let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND removed_at IS NULL
-        AND retired_at IS NULL)";
-    for agent_id in run.steps.iter().filter_map(|step| step.agent_id.as_ref()) {
-        if !connection.query_row(sql, [agent_id], |row| row.get::<_, bool>(0))? {
-            return Err(StoreError::NotFound("agent"));
-        }
-    }
-    let sql = "INSERT INTO flow_runs (id, flow_id, conversation_id, name, request, routine_id,
-            state, step, started_at, guard, condition)
-        SELECT ?1, ?2, ?3, ?4, seq, ?6, ?7, 0, ?8, ?9, ?10 FROM messages WHERE id = ?5";
-    connection.execute(
-        sql,
-        params![
-            run.run_id,
-            run.flow_id,
-            run.conversation_id,
-            run.name,
-            run.request.id,
-            run.routine_id,
-            RunState::Running,
-            run.request.at,
-            run.guard,
-            run.condition
-        ],
-    )?;
-    insert_steps(connection, "flow_run_steps (run_id", run.run_id, run.steps)?;
-    enter(connection, run.run_id, 0, run.request.at)
-}
-
-/// The one word a bot answers with when what an automation asks to be so is not.
-pub const NOT_SO: &str = "SKIP";
-
-/// Whether an answer says just that, however it dresses the word.
-#[must_use]
-pub fn is_not_so(answer: &str) -> bool {
-    let word = answer.trim_matches(|one: char| !one.is_alphanumeric());
-    word.eq_ignore_ascii_case(NOT_SO)
-}
-
 /// Keeps the steps of a flow or of a run, with every way written out. `into` is the table and
 /// the name of the column of its owner.
 fn insert_steps(
@@ -600,8 +686,8 @@ fn insert_steps(
     steps: &[PathStep],
 ) -> rusqlite::Result<()> {
     let sql = format!(
-        "INSERT INTO {into}, position, agent_id, task, wait, title, ways)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"
+        "INSERT INTO {into}, position, agent_id, task, wait, title, ways, back, deadline)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"
     );
     let mut insert = connection.prepare_cached(&sql)?;
     for (position, step) in (0_u32..).zip(steps) {
@@ -613,362 +699,17 @@ fn insert_steps(
             step.task,
             step.wait,
             step.title,
-            written(&ways.unwrap_or_else(|| next_in_line(position, steps.len())))
+            written(&ways.unwrap_or_else(|| next_in_line(position, steps.len()))),
+            step.back.as_ref().map(written),
+            step.deadline.as_ref().map(written),
         ])?;
     }
     Ok(())
 }
 
-/// A run that goes on.
-struct Going {
-    id: FlowRunId,
-    step: u32,
-    /// Whoever does its step, or asked for it to be done, is gone.
-    removed: bool,
-    turn: Option<TurnState>,
-    /// What the first step of an automation answered to what had to be so.
-    judged: Option<String>,
-    ways: Vec<Way>,
-    chosen: Option<u32>,
-}
-
-/// Looks at every run that goes on, and takes the next step of the ones whose turn ended. Called
-/// in the same transaction as whatever ended it, and harmless to call again.
-pub(crate) fn settle(connection: &Connection, at: i64) -> Result<(), StoreError> {
-    let sql = "SELECT r.id, r.step, a.removed_at IS NOT NULL OR g.removed_at IS NOT NULL,
-            t.state,
-            CASE WHEN r.step = 0 AND r.condition IS NOT NULL AND r.guard <> 'test' THEN
-                (SELECT text FROM messages WHERE seq = t.answer) END,
-            s.ways, s.chosen
-        FROM flow_runs r
-        JOIN flow_run_steps s ON s.run_id = r.id AND s.position = r.step
-        LEFT JOIN turns t ON t.id = (SELECT max(id) FROM turns
-            WHERE run = r.id AND run_step = r.step)
-        LEFT JOIN agents a ON a.id = s.agent_id
-        LEFT JOIN agents g ON g.id = t.agent_id
-        WHERE r.state = 'running'";
-    let going = connection
-        .prepare_cached(sql)?
-        .query_map([], |row| {
-            Ok(Going {
-                id: row.get(0)?,
-                step: row.get(1)?,
-                removed: row.get(2)?,
-                turn: row.get(3)?,
-                judged: row.get(4)?,
-                ways: json(row, 5)?.unwrap_or_default(),
-                chosen: row.get(6)?,
-            })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    for run in going {
-        let id = &run.id;
-        match run.turn {
-            // A turn taken out of the line is one that will not run.
-            _ if run.removed => end(connection, id, RunState::Failed, at)?,
-            None | Some(TurnState::Stopped) => end(connection, id, RunState::Stopped, at)?,
-            Some(TurnState::Failed) => end(connection, id, RunState::Failed, at)?,
-            // What it asked to be so was not: nothing comes after.
-            Some(TurnState::Done) if run.judged.as_deref().is_some_and(is_not_so) => {
-                let sql = "UPDATE automation_runs SET state = ?2 WHERE run = ?1";
-                connection
-                    .prepare_cached(sql)?
-                    .execute(params![id, AutomationState::Skipped])?;
-                end(connection, id, RunState::Done, at)?;
-            }
-            Some(TurnState::Done) => leave(connection, &run, at)?,
-            // It goes on, or waits: for the person, or for a limit, as any turn does.
-            Some(
-                TurnState::Queued
-                | TurnState::Running
-                | TurnState::Waiting
-                | TurnState::Paused
-                | TurnState::Limit,
-            ) => {}
-        }
-    }
-    Ok(())
-}
-
-/// Goes on from a step that is done.
-fn leave(connection: &Connection, run: &Going, at: i64) -> Result<(), StoreError> {
-    let to = match run.ways.as_slice() {
-        [] => return Ok(end(connection, &run.id, RunState::Done, at)?),
-        [only] => Some(only.to),
-        ways => run
-            .chosen
-            .filter(|chosen| ways.iter().any(|way| way.to == *chosen)),
-    };
-    let Some(to) = to else {
-        // The bot ended its turn without choosing. Guessing from its words, or taking a way by
-        // default, could do what nobody wanted, and ending the run would lose what was done: the
-        // person is asked, as before a step.
-        let sql = "SELECT s.task, r.conversation_id FROM flow_run_steps s
-            JOIN flow_runs r ON r.id = s.run_id WHERE s.run_id = ?1 AND s.position = ?2";
-        let (task, conversation_id): (String, ConversationId) = connection
-            .prepare_cached(sql)?
-            .query_row(params![run.id, run.step], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })?;
-        let request = Request {
-            conversation_id: &conversation_id,
-            run_id: &run.id,
-            position: run.step,
-            tool: CHOICE_TOOL,
-            task: &task,
-            at,
-        };
-        return ask_last_bot(connection, &request);
-    };
-    enter(connection, &run.id, to, at)
-}
-
-/// Puts a step in line, or asks the person first, or asks the person to do it.
-fn enter(
-    connection: &Connection,
-    run_id: &FlowRunId,
-    position: u32,
-    at: i64,
-) -> Result<(), StoreError> {
-    let sql = "SELECT s.agent_id, s.task, s.wait, a.removed_at IS NOT NULL, r.conversation_id
-        FROM flow_run_steps s LEFT JOIN agents a ON a.id = s.agent_id
-        JOIN flow_runs r ON r.id = s.run_id WHERE s.run_id = ?1 AND s.position = ?2";
-    let next = connection
-        .prepare_cached(sql)?
-        .query_row(params![run_id, position], |row| {
-            Ok((
-                row.get::<_, Option<AgentId>>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, bool>(2)?,
-                row.get::<_, bool>(3)?,
-                row.get::<_, ConversationId>(4)?,
-            ))
-        })
-        .optional()?;
-    let Some((agent_id, task, wait, removed, conversation_id)) = next else {
-        return Ok(end(connection, run_id, RunState::Done, at)?);
-    };
-    let sql = "UPDATE flow_runs SET step = ?2 WHERE id = ?1";
-    connection
-        .prepare_cached(sql)?
-        .execute(params![run_id, position])?;
-    let mut request = Request {
-        conversation_id: &conversation_id,
-        run_id,
-        position,
-        tool: CHOICE_TOOL,
-        task: &task,
-        at,
-    };
-    let Some(agent_id) = agent_id else {
-        return ask_last_bot(connection, &request);
-    };
-    if removed {
-        return Ok(end(connection, run_id, RunState::Failed, at)?);
-    }
-    join(connection, &conversation_id, &agent_id)?;
-    if wait {
-        request.tool = STEP_TOOL;
-        return ask(connection, &request, &agent_id);
-    }
-    insert_turn(connection, &request, &agent_id, TurnState::Queued)?;
-    Ok(())
-}
-
-/// What a step asks the person.
-struct Request<'a> {
-    conversation_id: &'a ConversationId,
-    run_id: &'a FlowRunId,
-    position: u32,
-    tool: &'static str,
-    task: &'a str,
-    at: i64,
-}
-
-/// What is of the person has no bot of its own: whoever worked last on the run asks for it.
-fn ask_last_bot(connection: &Connection, request: &Request<'_>) -> Result<(), StoreError> {
-    let sql = "SELECT t.agent_id FROM turns t JOIN agents a ON a.id = t.agent_id
-        WHERE t.run = ?1 AND a.removed_at IS NULL ORDER BY t.id DESC LIMIT 1";
-    let found: Option<AgentId> = connection
-        .prepare_cached(sql)?
-        .query_row([request.run_id], |row| row.get(0))
-        .optional()?;
-    match found {
-        Some(agent_id) => ask(connection, request, &agent_id),
-        None => Ok(end(
-            connection,
-            request.run_id,
-            RunState::Failed,
-            request.at,
-        )?),
-    }
-}
-
-fn insert_turn(
-    connection: &Connection,
-    request: &Request<'_>,
-    agent_id: &AgentId,
-    state: TurnState,
-) -> rusqlite::Result<TurnId> {
-    let sql = "INSERT INTO turns (conversation_id, agent_id, state, run, run_step)
-        VALUES (?1, ?2, ?3, ?4, ?5)";
-    connection.prepare_cached(sql)?.execute(params![
-        request.conversation_id,
-        agent_id,
-        state,
-        request.run_id,
-        request.position
-    ])?;
-    Ok(TurnId(connection.last_insert_rowid()))
-}
-
-/// The request goes on an empty message of the agent, as any request of a turn does.
-fn ask(
-    connection: &Connection,
-    request: &Request<'_>,
-    agent_id: &AgentId,
-) -> Result<(), StoreError> {
-    let turn = insert_turn(connection, request, agent_id, TurnState::Waiting)?;
-    let sql = "INSERT INTO messages (id, conversation_id, agent_id, at, text)
-        VALUES (?1, ?2, ?3, ?4, '')";
-    connection.prepare_cached(sql)?.execute(params![
-        MessageId::random(),
-        request.conversation_id,
-        agent_id,
-        request.at
-    ])?;
-    let message = connection.last_insert_rowid();
-    let sql = "UPDATE turns SET answer = ?2 WHERE id = ?1";
-    connection
-        .prepare_cached(sql)?
-        .execute(params![turn.0, message])?;
-    let sql = "INSERT INTO approvals (id, message, conversation_id, agent_id, turn, folder,
-            tool, input, kind, target, asked_at, expires_at, announced)
-        VALUES (?1, ?2, ?3, ?4, ?5, '', ?6, '', ?7, ?8, ?9, ?10, 0)";
-    connection.prepare_cached(sql)?.execute(params![
-        ApprovalId::random(),
-        message,
-        request.conversation_id,
-        agent_id,
-        turn.0,
-        request.tool,
-        StepKind::Step,
-        request.task,
-        request.at,
-        request.at.saturating_add(STEP_REQUEST_LASTS),
-    ])?;
-    Ok(())
-}
-
-/// The run, the step and the ways of a request still waiting that its answer settles.
-fn asked_ways(
-    connection: &Connection,
-    id: &ApprovalId,
-) -> rusqlite::Result<Option<(FlowRunId, u32, Vec<Way>)>> {
-    let sql = "SELECT s.run_id, s.position, s.ways FROM approvals a
-        JOIN turns t ON t.id = a.turn
-        JOIN flow_run_steps s ON s.run_id = t.run AND s.position = t.run_step
-        WHERE a.id = ?1 AND a.tool = ?2 AND a.answer IS NULL";
-    connection
-        .prepare_cached(sql)?
-        .query_row(params![id, CHOICE_TOOL], |row| {
-            Ok((row.get(0)?, row.get(1)?, json(row, 2)?.unwrap_or_default()))
-        })
-        .optional()
-}
-
-/// Whether a yes to this request would leave unsaid which way to go.
-pub(crate) fn undecided(connection: &Connection, id: &ApprovalId) -> rusqlite::Result<bool> {
-    let Some((run_id, position, ways)) = asked_ways(connection, id)? else {
-        return Ok(false);
-    };
-    let sql = "SELECT chosen IS NULL FROM flow_run_steps WHERE run_id = ?1 AND position = ?2";
-    let unchosen: bool = connection
-        .prepare_cached(sql)?
-        .query_row(params![run_id, position], |row| row.get(0))?;
-    Ok(unchosen && ways.len() > 1)
-}
-
-/// Ends the waiting turn of a request the answer settles. Says whether it was one.
-pub(crate) fn settled_by_answer(
-    connection: &Connection,
-    id: &ApprovalId,
-    at: i64,
-) -> rusqlite::Result<bool> {
-    let sql = "UPDATE turns SET state = 'done', ended_at = ?3
-        WHERE id = (SELECT turn FROM approvals WHERE id = ?1 AND tool = ?2)";
-    let changed = connection
-        .prepare_cached(sql)?
-        .execute(params![id, CHOICE_TOOL, at])?;
-    Ok(changed > 0)
-}
-
-fn end(connection: &Connection, id: &FlowRunId, state: RunState, at: i64) -> rusqlite::Result<()> {
-    let sql = "UPDATE flow_runs SET state = ?2, ended_at = ?3 WHERE id = ?1 AND state = 'running'";
-    connection
-        .prepare_cached(sql)?
-        .execute(params![id, state, at])?;
-    Ok(())
-}
-
-/// What the turn is given, when it is a step of a run.
-pub(crate) fn brief(connection: &Connection, turn: TurnId) -> rusqlite::Result<Option<StepBrief>> {
-    let sql = "SELECT r.id, r.name, m.text, s.task, s.added, t.run_step, s.ways,
-            r.guard, iif(t.run_step = 0, r.condition, NULL)
-        FROM turns t JOIN flow_runs r ON r.id = t.run
-        JOIN flow_run_steps s ON s.run_id = r.id AND s.position = t.run_step
-        JOIN messages m ON m.seq = r.request WHERE t.id = ?1";
-    connection
-        .prepare_cached(sql)?
-        .query_row([turn.0], |row| {
-            let run_id: FlowRunId = row.get(0)?;
-            let ways: Vec<Way> = json(row, 6)?.unwrap_or_default();
-            Ok(StepBrief {
-                flow: row.get(1)?,
-                request: row.get(2)?,
-                task: row.get(3)?,
-                added: row.get(4)?,
-                delivered: delivered(connection, &run_id, row.get(5)?)?,
-                last: ways.is_empty(),
-                ways: if ways.len() > 1 { ways } else { Vec::new() },
-                guard: row.get(7)?,
-                condition: row.get(8)?,
-            })
-        })
-        .optional()
-}
-
-/// What each step that ran before `position` delivered. Those of ways not taken never ran.
-fn delivered(
-    connection: &Connection,
-    run_id: &FlowRunId,
-    position: u32,
-) -> rusqlite::Result<Vec<(Option<String>, String)>> {
-    // A turn that never started is a request, which delivers nothing.
-    let sql = "SELECT a.name, m.text, s.said FROM flow_run_steps s
-        LEFT JOIN agents a ON a.id = s.agent_id
-        LEFT JOIN messages m ON m.seq = (SELECT answer FROM turns
-            WHERE run = s.run_id AND run_step = s.position AND state = 'done'
-                AND started_at IS NOT NULL
-            ORDER BY id DESC LIMIT 1)
-        WHERE s.run_id = ?1 AND s.position < ?2 ORDER BY s.position";
-    let mut query = connection.prepare_cached(sql)?;
-    let mut rows = query.query(params![run_id, position])?;
-    let mut delivered = Vec::new();
-    while let Some(row) = rows.next()? {
-        if let Some(text) = row.get(1)? {
-            delivered.push((row.get(0)?, text));
-        }
-        if let Some(said) = row.get(2)? {
-            delivered.push((None, said));
-        }
-    }
-    Ok(delivered)
-}
-
 fn steps(connection: &Connection, flow_id: &FlowId) -> rusqlite::Result<Vec<PathStep>> {
-    let sql = "SELECT agent_id, task, wait, title, ways FROM flow_steps WHERE flow_id = ?1
-        ORDER BY position";
+    let sql = "SELECT agent_id, task, wait, title, ways, back, deadline FROM flow_steps
+        WHERE flow_id = ?1 ORDER BY position";
     let mut steps = connection
         .prepare_cached(sql)?
         .query_map([flow_id], |row| {
@@ -978,6 +719,8 @@ fn steps(connection: &Connection, flow_id: &FlowId) -> rusqlite::Result<Vec<Path
                 wait: row.get(2)?,
                 title: row.get(3)?,
                 ways: json(row, 4)?,
+                back: json(row, 5)?,
+                deadline: json(row, 6)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -994,79 +737,88 @@ fn steps(connection: &Connection, flow_id: &FlowId) -> rusqlite::Result<Vec<Path
 fn read_run(connection: &Connection, row: &Row<'_>) -> rusqlite::Result<FlowRun> {
     let id: FlowRunId = row.get(0)?;
     let state: RunState = row.get(4)?;
-    let current: u32 = row.get(5)?;
-    let waiting: bool = row.get(6)?;
-    let sql = "SELECT s.agent_id, s.task, s.wait, s.title, s.ways, s.chosen,
-            EXISTS (SELECT 1 FROM turns t WHERE t.run = s.run_id AND t.run_step = s.position
-                AND t.state = 'done'),
-            (SELECT t.ended_at - t.started_at FROM turns t
-                WHERE t.run = s.run_id AND t.run_step = s.position AND t.state = 'done'
-                    AND t.started_at IS NOT NULL
-                ORDER BY t.id DESC LIMIT 1),
-            (SELECT max(t.ended_at) FROM turns t
-                WHERE t.run = s.run_id AND t.run_step = s.position AND t.state = 'done')
-        FROM flow_run_steps s WHERE s.run_id = ?1 ORDER BY s.position";
-    let mut query = connection.prepare_cached(sql)?;
+    // The turns of a step since it was last entered.
+    let turns = "FROM turns t WHERE t.run = s.run_id AND t.run_step = s.position
+        AND (s.entered_at IS NULL OR t.started_at IS NULL OR t.started_at >= s.entered_at)";
+    let latest = "(SELECT max(id) FROM turns WHERE run = s.run_id AND run_step = s.position)";
+    let sql = format!(
+        "SELECT s.agent_id, s.task, s.wait, s.title, s.ways, s.chosen, s.state,
+            (SELECT t.ended_at - t.started_at {turns} AND t.state = 'done'
+                AND t.started_at IS NOT NULL ORDER BY t.id DESC LIMIT 1),
+            (SELECT max(t.ended_at) {turns} AND t.state = 'done'),
+            s.back, s.deadline, s.late_at IS NOT NULL AND s.state = 'on', s.tries > 0,
+            l.state, l.failure,
+            EXISTS (SELECT 1 FROM approvals a WHERE a.turn = l.id AND a.answer IS NULL),
+            EXISTS (SELECT 1 FROM turns o WHERE o.run = s.run_id AND o.agent_id = s.agent_id
+                AND o.run_step <> s.position AND o.state = 'running')
+        FROM flow_run_steps s LEFT JOIN turns l ON l.id = {latest}
+        WHERE s.run_id = ?1 ORDER BY s.position"
+    );
+    let mut query = connection.prepare_cached(&sql)?;
     let mut rows = query.query([&id])?;
     let mut steps: Vec<RunStep> = Vec::new();
-    // The positions a run that goes on may still get to. Ways only lead forward, so one pass
-    // over the steps finds them all.
-    let mut ahead = vec![current];
     while let Some(row) = rows.next()? {
-        let position = u32::try_from(steps.len()).unwrap_or(u32::MAX);
+        let stand: Stand = row.get(6)?;
         let ways: Vec<Way> = json(row, 4)?.unwrap_or_default();
-        let ran: bool = row.get(6)?;
-        let reached = state == RunState::Running && ahead.contains(&position);
-        if reached {
-            ahead.extend(ways.iter().map(|way| way.to));
-        }
-        let stands = if reached && position == current {
-            match waiting {
-                true => StepState::Waiting,
-                false => StepState::Doing,
-            }
-        } else if ran {
-            StepState::Done
-        } else if reached {
-            StepState::Next
-        } else {
-            StepState::NotTaken
+        let waiting: bool = row.get(15)?;
+        let lined: bool = row.get::<_, Option<String>>(13)?.as_deref() == Some("queued")
+            && row.get::<_, bool>(16)?;
+        let stands = match stand {
+            Stand::Done => StepState::Done,
+            Stand::On if waiting => StepState::Waiting,
+            Stand::On if lined => StepState::Lined,
+            Stand::On => StepState::Doing,
+            Stand::Failed => StepState::Failed,
+            Stand::Wait if state == RunState::Running => StepState::Next,
+            Stand::Wait | Stand::Off | Stand::Stopped => StepState::NotTaken,
         };
         let chosen: Option<u32> = row.get(5)?;
         let only = match ways.as_slice() {
             [only] => Some(only.to),
             _ => None,
         };
-        let left = ran && position < current;
+        let late: bool = row.get(11)?;
+        let why = row
+            .get::<_, Option<FailureKind>>(14)?
+            .filter(|_| stand == Stand::Failed)
+            .map(FailureKind::told);
+        let position = u32::try_from(steps.len()).unwrap_or(u32::MAX);
+        let heir = if late || stand == Stand::Failed {
+            run::heir(connection, &id, position)?
+        } else {
+            None
+        };
         steps.push(RunStep {
             agent_id: row.get(0)?,
             task: row.get(1)?,
             wait: row.get(2)?,
             title: row.get(3)?,
-            taken: chosen.or(only).filter(|_| left),
+            back: json(row, 9)?,
+            deadline: json(row, 10)?,
+            taken: chosen.or(only).filter(|_| stand == Stand::Done),
             took_ms: row.get(7)?,
             done_at: row.get(8)?,
+            late,
+            why,
+            tried: row.get(12)?,
+            heir,
             state: stands,
             ways,
         });
     }
-    let sql = "SELECT paused FROM flow_runs WHERE id = ?1";
-    let paused = connection
-        .prepare_cached(sql)?
-        .query_row([&id], |row| row.get(0))?;
     Ok(FlowRun {
-        paused,
+        paused: row.get(7)?,
+        batch: row.get(8)?,
         flow_id: row.get(1)?,
         conversation_id: row.get(2)?,
         name: row.get(3)?,
         state,
-        step: current,
-        waiting,
+        step: row.get(5)?,
+        waiting: row.get(6)?,
         steps,
         id,
     })
 }
-
 #[cfg(test)]
 mod tests {
     use anyhow::Result;

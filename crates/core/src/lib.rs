@@ -178,6 +178,7 @@ pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use extension::Shared;
+pub use flows::each::{ItemSource, ListPace, SourceTable, Sources};
 pub use in_day::ToolState;
 pub use included::Included;
 pub use items::{ItemInput, forget_sealed};
@@ -398,6 +399,8 @@ struct Signals {
     stop: CancellationToken,
     /// Something was said to it, waiting in the database.
     said: Arc<Notify>,
+    /// Its step passed its deadline, and it has not been told.
+    late: Arc<AtomicBool>,
 }
 
 /// The team at work. Dropping it cuts whatever is running; [`Core::shutdown`] also waits.

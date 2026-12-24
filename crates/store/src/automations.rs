@@ -15,7 +15,7 @@ use crate::{
     FlowId, FlowRunId, FlowStep, Guard, Item, NewMessage, OffReason, PersonId, ProjectId,
     RoutineId, Sealed, Store, StoreError, TurnId, TurnState, attachments,
     conversations::{author, insert, receive},
-    flows::{Opening, PathStep, open_run},
+    flows::{OnFail, Opening, PathStep, open_run},
     items::{json, written},
     proposals::MOST_WAITING,
     routines::sealed_address,
@@ -1028,6 +1028,8 @@ fn open(
                 .cloned()
                 .map(PathStep::from)
                 .collect::<Vec<_>>(),
+            on_fail: OnFail::default(),
+            batch: None,
             guard: Some(guard),
             condition,
         },

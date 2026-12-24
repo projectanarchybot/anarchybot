@@ -78,7 +78,11 @@ impl Removable {
                 ("quiet_runs", "routine_id"),
             ],
             Self::Automation => &[("automations", "id"), ("automation_runs", "automation")],
-            Self::Flow => &[("flows", "id"), ("flow_steps", "flow_id")],
+            Self::Flow => &[
+                ("flows", "id"),
+                ("flow_steps", "flow_id"),
+                ("flow_versions", "flow_id"),
+            ],
         }
     }
 }

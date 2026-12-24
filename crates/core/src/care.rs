@@ -87,7 +87,7 @@ impl Core {
     ///
     /// Fails when it is not going on.
     pub async fn pause_run(&self, run: FlowRunId, paused: bool) -> Result<(), CoreError> {
-        let held = self.inner.store.pause_run(run, paused).await?;
+        let held = self.inner.store.pause_run(run, paused, now()).await?;
         self.inner.carry_out(held).await;
         Ok(())
     }

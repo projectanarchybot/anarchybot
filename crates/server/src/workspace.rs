@@ -174,10 +174,22 @@ async fn read(
             None => Ok(None),
         }
     };
-    let (conversations, proposals, runs, uses, requests, folders, skill_proposals, limits, own) = tokio::try_join!(
+    let (
+        conversations,
+        proposals,
+        runs,
+        batches,
+        uses,
+        requests,
+        folders,
+        skill_proposals,
+        limits,
+        own,
+    ) = tokio::try_join!(
         app.core.conversations(project.clone(), person.clone()),
         app.core.proposals_waiting(project.clone(), who.sight()),
         app.core.flow_runs(project.clone(), person.clone()),
+        app.core.flow_batches(project.clone(), who.person.clone()),
         app.core.project_uses(person.clone()),
         app.core.requests(person.clone()),
         app.core.folders(person.clone()),
@@ -293,6 +305,7 @@ async fn read(
         calendar_of: &calendar_of,
         mail_of: &mail_of,
         runs,
+        batches,
         live,
         requests: &requests,
         // What was written, and what an agent's work moved.
@@ -408,6 +421,7 @@ async fn to_guest(
         calendar_of: &[],
         mail_of: &[],
         runs: Vec::new(),
+        batches: Vec::new(),
         live,
         requests: &[],
         items_rev: 0,
