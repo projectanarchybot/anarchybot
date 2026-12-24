@@ -1,6 +1,6 @@
 # Skills do projeto
 
-96 skills instaladas (40 em 2026-12-22, as outras em 2026-12-24), copiadas de commits fixos. Não se atualizam sozinhas.
+124 skills instaladas (40 em 2026-12-22, as outras em 2026-12-24), copiadas de commits fixos. Não se atualizam sozinhas.
 
 ## Backend em Rust
 
@@ -174,6 +174,59 @@ Conferidas com o original.
 | 94 | `launch` | Plano de lançamento | [coreyhaines31/marketingskills@52e78c7](https://github.com/coreyhaines31/marketingskills/tree/52e78c716af775e50b80f72025413872aa0b09b5/skills/launch) | MIT |
 | 95 | `pricing` | Preço e planos | [coreyhaines31/marketingskills@52e78c7](https://github.com/coreyhaines31/marketingskills/tree/52e78c716af775e50b80f72025413872aa0b09b5/skills/pricing) | MIT |
 | 96 | `onboarding` | Primeiros passos de quem chega | [coreyhaines31/marketingskills@52e78c7](https://github.com/coreyhaines31/marketingskills/tree/52e78c716af775e50b80f72025413872aa0b09b5/skills/onboarding) | MIT |
+
+## Arquitetura
+
+| # | Skill | Para que serve | Origem | Licença |
+|---|---|---|---|---|
+| 97 | `software-design-philosophy` | Módulos simples por fora e ricos por dentro | [wondelai/skills@55956ed](https://github.com/wondelai/skills/tree/55956ed581988154a0c870f61d29b5bd9ffe81b2/software-design-philosophy) | MIT |
+| 98 | `codebase-design` | Onde cortar o código em partes | [mattpocock/skills@688f28b](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/engineering/codebase-design) | MIT |
+| 99 | `ddia-systems` | Dados: consistência, filas e sincronização | [wondelai/skills@55956ed](https://github.com/wondelai/skills/tree/55956ed581988154a0c870f61d29b5bd9ffe81b2/ddia-systems) | MIT |
+| 100 | `architecture-optimization` | Aguentar mais carga sem refazer tudo | [wondelai/skills@55956ed](https://github.com/wondelai/skills/tree/55956ed581988154a0c870f61d29b5bd9ffe81b2/architecture-optimization) | MIT |
+| 101 | `domain-driven-design` | Nomes e regras do negócio no código | [wondelai/skills@55956ed](https://github.com/wondelai/skills/tree/55956ed581988154a0c870f61d29b5bd9ffe81b2/domain-driven-design) | MIT |
+
+## Organização da tela
+
+| # | Skill | Para que serve | Origem | Licença |
+|---|---|---|---|---|
+| 102 | `information-architecture` | Onde cada opção mora e como se chama | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/ux-strategy/skills/information-architecture) | MIT |
+| 103 | `navigation-patterns` | Abas, gaveta, níveis: como se anda pelo app | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/interaction-design/skills/navigation-patterns) | MIT |
+| 104 | `critique-information-density` | Tela carregada demais ou vazia demais | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/visual-critique/skills/critique-information-density) | MIT |
+| 105 | `visual-hierarchy` | O que o olho vê primeiro | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/ui-design/skills/visual-hierarchy) | MIT |
+| 106 | `hicks-law` | Menos escolhas de uma vez | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/interaction-design/skills/hicks-law) | MIT |
+| 107 | `search-ux` | Busca, nenhum resultado e filtros | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/interaction-design/skills/search-ux) | MIT |
+| 108 | `platform-conventions` | O que cada sistema já ensinou à pessoa | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/ui-design/skills/platform-conventions) | MIT |
+
+## Painéis, cartões, janelas e formulários
+
+| # | Skill | Para que serve | Origem | Licença |
+|---|---|---|---|---|
+| 109 | `dashboard-design` | Painéis, cartões de números e gráficos honestos | [abdiraimov-otabek/dashboard-design-skill@16253ae](https://github.com/abdiraimov-otabek/dashboard-design-skill/tree/16253ae8fdb9a04c397baa3f58afc1de90b82d06/skills/dashboard-design) | MIT |
+| 110 | `form-design` | Formulários do começo ao fim | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/interaction-design/skills/form-design) | MIT |
+| 111 | `feedback-patterns` | Confirmações, avisos e estados | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/interaction-design/skills/feedback-patterns) | MIT |
+| 112 | `emil-design-eng` | Acabamento de janelas, menus e botões | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/emil-design-eng) | MIT |
+| 113 | `apple-design` | Jeito da Apple para folhas, gestos e movimento | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/apple-design) | MIT |
+
+## Heurísticas e revisão
+
+| # | Skill | Para que serve | Origem | Licença |
+|---|---|---|---|---|
+| 114 | `design-everyday-things` | Por que uma tela confunde | [wondelai/skills@55956ed](https://github.com/wondelai/skills/tree/55956ed581988154a0c870f61d29b5bd9ffe81b2/design-everyday-things) | MIT |
+| 115 | `heuristic-evaluation` | Avaliação por heurísticas com gravidade | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/prototyping-testing/skills/heuristic-evaluation) | MIT |
+| 116 | `doherty-threshold` | Resposta antes de 400 ms | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/interaction-design/skills/doherty-threshold) | MIT |
+| 117 | `steve-jobs-design-review` | Revisão dura: o que cortar | [wondelai/skills@55956ed](https://github.com/wondelai/skills/tree/55956ed581988154a0c870f61d29b5bd9ffe81b2/steve-jobs-design-review) | MIT |
+| 118 | `ux-review` | Piora de uso numa mudança, antes de juntar | [Trystan-SA/product-engineer-skills@5e0534c](https://github.com/Trystan-SA/product-engineer-skills/tree/5e0534c97f29b82a5e2077000eb1cb8732f03296/skills/ux-review) | MIT |
+
+## Experiência de quem usa
+
+| # | Skill | Para que serve | Origem | Licença |
+|---|---|---|---|---|
+| 119 | `journey-map` | A experiência da pessoa, etapa por etapa | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/design-research/skills/journey-map) | MIT |
+| 120 | `peak-end-rule` | O melhor momento e o fim | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/interaction-design/skills/peak-end-rule) | MIT |
+| 121 | `jobs-to-be-done` | Para que a pessoa contrata o app | [wondelai/skills@55956ed](https://github.com/wondelai/skills/tree/55956ed581988154a0c870f61d29b5bd9ffe81b2/jobs-to-be-done) | MIT |
+| 122 | `improve-retention` | Por que a pessoa para de usar | [wondelai/skills@55956ed](https://github.com/wondelai/skills/tree/55956ed581988154a0c870f61d29b5bd9ffe81b2/improve-retention) | MIT |
+| 123 | `conversational-ux` | Conversa e voz | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/interaction-design/skills/conversational-ux) | MIT |
+| 124 | `ux-writing` | Textos da tela | [Owl-Listener/designer-skills@42241ae](https://github.com/Owl-Listener/designer-skills/tree/42241ae6e1f74a536a731923b4ea3ec24a3a6a43/designer-toolkit/skills/ux-writing) | MIT |
 
 ## Observações
 
