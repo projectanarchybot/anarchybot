@@ -150,7 +150,8 @@ def crates():
 
 
 def fetched(address):
-    for wait in (2, 8, None):
+    # The server of GitHub is sometimes too busy for more than a few seconds.
+    for wait in (2, 8, 30, 90, None):
         try:
             with urllib.request.urlopen(address, timeout=30) as answer:
                 return answer.read().decode("utf-8", errors="replace")
