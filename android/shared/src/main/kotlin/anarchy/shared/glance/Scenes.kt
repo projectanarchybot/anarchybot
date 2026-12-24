@@ -121,7 +121,7 @@ private fun latestOf(
             ?.workspace
             ?.conversations
             ?.filter { bot in it.agentIds }
-            ?.maxByOrNull { it.latest }
+            ?.maxByOrNull { it.updatedAt }
     return latest?.let { conversation(it.id) } ?: talkTo(bot)
 }
 

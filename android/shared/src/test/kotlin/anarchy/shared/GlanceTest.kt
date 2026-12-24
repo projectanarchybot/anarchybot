@@ -326,6 +326,17 @@ class GlanceTest {
     }
 
     @Test
+    fun aBotOpensTheTalkThatMovedLast() {
+        val talks =
+            listOf(
+                ConversationSummary("new", agentIds = listOf("nina"), latest = "Até já", updatedAt = NOW),
+                ConversationSummary("old", agentIds = listOf("nina"), latest = "Zero novidades", updatedAt = NOW - DAY_MS),
+            )
+        val team = team("nina").let { it.copy(workspace = it.workspace?.copy(conversations = talks)) }
+        assertEquals(Tap.Open("#/conversa/new"), scene<Scene.One>(Glance.Bot, input(team)).open)
+    }
+
+    @Test
     fun talkingFromAWidgetOpensListening() {
         val ask = scene<Scene.Ask>(Glance.Ask, input())
         assertEquals(Tap.Open("#/nova/nina/falar"), ask.talk)
