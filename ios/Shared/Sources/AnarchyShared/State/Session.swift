@@ -140,9 +140,10 @@ public final class Session: Listener {
         link.tell(Commands.resume(conversationId, agentId: agentId))
     }
 
-    /// Says yes or no. The result is why it was not taken, or nothing when it was.
-    public func answer(_ approvalId: String, _ answer: String) async -> String? {
-        await refusal(Commands.answer(approvalId, answer))
+    /// Says yes or no, with what the person adds to the step of a flow. The result is why it was not taken, or
+    /// nothing when it was.
+    public func answer(_ approvalId: String, _ answer: String, adding text: String = "") async -> String? {
+        await refusal(Commands.answer(approvalId, answer, text: text))
     }
 
     public func addBot(name: String, does: String, shape: String, color: String) async -> String? {

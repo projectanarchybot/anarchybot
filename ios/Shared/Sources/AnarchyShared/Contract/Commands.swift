@@ -109,8 +109,10 @@ enum Commands {
         about("resume", conversationId, ["agentId": .text(agentId)])
     }
 
-    static func answer(_ approvalId: String, _ answer: String) -> Command {
-        Command(type: "answer", fields: ["approvalId": .text(approvalId), "answer": .text(answer)])
+    static func answer(_ approvalId: String, _ answer: String, text: String = "") -> Command {
+        var fields: [String: Value] = ["approvalId": .text(approvalId), "answer": .text(answer)]
+        if !text.isEmpty { fields["text"] = .text(text) }
+        return Command(type: "answer", fields: fields)
     }
 
     static func home() -> Command {

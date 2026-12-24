@@ -3,10 +3,13 @@
 import AnarchyShared
 import SwiftUI
 
-/// A sign in or a payment is written in a form the app does not have yet.
-private let written: Set = ["signIn", "pay"]
+/// A sign in, a payment or a confirmation is written in a form, and a place told, in what the app does not
+/// have.
+private let written: Set = ["signIn", "pay", "confirm", "location"]
 /// What only the person does, by writing it or by taking over the browser: never just allowed.
 private let byHand = written.union(["handover"])
+/// Nothing to allow for good: there is no identical request to come.
+private let once = byHand.union(["step", "details", "adjust", "plan"])
 /// From how close to the end the time left is said, in minutes.
 private let soon: Int64 = 15
 
@@ -30,12 +33,13 @@ final class Answer {
     private(set) var sent = false
     private(set) var failed = ""
 
-    func say(_ answer: String, to approvalId: String, graph: Graph, words: any Words) {
+    func say(_ answer: String, to approvalId: String, adding text: String = "", graph: Graph, words: any Words) {
         guard let session = graph.session else { return }
         sent = true
         failed = ""
         Task {
-            if let reason = await session.answer(approvalId, answer) {
+            let adding = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let reason = await session.answer(approvalId, answer, adding: adding) {
                 sent = false
                 failed = words.refusal[reason] ?? reason
             }
@@ -98,7 +102,32 @@ private struct RequestCard: View {
                     .accessibilityIdentifier("allow")
                 }
             }
+            // Away from its conversation, only to who turned the advanced mode on.
+            if graph.team.advanced && !once.contains(approval.kind) && !graph.team.watches {
+                ForGood(approval: approval, sent: answer.sent) {
+                    answer.say($0, to: approval.id, graph: graph, words: words)
+                }
+            }
         }
+    }
+}
+
+/// Reaches further than yes and no, so it stands apart from them.
+private struct ForGood: View {
+    @Environment(\.words) private var words
+    let approval: Approval
+    let sent: Bool
+    let say: (String) -> Void
+
+    var body: some View {
+        Flow {
+            PillButton(text: words.authorizeTurn, fill: .quiet, height: 44) { say("turn") }
+            if !approval.eachTime {
+                PillButton(text: words.authorizeAlways, fill: .quiet, height: 44) { say("always") }
+            }
+        }
+        .disabled(sent)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -109,10 +138,11 @@ struct ApprovalCard: View {
     let name: String
     let approval: Approval
     @State var answer = Answer()
+    /// What the person adds to the step of a flow they let go on.
+    @State var added = ""
 
     var body: some View {
         let step = approval.kind == "step"
-        let once = byHand.contains(approval.kind) || ["step", "adjust", "plan", "details"].contains(approval.kind)
         Card(edge: Tint.orange) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(words.wants(name, words.requestNames[approval.kind] ?? approval.kind))
@@ -129,6 +159,7 @@ struct ApprovalCard: View {
                     Text(words.app_fillInBrowser).letters(Letters.s13).foregroundStyle(Tint.muted)
                 }
                 if !graph.team.watches {
+                    if step { PillField(hint: words.addForStep, text: $added) }
                     HStack(spacing: 8) {
                         choice(step ? words.stopHere : words.refuse, "refuse", .outline)
                             .accessibilityIdentifier("refuse")
@@ -137,22 +168,20 @@ struct ApprovalCard: View {
                                 .accessibilityIdentifier("allow")
                         }
                     }
-                    if !once {
-                        Flow {
-                            choice(words.authorizeTurn, "turn", .quiet, wide: false)
-                            choice(words.authorizeAlways, "always", .quiet, wide: false)
-                        }
-                        .frame(maxWidth: .infinity)
+                    if !once.contains(approval.kind) {
+                        ForGood(approval: approval, sent: answer.sent) { say($0) }
                     }
                 }
             }
         }
     }
 
-    private func choice(_ text: String, _ value: String, _ fill: Fill, wide: Bool = true) -> some View {
-        PillButton(text: text, fill: fill, height: wide ? 48 : 44, wide: wide) {
-            answer.say(value, to: approval.id, graph: graph, words: words)
-        }
-        .disabled(answer.sent)
+    private func choice(_ text: String, _ value: String, _ fill: Fill) -> some View {
+        PillButton(text: text, fill: fill, wide: true) { say(value) }
+            .disabled(answer.sent)
+    }
+
+    private func say(_ value: String) {
+        answer.say(value, to: approval.id, adding: added, graph: graph, words: words)
     }
 }

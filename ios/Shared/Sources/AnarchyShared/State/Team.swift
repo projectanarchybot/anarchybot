@@ -67,6 +67,8 @@ public struct TeamState: Sendable, Equatable {
 
     public var assistantId: String? { mode?.assistantId }
 
+    public var advanced: Bool { mode?.advanced == true }
+
     public var myName: String {
         if let called = home?.callsMe, !called.isEmpty { return called }
         return mode?.callsMe ?? workspace?.people.first { $0.id == me }?.name ?? ""

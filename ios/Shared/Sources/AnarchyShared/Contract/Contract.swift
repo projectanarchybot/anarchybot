@@ -15,6 +15,8 @@ public struct Mode: Codable, Sendable, Equatable {
     public var personId: String
     public var assistantId: String?
     public var callsMe: String?
+    /// Whether the person turned the advanced mode on.
+    public var advanced: Bool?
 }
 
 public struct Agent: Codable, Sendable, Equatable, Identifiable {
@@ -47,6 +49,8 @@ public struct Approval: Codable, Sendable, Equatable, Identifiable {
     public var reason: String?
     @Lenient public var expiresAt: Int64 = 0
     public var answer: String?
+    /// Asked every time: "always" would promise nothing.
+    @Lenient public var eachTime: Bool = false
 }
 
 public struct Request: Codable, Sendable, Equatable {
