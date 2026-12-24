@@ -224,8 +224,8 @@ impl Served<'_> {
             let reply = tab.reply_to(json!({"type": query}), query).await?;
             told.insert(query.to_owned(), reply);
         }
-        let zone = told["general"]["zone"].clone();
-        ensure!(zone.is_string(), "no time zone: {zone}");
+        let zone = told["general"]["time"]["fixed"].clone();
+        ensure!(zone.is_string(), "no time zone: {}", told["general"]);
         Ok(json!({
             "agents": kept(&workspace["agents"], &["id", "name", "role", "engine"])?,
             "conversations": kept(&workspace["conversations"], &["id", "title"])?,
