@@ -55,6 +55,29 @@ async fn until_run(
     }
 }
 
+/// A party of two bots that was started.
+struct Party {
+    team: Team,
+    events: Receiver<Event>,
+    nina: AgentId,
+    ivo: AgentId,
+    id: ConversationId,
+}
+
+/// Starts the party with what `middle` makes of the two bots as the steps at once.
+async fn started_party(middle: impl FnOnce(&AgentId, &AgentId) -> [FlowStep; 2]) -> Result<Party> {
+    let (team, nina, ivo) = team_of_two(4).await?;
+    let events = team.core.watch();
+    let id = run(&team, party(&nina, middle(&nina, &ivo))).await?;
+    Ok(Party {
+        team,
+        events,
+        nina,
+        ivo,
+        id,
+    })
+}
+
 async fn answers_of(team: &Team, id: &ConversationId, agent: &AgentId) -> Result<usize> {
     let messages = messages(team, id).await?;
     Ok(messages
@@ -65,10 +88,13 @@ async fn answers_of(team: &Team, id: &ConversationId, agent: &AgentId) -> Result
 
 #[tokio::test]
 async fn steps_at_once_both_end_before_the_one_they_lead_to_begins() -> Result<()> {
-    let (team, nina, ivo) = team_of_two(4).await?;
-    let mut events = team.core.watch();
-    let middle = [step(&nina, "echo salão"), step(&ivo, "echo bolo")];
-    let id = run(&team, party(&nina, middle)).await?;
+    let Party {
+        team,
+        mut events,
+        nina,
+        ivo,
+        id,
+    } = started_party(|nina, ivo| [step(nina, "echo salão"), step(ivo, "echo bolo")]).await?;
 
     over(&team, &mut events).await?;
 
@@ -83,10 +109,9 @@ async fn steps_at_once_both_end_before_the_one_they_lead_to_begins() -> Result<(
 
 #[tokio::test]
 async fn one_of_those_at_once_that_fails_leaves_the_other_to_end() -> Result<()> {
-    let (team, nina, ivo) = team_of_two(4).await?;
-    let mut events = team.core.watch();
-    let middle = [step(&nina, "echo salão"), step(&ivo, "crash")];
-    run(&team, party(&nina, middle)).await?;
+    let Party {
+        team, mut events, ..
+    } = started_party(|nina, ivo| [step(nina, "echo salão"), step(ivo, "crash")]).await?;
 
     let failed = until_run(&team, &mut events, |run| run.state == RunState::Failed).await?;
 
@@ -101,13 +126,19 @@ async fn one_of_those_at_once_that_fails_leaves_the_other_to_end() -> Result<()>
 
 #[tokio::test]
 async fn the_step_after_those_at_once_begins_once_also_after_a_restart() -> Result<()> {
-    let (team, nina, ivo) = team_of_two(4).await?;
-    let mut events = team.core.watch();
-    let middle = [
-        waiting_step(&nina, "echo salão"),
-        waiting_step(&ivo, "echo bolo"),
-    ];
-    let id = run(&team, party(&nina, middle)).await?;
+    let Party {
+        team,
+        mut events,
+        nina,
+        ivo,
+        id,
+    } = started_party(|nina, ivo| {
+        [
+            waiting_step(nina, "echo salão"),
+            waiting_step(ivo, "echo bolo"),
+        ]
+    })
+    .await?;
     let asked = [
         asked_of_person(&mut events).await?,
         asked_of_person(&mut events).await?,
@@ -127,10 +158,9 @@ async fn the_step_after_those_at_once_begins_once_also_after_a_restart() -> Resu
 
 #[tokio::test]
 async fn two_steps_of_one_bot_at_once_wait_in_its_line_and_stop_together() -> Result<()> {
-    let (team, nina, _) = team_of_two(4).await?;
-    let mut events = team.core.watch();
-    let middle = [step(&nina, "slow"), step(&nina, "slow")];
-    run(&team, party(&nina, middle)).await?;
+    let Party {
+        team, mut events, ..
+    } = started_party(|nina, _| [step(nina, "slow"), step(nina, "slow")]).await?;
 
     let lined = until_run(&team, &mut events, |run| {
         run.steps.iter().any(|step| step.state == StepState::Lined)

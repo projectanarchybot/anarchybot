@@ -81,7 +81,7 @@ pub(crate) fn out_of_sight(ids: &mut Vec<AgentId>, unused: &[AgentId]) {
 pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
     use Thing::{
         Approval, Attachment, Bot, Bots, ChangedBot, Conversation, FlowRun, Folder, Made, Page,
-        Routine, SkillProposal,
+        Routine, SkillProposal, Table,
     };
     match command {
         Command::Open { conversation_id }
@@ -726,6 +726,13 @@ mod tests {
         "removeGroup",
         "acceptFlow",
         "removeFlow",
+        // Of a flow, which the session first finds among those the person is shown.
+        "flowSources",
+        "flowVersions",
+        "restoreFlow",
+        // Lists of whoever asks: the store looks for them among that person's.
+        "stopFlowItems",
+        "goFlowItems",
         "setAutomation",
         "removeAutomation",
         // Made anew.

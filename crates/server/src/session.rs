@@ -1032,6 +1032,7 @@ impl Session {
                 return self.flows().await;
             }
             Command::FlowSources { flow_id } => {
+                self.flow_shown(&flow_id).await?;
                 let (person, sight) = (self.who.person.clone(), self.who.sight());
                 let sources = core.flow_sources(flow_id, person, sight).await?;
                 return Ok(Some(Payload::FlowSources(sources)));
@@ -1043,6 +1044,7 @@ impl Session {
                 at_once,
                 first_alone,
             } => {
+                self.flow_shown(&flow_id).await?;
                 let (person, sight) = (self.who.person.clone(), self.who.sight());
                 let pace = ListPace {
                     at_once,
