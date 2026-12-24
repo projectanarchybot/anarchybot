@@ -100,6 +100,7 @@ class Link(
     private var requests = 0L
     private var run: String? = null
     private var watched: String? = null
+    private var look: Command? = null
     private var project: String? = null
 
     /** Conversations on this app, each with the last event seen. */
@@ -187,6 +188,16 @@ class Link(
             }.toString(),
         )
 
+    /** Said again on each connection: the server forgets it with the one before. */
+    fun device(said: Command) {
+        look = said
+        writeLook()
+    }
+
+    private fun writeLook() {
+        look?.let { write(it.frame(++requests)) }
+    }
+
     /** What the microphone of a call took: dropped while there is no connection. */
     fun microphone(samples: ByteArray) = binary(MICROPHONE, samples)
 
@@ -273,6 +284,7 @@ class Link(
             }.toString(),
         )
         if (watched != null) writeWatched()
+        writeLook()
         waiting.forEach { (request, one) -> write(one.command.frame(request)) }
     }
 

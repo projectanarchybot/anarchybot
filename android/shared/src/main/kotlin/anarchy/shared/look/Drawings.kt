@@ -88,6 +88,8 @@ private fun DrawScope.icon(
         drawPath(pathOf(art.mark), Color.White)
     } else {
         drawPath(pathOf(art.body, PathFillType.EvenOdd), ink)
+        // As on the web, where only the piece is put away when the icon is not lit.
+        drawPath(pathOf(art.mark), ink)
     }
 }
 

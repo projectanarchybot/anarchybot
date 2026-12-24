@@ -64,14 +64,19 @@ class Choices(
     var carTrial by mutableStateOf(kept.getBoolean("carTrial", false))
         private set
 
+    /** Told when the theme or the language changes. */
+    var onLook: () -> Unit = {}
+
     fun theme(value: String) {
         theme = value
         kept.edit { putString("theme", value) }
+        onLook()
     }
 
     fun language(value: String) {
         language = value
         kept.edit { putString("language", value) }
+        onLook()
     }
 
     fun keepOpen(value: Boolean) {
@@ -146,6 +151,8 @@ class Graph(
             }
         }
         rings(context, scope, made)
+        choices.onLook = { scope.launch { made.device(choices.theme, spoken()) } }
+        choices.onLook()
         return made
     }
 

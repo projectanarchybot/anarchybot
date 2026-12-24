@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.os.SystemClock
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import androidx.core.graphics.scale
 import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 import kotlin.math.max
@@ -48,8 +49,8 @@ class Showing(
             looked = now
             val picture = upright(it.toBitmap(), it.imageInfo.rotationDegrees)
             val seen = IntArray(COMPARED_WIDTH * COMPARED_HEIGHT)
-            Bitmap
-                .createScaledBitmap(picture, COMPARED_WIDTH, COMPARED_HEIGHT, true)
+            picture
+                .scale(COMPARED_WIDTH, COMPARED_HEIGHT)
                 .getPixels(seen, 0, COMPARED_WIDTH, 0, 0, COMPARED_WIDTH, COMPARED_HEIGHT)
             val before = sent
             if (before != null && !changed(before, seen)) return

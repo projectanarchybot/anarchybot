@@ -29,6 +29,7 @@ val COMMANDS_SENT =
         "settings",
         "subscribe",
         "unsubscribe",
+        "setDevice",
     ) + CALL_COMMANDS
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
@@ -70,6 +71,25 @@ private fun of(
 )
 
 object Commands {
+    /** How the app looks here. It also tells the server the person has it open: only then may a bot call. */
+    fun device(
+        theme: String,
+        language: String,
+    ) = Command(
+        "setDevice",
+        buildJsonObject {
+            put(
+                "look",
+                buildJsonObject {
+                    put("theme", theme)
+                    put("language", language)
+                    // The app follows the size of the letters of the phone.
+                    put("letters", "normal")
+                },
+            )
+        },
+    )
+
     fun open(conversationId: String) = of("open", conversationId)
 
     fun older(

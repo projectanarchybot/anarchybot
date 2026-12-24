@@ -128,6 +128,11 @@ class Session(
 
     fun watching(conversationId: String?) = link.watching(conversationId)
 
+    fun device(
+        theme: String,
+        language: String,
+    ) = link.device(Commands.device(theme, language))
+
     fun send(
         conversationId: String,
         text: String,
