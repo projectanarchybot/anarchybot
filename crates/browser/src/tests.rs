@@ -1,13 +1,14 @@
 //! With the Chrome of the machine, against pages of our own.
 
 use std::{
+    collections::HashSet,
     env, fs,
     net::{Ipv4Addr, Ipv6Addr},
     path::Path,
     process::Stdio,
     sync::{
         Arc,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -29,7 +30,8 @@ use tokio::{
 };
 
 use crate::{
-    AT_ONCE, Browsers, Direction, Done, IDLE, LocalPorts, Profile, Request, Seen, Setup, Use, find,
+    AT_ONCE, Browsers, Direction, Done, IDLE, LocalPorts, Profile, Request, Room, Seen, Setup, Use,
+    find,
 };
 
 mod booking;
@@ -168,6 +170,11 @@ async fn turn() -> Result<SemaphorePermit<'static>> {
 
 /// Browsers whose project listens on `ports`.
 fn browsers(profiles: &Path, ports: Vec<u16>) -> Result<Arc<Browsers>> {
+    with_room(profiles, ports, Room::of(|| None))
+}
+
+/// [`browsers`] on a machine whose memory is told by `room`.
+fn with_room(profiles: &Path, ports: Vec<u16>, room: Room) -> Result<Arc<Browsers>> {
     let ports: LocalPorts = Arc::new(move |_| {
         let ports = ports.clone();
         Box::pin(async move { ports })
@@ -180,6 +187,7 @@ fn browsers(profiles: &Path, ports: Vec<u16>) -> Result<Arc<Browsers>> {
         closed: Vec::new(),
         ports,
         idle: IDLE,
+        room,
     }))
 }
 
@@ -725,6 +733,35 @@ async fn a_few_run_at_once_and_none_is_left_behind() -> Result<()> {
 
     ground.browsers.forget("bia").await?;
     assert!(!profiles.join("bia").exists());
+    ground.browsers.shutdown().await;
+    gone(&profiles).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn short_of_memory_one_at_rest_is_closed_and_opens_again_where_it_was() -> Result<()> {
+    let mut ground = Ground::new().await?;
+    let profiles = ground.folder.path().join("profiles");
+    let short = Arc::new(AtomicBool::new(false));
+    let reading = Arc::clone(&short);
+    let room = Room {
+        left: Arc::new(move || Some(u64::from(!reading.load(Ordering::Relaxed)))),
+        least: 1,
+        rest: Duration::ZERO,
+    };
+    ground.browsers = with_room(&profiles, vec![ground.port], room)?;
+    for agent in ["ana", "bia"] {
+        ground.open(agent, "/next").await?;
+    }
+
+    short.store(true, Ordering::Relaxed);
+    let asking = HashSet::from(["with-bia".to_owned()]);
+    ground.browsers.make_room(&asking).await;
+    short.store(false, Ordering::Relaxed);
+
+    assert_eq!(running_in(&profiles.join("ana"))?, 0);
+    assert!(running_in(&profiles.join("bia"))? > 0);
+    let again = ground.read("ana").await?;
+    assert!(again.contains("Second page"), "{again}");
     ground.browsers.shutdown().await;
     gone(&profiles).await
 }

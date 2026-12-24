@@ -5,6 +5,7 @@
 //! measure core [max p95 in microseconds]        what the core adds, with the fake tool
 //! measure server [max p95 in microseconds]      what everything adds, up to the browser
 //! measure search [max p95 in microseconds]      searching a hundred thousand messages
+//! measure queue [max p95 in microseconds]       who goes next of a thousand turns in line
 //! measure browser [max p95 in microseconds]     from a press on a page to its picture
 //! measure brief                                 characters of memory every turn carries
 //! measure recall                                what a bot is given without asking
@@ -28,6 +29,8 @@ mod clashes;
 mod hidden;
 #[path = "measure/moments.rs"]
 mod moments;
+#[path = "measure/queue.rs"]
+mod queue;
 #[path = "measure/recall.rs"]
 mod recall;
 #[path = "measure/recall_set.rs"]
@@ -86,6 +89,8 @@ async fn main() -> Result<()> {
         ["clashes", limit] => clashes::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["search"] => search::run(None).await,
         ["search", limit] => search::run(Some(Duration::from_micros(limit.parse()?))).await,
+        ["queue"] => queue::run(None).await,
+        ["queue", limit] => queue::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["browser"] => browser::run(None).await,
         ["browser", limit] => browser::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["brief"] => brief::run(&fake_cli()?).await,
