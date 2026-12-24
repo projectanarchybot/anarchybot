@@ -3,7 +3,10 @@
 
 use std::{
     collections::HashSet,
-    sync::{Arc, Mutex, MutexGuard, PoisonError, atomic::Ordering},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -86,6 +89,8 @@ pub struct Frame {
     /// window it was taken.
     ack: i64,
     session: String,
+    /// Whether whoever looks took it, and is then who tells the browser.
+    pub(crate) seen: AtomicBool,
 }
 
 /// What the person does with the mouse, the keyboard or the clipboard.
@@ -428,6 +433,7 @@ impl Page {
                         jpeg: jpeg.into(),
                         ack: params["sessionId"].as_i64().unwrap_or_default(),
                         session: session.clone(),
+                        seen: AtomicBool::new(false),
                     };
                     // Taking a sharp picture may give the last one again, which would blur it.
                     let again = self
@@ -437,8 +443,12 @@ impl Page {
                         .is_some_and(|last| last.jpeg == frame.jpeg);
                     if again {
                         self.taken(&frame);
-                    } else {
-                        self.frames.send_replace(Some(Arc::new(frame)));
+                    } else if let Some(before) = self.frames.send_replace(Some(Arc::new(frame)))
+                        && !before.seen.load(Ordering::Relaxed)
+                    {
+                        // Nobody took it, and nobody will: the browser sends no more while two
+                        // are not told of.
+                        self.taken(&before);
                     }
                 }
             }

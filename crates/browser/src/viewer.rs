@@ -1,7 +1,7 @@
 //! The person looking at the browser of a conversation. Pictures are taken only while somebody
 //! does, and the next one only once the last was received.
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
 use hyper::body::Bytes;
 use serde_json::json;
@@ -92,7 +92,12 @@ impl Viewer {
                 () = newer(page_changed) => self.pending = true,
                 () = newer(frames) => {
                     let frame = self.page.as_mut().and_then(|looked| {
-                        looked.frames.borrow_and_update().clone()
+                        let newest = looked.frames.borrow_and_update();
+                        // Marked while it is held: who replaces it then knows it was taken.
+                        if let Some(frame) = &*newest {
+                            frame.seen.store(true, Ordering::Relaxed);
+                        }
+                        newest.clone()
                     });
                     if let Some(frame) = frame {
                         return Seen::Frame(frame);
