@@ -22,7 +22,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
@@ -97,7 +98,6 @@ fun Opening(
     val density = LocalDensity.current.density
     // Where the balls are on the screen is only known as it is drawn; which grows after which is the same anywhere.
     val grown = beats(remember(density) { placedMark(0f, 0f, density) }, moving)
-    val hole = remember { Path().apply { fillType = PathFillType.EvenOdd } }
 
     LaunchedEffect(Unit) {
         ready()
@@ -115,24 +115,32 @@ fun Opening(
         done()
     }
 
-    Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }) {
-        val mark = placedMark(size.width, size.height, density)
-        val middle = Offset(mark.ring.x, mark.ring.y)
-        val scene = mark.scene(reach(mark.ring, size.width, size.height), density, time.value)
-        if (open) {
-            hole.rewind()
-            hole.addRect(Rect(Offset.Zero, size))
-            hole.addOval(Rect(middle, scene.radius))
-            drawPath(hole, colors.window)
-        } else {
-            drawRect(colors.window)
-        }
-        drawCircle(colors.ink, scene.radius - scene.line / 2, middle, style = Stroke(scene.line))
-        // One that was growing goes back to its size as it leaves.
-        val left = (1 - 4 * time.value).coerceAtLeast(0f)
-        scene.balls.forEachIndexed { index, ball ->
-            val size = 1 + ((grown.getOrNull(index)?.value ?: 1f) - 1) * left
-            drawCircle(colors.named(mark.colors[index]), ball.r * size, Offset(ball.x, ball.y))
-        }
-    }
+    Spacer(
+        Modifier.fillMaxSize().graphicsLayer { alpha = veil.value }.drawWithCache {
+            // Worked out once for a size of the screen; each frame only reads where the way is.
+            val mark = placedMark(size.width, size.height, density)
+            val far = reach(mark.ring, size.width, size.height)
+            val middle = Offset(mark.ring.x, mark.ring.y)
+            val screen = Rect(Offset.Zero, size)
+            val hole = Path().apply { fillType = PathFillType.EvenOdd }
+            onDrawBehind {
+                val scene = mark.scene(far, density, time.value)
+                if (open) {
+                    hole.rewind()
+                    hole.addRect(screen)
+                    hole.addOval(Rect(middle, scene.radius))
+                    drawPath(hole, colors.window)
+                } else {
+                    drawRect(colors.window)
+                }
+                drawCircle(colors.ink, scene.radius - scene.line / 2, middle, style = Stroke(scene.line))
+                // One that was growing goes back to its size as it leaves.
+                val left = (1 - 4 * time.value).coerceAtLeast(0f)
+                scene.balls.forEachIndexed { index, ball ->
+                    val scale = 1 + ((grown.getOrNull(index)?.value ?: 1f) - 1) * left
+                    drawCircle(colors.named(mark.colors[index]), ball.r * scale, Offset(ball.x, ball.y))
+                }
+            }
+        },
+    )
 }
