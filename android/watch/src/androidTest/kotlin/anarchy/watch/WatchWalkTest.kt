@@ -13,6 +13,7 @@ import anarchy.shared.link.Told
 import anarchy.shared.link.addressOf
 import anarchy.shared.state.newId
 import anarchy.testing.Walk
+import anarchy.testing.keep
 import anarchy.testing.tellServer
 import anarchy.watch.data.today
 import anarchy.watch.glance.DayTile
