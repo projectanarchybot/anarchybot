@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
+  import { usd } from '../lib/format'
   import type { Batch, BatchItem, Flow } from '../lib/protocol'
   import { conversationHref } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -78,7 +79,10 @@
     </ul>
   {/if}
   {#if batch.state === 'shown'}
-    <p class="text-13 text-muted">{t.flows.firstReady}</p>
+    <p class="text-13 text-muted">
+      {t.flows.firstReady}
+      {#if batch.costUsd !== undefined}{t.flows.shouldCost(usd(batch.costUsd))}{/if}
+    </p>
     {#if app.participates}<Button look="strong" class="h-11" onclick={() => send('goFlowItems')}>{t.flows.goOnList}</Button>{/if}
   {/if}
 </section>

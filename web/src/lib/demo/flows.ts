@@ -80,10 +80,12 @@ export function changeBatches(batches: Batch[], question: Extract<RunQuestion, {
     const state = question.type === 'stopFlowItems' ? 'stopped' : 'running'
     return batches.map((one) => (one.id === question.id ? { ...one, state } : one))
   }
-  const { id, flowId, source, atOnce } = question
+  const { id, flowId, source, atOnce, firstAlone } = question
   const name = source.of === 'table' ? demoSources.tables[0]!.name : source.of === 'list' ? source.list : source.name
   const total = source.of === 'rows' ? source.rows.length : demoSources.tables[0]!.rows
-  return [...batches, { id, flowId, name, state: 'running', total, done: 0, passed: 0, failed: 0, atOnce, items: [] }]
+  // Nothing runs here: the first one that goes alone is ready at once, with what the others should cost.
+  const first = firstAlone ? { state: 'shown' as const, done: 1, costUsd: total / 30 } : { state: 'running' as const, done: 0 }
+  return [...batches, { id, flowId, name, total, passed: 0, failed: 0, atOnce, items: [], ...first }]
 }
 
 export function startedRun({ id, name, steps }: Flow, conversationId: string): FlowRun {
