@@ -10,6 +10,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
+import androidx.core.graphics.createBitmap
 import kotlin.math.ceil
 
 /** Size and height of a line in sp, and weight. */
@@ -63,7 +64,7 @@ fun inked(
             .setIncludePad(false)
             .setLineSpacing(height - natural, 1f)
             .build()
-    val made = Bitmap.createBitmap(width, layout.height.coerceAtLeast(1), Bitmap.Config.ALPHA_8)
+    val made = createBitmap(width, layout.height.coerceAtLeast(1), Bitmap.Config.ALPHA_8)
     layout.draw(Canvas(made))
     return made
 }

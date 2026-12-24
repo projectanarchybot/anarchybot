@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.RectF
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.createBitmap
 import android.graphics.Paint as Brush
 
 private const val TURN = 360f
@@ -19,7 +20,7 @@ fun ring(
 ): Bitmap {
     val side = paint.pixels(size)
     val wide = paint.pixels(stroke).toFloat()
-    val made = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+    val made = createBitmap(side, side)
     val canvas = Canvas(made)
     val bounds = RectF(wide / 2, wide / 2, side - wide / 2, side - wide / 2)
     val brush =
