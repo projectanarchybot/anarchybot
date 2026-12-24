@@ -232,7 +232,7 @@ impl Core {
             .parse()
             .map_err(|_| CoreError::Invalid("that is no day"))?;
         let asked = format!(
-            "Today is {today}.\n{}",
+            "{}\nToday is {today}.",
             prompt::outside_data(MessageId::random().as_str(), &said)
         );
         let mut report: Option<Report> = None;

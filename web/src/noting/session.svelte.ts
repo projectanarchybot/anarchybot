@@ -249,6 +249,8 @@ export class NotingSession {
     this.#quiet = 0
     this.#counted = Date.now()
     this.#clock = setInterval(() => this.#tick(), EVERY_MS)
+    // A call may have begun while the microphone was asked for.
+    if (this.#app.call) this.pause()
   }
 
   #count(): void {

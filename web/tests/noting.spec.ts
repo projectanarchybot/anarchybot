@@ -9,7 +9,7 @@ const press = (page: Page, name: string) => page.getByRole('button', { name, exa
 const mic = (page: Page) => page.getByRole('main').getByRole('button', { name: 'Falar' })
 
 /** A conversation with one bot, which can be called. */
-const CALLABLE = VOICE.replace('agenda', 'presente')
+const CALLABLE = '/?scene=still&voice=on&call=listening#/conversa/presente'
 
 /** The quiet conversation, with a microphone that hears as loud as said, and no screen chosen. */
 async function open(page: Page, loud = 1, screen = TALK.noScreen, path = VOICE): Promise<void> {
@@ -20,6 +20,8 @@ async function open(page: Page, loud = 1, screen = TALK.noScreen, path = VOICE):
 
 test('a meeting is noted, paused, finished, and its tasks go to the board only at a touch', async ({ page }) => {
   const problems = problemsOf(page)
+  // After all that the demo says was said today: the record stands where the meeting was.
+  await page.clock.setSystemTime(new Date('2026-12-22T23:00:00-03:00'))
   await open(page)
   await takeNotes(page)
   await expect(card(page)).toContainText(REMINDER)
