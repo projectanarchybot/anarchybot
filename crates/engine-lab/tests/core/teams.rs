@@ -134,7 +134,7 @@ async fn a_linked_app_is_only_read_by_the_bots_of_the_team() -> Result<()> {
         .await?;
 
     for agent in team.core.agents().await? {
-        assert_eq!(agent.profile.tools.connectors, [app.clone()]);
+        assert_eq!(agent.profile.tools.connectors, std::slice::from_ref(&app));
         let trust = team.core.trust(agent.id).await?;
         assert_eq!(trust.apps.get(&app), Some(&Reach::Reads));
     }
