@@ -5,7 +5,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{AgentId, PersonId, Reach, RoutineId, Store, StoreError, TurnId};
+use crate::{AgentId, Often, PersonId, RoutineId, Store, StoreError, TurnId};
 
 /// Offers older than this are forgotten.
 const KEPT_MS: i64 = 90 * 24 * 60 * 60 * 1000;
@@ -16,7 +16,7 @@ const QUIET_DAYS: [i64; 4] = [2, 7, 30, 90];
 /// The setting of one person.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Offering {
-    pub pace: Reach,
+    pub pace: Often,
     pub routine_id: Option<RoutineId>,
     /// The routine is there and on.
     pub on: bool,
@@ -123,7 +123,7 @@ impl Store {
     pub async fn set_offering(
         &self,
         person: PersonId,
-        pace: Reach,
+        pace: Often,
         routine: Option<RoutineId>,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
@@ -161,7 +161,7 @@ impl Store {
     pub async fn offering_routine(
         &self,
         routine: RoutineId,
-    ) -> Result<Option<(PersonId, Reach)>, StoreError> {
+    ) -> Result<Option<(PersonId, Often)>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT person_id, pace FROM offering WHERE routine_id = ?1";
             Ok(connection

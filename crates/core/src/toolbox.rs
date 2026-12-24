@@ -12,8 +12,8 @@ use std::{
 use anarchy_browser::{Request, browser_tools};
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, Autonomy, Cause, ConnectorId, ConversationId, MeetingPart, MessageId, PersonId, Sight,
-    StartedTurn, StoreError, Tools, TurnId,
+    Agent, AgentId, Autonomy, Cause, ConnectorId, ConversationId, MeetingPart, MessageId, PersonId,
+    Sight, StartedTurn, StoreError, Tools, TurnId,
 };
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 use serde::de::DeserializeOwned;
@@ -35,7 +35,7 @@ use crate::{
     making::tools::{Delivery, FileRequest, file_tool},
     meetings::tools::{self as meeting, MeetingRequest, Minutes, meeting_tools},
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
-    offering::tools::{OfferRequest, Offerer, help_tool, later_tool, week_tool},
+    offering::tools::{OfferRequest, help_tool, later_tool, week_tool},
     planning::{PLAN, PlanRequest, plan_tool},
     proposing::{ProposeRequest, Proposer, proposing_tools},
     reports::{ReportRequest, Researcher, report_tools},
@@ -49,7 +49,7 @@ use crate::{
         Quiet, WaitRequest, Waiter, keep_tool, nothing_new_tool, stay_quiet_tool, waiting_tools,
     },
     watches::tools::{WatchRequest, Watcher, watching_tool},
-    why::{Teller, WhyRequest, why_tool},
+    why::{WhyRequest, why_tool},
 };
 
 /// The longest name a tool is offered by, leaving room for what the engine puts before it.
@@ -68,6 +68,15 @@ pub(crate) async fn asker_of(
         None => None,
     };
     Ok(asker.ok_or_else(|| StoreError::Refused(nothing.to_owned()))?)
+}
+
+/// One turn of one bot: all that the tools that keep nothing of their own are used from.
+#[derive(Debug)]
+pub(crate) struct OneTurn {
+    pub(crate) inner: Arc<Inner>,
+    /// Absent in a process started ahead.
+    pub(crate) turn: Option<TurnId>,
+    pub(crate) agent_id: AgentId,
 }
 
 /// Our tools that change nothing of what the team keeps.
@@ -165,9 +174,9 @@ pub(crate) struct Toolbox {
     /// Absent when there is nobody to leave a note for.
     messenger: Option<Arc<Messenger>>,
     waiter: Arc<Waiter>,
-    teller: Arc<Teller>,
+    teller: Arc<OneTurn>,
     /// Only the main assistant offers help.
-    offerer: Option<Arc<Offerer>>,
+    offerer: Option<Arc<OneTurn>>,
     /// Where the files it makes go.
     delivery: Arc<Delivery>,
     /// The files of the conversation it reads and changes.
@@ -254,11 +263,11 @@ pub(crate) enum Use {
     },
     Why {
         request: WhyRequest,
-        teller: Arc<Teller>,
+        teller: Arc<OneTurn>,
     },
     Offer {
         request: OfferRequest,
-        offerer: Arc<Offerer>,
+        offerer: Arc<OneTurn>,
     },
     Proposal {
         request: ProposeRequest,
@@ -359,8 +368,8 @@ impl Use {
                 agreed,
             } => messenger.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
-            Self::Why { request, teller } => teller.run(request).await,
-            Self::Offer { request, offerer } => offerer.run(request).await,
+            Self::Why { request, teller } => teller.tell_why(request).await,
+            Self::Offer { request, offerer } => offerer.offer_by(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
             Self::Watch {
                 request,
@@ -1214,6 +1223,11 @@ impl Inner {
             Some(turn) => self.is_looking(turn.id).await,
             None => false,
         };
+        let one_turn = Arc::new(OneTurn {
+            inner: Arc::clone(self),
+            turn: turn_id,
+            agent_id: agent.id.clone(),
+        });
         let offerer = match agent.persona.is_some() {
             true => {
                 if looking {
@@ -1224,11 +1238,7 @@ impl Inner {
                         offered.push(later_tool().rare());
                     }
                 }
-                Some(Arc::new(Offerer::new(
-                    Arc::clone(self),
-                    turn_id,
-                    agent.id.clone(),
-                )))
+                Some(Arc::clone(&one_turn))
             }
             false => None,
         };
@@ -1363,7 +1373,7 @@ impl Inner {
             post,
             messenger,
             waiter: Arc::new(waiter),
-            teller: Arc::new(Teller::new(Arc::clone(self), turn_id, agent.id.clone())),
+            teller: one_turn,
             offerer,
             delivery: Arc::new(delivery),
             bench: Arc::new(bench),

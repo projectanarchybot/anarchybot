@@ -538,8 +538,8 @@ export type StoppedApp = { key: string; app: 'mail' | 'calendar'; name: string; 
 /** `done` is absent while there is nothing to count by. Money is in cents of `currency`. */
 export type WeekNumber = { label: string; done?: number; of: number; currency?: string }
 /** How much the main bot looks for the person. */
-export type Reach = 'calm' | 'normal' | 'active'
-export type Offering = { on: boolean; reach: Reach }
+export type Often = 'calm' | 'normal' | 'active'
+export type Offering = { on: boolean; reach: Often }
 
 /** A piece an answer was read from, as the one looking may see it now. */
 export type AnswerSource = {

@@ -9,7 +9,7 @@ mod week;
 use std::sync::Arc;
 
 use anarchy_store::{
-    AgentId, HelpKept, Home, Language, NewHelpOffer, PersonId, Place, ProjectId, Reach, Routine,
+    AgentId, HelpKept, Home, Language, NewHelpOffer, Often, PersonId, Place, ProjectId, Routine,
     RoutineId, RoutinePlan, Rules, Sight, StoreError, TurnId, When,
 };
 use jiff::{ToSpan, civil, tz::TimeZone};
@@ -34,11 +34,11 @@ const FARTHEST_DAYS: i32 = 60;
 const DAY_BEFORE_AT: i8 = 9;
 
 /// How much one setting looks: how many offers a day holds, and how often the routine looks.
-fn pace_of(reach: Reach) -> (u32, u32) {
+fn pace_of(reach: Often) -> (u32, u32) {
     match reach {
-        Reach::Calm => (1, 12 * 60),
-        Reach::Normal => (3, 4 * 60),
-        Reach::Active => (6, 2 * 60),
+        Often::Calm => (1, 12 * 60),
+        Often::Normal => (3, 4 * 60),
+        Often::Active => (6, 2 * 60),
     }
 }
 
@@ -46,7 +46,7 @@ fn pace_of(reach: Reach) -> (u32, u32) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct OfferingState {
     pub on: bool,
-    pub reach: Reach,
+    pub reach: Often,
 }
 
 /// What an offer says, as the tool was asked.
@@ -101,7 +101,7 @@ impl Core {
         person: PersonId,
         project_id: ProjectId,
         on: bool,
-        reach: Reach,
+        reach: Often,
     ) -> Result<OfferingState, CoreError> {
         let store = &self.inner.store;
         let kept = store.offering(person.clone()).await?;
@@ -137,7 +137,7 @@ impl Core {
         &self,
         person: &PersonId,
         project_id: ProjectId,
-        reach: Reach,
+        reach: Often,
     ) -> Result<RoutineId, CoreError> {
         let agent_id = self
             .inner

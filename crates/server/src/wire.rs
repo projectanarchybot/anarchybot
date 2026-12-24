@@ -21,12 +21,12 @@ use anarchy_store::{
     KeptServer, KindCount, Language, ListChange, LivePage, LivePageId, LivePageLine, Made,
     MailAccountId, MailAwaited, MailDraft, MailDraftId, Meeting, MeetingEdit, MeetingId,
     MemoryOverview, MemoryPage, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
-    MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
-    PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, PersonalData, Picked,
-    Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reach, Reaction, Role, RoleId,
-    Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign,
-    SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
-    StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
+    MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often,
+    PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
+    PersonalData, Picked, Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role,
+    RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange,
+    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview,
+    Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -46,7 +46,7 @@ use crate::{
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub(crate) struct OfferingSet {
     pub(crate) on: bool,
-    pub(crate) reach: Reach,
+    pub(crate) reach: Often,
 }
 
 /// From a tab.

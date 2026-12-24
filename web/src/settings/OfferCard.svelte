@@ -3,7 +3,7 @@
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
-  import type { Offering, Reach } from '../lib/protocol'
+  import type { Offering, Often } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Switch from '../ui/Switch.svelte'
@@ -15,8 +15,8 @@
   let offering = $state.raw<Offering>()
 
   /** How many a day each choice lets through, as the server counts them. */
-  const TIMES: Record<Reach, number> = { calm: 1, normal: 3, active: 6 }
-  const reaches = (Object.keys(TIMES) as Reach[]).map((value) => ({ value, label: t.offering[value] }))
+  const TIMES: Record<Often, number> = { calm: 1, normal: 3, active: 6 }
+  const reaches = (Object.keys(TIMES) as Often[]).map((value) => ({ value, label: t.offering[value] }))
 
   const ask = (set?: Offering) => void asking.run(async () => (offering = await app.ask({ type: 'offering', set })))
   onMount(() => ask())

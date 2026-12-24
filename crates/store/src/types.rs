@@ -246,7 +246,7 @@ text_enums! {
     }
     /// How much the main bot looks for a person.
     #[derive(Default)]
-    Reach {
+    Often {
         Calm = "calm",
         #[default]
         Normal = "normal",

@@ -2,19 +2,17 @@
 //! never by reading what it wrote. The button begins an ordinary request made of what the person
 //! read, so nothing hidden is ever asked in their name.
 
-use std::sync::Arc;
-
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::{AgentId, HelpKept, TurnId};
+use anarchy_store::HelpKept;
 use jiff::civil;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Number, Said};
 use crate::{
-    CoreError, Inner,
+    CoreError,
     items::schedule,
-    toolbox::{asker_of, own_reply, own_use},
+    toolbox::{OneTurn, asker_of, own_reply, own_use},
 };
 
 const HELP: &str = "offer_help";
@@ -147,33 +145,16 @@ fn said(input: SaidInput) -> Result<Said, CoreError> {
     })
 }
 
-/// Where one turn offers from.
-#[derive(Debug)]
-pub(crate) struct Offerer {
-    inner: Arc<Inner>,
-    /// Absent in a process started ahead.
-    turn: Option<TurnId>,
-    agent_id: AgentId,
-}
-
-impl Offerer {
-    pub(crate) fn new(inner: Arc<Inner>, turn: Option<TurnId>, agent_id: AgentId) -> Self {
-        Self {
-            inner,
-            turn,
-            agent_id,
-        }
-    }
-
-    pub(crate) async fn run(&self, request: OfferRequest) -> ToolReply {
+impl OneTurn {
+    pub(crate) async fn offer_by(&self, request: OfferRequest) -> ToolReply {
         own_reply(
-            self.done(request).await,
+            self.offered(request).await,
             "a bot could not offer something",
             "That could not be offered.",
         )
     }
 
-    async fn done(&self, request: OfferRequest) -> Result<String, CoreError> {
+    async fn offered(&self, request: OfferRequest) -> Result<String, CoreError> {
         let person = asker_of(&self.inner, self.turn, "nobody is known to have asked").await?;
         let (input, date) = match request {
             OfferRequest::GoodWeek { numbers } => {
