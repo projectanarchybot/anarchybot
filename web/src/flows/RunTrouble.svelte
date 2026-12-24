@@ -43,18 +43,19 @@
     </div>
     {#if app.participates}
       {#if failed}
-        <div class="flex gap-2">
-          <Button look="strong" class="h-11 flex-1 px-3" onclick={() => mend({ how: 'again' })}>{t.flows.again}</Button>
+        <!-- A long name of a bot takes both buttons to a line of their own. -->
+        <div class="flex flex-wrap gap-2">
+          <Button look="strong" class="h-11 grow px-2.5 whitespace-nowrap" onclick={() => mend({ how: 'again' })}>{t.flows.again}</Button>
           {#if heir}
-            <Button class="h-11 flex-1 px-3" title={t.flows.passTo(heir.name)} onclick={() => mend({ how: 'hand', agentId: heir.id })}>{t.flows.otherBot}</Button>
+            <Button class="h-11 grow px-2.5 whitespace-nowrap" title={t.flows.passTo(heir.name)} onclick={() => mend({ how: 'hand', agentId: heir.id })}>{t.flows.otherBot}</Button>
           {/if}
         </div>
         <Button look="quiet" class="h-10 self-center px-4" onclick={() => mend({ how: 'skip' })}>{t.flows.skip}</Button>
       {:else}
-        <div class="flex gap-2">
-          <Button look="strong" class="h-11 flex-1 px-3" onclick={() => mend({ how: 'more' })}>{t.flows.oneMoreHour}</Button>
+        <div class="flex flex-wrap gap-2">
+          <Button look="strong" class="h-11 grow px-2.5 whitespace-nowrap" onclick={() => mend({ how: 'more' })}>{t.flows.oneMoreHour}</Button>
           {#if heir}
-            <Button class="h-11 flex-1 px-3" onclick={() => mend({ how: 'hand', agentId: heir.id })}>{t.flows.passTo(heir.name)}</Button>
+            <Button class="h-11 grow px-2.5 whitespace-nowrap" onclick={() => mend({ how: 'hand', agentId: heir.id })}>{t.flows.passTo(heir.name)}</Button>
           {/if}
         </div>
       {/if}

@@ -371,7 +371,7 @@ const pt = {
     stillAt: (name: string) => `${name} ainda está nisso.`,
     again: 'Tentar de novo',
     otherBot: 'Outro bot',
-    skip: 'Seguir sem esta etapa',
+    skip: 'Seguir sem este passo',
     oneMoreHour: 'Dar mais 1 hora',
     passTo: (name: string) => `Passar para ${name}`,
     versions: 'Versões',

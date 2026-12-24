@@ -162,6 +162,7 @@
               { value: 'tell', label: t.flows.tellMe },
             ]}
             fill
+            tight
             bind:value={() => step.deadline?.then ?? 'remind', (then) => step.deadline && (step.deadline.then = then)}
           />
         </div>

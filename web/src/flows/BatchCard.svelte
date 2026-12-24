@@ -57,11 +57,11 @@
   </header>
   <Segments {lit} />
   {#if batch.items.length > 0}
-    <ul class="flex flex-col" aria-label={t.flows.listProgress}>
+    <ul class="flex flex-col gap-3.5" aria-label={t.flows.listProgress}>
       {#each batch.items as item, at (at)}
         {const said = $derived(about(item))}
         <li>
-          <svelte:element this={item.conversationId ? 'a' : 'div'} class="flex min-h-14 items-center gap-3" href={item.conversationId ? conversationHref(item.conversationId) : undefined}>
+          <svelte:element this={item.conversationId ? 'a' : 'div'} class="flex min-h-14 items-center gap-3 rounded-2xl bg-field px-3 py-1.5" href={item.conversationId ? conversationHref(item.conversationId) : undefined}>
             {#if item.state === 'off' || item.state === 'failed'}
               <Icon name={more.triangleAlert} size={34} color={item.state === 'off' ? 'orange' : 'red'} />
             {:else}

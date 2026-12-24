@@ -86,6 +86,18 @@ async fn answers_of(team: &Team, id: &ConversationId, agent: &AgentId) -> Result
         .count())
 }
 
+/// Nina did the first step, one of those at once and the one after them; Ivo did the other.
+async fn assert_each_step_once(
+    team: &Team,
+    id: &ConversationId,
+    nina: &AgentId,
+    ivo: &AgentId,
+) -> Result<()> {
+    assert_eq!(answers_of(team, id, nina).await?, 3);
+    assert_eq!(answers_of(team, id, ivo).await?, 1);
+    Ok(())
+}
+
 #[tokio::test]
 async fn steps_at_once_both_end_before_the_one_they_lead_to_begins() -> Result<()> {
     let Party {
@@ -102,9 +114,7 @@ async fn steps_at_once_both_end_before_the_one_they_lead_to_begins() -> Result<(
     for delivered in ["\nsalão\n", "\nbolo\n", "Ivo"] {
         assert!(told.contains(delivered), "{delivered}: {told}");
     }
-    assert_eq!(answers_of(&team, &id, &nina).await?, 3);
-    assert_eq!(answers_of(&team, &id, &ivo).await?, 1);
-    Ok(())
+    assert_each_step_once(&team, &id, &nina, &ivo).await
 }
 
 #[tokio::test]
@@ -151,9 +161,7 @@ async fn the_step_after_those_at_once_begins_once_also_after_a_restart() -> Resu
     }
     over(&team, &mut events).await?;
 
-    assert_eq!(answers_of(&team, &id, &nina).await?, 3);
-    assert_eq!(answers_of(&team, &id, &ivo).await?, 1);
-    Ok(())
+    assert_each_step_once(&team, &id, &nina, &ivo).await
 }
 
 #[tokio::test]
