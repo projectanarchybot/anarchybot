@@ -86,23 +86,6 @@ case $1 in
     measure=("$runner.port=4121" "$runner.code=$MEASURE_CODE" "$runner.timeout_msec=900000")
     try 14 :app:generateReleaseBaselineProfile "${measure[@]}"
     try 18 :benchmark:connectedBenchmarkReleaseAndroidTest "${measure[@]}"
-    # The opening as the system and the app draw it, one after the other, on a start out of nothing: a
-    # film of it in each theme, to be looked at.
-    package=io.github.projectanarchybot.anarchybot
-    adb uninstall "$package" > /dev/null
-    adb install app/build/outputs/apk/debug/app-debug.apk
-    adb shell settings put global animator_duration_scale 1
-    for night in no yes; do
-      adb shell cmd uimode night "$night"
-      adb shell am force-stop "$package"
-      adb shell screenrecord --time-limit 6 /sdcard/opening.mp4 &
-      sleep 1
-      adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
-        -n "$package/anarchy.app.MainActivity"
-      wait
-      adb pull /sdcard/opening.mp4 "$out/opening-night-$night.mp4"
-    done
-    adb shell cmd uimode night no
     ;;
   *)
     echo "flows, calls, measures or watch" >&2

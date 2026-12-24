@@ -36,9 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -121,17 +118,15 @@ fun Opening(
             val mark = placedMark(size.width, size.height, density)
             val far = reach(mark.ring, size.width, size.height)
             val middle = Offset(mark.ring.x, mark.ring.y)
-            val screen = Rect(Offset.Zero, size)
-            val hole = Path().apply { fillType = PathFillType.EvenOdd }
             onDrawBehind {
                 val scene = mark.scene(far, density, time.value)
-                if (open) {
-                    hole.rewind()
-                    hole.addRect(screen)
-                    hole.addOval(Rect(middle, scene.radius))
-                    drawPath(hole, colors.window)
-                } else {
+                // What is outside the ring is a circle with a line as wide as what is left to the corners: the system
+                // draws it far more cheaply than a shape with a hole, made again on every frame.
+                val outside = far - scene.radius
+                if (!open) {
                     drawRect(colors.window)
+                } else if (outside > 0f) {
+                    drawCircle(colors.window, scene.radius + outside / 2, middle, style = Stroke(outside))
                 }
                 drawCircle(colors.ink, scene.radius - scene.line / 2, middle, style = Stroke(scene.line))
                 // One that was growing goes back to its size as it leaves.

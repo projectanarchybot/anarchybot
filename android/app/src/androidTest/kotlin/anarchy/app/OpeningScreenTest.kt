@@ -11,11 +11,11 @@ import anarchy.testing.keep
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -50,8 +50,9 @@ class OpeningScreenTest {
         compose.setContent {
             AnarchyTheme(theme, PtWords) {
                 key(theme, moving) {
-                    Box(Modifier.fillMaxSize().background(LocalColors.current.window)) {
-                        Box(Modifier.safeDrawingPadding()) { Button(PtWords.back, { pressed++ }) }
+                    Box(Modifier.fillMaxSize().background(LocalColors.current.window), Alignment.Center) {
+                        // In the middle, where the ring shows the screen first.
+                        Button(PtWords.back, { pressed++ })
                         Opening({}, moving) { over = true }
                     }
                 }
