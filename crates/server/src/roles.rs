@@ -304,6 +304,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::OpenTerminal { .. }
         | Command::PutAccount { .. }
         | Command::PutConnector { .. }
+        | Command::TestConnector { .. }
+        | Command::ReadyServices
         | Command::LinkTeam { .. }
         | Command::PutProvider { .. }
         | Command::PutSecret { .. }
@@ -410,7 +412,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 363);
+        assert_eq!(kinds.len(), 365);
         Ok(())
     }
 }

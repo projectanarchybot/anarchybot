@@ -5,11 +5,12 @@ use anarchy_core::{BotDefaults, Pace, Retiring, Way, now};
 use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
-    CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm,
-    FoundSkill, ItemInput, ItemSource, Kept, LearnedSkill, LinkCard, Listened, Look,
-    MailAccountSummary, MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount,
-    Offer, OfferingState, Performance, Phone, ProviderProblem, ReadyBot, ReadyTeam, Secret,
-    ServiceProblem, SheetView, Sources, Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
+    ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
+    FilledForm, FoundSkill, ItemInput, ItemSource, Kept, KeyedProblem, LearnedSkill, LinkCard,
+    Listened, Look, MailAccountSummary, MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar,
+    NewMailAccount, Offer, OfferingState, Performance, Phone, ProviderProblem, ReadyBot,
+    ReadyService, ReadyTeam, Secret, ServiceProblem, SheetView, Sources, Spoken, SpokenLanguage,
+    TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
@@ -527,7 +528,18 @@ pub(crate) enum Command {
         address: String,
         key: Option<Secret>,
         on: bool,
+        /// Of a service that is only looked at, by its key. Without it, one stays as it was.
+        #[serde(default)]
+        by_key: Option<ByKey>,
     },
+    /// Reads, once and keeping nothing, a service read by its key.
+    TestConnector {
+        id: Option<ConnectorId>,
+        address: String,
+        key: Option<Secret>,
+        by_key: ByKey,
+    },
+    ReadyServices,
     RemoveConnector {
         id: ConnectorId,
     },
@@ -1652,6 +1664,8 @@ pub(crate) enum Payload {
     PreviewUrl(String),
     SignIn(SignInNext),
     Service(ServiceReport),
+    Tried(Vec<TriedRead>),
+    ReadyServices(&'static [ReadyService]),
     People(PeopleReport),
     Link(String),
     ExportPlan(Plan),
@@ -1745,6 +1759,14 @@ impl From<Result<Vec<String>, ProviderProblem>> for ServiceReport {
         });
         Self { models, problem }
     }
+}
+
+/// What one thing read of a service gave when it was tried.
+#[derive(Debug, Serialize)]
+pub(crate) struct TriedRead {
+    pub(crate) name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) problem: Option<KeyedProblem>,
 }
 
 /// The terminals the browser has in the project of the tab.

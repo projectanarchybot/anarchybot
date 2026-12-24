@@ -58,8 +58,9 @@ impl Source {
             (Action::Browser { .. }, _) if tool == OPEN => {
                 Some(Self::Page(input.get("url")?.as_str()?.to_owned()))
             }
-            (Action::Connector { .. }, Some((id, _, there))) => {
-                (policy::needed(there) == Reach::Reads).then(|| Self::App {
+            (Action::Connector { .. } | Action::Lookup { .. }, Some((id, _, there))) => {
+                let looks = matches!(action, Action::Lookup { .. });
+                (looks || policy::needed(there) == Reach::Reads).then(|| Self::App {
                     app: id.clone(),
                     tool: there.to_owned(),
                     arguments: input.clone(),

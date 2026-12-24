@@ -1664,6 +1664,21 @@ export type Connector = {
   signedIn?: true
 }
 
+/** How a service is read by its key: in `header`, or as `Authorization: Bearer` without one. */
+export type ByKey = { header?: string; reads: KeyedRead[] }
+
+/** One thing that may be read, under the address of the service. */
+export type KeyedRead = { name: string; path: string; brings: string }
+
+/** A service offered ready, with everything but its key. */
+export type ReadyService = ByKey & { key: string; name: string; address: string }
+
+/** What one read gave when it was tried: nothing wrong without `problem`. */
+export type TriedRead = {
+  name: string
+  problem?: 'offline' | 'slow' | 'refused' | 'busy' | 'moved' | 'missing' | 'failing' | 'shape'
+}
+
 /** What the person does next to sign in to a connector: follows `path` to `host`, or types a client registered to come back to `redirect`. */
 export type SignInNext = { path: string; host: string } | { redirect: string }
 
@@ -2248,6 +2263,9 @@ export type Question =
   | { type: 'setPersona'; persona: Persona }
   /** Tries a service of models without keeping anything. */
   | { type: 'testProvider'; id?: string; address: string; key?: string }
+  /** Reads, once and keeping nothing, a service read by its key. */
+  | { type: 'testConnector'; id?: string; address: string; key?: string; byKey: ByKey }
+  | { type: 'readyServices' }
   /** What agents asked of one another since `since`, newest first. */
   | { type: 'handoffs'; since: number }
   | { type: 'topics'; conversationId: string }
@@ -2883,7 +2901,8 @@ export type SettingsQuestion =
   | { type: 'setDayLimit'; limitUsd?: number }
   | { type: 'setKeptPercent'; percent: number }
   | { type: 'setSpare'; spare?: Spare }
-  | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean }
+  /** With `byKey`, a service that is only looked at, by its key. Without it, one stays as it was. */
+  | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean; byKey?: ByKey }
   | { type: 'removeConnector'; id: string }
   /** The address the browser stopped at, when it could not reach the server. */
   | { type: 'finishSignIn'; address: string }
@@ -2987,6 +3006,8 @@ type ReplyData = {
   upkeep: Upkeep
   care: CareAnswers[keyof CareAnswers]
   service: ServiceReport
+  tried: TriedRead[]
+  readyServices: ReadyService[]
   code: string
   found: Found[]
   usage: MonthUsage
@@ -3164,6 +3185,8 @@ export const ANSWERED_IN = {
   putProvider: 'settings',
   removeProvider: 'settings',
   testProvider: 'service',
+  testConnector: 'tried',
+  readyServices: 'readyServices',
   setLimit: 'settings',
   setDayLimit: 'settings',
   setKeptPercent: 'settings',

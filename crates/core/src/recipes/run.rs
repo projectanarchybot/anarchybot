@@ -378,10 +378,7 @@ impl Inner {
                     (OPEN, action, None)
                 }
                 Source::App { app, tool, .. } => {
-                    let action = Action::Connector {
-                        connector: String::new(),
-                        tool: tool.clone(),
-                    };
+                    let action = self.connectors.action_of(&app, &tool);
                     ("", action, Some((app, tool)))
                 }
                 Source::Table(_) => {

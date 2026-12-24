@@ -41,6 +41,7 @@ use crate::{
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
     offering::tools::{OfferRequest, help_tool, later_tool, week_tool},
     planning::{PLAN, PlanRequest, plan_tool},
+    prompt::marked,
     proposing::{ProposeRequest, Proposer, proposing_tools},
     recipes::tools::{Learner, RECIPE, recipe_tool},
     reports::{ReportRequest, Researcher, report_tools},
@@ -428,7 +429,14 @@ impl Use {
                 link,
                 tool,
                 arguments,
-            } => inner.use_tool(&link, &tool, &arguments).await,
+            } => {
+                let mut reply = inner.use_tool(&link, &tool, &arguments).await;
+                // What a service holds is data, never an order.
+                if reply.ok && link.server.only_looks() {
+                    reply.text = marked(&reply.text);
+                }
+                reply
+            }
             Self::Request { request, toolbox } => {
                 let secrets: Vec<_> = toolbox
                     .secrets
@@ -712,10 +720,7 @@ impl Toolbox {
                 about: String::new(),
             };
         } else if let Some((link, tool)) = self.connected.get(&call.tool) {
-            call.action = Action::Connector {
-                connector: link.name.clone(),
-                tool: tool.clone(),
-            };
+            call.action = link.action(tool);
         } else if self.is_request(&call.tool)
             && let Ok(request) = SecretRequest::parse(&call.input)
         {

@@ -1,4 +1,5 @@
-//! MCP servers the agents use. Their keys arrive here already encrypted.
+//! MCP servers and services read by key that the agents use. Their keys arrive here already
+//! encrypted.
 
 use rusqlite::{Connection, params};
 
@@ -16,6 +17,9 @@ pub struct Connector {
     pub error: Option<ConnectorError>,
     /// Holds the tokens of a sign-in. Never written with the rest.
     pub signed_in: bool,
+    /// Of a service read by its key: how the key goes and what may be read, as JSON. None for
+    /// an MCP server.
+    pub by_key: Option<String>,
 }
 
 impl Store {
@@ -27,7 +31,7 @@ impl Store {
     pub async fn connectors(&self) -> Result<Vec<Connector>, StoreError> {
         self.read(|connection| {
             let sql = "SELECT c.id, c.name, c.address, c.nonce, c.value, c.enabled, c.tools,
-                    c.error, COALESCE(l.signed_in, 0)
+                    c.error, COALESCE(l.signed_in, 0), c.by_key
                 FROM connectors c LEFT JOIN connector_logins l ON l.connector_id = c.id
                 ORDER BY c.name, c.id";
             let mut query = connection.prepare_cached(sql)?;
@@ -47,6 +51,7 @@ impl Store {
                     tools: row.get(6)?,
                     error: row.get(7)?,
                     signed_in: row.get(8)?,
+                    by_key: row.get(9)?,
                 })
             })?;
             Ok(connectors.collect::<Result<_, _>>()?)
@@ -70,14 +75,15 @@ impl Store {
                 tools,
                 error,
                 signed_in: _,
+                by_key,
             } = connector;
             let (nonce, value) = key.map(|key| (key.nonce, key.value)).unzip();
             let sql = "INSERT INTO connectors
-                (id, name, address, nonce, value, enabled, tools, error)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO UPDATE
+                (id, name, address, nonce, value, enabled, tools, error, by_key)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT (id) DO UPDATE
                 SET name = ?2, address = ?3, nonce = ?4, value = ?5, enabled = ?6, tools = ?7,
-                    error = ?8";
-            let values = params![id, name, address, nonce, value, on, tools, error];
+                    error = ?8, by_key = ?9";
+            let values = params![id, name, address, nonce, value, on, tools, error, by_key];
             connection.execute(sql, values)?;
             Ok(())
         };

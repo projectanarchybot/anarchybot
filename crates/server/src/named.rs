@@ -436,6 +436,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Project { .. }
         | Command::PutAccount { .. }
         | Command::PutConnector { .. }
+        | Command::TestConnector { .. }
+        | Command::ReadyServices
         | Command::PutEvent { .. }
         | Command::PutMailDraft { .. }
         | Command::PutProvider { .. }
@@ -758,6 +760,7 @@ mod tests {
         "updateTool",
         "removeTool",
         "putConnector",
+        "testConnector",
         "removeConnector",
         "signIn",
         "signOut",

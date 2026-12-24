@@ -58,7 +58,10 @@ impl Doing<'_> {
     /// Whether it may leave something other than it was.
     pub(crate) fn changes(&self) -> bool {
         match self.action {
-            Action::Read { .. } | Action::Search { .. } | Action::WebSearch { .. } => false,
+            Action::Read { .. }
+            | Action::Search { .. }
+            | Action::WebSearch { .. }
+            | Action::Lookup { .. } => false,
             Action::Own { .. } => !toolbox::only_reads(self.tool),
             Action::Browser { deed, .. } => deed.changes(),
             _ => true,
@@ -118,7 +121,17 @@ impl Doing<'_> {
                 deed: SiteDeed::Pay,
                 ..
             }
-        ) || self.app.is_some_and(|(.., tool)| apps::pays(tool))
+        ) || self
+            .app
+            .is_some_and(|(.., tool)| self.needed(tool) != Reach::Reads && apps::pays(tool))
+    }
+
+    /// The least its app must be allowed. What only looks is known to, whatever its name says.
+    fn needed(&self, tool: &str) -> Reach {
+        match self.action {
+            Action::Lookup { .. } => Reach::Reads,
+            _ => apps::needed(tool),
+        }
     }
 
     /// The areas it is of. More than one when it cannot be told which, and then the strictest
@@ -236,7 +249,7 @@ fn trusted(verdict: Verdict, autonomy: Autonomy, trust: &Trust, doing: &Doing<'_
         return Verdict::Refuse(NOT_THIS_SITE);
     }
     if let Some((id, _, tool)) = doing.app
-        && apps::needed(tool) > trust.apps.get(id).copied().unwrap_or(Reach::All)
+        && doing.needed(tool) > trust.apps.get(id).copied().unwrap_or(Reach::All)
     {
         return Verdict::Refuse(NOT_WITH_THIS_APP);
     }

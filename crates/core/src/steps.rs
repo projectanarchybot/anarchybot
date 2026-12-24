@@ -148,9 +148,11 @@ pub(crate) fn kind_of(call: &ToolCall) -> StepKind {
         Action::Fetch { .. } | Action::WebSearch { .. } | Action::SecretRequest { .. } => {
             StepKind::Web
         }
-        Action::Connector { .. } | Action::Own { .. } | Action::Outside { .. } | Action::Other => {
-            StepKind::Tool
-        }
+        Action::Connector { .. }
+        | Action::Lookup { .. }
+        | Action::Own { .. }
+        | Action::Outside { .. }
+        | Action::Other => StepKind::Tool,
         Action::Ask { .. } => StepKind::Ask,
         Action::Browser { deed, needs, .. } => agent_browser::step_kind(*deed, *needs),
         Action::Site { deed, ask, .. } => match deed {
@@ -179,7 +181,9 @@ pub(crate) fn target_of(call: &ToolCall, folder: &Path) -> String {
         Action::Command { command, .. } => command.clone(),
         Action::Fetch { url } => url.clone(),
         Action::WebSearch { query } => query.clone(),
-        Action::Connector { connector, tool } => format!("{connector} · {tool}"),
+        Action::Connector { connector, tool } | Action::Lookup { connector, tool } => {
+            format!("{connector} · {tool}")
+        }
         Action::SecretRequest { line, .. } => line.clone(),
         Action::Own { about } => format!("{} · {about}", call.tool),
         Action::Ask { name } => name.clone(),

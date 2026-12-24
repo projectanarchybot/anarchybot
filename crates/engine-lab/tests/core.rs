@@ -38,6 +38,8 @@ mod in_day;
 mod included;
 #[path = "core/items.rs"]
 mod items;
+#[path = "core/keyed.rs"]
+mod keyed;
 #[path = "core/known.rs"]
 mod known;
 #[path = "core/limits.rs"]
