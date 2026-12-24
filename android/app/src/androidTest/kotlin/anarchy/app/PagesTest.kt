@@ -3,6 +3,8 @@
 package anarchy.app
 
 import anarchy.shared.look.pageWordsOf
+import anarchy.shared.things.dollars
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -32,6 +34,8 @@ class PagesTest : Walking("pages") {
             keepingMoneyAndHealth()
             knowingAndKeeping()
             leavingTheBotsAtWork()
+            seeingToTheServer()
+            changingABot()
             leaving()
         }
     }
@@ -219,6 +223,50 @@ class PagesTest : Walking("pages") {
         picture("fluxos")
         everythingIsNamed()
         goBack()
+    }
+
+    private fun seeingToTheServer() {
+        tap(hasContentDescription(words.settings))
+        node(tag("changeLimit")).performScrollTo()
+        press(tag("changeLimit"))
+        node(tag("monthLimit")).performTextInput("20")
+        picture("limite")
+        everythingIsNamed()
+        press(tag("saveLimit"))
+        await(hasText(pages.outOf(dollars(20.0, words.language))))
+        picture("configuracoes")
+        everythingIsNamed()
+        largeAndBack("configuracoes")
+
+        node(tag("people")).performScrollTo()
+        press(tag("people"))
+        node(tag("inviteName")).performTextInput("Bia")
+        reach(tag("inviteCreate"))
+        await(tag("inviteLink"))
+        await(hasText("Bia"))
+        everythingIsNamed()
+        goBack()
+        goBack()
+        await(hasText(words.appsPage_work))
+    }
+
+    private fun changingABot() {
+        tap(hasText(words.apps["conversas"]!!))
+        tap(hasText("Nina"))
+        await(tag("ask"))
+        tap(hasText("Nina") and hasClickAction())
+        await(tag("botForm"))
+        picture("bot")
+        everythingIsNamed()
+        node(tag("botDoes")).performScrollTo().performTextInput(" sempre")
+        tap(hasText(words.form_save))
+        await(hasText(pages.form_saved))
+        largeAndBack("bot")
+        goBack()
+        await(tag("ask"))
+        goBack()
+        tap(hasText(words.apps["apps"]!!))
+        await(hasText(words.appsPage_work))
     }
 
     private fun leaving() {
