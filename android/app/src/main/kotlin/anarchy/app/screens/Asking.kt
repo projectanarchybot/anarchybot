@@ -46,11 +46,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** A sign in, a payment or a confirmation is written in a form, and a place told, in what the app does not have. */
-private val WRITTEN = setOf("signIn", "pay", "confirm", "location")
+/** A sign in, a payment or a confirmation is written in a form the app does not have. */
+private val WRITTEN = setOf("signIn", "pay", "confirm")
 
 /** What only the person does, by writing it or by taking over the browser: never just allowed. */
-private val BY_HAND = WRITTEN + "handover"
+private val BY_HAND = WRITTEN + "handover" + "location"
 
 /** Nothing to allow for good: there is no identical request to come. */
 private val ONCE = BY_HAND + setOf("step", "details", "adjust", "plan")
@@ -119,6 +119,10 @@ fun Answers(
     }
 
     Failure(failed)
+    if (approval.kind == "location" && read == null) {
+        Whereabouts(activity, approval, !sent) { reply("refuse") }
+        return
+    }
     if (pair != null) {
         val (yes, no) = pair
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {

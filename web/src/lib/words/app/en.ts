@@ -29,6 +29,7 @@ const en: AppWords = {
   openNotice: 'Waiting for notices',
   queued: 'Goes when the connection is back',
   noRequests: 'No request is waiting for you.',
+  whereRefused: 'This device did not allow seeing where you are.',
   fillInBrowser: 'This one is filled in on anarchy in the browser.',
   takePhoto: 'Take a photo',
   photos: 'Photos',

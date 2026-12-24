@@ -21,7 +21,7 @@ val COMMANDS_SENT =
         "stop",
         "resume",
         "answer",
-        "answerSaid",
+        "answerSaid", "shareLocation",
         "listening",
         "arrange",
         "callStart",
@@ -173,6 +173,17 @@ object Commands {
     }
 
     /** A yes or a no said, judged by the server by the rule of the yes of a call. */
+    /** Where the device is, for the request that asked; rounded to what it needs. */
+    fun shareLocation(
+        approvalId: String,
+        latitude: Double,
+        longitude: Double,
+    ) = plain("shareLocation") {
+        put("approvalId", approvalId)
+        put("latitude", latitude)
+        put("longitude", longitude)
+    }
+
     fun answerSaid(
         approvalId: String,
         said: String,

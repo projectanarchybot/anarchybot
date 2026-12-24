@@ -67,7 +67,7 @@ const TURNED = new Set(['things.kinds'])
  * does not pay for it.
  */
 const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'mailPage', 'routinesPage', 'watches', 'write', 'automations', 'flows', 'form', 'usagePage', 'limits',
-  'estimated', 'outOf', 'settingsPage', 'accounts', 'access', 'people', 'services', 'team']
+  'estimated', 'outOf', 'settingsPage', 'accounts', 'access', 'people', 'services', 'team', 'location']
 /** Drawn only where a flow is laid out in space, which the apps do not do: what it takes cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads'])
 
