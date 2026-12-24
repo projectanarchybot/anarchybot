@@ -159,6 +159,9 @@ class Graph(
     /** The one call of this device, while there is one: as the web keeps one in a tab. */
     var call by mutableStateOf<LiveCall?>(null)
 
+    /** The bot a widget asked to call, until a screen calls them. */
+    var dialing by mutableStateOf<String?>(null)
+
     /** Where the voice of the person comes from. A test speaks for itself. */
     var ears: () -> Ear = ::microphone
 

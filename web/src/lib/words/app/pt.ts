@@ -247,6 +247,7 @@ const pt = {
     sendsLater: 'Vai quando a rede voltar',
     sentRecording: 'A gravação foi para o bot.',
     meeting: 'Reunião',
+    isCalling: 'Está ligando',
     speaking: (name: string) => `${name} está falando`,
     tasks: (n: number) => (n === 1 ? '1 tarefa' : `${n} tarefas`),
     yours: (n: number) => (n === 1 ? '1 é sua' : `${n} são suas`),

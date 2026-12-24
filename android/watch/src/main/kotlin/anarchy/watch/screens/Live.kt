@@ -8,6 +8,12 @@ import anarchy.shared.generated.Icons
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalWords
 import anarchy.watch.Page
+import java.time.ZoneId
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CompletableDeferred
+import androidx.compose.runtime.rememberCoroutineScope
+import anarchy.shared.link.LinkState
+import anarchy.shared.contract.Frame
 import anarchy.watch.live.LiveCall
 import anarchy.watch.ui.Ball
 import anarchy.watch.ui.Both
@@ -44,7 +50,7 @@ fun Here.Calls() {
         Strong(w.call_phone, 15f, 20f)
         state.bots.forEach { bot ->
             conversations.find { it.agentIds == listOf(bot.id) }?.let { talk ->
-                Line(bot.name, w.call_phone, onClick = { call(talk.id) }, leading = { Face(bot, 36.dp) })
+                Line(bot.name, w.call_phone, onClick = { call(talk.id, null) }, leading = { Face(bot, 36.dp) })
             }
         }
         conversations.filter { it.agentIds.size > 1 }.forEach { group ->
@@ -67,25 +73,59 @@ private fun Here.meetingOf(conversationId: String): Meeting? {
 
 private fun Meeting.undecided(): List<Point> = points.filter { it.kind == "open" && it.options.isNotEmpty() }
 
-/** What a touch on "Ligar" does: the microphone is asked for, the call begins and its screen opens. */
+/**
+ * What a touch on "Ligar" or on the answer of a ring does: the microphone is asked for, the call
+ * begins and its screen opens. A group with no meeting on the way has one marked first.
+ */
 @Composable
-private fun Here.caller(): (String) -> Unit {
-    var wanted by remember { mutableStateOf<String?>(null) }
+fun Here.caller(): (conversationId: String, ring: String?) -> Unit {
+    var wanted by remember { mutableStateOf<Pair<String, String?>?>(null) }
+    val scope = rememberCoroutineScope()
+    val why = LocalWords.current.call_failed
 
-    fun begin(conversationId: String) {
-        if (graph.live == null) graph.live = LiveCall(activity.applicationContext, graph, conversationId).also { it.start() }
+    fun failed(conversationId: String) = open(Page.Phone(why, "#/conversa/$conversationId"))
+
+    fun begin(
+        conversationId: String,
+        ring: String?,
+    ) {
+        if (graph.live == null) graph.live = LiveCall(activity.applicationContext, graph, conversationId, ring).also { it.start() }
         open(Page.Call(conversationId))
+    }
+
+    fun make(
+        conversationId: String,
+        ring: String?,
+    ) {
+        if (state.link != LinkState.Online) return failed(conversationId)
+        val group =
+            state.workspace
+                ?.conversations
+                ?.find { it.id == conversationId }
+                ?.let { it.agentIds.size > 1 } == true
+        val marked =
+            state.conversations[conversationId]
+                ?.meetings
+                .orEmpty()
+                .any { it.state != "ended" }
+        if (ring != null || !group || marked) return begin(conversationId, ring)
+        // The server only calls a group that has a meeting: as the web, it is marked on the way.
+        scope.launch {
+            val reply = CompletableDeferred<Frame.Reply>()
+            graph.tell { ask(MeetingCommands.plan(conversationId, ZoneId.systemDefault().id)) { reply.complete(it) } }
+            if (reply.await().error == null) begin(conversationId, null) else failed(conversationId)
+        }
     }
 
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) wanted?.let(::begin)
+            if (granted) wanted?.let { make(it.first, it.second) }
         }
-    return { conversationId ->
+    return { conversationId, ring ->
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            begin(conversationId)
+            make(conversationId, ring)
         } else {
-            wanted = conversationId
+            wanted = conversationId to ring
             permission.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
@@ -102,8 +142,16 @@ fun Here.CallScreen(conversationId: String) {
             ?.agentIds
             .orEmpty()
     val call = graph.live
-    // Hung up, by the person or by the server: the screen has nothing left to show.
-    LaunchedEffect(call == null) { if (call == null) pages.back() }
+    // Hung up, by the person or by the server: the screen has nothing left to show. A refusal is said.
+    LaunchedEffect(call == null) {
+        if (call != null) return@LaunchedEffect
+        if (graph.refused == conversationId) {
+            graph.refused = null
+            pages.replace(Page.Phone(w.call_failed, "#/conversa/$conversationId"))
+        } else {
+            pages.back()
+        }
+    }
     DisposableEffect(Unit) {
         activity.awake(true)
         onDispose { activity.awake(false) }
@@ -158,7 +206,7 @@ fun Here.Team(conversationId: String) {
     Screen(gap = 9.dp) {
         if (meeting?.endedAt == null) {
             Strong(meeting?.title ?: w.app_watch_meeting, 17f, 23f)
-            Pill(w.call_phone, strong = true) { call(conversationId) }
+            Pill(w.call_phone, strong = true) { call(conversationId, null) }
             return@Screen
         }
         val tasks = meeting.points.filter { it.kind == "task" }
@@ -171,7 +219,7 @@ fun Here.Team(conversationId: String) {
             Pill(w.app_watch_onPhone) { openOnPhone(context, "#/conversa/$conversationId") }
         }
         meeting.undecided().forEach { point -> Line(point.text, onClick = { open(Page.Decide(conversationId, point.id)) }) }
-        Pill(w.call_phone) { call(conversationId) }
+        Pill(w.call_phone) { call(conversationId, null) }
     }
 }
 

@@ -4,8 +4,8 @@ package anarchy.app.notify
 
 import anarchy.app.graph
 import anarchy.shared.state.Questions
+import anarchy.shared.state.Endings
 import anarchy.shared.state.TeamState
-import anarchy.shared.state.finished
 import android.app.Notification
 import android.app.Service
 import android.content.Context
@@ -23,6 +23,7 @@ private const val ID = 1
 class Alive : Service() {
     private var letGo: (() -> Unit)? = null
     private var watching: Job? = null
+    private val endings = Endings()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -87,7 +88,9 @@ class Alive : Service() {
     ) {
         val old = before.workspace ?: return
         val new = now.workspace ?: return
-        if (old === new || graph.visible) return
+        if (old === new) return
+        val ended = endings.of(old, new)
+        if (graph.visible) return
         val words = graph.words()
         // One that keeps nothing is not listed, and is told of nowhere.
         val listed = new.conversations.map { it.id }.toSet()
@@ -104,7 +107,7 @@ class Alive : Service() {
                 .filter { one -> one.until?.let { it > moment } != false }
                 .map { it.id }
                 .toSet()
-        finished(old, new)
+        ended
             .filter { it.conversationId !in stillAsked && it.conversationId in listed && it.agentId !in silent }
             .forEach {
                 Notices.show(

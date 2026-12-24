@@ -2,6 +2,7 @@
 // voice: one walk, in the order in which the voice is off and then on.
 package anarchy.app
 
+import anarchy.app.call.DialActivity
 import anarchy.shared.contract.Command
 import anarchy.shared.link.LinkState
 import anarchy.shared.link.Server
@@ -9,6 +10,7 @@ import anarchy.testing.shell
 import anarchy.testing.until
 import android.Manifest
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.os.SystemClock
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
@@ -34,6 +36,7 @@ import org.junit.runner.RunWith
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 
 /** Longer than a line may stay fallen. */
 private const val FALLEN_MS = 150_000L
@@ -75,6 +78,7 @@ class CallFlowsTest : Walking() {
             writingAndAnswering()
             leavingItsScreen()
             showingTheCamera()
+            fromTheWidget(nina, bia)
             fromTheComputerAndBack()
             theNetworkFalls()
             aBotCalls()
@@ -178,6 +182,11 @@ class CallFlowsTest : Walking() {
         shell("settings put system font_scale 2.0")
         compose.waitForIdle()
         node(hasContentDescription(words.call_hangUp)).assertIsDisplayed()
+        // What was said gives way to the card of the request, and is never under it.
+        waitOnScreen("the words of the call are cut") {
+            val said = node(tag("subtitles")).fetchSemanticsNode()
+            abs(said.size.height - said.boundsInRoot.height) <= 1f
+        }
         picture("call-letras-grandes")
         shell("settings put system font_scale 1.0")
         device.setOrientationLeft()
@@ -207,6 +216,32 @@ class CallFlowsTest : Walking() {
         tap(hasText(words.call_stopShowing))
         until("still showing") { view?.showing == false }
         hangUp()
+    }
+
+    /** "Ligar" of the widget "Pedir". An address from outside only opens a screen. */
+    private fun fromTheWidget(
+        spokenTo: String,
+        never: String,
+    ) {
+        comeBack("#/ligacao/$alone")
+        // Nothing here can wait for a screen that was not asked for.
+        SystemClock.sleep(1_000)
+        compose.waitForIdle()
+        assertTrue("an address started a call", graph.call == null)
+        microphoneClosed()
+        val way = ComponentName(context, DialActivity::class.java)
+        assertFalse("another app can make the app call", context.packageManager.getActivityInfo(way, 0).exported)
+        context.startActivity(DialActivity.intent(context, spokenTo))
+        listening()
+        await(tag("callBody"))
+        assertEquals(spokenTo, graph.call?.agentId)
+        hangUp()
+        // A bot never spoken to alone has no conversation to call in: it is opened.
+        context.startActivity(DialActivity.intent(context, never))
+        await(hasText("Bia", substring = true))
+        assertTrue(graph.call == null)
+        microphoneClosed()
+        open(alone)
     }
 
     private fun ongoing() = state?.phone?.ongoing

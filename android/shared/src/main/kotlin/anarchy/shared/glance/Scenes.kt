@@ -107,6 +107,7 @@ private fun ask(
             Shortcut(w.app_photo, Icons.camera, "blue", talkTo(bot.id, "foto")),
             Shortcut(w.app_expense, Icons.receipt, "green", talkTo(bot.id, "gasto")),
             Shortcut(w.app_task, Icons.listChecks, "yellow", talkTo(bot.id, "tarefa")),
+            Shortcut(w.call_phone, Icons.phone, "violet", Tap.Call(bot.id)),
         ),
     )
 }

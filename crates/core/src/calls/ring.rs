@@ -98,6 +98,8 @@ impl Core {
                 Ok((call_id, news))
             }
             Err(error) => {
+                // The other screens of the person stop ringing too.
+                inner.tell_phone(&caller.person);
                 inner.tell_of_missed(ring).await;
                 Err(error)
             }

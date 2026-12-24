@@ -4,6 +4,7 @@ package anarchy.app.widgets
 
 import anarchy.app.EXTRA_PLACE
 import anarchy.app.MainActivity
+import anarchy.app.call.DialActivity
 import anarchy.shared.generated.Art
 import anarchy.shared.generated.DarkPalette
 import anarchy.shared.generated.LightPalette
@@ -85,6 +86,10 @@ class Paint(
                         .putExtra(EXTRA_PLACE, tap.place)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 )
+            }
+
+            is Tap.Call -> {
+                actionStartActivity(DialActivity.intent(context, tap.bot))
             }
 
             Tap.Choose -> {

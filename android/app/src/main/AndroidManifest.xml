@@ -92,6 +92,12 @@
             android:launchMode="singleInstance"
             android:taskAffinity="" />
 
+        <!-- "Ligar" of a widget. Not exported: an address or another app cannot begin a call. -->
+        <activity
+            android:name=".call.DialActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- Only while a call goes on. -->
         <service
             android:name=".call.CallService"

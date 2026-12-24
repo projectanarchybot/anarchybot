@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        graph.visible = true
         // What was recorded without a network goes as soon as there is one.
         letGo = graph.seen { Uploads.send(graph) }
         graph.tell { graph.day.ask(this) }
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        graph.visible = false
         graph.tell { watching(null) }
         letGo?.invoke()
     }

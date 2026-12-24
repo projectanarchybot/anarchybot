@@ -54,6 +54,18 @@ class Graph(
     var live by mutableStateOf<LiveCall?>(null)
     var recorder by mutableStateOf<Recorder?>(null)
 
+    /** The ring the person said to take from its notice, until its screen takes it. */
+    var answering by mutableStateOf<String?>(null)
+
+    /** The ring already taken or left here, which may be told a while longer. */
+    var dismissed by mutableStateOf<String?>(null)
+
+    /** The conversation whose call the server refused, until it is said. */
+    var refused by mutableStateOf<String?>(null)
+
+    /** Whether a screen of the app is in front of the person. */
+    @Volatile var visible = false
+
     init {
         restore()
         ownNotices()

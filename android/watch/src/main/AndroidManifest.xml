@@ -50,6 +50,12 @@
             </intent-filter>
         </activity>
 
+        <!-- "Atender" on the notice of a ring: opened by it alone, since it leads to the microphone. -->
+        <activity
+            android:name=".notify.TakeActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <receiver
             android:name=".notify.AnswerReceiver"
             android:exported="false" />

@@ -7,6 +7,7 @@ import anarchy.shared.state.TeamState
 import anarchy.watch.MainActivity
 import anarchy.watch.Page
 import anarchy.watch.glance.Glances
+import anarchy.watch.notify.Notices
 import anarchy.watch.graph
 import anarchy.watch.ui.Black
 import androidx.activity.compose.BackHandler
@@ -54,6 +55,13 @@ fun Root(activity: MainActivity) {
     LaunchedEffect(calling) { if (!calling) activity.graph.live?.hangUp() }
     // The server took this watch out of the devices: there is nothing of it to keep.
     LaunchedEffect(state.link) { if (state.link == LinkState.SignedOut) activity.graph.leave() }
+    // Who rings takes the screen until the person says, as long as the server rings.
+    val ringing = state.phone.ringing?.takeIf { it.id != activity.graph.dismissed && activity.graph.live == null }
+    LaunchedEffect(state.phone.ringing == null) { if (state.phone.ringing == null) Notices.rang(activity) }
+    if (ringing != null) {
+        key(ringing.id) { here.Ringing(ringing) }
+        return
+    }
     BackHandler(pages.depth > 1) { pages.back() }
     BasicSwipeToDismissBox(
         onDismissed = pages::back,

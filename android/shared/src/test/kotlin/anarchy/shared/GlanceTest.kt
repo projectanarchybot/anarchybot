@@ -330,5 +330,8 @@ class GlanceTest {
         val ask = scene<Scene.Ask>(Glance.Ask, input())
         assertEquals(Tap.Open("#/nova/nina/falar"), ask.talk)
         assertEquals(Tap.Open("#/nova/nina"), ask.open)
+        assertEquals(4, ask.shortcuts.size)
+        // The call is no address: only the button of the widget makes it.
+        assertEquals(Tap.Call("nina"), ask.shortcuts.last().tap)
     }
 }
