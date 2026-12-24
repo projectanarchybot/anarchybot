@@ -17,7 +17,7 @@ class ContractTest {
     private fun body(
         name: String,
         source: String = wire,
-    ) = source.substringAfter(" enum $name").substringAfter("{\n").substringBefore("\n}")
+    ) = source.substringAfter("enum $name {\n").substringBefore("\n}")
 
     /** The variants of an enum, as they are named on the wire. */
     private fun variants(
