@@ -18,15 +18,17 @@
   let { ready, last, onpick }: Props = $props()
 
   const words = $derived(t.connectors.keyed)
-  const LOOKS: Record<string, Look> = {
+  const LOOKS: Partial<Record<string, Look>> = {
     hostinger: { icon: more.server, tone: 'violet' },
     cloudflare: { icon: 'globe', tone: 'orange' },
     digitalocean: { icon: more.cpu, tone: 'blue' },
     asaas: { icon: 'wallet', tone: 'green' },
   }
+  /** Of a ready one the screen has no drawing of. */
+  const PLAIN: Look = { icon: 'globe', tone: 'blue' }
 </script>
 
-{#snippet row(id: string, icon: IconSource, tone: Look['tone'] | 'field', title: string, about: string, pick: () => void)}
+{#snippet row(id: string, { icon, tone }: { icon: IconSource; tone: Look['tone'] | 'field' }, title: string, about: string, pick: () => void)}
   <li>
     <button type="button" class="flex min-h-15 w-full items-center gap-3 rounded-[18px] bg-field px-3.5 text-left" onclick={pick} {@attach (node) => (last === id ? node.focus() : undefined)}>
       <IconTile {icon} {tone} />
@@ -45,10 +47,9 @@
 </p>
 <ul class="flex flex-col gap-2">
   {#each ready ?? [] as service (service.key)}
-    {@const look = LOOKS[service.key] ?? { icon: 'globe', tone: 'blue' }}
-    {@render row(service.key, look.icon, look.tone, service.name, words.ready[service.key]?.about ?? service.address, () => onpick(service))}
+    {@render row(service.key, LOOKS[service.key] ?? PLAIN, service.name, words.ready[service.key]?.about ?? service.address, () => onpick(service))}
   {:else}
     {#if !ready}<li class="flex justify-center text-muted"><Spinner label={words.loading} /></li>{/if}
   {/each}
-  {@render row('', 'plus', 'field', words.other, words.otherNote, () => onpick())}
+  {@render row('', { icon: 'plus', tone: 'field' }, words.other, words.otherNote, () => onpick())}
 </ul>

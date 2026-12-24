@@ -3,7 +3,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { emptySettings } from '../src/lib/demo/settings'
 import { Server, workspace } from './imitated'
-import { card, dialog } from './named'
+import { dialog } from './named'
+import { card } from './regions'
 
 async function open(page: Page, path = '/?scene=still#/configuracoes') {
   await page.goto(path)
