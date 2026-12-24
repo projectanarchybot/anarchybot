@@ -146,9 +146,12 @@ class FromTheCar(
         // The end of that answer is a notice of its own, which would come after the one read here.
         until("the end of what was asked by voice was not told") { endTold(talk) }
 
-        val read = awaitAction("no action to mark as read", talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
-        requireNotNull(read.actionIntent).send()
-        until("the notice read in the car stayed") { notice(talk) == null }
+        awaitAction("no action to mark as read", talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+        // An end of the same work may still be told after the notice was read: it is read as well.
+        until("the notice read in the car stayed") {
+            action(talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)?.actionIntent?.send()
+            notice(talk) == null
+        }
     }
 
     private fun <T> onMain(deed: () -> T): T {
