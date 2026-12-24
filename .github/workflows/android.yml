@@ -68,7 +68,7 @@ jobs:
           fi
 
       - name: Server with the imitated engine
-        run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers
+        run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice
       - name: Start a server for each of the tries
         run: |
           # Ten apart, because each server also takes the port after its own. One at a time, so

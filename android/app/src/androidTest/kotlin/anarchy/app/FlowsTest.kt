@@ -44,6 +44,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.After
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -54,6 +55,9 @@ private const val PATIENCE_MS = 30_000L
 private const val SHOWN_MS = 10_000L
 private const val LOOK_MS = 100L
 private const val PIN = "1234"
+
+/** What the imitated voice hears in any recording, without the full stop of the sentence. */
+private const val HEARD = "Lembra de pagar a conta de luz sexta"
 
 @RunWith(AndroidJUnit4::class)
 class FlowsTest {
@@ -437,16 +441,55 @@ class FlowsTest {
         await(hasText(words.appsPage_work))
     }
 
-    /** The server of the walk has no voice yet, so the microphone offers to get one. */
+    /** The voice of the server begins turned off, so the microphone first offers to get it. */
     private fun talkingAloud() {
         tap(hasText(words.apps["inicio"]!!))
         tap(tag("talk"))
         await(hasText(words.voice_title))
         picture("voz")
         everythingIsNamed()
+        reach(hasText(words.voice_get))
+        await(hasText(words.voice_on))
         device.pressBack()
         awaitGone(hasText(words.voice_title))
+        compose.waitUntil(PATIENCE_MS) {
+            graph.session
+                ?.state
+                ?.value
+                ?.workspace
+                ?.voice == "on"
+        }
+
+        // The microphone is asked for on the first use only.
+        tap(tag("talk"))
+        val allow = By.res("com.android.permissioncontroller", "permission_allow_foreground_only_button")
+        requireNotNull(device.wait(Until.findObject(allow), SHOWN_MS)) { "the system did not ask for the microphone" }.click()
+        tap(tag("talk"))
+        recording()
+        picture("voz-ditando")
+        everythingIsNamed()
+        tap(tag("recorded"))
+        await(hasText(HEARD, substring = true))
+
+        // The same, kept as a recording: it goes as it is, and the answer can be heard.
+        tap(tag("talk"))
+        recording()
+        tap(hasText(words.voice_asAudio))
+        await(tag("listen"))
+        picture("conversa-falada")
+        everythingIsNamed()
+        tap(tag("listen"))
+        compose.waitUntil(PATIENCE_MS) { graph.player.elapsed > 0 }
+        assertNull(graph.player.failed)
+        goBack()
     }
+
+    /** Until some of it was recorded: finishing right away would send nothing. */
+    private fun recording() =
+        await(
+            hasContentDescription(words.voice_recording, substring = true) and
+                !hasContentDescription("${words.voice_recording} 0:00"),
+        )
 
     private fun sharingFromAnotherApp() {
         arrive {
@@ -504,10 +547,11 @@ class FlowsTest {
         await(hasText(words.app_channelRequests))
         arriveAt("#/nova")
         await(tag("newText"))
+        // With the voice on, it listens at once.
         arriveAt("#/falar")
-        await(hasText(words.voice_title))
+        await(tag("recorder"))
         device.pressBack()
-        awaitGone(hasText(words.voice_title))
+        awaitGone(tag("recorder"))
     }
 
     private fun lockingTheScreen() {

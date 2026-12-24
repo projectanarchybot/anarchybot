@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starts the real program with the imitated engine, in a home of its own, at the port given, and
-# says the code to come in with.
+# Starts the real program with the imitated engine and voice, in a home of its own, at the port
+# given, and says the code to come in with.
 set -euo pipefail
 
 port=$1
@@ -15,7 +15,8 @@ for tool in claude codex; do
 done
 
 HOME=$home nohup "$programs/anarchy-bot" --port "$port" --data "$home/data" --project "$home/loja" \
-  --claude "$home/claude" --codex "$home/codex" --web "$home/web" > "$home/said" 2>&1 < /dev/null &
+  --claude "$home/claude" --codex "$home/codex" --voice "$programs/fake-voice" \
+  --web "$home/web" > "$home/said" 2>&1 < /dev/null &
 
 for _ in $(seq 150); do
   code=$(sed -n 's/^or enter the code \([0-9]\{6\}\)$/\1/p' "$home/said")
