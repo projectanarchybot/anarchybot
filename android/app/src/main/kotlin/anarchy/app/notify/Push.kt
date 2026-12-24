@@ -101,7 +101,7 @@ class Push : PushService() {
         if (told.tag == CALLING) return waitForTheRing(graph, session, notice)
         Notices.show(context, graph.words(), notice)
         // The message does not say what is asked, so the server does, and the notice gains its buttons.
-        val conversationId = told.url.removePrefix("#/conversa/").takeIf { it != told.url }
+        val conversationId = notice.conversationId
         // Something happened: what the widgets show is read again, and a work told of is over.
         Looks.soon(context)
         if (conversationId == null) return

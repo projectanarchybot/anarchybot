@@ -97,6 +97,8 @@ data class Approval(
     val change: Proposed? = null,
     /** Asked every time, so "always" is not offered. */
     val eachTime: Boolean = false,
+    /** A call for a proof of being human, which is done in the browser. */
+    val proof: Boolean = false,
 )
 
 @Serializable

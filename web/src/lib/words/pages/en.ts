@@ -2747,6 +2747,7 @@ const en: PageWords = {
     did: (name) => `What ${name} did`,
     stops: (name) => `When ${name} stops`,
     stopsText: 'Passwords, message codes and payments are yours. Take over, do it and give it back.',
+    proof: 'Tick the box and the work goes on.',
     leave: 'Back to the conversation',
     empty: (name) => `When ${name} opens a site, it shows here.`,
     nothing: 'Nothing yet.',

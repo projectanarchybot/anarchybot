@@ -667,6 +667,7 @@ impl Fixture {
             answer: None,
             by: None,
             each_time: false,
+            proof: false,
         };
         Ok(self
             .store

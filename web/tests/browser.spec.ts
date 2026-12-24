@@ -211,3 +211,19 @@ test('a screen that may not be seen is said', async ({ page }) => {
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
+
+test('who comes for a proof of being human has the page in their hands at once', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto('/?scene=proof#/pedidos')
+  // What the bot wrote gives way to our own words.
+  await expect(page.getByText('Marque a caixinha e o trabalho continua.')).toBeVisible()
+  await expect(page.getByText('Mark the box')).toHaveCount(0)
+
+  await page.goto('/?scene=proof#/navegador/pix')
+  await expect(page.getByText('Você está no controle.')).toBeVisible()
+  // Given back by the person, it is not taken for them again.
+  await page.getByRole('button', { name: 'Devolver' }).click()
+  await expect(page.getByRole('button', { name: 'Assumir' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Teclado da página' })).toHaveCount(0)
+  expect(problems).toEqual([])
+})

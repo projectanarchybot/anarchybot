@@ -2761,6 +2761,7 @@ const pt = {
     did: (name: string) => `O que ${name} fez`,
     stops: (name: string) => `Quando ${name} para`,
     stopsText: 'Senha, código por mensagem e pagamento ficam com você. Assuma, faça e devolva.',
+    proof: 'Marque a caixinha e o trabalho continua.',
     leave: 'Voltar à conversa',
     empty: (name: string) => `Quando ${name} abrir um site, ele aparece aqui.`,
     nothing: 'Nada ainda.',

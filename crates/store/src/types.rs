@@ -1103,6 +1103,9 @@ pub struct Approval {
     /// Asked every time: no answer of "always" stands for the next one.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub each_time: bool,
+    /// A call for the person that is for a proof of being human.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub proof: bool,
 }
 
 /// A request and where it was made, for the lists of all projects.

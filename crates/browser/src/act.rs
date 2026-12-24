@@ -31,6 +31,8 @@ const DOWNLOADS: &str = "downloads";
 const NO_MARK: &str = "There is no such mark on the page now. Read it again.";
 pub(crate) const PERSONS: &str = "Nothing was done: passwords, codes and payments are typed by the \
     person, never by you. Hand the browser over to them.";
+const PROOF: &str = "Nothing was done: a proof of being human is the person's to do, never \
+    yours. Hand the browser over to them with `proof` true.";
 const COVERED: &str = "Nothing was pressed: something else is over it. Read the page again.";
 const NOT_A_FIELD: &str = "Nothing was written: this is not a field of text.";
 const NOT_A_LIST: &str = "This is not a list: press on it instead.";
@@ -609,6 +611,9 @@ async fn click(
     let Some(element) = backend_of(mark).and_then(|at| dom.element(at)) else {
         return Ok((Some(Done::failed(NO_MARK)), None));
     };
+    if element.is_proof_box() {
+        return Ok((Some(Done::failed(PROOF)), None));
+    }
     if !sends_allowed && pressing(element) == Needs::Person {
         return Ok((Some(Done::failed(PERSONS)), None));
     }
@@ -763,6 +768,9 @@ async fn type_in(
         return Ok((Done::failed(NO_MARK), None));
     };
     let backend = element.backend();
+    if element.is_proof_box() {
+        return Ok((Done::failed(PROOF), None));
+    }
     if secrets.contains(&backend) || (submit && element.pays()) {
         return Ok((Done::failed(PERSONS), None));
     }
@@ -849,8 +857,12 @@ async fn press(on: Surface<'_>, name: &str) -> Result<Done, BrowserError> {
     }
     let (dom, secrets) = on.dom().await?;
     let now = focused(on, &dom).await?;
+    let leaves = matches!(name, "Tab" | "Escape");
+    if !leaves && now.is_some_and(Element::is_proof_box) {
+        return Ok(Done::failed(PROOF));
+    }
     let secret = now.is_some_and(|now| secrets.contains(&now.backend()));
-    if keying(now, name) == Needs::Person || (secret && !matches!(name, "Tab" | "Escape")) {
+    if keying(now, name) == Needs::Person || (secret && !leaves) {
         return Ok(Done::failed(PERSONS));
     }
     match on {

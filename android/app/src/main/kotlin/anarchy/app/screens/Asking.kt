@@ -18,6 +18,7 @@ import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.GeistMono
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -213,7 +214,8 @@ fun ApprovalCard(
     Card(edge = colors.orange) {
         Column {
             Say(w.wants(name, w.requestNames[approval.kind] ?: approval.kind), size = LetterSizes.s16, weight = FontWeight.SemiBold)
-            approval.reason?.let { Say(it, size = LetterSizes.s13, color = colors.muted) }
+            val why = if (approval.proof) pageWords().browser_proof else approval.reason
+            why?.let { Say(it, size = LetterSizes.s13, color = colors.muted) }
         }
         val what = approval.command ?: approval.target
         if (what.isNotEmpty()) Command(what)

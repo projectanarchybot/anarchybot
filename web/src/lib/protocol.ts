@@ -601,6 +601,8 @@ export type Approval = Doing & {
   change?: Proposed
   /** Asked every time, so "always" is not offered. */
   eachTime?: true
+  /** A call for a proof of being human: the browser is opened already in the hands of the person. */
+  proof?: true
 }
 
 /** A request, with where it was made. */

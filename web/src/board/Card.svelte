@@ -1,5 +1,6 @@
 <script lang="ts">
   import { asking, doing, sends } from '../conversation/describe'
+  import { reasonOf } from '../conversation/reason'
   import { narrow, useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
   import { stopwatch } from '../lib/format'
@@ -57,7 +58,7 @@
     if (parts.length > 0) return t.board.partsCount(done, parts.length)
     if (stage === 'doing') return activity?.state === 'working' && activity.step ? doing(activity.step) : item.text || undefined
     if (stage !== 'waiting') return undefined
-    return request ? (request.approval.reason ?? asking(request.approval)) : item.text || undefined
+    return request ? (reasonOf(request.approval) ?? asking(request.approval)) : item.text || undefined
   })
   const time = $derived.by(() => {
     if (stage === 'done') return item.doneAt === undefined ? undefined : finishedAt(item.doneAt, now())
