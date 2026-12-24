@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openLive } from './liveScene'
 import { addButton, openNewConversation } from './organize'
 
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
@@ -6,7 +7,7 @@ const distanceFromEnd = (page: Page) =>
   page.locator('[data-scroller]').evaluate((scroller) => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight)
 
 test('an answer arrives, ends and leaves no pill behind', async ({ page }) => {
-  await page.goto('/?scene=live#/conversas')
+  await openLive(page)
   await expect(page.getByText(/^Ivo (pensando$|escrevendo$|está (?!respondendo))/)).toBeVisible()
   await expect(page.getByText('Pode enviar.')).toBeVisible()
   await expect(page.getByText('Ivo terminou', { exact: true }).last()).toBeVisible()

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openConversation, type Server } from './imitated'
+import { openLive } from './liveScene'
 import { say } from './steer'
 
 const answer = (page: Page) => page.locator('article').last()
@@ -168,7 +169,7 @@ test('with less motion, the dots stay still and the words come without fading', 
 })
 
 test('the list shows three dots in place of the hour of who is answering', async ({ page }) => {
-  await page.goto('/?scene=live#/conversas')
+  await openLive(page)
   const row = page.getByRole('link', { name: /^Ivo/ }).first()
   await expect(row.locator('.dots')).toBeVisible()
   await expect(row.getByText('Agora')).toHaveCount(0)

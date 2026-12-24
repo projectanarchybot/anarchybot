@@ -1,5 +1,4 @@
 import {
-  ANSWERED_IN,
   CONTRACT,
   LEAST_CONTRACT,
   Refusal,
@@ -586,15 +585,19 @@ export class LiveServer implements Connection {
       else if (saying(frame)) void loadKept().then((kept) => kept.forgetSent(frame.message.id))
       return
     }
-    const field = (ANSWERED_IN as Partial<Record<Command['type'], keyof typeof reply>>)[frame.type]
-    const value = field && reply[field]
-    if (error !== undefined) asker.reject(new Refusal(reason, error))
-    else if (field && value === undefined) asker.reject(new Refusal('server', `the reply came without ${field}`))
-    else {
-      // Only a choice is remembered between visits, not whatever each tab happens to show.
-      if (frame.type === 'project') remembered.write(PROJECT_KEY, frame.projectId)
-      asker.resolve(value)
-    }
+    if (error !== undefined) return asker.reject(new Refusal(reason, error))
+    // Only a choice is remembered between visits, not whatever each tab happens to show.
+    if (frame.type === 'project') remembered.write(PROJECT_KEY, frame.projectId)
+    const { type: _, request, ...answer } = reply
+    const [value] = Object.values(answer)
+    if (value !== undefined) return asker.resolve(value)
+    // Done, unless the question was one of those that wait for something.
+    const done = () => asker.resolve(undefined)
+    void import('./answers').then(({ ANSWERED_IN }) => {
+      const field = (ANSWERED_IN as Partial<Record<Command['type'], string>>)[frame.type]
+      if (field) asker.reject(new Refusal('server', `the reply came without ${field}`))
+      else done()
+    }, done)
   }
 
   /** The screen already showed what was asked for, so the server is asked how things really are. */
