@@ -32,6 +32,7 @@ import anarchy.shared.things.dayLabel
 import anarchy.shared.things.daysUntil
 import anarchy.shared.things.field
 import anarchy.shared.things.homeCurrency
+import anarchy.shared.things.monthSaid
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
@@ -55,19 +56,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
+import java.time.ZoneId
 import java.time.format.TextStyle
+import kotlin.math.abs
 
 /** A subscription not used for this long is told. */
 private const val UNUSED_MONTHS = 3L
 private const val BILLS_SHOWN = 2
 private const val CATEGORIES_SHOWN = 4
+private val ROUND_CENTS = Regex("[.,]00(?!\\d)")
 
 private val MONEY_KINDS = listOf("expense", "bill", "subscription")
 
@@ -141,7 +146,8 @@ fun MoneyScreen(
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Column(Modifier.weight(1f)) {
-                        val title = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", w.locale))
+                        val at = month.atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        val title = w.monthSaid(at, today)
                         Say(
                             title.replaceFirstChar(Char::titlecase),
                             size = LetterSizes.s13,
@@ -153,7 +159,8 @@ fun MoneyScreen(
                             weight = FontWeight.SemiBold,
                         )
                         if (main != null && main.before != 0L) {
-                            val difference = written(kotlin.math.abs(main.total - main.before), main.currency)
+                            // A round difference is said without cents.
+                            val difference = written(abs(main.total - main.before), main.currency).replace(ROUND_CENTS, "")
                             val previous = monthName(month.minusMonths(1))
                             val less = main.total <= main.before
                             Say(
@@ -165,7 +172,7 @@ fun MoneyScreen(
                         months.drop(1).forEach { Say(written(it.total, it.currency), weight = FontWeight.SemiBold) }
                     }
                     IconButton(Icons.chevronLeft, pages.things_previousMonth, { back += 1 }, size = 44.dp)
-                    if (back > 0) IconButton(Icons.chevronRight, pages.things_nextMonth, { back -= 1 }, size = 44.dp)
+                    IconButton(Icons.chevronRight, pages.things_nextMonth, { back -= 1 }, size = 44.dp, enabled = back > 0)
                 }
             }
         }
@@ -198,7 +205,7 @@ fun MoneyScreen(
                                         val board = activity.getSystemService(ClipboardManager::class.java)
                                         board.setPrimaryClip(ClipData.newPlainText(bill.title, code))
                                         copied = bill.id
-                                    }, size = 44.dp)
+                                    }, size = 44.dp, fill = colors.field)
                                 }
                             }
                         }
@@ -266,6 +273,16 @@ fun MoneyScreen(
                                 }
                             }
                             one.amount?.let { Say(w.money(it), weight = FontWeight.Medium) }
+                            if (state.participates && one in unused) {
+                                val name = pages.things_cancelNamed(one.title)
+                                val request = pages.things_cancelRequest(one.title, one.field("how_to_cancel"))
+                                Button(
+                                    w.cancel,
+                                    { askHelper(state, way, "", request) },
+                                    Modifier.semantics { contentDescription = name },
+                                    height = 44.dp,
+                                )
+                            }
                         }
                     }
                     if (subscribed.size > unused.size) {

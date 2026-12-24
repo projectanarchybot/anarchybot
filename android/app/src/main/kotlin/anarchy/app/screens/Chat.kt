@@ -78,7 +78,7 @@ fun ChatScreen(
             "semana" -> w.offering_changeAsk
             else -> ""
         }
-    var draft by rememberSaveable(id) { mutableStateOf(if (id == null) begun else "") }
+    var draft by rememberSaveable(id) { mutableStateOf(if (id == null) begun.ifEmpty { place.asking } else "") }
     var after by rememberSaveable(id) { mutableStateOf(false) }
     var attaching by rememberSaveable(id) { mutableStateOf(photo) }
     var listing by rememberSaveable(id) { mutableStateOf(false) }

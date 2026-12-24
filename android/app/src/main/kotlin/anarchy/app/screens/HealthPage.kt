@@ -197,13 +197,18 @@ fun HealthScreen(
                     Heading(pages.things_nextVisit)
                     Card(Modifier.clickable(role = Role.Button) { change(visit) }) {
                         val at = visit.dueAt?.let { ", ${timeOf(it)}" }.orEmpty()
-                        Say(visit.title, size = LetterSizes.s16, weight = FontWeight.Medium, lines = 2)
-                        Say(
-                            listOf(dayOf(visit) + at, visit.field("bring")).filter { it.isNotEmpty() }.joinToString(". "),
-                            size = LetterSizes.s13,
-                            color = colors.muted,
-                            lines = 3,
-                        )
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            Tile(Icons.calendar, "red")
+                            Column(Modifier.weight(1f)) {
+                                Say(visit.title, size = LetterSizes.s16, weight = FontWeight.Medium, lines = 2)
+                                Say(
+                                    listOf(dayOf(visit) + at, visit.field("bring")).filter { it.isNotEmpty() }.joinToString(". "),
+                                    size = LetterSizes.s13,
+                                    color = colors.muted,
+                                    lines = 3,
+                                )
+                            }
+                        }
                     }
                 }
             }

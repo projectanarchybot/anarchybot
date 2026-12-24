@@ -168,14 +168,16 @@ fun IconButton(
     fill: Color = Color.Transparent,
     ink: Color = LocalColors.current.ink,
     ring: Color = Color.Transparent,
+    enabled: Boolean = true,
 ) {
     Box(
         modifier
             .size(size)
+            .alpha(if (enabled) 1f else 0.4f)
             .clip(CircleShape)
             .background(fill)
             .border(1.5.dp, ring, CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         Alignment.Center,
     ) { Icon(art, ink, size = drawn) }

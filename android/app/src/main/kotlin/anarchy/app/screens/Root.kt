@@ -77,6 +77,8 @@ sealed interface Place {
         val agentIds: List<String> = emptyList(),
         /** What a widget asked to begin with: `foto`, `gasto`, `tarefa`, `lista`, `falar` or `semana`. */
         val start: String = "",
+        /** A request already written in the box, for the person to send. */
+        val asking: String = "",
         val seek: String? = null,
     ) : Place
 
