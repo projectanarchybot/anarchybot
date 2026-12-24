@@ -24,10 +24,6 @@ val COMMANDS_SENT =
         "answerSaid",
         "listening",
         "arrange",
-        "callStart",
-        "callBack",
-        "callHangUp",
-        "callPlayed",
         "home",
         "addBot",
         "settings",
@@ -69,8 +65,8 @@ val COMMANDS_SENT =
         "checkup",
         "undoAdjustment",
         "pair",
-        "meetingPass",
-    )
+        "setDevice",
+    ) + CALL_COMMANDS
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
 class Command(
@@ -123,6 +119,25 @@ private fun of(
 )
 
 object Commands {
+    /** How the app looks here. It also tells the server the person has it open: only then may a bot call. */
+    fun device(
+        theme: String,
+        language: String,
+    ) = Command(
+        "setDevice",
+        buildJsonObject {
+            put(
+                "look",
+                buildJsonObject {
+                    put("theme", theme)
+                    put("language", language)
+                    // The app follows the size of the letters of the phone.
+                    put("letters", "normal")
+                },
+            )
+        },
+    )
+
     fun open(conversationId: String) = of("open", conversationId)
 
     fun older(
@@ -201,31 +216,6 @@ object Commands {
 
     /** Takes off the mark the person put on a conversation to see it later: it was read. */
     fun markRead(conversationId: String) = arrange("unread", conversationId, pinned = false)
-
-    fun callStart(
-        conversationId: String,
-        language: String,
-    ) = plain("callStart") {
-        put("conversationId", conversationId)
-        put("language", language)
-        put("phone", true)
-    }
-
-    /** The line of this app's call came back. */
-    fun callBack(callId: String) = plain("callBack") { put("callId", callId) }
-
-    fun callHangUp(callId: String) = plain("callHangUp") { put("callId", callId) }
-
-    /** The latest sentence that began to sound, and whether all the sound has played. */
-    fun callPlayed(
-        callId: String,
-        sentence: Int,
-        done: Boolean,
-    ) = plain("callPlayed") {
-        put("callId", callId)
-        put("sentence", sentence)
-        put("done", done)
-    }
 
     fun home() = plain("home")
 
@@ -444,9 +434,6 @@ object Commands {
     }
 
     fun checkup() = plain("checkup")
-
-    /** The turn of a meeting goes on to the next. */
-    fun passFloor(meetingId: String) = plain("meetingPass") { put("id", meetingId) }
 
     fun undoAdjustment(id: String) = plain("undoAdjustment") { put("id", id) }
 

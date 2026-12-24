@@ -8,6 +8,7 @@ import anarchy.app.car.Library
 import anarchy.app.notify.AnswerReceiver
 import anarchy.shared.contract.Command
 import anarchy.shared.link.Server
+import anarchy.testing.VOICE_ON
 import anarchy.testing.tellServer
 import anarchy.testing.until
 import android.app.Instrumentation
@@ -41,7 +42,7 @@ private fun prepareSomethingToHear(server: Server) {
                 put("title", KEPT)
             }
         }
-    tellServer(server, Command("voiceInstall", buildJsonObject { put("english", false) }), Command("saveItem", item))
+    tellServer(server, VOICE_ON, Command("saveItem", item))
 }
 
 class FromTheCar(
@@ -145,9 +146,12 @@ class FromTheCar(
         // The end of that answer is a notice of its own, which would come after the one read here.
         until("the end of what was asked by voice was not told") { endTold(talk) }
 
-        val read = awaitAction("no action to mark as read", talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
-        requireNotNull(read.actionIntent).send()
-        until("the notice read in the car stayed") { notice(talk) == null }
+        awaitAction("no action to mark as read", talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+        // An end of the same work may still be told after the notice was read: it is read as well.
+        until("the notice read in the car stayed") {
+            action(talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)?.actionIntent?.send()
+            notice(talk) == null
+        }
     }
 
     private fun <T> onMain(deed: () -> T): T {
@@ -203,7 +207,7 @@ class FromTheCar(
         var failed = false
         assertTrue("the call did not start", CarCall.start(context, talk, name) { failed = true })
         until("no notice of the call") { notice("calls") != null }
-        graph.carCall?.hangUp()
+        graph.call?.hangUp()
         until("the call did not end") { notice("calls") == null }
         assertTrue("the server did not take the call", !failed)
     }

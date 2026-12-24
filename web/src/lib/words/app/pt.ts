@@ -61,6 +61,7 @@ const pt = {
   carDenied: 'O aparelho não deixa o app usar o microfone.',
   channelCall: 'Ligação',
   inCall: 'Em ligação',
+  channelRinging: 'Ligação recebida',
   widgetName: {
     ask: 'Pedir',
     bot: 'Um bot',

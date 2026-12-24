@@ -1,8 +1,8 @@
 // The live call, the meeting of a team, its record and what only the person can decide in it.
 package anarchy.watch.screens
 
-import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Meeting
+import anarchy.shared.contract.MeetingCommands
 import anarchy.shared.contract.Point
 import anarchy.shared.generated.Icons
 import anarchy.shared.look.Icon
@@ -128,7 +128,7 @@ fun Here.CallScreen(conversationId: String) {
             }
         }
         if (since == null) {
-            Small(w.call_states_calling)
+            Small(w.call_states["calling"].orEmpty())
         } else if (!group || meeting == null) {
             Small(since(since), Colors.green, 15f)
         }
@@ -138,7 +138,7 @@ fun Here.CallScreen(conversationId: String) {
                 call?.let { it.muted = !it.muted }
             }
             meeting?.takeIf { it.state == "going" }?.let { going ->
-                Ball(Icons.hand, w.meetings_pass, Colors.violet) { graph.tell { ask(Commands.passFloor(going.id)) {} } }
+                Ball(Icons.hand, w.meetings_pass, Colors.violet) { graph.tell { ask(MeetingCommands.pass(going.id)) } }
             }
             Ball(Icons.phoneOff, w.app_watch_hangUp, Colors.red) { call?.hangUp() }
         }

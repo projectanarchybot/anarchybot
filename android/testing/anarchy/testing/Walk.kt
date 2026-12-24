@@ -3,7 +3,6 @@
 // reverse` brings it to the port `behind` of the device, and a wall stands between.
 package anarchy.testing
 
-import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -32,23 +31,15 @@ abstract class Walk {
     val compose = createEmptyComposeRule()
 
     protected val instrumentation = InstrumentationRegistry.getInstrumentation()
-    protected val arguments = InstrumentationRegistry.getArguments()
     protected val context = instrumentation.targetContext
     protected val port = argument("port").toInt()
     protected val wall = Wall(port, argument("behind").toInt())
-
-    protected fun argument(name: String) = requireNotNull(arguments.getString(name)) { "give the argument $name" }
 
     @After
     fun after() {
         shell("settings put system font_scale 1.0")
         wall.shut()
     }
-
-    protected fun shell(command: String) =
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use {
-            it.readBytes().decodeToString()
-        }
 
     /**
      * With the app in sight: what a screen itself launched goes on only while Compose is asked, so

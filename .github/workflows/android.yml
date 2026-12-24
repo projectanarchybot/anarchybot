@@ -3,6 +3,7 @@ name: Android
 on:
   push:
     # It takes long, so only where the app is changed, where work is joined and in what is out.
+    # A commit with nothing in it matches no path: only a change under these runs it again.
     branches: ['android*', 'juntar-*', main]
     paths:
       - 'android/**'
@@ -73,11 +74,11 @@ jobs:
         run: |
           # Ten apart, because each server also takes the port after its own. One at a time, so
           # that a server that does not start stops the run here.
-          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 WATCH:4131; do
+          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 WATCH:4131 CALLS:4141; do
             # The walks talk, so their servers have the imitated voice. The measures stay without it, to
             # be of the same screens as before.
             voice=()
-            case "${try%:*}" in FLOWS | WATCH) voice=(--voice "$PWD/target/debug/fake-voice") ;; esac
+            case "${try%:*}" in FLOWS | WATCH | CALLS) voice=(--voice "$PWD/target/debug/fake-voice") ;; esac
             code=$(android/ci/serve "${try#*:}" "${voice[@]}")
             echo "${try%:*}_CODE=$code" >> "$GITHUB_ENV"
           done
@@ -156,6 +157,23 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: android/ci/emulator flows
+      # The calls and meetings, and, where it is measured, ten minutes of one.
+      - name: Calls
+        if: ${{ !cancelled() && env.CALLS_CODE != '' }}
+        timeout-minutes: 45
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          # They take long, and say nothing new of every join: only of what is out and of the work
+          # on the calls.
+          MEASURE_CALLS: ${{ github.ref_name == 'main' || github.ref_name == 'android-ligacao' }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          disable-animations: true
+          script: android/ci/emulator calls
       # The oldest system of a watch the app takes, on a round screen.
       - name: The walk on the watch
         if: ${{ !cancelled() && env.WATCH_CODE != '' }}
@@ -208,7 +226,7 @@ jobs:
           run=$(gh run list --workflow web.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
           gh run download "$run" --pattern 'web-*' --dir "$RUNNER_TEMP/web"
           mkdir -p pictures/web
-          find "$RUNNER_TEMP/web" -name 'celular-*.png' -exec cp {} pictures/web/ \;
+          find "$RUNNER_TEMP/web" \( -name 'celular-*.png' -o -name 'call-*-phone-*.png' \) -exec cp {} pictures/web/ \;
       - name: Gather the pictures
         if: ${{ !cancelled() }}
         run: |

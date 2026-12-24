@@ -62,6 +62,7 @@ const en: AppWords = {
   carDenied: 'The device does not let the app use the microphone.',
   channelCall: 'Call',
   inCall: 'On a call',
+  channelRinging: 'Incoming call',
   widgetName: {
     ask: 'Ask',
     bot: 'One bot',

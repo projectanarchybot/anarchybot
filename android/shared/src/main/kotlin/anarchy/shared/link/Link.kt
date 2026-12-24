@@ -37,6 +37,7 @@ private const val MOST_DOUBLINGS = 10
 /** The first byte of a binary frame says what the rest is (crates/server/src/talking.rs). */
 private const val MICROPHONE: Byte = 1
 private const val SPEECH: Byte = 2
+private const val PICTURE: Byte = 3
 
 /** The error of a command sent once whose connection fell before the answer. */
 const val UNANSWERED = "unanswered"
@@ -109,6 +110,7 @@ class Link(
     /** Who is in, when not the owner: said on each connection, and part of every workspace of it. */
     private var me: Me? = null
     private var watched: String? = null
+    private var look: Command? = null
     private var project: String? = null
 
     /** Conversations on this app, each with the last event seen. */
@@ -198,9 +200,27 @@ class Link(
             }.toString(),
         )
 
+    /** Said again on each connection: the server forgets it with the one before. */
+    fun device(said: Command) {
+        look = said
+        writeLook()
+    }
+
+    private fun writeLook() {
+        look?.let { write(it.frame(++requests)) }
+    }
+
     /** What the microphone of a call took: dropped while there is no connection. */
-    fun microphone(samples: ByteArray) {
-        if (open) socket?.send(byteArrayOf(MICROPHONE, *samples).toByteString())
+    fun microphone(samples: ByteArray) = binary(MICROPHONE, samples)
+
+    /** What the camera of a call sees: nothing ends the showing. */
+    fun picture(jpeg: ByteArray) = binary(PICTURE, jpeg)
+
+    private fun binary(
+        kind: Byte,
+        rest: ByteArray,
+    ) {
+        if (open) socket?.send(byteArrayOf(kind, *rest).toByteString())
     }
 
     private fun write(frame: String) {
@@ -276,6 +296,7 @@ class Link(
             }.toString(),
         )
         if (watched != null) writeWatched()
+        writeLook()
         waiting.forEach { (request, one) -> write(one.command.frame(request)) }
     }
 
@@ -297,7 +318,7 @@ class Link(
                 } else if (frame.seq != null) {
                     shown[frame.conversationId] = frame.seq
                 }
-            is Frame.Look, is Frame.Call, is Frame.Order -> Unit
+            is Frame.Look, is Frame.Call, is Frame.Phoned, is Frame.Order -> Unit
         }
         when (frame) {
             is Frame.Reply -> Unit

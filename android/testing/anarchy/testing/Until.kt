@@ -2,12 +2,21 @@
 package anarchy.testing
 
 import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 
 internal const val PATIENCE_MS = 30_000L
 internal const val LOOK_MS = 100L
+
+/** What the run was started with. */
+fun argument(name: String) = requireNotNull(InstrumentationRegistry.getArguments().getString(name)) { "give the argument $name" }
+
+fun shell(command: String) =
+    ParcelFileDescriptor
+        .AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command))
+        .use { it.readBytes().decodeToString() }
 
 /** What is written here comes back with the run. */
 fun outputs(): File {
@@ -30,9 +39,10 @@ internal fun stuck() = keep("stuck", InstrumentationRegistry.getInstrumentation(
 /** Not asked of Compose: with the app out of sight, its wait for a still screen has no end. */
 fun until(
     otherwise: String,
+    patience: Long = PATIENCE_MS,
     holds: () -> Boolean,
 ) {
-    val end = SystemClock.uptimeMillis() + PATIENCE_MS
+    val end = SystemClock.uptimeMillis() + patience
     while (!holds()) {
         if (SystemClock.uptimeMillis() >= end) {
             stuck()

@@ -35,10 +35,10 @@ private fun wav(samples: ByteArray): ByteArray {
     return whole.array()
 }
 
-/** How loud a chunk is, from 0 to 1. */
-private fun loudness(
+/** How loud 16-bit samples are, from 0 to 1, as the web measures it. */
+fun loudness(
     chunk: ByteArray,
-    length: Int,
+    length: Int = chunk.size,
 ): Float {
     val samples = ByteBuffer.wrap(chunk, 0, length).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
     var power = 0f

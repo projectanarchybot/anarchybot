@@ -116,23 +116,3 @@ data class Checkup(
 data class Pairing(
     val code: String,
 )
-
-@Serializable
-data class Point(
-    val id: String,
-    /** `decided`, `task` or `open`, which only the person can decide. */
-    val kind: String,
-    val text: String = "",
-    val agentId: String? = null,
-    val options: List<String> = emptyList(),
-)
-
-@Serializable
-data class Meeting(
-    val id: String,
-    val title: String = "",
-    val state: String = "",
-    val speaker: String? = null,
-    val points: List<Point> = emptyList(),
-    val endedAt: Long? = null,
-)

@@ -15,6 +15,7 @@ import anarchy.shared.contract.Listening
 import anarchy.shared.contract.Message
 import anarchy.shared.contract.Older
 import anarchy.shared.contract.PAGE_OF_THINGS
+import anarchy.shared.contract.Phone
 import anarchy.shared.contract.Wire
 import anarchy.shared.link.Door
 import anarchy.shared.link.Link
@@ -148,7 +149,7 @@ class Session(
     /** Something whose answer the screen waits for, and nothing keeps. */
     fun ask(
         command: Command,
-        done: (Frame.Reply) -> Unit,
+        done: (Frame.Reply) -> Unit = {},
     ) = link.tell(command, reply = done)
 
     /** Sent on this connection only: without an answer, `done` is told `UNANSWERED`. */
@@ -160,6 +161,11 @@ class Session(
     fun open(conversationId: String) = link.tell(Commands.open(conversationId))
 
     fun watching(conversationId: String?) = link.watching(conversationId)
+
+    fun device(
+        theme: String,
+        language: String,
+    ) = link.device(Commands.device(theme, language))
 
     /** Asks what a page shows. What was kept of it shows meanwhile, and stays without network. */
     fun read(question: Question) {
@@ -301,29 +307,10 @@ class Session(
         done(reply.body["listening"]?.let { Wire.decodeFromJsonElement(Listening.serializer(), it) })
     }
 
-    /** Calls the bot of a conversation, or joins the meeting of its group. */
-    fun callStart(
-        conversationId: String,
-        language: String,
-        done: (String?) -> Unit,
-    ) = link.tell(Commands.callStart(conversationId, language)) { reply ->
-        done((reply.body["callId"] as? JsonPrimitive)?.content)
-    }
-
-    fun callBack(
-        callId: String,
-        done: (String?) -> Unit,
-    ) = link.tell(Commands.callBack(callId)) { reply -> done(reply.error) }
-
-    fun callHangUp(callId: String) = link.tell(Commands.callHangUp(callId)) {}
-
-    fun callPlayed(
-        callId: String,
-        sentence: Int,
-        done: Boolean,
-    ) = link.tell(Commands.callPlayed(callId, sentence, done)) {}
-
     fun microphone(samples: ByteArray) = link.microphone(samples)
+
+    /** What the camera of a call sees, a JPEG; nothing ends the showing. */
+    fun picture(jpeg: ByteArray) = link.picture(jpeg)
 
     fun addBot(
         name: String,
@@ -429,6 +416,9 @@ class Session(
             }
             is Frame.Look -> onLook(frame.setting, frame.value)
             is Frame.Call -> call?.news(frame.news)
+            is Frame.Phoned -> mutable.update { it.copy(phone = frame.phone) }
+            // The server says the calls again where there are any.
+            is Frame.Welcome -> mutable.update { it.copy(phone = Phone()) }
             else -> Unit
         }
     }

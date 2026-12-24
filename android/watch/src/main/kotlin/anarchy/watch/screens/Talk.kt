@@ -150,7 +150,7 @@ fun Here.Hearing(
         val failed = problem
         when {
             hearing != null -> {
-                Strong(w.call_states_listening, 17f, 23f)
+                Strong(w.call_states["listening"].orEmpty(), 17f, 23f)
                 Wave()
                 Small(w.app_watch_tapToSend)
             }

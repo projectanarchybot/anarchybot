@@ -17,12 +17,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Where a notice, a widget or a shortcut of the icon may lead: a screen, a conversation or one to
- * begin with a bot, as the addresses of the web.
+ * Where a notice, a widget or a shortcut of the icon may lead: a screen, a conversation, its call or
+ * one to begin with a bot, as the addresses of the web.
  */
 private val PLACE =
     Regex(
-        "#/(novo-bot|falar|pedidos|rotinas|conversa/[A-Za-z0-9_-]{1,64}" +
+        "#/(novo-bot|falar|pedidos|rotinas|(conversa|ligacao)/[A-Za-z0-9_-]{1,64}" +
             "|nova(/[A-Za-z0-9_-]{1,64}(/(foto|gasto|tarefa|lista|falar|semana))?)?)?",
     )
 

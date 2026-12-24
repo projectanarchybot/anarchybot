@@ -6,8 +6,10 @@ import anarchy.app.ui.Lit
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.doing
+import anarchy.app.ui.stopwatch
 import anarchy.shared.contract.Activity
 import anarchy.shared.generated.LetterSizes
+import anarchy.shared.generated.Words
 import anarchy.shared.link.LinkState
 import anarchy.shared.look.BotFace
 import anarchy.shared.look.LocalColors
@@ -28,8 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 
 internal const val SECOND_MS = 1_000L
 
@@ -56,18 +55,28 @@ fun Session.stopOrResume(
     stop(conversationId, activity.agentId)
 }
 
-/** Since when, counting. */
-@Composable
-private fun Watch(since: Long) {
-    val now by produceState(System.currentTimeMillis(), since) {
-        while (true) {
-            value = System.currentTimeMillis()
-            delay(SECOND_MS)
+/** What a bot is at, in words; nothing for one that is at nothing. */
+fun Words.atWork(
+    name: String,
+    activity: Activity,
+): String? =
+    when (activity.state) {
+        "working" -> {
+            val step = activity.step
+            when {
+                step != null -> pill_doing(name, doing(step).replaceFirstChar(Char::lowercase))
+                activity.writing -> pill_writing(name)
+                else -> pill_thinking(name)
+            }
         }
+        "queued" -> pill_queued(name)
+        "waiting" -> pill_waiting(name)
+        "stopped" -> pill_stopped(name)
+        "failed" -> pill_failed(name)
+        "paused" -> pill_paused(name)
+        "limit" -> pill_limit(name)
+        else -> null
     }
-    val seconds = ((now - since) / SECOND_MS).coerceAtLeast(0)
-    Say("%d:%02d".format(seconds / 60, seconds % 60), size = LetterSizes.s16, color = LocalColors.current.pillGreen)
-}
 
 @Composable
 fun Pill(
@@ -77,24 +86,7 @@ fun Pill(
 ) {
     val w = LocalWords.current
     val name = state.agent(activity.agentId).name
-    val title =
-        when (activity.state) {
-            "working" -> {
-                val step = activity.step
-                when {
-                    step != null -> w.pill_doing(name, w.doing(step).replaceFirstChar(Char::lowercase))
-                    activity.writing -> w.pill_writing(name)
-                    else -> w.pill_thinking(name)
-                }
-            }
-            "queued" -> w.pill_queued(name)
-            "waiting" -> w.pill_waiting(name)
-            "stopped" -> w.pill_stopped(name)
-            "failed" -> w.pill_failed(name)
-            "paused" -> w.pill_paused(name)
-            "limit" -> w.pill_limit(name)
-            else -> return
-        }
+    val title = w.atWork(name, activity) ?: return
     // Only who is working right now has the light around.
     if (activity.state == "working") {
         Lit(Modifier.fillMaxWidth()) { Said(state, activity, title, act) }
@@ -130,7 +122,7 @@ private fun Said(
         }
         when (activity.state) {
             "working" -> {
-                activity.since?.let { Watch(it) }
+                activity.since?.let { Say(stopwatch(rememberNow() - it), size = LetterSizes.s16, color = colors.pillGreen) }
                 Stop(w.pill_stop(name), act)
             }
             "queued" -> Stop(w.pill_stop(name), act)

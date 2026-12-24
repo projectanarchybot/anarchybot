@@ -6,6 +6,7 @@ import anarchy.shared.contract.Arrangement
 import anarchy.shared.contract.Conversation
 import anarchy.shared.contract.Home
 import anarchy.shared.contract.Item
+import anarchy.shared.contract.Phone
 import anarchy.shared.contract.Wire
 import anarchy.shared.contract.Workspace
 import anarchy.shared.link.LinkState
@@ -33,6 +34,7 @@ data class TeamState(
     /** Why the last message of a conversation did not go, and what it said. */
     val refused: Map<String, Pair<String, String>> = emptyMap(),
     val sending: List<Sending> = emptyList(),
+    val phone: Phone = Phone(),
     val order: Arrangement = Arrangement(),
     /** What the pages read, by name, as it came from the server. */
     val read: Map<String, JsonElement> = emptyMap(),
@@ -45,7 +47,7 @@ data class TeamState(
     /** Whether the server is theirs: what is installed in it is theirs to decide. */
     val owns: Boolean get() = workspace?.me?.role.let { it == null || it == OWNER }
 
-    /** Whether the person only looks. */
+    /** Whether the person only looks: they read, and neither write, call nor meet. */
     val watches: Boolean get() = workspace?.me?.role == "viewer"
 
     /** Whoever turned the advanced mode on is offered more. */
