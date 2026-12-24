@@ -10,20 +10,13 @@ use serde_json::{Value, json};
 
 use super::{
     assistant::started,
+    flows::step,
     items::{put, tool},
     *,
 };
 
 /// A time after every date these tests write down.
 const FAR: i64 = 4_102_444_800_000;
-
-pub(super) fn step(agent: &AgentId, task: &str) -> FlowStep {
-    FlowStep {
-        agent_id: agent.clone(),
-        task: task.to_owned(),
-        wait: false,
-    }
-}
 
 pub(super) fn plan(event: &str, steps: Vec<FlowStep>) -> AutomationPlan {
     AutomationPlan {

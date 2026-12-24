@@ -52,7 +52,7 @@
   {#each stayed as entry (entry.id)}<Alert>{words.notUndone(entry.title)}</Alert>{/each}
   <ul class="flex flex-col">
     {#each automation.runs as run (run.seq)}
-      {@const back = done.get(run.seq)}
+      {const back = $derived(done.get(run.seq))}
       <li class="flex min-h-14 items-center gap-2.5 text-14">
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate font-medium">{named(run, back)}</span>

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
-  import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
+  import { latest } from '../lib/latest.svelte'
   import { capitalized, dayOf } from '../lib/page-format'
   import { t } from '../lib/page-texts'
-  import type { AutomationPast, AutomationPlan } from '../lib/protocol'
+  import type { AutomationPlan } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import { more } from '../ui/moreIcons'
@@ -21,27 +21,23 @@
   let { plan, onclose, onchange }: Props = $props()
 
   const app = useApp()
-  const asking = new Asking()
   const words = $derived(t.automations)
 
   /** Told one by one before the rest is asked for. */
   const FIRST = 3
   const TONES = { would: 'green', maybe: 'yellow', no: 'field' } as const
 
-  let past = $state.raw<AutomationPast>()
+  const asked = latest(() => () => app.ask({ type: 'automationPast', automation: plan }))
+  const past = $derived(asked.value)
   let all = $state(false)
 
   /** The times it would have worked, or may have: what "see them" opens. */
   const matched = $derived(past?.entries.filter((entry) => entry.verdict !== 'no') ?? [])
   const rows = $derived(all ? matched : (past?.entries.slice(0, FIRST) ?? []))
-
-  $effect(() => {
-    void asking.run(async () => (past = await app.ask({ type: 'automationPast', automation: plan })))
-  })
 </script>
 
 <TitledModal title={words.pastTitle} icon={{ name: more.history, color: 'blue' }} {onclose}>
-  {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
+  {#if asked.failure}<Alert>{asked.failure}</Alert>{/if}
   <div class="flex flex-col gap-1" role="status">
     {#if past}
       <p class="text-20 font-semibold">{words.pastCount(past.would)}</p>

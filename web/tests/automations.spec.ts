@@ -83,8 +83,9 @@ test('what did not happen is waited for by a day', async ({ page }) => {
   await inList(page, 'Chega e-mail da escola').click()
   await press(page, 'Mais sobre Quando')
   await press(page, 'Se não acontecer')
-  await expect(page.getByText('Não chegar um')).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Até quando' })).toHaveValue('month:5')
+  const until = page.getByRole('combobox', { name: 'Até quando' })
+  await expect(until).toHaveValue('month:5')
+  await expect(page.getByRole('listitem').filter({ has: until })).toContainText('Não chegar um')
   await expect(page.getByRole('button', { name: 'Uma condição' })).toHaveCount(0)
 })
 

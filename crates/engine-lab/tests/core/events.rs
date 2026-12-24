@@ -3,12 +3,13 @@
 
 use anarchy_store::{AutomationId, Gather, Missing, Period, PersonId, WatchKind};
 use anyhow::Context;
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::{
-    automations::{done, note, plan, save, step, task, until_automation, with},
+    automations::{done, note, plan, save, task, until_automation, with},
+    flows::step,
     routines,
     waits::watching,
     watches::{look, price_watch, ticket, watched_ticket},
@@ -92,7 +93,7 @@ async fn a_watched_page_that_changes_sets_it_off() -> Result<()> {
 }
 
 fn expense(cents: i64) -> Value {
-    let today = Zoned::now().date().to_string();
+    let today = ZonedDateTime::now().date().to_string();
     let amount = json!({"cents": cents, "currency": "BRL"});
     json!({"kind": "expense", "title": "Mercado", "date": today, "data": {"amount": amount}})
 }
@@ -149,7 +150,10 @@ async fn arriving_at_a_marked_place_counts_after_ten_minutes_there() -> Result<(
 #[tokio::test]
 async fn what_did_not_come_by_its_day_is_told_once_for_each_period() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let yesterday = Zoned::now().yesterday()?.weekday().to_monday_one_offset();
+    let yesterday = ZonedDateTime::now()
+        .yesterday()?
+        .weekday()
+        .to_monday_one_offset();
     let waited = |event: &str| {
         let mut plan = plan(event, vec![step(&nina, "recite")]);
         plan.missing = Some(Missing {
