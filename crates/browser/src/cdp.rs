@@ -114,8 +114,20 @@ impl Cdp {
         method: &str,
         params: Value,
     ) -> Result<Value, BrowserError> {
+        self.call_within(ANSWER_WITHIN, session, method, params)
+            .await
+    }
+
+    /// [`Cdp::call`], waiting for the answer as long as is said.
+    pub(crate) async fn call_within(
+        &self,
+        within: Duration,
+        session: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, BrowserError> {
         let (id, answer) = self.send(session, method, params)?;
-        let answered = timeout(ANSWER_WITHIN, answer).await;
+        let answered = timeout(within, answer).await;
         let mut answer = match answered {
             Ok(Ok(answer)) => answer,
             Ok(Err(_)) => return Err(BrowserError::Gone),

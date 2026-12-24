@@ -35,6 +35,9 @@ pub const IDLE: Duration = Duration::from_secs(5 * 60);
 /// How long one started ahead of its use is kept, when no use comes.
 const AHEAD: Duration = Duration::from_secs(60);
 const CLOSE_WITHIN: Duration = Duration::from_secs(2);
+/// Of its first answer: a machine that just started reads the program from the disk, and an
+/// antivirus all of it.
+const START_WITHIN: Duration = Duration::from_secs(90);
 
 /// What the browsers are run with.
 pub struct Setup {
@@ -264,7 +267,8 @@ impl Browsers {
         let cdp = Cdp::start(input, output);
         let ready = async {
             // Windows that pages open are followed.
-            cdp.call(None, "Target.setDiscoverTargets", json!({"discover": true}))
+            let discover = json!({"discover": true});
+            cdp.call_within(START_WITHIN, None, "Target.setDiscoverTargets", discover)
                 .await?;
             cdp.call(
                 None,
