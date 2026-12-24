@@ -8,9 +8,13 @@
 
   type Props = {
     title: string
-    submitLabel: string
+    /** Without one there is nothing to submit yet, only to leave. */
+    submitLabel?: string
     /** While the answer to the last submit is on its way. */
     busy?: boolean
+    /** While busy, the submit button also looks it. */
+    dimmed?: boolean
+    onback?: () => void
     onclose: () => void
     onsubmit: () => void
     /** Something else that can be done with what was filled in, away from the two ways out. */
@@ -21,7 +25,7 @@
     width?: number
     children: Snippet
   }
-  let { title, submitLabel, busy = false, onclose, onsubmit, aside, middle, width, children }: Props = $props()
+  let { title, submitLabel, busy = false, dimmed = false, onback, onclose, onsubmit, aside, middle, width, children }: Props = $props()
 
   const titleId = $props.id()
 </script>
@@ -35,15 +39,19 @@
       if (!busy) onsubmit()
     }}
   >
-    <DialogHeader {title} id={titleId} {onclose} />
+    <DialogHeader {title} id={titleId} {onclose} {onback} />
     <div class="min-h-0 overflow-y-auto px-6 pb-4.5 max-mid:px-5">{@render children()}</div>
-    <footer class="flex flex-none items-center justify-end gap-2 px-6 py-4.5 max-mid:px-5 max-mid:pt-0 max-mid:pb-5 mid:border-t mid:border-line">
-      {#if aside}<div class="mr-auto">{@render aside()}</div>{/if}
-      {#if !narrow.current}<Button look="quiet" onclick={onclose}>{t.cancel}</Button>{/if}
-      {@render middle?.()}
-      <Button look="strong" class="h-10 px-4.5 max-mid:h-13 max-mid:flex-1 max-mid:text-16" type="submit" aria-busy={busy}>
-        {submitLabel}
-      </Button>
-    </footer>
+    {#if submitLabel !== undefined || !narrow.current}
+      <footer class="flex flex-none items-center justify-end gap-2 px-6 py-4.5 max-mid:px-5 max-mid:pt-0 max-mid:pb-5 mid:border-t mid:border-line">
+        {#if aside}<div class="mr-auto">{@render aside()}</div>{/if}
+        {#if !narrow.current}<Button look="quiet" onclick={onclose}>{t.cancel}</Button>{/if}
+        {@render middle?.()}
+        {#if submitLabel !== undefined}
+          <Button look="strong" class={['h-10 px-4.5 max-mid:h-13 max-mid:flex-1 max-mid:text-16', dimmed && busy && 'opacity-60']} type="submit" aria-busy={busy} aria-disabled={dimmed && busy}>
+            {submitLabel}
+          </Button>
+        {/if}
+      </footer>
+    {/if}
   </form>
 </Modal>

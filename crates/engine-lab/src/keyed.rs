@@ -87,6 +87,7 @@ async fn answer(
     });
     match uri.path() {
         "/locked" => StatusCode::UNAUTHORIZED.into_response(),
+        "/forbidden" => StatusCode::FORBIDDEN.into_response(),
         "/busy" => StatusCode::TOO_MANY_REQUESTS.into_response(),
         "/page" => "<html>Sign in</html>".into_response(),
         "/away" => {

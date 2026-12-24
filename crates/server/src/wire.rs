@@ -2100,6 +2100,9 @@ pub(crate) struct ConnectorInfo {
     pub(crate) error: Option<ConnectorError>,
     #[serde(rename = "signedIn", skip_serializing_if = "std::ops::Not::not")]
     pub(crate) signed_in: bool,
+    /// Of a service that is only looked at: how its key goes and what may be read. Never the key.
+    #[serde(rename = "byKey", skip_serializing_if = "Option::is_none")]
+    pub(crate) by_key: Option<ByKey>,
 }
 
 #[derive(Debug, Serialize)]

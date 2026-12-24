@@ -244,6 +244,24 @@ async fn a_test_says_what_each_read_gave_and_keeps_nothing() -> Result<()> {
 }
 
 #[tokio::test]
+async fn what_a_key_may_not_see_does_not_end_the_test() -> Result<()> {
+    let (service, team, id, _) = with_shop(Autonomy::Ask).await?;
+    let by_key = ByKey {
+        header: None,
+        reads: vec![read("closed", "/forbidden"), read("balance", "/balance")],
+    };
+
+    let tried = team
+        .core
+        .test_connector(Some(id), &service.serving.origin, None, by_key)
+        .await?;
+
+    let problems: Vec<_> = tried.iter().map(|(_, problem)| *problem).collect();
+    assert_eq!(problems, [Some(KeyedProblem::Forbidden), None]);
+    Ok(())
+}
+
+#[tokio::test]
 async fn where_a_guest_reads_nothing_of_it_is_reached() -> Result<()> {
     let (service, team, _, nina) = with_shop(Autonomy::Act).await?;
     let group = converse_and_wait(&team, &nina, "Bom dia").await?;

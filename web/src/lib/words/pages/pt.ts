@@ -1,5 +1,5 @@
 import type { KindName, ReadyKind } from '../../../things/kinds'
-import type { Connector } from '../../protocol'
+import type { Connector, TriedRead } from '../../protocol'
 
 const pt = {
   enter: {
@@ -1169,6 +1169,109 @@ const pt = {
     removeText: 'Os bots deixam de usar as ferramentas dele.',
     needAttention: (n: number) => (n === 1 ? 'Um precisa de atenção' : `${n} precisam de atenção`),
     count: (n: number) => (n === 1 ? '1 conector' : `${n} conectores`),
+    keyed: {
+      loading: 'Procurando os serviços',
+      kind: 'Tipo de conector',
+      tools: 'Com ferramentas',
+      look: 'Só consultar',
+      onlyLooks: 'O bot só olha. Não muda, não paga e não vê a chave.',
+      other: 'Outro serviço',
+      otherNote: 'Você diz o endereço e o que ler',
+      help: 'Crie uma na sua conta e cole aqui. Se der para escolher, peça só leitura.',
+      getKey: (name: string) => `Pegar a chave na ${name}`,
+      may: 'O que o bot pode ver',
+      testing: 'Testando',
+      testingKey: 'Testando a chave',
+      takes: 'Leva alguns segundos. Nada muda na sua conta.',
+      retry: 'Tentar de novo',
+      works: 'Funciona',
+      partly: (good: number, all: number) => `${good} de ${all} ${good === 1 ? 'funciona' : 'funcionam'}`,
+      asItIs: 'Salve assim ou cole outra chave.',
+      whatRead: 'O que ler',
+      add: 'Acrescentar',
+      readName: 'O que é',
+      readNameExample: 'Faturas',
+      readPath: 'Caminho',
+      readPathExample: '/v1/faturas',
+      more: 'Mais opções',
+      header: 'Nome do cabeçalho da chave',
+      headerHelp: 'Só se o serviço pedir. Vazio usa Authorization: Bearer.',
+      moreOn: (name: string) => `Mais em ${name}`,
+      edit: 'Alterar',
+      drop: 'Tirar',
+      needOne: 'Deixe ligada pelo menos uma coisa para ler.',
+      needName: 'Diga o que é.',
+      needPath: 'Diga o caminho, como /v1/faturas.',
+      needHttps: 'O endereço começa com https://',
+      only: (n: number) => (n === 1 ? 'Só consulta, 1 coisa' : `Só consulta, ${n} coisas`),
+      keyRefused: 'Recusou a chave',
+      swap: 'Trocar',
+      /** Of one thing that did not come when tried. */
+      problems: {
+        refused: 'A chave foi recusada aqui',
+        forbidden: 'Esta chave não deixa ver',
+        offline: 'Não respondeu',
+        slow: 'Demorou demais para responder',
+        busy: 'Pedidos demais agora',
+        moved: 'Manda para outro lugar',
+        missing: 'Não há nada neste caminho',
+        failing: 'O serviço deu erro aqui',
+        shape: 'A resposta veio em outro formato',
+      } as Record<NonNullable<TriedRead['problem']>, string>,
+      /** A service that already has its article, or a name the person gave, in quotes. */
+      ofReady: (name: string) => `A ${name}`,
+      ofOwn: (name: string) => `“${name}”`,
+      /** When nothing came. */
+      nothing: {
+        refused: (who: string) => `${who} recusou esta chave. Veja se copiou inteira ou crie outra.`,
+        forbidden: (who: string) => `${who} recusou esta chave. Veja se copiou inteira ou crie outra.`,
+        offline: (who: string) => `${who} não respondeu. Confira o endereço ou tente mais tarde.`,
+        slow: (who: string) => `${who} demorou demais para responder. Tente mais tarde.`,
+        busy: (who: string) => `${who} recebeu pedidos demais. Espere um pouco e tente de novo.`,
+        moved: (who: string) => `${who} manda para outro lugar. Use o endereço final.`,
+        missing: (who: string) => `${who} não tem nada nesse caminho. Confira o que ler.`,
+        failing: (who: string) => `${who} respondeu com um erro. Tente mais tarde.`,
+        shape: (who: string) => `${who} respondeu em outro formato. Confira o endereço e o caminho.`,
+      } as Record<NonNullable<TriedRead['problem']>, (who: string) => string>,
+      /** The ready services and what may be read of each, by its key. */
+      ready: {
+        hostinger: {
+          about: 'Assinaturas, domínios e servidores',
+          reads: {
+            subscriptions: ['Assinaturas', 'Preço, próxima cobrança e quando acabam'],
+            domains: ['Domínios', 'Quando cada um vence'],
+            payment_methods: ['Formas de pagar', 'Se alguma venceu'],
+            servers: ['Servidores', 'Se estão no ar'],
+          },
+        },
+        cloudflare: {
+          about: 'Sites, domínios e assinaturas',
+          reads: {
+            accounts: ['Contas', 'As contas e o número de cada uma'],
+            sites: ['Sites', 'Como está cada um'],
+            domains: ['Domínios', 'Quando vencem e se renovam sozinhos'],
+            subscriptions: ['Assinaturas', 'Preço e quando acaba o período'],
+          },
+        },
+        digitalocean: {
+          about: 'Saldo, faturas e servidores',
+          reads: {
+            balance: ['Saldo', 'O que se deve e o que se usou no mês'],
+            invoices: ['Faturas', 'As faturas e a deste mês até agora'],
+            servers: ['Servidores', 'Se estão no ar'],
+          },
+        },
+        asaas: {
+          about: 'Saldo e o que você tem a receber',
+          reads: {
+            balance: ['Saldo', 'O dinheiro na conta'],
+            to_receive: ['A receber', 'Cobranças ainda não pagas'],
+            overdue: ['Atrasadas', 'Cobranças que passaram do dia'],
+            due_until: ['Vencem até um dia', 'O que vence até a data que o bot disser'],
+          },
+        },
+      } as Record<string, { about: string; reads: Record<string, string[]> }>,
+    },
   },
   vault: {
     add: 'Guardar chave',

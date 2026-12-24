@@ -58,7 +58,10 @@ pub struct ByKey {
 pub enum KeyedProblem {
     Offline,
     Slow,
+    /// It does not take the key.
     Refused,
+    /// It takes the key, which may not see this.
+    Forbidden,
     /// Too many requests were made.
     Busy,
     /// It sends somewhere else.
@@ -76,6 +79,9 @@ impl KeyedProblem {
             Self::Offline => "the address did not answer",
             Self::Slow => "it took too long to answer",
             Self::Refused => "it refused the key, which only the person can change in the settings",
+            Self::Forbidden => {
+                "this key may not see this, which only the person can change in the settings"
+            }
             Self::Busy => "it says too many requests were made: try later",
             Self::Moved => "it sends to another place, which is not followed",
             Self::Missing => "it has nothing at this path",
@@ -84,9 +90,14 @@ impl KeyedProblem {
         }
     }
 
-    /// Whether every other read would be told the same.
+    /// Whether only another key would do.
     #[must_use]
-    pub fn is_of_the_service(self) -> bool {
+    pub fn is_of_the_key(self) -> bool {
+        matches!(self, Self::Refused | Self::Forbidden)
+    }
+
+    /// Whether every other read would be told the same.
+    fn is_of_the_service(self) -> bool {
         matches!(
             self,
             Self::Offline | Self::Slow | Self::Refused | Self::Busy
@@ -343,7 +354,8 @@ impl KeyedServer {
 fn problem_of(status: StatusCode) -> Option<KeyedProblem> {
     match status {
         status if status.is_success() => None,
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Some(KeyedProblem::Refused),
+        StatusCode::UNAUTHORIZED => Some(KeyedProblem::Refused),
+        StatusCode::FORBIDDEN => Some(KeyedProblem::Forbidden),
         StatusCode::TOO_MANY_REQUESTS => Some(KeyedProblem::Busy),
         StatusCode::NOT_FOUND => Some(KeyedProblem::Missing),
         status if status.is_redirection() => Some(KeyedProblem::Moved),
