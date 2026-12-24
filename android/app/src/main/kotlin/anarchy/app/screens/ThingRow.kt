@@ -130,7 +130,7 @@ fun ThingRow(
             val under = listOf(view.end.takeIf { check != null }.orEmpty(), view.sub).filter { it.isNotEmpty() }
             if (under.isNotEmpty()) Say(under.joinToString(", "), size = LetterSizes.s13, color = colors.muted, lines = 2)
             view.week?.let { (done, of) ->
-                Say(pages.things_ofWeek(done, of.toString()), size = LetterSizes.s13, color = colors.muted)
+                Say(pages.things_ofWeek(done, of), size = LetterSizes.s13, color = colors.muted)
                 Segments(List(min(of, MOST_BARS)) { it < done }, colors.green)
             }
         }

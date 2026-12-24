@@ -3111,7 +3111,7 @@ const pt = {
     removeList: 'Apagar a lista',
     removeListText: 'A lista e o que há nela somem.',
     yours: 'Só você vê',
-    with: (names: string[]) => `Com ${names.join(' e ')}`,
+    with: (others: string[]) => `Com ${others.join(' e ')}`,
     lastBy: (did: string, when: string) => `, que ${did} ${when}`,
     ready: { contact: 'Contatos', bookmark: 'Ler depois', parcel: 'Encomendas', upkeep: 'Carro e casa', habit: 'Hábitos' } as Record<ReadyKind, string>,
     listMenu: 'Mudar a lista',

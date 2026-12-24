@@ -24,7 +24,7 @@ private const val LONGEST_FALL_MS = 2 * 60_000L
 
 class CallLine(
     /** Does something with the session, in its thread. */
-    private val tell: (Session.() -> Unit) -> Unit,
+    private val tell: (suspend Session.() -> Unit) -> Unit,
     /** Nothing more is to be done here: ended, taken to another device or given up. */
     private val over: () -> Unit,
     heard: (ByteArray) -> Unit,

@@ -113,7 +113,7 @@ fun FlowsScreen(
                     run?.waiting == true -> Tag(pages.flows_waiting, "orange")
                     run != null -> {
                         val (at, of) = progressOf(run)
-                        Say(pages.flows_atStep(at, "$of"), size = LetterSizes.s13, color = colors.inkOf("green"))
+                        Say(pages.flows_atStep(at, of), size = LetterSizes.s13, color = colors.inkOf("green"))
                     }
                     routine != null -> Say(standing(routine).first, size = LetterSizes.s13, color = colors.muted)
                 }

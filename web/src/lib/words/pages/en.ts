@@ -3102,7 +3102,7 @@ const en: PageWords = {
     removeList: 'Remove the list',
     removeListText: 'The list and all in it are gone.',
     yours: 'Only you see it',
-    with: (names) => `With ${names.join(' and ')}`,
+    with: (others) => `With ${others.join(' and ')}`,
     lastBy: (did, when) => `, who ${did} ${when}`,
     ready: { contact: 'Contacts', bookmark: 'Read later', parcel: 'Parcels', upkeep: 'Car and home', habit: 'Habits' },
     listMenu: 'Change the list',

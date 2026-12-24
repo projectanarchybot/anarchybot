@@ -113,8 +113,8 @@ private fun routine(
     "Bom dia",
     agent,
     on = true,
-    `when` = When("clock", at),
-    runs = listOfNotNull(ran?.let { Run(it, "done", "c") }),
+    `when` = When("clock", at = at),
+    runs = listOfNotNull(ran?.let { Run(it, "done", conversationId = "c") }),
 )
 
 /** The team with what the routine wrote as the latest of its conversation. */

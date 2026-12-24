@@ -90,8 +90,8 @@ private val MORNING =
         "Bom dia",
         "nina",
         on = true,
-        `when` = When("clock", "07:00"),
-        runs = listOf(Run(System.currentTimeMillis(), "done", "c")),
+        `when` = When("clock", at = "07:00"),
+        runs = listOf(Run(System.currentTimeMillis(), "done", conversationId = "c")),
     )
 
 private val TEAM =

@@ -200,7 +200,7 @@ function formula(written, name) {
 /** Built code no longer says the types: the name of the parameter does. */
 const NUMBERS = new Set(['n', 'km', 'way', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'requests', 'count', 'at', 'of', 'times', 'rows'])
 const BOOLEANS = new Set(['mine', 'pressure', 'weekend'])
-const LISTS = new Set(['names', 'amounts'])
+const LISTS = new Set(['others', 'amounts'])
 const typeOf = (name) => (NUMBERS.has(name) ? 'number' : BOOLEANS.has(name) ? 'boolean' : LISTS.has(name) ? 'list' : 'string')
 
 /** The colours and the sizes of the letters of the web. */
