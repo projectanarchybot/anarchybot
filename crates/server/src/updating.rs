@@ -46,6 +46,7 @@ fn package() -> &'static str {
         ("linux", "x86_64") => "anarchy-bot-linux-x64.tar.gz",
         ("linux", "aarch64") => "anarchy-bot-linux-arm64.tar.gz",
         ("macos", "aarch64") => "anarchy-bot-macos-arm64.tar.gz",
+        ("macos", "x86_64") => "anarchy-bot-macos-x64.tar.gz",
         ("windows", "x86_64") => "anarchy-bot-windows-x64.zip",
         _ => "",
     }

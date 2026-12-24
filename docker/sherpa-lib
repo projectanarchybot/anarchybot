@@ -1,13 +1,15 @@
 #!/bin/sh
 # The library that hearing links with, checked by its sum: the build of its crate would fetch it
-# unchecked. `docker/sherpa-lib <folder>` prints where it was put, for SHERPA_ONNX_LIB_DIR.
+# unchecked. `docker/sherpa-lib <folder> [<system>-<machine>]` prints where it was put, for
+# SHERPA_ONNX_LIB_DIR; without the second, it is the one of this machine.
 set -eu
 # The same version as the crate in Cargo.toml.
 version=2.0.4
-case "$(uname -s)-$(uname -m)" in
+case "${2:-$(uname -s)-$(uname -m)}" in
   Linux-x86_64) name=linux-x64-static-lib sum=26b2dcc7d07885bf3d0662c656bd6f8bdd24f83dad024fead68b1571aba052ed ;;
   Linux-aarch64) name=linux-aarch64-static-lib sum=c0bf26fb6bee71201992fed8b331d5788041f95c5a38697f10d4926787502916 ;;
   Darwin-arm64) name=osx-arm64-static-lib sum=9ad41dac6b0dec78a6750a494eb596c9eadce91e0f232bfe1b361b1ced7cd25e ;;
+  Darwin-x86_64) name=osx-x64-static-lib sum=70a47de34c8a1708d80720940b3f197fefef690fd6837e1cbb1772527041a9a2 ;;
   # Linked with the C runtime inside the program, as the rest of it is (see .cargo/config.toml).
   MINGW*-x86_64 | MSYS*-x86_64) name=win-x64-static-MT-Release-lib sum=e20324f24f74efd6977b7b17bd21f0304e019c49f57f03fc81b40302c29a2be3 ;;
   *) echo "no library for this machine" >&2 && exit 1 ;;
@@ -18,10 +20,14 @@ curl --fail --silent --show-error --location --output "$1/$file.tar.bz2" \
   "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$version/$file.tar.bz2"
 # From inside the folder: the `tar` of Git reads a drive letter as the name of a machine.
 cd "$1"
-# Git for Windows has the first of these, macOS the second.
+# The sums are compared here: the `sha256sum` of a new Mac has no `--check`, an older one has only the
+# second program.
 check=sha256sum
 command -v $check > /dev/null || check="shasum -a 256"
-echo "$sum  $file.tar.bz2" | $check --check >&2
+[ "$($check "$file.tar.bz2" | cut -d' ' -f1)" = "$sum" ] || {
+  echo "the library that came is not the one expected" >&2
+  exit 1
+}
 tar -xjf "$file.tar.bz2"
 rm "$file.tar.bz2"
 # The build of Windows wants the path as Windows writes it.
