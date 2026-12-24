@@ -422,7 +422,7 @@ impl Inner {
         }
         let server = match &link.server {
             Server::Mcp(server) => server,
-            Server::Keyed(server) => return self.look_up(link, server, tool, arguments).await,
+            Server::Keyed(server) => return self.read_by_key(link, server, tool, arguments).await,
         };
         let seen_token = self.authorize(link, None).await;
         let mut done = server.call(tool, arguments).await;
@@ -448,7 +448,7 @@ impl Inner {
     }
 
     /// Reads a service by its key. A key refused is kept to be shown, until it is taken again.
-    async fn look_up(
+    async fn read_by_key(
         &self,
         link: &Arc<Link>,
         server: &KeyedServer,
