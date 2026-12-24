@@ -29,9 +29,10 @@ use super::{
 
 /// The day it is in the measure, a Wednesday.
 const TODAY: Date = date(2026, 12, 23);
-/// Notes kept while the looking is timed, and how long it may take.
+/// Notes kept while the looking is timed, and how long it may take: 3.3 ms on a usual machine of
+/// the tests, where some take 1.6 times that for everything.
 const TIMED_NOTES: i64 = 10_000;
-const SLOWEST: Duration = Duration::from_millis(5);
+const SLOWEST: Duration = Duration::from_millis(7);
 const TIMES: usize = 3;
 /// What the first half has to reach, in each of the two people: this share of the right ones among
 /// the first three, no more than this many wrong ones a message and this share of those with

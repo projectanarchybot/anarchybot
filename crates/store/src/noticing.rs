@@ -202,13 +202,23 @@ impl Store {
     }
 
     /// Takes one reading of the day for the person, and notes the conversation as read so far.
-    /// `false` when the day has had all it may: the conversation then waits for the next one.
+    /// `false` when someone else took it first, or when the day has had all it may: the
+    /// conversation then waits for the next one.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
     pub async fn take_reading(&self, quieted: Quieted, at: i64) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM learning_marks
+                WHERE conversation_id = ?1 AND person = ?2 AND seq >= ?3)";
+            let taken = connection.prepare_cached(sql)?.query_row(
+                params![quieted.conversation_id, quieted.person, quieted.seq],
+                |row| row.get(0),
+            )?;
+            if taken {
+                return Ok(false);
+            }
             let day = at.div_euclid(DAY);
             let sql = "DELETE FROM learning_days WHERE day < ?1";
             connection.prepare_cached(sql)?.execute([day])?;
