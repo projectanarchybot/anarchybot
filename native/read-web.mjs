@@ -254,21 +254,6 @@ async function readIcons() {
   )
 }
 
-/** The circles of a mark drawn as an svg. */
-function circles(svg) {
-  return [...svg.matchAll(/<circle([^>]*)\/>/g)].map(([, attributes]) => {
-    const get = (name) => new RegExp(`\\b${name}="([^"]*)"`).exec(attributes)?.[1]
-    return {
-      x: +get('cx'),
-      y: +get('cy'),
-      r: +get('r'),
-      stroke: get('stroke') ? +get('stroke-width') : 0,
-      color: get('class')?.replace('fill-', '') ?? get('fill') ?? 'ink',
-      strokeColor: get('stroke'),
-    }
-  })
-}
-
 /** The words at `paths` in both languages, which have to say the same ones. */
 function both(pt, en, paths) {
   const words = { pt: Object.fromEntries(flatten(pt, paths)), en: Object.fromEntries(flatten(en, paths)) }
@@ -297,6 +282,7 @@ export async function readWeb() {
 
   const { BODIES, EYES } = fromComponent('src/ui/Bot.svelte', ['BODIES', 'EYES'])
   const { apps } = await load('src/lib/apps.ts')
+  const { circles } = await load('src/ui/circles.ts')
   const launcher = read('public/icon.svg')
   const tokens = {
     ...readColors(),

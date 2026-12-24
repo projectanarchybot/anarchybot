@@ -1561,6 +1561,8 @@ screens.push(
 /** Takes the picture of what is on the page and finds what is wrong with it. */
 async function looked(page: Page, name: string, problems: string[], expected?: RegExp): Promise<void> {
   await page.evaluate(() => document.fonts.ready)
+  // The picture is of the screen, once the logo of the opening gave place to it.
+  await expect(page.locator('#opening')).toHaveCount(0)
   await page.screenshot({ path: `shots/${name}.png` })
 
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()

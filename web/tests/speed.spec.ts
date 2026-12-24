@@ -236,78 +236,43 @@ test('a conversation of 5,000 messages opens, scrolls up and is written in witho
   expect(median(typed)).toBeLessThan(SWITCH_MS)
 })
 
-// TEMPORARY: the ways of opening a hole over the app, with the page busy. Removed once one is chosen.
-test('experiment: the ways of opening the hole', async ({ page, browser }) => {
-  test.setTimeout(120_000)
-  await page.goto('/?scene=still#/conversas')
-  await expect(page.locator('article').first()).toBeVisible()
-  for (const way of ['clip-app', 'clip-cover', 'scaled-cover', 'clip-app', 'clip-cover', 'scaled-cover']) {
-    const drawn: number[] = []
-    const dropped: number[] = []
-    const failed = new Set<string>()
-    for (let run = 0; run < 5; run++) {
-      await browser.startTracing(page, { categories: ['-*', 'devtools.timeline', 'disabled-by-default-devtools.timeline.frame'] })
-      await page.evaluate(async (way) => {
-        const [wide, high] = [innerWidth, innerHeight]
-        const [x, y, from] = [wide / 2, high / 2 - 40, 24]
-        const to = Math.hypot(wide / 2, high - y) * 1.03
-        const radii = Array.from({ length: 25 }, (_, at) => from * (to / from) ** (1 - (1 - at / 24) ** 3))
-        const layer = document.createElement('div')
-        const app = document.querySelector('#app') as HTMLElement
-        const hole = (r: number) =>
-          `path(evenodd, "M0 0H${wide}V${high}H0ZM${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z")`
-        let frames: Keyframe[]
-        let moved: HTMLElement = layer
-        if (way === 'clip-app') {
-          moved = app
-          frames = radii.map((r) => ({ clipPath: `circle(${r}px at ${x}px ${y}px)` }))
-        } else if (way === 'clip-cover') {
-          Object.assign(layer.style, { position: 'fixed', inset: '0', background: 'var(--window)', pointerEvents: 'none' })
-          document.body.append(layer)
-          frames = radii.map((r) => ({ clipPath: hole(r) }))
-        } else {
-          Object.assign(layer.style, {
-            position: 'fixed',
-            left: `${x - from}px`,
-            top: `${y - from}px`,
-            width: `${2 * from}px`,
-            height: `${2 * from}px`,
-            borderRadius: '50%',
-            boxShadow: `0 0 0 ${Math.max(wide, high) * 1.5}px var(--window)`,
-            willChange: 'transform',
-            pointerEvents: 'none',
-          })
-          document.body.append(layer)
-          frames = radii.map((r) => ({ transform: `scale(${r / from})` }))
+/** From the first screen being ready to the whole of it seen, and the frames of the way. */
+test('the opening shows the whole app soon after it is ready', async ({ browser }) => {
+  const times: number[] = []
+  const drawn: number[] = []
+  const dropped: number[] = []
+  for (let run = 0; run < 5; run++) {
+    // A tab of its own each time, which is what opens with the logo.
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      const animate = Element.prototype.animate
+      Element.prototype.animate = function (frames, options) {
+        if (this.matches('#opening > .cover')) {
+          console.timeStamp('opening')
+          const ready = performance.now()
+          new MutationObserver((_, observer) => {
+            if (document.getElementById('opening')) return
+            observer.disconnect()
+            Object.assign(window, { opened: performance.now() - ready })
+          }).observe(document.body, { childList: true })
         }
-        await new Promise((done) => setTimeout(done, 100))
-        let busy = true
-        const hog = () => {
-          const until = performance.now() + 40
-          while (performance.now() < until);
-          if (busy) setTimeout(hog)
-        }
-        const animation = moved.animate(frames, { duration: 360, fill: 'forwards' })
-        await animation.ready
-        console.timeStamp('opening')
-        hog()
-        await animation.finished
-        busy = false
-        animation.cancel()
-        layer.remove()
-      }, way)
-      const trace = JSON.parse((await browser.stopTracing()).toString()) as {
-        traceEvents: { name: string; ts: number; args?: { data?: { message?: string; compositeFailed?: number; unsupportedProperties?: string[] } } }[]
+        return animate.call(this, frames, options)
       }
-      const start = trace.traceEvents.find((one) => one.name === 'TimeStamp' && one.args?.data?.message === 'opening')?.ts ?? Number.NaN
-      const within = (name: string) => trace.traceEvents.filter((one) => one.name === name && one.ts >= start && one.ts <= start + 360_000).length
-      drawn.push(within('DrawFrame'))
-      dropped.push(within('DroppedFrame'))
-      for (const one of trace.traceEvents) {
-        const data = one.args?.data
-        if (one.name === 'Animation' && data?.compositeFailed !== undefined) failed.add(`${data.compositeFailed}:${data.unsupportedProperties?.join()}`)
-      }
+    })
+    await browser.startTracing(page, { categories: ['-*', 'devtools.timeline', 'disabled-by-default-devtools.timeline.frame'] })
+    await page.goto('/?scene=still#/conversas')
+    times.push(await (await page.waitForFunction(() => (window as unknown as { opened?: number }).opened)).jsonValue())
+    const { traceEvents } = JSON.parse((await browser.stopTracing()).toString()) as {
+      traceEvents: { name: string; ts: number; args?: { data?: { message?: string } } }[]
     }
-    console.log(`${way}: frames drawn ${show(drawn)} | dropped ${show(dropped)} | composite failed ${[...failed].join(' ')}`)
+    const start = traceEvents.find((one) => one.name === 'TimeStamp' && one.args?.data?.message === 'opening')?.ts ?? Number.NaN
+    const within = (name: string) => traceEvents.filter((one) => one.name === name && one.ts >= start && one.ts <= start + 360_000).length
+    drawn.push(within('DrawFrame'))
+    dropped.push(within('DroppedFrame'))
+    await context.close()
   }
+  console.log(`opening: ready to the whole app, median ${median(times).toFixed(0)} ms (${show(times)}); frames drawn ${show(drawn)}; dropped ${show(dropped)}`)
+  // It takes 360 ms; what is over that is the machine.
+  expect(median(times)).toBeLessThan(900)
 })
