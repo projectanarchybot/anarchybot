@@ -17,7 +17,7 @@ use anarchy_store::{
     Searcher, SkillDraft, SkillIcon, SkillId, Store,
 };
 use anyhow::{Context, Result, ensure};
-use engine_lab::{Team, events_until, keep_note, percentile};
+use engine_lab::{Team, events_until, keep_note, percentile, unix_nanos};
 use jiff::civil::{Date, date};
 use rusqlite::{Connection, params};
 
@@ -291,12 +291,13 @@ async fn keep(
     from: &ConversationId,
     set: &Set,
 ) -> Result<()> {
-    const THEN: i64 = 1_700_000_000_000;
+    // Kept lately: what nobody used for long is put away when a server starts.
+    let then = i64::try_from(unix_nanos() / 1_000_000)? - 100_000;
     let owner = PersonId::owner();
-    for (at, (_, text)) in (THEN..).zip(&set.notes) {
+    for (at, (_, text)) in (then..).zip(&set.notes) {
         keep_note(store, project_id, agent, from, &owner, text, at).await?;
     }
-    for (at, (_, title, text)) in (THEN..).zip(&set.pages) {
+    for (at, (_, title, text)) in (then..).zip(&set.pages) {
         let page = PageDraft {
             id: PageId::random(),
             folder: String::new(),
@@ -312,7 +313,7 @@ async fn keep(
             .save_page(project_id.clone(), page, origin, at)
             .await?;
     }
-    for (at, (_, name, about, text)) in (THEN..).zip(&set.skills) {
+    for (at, (_, name, about, text)) in (then..).zip(&set.skills) {
         let skill = SkillDraft {
             id: SkillId::random(),
             name: name.clone(),

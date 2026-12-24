@@ -35,8 +35,10 @@ async fn seed(
 ) -> Result<Team> {
     let newer = (1..=10).map(|n| format!("Anotacao {n}: {}", "miudeza ".repeat(30)));
     let project = team.project_id.clone();
+    // Kept lately: what nobody used for long is put away when a server starts.
+    let lately = i64::try_from(engine_lab::unix_nanos() / 1_000_000)? - 1_000;
     team.seeded(async |store| {
-        for (at, text) in (1_i64..).zip(once(text.to_owned()).chain(newer)) {
+        for (at, text) in (lately..).zip(once(text.to_owned()).chain(newer)) {
             keep_note(store, &project, agent, from, person, &text, at).await?;
         }
         Ok(())
@@ -77,14 +79,8 @@ async fn what_a_message_is_about_goes_with_it_once() -> Result<()> {
 async fn nothing_of_another_person_goes_with_a_message_nor_into_what_keeps_nothing() -> Result<()> {
     let (team, nina, id) = with_dentist(Engine::Claude).await?;
     let lia = joined(&team, "Lia").await?;
-    seed(
-        &team,
-        &nina,
-        &id,
-        &lia,
-        "O cofre da Lia abre com a data do casamento",
-    )
-    .await?;
+    let safe = "O cofre da Lia abre com a data do casamento";
+    let team = seed(team, &nina, &id, &lia, safe).await?;
 
     let answer = ask(&team, &id, &nina, "day o cofre abre").await?;
     assert!(!answer.contains("cofre da Lia"), "{answer}");
