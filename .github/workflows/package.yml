@@ -60,7 +60,10 @@ jobs:
         include:
           - { name: linux-x64, os: ubuntu-22.04, archive: tar.gz }
           - { name: linux-arm64, os: ubuntu-22.04-arm, archive: tar.gz }
-          - { name: macos-arm64, os: macos-15, archive: tar.gz }
+          # The Intel machines are the ones GitHub has free: the other program is made there too, but
+          # cannot be tried.
+          - { name: macos-x64, os: macos-26-intel, archive: tar.gz }
+          - { name: macos-arm64, os: macos-26-intel, archive: tar.gz, target: aarch64-apple-darwin, library: Darwin-arm64 }
           - { name: windows-x64, os: windows-2025, archive: zip }
     runs-on: ${{ matrix.os }}
     # Windows takes the longest to link.
@@ -77,19 +80,38 @@ jobs:
           name: notices
       - shell: bash
         run: |
-          SHERPA_ONNX_LIB_DIR=$(docker/sherpa-lib "$RUNNER_TEMP/sherpa")
+          SHERPA_ONNX_LIB_DIR=$(docker/sherpa-lib "$RUNNER_TEMP/sherpa" ${{ matrix.library }})
           export SHERPA_ONNX_LIB_DIR
           windows=()
           if [ "$RUNNER_OS" = Windows ]; then
             windows=(--bin anarchy-botw --features anarchy-server/windowless)
           fi
-          cargo build --release --locked --bin anarchy-bot --bin anarchy-voice --features anarchy-voice/sherpa "${windows[@]}"
+          target=()
+          if [ -n "$TARGET" ]; then
+            rustup target add "$TARGET"
+            target=(--target "$TARGET")
+          fi
+          cargo build --release --locked --bin anarchy-bot --bin anarchy-voice --features anarchy-voice/sherpa "${windows[@]}" "${target[@]}"
+          if [ -n "$TARGET" ]; then
+            mkdir -p target/release
+            mv "target/$TARGET"/release/anarchy-{bot,voice} target/release/
+          fi
         env:
           ANARCHY_WEB: ${{ github.workspace }}/screen
+          TARGET: ${{ matrix.target }}
+      - name: It is for the other machine, and signed as that one asks
+        if: matrix.target
+        run: |
+          for program in target/release/anarchy-{bot,voice}; do
+            [ "$(lipo -archs "$program")" = arm64 ]
+            codesign --verify "$program"
+          done
       - name: The voice program answers, with nothing downloaded
+        if: ${{ !matrix.target }}
         shell: bash
         run: echo '{"id":1,"ask":"status"}' | target/release/anarchy-voice --data "$RUNNER_TEMP/voice" | grep '"state":"off"'
       - name: It starts alone, shows the screen and says it is well
+        if: ${{ !matrix.target }}
         shell: bash
         run: |
           mkdir try && cd try
