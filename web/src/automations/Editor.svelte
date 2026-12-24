@@ -208,7 +208,7 @@
     </div>
 
     {#if app.participates}
-      <footer class="flex min-h-21 flex-none flex-wrap items-center gap-3 px-6 py-3 max-mid:justify-end max-mid:px-3">
+      <footer class="@container flex min-h-21 flex-none flex-wrap items-center gap-3 px-6 py-3 max-mid:justify-end max-mid:px-3">
         {#if draft.steps[0]?.agentId}<span class="flex max-mid:hidden"><Bot agent={first} size={40} state="listening" /></span>{/if}
         <p class="min-w-50 flex-1 text-muted max-mid:basis-full" role="status">
           {#if testedIn}
@@ -217,7 +217,10 @@
             {words.testNote}
           {/if}
         </p>
-        <Button class="h-11 px-4.5" onclick={() => (looked = $state.snapshot(draft))}>{words.past}</Button>
+        <!-- Where it does not fit beside them, it goes above, so that testing and saving stay where they were. -->
+        <span class="flex justify-end @max-[44rem]:order-first @max-[44rem]:basis-full">
+          <Button class="h-11 px-4.5" onclick={() => (looked = $state.snapshot(draft))}>{words.past}</Button>
+        </span>
         <Button class="h-11 px-4.5" disabled={unchosen} onclick={() => void test()}>{words.test}</Button>
         <Button look="strong" class="h-11 px-4.5" type="submit" aria-busy={saving.busy} disabled={unchosen}>{t.form.save}</Button>
       </footer>

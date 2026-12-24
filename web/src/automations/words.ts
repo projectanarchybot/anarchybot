@@ -1,5 +1,5 @@
 import { timeOfDay } from '../lib/format'
-import { capitalized, dayOf, priceOf } from '../lib/page-format'
+import { amountIn, capitalized, dayOf } from '../lib/page-format'
 import { t } from '../lib/page-texts'
 import type { AutomationRun, RunEntry } from '../lib/protocol'
 
@@ -13,7 +13,7 @@ export function reasonOf({ reason }: AutomationRun, engine: string): string {
 
 /** What a run did, as the list of all that bots did says it. */
 export function didWhat({ kind, title, amount }: RunEntry): string {
-  const named = amount ? priceOf(amount) : title
+  const named = amount ? amountIn(amount.cents, amount.currency) : title
   return t.deeds.kinds[kind]?.(named) ?? named
 }
 
@@ -21,6 +21,6 @@ export function didWhat({ kind, title, amount }: RunEntry): string {
 export function goesBack({ kind, title, itemKind, amount }: RunEntry): string {
   const words = t.automations
   const thing = itemKind === undefined ? undefined : words.things[itemKind]
-  const what = itemKind === 'expense' && amount ? words.spentOf(priceOf(amount)) : thing ? `${thing} “${title}”` : title
+  const what = itemKind === 'expense' && amount ? words.spentOf(amountIn(amount.cents, amount.currency)) : thing ? `${thing} “${title}”` : title
   return capitalized(words.goes[kind]?.(what) ?? what)
 }
