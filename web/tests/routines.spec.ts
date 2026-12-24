@@ -41,7 +41,9 @@ test('a routine takes a model of its own, and gives it back', async ({ page }) =
   const field = (chosen: string) => page.getByRole('button', { name: new RegExp(`^Modelo: ${chosen}`, 'i') })
   const pick = async (from: string, option: string) => {
     await field(from).click()
-    await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${option}`, 'i') }).check()
+    await page.getByRole('dialog').getByRole('radio', { name: new RegExp(`^${option}`, 'i') }).click()
+    // Picking closes the window.
+    await expect(page.getByRole('dialog')).toHaveCount(0)
   }
 
   await pick('O mesmo do bot', 'Haiku')
