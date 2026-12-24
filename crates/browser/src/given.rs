@@ -567,6 +567,14 @@ mod tests {
         });
     }
 
+    /// The tab of the page, given to a bot.
+    fn given_the_page() -> Result<(Arc<Browsers>, Arc<Tab>)> {
+        let browsers = browsers();
+        let (tab, asked) = browsers.give(gift("a", SITE)).context("not given")?;
+        imitated(asked, page(SITE));
+        Ok((browsers, tab))
+    }
+
     async fn run(browsers: &Browsers, request: Request) -> (Needs, crate::Done) {
         let using = using("a", request);
         let intent = browsers.inspect(&using).await;
@@ -576,9 +584,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_given_tab_is_read_and_pressed_but_its_passwords_are_the_persons() -> Result<()> {
-        let browsers = browsers();
-        let (_tab, asked) = browsers.give(gift("a", SITE)).context("not given")?;
-        imitated(asked, page(SITE));
+        let (browsers, _tab) = given_the_page()?;
 
         let (needs, read) = run(&browsers, Request::Read { part: 1 }).await;
         let shown = read.page.context("nothing read")?;
@@ -610,9 +616,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_video_in_a_frame_of_another_address_is_said_to_be_out_of_reach() -> Result<()> {
-        let browsers = browsers();
-        let (_tab, asked) = browsers.give(gift("a", SITE)).context("not given")?;
-        imitated(asked, page(SITE));
+        let (browsers, _tab) = given_the_page()?;
         let video = Request::Video {
             from: 0,
             language: "pt".to_owned(),
