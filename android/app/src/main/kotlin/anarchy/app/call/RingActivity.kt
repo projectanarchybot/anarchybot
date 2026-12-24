@@ -17,23 +17,28 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 class RingActivity : ComponentActivity() {
-    private val asking =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { given -> if (given) take() }
+    /** Answered, by the notice or by the button, and not yet taken. */
+    private var answered by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
         setTurnScreenOn(true)
-        if (intent.action == ANSWER) answer()
+        answered = intent.action == ANSWER
         val graph = graph
         setContent {
+            Answering()
             val session = graph.session
             val call = graph.call
             if (session == null || call == null) {
@@ -45,7 +50,7 @@ class RingActivity : ComponentActivity() {
             AnarchyTheme(graph.choices.theme, graph.words()) {
                 if (view.ringing) {
                     val ringing = state.phone.ringing ?: Ringing("", call.agentId, call.conversationId)
-                    RingingScreen(null, state, ringing, ::answer, call::hangUp)
+                    RingingScreen(null, state, ringing, { answered = true }, call::hangUp)
                 } else {
                     OnLockedScreen(state, call)
                 }
@@ -55,15 +60,22 @@ class RingActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == ANSWER) answer()
+        if (intent.action == ANSWER) answered = true
     }
 
     /** The microphone is asked for now, by who never called before. */
-    private fun answer() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            take()
-        } else {
-            asking.launch(Manifest.permission.RECORD_AUDIO)
+    @Composable
+    private fun Answering() {
+        val asking =
+            rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { given -> if (given) take() }
+        LaunchedEffect(answered) {
+            if (!answered) return@LaunchedEffect
+            answered = false
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                take()
+            } else {
+                asking.launch(Manifest.permission.RECORD_AUDIO)
+            }
         }
     }
 
