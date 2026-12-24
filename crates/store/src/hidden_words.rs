@@ -3,7 +3,7 @@
 
 use std::{
     borrow::Cow,
-    collections::HashSet,
+    collections::BTreeSet,
     sync::{Arc, PoisonError, RwLock},
 };
 
@@ -30,7 +30,8 @@ pub fn can_hide(word: &str) -> bool {
 /// The words hidden, of everybody of the house: what one hides shows to nobody.
 #[derive(Debug, Default)]
 pub struct Mask {
-    words: HashSet<String>,
+    /// In order, so that whether one begins so is found at once, at every piece of a stream.
+    words: BTreeSet<String>,
     /// The characters of the longest, so that longer runs are passed over at once.
     longest: usize,
 }
@@ -38,7 +39,7 @@ pub struct Mask {
 impl Mask {
     #[must_use]
     pub fn new(words: impl IntoIterator<Item = String>) -> Self {
-        let words: HashSet<String> = words.into_iter().map(|word| word.to_lowercase()).collect();
+        let words: BTreeSet<String> = words.into_iter().map(|word| word.to_lowercase()).collect();
         let longest = words.iter().map(|word| word.chars().count()).max();
         Self {
             longest: longest.unwrap_or_default(),
@@ -157,7 +158,8 @@ impl Mask {
     /// Whether the start of a word may still turn out to be a hidden one.
     fn may_begin(&self, start: &str) -> bool {
         let lower = start.to_lowercase();
-        self.words.iter().any(|word| word.starts_with(&lower))
+        let mut from = self.words.range::<str, _>(lower.as_str()..);
+        from.next().is_some_and(|word| word.starts_with(&lower))
     }
 }
 
