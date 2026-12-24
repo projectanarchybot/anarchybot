@@ -118,6 +118,22 @@ async fn one_offer_comes_by_the_tool_and_a_no_keeps_the_subject_quiet() -> Resul
 }
 
 #[tokio::test]
+async fn days_off_or_with_nothing_to_offer_say_nothing() -> Result<()> {
+    let (team, _) = started().await?;
+    looking_for(&team, &tool("nothing_new", &json!({}))).await?;
+    // As after the program was off for days: one look for all of them, not one for each.
+    let at = noon()? + 3 * 24 * 60 * 60 * 1000;
+
+    looked(&team, at).await?;
+
+    let routine = kept(&team).await?;
+    assert_eq!(routine.runs.len(), 1);
+    assert!(routine.next.context("never")? > at);
+    assert_eq!(home(&team).await?.help, None);
+    Ok(())
+}
+
+#[tokio::test]
 async fn it_waits_in_the_quiet_hours() -> Result<()> {
     let (team, _) = started().await?;
     let quiet = Quiet {
