@@ -14,6 +14,7 @@
   import Select from '../ui/Select.svelte'
   import SideForm from '../ui/SideForm.svelte'
   import CallSecret from './CallSecret.svelte'
+  import Learned from './Learned.svelte'
   import { newPlan, planOf, withRules } from './plan'
   import RoutineRules from './RoutineRules.svelte'
   import RunList from './RunList.svelte'
@@ -121,6 +122,7 @@
   run={routine && { label: t.routinesPage.runNow, chosen: () => void runNow() }}
   removal={routine && { name: saved.name, text: t.routinesPage.removeText, confirmed: () => void remove() }}
 >
+  {#if routine?.learned}<Learned {routine} {onchange} />{/if}
   {#if !routine && !draft.watch && app.participates}<WriteCard what="routine" onuse={fill} />{/if}
   <!-- A watch is told by a bot: it runs no flow. -->
   {#if !draft.watch}

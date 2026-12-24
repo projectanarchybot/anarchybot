@@ -136,3 +136,17 @@ test('a file a bot made is opened under its answer, with where it came from', as
 
   await opensWithSources(page, 'De onde veio: 4 sites', 'Guia de Boa Viagem', 'https://exemplo.example/2')
 })
+
+test('what a routine learned is told once and undone with one touch', async ({ page }) => {
+  await page.goto('/?scene=learned#/conversa/passagem')
+  const notice = page.getByRole('region', { name: 'Faz sem gastar' })
+  await notice.getByRole('button', { name: 'Está bem' }).click()
+  await expect(notice).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Rotinas' }).click()
+  await expect(inList(page, 'Preço da passagem')).toContainText('Sem gastar')
+  await inList(page, 'Preço da passagem').click()
+  await page.getByRole('button', { name: 'Voltar a fazer com Rui' }).click()
+  await expect(page.getByRole('region', { name: 'Faz sem gastar' })).toHaveCount(0)
+  await expect(inList(page, 'Preço da passagem')).not.toContainText('Sem gastar')
+})

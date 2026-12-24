@@ -900,7 +900,24 @@ function botlessScreens(): Screen[] {
   ]
 }
 
+/** A routine that learned to run without its bot, in each moment of its drawing. */
+const learnedScreens = (): Screen[] => {
+  const shown = (name: string) => (page: Page) => page.getByRole('region', { name }).scrollIntoViewIfNeeded()
+  const setup = (page: Page) => page.clock.setFixedTime(new Date('2026-12-24T13:30:00-03:00'))
+  return [
+    { name: 'aprendida-lista', path: '/?scene=learned#/rotinas', prepare: appears('link', /Preço da passagem.*Sem gastar/) },
+    { name: 'aprendida-rotina', path: '/?scene=learned#/rotinas/passagem', prepare: shown('Faz sem gastar') },
+    { name: 'aprendendo-rotina', path: '/?scene=learned#/rotinas/hotel', prepare: shown('Aprendendo a fazer sem gastar') },
+    { name: 'aprendida-mudou', path: '/?scene=learned#/rotinas/feira', prepare: shown('O site mudou') },
+    { name: 'aprendida-aviso', path: '/?scene=learned#/conversa/passagem', prepare: shown('Faz sem gastar') },
+  ].flatMap((screen): Screen[] => [
+    { ...screen, setup },
+    { ...screen, name: `celular-${screen.name}`, size: phone, setup },
+  ])
+}
+
 const screens: Screen[] = [
+  ...learnedScreens(),
   // What is offered, with the numbers of a week, and how often the bot comes.
   ...[
     { name: 'oferecer-inicio', path: '/?scene=offers', prepare: showing('Uma boa semana é') },

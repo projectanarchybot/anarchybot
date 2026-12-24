@@ -35,6 +35,9 @@ export function waitEnds(until: number, now: number): string {
   return t.routinesPage.waitUntil(near)
 }
 
+/** "31 de dezembro". */
+export const longDay = (at: number): string => longDate.format(at)
+
 /** A time of day as typed, `HH:MM`, without the zero before the hour. */
 const clockTime = (at: string): string => at.replace(/^0/, '')
 

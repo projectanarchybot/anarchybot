@@ -981,6 +981,26 @@ export type LivePageQuestion =
   /** `password` absent keeps the one there is, and empty takes it off. */
   | { type: 'linkPage'; id: string; password?: string; days: number }
 
+/** What a routine learned to do without its bot. */
+export type Learned = {
+  state: 'trial' | 'active' | 'left' | 'undone'
+  /** The latest comparisons of the trial, the oldest first. */
+  checks: { at: number; same: boolean }[]
+  free: number
+  called: number
+  /** `YYYY-MM` of `monthFree`. */
+  month: string
+  monthFree: number
+  /** What one run with the bot cost, on average. */
+  costUsd?: number
+  /** When the bot is compared with it again. */
+  checkAt?: number
+  /** The person was not yet told that it learned. */
+  notice: boolean
+  /** What it reads is a page of the web. */
+  page: boolean
+}
+
 /** What the person decides about a routine. */
 export type RoutinePlan = {
   id: string
@@ -1062,6 +1082,7 @@ export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 
 export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string; quiet?: true }
 
 export type Routine = RoutinePlan & {
+  learned?: Learned
   projectId: string
   conversationId?: string
   next?: number
@@ -2563,6 +2584,8 @@ export type RoutineQuestion =
   | { type: 'putRoutine'; routine: RoutinePlan }
   | { type: 'removeRoutine'; id: string }
   | { type: 'runRoutine'; id: string }
+  /** What the person says of what a routine learned: with `keep` that they saw it, without that its bot is to do it again. */
+  | { type: 'answerRecipe'; id: string; keep: boolean }
 
 /** What the bots left for later, and the answer to whether to keep the routines on. */
 export type WaitQuestion =
@@ -3045,6 +3068,7 @@ export const ANSWERED_IN = {
   putRoutine: 'routines',
   removeRoutine: 'routines',
   runRoutine: 'routines',
+  answerRecipe: 'routines',
   calendars: 'calendars',
   addCalendar: 'calendars',
   removeCalendar: 'calendars',
