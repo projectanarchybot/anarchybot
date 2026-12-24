@@ -282,12 +282,14 @@ impl Turn<'_> {
             return self.judge(data);
         }
         if offered.iter().any(|name| name == "report_noticed") {
-            return (self.call)("report_noticed", &self.noticed(data));
+            (self.call)("report_noticed", &self.noticed(data));
+            return;
         }
         if offered.iter().any(|name| name == "report_joined") {
             let joined =
                 json!({"name": "Juntas", "about": "Faz as duas", "text": "- uma\n- outra"});
-            return (self.call)("report_joined", &joined);
+            (self.call)("report_joined", &joined);
+            return;
         }
         if data.starts_with(NAMING) {
             if data.contains("retitle") {
