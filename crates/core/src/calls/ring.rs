@@ -272,9 +272,14 @@ impl Inner {
         {
             return Ok(false);
         }
-        let muted =
-            self.store
-                .is_muted(person.clone(), Some(agent_id.clone()), conversation_id, at);
+        // What was marked to ring tells more than that a bot answered.
+        let muted = self.store.is_muted(
+            person.clone(),
+            Some(agent_id.clone()),
+            conversation_id,
+            false,
+            at,
+        );
         if muted.await? {
             return Ok(false);
         }
