@@ -6,12 +6,17 @@ use anarchy_store::{
 };
 use anyhow::Context;
 
+use super::guests::invited;
 use super::*;
 
 /// A task of Ivo, noted with the tool a meeting gives.
 const NOTES_A_TASK: &str = r#"tool meeting_note {"kind":"task","text":"Pedir café","whose":"Ivo"}"#;
 /// A question only the person can settle.
 const ASKS_THE_PERSON: &str = r#"tool meeting_note {"kind":"open","text":"Para o mês?"}"#;
+
+/// A task of the person from outside, noted the same way.
+const NOTES_FOR_THE_GUEST: &str =
+    r#"tool meeting_note {"kind":"task","text":"Trazer o bolo","whose":"Bia"}"#;
 
 /// A group and the meeting marked in it.
 struct Group {
@@ -176,6 +181,46 @@ async fn a_written_meeting_goes_from_the_agenda_to_the_board() -> Result<()> {
     let items = core.items(owner, ItemFilter::default(), 0).await?;
     let titles: Vec<&str> = items.iter().map(|item| item.title.as_str()).collect();
     assert_eq!(titles, ["Pedir café"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_task_of_a_guest_goes_to_the_board_under_their_name() -> Result<()> {
+    let mut group = group().await?;
+    let ivo = group.ivo.clone();
+    invited(&group.team, &group.id).await?;
+
+    let meeting = held(&mut group, &[(NOTES_FOR_THE_GUEST, Some(&ivo))]).await?;
+
+    let task = meeting.points.first().context("nothing was noted")?;
+    assert_eq!(task.person.as_deref(), Some("Bia"));
+    assert_eq!(task.agent_id, None);
+    let owner = PersonId::owner();
+    let core = &group.team.core;
+    core.confirm_meeting(meeting.id, owner.clone()).await?;
+    let items = core.items(Some(owner), ItemFilter::default(), 0).await?;
+    let titles: Vec<&str> = items.iter().map(|item| item.title.as_str()).collect();
+    assert_eq!(titles, ["Bia: Trazer o bolo"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_guest_taken_out_in_the_middle_of_a_meeting_has_nothing_and_it_ends() -> Result<()> {
+    let mut group = group().await?;
+    let ivo = group.ivo.clone();
+    let guest = invited(&group.team, &group.id).await?;
+    let meeting = marked(&group, &[("wait", Some(&ivo)), ("echo fim", None)]).await?;
+    start(&group, &meeting).await?;
+    let waits = |one: &Meeting| one.speaker.as_ref() == Some(&ivo);
+    until_meeting(&mut group.events, waits).await?;
+
+    group.team.core.remove_person(guest).await?;
+    assert!(group.team.core.browser([4; 32]).await?.is_none());
+    let owner = PersonId::owner();
+    group.team.core.pass_meeting(meeting.id, owner).await?;
+    let ended = until_ended(&mut group.events).await?;
+
+    assert_eq!(ended.summary.as_deref(), Some("ok"));
     Ok(())
 }
 

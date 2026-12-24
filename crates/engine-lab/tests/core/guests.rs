@@ -8,7 +8,7 @@ use engine_lab::Team;
 use super::{ask, converse_and_wait, team_of_two};
 
 /// A guest of this conversation.
-async fn invited(team: &Team, conversation: &ConversationId) -> Result<PersonId> {
+pub(super) async fn invited(team: &Team, conversation: &ConversationId) -> Result<PersonId> {
     let (invitation, browser) = ([3; 32], [4; 32]);
     team.core
         .invite_guest("Bia", conversation.clone(), invitation)

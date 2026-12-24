@@ -563,18 +563,33 @@ pub(super) fn note(
     if text.is_empty() || text.chars().count() > NOTED {
         return Err(refused("write it in one short sentence, up to 300 letters"));
     }
-    let owner: Option<AgentId> = match point.whose.as_deref().map(str::trim) {
-        Some(name) if !name.is_empty() => {
-            let sql = "SELECT a.id FROM meeting_bots b JOIN agents a ON a.id = b.agent_id
-                WHERE b.meeting_id = ?1 AND a.name = ?2 COLLATE NOCASE";
-            let found = connection
+    // Whose it is: a bot of the meeting, or else someone from outside who reads its group.
+    let (mut owner, mut person): (Option<AgentId>, Option<PersonId>) = (None, None);
+    if let Some(name) = point
+        .whose
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        let sql = "SELECT a.id FROM meeting_bots b JOIN agents a ON a.id = b.agent_id
+            WHERE b.meeting_id = ?1 AND a.name = ?2 COLLATE NOCASE";
+        owner = connection
+            .prepare_cached(sql)?
+            .query_row(params![id, name], |row| row.get(0))
+            .optional()?;
+        if owner.is_none() {
+            let sql = "SELECT p.id FROM meetings m
+                JOIN people p ON p.guest_of = m.conversation_id
+                WHERE m.id = ?1 AND p.removed_at IS NULL AND p.name = ?2 COLLATE NOCASE";
+            person = connection
                 .prepare_cached(sql)?
                 .query_row(params![id, name], |row| row.get(0))
                 .optional()?;
-            Some(found.ok_or_else(|| refused("no bot of this meeting has that name"))?)
+            if person.is_none() {
+                return Err(refused("nobody of this meeting has that name"));
+            }
         }
-        _ => None,
-    };
+    }
     if let Some(due) = &point.due {
         let sql = "SELECT date(?1) IS ?1";
         if !connection
@@ -607,14 +622,14 @@ pub(super) fn note(
     }
     let options = (!options.is_empty()).then(|| written(&options));
     let sql = "INSERT INTO meeting_points (id, meeting_id, kind, text, agent_id, due, topic,
-            options)
+            options, person_id)
         VALUES (?2, ?1, ?3, ?4, ?5, ?6, ifnull((SELECT title FROM meeting_topics
             WHERE meeting_id = ?1 AND NOT done ORDER BY position, id LIMIT 1),
-            (SELECT title FROM meetings WHERE id = ?1)), ?7)";
+            (SELECT title FROM meetings WHERE id = ?1)), ?7, ?8)";
     // The id of a task is the one its item of the board will have.
     let item = crate::ItemId::random();
     connection.prepare_cached(sql)?.execute(params![
-        id, item, point.kind, text, owner, point.due, options
+        id, item, point.kind, text, owner, point.due, options, person
     ])?;
     if point.kind == PointKind::Open {
         let sql = "UPDATE meetings SET asking = 1 WHERE id = ?1 AND NOT alone";

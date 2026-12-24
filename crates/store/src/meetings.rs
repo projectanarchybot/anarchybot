@@ -127,6 +127,9 @@ pub struct MeetingPoint {
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<AgentId>,
+    /// The name of the person from outside it was given to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     /// `YYYY-MM-DD`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub due: Option<String>,
@@ -522,8 +525,11 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn confirm_tasks(&self, id: MeetingId) -> Result<Vec<Confirmed>, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT p.id, p.text, a.name, p.due FROM meeting_points p
+            // A task of a person from outside goes to the board under their name.
+            let sql = "SELECT p.id, ifnull(who.name || ': ', '') || p.text, a.name, p.due
+                FROM meeting_points p
                 LEFT JOIN agents a ON a.id = p.agent_id
+                LEFT JOIN people who ON who.id = p.person_id
                 WHERE p.meeting_id = ?1 AND p.kind = 'task' AND p.kept AND NOT p.confirmed
                 ORDER BY p.seq";
             let tasks = connection
@@ -920,7 +926,8 @@ fn read_topics(
 }
 
 fn read_points(connection: &Connection, id: &MeetingId) -> rusqlite::Result<Vec<MeetingPoint>> {
-    let sql = "SELECT id, kind, text, agent_id, due, topic, options, kept, confirmed
+    let sql = "SELECT id, kind, text, agent_id, due, topic, options, kept, confirmed,
+            (SELECT name FROM people WHERE people.id = person_id)
         FROM meeting_points WHERE meeting_id = ?1 ORDER BY seq LIMIT ?2";
     connection
         .prepare_cached(sql)?
@@ -935,6 +942,7 @@ fn read_points(connection: &Connection, id: &MeetingId) -> rusqlite::Result<Vec<
                 options: json(row, 6)?.unwrap_or_default(),
                 kept: row.get(7)?,
                 confirmed: row.get(8)?,
+                person: row.get(9)?,
             })
         })?
         .collect()

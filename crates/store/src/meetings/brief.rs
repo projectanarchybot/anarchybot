@@ -151,7 +151,9 @@ pub(crate) fn brief(
     );
     let own = params![seat.agent, TASKS, seat.conversation];
     brief.tasks = list(connection, &sql, own, |row| row.get(0))?;
-    let sql = "SELECT p.kind, p.text, a.name FROM meeting_points p
+    let sql = "SELECT p.kind, p.text,
+            ifnull(a.name, (SELECT name FROM people WHERE people.id = p.person_id))
+        FROM meeting_points p
         LEFT JOIN agents a ON a.id = p.agent_id
         WHERE p.meeting_id = ?1 AND (?2 OR p.kind = 'decided') ORDER BY p.seq";
     let all = brief.part == MeetingPart::Close;

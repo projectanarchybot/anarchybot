@@ -735,6 +735,8 @@ export type MeetingPoint = {
   kind: 'decided' | 'task' | 'open'
   text: string
   agentId?: string
+  /** The name of the person from outside it was given to. */
+  person?: string
   /** `YYYY-MM-DD`. */
   due?: string
   topic: string
