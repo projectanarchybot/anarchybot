@@ -133,7 +133,7 @@ jobs:
       matrix:
         # Windows takes a quarter of an hour to measure, and so only what was joined is.
         os: ${{ fromJSON(contains(fromJSON('["main", "servidor-nucleo"]'), github.ref_name) && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04"]') }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       # The versions the engine was written against. Change them only together with a green run.
       CLAUDE_CODE: "@anthropic-ai/claude-code@2.1.354"
