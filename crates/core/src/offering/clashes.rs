@@ -26,8 +26,8 @@ const AT_ONCE: u32 = 50;
 const AHEAD: i64 = 60 * 24 * 60 * 60 * 1000;
 /// Times of one that repeats which are looked at.
 const TIMES: usize = 10;
-/// How far what is kept may be from its instant.
-const MARGIN: i64 = 2 * 24 * 60 * 60 * 1000;
+/// How far what is kept may be from its instant: no two zones are further apart.
+const MARGIN: i64 = 26 * 60 * 60 * 1000;
 /// What an appointment, which has no end, is taken to last.
 const APPOINTMENT: i64 = 60 * 60 * 1000;
 const HOUR: i64 = 60 * 60 * 1000;
