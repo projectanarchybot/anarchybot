@@ -397,11 +397,17 @@ async fn files_that_change_are_read_again() -> Result<()> {
 /// Starts the name server Pebble asks, where every name is this computer. Its address answers over
 /// both transports, as a name server has to: Pebble asks over TCP.
 async fn name_server() -> Result<SocketAddr> {
-    let asked = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
-    let address = asked.local_addr()?;
-    tokio::spawn(names_over_tcp(asked));
-    tokio::spawn(names_over_udp(UdpSocket::bind(address).await?));
-    Ok(address)
+    // A port free for one of them may be kept by Windows for the other.
+    for _ in 0..20 {
+        let asked = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let address = asked.local_addr()?;
+        if let Ok(datagrams) = UdpSocket::bind(address).await {
+            tokio::spawn(names_over_tcp(asked));
+            tokio::spawn(names_over_udp(datagrams));
+            return Ok(address);
+        }
+    }
+    bail!("no port is free for both")
 }
 
 async fn names_over_tcp(listener: TcpListener) {
