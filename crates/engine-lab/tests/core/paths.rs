@@ -52,7 +52,7 @@ fn choose(way: &str) -> String {
 }
 
 /// Waits until no run is shown any more: it got to its end.
-async fn over(team: &Team, events: &mut Receiver<Event>) -> Result<()> {
+pub(super) async fn over(team: &Team, events: &mut Receiver<Event>) -> Result<()> {
     while !team
         .core
         .flow_runs(team.project_id.clone(), Some(PersonId::owner()))
@@ -64,7 +64,7 @@ async fn over(team: &Team, events: &mut Receiver<Event>) -> Result<()> {
     Ok(())
 }
 
-async fn states(team: &Team) -> Result<Vec<StepState>> {
+pub(super) async fn states(team: &Team) -> Result<Vec<StepState>> {
     let run = kept_run(team).await?;
     Ok(run.steps.into_iter().map(|step| step.state).collect())
 }

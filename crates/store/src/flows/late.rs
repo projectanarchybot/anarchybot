@@ -139,3 +139,81 @@ fn pass_on(
     )?;
     Ok(true)
 }
+
+#[cfg(test)]
+mod tests {
+    use anyhow::Result;
+    use tempfile::TempDir;
+
+    use crate::{
+        AgentId, ConversationId, Deadline, Engine, Flow, FlowId, FlowRunId, Late, MessageId,
+        NewMessage, OnFail, PathStep, PersonId, Profile, Project, ProjectId, Starting, Store,
+    };
+
+    const MINUTE: i64 = 60_000;
+
+    /// Time is kept as an instant, so a change of the time zone moves nothing, and a deadline that
+    /// passed with the server off is found when it is back.
+    #[tokio::test]
+    async fn a_step_is_late_once_its_time_passed_and_is_told_once() -> Result<()> {
+        let folder = TempDir::new()?;
+        let store = Store::open(&folder.path().join("team.db"))?;
+        let (project, agent, flow) = (ProjectId::random(), AgentId::random(), FlowId::random());
+        let home = Project {
+            id: project.clone(),
+            name: "casa".to_owned(),
+            path: "casa".to_owned(),
+        };
+        store.add_project(home, 0).await?;
+        let profile = Profile::new("Nina", Engine::Claude, "fake");
+        store.create_agent(agent.clone(), profile, None, 0).await?;
+        let step = PathStep {
+            agent_id: Some(agent),
+            task: "Ver o salão".to_owned(),
+            deadline: Some(Deadline {
+                minutes: 30,
+                then: Late::Tell,
+            }),
+            ..PathStep::default()
+        };
+        let saved = Flow {
+            id: flow.clone(),
+            project_id: project,
+            name: "Festa".to_owned(),
+            steps: vec![step],
+            on_fail: OnFail::default(),
+            proposed: false,
+        };
+        store.put_flow(saved, PersonId::owner(), 0).await?;
+        let began = 1_000;
+        let message = NewMessage {
+            id: MessageId::random(),
+            at: began,
+            text: "Monte a festa".to_owned(),
+            answered: None,
+            by: None,
+            quotes: Vec::new(),
+            uses: Vec::new(),
+        };
+        let starting = Starting {
+            run_id: FlowRunId::random(),
+            flow_id: flow,
+            conversation_id: ConversationId::random(),
+            title: "Festa".to_owned(),
+            message,
+        };
+        store.start_flow(starting).await?;
+
+        let due = began + 30 * MINUTE;
+        assert_eq!(store.next_deadline().await?, Some(due));
+        assert!(store.take_overdue(due - 1).await?.is_empty());
+        let late = store.take_overdue(due + 24 * 60 * MINUTE).await?;
+        assert_eq!(
+            late.iter().map(|one| one.then).collect::<Vec<_>>(),
+            [Late::Tell]
+        );
+        assert!(store.take_overdue(due + 48 * 60 * MINUTE).await?.is_empty());
+        assert_eq!(store.next_deadline().await?, None);
+        Ok(())
+    }
+}

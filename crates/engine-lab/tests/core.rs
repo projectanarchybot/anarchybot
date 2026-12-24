@@ -76,6 +76,8 @@ mod steering;
 mod team;
 #[path = "core/teams.rs"]
 mod teams;
+#[path = "core/together.rs"]
+mod together;
 #[path = "core/trust.rs"]
 mod trust;
 #[path = "core/waits.rs"]
