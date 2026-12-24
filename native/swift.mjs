@@ -145,7 +145,7 @@ function colorsets({ light, dark }) {
   ])
 }
 
-function tints({ light }) {
+function tints({ light, turning }) {
   const names = Object.keys(light)
   return `${HEADER}import SwiftUI
 
@@ -153,6 +153,11 @@ function tints({ light }) {
 enum Tint {
 ${names.map((name) => `  static let ${id(camel(name))} = Color(${text(name)})`).join('\n')}
 }
+
+/** The gradient that turns around who is working, each colour at its place of the turn. */
+let turningStops: [Gradient.Stop] = [
+${turning.map((one) => `  Gradient.Stop(color: Color(hex: ${rgb(one.color)}), location: ${one.at}),`).join('\n')}
+]
 `
 }
 

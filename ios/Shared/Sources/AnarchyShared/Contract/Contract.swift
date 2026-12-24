@@ -113,6 +113,8 @@ public struct Message: Codable, Sendable, Equatable, Identifiable {
     public var routine: String?
     public var app: String?
     public var asked: Asked?
+    /// Who wrote it, when it was one of the people and not the owner.
+    public var by: String?
     /// What the answer suggests the person ask next.
     public var next: String?
 }

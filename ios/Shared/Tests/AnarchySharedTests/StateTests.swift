@@ -54,6 +54,14 @@ private func team(_ agentIds: [String]) -> TeamState {
     #expect(busy.certainAnswerer("c", "oi") == nil)
 }
 
+@Test func onlyWhoIsNotLookingIsNamedAboveAMessage() {
+    var state = TeamState()
+    state.workspace = Workspace(me: Me(id: "p"), people: [Person(id: "owner", name: "Ana"), Person(id: "p", name: "Bia")])
+
+    #expect(state.otherPerson(nil) == "Ana")
+    #expect(state.otherPerson("p") == nil)
+}
+
 @TeamActor
 @Test func whatWasSeenAndWhatWaitsAreKeptOnTheDevice() throws {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(newId()).db")

@@ -44,6 +44,15 @@ public struct TeamState: Sendable, Equatable {
 
     public var me: String { workspace?.me?.id ?? owner }
 
+    /// As a message written here names who wrote it: nothing for the owner.
+    var author: String? { me == owner ? nil : me }
+
+    /// The name of whoever wrote, when it was not the one looking. Nothing for their own.
+    public func otherPerson(_ by: String?) -> String? {
+        let who = by ?? owner
+        return who == me ? nil : workspace?.people.first { $0.id == who }?.name
+    }
+
     /// Whether the person only looks: the server takes nothing from them that changes the team.
     public var watches: Bool { workspace?.me?.role == "viewer" }
 

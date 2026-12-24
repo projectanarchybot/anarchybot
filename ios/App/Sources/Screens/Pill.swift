@@ -13,6 +13,27 @@ extension Session {
     }
 }
 
+private let turn = 2.4
+
+/// The light that turns around who is working, of which only the rim shows (web/src/ui/Light.svelte).
+private struct Lit: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    func body(content: Content) -> some View {
+        content
+            .padding(2)
+            .background {
+                TimelineView(.animation(paused: still)) { time in
+                    let part = (time.date.timeIntervalSinceReferenceDate / turn).truncatingRemainder(dividingBy: 1)
+                    Capsule().fill(
+                        AngularGradient(stops: turningStops, center: .center, angle: .degrees(part * 360)))
+                }
+                .shadow(color: turningStops[turningStops.count / 2].color.opacity(0.4), radius: 8)
+                .accessibilityHidden(true)
+            }
+    }
+}
+
 struct Pill: View {
     @Environment(\.words) var words
     let agent: Agent
@@ -21,24 +42,33 @@ struct Pill: View {
 
     var body: some View {
         if let title {
-            HStack(spacing: 12) {
-                BotFace(
-                    shape: agent.shape, tone: tone(agent.color), size: 40,
-                    state: activity.state == "working" ? .working : nil)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title).letters(Letters.s15, .semibold).foregroundStyle(.white).lineLimit(2)
-                    if let message = activity.message {
-                        Text(message).letters(Letters.s13).foregroundStyle(Tint.pillMuted).lineLimit(2)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                actions
+            // Only who is working right now has the light around.
+            if activity.state == "working" {
+                said(title).modifier(Lit())
+            } else {
+                said(title)
             }
-            .padding(8)
-            .background(Tint.pill, in: Capsule())
-            .accessibilityElement(children: .contain)
-            .onChange(of: title, initial: true) { AccessibilityNotification.Announcement(title).post() }
         }
+    }
+
+    private func said(_ title: String) -> some View {
+        HStack(spacing: 12) {
+            BotFace(
+                shape: agent.shape, tone: tone(agent.color), size: 40,
+                state: activity.state == "working" ? .working : nil)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).letters(Letters.s15, .semibold).foregroundStyle(.white).lineLimit(2)
+                if let message = activity.message {
+                    Text(message).letters(Letters.s13).foregroundStyle(Tint.pillMuted).lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            actions
+        }
+        .padding(8)
+        .background(Tint.pill, in: Capsule())
+        .accessibilityElement(children: .contain)
+        .onChange(of: title, initial: true) { AccessibilityNotification.Announcement(title).post() }
     }
 
     private var title: String? {

@@ -93,6 +93,11 @@ public final class Session: Listener {
         link.watching(conversationId)
     }
 
+    /// The person's own message as it is shown before the server says it.
+    private func written(_ id: String, _ text: String) -> Message {
+        Message(id: id, at: now(), text: text, by: state.author)
+    }
+
     /// `steer` is who is answering now and is to be told at once; without it the message waits its turn.
     public func send(_ conversationId: String, _ text: String, steer: String? = nil) {
         let id = newId()
@@ -102,7 +107,7 @@ public final class Session: Listener {
         if steer == nil, let only = next.certainAnswerer(conversationId, text) {
             next.expected[conversationId] = Expected(agentId: only, after: id)
         }
-        next.conversations[conversationId]?.say(Message(id: id, at: now(), text: text))
+        next.conversations[conversationId]?.say(written(id, text))
         state = next
         keepSoon()
         if let steer {
@@ -119,7 +124,7 @@ public final class Session: Listener {
         var next = state
         next.queued.insert(id)
         next.conversations[conversationId] = Conversation(
-            id: conversationId, title: title, agentIds: agentIds, messages: [Message(id: id, at: now(), text: text)])
+            id: conversationId, title: title, agentIds: agentIds, messages: [written(id, text)])
         if let only = next.certainAnswerer(conversationId, text) {
             next.expected[conversationId] = Expected(agentId: only, after: id)
         }

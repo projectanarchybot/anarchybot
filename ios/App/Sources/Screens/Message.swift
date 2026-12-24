@@ -17,6 +17,8 @@ struct MessageRow: View {
     let face: BotState?
     let reader: String?
     let asker: String?
+    /// Who wrote, when it was one of the other people.
+    let writer: String?
 
     var body: some View {
         if let agent {
@@ -28,6 +30,7 @@ struct MessageRow: View {
 
     private var written: some View {
         VStack(alignment: .trailing, spacing: 2) {
+            if let writer { Text(writer).letters(Letters.s13).foregroundStyle(Tint.muted) }
             Text(message.text)
                 .letters(Letters.s16)
                 .foregroundStyle(Tint.onStrong)

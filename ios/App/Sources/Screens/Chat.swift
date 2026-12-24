@@ -82,7 +82,8 @@ struct Chat: View {
                             graph: graph, message: message, agent: message.agentId.map { team.agent($0) },
                             queued: team.queued.contains(message.id), face: face(of: message),
                             reader: message.readBy.map { team.agent($0).name },
-                            asker: message.asked.map { team.agent($0.agentId).name }
+                            asker: message.asked.map { team.agent($0.agentId).name },
+                            writer: message.agentId == nil ? team.otherPerson(message.by) : nil
                         )
                         .id(message.id)
                         .onAppear { older(before: message.id, in: shown) }
