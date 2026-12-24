@@ -105,7 +105,8 @@ impl Store {
     ) -> Result<Vec<Topic>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT id, at, substr(text, 1, 80) FROM (SELECT seq, id, at, text,
-                    agent_id IS NULL AND routine IS NULL AND automation IS NULL AS written,
+                    agent_id IS NULL AND routine IS NULL AND automation IS NULL AND form IS NULL
+                        AS written,
                     lag(at) OVER (ORDER BY seq) AS before
                 FROM messages WHERE conversation_id = ?1)
                 WHERE written AND text <> '' AND (before IS NULL OR at - before >= ?2)
@@ -372,7 +373,7 @@ fn recap(
         WHERE s.conversation_id = ?1 AND s.asker = ?2 AND s.recap IS NOT NULL AND m.at <= ?3
             AND NOT EXISTS (SELECT 1 FROM messages n WHERE n.conversation_id = ?1
                 AND n.seq > s.recap_upto AND n.agent_id IS NULL AND n.routine IS NULL
-                AND n.automation IS NULL)
+                AND n.automation IS NULL AND n.form IS NULL)
         ORDER BY s.recap_upto DESC LIMIT 1";
     connection
         .prepare_cached(sql)?

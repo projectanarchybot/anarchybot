@@ -771,6 +771,7 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
                 &conversation_id,
                 message,
                 Some(routine_id),
+                None,
             )?;
             joined.push(plan.agent_id.clone());
             Some(run_id)

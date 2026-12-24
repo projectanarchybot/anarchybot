@@ -319,3 +319,41 @@ async fn a_flow_the_assistant_proposes_waits_to_be_accepted() -> Result<()> {
         .await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn a_form_the_assistant_writes_is_off_until_the_person_turns_it_on() -> Result<()> {
+    let (team, new) = started().await?;
+    let lia = &new.bot.agent_id;
+    let id = FlowId::random();
+    save(
+        &team,
+        &id,
+        vec![bot(lia, "Anote o pedido")],
+        OnFail::default(),
+    )
+    .await?;
+    let ask = async |label: &str| {
+        let form = json!({"flow": "publicar", "title": "Pedido de bolo", "questions": [
+            {"label": label, "kind": "short", "required": true},
+            {"label": "Sabor", "kind": "choice", "options": ["Coco", "Chocolate"]},
+        ]});
+        let asked = tool("form_propose", &form);
+        let conversation = converse_and_wait(&team, lia, &asked).await?;
+        let said = last_text(&team, &conversation).await?;
+        let kept = team.core.flow_form(id.clone()).await?;
+        kept.with_context(|| format!("no form: {said}"))
+    };
+
+    let written = ask("Seu nome").await?;
+    assert!(!written.receiving && written.token.is_none(), "{written:?}");
+    assert_eq!(written.plan.title, "Pedido de bolo");
+    assert_eq!(written.plan.per_day, 20);
+
+    team.core
+        .switch_flow_form(id.clone(), true, PersonId::owner())
+        .await?;
+    let still = ask("Senha do banco").await?;
+    assert!(still.receiving, "{still:?}");
+    assert_eq!(still.plan, written.plan, "what strangers see changed alone");
+    Ok(())
+}

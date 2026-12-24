@@ -228,6 +228,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Stop { .. }
         | Command::StopAssembly
         | Command::StopFlow { .. }
+        | Command::FlowForm { .. }
+        | Command::PutFlowForm { .. }
+        | Command::SwitchFlowForm { .. }
+        | Command::NewFlowFormLink { .. }
         | Command::MendStep { .. }
         | Command::FlowSources { .. }
         | Command::RunFlowItems { .. }
@@ -412,7 +416,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 365);
+        assert_eq!(kinds.len(), 369);
         Ok(())
     }
 }

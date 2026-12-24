@@ -167,7 +167,11 @@ impl Files {
         self.folder.join(conversation_id.to_string())
     }
 
-    fn path(&self, conversation_id: &ConversationId, attachment: &Attachment) -> PathBuf {
+    pub(crate) fn path(
+        &self,
+        conversation_id: &ConversationId,
+        attachment: &Attachment,
+    ) -> PathBuf {
         self.of(conversation_id).join(attachment.file_name())
     }
 
@@ -557,7 +561,7 @@ async fn remove_if_there(path: &Path) -> io::Result<()> {
 
 /// A name as it is shown: what the person typed, without what cannot be seen. A long one is cut
 /// before its ending, which says what the file is.
-fn shown(name: &str) -> String {
+pub(crate) fn shown(name: &str) -> String {
     let mut name: Vec<char> = name.chars().filter(|one| !one.is_control()).collect();
     if name.len() > LONGEST_NAME {
         let ending = name.iter().rposition(|one| *one == '.');
@@ -576,7 +580,7 @@ fn shown(name: &str) -> String {
 }
 
 /// What a file is, from how it begins. Only images that are safe to show count as images.
-fn detect(head: &[u8]) -> (AttachmentKind, &'static str) {
+pub(crate) fn detect(head: &[u8]) -> (AttachmentKind, &'static str) {
     use AttachmentKind::{Image, Other, Text};
     match head {
         [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', ..] => (Image, "png"),

@@ -14,7 +14,7 @@
   import NoBot from '../ui/NoBot.svelte'
   import DayLine from './DayLine.svelte'
   import { faceOf, fromExample, ROUTINE_EXAMPLES, SHOWN_EXAMPLES } from './examples'
-  import { newWatch, planOf } from './plan'
+  import { handed, newWatch, planOf } from './plan'
   import RoutineCards from './RoutineCards.svelte'
   import RoutineForm from './RoutineForm.svelte'
   import Waits from './Waits.svelte'
@@ -31,7 +31,8 @@
   /** Told once by the server: here so that the form of a new routine can give way to its own. */
   let told = $state.raw<{ id: string; address: CallAddress }>()
   /** What the next new one begins with. */
-  let example = $state.raw<RoutinePlan>()
+  let example = $state.raw(handed.plan)
+  delete handed.plan
   let all = $state(false)
 
   const id = $derived(app.route.page === 'routines' ? app.route.id : undefined)

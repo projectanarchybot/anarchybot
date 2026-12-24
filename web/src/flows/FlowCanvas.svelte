@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import type { FlowRun, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Icon from '../ui/Icon.svelte'
@@ -18,8 +19,14 @@
     onput?: (agentId: string, after?: number) => void
     /** A bot let go under a step, to work at once with it. */
     onbeside?: (agentId: string, index: number) => void
+    /** Stands over the first step: how the path begins. */
+    start?: Snippet
   }
-  let { workspace, steps, run, chosen, onchoose, onput, onbeside }: Props = $props()
+  let { workspace, steps, run, chosen, onchoose, onput, onbeside, start }: Props = $props()
+
+  /** From the first step to what stands over it, and how tall that is. */
+  const START_GAP = 14
+  const START_HEIGHT = 44
 
   const said = saying(() => ({ workspace, steps, run }))
   const drawn = $derived(layOut(steps))
@@ -52,7 +59,13 @@
       {#each drawn.loops as loop (loop.from)}
         <path d={loop.d} class="stroke-orange" />
       {/each}
+      {#if start && drawn.spots[0]}
+        <path d="M{drawn.spots[0].x + NODE_WIDTH / 2} {drawn.spots[0].y - START_GAP}V{drawn.spots[0].y}" class="stroke-outline" />
+      {/if}
     </svg>
+    {#if start && drawn.spots[0]}
+      <div class="absolute" style:left="{drawn.spots[0].x}px" style:top="{drawn.spots[0].y - START_GAP - START_HEIGHT}px" style:width="{NODE_WIDTH}px">{@render start()}</div>
+    {/if}
     <ol>
       {#each steps as step, index (index)}
         <li class="absolute" style:left="{drawn.spots[index]!.x}px" style:top="{drawn.spots[index]!.y}px" style:width="{NODE_WIDTH}px" {@attach takes(index)}>

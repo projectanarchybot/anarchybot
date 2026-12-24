@@ -141,7 +141,7 @@ fn mended(
 }
 
 /// Fails when the bot is not there to be given work by `person`.
-pub(super) fn usable(
+pub(crate) fn usable(
     connection: &Connection,
     agent_id: &AgentId,
     person: &PersonId,

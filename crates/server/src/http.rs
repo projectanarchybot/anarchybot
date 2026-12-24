@@ -17,6 +17,7 @@ use crate::{
     App,
     access::{self, Door, Place},
     apps, attachments, browsing, calls, connection, entry, extension, files,
+    form_page::{self, FORMS},
     moving::{self, EXPORT},
     noting, oauth,
     preview::Preview,
@@ -123,6 +124,16 @@ pub(crate) fn router(app: Arc<App>) -> Router {
                 .post(public::open)
                 .layer(DefaultBodyLimit::max(LARGEST_BODY)),
         )
+        .route(form_page::STYLE, get(form_page::style))
+        .route(form_page::SCRIPT, get(form_page::script))
+        .route(
+            "/f/{token}",
+            get(form_page::show)
+                .post(form_page::send)
+                // Read and held to its own limit, after what says whether to read at all.
+                .layer(DefaultBodyLimit::disable()),
+        )
+        .route("/form-preview/{project}/{flow}", get(form_page::preview))
         .route(&format!("{EXPORT}/{{secret}}"), get(moving::download))
         .route(oauth::GO, get(oauth::go))
         .route(RETURN_PATH, get(oauth::returned))
@@ -210,6 +221,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || (reading && under(FEED))
         || (path == WHATSAPP && (posting || reading))
         || under(PUBLIC)
+        || ((posting || reading) && under(FORMS))
         || (posting && path == APPS)
     {
         return Ok(());
@@ -232,7 +244,8 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || path.starts_with(SPEAK)
         || path.starts_with(LISTEN)
         || path.starts_with(EXPORT)
-        || path == oauth::GO;
+        || path == oauth::GO
+        || path.starts_with(form_page::PREVIEW);
     let headers = request.headers();
     let Some(at) = at else {
         return refuse(StatusCode::FORBIDDEN, "Unknown host.");
@@ -278,7 +291,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
 fn least(path: &str, uploading: bool) -> Role {
     if path.starts_with(TERMINAL) || path.starts_with(EXPORT) || path == oauth::GO {
         Role::Owner
-    } else if uploading || shows_a_page(path) {
+    } else if uploading || shows_a_page(path) || path.starts_with(form_page::PREVIEW) {
         Role::Member
     } else {
         Role::Viewer

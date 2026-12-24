@@ -183,6 +183,10 @@ pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use extension::Shared;
 pub use flows::each::{ItemSource, ListPace, SourceTable, Sources};
+pub use flows::form::{
+    Closed, Filled, FormShown, LARGEST_PICTURE, LONGEST_LONG, LONGEST_NUMBER, LONGEST_SHORT,
+    MOST_PICTURES, OpenForm, Submitted, Wrong,
+};
 pub use in_day::ToolState;
 pub use included::Included;
 pub use items::{ItemInput, forget_sealed};

@@ -58,7 +58,7 @@ export const ready: ReadyTeam[] = [
 ]
 
 /** The day that many days from now, as a page writes it. */
-function inDays(days: number): string {
+export function inDays(days: number): string {
   const day = new Date(Date.now() + days * DAY)
   return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
 }

@@ -8,7 +8,9 @@ use crate::{
     Engine, Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Sight, Store,
     StoreError, SwitchWhy, Switched, TurnId, Voice, Why,
     access::{owner_of_new, seen},
-    approvals, attachments, board, conversing, long, steps, team,
+    approvals, attachments, board, conversing,
+    items::json,
+    long, steps, team,
     turns::enqueue,
 };
 
@@ -268,7 +270,8 @@ impl Store {
                         WHERE x.answer = m.seq AND x.state = 'done'),
                     (SELECT json_object('waited', x.waited_ms, 'opened', x.opened_ms, 'thought',
                             x.thought_ms, 'tools', x.tools_ms, 'wrote', x.wrote_ms)
-                        FROM turns x WHERE x.answer = m.seq AND x.waited_ms IS NOT NULL)
+                        FROM turns x WHERE x.answer = m.seq AND x.waited_ms IS NOT NULL),
+                    m.form
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -316,6 +319,7 @@ impl Store {
                     next: row.get(16)?,
                     news: row.get::<_, Option<News>>(18)?.map(Box::new),
                     spent: spent(row, 23)?,
+                    form: json(row, 24)?,
                 });
             }
             messages.reverse();
@@ -448,7 +452,8 @@ pub(crate) fn summaries(
 ) -> rusqlite::Result<Vec<ConversationSummary>> {
     let seen = seen("c", 4);
     let sql = format!(
-        "SELECT c.id, c.title, c.updated_at, m.agent_id, substr(m.text, 1, ?2),
+        "SELECT c.id, c.title, c.updated_at, m.agent_id,
+            substr(iif(m.form IS NULL, m.text, m.form ->> 'title'), 1, ?2),
             (SELECT count(*) FROM approvals a
                 WHERE a.answer IS NULL AND a.conversation_id = c.id),
             c.folder_id, c.rowid

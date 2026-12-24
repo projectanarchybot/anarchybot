@@ -18,8 +18,8 @@ use anarchy_store::{
     AutomationId, AutomationPlan, Batch, BatchId, BotLimits, BotUsers, BrowserId, BrowserProfile,
     CalendarId, Call, CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
     ConversationId, Deed, Document, Engine, Fact, FactSubject, FileList, Finding, FindingId, Flow,
-    FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, Former, Found, Group, GroupId, Handoff,
-    Home, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Linked,
+    FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group, GroupId,
+    Handoff, Home, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Linked,
     ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
     MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
     MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
@@ -38,6 +38,7 @@ use crate::{
     Plan,
     care::Care,
     checkup::Check,
+    flow_forms::ShownForm,
     places::{Pairing, Places},
     setup::{Computer, Upkeep},
     shelf::FilesCommand,
@@ -943,6 +944,23 @@ pub(crate) enum Command {
         id: FlowId,
         number: u32,
     },
+    /// The form of a flow. The answer is [`Payload::FlowForm`], as for each that changes it.
+    FlowForm {
+        id: FlowId,
+    },
+    PutFlowForm {
+        id: FlowId,
+        form: FormPlan,
+    },
+    /// Turns receiving on or off.
+    SwitchFlowForm {
+        id: FlowId,
+        on: bool,
+    },
+    /// Ends the link of a form and makes another.
+    NewFlowFormLink {
+        id: FlowId,
+    },
     PutRoutine {
         routine: RoutinePlan,
     },
@@ -1638,6 +1656,7 @@ pub(crate) enum Payload {
     Flows(Vec<Flow>),
     FlowSources(Sources),
     FlowVersions(Vec<FlowVersion>),
+    FlowForm(Box<ShownForm>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),
     Facts(Vec<Fact>),

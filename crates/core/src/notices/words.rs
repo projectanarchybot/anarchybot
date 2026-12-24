@@ -31,7 +31,7 @@ pub(super) struct Words {
     pub(super) no_access: &'static str,
     /// A step past its deadline, the first item of a list ready and a list done, in the order
     /// of [`FlowNews`](super::FlowNews).
-    pub(super) flow: [&'static str; 3],
+    pub(super) flow: [&'static str; 4],
     pub(super) too_often: &'static str,
     pub(super) near_limit: &'static str,
     pub(super) limit_reached: &'static str,
@@ -221,6 +221,7 @@ const PT: Words = Words {
         "Um passo atrasou",
         "O primeiro item está pronto para você ver",
         "A lista terminou",
+        "Chegou pelo formulário",
     ],
     too_often: "A automação foi desligada: rodou vezes demais em uma hora",
     near_limit: "O time já gastou 80% do limite do mês",
@@ -359,6 +360,7 @@ const EN: Words = Words {
         "A step is late",
         "The first item is ready for you to see",
         "The list is done",
+        "Arrived by the form",
     ],
     too_often: "The automation was turned off: it ran too many times in an hour",
     near_limit: "The team already spent 80% of the limit of the month",

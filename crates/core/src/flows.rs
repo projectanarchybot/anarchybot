@@ -3,6 +3,7 @@
 //! out.
 
 pub(crate) mod each;
+pub(crate) mod form;
 pub(crate) mod tools;
 
 use std::sync::{Arc, atomic::Ordering};
@@ -42,6 +43,28 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn flows(&self, project_id: ProjectId) -> Result<Vec<Flow>, CoreError> {
         Ok(self.inner.store.flows(project_id).await?)
+    }
+
+    /// The flows of a project that `person` is shown: a flow says what its bots are asked, and
+    /// who does not use one of them is not shown it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn flows_shown(
+        &self,
+        project_id: ProjectId,
+        person: &PersonId,
+    ) -> Result<Vec<Flow>, CoreError> {
+        let mut flows = self.flows(project_id).await?;
+        let unused = self.bot_limits(person).await?.unused;
+        flows.retain(|flow| {
+            !flow
+                .steps
+                .iter()
+                .any(|step| step.agent_id.as_ref().is_some_and(|id| unused.contains(id)))
+        });
+        Ok(flows)
     }
 
     /// The runs the conversations of a project show.

@@ -1,4 +1,4 @@
-//! How much each may do in a minute.
+//! How much each may do in a span of time.
 
 use std::{
     collections::hash_map::RandomState,
@@ -15,6 +15,7 @@ const COUNTS: usize = 256;
 #[derive(Debug)]
 pub struct Limit {
     most: u32,
+    span: Duration,
     hasher: RandomState,
     counts: Mutex<[Option<(Instant, u32)>; COUNTS]>,
 }
@@ -23,8 +24,15 @@ impl Limit {
     /// Takes `most` of each in a minute.
     #[must_use]
     pub fn new(most: u32) -> Self {
+        Self::within(most, A_MINUTE)
+    }
+
+    /// Takes `most` of each in a `span`.
+    #[must_use]
+    pub fn within(most: u32, span: Duration) -> Self {
         Self {
             most,
+            span,
             hasher: RandomState::new(),
             counts: Mutex::new([None; COUNTS]),
         }
@@ -40,10 +48,10 @@ impl Limit {
         // Nothing done under this lock can panic halfway.
         let mut counts = self.counts.lock().unwrap_or_else(PoisonError::into_inner);
         let (since, count) = counts[at]
-            .filter(|(since, _)| now.duration_since(*since) < A_MINUTE)
+            .filter(|(since, _)| now.duration_since(*since) < self.span)
             .unwrap_or((now, 0));
         if count >= self.most {
-            return Err(A_MINUTE - now.duration_since(since));
+            return Err(self.span - now.duration_since(since));
         }
         counts[at] = Some((since, count + 1));
         Ok(())

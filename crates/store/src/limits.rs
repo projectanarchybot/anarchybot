@@ -167,13 +167,14 @@ pub(crate) fn label(via: &Via) -> String {
 }
 
 /// Whether what was said last by the person, up to a message, was said in their place by a
-/// routine or an automation.
+/// routine, an automation or a form.
 pub(crate) fn unattended(
     connection: &Connection,
     conversation_id: &ConversationId,
     until: i64,
 ) -> rusqlite::Result<bool> {
-    let sql = "SELECT routine IS NOT NULL OR automation IS NOT NULL FROM messages
+    let sql =
+        "SELECT routine IS NOT NULL OR automation IS NOT NULL OR form IS NOT NULL FROM messages
         WHERE conversation_id = ?1 AND agent_id IS NULL AND seq <= ?2 ORDER BY seq DESC LIMIT 1";
     let unattended = connection
         .prepare_cached(sql)?

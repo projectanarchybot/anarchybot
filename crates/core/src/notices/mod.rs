@@ -131,6 +131,8 @@ pub(crate) enum FlowNews {
     /// The first item of a list is ready to be seen.
     FirstReady,
     ListDone,
+    /// Someone filled the form of a flow.
+    FormArrived,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -52,7 +52,7 @@ enum Answers {
 
 /// Every tool of ours a use of which is judged as our own, each one decided. One that is not
 /// here counts as bringing what others wrote, and a test fails until it is.
-const TOOLS: [(&str, Answers); 36] = [
+const TOOLS: [(&str, Answers); 37] = [
     ("search_memory", Answers::Others),
     ("read_memory", Answers::Others),
     // A skill may have been imported from anywhere.
@@ -88,6 +88,7 @@ const TOOLS: [(&str, Answers); 36] = [
     ("mail_unsubscribe", Answers::Own),
     ("automation_propose", Answers::Own),
     ("flow_propose", Answers::Own),
+    ("form_propose", Answers::Own),
     (PLAN, Answers::Own),
     ("watch_start", Answers::Own),
     ("research_begin", Answers::Own),

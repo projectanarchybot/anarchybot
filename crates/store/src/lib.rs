@@ -45,6 +45,7 @@ mod family_notes;
 mod files;
 mod flows;
 mod folders;
+mod forms;
 mod fuzzy;
 mod general;
 mod going_back;
@@ -165,6 +166,10 @@ pub use flows::{
     leading_to, next_in_line,
 };
 pub use folders::ConversationFolder;
+pub use forms::{
+    Arrived, Form, FormAnswer, FormArrival, FormPlan, FormReceived, FormToken, LinkedForm,
+    Question, QuestionKind,
+};
 pub use fuzzy::plain;
 pub use general::{KeptDefaults, Looking, Pace};
 pub use going_back::{RestorePoint, earliest, go_back};

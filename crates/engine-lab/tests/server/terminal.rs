@@ -87,7 +87,11 @@ impl Running {
 
     /// A server that people reach by an address of the web.
     pub(super) async fn public() -> Result<Self> {
-        let folders = Folders::new()?;
+        Self::public_over(Folders::new()?).await
+    }
+
+    /// The same over what a run before left.
+    pub(super) async fn public_over(folders: Folders) -> Result<Self> {
         let mut config = folders.config(PING_EVERY);
         // Said ahead, as the printed link names the public address.
         config.port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?

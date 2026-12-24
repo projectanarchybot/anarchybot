@@ -31,6 +31,8 @@ export class MessageView {
   readonly switched: Message['switched']
   readonly asked: Message['asked']
   readonly news: Message['news']
+  /** What a form brought, shown as a card in place of the words. */
+  readonly form: Message['form']
   readonly at: number
   readonly quotes: Quote[]
   /** The skills and apps asked for with it. */
@@ -77,6 +79,7 @@ export class MessageView {
     this.switched = message.switched
     this.asked = message.asked
     this.news = message.news
+    this.form = message.form
     this.at = message.at
     this.plainText = message.text
     this.said = message.text
@@ -261,7 +264,7 @@ export class ConversationView {
     const known = this.message(message.id)
     if (!known) {
       // Where the person stopped is behind them, and what waited is read with this.
-      const written = message.agentId === undefined && message.routine === undefined && message.app === undefined
+      const written = message.agentId === undefined && message.routine === undefined && message.app === undefined && message.form === undefined
       if (written && (this.beside.recap || this.beside.offer)) this.beside = { ...this.beside, recap: undefined, offer: undefined }
       this.messages = [...this.messages, new MessageView(message)]
     } else if (message.answered) known.answered = message.answered

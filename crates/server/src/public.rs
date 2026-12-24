@@ -36,7 +36,7 @@ pub(crate) async fn screen(State(app): State<Arc<App>>, headers: HeaderMap) -> R
     if app.access.outside().is_none() {
         return StatusCode::NOT_FOUND.into_response();
     }
-    closed(files::named(&app, SCREEN, &headers).await)
+    closed(files::named(&app, SCREEN, &headers).await, POLICY)
 }
 
 /// The copy of the page, asked for by its screen.
@@ -51,11 +51,12 @@ pub(crate) async fn open(
     let Ok(Typed { password }) = serde_json::from_slice(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    closed(match visit(&app, &token, password).await {
+    let response = match visit(&app, &token, password).await {
         Ok(response) => response,
         Err(CoreError::Store(StoreError::NotFound(_))) => StatusCode::NOT_FOUND.into_response(),
         Err(error) => entry::failed(&error),
-    })
+    };
+    closed(response, POLICY)
 }
 
 async fn visit(app: &App, token: &str, password: Option<Secret>) -> Result<Response, CoreError> {
@@ -83,10 +84,10 @@ async fn visit(app: &App, token: &str, password: Option<Secret>) -> Result<Respo
 }
 
 /// Kept by nobody, listed by no searcher, and held to a strict policy.
-fn closed(mut response: Response) -> Response {
+pub(crate) fn closed(mut response: Response, policy: &'static str) -> Response {
     let headers = response.headers_mut();
     for (name, value) in [
-        (header::CONTENT_SECURITY_POLICY, POLICY),
+        (header::CONTENT_SECURITY_POLICY, policy),
         (header::CACHE_CONTROL, "no-store"),
     ] {
         headers.insert(name, HeaderValue::from_static(value));

@@ -9,11 +9,10 @@ use anarchy_store::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ring::pbkdf2;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use crate::{
     Core, CoreError, Event, now,
-    vault::{Secret, from_hex, hex},
+    vault::{Secret, digest, from_hex, hex},
 };
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -208,8 +207,4 @@ async fn sealed(password: Secret) -> Result<(String, Option<String>), CoreError>
     });
     let hash = hash.await.map_err(|_| CoreError::Crypto)?;
     Ok((hex(&salt), Some(hash)))
-}
-
-fn digest(token: &str) -> String {
-    hex(&Sha256::digest(token.as_bytes()))
 }

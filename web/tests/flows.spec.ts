@@ -87,6 +87,13 @@ test('the person chooses the way at a step of theirs', async ({ page }) => {
   await expect(ways).toHaveCount(0)
 })
 
+test('a flow is set to begin at an hour from the start of its path', async ({ page }) => {
+  await page.goto('/?scene=still#/fluxos/publicar')
+  await page.getByRole('button', { name: 'Como começa: Eu começo' }).click()
+  await page.getByRole('button', { name: /^Num horário/ }).click()
+  await expect(page.getByRole('textbox', { name: 'Nome da rotina' })).toHaveValue('Publicar mudança')
+})
+
 test('on a phone a flow is a list from top to bottom', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?scene=paths#/fluxos')

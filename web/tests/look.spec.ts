@@ -1,4 +1,3 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Doing, Workspace } from '../src/lib/protocol'
 import { botList, contacts, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
@@ -11,7 +10,7 @@ import { Server, showCart, workspace } from './imitated'
 import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
 import { tryOwnTool } from './ownTool'
-import { problemsOf } from './problems'
+import { faultless, problemsOf } from './problems'
 import { publicCopy } from './publicCopy'
 import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
@@ -562,6 +561,17 @@ const choosingLastStep = async (page: Page) => {
 const choosingJoinedStep = async (page: Page) => {
   await page.getByRole('button', { name: /Conferir a conta/ }).click()
   await expect(page.getByRole('textbox', { name: /O que fazer/ })).toBeVisible()
+}
+
+const choosingStart = async (page: Page) => {
+  await page.getByRole('button', { name: /^Como começa/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Como começa' })).toBeVisible()
+}
+
+const editingForm = async (page: Page) => {
+  await choosingStart(page)
+  await page.getByRole('button', { name: /Alguém preenche um formulário/ }).click()
+  await expect(page.getByRole('dialog', { name: /^Pedido de bolo/ })).toBeVisible()
 }
 
 const askingForEach = async (page: Page) => {
@@ -1204,6 +1214,12 @@ const screens: Screen[] = [
   { name: 'celular-fluxo-falhou', path: '/?scene=trouble#/fluxos/salao', size: phone, prepare: appears('button', 'Seguir sem este passo') },
   { name: 'fluxo-correndo', path: '/?scene=still#/fluxos/publicar', prepare: followingFlow },
   { name: 'celular-fluxo-correndo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: followingFlow },
+  // A flow that begins by a form, to be compared with the drawing of Formulário.
+  ...[
+    { name: 'fluxo-comeca', path: '/?scene=form#/fluxos/bolo', prepare: choosingStart },
+    { name: 'fluxo-formulario', path: '/?scene=form#/fluxos/bolo', prepare: editingForm },
+    { name: 'formulario-chegou', path: '/?scene=form#/conversa/bolo', prepare: appears('heading', 'Pedido de bolo, de Bia') },
+  ].flatMap((screen): Screen[] => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
   { name: 'memoria', path: '/?scene=still#/memoria', prepare: pageLoaded },
   { name: 'tablet-memoria', path: '/?scene=still#/memoria', size: tablet, prepare: pageLoaded },
   { name: 'celular-memoria', path: '/?scene=still#/memoria', size: phone, prepare: appears('heading', 'Nina quer guardar') },
@@ -1563,10 +1579,7 @@ async function looked(page: Page, name: string, problems: string[], expected?: R
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path: `shots/${name}.png` })
 
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
-  expect(violations.map((one) => `${one.id}: ${one.nodes.map((node) => `${node.html} ${node.failureSummary}`).join('\n')}`)).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing overflows sideways').toBeLessThanOrEqual(0)
-  expect(problems.filter((problem) => !expected?.test(problem))).toEqual([])
+  await faultless(page, problems, expected)
 }
 
 const shopChosen = async (page: Page) => page.getByRole('button', { name: /^Loja na internet/ }).click()
