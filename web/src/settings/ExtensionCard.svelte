@@ -26,7 +26,7 @@
   </ol>
   <p class="text-13 text-muted">{t.extension.learn}</p>
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-  <div role="status">
+  <div class="flex flex-col gap-2" role="status">
     {#if pairing}
       <div class="flex min-h-13 items-center gap-2 rounded-[18px] bg-field py-1.5 pr-1.5 pl-3.5">
         <!-- Read and typed as it is: all of it is shown. -->
