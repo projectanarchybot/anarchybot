@@ -17,6 +17,10 @@ pub(crate) struct Served {
     given: u64,
 }
 
+/// Where one stands: its class, when its asker was last served, the priority of its task, and
+/// when it came.
+type Order = (i64, u64, u8, i64);
+
 /// The turn taken out of the line.
 pub(crate) struct Chosen {
     pub id: TurnId,
@@ -67,7 +71,7 @@ pub(crate) fn choose(
     );
     let mut query = connection.prepare_cached(&sql)?;
     let mut rows = query.query([at])?;
-    let mut best: Option<((i64, u64, u8, i64), Chosen, String)> = None;
+    let mut best: Option<(Order, Chosen, String)> = None;
     while let Some(row) = rows.next()? {
         if !holds.lets(row, of_one)? {
             continue;

@@ -10,6 +10,7 @@ use rusqlite::Connection;
 
 use super::{
     flows,
+    known::keeping,
     routines::{kept, plan, save},
     waits::until_routine,
     *,
@@ -178,12 +179,7 @@ async fn going_round_ends_the_turn_saying_what_was_repeated() -> Result<()> {
 
 #[tokio::test]
 async fn a_file_that_grows_and_a_timer_are_not_going_round() -> Result<()> {
-    let team = Team::start(fake(), 4).await?;
-    let nina = team
-        .agent_with("Nina", Engine::Claude, |profile| {
-            profile.autonomy = Autonomy::Act;
-        })
-        .await?;
+    let (team, nina) = keeping().await?;
     fs::write(team.folder().join("log"), "one\n")?;
 
     converse_and_wait(&team, &nina, &reads(8, " && sh echo more >> log")).await?;

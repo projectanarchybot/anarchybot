@@ -395,29 +395,24 @@ impl Store {
                         .execute(params![id, state])?;
                 } else if is_latest {
                     come_back(connection, TurnId(id), &conversation_id, &agent_id, at)?;
-                    if down {
-                        let sql = "UPDATE turns SET (down_since, down_tries, resumes, cut_since) =
+                    let sql = if down {
+                        "UPDATE turns SET (down_since, down_tries, resumes, cut_since) =
                                 (SELECT down_since, down_tries, resumes, cut_since
                                     FROM turns WHERE id = ?3)
                             WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'queued'
-                                AND asked = 0";
-                        connection.prepare_cached(sql)?.execute(params![
-                            conversation_id,
-                            agent_id,
-                            id
-                        ])?;
+                                AND asked = 0"
                     } else {
                         // Since when it has been waiting, whatever limit it meets next.
-                        let sql = "UPDATE turns SET held_since =
+                        "UPDATE turns SET held_since =
                                 (SELECT ifnull(held_since, ended_at) FROM turns WHERE id = ?3)
                             WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'queued'
-                                AND asked = 0";
-                        connection.prepare_cached(sql)?.execute(params![
-                            conversation_id,
-                            agent_id,
-                            id
-                        ])?;
-                    }
+                                AND asked = 0"
+                    };
+                    connection.prepare_cached(sql)?.execute(params![
+                        conversation_id,
+                        agent_id,
+                        id
+                    ])?;
                 }
                 changed.push(conversation_id);
             }

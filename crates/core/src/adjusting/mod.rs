@@ -141,6 +141,19 @@ const fn on_screen(words: &'static str) -> Row {
 }
 
 impl Setting {
+    /// Changes something of a routine, which is looked for by its name.
+    fn of_a_routine(self) -> bool {
+        matches!(
+            self,
+            Self::Routine
+                | Self::RoutineTime
+                | Self::RoutineDays
+                | Self::RoutineBot
+                | Self::RoutineModel
+                | Self::RoutineLimit
+        )
+    }
+
     /// Without a wildcard, so that a new one does not build until someone decides what it is.
     fn row(self) -> Row {
         use Level::{Now, Shown};

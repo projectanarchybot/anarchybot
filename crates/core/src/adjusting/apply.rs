@@ -198,12 +198,7 @@ impl Inner {
                     _ => persona.calls_me,
                 })
             }
-            Setting::Routine
-            | Setting::RoutineTime
-            | Setting::RoutineDays
-            | Setting::RoutineBot
-            | Setting::RoutineModel
-            | Setting::RoutineLimit => {
+            setting if setting.of_a_routine() => {
                 let Some(routine) = self.routine_of(of, target).await? else {
                     return match setting {
                         Setting::Routine => Ok(Current::of(REMOVED)),
@@ -376,12 +371,7 @@ impl Inner {
                 }
                 core.set_persona(person, persona).await?;
             }
-            Setting::Routine
-            | Setting::RoutineTime
-            | Setting::RoutineDays
-            | Setting::RoutineBot
-            | Setting::RoutineModel
-            | Setting::RoutineLimit => {
+            setting if setting.of_a_routine() => {
                 let Some(routine) = self.routine_of(of, target).await? else {
                     return self.put_back(Removable::Routine, kept).await.map(|()| None);
                 };

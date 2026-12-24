@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use anarchy_store::{
     AgentId, Conversation, ConversationId, Engine, MessageId, Next, Profile, Store,
 };
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use rusqlite::Connection;
 
 use super::{
@@ -15,7 +15,7 @@ use super::{
 };
 
 const WAITING: u64 = 1_000;
-const PEOPLE: u64 = 20;
+const PEOPLE: i64 = 20;
 const TIMES: usize = 100;
 
 pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
