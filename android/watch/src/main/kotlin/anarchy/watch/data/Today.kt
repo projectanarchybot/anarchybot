@@ -40,12 +40,18 @@ fun appointments(
     (
         items.filter { it.kind == APPOINTMENT && it.day == day }.map { Coming(it.title, it.field("where"), it.dueAt, it) } +
             events
-                .filter { it.day == null || it.day <= day }
+                .filter { it.day == null || reached(it.day, day) }
                 .map { Coming(it.title, it.place, it.startAt.takeIf { _ -> it.day == null }, null) }
     ).sortedBy { it.at ?: Long.MAX_VALUE }
 
+/** Whether there is a day of it and it is no later than `day`. */
+private fun reached(
+    of: String?,
+    day: String,
+): Boolean = of != null && of <= day
+
 /** Whether it is due, or nearly, so that it is worth a line of today. */
-private fun Item.soon(day: String): Boolean = this.day != null && this.day <= LocalDate.parse(day).plusDays(SOON_DAYS).toString()
+private fun Item.soon(day: String): Boolean = reached(this.day, LocalDate.parse(day).plusDays(SOON_DAYS).toString())
 
 /** The times of a medicine still to be taken today, `HH:MM`. */
 fun Item.doses(day: String = today()): List<String> {
@@ -76,15 +82,21 @@ fun pressing(
                 "bill", "upkeep", "subscription", "document" -> it.soon(day)
                 "medicine" -> it.doses(day).firstOrNull()?.let { dose -> dose <= now.plusHours(1).toString() } == true
                 "parcel", "habit" -> true
-                "meal", "contact", "reminder" -> it.day != null && it.day <= day
+                "meal", "contact", "reminder" -> reached(it.day, day)
                 else -> false
             }
-        }.sortedBy { if (it.kind == "medicine") 0 else if (it.kind == "habit") 2 else 1 }
+        }.sortedBy {
+            when (it.kind) {
+                "medicine" -> 0
+                "habit" -> 2
+                else -> 1
+            }
+        }
 
 /** Tasks of today and those left from before. */
 fun tasks(
     items: List<Item>,
     day: String = today(),
-): List<Item> = items.filter { it.kind == "task" && (it.day == null || it.day <= day) && it.stage != "doing" }
+): List<Item> = items.filter { it.kind == "task" && (it.day == null || reached(it.day, day)) && it.stage != "doing" }
 
 fun shopping(items: List<Item>): List<Item> = items.filter { it.kind == "entry" }

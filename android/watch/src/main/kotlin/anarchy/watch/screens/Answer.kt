@@ -38,6 +38,7 @@ import kotlinx.coroutines.delay
 
 /** An answer longer than this is read on the phone. */
 private const val LONG = 600
+
 /** What the server speaks: 24 000 samples a second. */
 const val SPEECH_RATE = 24_000
 private const val TICK_MS = 1_000L

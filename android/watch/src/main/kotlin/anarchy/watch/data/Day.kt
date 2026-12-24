@@ -61,8 +61,7 @@ class Day(
     private fun <T> read(
         name: String,
         serializer: kotlinx.serialization.KSerializer<List<T>>,
-    ): List<T> =
-        kept.getString(name, null)?.let { runCatching { Wire.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
+    ): List<T> = kept.getString(name, null)?.let { runCatching { Wire.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
 
     /** Asks for it again. Called in the thread of the session. */
     fun ask(session: Session) {

@@ -110,18 +110,21 @@ fun Here.Thing(id: String) {
         Strong(title)
         sub?.takeIf { it.isNotEmpty() }?.let { Small(it) }
         when (item.kind) {
-            "medicine" -> Both {
-                Pill(w.app_watch_in10, width = 112.dp) { later(item, LocalDateTime.now().plusMinutes(SNOOZE_MINUTES)) }
-                Pill(w.app_watch_taken, strong = true, width = 96.dp) { finish(item.doses().firstOrNull()) }
-            }
-            "reminder" -> Both {
-                Pill(w.app_watch_in10, width = 112.dp) { later(item, LocalDateTime.now().plusMinutes(SNOOZE_MINUTES)) }
-                Pill(w.app_watch_didIt, strong = true, width = 96.dp) { finish() }
-            }
-            "bill", "upkeep" -> Both {
-                Pill(w.app_watch_later, width = 112.dp) { later(item, LocalDate.now().plusDays(1).atTime(TOMORROW_MORNING)) }
-                Pill(if (item.kind == "bill") w.app_watch_paid else w.app_watch_didIt, strong = true, width = 106.dp) { finish() }
-            }
+            "medicine" ->
+                Both {
+                    Pill(w.app_watch_in10, width = 112.dp) { later(item, LocalDateTime.now().plusMinutes(SNOOZE_MINUTES)) }
+                    Pill(w.app_watch_taken, strong = true, width = 96.dp) { finish(item.doses().firstOrNull()) }
+                }
+            "reminder" ->
+                Both {
+                    Pill(w.app_watch_in10, width = 112.dp) { later(item, LocalDateTime.now().plusMinutes(SNOOZE_MINUTES)) }
+                    Pill(w.app_watch_didIt, strong = true, width = 96.dp) { finish() }
+                }
+            "bill", "upkeep" ->
+                Both {
+                    Pill(w.app_watch_later, width = 112.dp) { later(item, LocalDate.now().plusDays(1).atTime(TOMORROW_MORNING)) }
+                    Pill(if (item.kind == "bill") w.app_watch_paid else w.app_watch_didIt, strong = true, width = 106.dp) { finish() }
+                }
         }
     }
 }

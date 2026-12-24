@@ -1,11 +1,11 @@
 // The rows of today: what the screen of the day and the card of the face both show.
 package anarchy.watch.data
 
+import anarchy.shared.contract.CalendarEvent
+import anarchy.shared.contract.Item
 import anarchy.shared.generated.Art
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.Words
-import anarchy.shared.contract.CalendarEvent
-import anarchy.shared.contract.Item
 import anarchy.watch.Page
 import java.text.NumberFormat
 import java.util.Currency

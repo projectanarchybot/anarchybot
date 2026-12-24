@@ -74,9 +74,7 @@ class DayTile : TileService() {
             "day"
         }
 
-    override fun onTileResourcesRequest(
-        requestParams: RequestBuilders.ResourcesRequest,
-    ): ListenableFuture<ResourceBuilders.Resources> =
+    override fun onTileResourcesRequest(requestParams: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
         CallbackToFutureAdapter.getFuture { completer ->
             val resources = ResourceBuilders.Resources.Builder().setVersion(VERSION)
             KINDS.forEach {

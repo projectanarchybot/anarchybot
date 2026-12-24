@@ -79,7 +79,11 @@ fun typing(
     val after by rememberUpdatedState(written)
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val typed = result.data?.let(RemoteInput::getResultsFromIntent)?.getCharSequence(TYPED)?.toString()
+            val typed =
+                result.data
+                    ?.let(RemoteInput::getResultsFromIntent)
+                    ?.getCharSequence(TYPED)
+                    ?.toString()
             typed?.takeIf { it.isNotBlank() }?.let(after)
         }
     return {

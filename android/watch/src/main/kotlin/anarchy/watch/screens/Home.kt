@@ -4,8 +4,8 @@ package anarchy.watch.screens
 import anarchy.shared.contract.Agent
 import anarchy.shared.generated.Art
 import anarchy.shared.generated.Icons
-import anarchy.shared.look.Icon
 import anarchy.shared.link.LinkState
+import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalWords
 import anarchy.shared.state.stateOf
 import anarchy.watch.Page
@@ -117,7 +117,13 @@ fun Here.More() {
         if (items.any { it.kind == "task" && it.stage == "todo" }) row(appName("quadro"), "quadro", Page.Board)
         row(appName("rotinas"), "rotinas", Page.Routines)
         row(appName("automacoes"), "automacoes", Page.Automations)
-        if (state.workspace?.runs.orEmpty().any { it.state == "running" }) row(w.app_watch_mission, "fluxos", Page.Mission)
+        if (state.workspace
+                ?.runs
+                .orEmpty()
+                .any { it.state == "running" }
+        ) {
+            row(w.app_watch_mission, "fluxos", Page.Mission)
+        }
         row(appName("email"), "email", Page.Mail)
         row(w.app_watch_howAreYou, "saude", Page.Health)
         if (state.workspace?.voice == "on") Entry(w.app_watch_record, Icons.mic, Colors.violet) { open(Page.Record) }

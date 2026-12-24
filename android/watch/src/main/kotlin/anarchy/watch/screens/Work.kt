@@ -43,7 +43,14 @@ import kotlin.math.roundToInt
 
 private const val HOUR_MS = 3_600_000L
 
-private fun day(at: Long): String = dayName(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate().toString())
+private fun day(at: Long): String =
+    dayName(
+        Instant
+            .ofEpochMilli(at)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+            .toString(),
+    )
 
 @Composable
 fun Here.Board() {
