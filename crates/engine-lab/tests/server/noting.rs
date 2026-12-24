@@ -72,8 +72,12 @@ async fn two_people_take_notes_at_once_and_each_gets_their_record() -> Result<()
     );
     assert_eq!(running.sounds_left(), 0);
 
-    let frames = owner.done(finish(&id)).await?;
+    let mut frames = owner.done(finish(&id)).await?;
     assert_eq!(frames.last().context("no reply")?["noted"], true);
+    // The news of the record may come before the reply or after it.
+    if !frames.iter().any(|frame| frame["type"] == "meetings") {
+        frames.extend(owner.until(|frame| frame["type"] == "meetings").await?);
+    }
     let meetings = frames.iter().find(|frame| frame["type"] == "meetings");
     let told = &meetings.context("not told")?["meetings"][0];
     assert_eq!(told["noted"], true);
