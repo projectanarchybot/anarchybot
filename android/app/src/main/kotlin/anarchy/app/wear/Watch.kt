@@ -1,0 +1,78 @@
+// What the phone does for the watch: it brings it in with a code, shows its notices on it and takes
+// off the ones answered there.
+package anarchy.app.wear
+
+import anarchy.app.graph
+import anarchy.app.notify.Notice
+import anarchy.app.notify.Notices
+import anarchy.shared.contract.Commands
+import anarchy.shared.contract.Pairing
+import anarchy.shared.contract.Wire
+import anarchy.shared.link.Invitation
+import anarchy.shared.link.Paired
+import anarchy.shared.link.Told
+import android.app.KeyguardManager
+import android.content.Context
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
+
+private const val CODE_WAIT_MS = 15_000L
+
+object Watch {
+    fun told(
+        context: Context,
+        notice: Notice,
+    ) {
+        val told = Told(notice.tag, notice.title, notice.body, notice.place, notice.approvalId)
+        Paired.send(context, Paired.NOTICE, Wire.encodeToString(Told.serializer(), told).encodeToByteArray())
+    }
+
+    fun gone(
+        context: Context,
+        tag: String,
+    ) = Paired.send(context, Paired.GONE, tag.encodeToByteArray())
+
+    /** What the watch sends, which arrives away from the screen. */
+    fun heard(
+        context: Context,
+        path: String,
+        data: ByteArray,
+    ) {
+        when (path) {
+            Paired.ENTER -> {
+                val invitation = Wire.encodeToString(Invitation.serializer(), invitation(context))
+                Paired.send(context, Paired.ENTRY, invitation.encodeToByteArray())
+            }
+
+            Paired.ANSWERED -> {
+                Notices.cancel(context, data.decodeToString())
+            }
+        }
+    }
+
+    /** A code of the server for the watch: only with the phone unlocked, in the hand of who has it. */
+    private fun invitation(context: Context): Invitation {
+        val graph = context.graph
+        val session = graph.session
+        if (session == null || context.getSystemService(KeyguardManager::class.java).isDeviceLocked) return Invitation()
+        val letGo = graph.hold()
+        // Nothing waits for this on the screen, and the server may take a while.
+        val code =
+            runBlocking {
+                withTimeoutOrNull(CODE_WAIT_MS) {
+                    suspendCancellableCoroutine { asked ->
+                        graph.tell {
+                            ask(Commands.pair()) { reply ->
+                                val made = reply.body["pairing"]?.let { Wire.decodeFromJsonElement(Pairing.serializer(), it) }
+                                if (asked.isActive) asked.resume(made?.code)
+                            }
+                        }
+                    }
+                }
+            }
+        letGo()
+        return if (code == null) Invitation() else Invitation(session.server.origin, code, session.server.print)
+    }
+}

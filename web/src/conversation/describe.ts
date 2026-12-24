@@ -93,7 +93,9 @@ export function describe(
       const ofMonth = activity.of === 'all' ? t.pill.limitOfAll : t.pill.limit
       const ofDay = activity.of === 'all' ? t.pill.limitOfAllDay : t.pill.limitOfDay
       const limit = activity.day ? ofDay : ofMonth
-      return { title: limit(name), detail: t.pill.limitValue(usd(activity.usedUsd, activity.estimated), usd(activity.limitUsd)) }
+      const { usedUsd, limitUsd, estimated } = activity
+      const told = usedUsd !== undefined && limitUsd !== undefined
+      return { title: limit(name), detail: told ? t.pill.limitValue(usd(usedUsd, estimated), usd(limitUsd)) : '' }
     }
   }
 }

@@ -10,8 +10,8 @@ import anarchy.app.ui.Say
 import anarchy.app.ui.Tag
 import anarchy.app.ui.Toggle
 import anarchy.shared.contract.Automation
+import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Listed
-import anarchy.shared.contract.PageCommands
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
@@ -60,7 +60,7 @@ fun AutomationsScreen(
     fun turn(
         automation: Automation,
         on: Boolean,
-    ) = activity.graph.tell { write(PageCommands.setAutomation(automation.id, on)) }
+    ) = activity.graph.tell { write(Commands.setAutomation(automation.id, on)) }
 
     val actions =
         @Composable {

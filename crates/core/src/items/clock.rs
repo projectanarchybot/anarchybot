@@ -84,9 +84,9 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
         inner.end_idle_unkept().await;
         match inner.take_due_tidying(now()).await {
             // It waits for a model, and the clock waits for nobody.
-            Ok(looks) if !looks.is_empty() => {
+            Ok(due) if !due.is_empty() => {
                 let inner_of_looks = Arc::clone(&inner);
-                inner.spawn(async move { inner_of_looks.judge(looks, now()).await });
+                inner.spawn(async move { inner_of_looks.judge(due, now()).await });
             }
             Ok(_) => {}
             Err(error) => log("could not tidy the memory", &error),
@@ -261,7 +261,7 @@ mod tests {
     use anyhow::{Context, Result};
     use serde_json::Map;
 
-    use super::*;
+    use super::{super::change::Writing, *};
 
     fn at(text: &str) -> Result<i64> {
         let zone = TimeZone::get("America/Sao_Paulo")?;
@@ -358,6 +358,23 @@ mod tests {
         Ok(())
     }
 
+    /// A medicine of two doses a day, until the end of `until`.
+    fn two_a_day(until: &str) -> Result<Item> {
+        let mut item = Item {
+            repeat: Some(Repeat {
+                every: Period::Day,
+                weekdays: Vec::new(),
+                month_day: None,
+                month: None,
+                times: vec!["08:00".to_owned(), "20:00".to_owned()],
+                until: Some(until.to_owned()),
+            }),
+            ..thing("medicine", "2027-03-01T08:00")?
+        };
+        item.data.insert("until".to_owned(), until.into());
+        Ok(item)
+    }
+
     #[test]
     fn a_medicine_is_told_until_its_last_day_and_not_what_was_taken_before() -> Result<()> {
         for name in ["America/Sao_Paulo", "Pacific/Auckland"] {
@@ -367,17 +384,8 @@ mod tests {
                 zone: name.to_owned(),
                 due_at,
                 remind_at: due_at,
-                repeat: Some(Repeat {
-                    every: Period::Day,
-                    weekdays: Vec::new(),
-                    month_day: None,
-                    month: None,
-                    times: vec!["08:00".to_owned(), "20:00".to_owned()],
-                    until: Some("2027-03-02".to_owned()),
-                }),
-                ..thing("medicine", "2027-03-01T08:00")?
+                ..two_a_day("2027-03-02")?
             };
-            item.data.insert("until".to_owned(), "2027-03-02".into());
             // The one of the last morning was taken the night before.
             item.data
                 .insert("marks".to_owned(), serde_json::json!(["2027-03-02 08:00"]));
@@ -401,6 +409,38 @@ mod tests {
             assert_eq!(tellings, ["01 08:00", "01 20:00", "02 20:00"], "{name}");
             assert_eq!(done_at, schedule::end_of(&zone, "2027-03-02"), "{name}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_dose_marked_before_its_hour_is_not_told_and_one_taken_back_is() -> Result<()> {
+        let writing = Writing {
+            sight: None,
+            divides: None,
+            zone: TimeZone::get("America/Sao_Paulo")?,
+            zone_name: "America/Sao_Paulo".to_owned(),
+            now: at("2027-03-01T07:00")?,
+            by: "Ana".to_owned(),
+            conversation_id: None,
+        };
+        let item = two_a_day("2027-03-01")?;
+        let morning = item.remind_at.context("no time")?;
+        // Minutes after the hour of the morning dose.
+        let evening = 12 * 60;
+
+        let taken = writing.mark(item, true, Some("08:00"))?;
+        assert_eq!(tellings(taken.clone(), None), [0]);
+        assert_eq!(taken.remind_at, Some(morning + evening * MINUTE));
+
+        let back = writing.mark(taken, false, Some("08:00"))?;
+        assert_eq!(back.remind_at, Some(morning));
+        assert_eq!(tellings(back.clone(), None), [0, evening]);
+
+        // The one still to come is left where it is, and not told while it is marked.
+        let ahead = writing.mark(back, true, Some("20:00"))?;
+        assert_eq!(tellings(ahead.clone(), None), [0]);
+        let back = writing.mark(ahead, false, Some("20:00"))?;
+        assert_eq!(tellings(back, None), [0, evening]);
         Ok(())
     }
 

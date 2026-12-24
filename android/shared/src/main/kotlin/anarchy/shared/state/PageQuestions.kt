@@ -45,22 +45,22 @@ object PageQuestions {
 
     val mailAccounts = Question("mailAccounts", "mailAccounts", PageCommands.mailAccounts())
     val inbox = Question("mail", "mail", PageCommands.mailList())
-    val mailDrafts = Question("mailDrafts", "mailDrafts", PageCommands.mailDrafts())
+    val mailDrafts = Question("mailDrafts", "mailDrafts", Commands.mailDrafts())
     val mailAwaited = Question("mailAwaited", "mailAwaited", PageCommands.mailAwaited())
 
     fun mailMessage(id: String) = Question("mailMessage:$id", "mailMessage", PageCommands.mailMessage(id))
 
-    val routines = Question("routines", "routines", PageCommands.routines())
+    val routines = Question("routines", "routines", Commands.routines())
     val waits = Question("waits", "waits", PageCommands.waits())
     val flows = Question("flows", "flows", PageCommands.flows())
-    val automations = Question("automations", "automations", PageCommands.automations())
+    val automations = Question("automations", "automations", Commands.automations())
 
     fun usage(
         month: String,
         offset: Int,
     ) = Question("usage:$month", "usage", SettingsCommands.usage(month, offset))
 
-    val accountLimits = Question("accountLimits", "accountLimits", SettingsCommands.accountLimits())
+    val accountLimits = Question("accountLimits", "accountLimits", Commands.accountLimits())
     val settings = Question("settings", "settings", SettingsCommands.settings())
     val people = Question("people", "people", SettingsCommands.people())
 

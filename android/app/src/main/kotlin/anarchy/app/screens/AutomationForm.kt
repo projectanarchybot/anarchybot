@@ -10,6 +10,7 @@ import anarchy.app.ui.Say
 import anarchy.app.ui.Sheet
 import anarchy.app.ui.Switch
 import anarchy.shared.contract.Automation
+import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Condition
 import anarchy.shared.contract.Listed
 import anarchy.shared.contract.PageCommands
@@ -123,7 +124,7 @@ private fun AutomationFields(
     fun turn(value: Boolean) {
         if (automation == null) return change(draft.copy(on = value))
         activity.graph.tell {
-            write(PageCommands.setAutomation(automation.id, value))
+            write(Commands.setAutomation(automation.id, value))
             read(PageQuestions.automations)
         }
     }

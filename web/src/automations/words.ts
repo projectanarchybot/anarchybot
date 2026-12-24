@@ -7,6 +7,6 @@ export const moment = (at: number, now: number): string => t.automations.moment(
 
 export function reasonOf({ reason }: AutomationRun, engine: string): string {
   // Only the reasons that have words of their own: what a tool said by itself is in the conversation.
-  if (!reason || reason === 'other') return t.automations.unknownReason
+  if (!reason || reason === 'other' || reason === 'off') return t.automations.unknownReason
   return t.pill.failure[reason](engine)
 }

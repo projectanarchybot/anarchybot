@@ -52,10 +52,13 @@ function contact(item: Item, now: number): RowView {
   const birthday = textOf(item, 'birthday')
   const soon = birthday ? birthdayIn(birthday, now) : undefined
   const tone = LETTER_TONES[(item.title.codePointAt(0) ?? 0) % LETTER_TONES.length]!
+  const talked = textOf(item, 'last_talked')
+  // A birthday that is near says more than the last time they talked.
+  const next = soon !== undefined && soon <= 30 ? t.things.birthdayIn(soon) : talked ? t.things.talked(Math.max(0, -daysUntil(talked, now))) : undefined
   return {
     lead: { letter: item.title.slice(0, 1).toUpperCase(), tone },
     title: item.title,
-    sub: sentences([textOf(item, 'how_known'), soon !== undefined && soon <= 30 ? t.things.birthdayIn(soon) : undefined]),
+    sub: sentences([textOf(item, 'how_known'), next]),
   }
 }
 
@@ -74,7 +77,10 @@ function upkeep(item: Item, now: number): RowView {
   const km = item.data.km as number | undefined
   const when = item.day ? t.things.on(dayLabel(item.day, now)) : undefined
   const lead: Lead = textOf(item, 'of') === 'car' ? { icon: more.car, tone: 'orange' } : lookOf('upkeep')
-  return { lead, title: item.title, sub: sentences([km === undefined ? undefined : t.things.atKm(km), when]) }
+  const shown = item.data.km_now as number | undefined
+  // How far is left, once the person said what the car shows; otherwise, at how far it is due.
+  const distance = km === undefined ? undefined : shown !== undefined && shown < km ? t.things.kmLeft(km - shown) : t.things.atKm(km)
+  return { lead, title: item.title, sub: sentences([distance, when]) }
 }
 
 export const doneToday = (item: Item): boolean => ((item.data.marks as string[] | undefined) ?? []).includes(today())

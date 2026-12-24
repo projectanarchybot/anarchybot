@@ -34,6 +34,7 @@ mod driving;
 mod engines;
 mod error;
 mod event;
+mod extension;
 mod family_note;
 mod flows;
 mod folders;
@@ -89,6 +90,7 @@ mod secrets;
 mod seen;
 mod sharing;
 mod shelf;
+mod shortcuts;
 mod signin;
 mod sites;
 mod skills;
@@ -96,6 +98,7 @@ mod sources;
 mod spent;
 mod steering;
 mod steps;
+mod sure_forms;
 mod tables;
 mod team;
 mod teams;
@@ -149,6 +152,7 @@ pub use acp_tools::{
 };
 pub use adjusting::{Look, Setting};
 pub use agent_browser::{Browsing, bot_of_profile};
+pub use anarchy_browser::{Ask, Ending, Tab, Wanted};
 pub use anarchy_store::{Looking, Pace};
 pub use anarchy_tools::{LinkCard, ServiceProblem};
 pub use anarchy_voice::{
@@ -173,6 +177,7 @@ pub use defaults::{Account, BotDefaults, BotWays, FileUse, Followers, Way, Ways}
 pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
+pub use extension::Shared;
 pub use in_day::ToolState;
 pub use included::Included;
 pub use items::{ItemInput, forget_sealed};
@@ -737,15 +742,9 @@ impl Core {
             self.inner.signals(turn).await.stop.cancel();
         }
         self.inner.turns_ended();
+        self.inner.hang_up(|_, agent_id| *agent_id == id).await;
         // What it was signed in to goes with it, for everyone.
-        self.inner
-            .forget_browsers(|pair| pair.agent_id == id)
-            .await?;
-        for name in [id.to_string(), format!("{id}@")] {
-            if let Err(error) = self.inner.browsers.forget(&name).await {
-                log("could not erase the browser of an agent", &error);
-            }
-        }
+        self.inner.sweep_browsers().await?;
         // The line moved where nothing was running for it to tell by itself.
         for conversation_id in removal.left_line {
             self.inner.tell_activities(&conversation_id, None).await;
@@ -909,6 +908,9 @@ impl Core {
             inner.store.conversation(id.clone()),
             inner.team_of(Some(sender(&message))),
         )?;
+        if !guest && inner.done_without_a_bot(&id, &message).await? {
+            return Ok(());
+        }
         let order = inner.order.lock().await;
         // What is said in a meeting is of it, whatever it seems to be about.
         let meeting = inner.store.going_meeting(id.clone()).await?;

@@ -183,25 +183,12 @@ object PageCommands {
 
     fun mailMessage(id: String) = plain("mailMessage") { put("id", id) }
 
-    fun mailDrafts() = plain("mailDrafts")
-
     fun mailAwaited() = plain("mailAwaited")
 
     /** `draft` has what changes of it; a new one has no id. */
     fun putMailDraft(draft: JsonObject) = plain("putMailDraft") { put("draft", draft) }
 
     fun removeMailDraft(id: String) = plain("removeMailDraft") { put("id", id) }
-
-    /** `changedAt` is that of the draft as seen: one changed since is not sent. */
-    fun sendMailDraft(
-        id: String,
-        changedAt: Long,
-        chaseDays: Int? = null,
-    ) = plain("sendMailDraft") {
-        put("id", id)
-        put("changedAt", changedAt)
-        chaseDays?.let { put("chaseDays", it) }
-    }
 
     /** `to` is `archive` or the name of a folder. */
     fun sortMail(
@@ -216,11 +203,7 @@ object PageCommands {
 
     fun unsubscribeMail(id: String) = plain("unsubscribeMail") { put("id", id) }
 
-    fun routines() = plain("routines")
-
     fun putRoutine(routine: JsonObject) = plain("putRoutine") { put("routine", routine) }
-
-    fun runRoutine(id: String) = plain("runRoutine") { put("id", id) }
 
     fun removeRoutine(id: String) = plain("removeRoutine") { put("id", id) }
 
@@ -257,17 +240,7 @@ object PageCommands {
         put("message", written(messageId, text, false))
     }
 
-    fun automations() = plain("automations")
-
     fun putAutomation(automation: JsonObject) = plain("putAutomation") { put("automation", automation) }
-
-    fun setAutomation(
-        id: String,
-        on: Boolean,
-    ) = plain("setAutomation") {
-        put("id", id)
-        put("on", on)
-    }
 
     fun removeAutomation(id: String) = plain("removeAutomation") { put("id", id) }
 

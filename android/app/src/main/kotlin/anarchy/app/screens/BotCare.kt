@@ -69,7 +69,7 @@ internal fun BotCare(
                 val pause =
                     Choice(if (paused) pages.teamCare_resume else pages.teamCare_pauseTomorrow) {
                         val until = tomorrowMorning().takeUnless { paused }
-                        activity.change(BotCommands.pause(bot.id, until), failed)
+                        activity.change(Commands.pause(listOf(bot.id), until), failed)
                     }
                 // The one the person talks to first is never out of the lists nor out of work.
                 listOfNotNull(

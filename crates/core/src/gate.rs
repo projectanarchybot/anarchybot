@@ -829,7 +829,10 @@ impl<'a> Draft<'a> {
         match read.await {
             Ok((agent, trusts, seen)) => {
                 let now = (agent.profile.autonomy, &agent.profile.tools);
-                let (autonomy, tools) = policy::still(profile.autonomy, &profile.tools, now);
+                let (autonomy, mut tools) = policy::still(profile.autonomy, &profile.tools, now);
+                // A tab the person gave is a browser the bot has, for as long as it has it.
+                let conversation = &self.turn.conversation_id;
+                tools.browser |= self.inner.holds_tab(self.turn.id, conversation, id).await;
                 Some(May {
                     autonomy,
                     tools,

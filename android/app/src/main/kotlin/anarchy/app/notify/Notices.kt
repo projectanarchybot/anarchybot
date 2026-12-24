@@ -6,6 +6,8 @@ package anarchy.app.notify
 import anarchy.app.EXTRA_PLACE
 import anarchy.app.MainActivity
 import anarchy.app.graph
+import anarchy.app.wear.Watch
+import anarchy.shared.R as Shared
 import anarchy.shared.contract.Agent
 import anarchy.shared.contract.Request
 import anarchy.shared.generated.DarkPalette
@@ -27,7 +29,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.graphics.drawable.IconCompat
-import anarchy.shared.R as Shared
 
 private const val REQUESTS = "requests"
 private const val ANSWERS = "answers"
@@ -176,6 +177,8 @@ object Notices {
             builder.addAction(answer(context, notice, it, "once", words.authorize))
         }
         context.getSystemService(NotificationManager::class.java).notify(notice.tag, 0, builder.build())
+        // The watch shows its own, so that it can answer it; what only repeats is not sent again.
+        if (!notice.quiet) Watch.told(context, notice)
     }
 
     /** Whose message it is: the bot of the conversation, or else the person's own, who takes an answer to what has none. */
@@ -261,7 +264,10 @@ object Notices {
     fun cancel(
         context: Context,
         tag: String,
-    ) = context.getSystemService(NotificationManager::class.java).cancel(tag, 0)
+    ) {
+        context.getSystemService(NotificationManager::class.java).cancel(tag, 0)
+        Watch.gone(context, tag)
+    }
 
     fun forget(context: Context) = context.getSystemService(NotificationManager::class.java).cancelAll()
 

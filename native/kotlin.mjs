@@ -242,20 +242,27 @@ ${paths.join('\n')}
 `
 }
 
-/** Names for what only a resource may name. The system reads them in its language. */
+/**
+ * Names for what only a resource may name. The system reads them in its language. Each of the two apps
+ * uses some of them and is linted with them all.
+ */
 function strings(names) {
   const escaped = (value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replace(/[\\'"]/g, '\\$&')
   const lines = names.map(([name, word]) => `    <string name="${name}">${escaped(word.value)}</string>`)
-  return `<resources>\n${lines.join('\n')}\n</resources>\n`
+  return `<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">\n${lines.join('\n')}\n</resources>\n`
 }
 
+/** What the apps say under any of `groups`, named without the `app_` in front. */
+const inside = (said, ...groups) =>
+  Object.entries(said)
+    .filter(([name]) => groups.some((group) => name.startsWith(`app_${group}_`)))
+    .map(([name, word]) => [name.slice('app_'.length), word])
+
 /** The names and the lines the system shows in its list of widgets. */
-const widgetNames = (said) =>
-  strings(
-    Object.entries(said)
-      .filter(([name]) => name.startsWith('app_widgetName_') || name.startsWith('app_widgetAbout_'))
-      .map(([name, word]) => [name.slice('app_'.length), word]),
-  )
+const widgetNames = (said) => strings(inside(said, 'widgetName', 'widgetAbout'))
+
+/** The names of the cards of the watch on its face. */
+const watchNames = (said) => strings(inside(said, 'watch_label'))
 
 /** The names of the shortcuts of the icon. */
 const shortcutNames = (said) =>
@@ -268,6 +275,8 @@ function resources({ launcher: { circles, background } }, { pt, en }) {
     'values-pt/widget_names.xml': widgetNames(pt),
     'values/shortcut_names.xml': shortcutNames(en),
     'values-pt/shortcut_names.xml': shortcutNames(pt),
+    'values/watch_names.xml': watchNames(en),
+    'values-pt/watch_names.xml': watchNames(pt),
     'values/launcher.xml': `<resources>\n    <color name="launcher_background">${background}</color>\n</resources>\n`,
     'drawable/launcher_front.xml': mark(circles, 108, 56, (held) => held),
     'drawable/launcher_one_color.xml': mark(circles, 108, 56, white),

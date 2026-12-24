@@ -248,7 +248,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AnswerOffer { .. }
         // One's own first bot, which someone invited makes too, or leaves for later.
         | Command::StartAssistant { .. }
-        | Command::BotLater => Role::Member,
+        | Command::BotLater
+        // Gives a bot one's own browser, which whoever only reads does not.
+        | Command::LinkExtension => Role::Member,
         // The people and how the bots work for everybody, without seeing what is private.
         Command::AddBot { .. }
         // As many bots as it has.
@@ -399,7 +401,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 353);
+        assert_eq!(kinds.len(), 354);
         Ok(())
     }
 }

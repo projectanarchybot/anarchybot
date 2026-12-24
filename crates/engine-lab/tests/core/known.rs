@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use anarchy_core::SpokenLanguage;
-use anarchy_store::{Fact, Learned, PersonId, ProjectId, Sight, Verdict};
+use anarchy_store::{Fact, Learned, PersonId, ProjectId, Sight, TidyEvery, Verdict};
 use anyhow::Context;
 use serde_json::json;
 
@@ -90,11 +90,69 @@ async fn what_a_bot_only_supposed_is_told_as_supposed_until_confirmed() -> Resul
     Ok(())
 }
 
-#[tokio::test]
-async fn tidying_asks_only_with_candidates_and_only_once_a_week() -> Result<()> {
+/// Nina with one thing kept of a person who walks early, and where it was said.
+async fn an_early_walker() -> Result<(Team, AgentId, PathBuf, ConversationId)> {
     let (team, nina) = keeping().await?;
     let record = requests(&team)?;
     let id = converse_and_wait(&team, &nina, &note("Gosta de caminhar cedo", "told")).await?;
+    Ok((team, nina, record, id))
+}
+
+/// Says the same in other words, which is what tidying joins.
+async fn walks_said_again(team: &Team, id: &ConversationId, nina: &AgentId) -> Result<()> {
+    ask(team, id, nina, &note("Caminhar de manha faz bem", "told")).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_memory_is_tidied_as_often_as_its_person_chose() -> Result<()> {
+    let (team, nina, record, id) = an_early_walker().await?;
+    walks_said_again(&team, &id, &nina).await?;
+    named(&record).await?;
+    let now = i64::try_from(engine_lab::unix_nanos() / 1_000_000)?;
+    let owner = PersonId::owner();
+
+    let chosen = team.core.set_tidy_every(owner.clone(), TidyEvery::Never);
+    chosen.await?;
+    team.core.tidy_memory(now + 10 * WEEK).await?;
+    assert_eq!(starts(&record)?, 0, "never");
+
+    let chosen = team.core.set_tidy_every(owner.clone(), TidyEvery::Month);
+    chosen.await?;
+    team.core.tidy_memory(now + WEEK + 1).await?;
+    assert_eq!(starts(&record)?, 0, "not in a week");
+    team.core.tidy_memory(now + 5 * WEEK).await?;
+    assert_eq!(starts(&record)?, 1);
+    let (_, every) = team.core.findings(owner).await?;
+    assert_eq!(every, TidyEvery::Month);
+    Ok(())
+}
+
+#[tokio::test]
+async fn nothing_fades_for_who_never_tidies_when_the_turn_of_another_comes() -> Result<()> {
+    let (team, _) = keeping().await?;
+    let (ana, bia) = (PersonId::owner(), joined(&team, "Bia").await?);
+    for person in [&ana, &bia] {
+        let project = team.project_id.clone();
+        team.core
+            .import_memory(person.clone(), project, "- Prefere cha\n- Mora em Recife")
+            .await?;
+        team.core.answer_imports(person.clone(), true).await?;
+    }
+    let chosen = team.core.set_tidy_every(ana, TidyEvery::Never);
+    chosen.await?;
+
+    let now = i64::try_from(engine_lab::unix_nanos() / 1_000_000)?;
+    team.core.tidy_memory(now + 60 * WEEK).await?;
+    assert_eq!(facts(&team).await?.len(), 2);
+    let archived = team.core.facts(Some(bia), true, 0).await?;
+    assert_eq!(archived.len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn tidying_asks_only_with_candidates_and_only_once_a_week() -> Result<()> {
+    let (team, nina, record, id) = an_early_walker().await?;
     let week = i64::try_from(engine_lab::unix_nanos() / 1_000_000)? + WEEK + 1;
     // The first answer also has the conversation named, which is not tidying.
     named(&record).await?;
@@ -102,20 +160,17 @@ async fn tidying_asks_only_with_candidates_and_only_once_a_week() -> Result<()> 
     team.core.tidy_memory(week).await?;
     assert_eq!(starts(&record)?, 0, "one sentence has nothing to repeat");
 
-    ask(
-        &team,
-        &id,
-        &nina,
-        &note("Caminhar de manha faz bem", "told"),
-    )
-    .await?;
+    walks_said_again(&team, &id, &nina).await?;
     team.core.tidy_memory(week + 1).await?;
     assert_eq!(starts(&record)?, 0, "not twice in a week");
 
     team.core.tidy_memory(week + WEEK + 1).await?;
     assert_eq!(starts(&record)?, 1);
-    let (found, off) = team.core.findings(PersonId::owner()).await?;
-    assert!(!off);
+    // A week later nothing changed, so nothing is asked.
+    team.core.tidy_memory(week + 2 * WEEK + 2).await?;
+    assert_eq!(starts(&record)?, 1, "asked again of the same");
+    let (found, every) = team.core.findings(PersonId::owner()).await?;
+    assert_eq!(every, TidyEvery::Week);
     let finding = found.first().context("nothing found")?;
     assert_eq!(finding.suggestion, "Junto");
 

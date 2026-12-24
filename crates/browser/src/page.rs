@@ -426,7 +426,8 @@ impl Page {
             return;
         }
         match event.method.as_str() {
-            "Page.screencastFrame" => {
+            // One on its way when they were stopped is nobody's.
+            "Page.screencastFrame" if self.state().casting => {
                 let jpeg = params["data"]
                     .as_str()
                     .and_then(|data| STANDARD.decode(data).ok());

@@ -305,7 +305,7 @@ impl Inner {
     }
 
     /// Tells of a turn that did not begin, and who had a path going is told why.
-    async fn stopped_without_access(&self, barred: Barred) {
+    pub(crate) async fn stopped_without_access(&self, barred: Barred) {
         let Barred {
             conversation_id,
             person,
@@ -1009,7 +1009,9 @@ impl Inner {
         }
         let picture = picture.as_deref();
         // What ends every request, whether the tool has the conversation or is told it again.
+        let tab = self.tab_note(turn.id, &turn.conversation_id, &turn.agent.id);
         let last = self.driving.note(&turn.conversation_id).to_owned()
+            + tab.await
             + &day
             + &call
             + &prompt::beside(&turn.beside)
@@ -1204,10 +1206,16 @@ pub(crate) fn conclude(
         &turn.via,
         &outcome,
     );
-    let result = match outcome.status {
-        TurnStatus::Completed => TurnResult::Done,
-        TurnStatus::Interrupted => TurnResult::Stopped,
-        TurnStatus::Failed(failure) => TurnResult::Failed(translate(failure)),
+    let result = match (outcome.status, &turn.via) {
+        (TurnStatus::Completed, _) => TurnResult::Done,
+        (TurnStatus::Interrupted, _) => TurnResult::Stopped,
+        // It says what is switched off, rather than that a service failed.
+        (TurnStatus::Failed(_), Via::Off(name)) => TurnResult::Failed(Failure {
+            kind: FailureKind::Off,
+            message: name.clone(),
+            resets_at: None,
+        }),
+        (TurnStatus::Failed(failure), _) => TurnResult::Failed(translate(failure)),
     };
     TurnEnd {
         context: tokens(outcome.context),

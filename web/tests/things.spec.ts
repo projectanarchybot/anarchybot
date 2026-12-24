@@ -100,6 +100,13 @@ test('the search finds in every list', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Já li Como cuidar de suculentas' })).toHaveCount(0)
 })
 
+test('a contact says when the person talked with them, and the car how far is left', async ({ page }) => {
+  await open(page, '#/listas/@contact', 'things')
+  await expect(page.getByText('Oficina. Falou há 5 dias')).toBeVisible()
+  await open(page, '#/listas/@upkeep', 'things')
+  await expect(page.getByText('Faltam 400 km')).toBeVisible()
+})
+
 test('an empty app offers ready ones to begin from', async ({ page }) => {
   await open(page, '#/listas', 'day')
   await press(page, 'Usar Compras')

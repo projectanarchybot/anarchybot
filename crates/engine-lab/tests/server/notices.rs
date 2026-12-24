@@ -20,7 +20,7 @@ const TWO_HELD: &str = "anarchy: 2 avisos esperaram o fim do silêncio";
 /// Time enough for what would be done to have been done.
 const SETTLED: Duration = Duration::from_millis(500);
 
-fn subscribe(endpoint: &str) -> Value {
+pub(super) fn subscribe(endpoint: &str) -> Value {
     json!({
         "type": "subscribe", "endpoint": endpoint,
         "p256dh": P256DH, "auth": AUTH, "language": "pt",

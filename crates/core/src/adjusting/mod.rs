@@ -2,8 +2,12 @@
 //! the function the screen calls, and how it is undone.
 
 mod apply;
+mod bots;
 mod device;
 mod placing;
+mod quieter;
+mod services;
+mod several;
 mod tools;
 
 use anarchy_store::{BrowserId, PersonId, ProjectId, Role};
@@ -74,7 +78,6 @@ settings! {
     Providers = "providers",
     Connectors = "connectors",
     Models = "models",
-    Spending = "spending",
     Pin = "pin",
     Place = "place",
     TimeZone = "time_zone",
@@ -88,6 +91,23 @@ settings! {
     BotDefaults = "bot_defaults",
     Pause = "pause",
     Hide = "hide",
+    Silence = "silence",
+    RoutineSkip = "routine_skip",
+    NewBot = "new_bot",
+    BotName = "bot_name",
+    BotModel = "bot_model",
+    BotEffort = "bot_effort",
+    BotTools = "bot_tools",
+    Service = "service",
+    AccountInUse = "account_in_use",
+    LimitMonth = "limit_month",
+    LimitDay = "limit_day",
+    KeptPart = "kept_part",
+    Reserve = "reserve_bot",
+    Shortcuts = "shortcuts",
+    Listed = "listed",
+    Ticked = "ticked",
+    Reminded = "reminded",
 }
 
 /// What a setting is, for the tools and for the roles.
@@ -207,7 +227,6 @@ impl Setting {
             Self::Providers => on_screen("provedor provedores serviço provider"),
             Self::Connectors => on_screen("conector conectores app connector"),
             Self::Models => on_screen("modelo modelos model"),
-            Self::Spending => on_screen("gasto limite dinheiro spending limit budget"),
             Self::TimeZone => row(
                 Now,
                 Viewer,
@@ -244,6 +263,91 @@ impl Setting {
                 "on|off; which: name of a bot",
                 "esconder escondido mostrar lista bot hide hidden show list",
             ),
+            Self::Silence => row(
+                Now,
+                Viewer,
+                "until:YYYY-MM-DD|off",
+                "silêncio férias até dia silence vacation until mute",
+            ),
+            Self::RoutineSkip => row(
+                Now,
+                Member,
+                "until:YYYY-MM-DD|off; which: routine name, or all",
+                "rotina rotinas pausar até férias routine pause until vacation",
+            ),
+            Self::NewBot => row(
+                Shown,
+                Member,
+                "name of the new bot; which: what it is for",
+                "criar novo bot make create new",
+            ),
+            Self::BotName => row(
+                Now,
+                Member,
+                "new name; which: bot",
+                "bot renomear nome rename name",
+            ),
+            Self::BotModel => row(
+                Shown,
+                Member,
+                "opus|sonnet|haiku|a Codex model|<service> <model>; which: bot",
+                "bot modelo model trocar change",
+            ),
+            Self::BotEffort => row(
+                Shown,
+                Member,
+                "fast|balanced|careful; which: bot",
+                "bot esforço pensar rápido cuidadoso effort think fast careful",
+            ),
+            Self::BotTools => row(
+                Shown,
+                Member,
+                "files|commands|web|browser|calendar|mail:on|off; which: bot. on: only on screen",
+                "bot ferramentas tools arquivos files web agenda email",
+            ),
+            Self::Service => row(
+                Shown,
+                Owner,
+                "on|off; which: Claude, Codex, a service, a tool or an account",
+                "provedor conta serviço desligar ligar desativar ativar provider account codex claude",
+            ),
+            Self::AccountInUse => row(
+                Shown,
+                Owner,
+                "account name; which: Claude or Codex",
+                "conta em uso trocar account in use switch",
+            ),
+            Self::LimitMonth => row(
+                Now,
+                Owner,
+                "US dollars|off",
+                "gasto limite mês dinheiro spending limit month budget",
+            ),
+            Self::LimitDay => row(
+                Now,
+                Owner,
+                "US dollars|off",
+                "gasto limite dia dinheiro spending limit day budget",
+            ),
+            Self::KeptPart => row(
+                Now,
+                Owner,
+                "0-100, percent of each usage limit kept for the person",
+                "gasto limite reserva guardar para mim kept reserve part",
+            ),
+            Self::Reserve => row(
+                Shown,
+                Owner,
+                "opus|sonnet|haiku|a Codex model|<service> <model>|off",
+                "bot reserva quando falha provedor spare reserve fallback",
+            ),
+            Self::Shortcuts => row(
+                Now,
+                Owner,
+                "on|off",
+                "sem ia pedidos simples atalho shortcuts simple asks without",
+            ),
+            Self::Listed | Self::Ticked | Self::Reminded => row(Now, Member, "", ""),
         }
     }
 
@@ -262,11 +366,37 @@ impl Setting {
         match (self, to) {
             // Pausing is done at once.
             (Self::Routine | Self::Automation, "off") => Level::Now,
+            // A tool more is a power more: it is given on the screen.
+            (Self::BotTools, to) if to.ends_with(":on") => Level::Screen,
             // Working without showing the plan first is looser.
             (Self::PlanFirst, "off") => Level::Shown,
             // Work that was held starts again.
             (Self::Pause, "off") => Level::Shown,
             _ => self.row().level,
+        }
+    }
+
+    /// Not asked for by talking: only what a sure form of asking did, so that it can be undone.
+    pub(crate) fn internal(self) -> bool {
+        matches!(self, Self::Listed | Self::Ticked | Self::Reminded)
+    }
+
+    /// What changing it from a value to another takes: spending less is done at once, and more
+    /// waits for the yes of the owner.
+    pub(crate) fn level_from(self, before: &str, to: &str) -> Level {
+        let amount = |value: &str| value.parse::<f64>().ok();
+        match self {
+            Self::LimitMonth | Self::LimitDay => match (amount(before), amount(to)) {
+                (None, Some(_)) => Level::Now,
+                (Some(before), Some(to)) if to <= before => Level::Now,
+                _ => Level::Shown,
+            },
+            // Keeping more for the person leaves less to the bots.
+            Self::KeptPart => match (amount(before), amount(to)) {
+                (Some(before), Some(to)) if to >= before => Level::Now,
+                _ => Level::Shown,
+            },
+            _ => self.level(to),
         }
     }
 
@@ -321,8 +451,9 @@ impl Core {
         if by != adjusted.person && by != PersonId::owner() {
             return Err(CoreError::Invalid("this change is of someone else"));
         }
+        let many = (shown.setting == several::MANY).then_some(Setting::Silence);
         let (Some(setting), Some(before), Some(after)) = (
-            Setting::parse(&shown.setting),
+            many.or_else(|| Setting::parse(&shown.setting)),
             shown.before.as_deref(),
             shown.after.as_deref(),
         ) else {
@@ -343,14 +474,20 @@ impl Core {
             project: conversation.project_id,
             browser: adjusted.browser.clone(),
         };
-        let target = adjusted.target.as_deref();
-        let now_is = inner.current(setting, &of, target).await?.value;
-        if now_is != after {
-            return Ok(Some(now_is));
-        }
         let kept = adjusted.kept.as_ref();
-        if let Some(event) = inner.set(setting, &of, target, before, kept).await? {
-            inner.tell(event);
+        if shown.setting == several::MANY {
+            if let Some(since) = inner.undo_several(&of, kept).await? {
+                return Ok(Some(since));
+            }
+        } else {
+            let target = adjusted.target.as_deref();
+            let now_is = inner.current(setting, &of, target).await?.value;
+            if now_is != after {
+                return Ok(Some(now_is));
+            }
+            if let Some(event) = inner.set(setting, &of, target, before, kept).await? {
+                inner.tell(event);
+            }
         }
         inner.store.undone_adjustment(id, now()).await?;
         let mut shown = adjusted.shown;
@@ -381,6 +518,19 @@ mod tests {
     }
 
     #[test]
+    fn spending_less_is_done_at_once_and_more_is_shown() {
+        let limit = Setting::LimitMonth;
+        assert_eq!(limit.level_from("off", "50"), Level::Now);
+        assert_eq!(limit.level_from("100", "50"), Level::Now);
+        assert_eq!(limit.level_from("50", "100"), Level::Shown);
+        assert_eq!(limit.level_from("50", "off"), Level::Shown);
+        assert_eq!(Setting::KeptPart.level_from("10", "40"), Level::Now);
+        assert_eq!(Setting::KeptPart.level_from("40", "10"), Level::Shown);
+        assert_eq!(Setting::BotTools.level("web:on"), Level::Screen);
+        assert_eq!(Setting::BotTools.level("web:off"), Level::Shown);
+    }
+
+    #[test]
     fn every_setting_is_found_by_its_key_and_what_is_secret_is_only_on_the_screen() {
         for &setting in Setting::ALL {
             assert_eq!(Setting::parse(setting.key()), Some(setting));
@@ -395,7 +545,6 @@ mod tests {
             Setting::Providers,
             Setting::Connectors,
             Setting::Models,
-            Setting::Spending,
             Setting::Outside,
             Setting::Program,
             Setting::Restart,

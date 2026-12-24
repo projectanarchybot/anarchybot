@@ -656,7 +656,7 @@ export type Switched = { account: string; why: 'limit' | 'changed' | 'spare' | '
 
 export type Chosen = { agentId: string; why: 'last' | 'role' | 'only' }
 
-export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'unasked' | 'other'
+export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'unasked' | 'off' | 'other'
 
 /** What one agent is doing in a conversation. An agent with nothing to show has no activity. */
 export type Activity = { agentId: string } & (
@@ -672,7 +672,8 @@ export type Activity = { agentId: string } & (
   | { state: 'paused'; until: number; down?: true; kept?: true }
   /** `message` is technical, shown only when the kind says nothing. */
   | { state: 'failed'; kind: FailureKind; message: string; resetsAt?: number }
-  | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all'; estimated?: true; day?: true }
+  /** The amounts are not told to who only looks. */
+  | { state: 'limit'; usedUsd?: number; limitUsd?: number; of: 'agent' | 'all'; estimated?: true; day?: true }
 )
 
 export type DiffLine = { number: number; kind: 'same' | 'added' | 'removed'; text: string }
@@ -1344,7 +1345,9 @@ export type Finding = {
   suggestion: string
 }
 
-export type Findings = { list: Finding[]; off: boolean }
+/** How often the memory of a person is tidied. */
+export type TidyEvery = 'never' | 'week' | 'month'
+export type Findings = { list: Finding[]; every: TidyEvery }
 
 /** A page with the words searched for, and the piece of it around them. */
 export type PageFound = { id: string; title: string; before: string; match: string; after: string }
@@ -1580,8 +1583,8 @@ export type Backup = {
   copies: { name: string; at: number; bytes: number }[]
 }
 
-/** `by` is whose browser it is, absent for the owner. */
-export type Session = { id: string; name: string; at: number; current?: true; by?: string }
+/** `by` is whose browser it is, absent for the owner. `extension` marks the extension in a browser, which only gives tabs. */
+export type Session = { id: string; name: string; at: number; current?: true; by?: string; extension?: true }
 
 export type NoticeWay = 'push' | 'telegram' | 'whatsapp'
 
@@ -1761,7 +1764,12 @@ export type Places = {
 export type Pairing = { code: string; seconds: number; url?: string }
 
 /** Turning the private network or the one of the house on takes the code of the program, always. */
-export type PlacesQuestion = { type: 'places' } | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string } | { type: 'pair' }
+export type PlacesQuestion =
+  | { type: 'places' }
+  | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string }
+  | { type: 'pair' }
+  /** A code for the extension, typed in it with the address it is answered with. */
+  | { type: 'linkExtension' }
 
 /** What the computer of the server has. */
 export type Computer = {
@@ -1930,7 +1938,14 @@ export type Look = {
 export type Adjustment = { id: string; setting: string; name?: string; before?: string; after?: string; undone: boolean }
 
 /** A change that waits for a yes. */
-export type Proposed = { setting: string; name?: string; before: string; after: string }
+export type Proposed = {
+  setting: string
+  name?: string
+  before: string
+  after: string
+  /** The other lines of a card that changes more than one thing. */
+  also?: Proposed[]
+}
 
 /** What can be put in order. */
 export type Arrangeable = 'bot' | 'group' | 'app' | 'made' | 'unread'
@@ -2479,6 +2494,8 @@ export type Pace = {
   planFirst: boolean
   learns: boolean
   outsideOnTouch: boolean
+  /** The simplest requests are done without any bot. */
+  shortcuts: boolean
 }
 
 export type FileUse = 'none' | 'read' | 'careful' | 'ask' | 'act'
@@ -2651,7 +2668,7 @@ export type KnownQuestion =
   | { type: 'memoryFindings' }
   /** `join` takes the suggestion, `one` or `other` the one that holds. */
   | { type: 'answerFinding'; id: string; verdict: 'join' | 'one' | 'other' | 'neither' }
-  | { type: 'setTidying'; off: boolean }
+  | { type: 'setTidying'; every: TidyEvery }
   | { type: 'keepDocument'; attachmentId: string; title?: string }
   | { type: 'documentFiles' }
 
@@ -2959,6 +2976,7 @@ export const ANSWERED_IN = {
   setPrivate: 'places',
   setNetwork: 'places',
   pair: 'pairing',
+  linkExtension: 'pairing',
   computer: 'computer',
   upkeep: 'upkeep',
   setAutostart: 'upkeep',
@@ -3206,3 +3224,65 @@ export interface Connection {
   callPicture?(jpeg: Uint8Array): void
   linkQuality?(): LinkQuality
 }
+
+/** What the extension says on its own channel, `/extension`, which only its key or a code opens. */
+export type ExtensionSaid =
+  | { type: 'link'; code: string }
+  | { type: 'hello'; key: string }
+  /** Gives the tab at `url` to the bot, with what is wanted of it, in the words of the person. */
+  | { type: 'give'; url: string; text: string }
+  | { type: 'keep'; url: string; title: string }
+  /** Learns that the person visited the page, on a site they chose, into their list `list`. */
+  | { type: 'learn'; list: string; url: string; title: string }
+  /** `person`: "Take over", or the tab was closed. `touched`: the person used the page. `left`: it went elsewhere. */
+  | { type: 'take'; why: 'person' | 'touched' | 'left' }
+  | { type: 'answer'; id: number; value: TabPage | TabDone | TabShot | LastPressed | null }
+
+export type ExtensionBot = { name: string; shape: AgentShape; color: AgentColor }
+
+export type ExtensionTold =
+  | { type: 'linked'; key: string }
+  /** The key or the code is not good: the extension forgets what it has. */
+  | { type: 'refused' }
+  | { type: 'ready'; bot: ExtensionBot | null }
+  | { type: 'given'; bot: ExtensionBot; conversation: string }
+  | { type: 'doing'; activity: Activity | null }
+  | { type: 'ask'; id: number; wanted: TabWanted }
+  | { type: 'ended' }
+  | { type: 'kept' }
+  | { type: 'failed'; why: 'noBot' | 'page' | 'other' }
+
+/** What the server asks of the tab that was given. A `node` is one of the last snapshot. */
+export type TabWanted =
+  | { kind: 'snapshot'; styles: string[] }
+  | { kind: 'click'; node: number }
+  | { kind: 'type'; node: number; text: string; submit: boolean }
+  | { kind: 'choose'; node: number; option: string }
+  | { kind: 'press'; key: string }
+  | { kind: 'scroll'; down: boolean }
+  | { kind: 'back' }
+  | { kind: 'open'; url: string }
+  | { kind: 'last'; node: number }
+  | { kind: 'picture'; hide: number[] }
+
+/** A node of the page, after the one that holds it, which `parent` places in the list. */
+export type TabNode = {
+  id: number
+  parent?: number
+  name: string
+  /** Names and values, one after the other. */
+  attributes?: string[]
+  text?: string
+  /** Never of a field only the person types in. */
+  value?: string
+  states?: ('checked' | 'disabled' | 'required' | 'expanded' | 'selected')[]
+  /** The values of the styles asked for. */
+  style?: string[]
+  bounds?: [number, number, number, number]
+}
+export type TabPage = { url: string; title: string; nodes: TabNode[]; focused?: number }
+export type TabDone = { done: true } | { done: false; why?: 'covered' | 'hidden' | 'secret' | 'field' | 'back' | 'gone'; options?: string[] }
+/** A JPEG in base64, or nothing when the tab could not be pictured. */
+export type TabShot = { data?: string }
+/** What pressing a button would send, read by the same script the browser of a bot runs. */
+export type LastPressed = { fields: [string, string][]; totals: string[]; state: string }

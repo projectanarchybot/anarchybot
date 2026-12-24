@@ -237,13 +237,13 @@ impl Core {
         .await
     }
 
-    async fn new_bot_engine(&self) -> Result<(Engine, String), CoreError> {
+    pub(crate) async fn new_bot_engine(&self) -> Result<(Engine, String), CoreError> {
         if let Some((engine, model)) = self.inner.store.new_bot().await? {
             let usable = match self.inner.store.via_of(engine, model.clone()).await? {
                 Via::Account(_) => self.connected_engine().await.ok() == Some(engine),
                 Via::Provider(_) => true,
                 Via::Tool(tool) => tool.signed_in,
-                Via::Gone => false,
+                Via::Gone | Via::Off(_) => false,
             };
             if usable {
                 return Ok((engine, model));
@@ -254,7 +254,7 @@ impl Core {
     }
 
     /// The model a program answers with when none was chosen.
-    async fn usual_model(&self, engine: Engine) -> Result<String, CoreError> {
+    pub(crate) async fn usual_model(&self, engine: Engine) -> Result<String, CoreError> {
         match engine {
             Engine::Claude => Ok(CLAUDE_MODELS[0].to_owned()),
             Engine::Codex => {
@@ -270,10 +270,12 @@ impl Core {
 
     async fn connected_engine(&self) -> Result<Engine, CoreError> {
         let statuses = self.account_statuses(false).await?;
+        let off = self.inner.store.turned_off().await?;
         let connected = |engine| {
             statuses.iter().any(|status| {
                 status.account.engine == engine
                     && status.account.chosen
+                    && !off.contains(status.account.id.as_str())
                     && (status.signed_in || status.account.key.is_some())
             })
         };

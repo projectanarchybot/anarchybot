@@ -6,18 +6,16 @@ import anarchy.app.car.Library
 import anarchy.app.car.Templates
 import anarchy.app.notify.Notices
 import anarchy.app.notify.noticeOf
-import anarchy.app.voice.Player
+import anarchy.app.wear.Watch
 import anarchy.app.widgets.Shelf
 import anarchy.app.widgets.follow
 import anarchy.app.widgets.redraw
-import anarchy.shared.cache.Keeper
-import anarchy.shared.cache.SqliteStore
-import anarchy.shared.generated.Words
-import anarchy.shared.link.Door
+import anarchy.shared.link.Hears
 import anarchy.shared.link.LinkState
 import anarchy.shared.link.Server
-import anarchy.shared.look.wordsOf
+import anarchy.shared.state.Joined
 import anarchy.shared.state.Session
+import anarchy.shared.voice.Player
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
@@ -29,13 +27,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.time.ZoneId
 import java.util.Locale
 
 private const val GRACE_MS = 30_000L
@@ -43,7 +37,9 @@ private const val GRACE_MS = 30_000L
 /** The server lists this device by it (crates/server/src/access.rs). */
 val DEVICE = "anarchy-android (Android ${Build.VERSION.RELEASE})"
 
-class App : Application() {
+class App :
+    Application(),
+    Hears {
     lateinit var graph: Graph
         private set
 
@@ -59,6 +55,11 @@ class App : Application() {
         super.onConfigurationChanged(newConfig)
         graph.scope.launch { redraw(this@App) }
     }
+
+    override fun heard(
+        path: String,
+        data: ByteArray,
+    ) = Watch.heard(this, path, data)
 }
 
 val Context.graph: Graph get() = (applicationContext as App).graph
@@ -139,24 +140,13 @@ class Choices(
 
 class Graph(
     private val context: Context,
-) {
-    val keeper = Keeper(context)
-    private val store = SqliteStore(context)
-
-    /** One thing at a time, away from the screen: the session asks for it. */
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
-
+) : Joined(context, DEVICE) {
     val choices = Choices(context)
     val shelf = Shelf(context)
     private var following: Job? = null
 
     /** What sounds, whichever screen asked for it. */
     val player = Player()
-
-    var session by mutableStateOf<Session?>(null)
-        private set
-
-    private var holders = 0
 
     /** The one call of the car, while there is one: as the web keeps one in a tab. */
     @Volatile var carCall: CarCall? = null
@@ -194,20 +184,13 @@ class Graph(
     }
 
     init {
-        keeper.server()?.let { session = open(it) }
+        restore()
     }
 
-    fun language(): String = choices.language ?: Locale.getDefault().toLanguageTag()
+    override fun language(): String = choices.language ?: Locale.getDefault().toLanguageTag()
 
-    /** The language as the server takes it for the voice. */
-    fun spoken(): String = if (language().startsWith("pt")) "pt" else "en"
-
-    fun words(): Words = wordsOf(language())
-
-    fun door(print: String? = null) = Door(DEVICE, print)
-
-    private fun open(server: Server): Session {
-        val made = Session(door(server.print), server, store, scope, ZoneId.systemDefault().id)
+    override fun open(server: Server): Session {
+        val made = super.open(server)
         made.onLook = { setting, value ->
             when (setting) {
                 "theme" -> choices.theme(value)
@@ -222,36 +205,13 @@ class Graph(
         Templates.offer(context, on)
     }
 
-    /** Does something with the session, in its own thread. */
-    fun tell(action: suspend Session.() -> Unit) {
-        val now = session ?: return
-        scope.launch { now.action() }
-    }
-
-    /**
-     * The link is open while somebody needs it: a screen that is seen, a notice being answered or
-     * the connection the person asked to keep. What is given back lets go.
-     */
-    fun hold(): () -> Unit {
-        scope.launch { if (holders++ == 0) session?.start() }
-        var held = true
-        return {
-            scope.launch {
-                if (held) {
-                    held = false
-                    if (--holders == 0) session?.stop()
-                }
-            }
-        }
-    }
-
     /** The widgets follow the session from the moment the app can be asked for this graph. */
     fun follow() {
         following?.cancel()
         following = session?.let { scope.follow(context, it) }
     }
 
-    fun seen() {
+    fun onScreen() {
         if (choices.lock && leftAt != 0L && SystemClock.elapsedRealtime() - leftAt >= grace) locked = true
         visible = true
         known = null
@@ -269,7 +229,7 @@ class Graph(
     }
 
     /** What came in while the app was seen and was not answered is told as the app leaves the screen. */
-    fun unseen() {
+    fun offScreen() {
         visible = false
         leftAt = SystemClock.elapsedRealtime()
         player.stop()
@@ -285,35 +245,22 @@ class Graph(
             .forEach { Notices.show(context, words, noticeOf(it, state.agent(it.agentId).name, words)) }
     }
 
-    fun enter(server: Server) {
-        val before = session
-        keeper.keep(server)
-        val made = open(server)
-        session = made
+    override fun enter(server: Server) {
+        super.enter(server)
         follow()
-        scope.launch {
-            before?.stop()
-            if (holders > 0) made.start()
-        }
     }
 
     fun leave() {
-        val before = session ?: return
+        if (session == null) return
         carCall?.hangUp()
         Library.quiet()
         carTrial(false)
-        session = null
         following?.cancel()
-        keeper.forget()
         Notices.forget(context)
         // Nothing of the server stays on the screens of the device.
         shelf.forget()
-        scope.launch {
-            redraw(context)
-            before.unsubscribe()
-            before.stop()
-            store.erase()
-        }
+        forget { unsubscribe() }
+        scope.launch { redraw(context) }
     }
 }
 

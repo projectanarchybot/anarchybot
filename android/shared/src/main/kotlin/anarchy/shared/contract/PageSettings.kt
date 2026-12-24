@@ -121,8 +121,6 @@ object SettingsCommands {
         put("offset", offset)
     }
 
-    fun accountLimits() = plain("accountLimits")
-
     fun useAccount(id: String) = plain("useAccount") { put("id", id) }
 
     fun settings() = plain("settings")
@@ -185,15 +183,6 @@ object BotCommands {
     }
 
     fun removeAgent(agentId: String) = plain("removeAgent") { put("agentId", agentId) }
-
-    /** Until when they start nothing; without it, they go back to work. */
-    fun pause(
-        agentId: String,
-        until: Long? = null,
-    ) = plain("pause") {
-        put("agentIds", texts(listOf(agentId)))
-        until?.let { put("until", it) }
-    }
 
     /** What retiring a bot would leave to another. */
     fun retiring(agentId: String) = plain("retiring") { put("agentId", agentId) }

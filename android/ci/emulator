@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# What runs while an emulator is up: `flows`, with their pictures, or `measures`, with the profile of
-# the start. GRADLE_FLAGS, FLOWS_CODE, PAGES_CODE, MEASURE_CODE and CALENDAR come from the workflow. Each run of
-# Gradle has a limit of its own, short of the one of the step, so that the script ends and says what
-# held it.
+# What runs while an emulator is up: `flows`, with their pictures, `measures`, with the profile of
+# the start, or `watch`, the walk on the round screen. GRADLE_FLAGS, FLOWS_CODE, PAGES_CODE, MEASURE_CODE,
+# WATCH_CODE and CALENDAR come from the workflow. Each run of Gradle has a limit of its own, short of
+# the one of the step, so that the script ends and says what held it.
 set -uo pipefail
 cd android || exit 1
 failed=0
@@ -31,11 +31,24 @@ case $1 in
   flows)
     # The flows listen at 4111 on the device themselves, and reach the server behind it at 9111.
     adb reverse tcp:9111 tcp:4111
-    adb reverse tcp:9131 tcp:4131
+    adb reverse tcp:9141 tcp:4141
     try 22 :app:connectedDebugAndroidTest "$runner.port=4111" "$runner.behind=9111" \
       "$runner.code=$FLOWS_CODE" "$runner.calendar=$CALENDAR" \
-      "$runner.pagesPort=4131" "$runner.pagesBehind=9131" "$runner.pagesCode=$PAGES_CODE" \
+      "$runner.pagesPort=4141" "$runner.pagesBehind=9141" "$runner.pagesCode=$PAGES_CODE" \
       "$runner.timeout_msec=420000"
+    ;;
+  watch)
+    adb reverse tcp:9111 tcp:4131
+    # A watch turns its screen off by itself, and a screen that is off is not walked through.
+    adb shell settings put system screen_off_timeout 1800000
+    adb shell svc power stayon true
+    # And keeps a layer of its own over the screen while it gets ready, which takes the keys.
+    for _ in $(seq 60); do
+      adb logcat -d -s SysUI:D | grep "Completed init for MODE_TRAY_INIT" >/dev/null && break
+      sleep 2
+    done
+    try 22 :watch:connectedDebugAndroidTest "$runner.port=4131" "$runner.behind=9111" \
+      "$runner.code=$WATCH_CODE" "$runner.timeout_msec=900000"
     ;;
   measures)
     # A system just booted is still busy with its own work, and the app would pay for it in what is
@@ -52,7 +65,7 @@ case $1 in
     try 18 :benchmark:connectedBenchmarkReleaseAndroidTest "${measure[@]}"
     ;;
   *)
-    echo "flows or measures" >&2
+    echo "flows, measures or watch" >&2
     failed=2
     ;;
 esac

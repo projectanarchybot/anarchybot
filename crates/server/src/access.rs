@@ -11,6 +11,7 @@ use std::{
 };
 
 use anarchy_core::{Core, CoreError, Who};
+use anarchy_store::PersonId;
 use anyhow::{Result, anyhow, ensure};
 use axum::http::{HeaderMap, header};
 use sha2::{Digest, Sha256};
@@ -74,6 +75,9 @@ struct Codes {
     lockout: Lockout,
     /// What brings another device in, asked from the screen.
     pair: Option<Pair>,
+    /// What links the extension of a person's browser, and whose it is. Apart from the one above:
+    /// its code enters nothing but that one door.
+    extension: Option<(Pair, PersonId)>,
 }
 
 struct Pair {
@@ -111,6 +115,7 @@ impl Access {
                 shown: false,
                 lockout: Lockout::default(),
                 pair: None,
+                extension: None,
             }),
             made,
             given,
@@ -196,6 +201,45 @@ impl Access {
             wrong: 0,
         });
         Ok((code, link))
+    }
+
+    /// A code that links the extension of one browser of `person`, once, instead of the one
+    /// asked for before.
+    pub(crate) fn pair_extension(&self, person: PersonId, now: Instant) -> Result<String> {
+        let code = random_code()?;
+        let pair = Pair {
+            code: code.clone(),
+            link: String::new(),
+            until: now + PAIR_LASTS,
+            wrong: 0,
+        };
+        self.codes().extension = Some((pair, person));
+        Ok(code)
+    }
+
+    /// Whose extension this code links, which spends it. Wrong tries count with those of
+    /// entering.
+    pub(crate) fn link_extension(&self, code: &str, now: Instant) -> Result<PersonId, Attempt> {
+        let mut codes = self.codes();
+        if let Some(wait) = codes.lockout.wait(now) {
+            return Err(Attempt::Locked(wait));
+        }
+        let asked = codes
+            .extension
+            .take_if(|(pair, _)| now < pair.until && same(code, &pair.code));
+        if let Some((_, person)) = asked {
+            codes.lockout = Lockout::default();
+            return Ok(person);
+        }
+        codes.lockout.wrong(now);
+        let spent = codes.extension.as_mut().is_some_and(|(pair, _)| {
+            pair.wrong += 1;
+            pair.wrong >= PAIR_TRIES
+        });
+        if spent {
+            codes.extension = None;
+        }
+        Err(Attempt::Wrong)
     }
 
     /// Whether this is the query of the link of a pairing still good, which is then spent.
@@ -388,7 +432,7 @@ pub(crate) fn invitation(app: &App) -> Result<(String, [u8; 32]), CoreError> {
 }
 
 /// The browser and system asking.
-fn described(headers: &HeaderMap) -> String {
+pub(crate) fn described(headers: &HeaderMap) -> String {
     let agent = headers
         .get(header::USER_AGENT)
         .and_then(|value| value.to_str().ok())
@@ -427,7 +471,8 @@ fn name(agent: &str) -> String {
         ("Chrome/", "Chrome"),
         ("Safari/", "Safari"),
     ];
-    const SYSTEMS: [(&str, &str); 6] = [
+    const SYSTEMS: [(&str, &str); 7] = [
+        ("Wear OS", "Wear OS"),
         ("Android", "Android"),
         ("iPhone", "iPhone"),
         ("iPad", "iPad"),
@@ -542,6 +587,7 @@ mod tests {
             "Firefox · Windows"
         );
         assert_eq!(name("anarchy-android (Android)"), "anarchy · Android");
+        assert_eq!(name("anarchy-android (Wear OS 14)"), "anarchy · Wear OS");
         assert_eq!(name("<b>evil</b>"), "");
     }
 

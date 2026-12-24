@@ -5,6 +5,7 @@ import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Confirm
 import anarchy.app.ui.Say
+import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Listed
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.Routine
@@ -98,7 +99,7 @@ private fun RoutineFields(
         editing.keep(plan)
         activity.graph.tell {
             write(PageCommands.putRoutine(planOf(plan)))
-            if (andRun) write(PageCommands.runRoutine(plan.id))
+            if (andRun) write(Commands.runRoutine(plan.id))
             read(PageQuestions.routines)
         }
         if (needsAddress) makeAddress()
@@ -110,7 +111,7 @@ private fun RoutineFields(
     fun runNow() {
         if (dirty) return save(andRun = true)
         activity.graph.tell {
-            write(PageCommands.runRoutine(draft.id))
+            write(Commands.runRoutine(draft.id))
             read(PageQuestions.routines)
         }
     }

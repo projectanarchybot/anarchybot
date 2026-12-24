@@ -207,6 +207,8 @@ impl Ground {
         Use {
             conversation: format!("with-{agent}"),
             agent: agent.to_owned(),
+            bot: agent.to_owned(),
+            person: None,
             folder: self.folder.path().to_owned(),
             request,
             sites: None,
@@ -651,11 +653,13 @@ async fn pictures_are_taken_only_while_somebody_looks() -> Result<()> {
     ensure!(came >= 10, "only {came} came while none was taken");
 
     drop(viewer);
-    sleep(Duration::from_millis(500)).await;
+    // How long the browser takes to stop is its machine's, but once stopped nothing comes.
+    timeout(Duration::from_secs(10), frames.wait_for(Option::is_none)).await??;
     let down = Request::Scroll {
         direction: Direction::Down,
     };
     assert!(ground.run("nina", down).await.ok);
+    sleep(Duration::from_millis(500)).await;
     assert!(page.frames.borrow().is_none());
     ground.browsers.shutdown().await;
     Ok(())

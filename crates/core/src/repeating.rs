@@ -178,6 +178,8 @@ impl Inner {
         let mut using = Use {
             conversation: repeating.conversation.to_string(),
             agent: name,
+            bot: repeating.agent.to_string(),
+            person: Some(repeating.person.to_string()),
             folder: PathBuf::from(folder),
             request: Request::Back {},
             sites: kept_to(&trusts),

@@ -19,6 +19,7 @@ import anarchy.app.ui.Say
 import anarchy.app.ui.Sheet
 import anarchy.app.ui.Submit
 import anarchy.app.ui.whenOf
+import anarchy.shared.contract.Commands
 import anarchy.shared.contract.MailAccount
 import anarchy.shared.contract.MailDraft
 import anarchy.shared.contract.MailMessage
@@ -199,7 +200,7 @@ private fun Reply(
 
         fun go(changedAt: Long) =
             activity.graph.tell {
-                ask(PageCommands.sendMailDraft(draft.id, changedAt, chase)) { answer ->
+                ask(Commands.sendMailDraft(draft.id, changedAt, chase)) { answer ->
                     busy = false
                     if (answer.error == null) sent() else failed = w.refusal[answer.reason] ?: answer.reason
                 }
@@ -329,7 +330,7 @@ fun Compose(
                     failed = w.refusal[answer.reason] ?: answer.reason
                 } else {
                     made = id
-                    ask(PageCommands.sendMailDraft(id, changedAt, CHASE_DAYS)) { sent ->
+                    ask(Commands.sendMailDraft(id, changedAt, CHASE_DAYS)) { sent ->
                         busy = false
                         if (sent.error == null) onClose() else failed = w.refusal[sent.reason] ?: sent.reason.orEmpty()
                     }

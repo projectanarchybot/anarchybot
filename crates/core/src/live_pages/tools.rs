@@ -6,7 +6,7 @@ use std::{fmt::Write as _, sync::Arc};
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{
     Adjusting, Adjustment, AgentId, Body, ConversationId, LivePage, LivePageChange, LivePageId,
-    NewLivePage, PersonId, StoreError, TurnId,
+    NewLivePage, PersonId, StoreError, TurnId, Under,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -223,7 +223,7 @@ impl Binder {
             .inner
             .store
             .keep_adjustment(Adjusting {
-                turn,
+                under: Under::Turn(turn),
                 person,
                 shown: shown.clone(),
                 target: None,

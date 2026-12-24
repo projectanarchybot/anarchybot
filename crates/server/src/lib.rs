@@ -11,6 +11,7 @@ mod checkup;
 mod connection;
 mod desk;
 mod entry;
+mod extension;
 mod files;
 mod folders;
 mod general;

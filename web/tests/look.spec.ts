@@ -5,6 +5,7 @@ import { botList, contacts, groupList, itemOf, lineOf, moreOf, openMore } from '
 import { pictureFillsRoom } from './browserPicture'
 import { askApart, nameButton, openModels, openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
+import { givenAsDrawn, imitatedPanel } from './extensionPanel'
 import { atCareHour, atDrawingHour, atMeetingDay } from './drawingDay'
 import { Server, showCart, workspace } from './imitated'
 import { jumpList, showTrip, trip } from './longScene'
@@ -329,6 +330,13 @@ const signingIn = async (page: Page) => {
 }
 
 const adjustmentsLoaded = async (page: Page) => expect(page.getByRole('button', { name: 'Abrir: Conta de e-mail' })).toBeVisible()
+
+const changingLoaded = async (page: Page) => expect(page.getByRole('region', { name: 'Modo férias' })).toBeVisible()
+const seekingSetting = async (page: Page) => {
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('letra')
+  await expect(page.getByRole('button', { name: 'Mudar: Letras: grandes' })).toBeVisible()
+}
 
 const callInDialog = async (page: Page) => {
   await page.getByRole('textbox', { name: 'O que você precisa' }).fill('Avisar o cliente um dia antes da consulta, @')
@@ -942,6 +950,7 @@ const screens: Screen[] = [
   ]),
   { name: 'celular-compras', path: '/?scene=things#/listas/Compras', size: phone, setup: atDrawingHour, prepare: (page) => expect(page.getByText('Tomate')).toBeVisible() },
   { name: 'contatos', path: '/?scene=things#/listas/@contact', setup: atDrawingHour, prepare: appears('heading', 'Contatos') },
+  { name: 'carro-e-casa', path: '/?scene=things#/listas/@upkeep', setup: atDrawingHour, prepare: appears('heading', 'Carro e casa') },
   { name: 'encomendas', path: '/?scene=things#/listas/@parcel', setup: atDrawingHour, prepare: appears('heading', 'Encomendas') },
   { name: 'habitos', path: '/?scene=things#/listas/@habit', setup: atDrawingHour, prepare: appears('heading', 'Hábitos') },
   { name: 'gasto-novo', path: '/?scene=things#/dinheiro', setup: atDrawingHour, prepare: opening('Anotar um gasto') },
@@ -996,6 +1005,11 @@ const screens: Screen[] = [
   { name: 'ajustes', path: '/?scene=still#/conversa/ajustes', size: { width: 1440, height: 1700 }, prepare: adjustmentsLoaded },
   { name: 'celular-ajustes', path: '/?scene=still#/conversa/ajustes', size: { width: 390, height: 1900 }, prepare: adjustmentsLoaded },
   { name: 'celular-ajustes-fim', path: '/?scene=still#/conversa/ajustes', size: phone, prepare: adjustmentsLoaded },
+  { name: 'mudar', path: '/?scene=still#/conversa/mudar', size: { width: 1440, height: 1200 }, prepare: changingLoaded },
+  { name: 'tablet-mudar', path: '/?scene=still#/conversa/mudar', size: tablet, prepare: changingLoaded },
+  { name: 'celular-mudar', path: '/?scene=still#/conversa/mudar', size: { width: 390, height: 1500 }, prepare: changingLoaded },
+  { name: 'busca-mudar', path: '/?scene=still#/conversas', prepare: seekingSetting },
+  { name: 'celular-busca-mudar', path: '/?scene=still#/conversas', size: phone, prepare: seekingSetting },
   // The main pages with the letters at their two larger sizes.
   ...['large', 'larger'].flatMap((letters) =>
     [
@@ -1255,6 +1269,7 @@ const screens: Screen[] = [
       { name: 'tablet-sobre', path: '', size: tablet, prepare: aboutLoaded },
       { name: 'celular-sobre', path: '', size: phone, prepare: aboutLoaded },
       { name: 'celular-sobre-menu', path: '', size: phone, prepare: rowMenu('Prefere hotel perto da praia') },
+      { name: 'sobre-arrumar', path: '', prepare: pressed('Mais', 'Arrumar a memória') },
       { name: 'sobre-corrigir', path: '', prepare: correcting },
       { name: 'celular-sobre-corrigir', path: '', size: phone, prepare: correcting },
       { name: 'sobre-trazer', path: '', prepare: pasting },
@@ -1630,5 +1645,38 @@ for (const theme of ['light', 'dark'] as const) {
         await looked(page, `${name}-${theme}`, problems)
       })
     }
+  }
+}
+
+// The panel of the extension beside "No seu Chrome" of the drawing, at the width of the drawing
+// and as wide as a tablet and a phone, then the code of it in Configurações.
+for (const theme of ['light', 'dark'] as const) {
+  for (const [prefix, size] of [['', { width: 420, height: 480 }], ['tablet-', tablet], ['celular-', phone]] as const) {
+    for (const linked of [true, false]) {
+      const name = `${prefix}extensao${linked ? '' : '-ligar'}`
+      test(`${name}, ${theme}`, async ({ page }) => {
+        const problems = problemsOf(page)
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await page.setViewportSize(size)
+        await imitatedPanel(page, { linked })
+        if (linked) await givenAsDrawn(page)
+        else await expect(page.getByRole('heading', { name: 'Ligar ao anarchy' })).toBeVisible()
+        await looked(page, `${name}-${theme}`, problems)
+      })
+    }
+  }
+  for (const [prefix, size] of [['', undefined], ['tablet-', tablet], ['celular-', phone]] as const) {
+    const name = `${prefix}extensao-codigo`
+    test(`${name}, ${theme}`, async ({ page }) => {
+      const problems = problemsOf(page)
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      if (size) await page.setViewportSize(size)
+      await page.goto('/?scene=still#/configuracoes/acesso')
+      const card = page.getByRole('region', { name: 'No seu Chrome' })
+      await card.getByRole('button', { name: 'Pedir um código' }).click()
+      await expect(card.getByText('482913')).toBeVisible()
+      await card.scrollIntoViewIfNeeded()
+      await looked(page, `${name}-${theme}`, problems)
+    })
   }
 }

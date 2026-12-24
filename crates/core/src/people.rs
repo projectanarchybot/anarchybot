@@ -7,10 +7,7 @@ use anarchy_store::{
     NamedRole, Person, PersonId, PersonName, Role, RoleId, Share, UsesBot,
 };
 
-use crate::{
-    CallControl, Core, CoreError, Event, IDLE_END, Inner, LONGEST_TITLE, calls::Order, forges,
-    named, now, trimmed,
-};
+use crate::{Core, CoreError, Event, IDLE_END, Inner, LONGEST_TITLE, forges, named, now, trimmed};
 
 /// How long the link of an invitation is good.
 const INVITED_FOR: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -180,6 +177,7 @@ impl Core {
             name: browser_name,
             seen_at: now(),
             person_id: PersonId::random(),
+            extension: false,
         };
         let accepted = self
             .inner
@@ -301,14 +299,11 @@ impl Core {
     ///
     /// Fails when there is no such person besides the owner.
     pub async fn remove_person(&self, id: PersonId) -> Result<Vec<BrowserId>, CoreError> {
-        // Read before the profiles of theirs go with them.
-        let profiles = self.inner.store.browser_profiles(id.clone()).await?;
         let ended = self.inner.store.remove_person(id.clone(), now()).await?;
         self.inner.stop_barred().await?;
         // What they signed in to goes with them.
-        self.inner.forget_browsers(|pair| pair.person == id).await?;
+        self.inner.sweep_browsers().await?;
         self.forget_heard(&id).await?;
-        self.inner.forget_profiles(&id, &profiles).await;
         Ok(ended)
     }
 
@@ -328,14 +323,21 @@ impl Inner {
     /// Stops at once what bots do for who may no longer have them do it: the answers, the
     /// calls and the browsers.
     async fn stop_barred(&self) -> Result<(), CoreError> {
-        for (conversation_id, agent_id) in self.store.barred_turns().await? {
-            self.stop_agent(conversation_id, agent_id).await?;
+        for turn in self.store.barred_turns().await? {
+            self.stop_agent(turn.barred.conversation_id.clone(), turn.agent_id)
+                .await?;
+            if let Some(run) = turn.run {
+                self.store.stop_path(run, now()).await?;
+                self.stopped_without_access(turn.barred).await;
+            }
         }
         let pairs = self.store.bots_by_person().await?;
-        for orders in self.calls.of_those_kept_from(&pairs) {
-            // Failing means it has just ended.
-            let _ = orders.send(Order::Control(CallControl::HangUp)).await;
-        }
+        self.hang_up(|person, agent_id| {
+            pairs
+                .iter()
+                .any(|pair| pair.kept_from && pair.person == *person && pair.agent_id == *agent_id)
+        })
+        .await;
         self.close_browsers(&pairs).await;
         Ok(())
     }

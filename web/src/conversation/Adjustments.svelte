@@ -6,10 +6,9 @@
   import type { Adjustment } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import Alert from '../ui/Alert.svelte'
-  import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
-  import Icon from '../ui/Icon.svelte'
-  import { endedAt, labelOf, lookOf, placeOf, valueOf } from './adjusted'
+  import ChangeRow from './ChangeRow.svelte'
+  import { labelOf, lookOf, placeOf, rowOf } from './adjusted'
 
   type Props = { conversation: ConversationView; adjustments: Adjustment[] }
   let { conversation, adjustments }: Props = $props()
@@ -18,6 +17,8 @@
   const shownBlocks = lazy(() => import('../live-pages/Shown.svelte'))
   // Only under an answer that says why something was done.
   const whyRow = lazy(() => import('../care/WhyRow.svelte'))
+
+  const FACED = ['pin', 'place', 'new_bot', 'bot_name', 'bot_model', 'bot_effort', 'bot_tools']
 
   const app = useApp()
   /** How each one that could not be undone is now. */
@@ -34,19 +35,9 @@
 </script>
 
 {#snippet row(setting: string, title: string, detail: string, end?: { label: string; strong?: boolean; press: () => void }, name?: string)}
-  {const look = $derived(lookOf(setting, name))}
-  <!-- What was pinned or moved is shown by its face, when it is a bot. -->
-  {const moved = $derived(setting === 'pin' || setting === 'place' ? app.workspace?.agents.find((one) => !one.removed && one.name === name) : undefined)}
-  <div class="flex min-h-16 items-center gap-3 rounded-[18px] bg-field px-3">
-    {#if moved}<Bot agent={moved} size={36} state="resting" />{:else}<Icon name={look.icon} color={look.color} size={32} />{/if}
-    <div class="min-w-0 flex-1">
-      <p class="truncate text-14 leading-5 font-semibold">{title}</p>
-      <p class="truncate text-13 leading-[18px] text-muted" role="status">{detail}</p>
-    </div>
-    {#if end}
-      <Button look={end.strong ? 'strong' : 'quiet'} class={['h-11', end.strong ? 'px-4' : 'px-2']} aria-label="{end.label}: {title}" onclick={end.press}>{end.label}</Button>
-    {/if}
-  </div>
+  <!-- What is about one bot is shown by its face. -->
+  {const bot = $derived(FACED.includes(setting) ? app.workspace?.agents.find((one) => !one.removed && one.name === name) : undefined)}
+  <ChangeRow look={lookOf(setting, name)} {bot} {title} {detail} {end} />
 {/snippet}
 
 {#each adjustments as one (one.id)}
@@ -55,10 +46,11 @@
     {#await whyRow() then { default: WhyRow }}<WhyRow shown={one} />{/await}
   {:else if before !== undefined && after !== undefined}
     {const now = $derived(since[one.id])}
+    {const said = $derived(rowOf(one))}
     {@render row(
       setting,
-      `${labelOf(setting, name)}: ${valueOf(setting, endedAt(setting, after))}`,
-      one.undone ? t.adjust.undone : now !== undefined ? t.adjust.changedSince(valueOf(setting, now)) : t.adjust.was(valueOf(setting, before)),
+      said.title,
+      one.undone ? t.adjust.undone : now !== undefined ? said.since(now) : said.detail,
       one.undone || now !== undefined || !app.participates ? undefined : { label: t.adjust.undo, press: () => undo(one) },
       name,
     )}

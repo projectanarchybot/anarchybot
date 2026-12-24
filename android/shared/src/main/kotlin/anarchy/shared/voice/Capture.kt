@@ -1,5 +1,5 @@
 // What the microphone hears, as the WAV the server takes: one channel, 16 bits.
-package anarchy.app.voice
+package anarchy.shared.voice
 
 import android.annotation.SuppressLint
 import android.media.AudioFormat

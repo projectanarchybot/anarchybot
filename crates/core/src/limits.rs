@@ -79,7 +79,10 @@ impl Inner {
                 return None;
             }
         };
-        accounts.retain(|one| one.engine == limited.engine && one.id != limited.id);
+        let off = self.store.turned_off().await.unwrap_or_default();
+        accounts.retain(|one| {
+            one.engine == limited.engine && one.id != limited.id && !off.contains(one.id.as_str())
+        });
         // Those of the person before the included one.
         accounts.sort_by_key(|one| (one.id.is_included(), !one.chosen));
         let now = now();
@@ -139,7 +142,7 @@ impl Inner {
             }
             Via::Provider(_) => true,
             Via::Tool(tool) => tool.signed_in,
-            Via::Gone => false,
+            Via::Gone | Via::Off(_) => false,
         };
         if !ready {
             return Ok(None);

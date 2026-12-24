@@ -665,8 +665,12 @@ impl Inner {
         person: &PersonId,
         at: i64,
     ) -> Result<Option<i64>, CoreError> {
-        let quiet = self.store.person_time(person.clone()).await?.quiet;
-        Ok(quiet.and_then(|quiet| schedule::quiet_until(&quiet, at)))
+        let time = self.store.person_time(person.clone()).await?;
+        let hours = time
+            .quiet
+            .and_then(|quiet| schedule::quiet_until(&quiet, at));
+        // A silence until a day and the hours of quiet: the later end holds.
+        Ok(hours.max(time.silent_until.filter(|until| *until > at)))
     }
 
     /// Tells what quiet hours that ended had held: one notice by each way of each person.

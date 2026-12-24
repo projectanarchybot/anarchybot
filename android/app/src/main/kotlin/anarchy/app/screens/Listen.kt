@@ -6,14 +6,14 @@ import anarchy.app.graph
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.Say
 import anarchy.app.ui.stopwatch
-import anarchy.app.voice.HEARD_RATE
-import anarchy.app.voice.WAV_HEADER
 import anarchy.shared.contract.Attachment
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.voice.HEARD_RATE
+import anarchy.shared.voice.WAV_HEADER
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable

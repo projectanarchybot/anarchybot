@@ -60,6 +60,19 @@ pub(crate) async fn run() -> Result<()> {
     let [plain, kept] = whole;
     let added = (kept.as_secs_f64() / plain.as_secs_f64() - 1.0) * 100.0;
     println!("moments: added to a write {added:>27.1} %");
+    let (mut copy, mut changes) = (0, 0);
+    for entry in std::fs::read_dir(folder.path().join("moments"))? {
+        let entry = entry?;
+        let bytes = entry.metadata()?.len();
+        if entry.path().extension().is_some_and(|ext| ext == "log") {
+            changes += bytes;
+        } else {
+            copy += bytes;
+        }
+    }
+    println!("moments: the copy a moment begins with {} KiB", copy / 1024);
+    let writes = ROUNDS * WRITES;
+    println!("moments: kept of {writes} writes {} KiB", changes / 1024);
     for store in stores {
         store.close();
     }

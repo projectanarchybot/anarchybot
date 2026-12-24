@@ -240,6 +240,13 @@ data class Asked(
 )
 
 @Serializable
+data class Adjustment(
+    val id: String,
+    val before: String? = null,
+    val undone: Boolean = false,
+)
+
+@Serializable
 data class Message(
     val id: String,
     val agentId: String? = null,
@@ -254,6 +261,8 @@ data class Message(
     val asked: Asked? = null,
     /** Who wrote it, when it was one of the people and not the owner. */
     val by: String? = null,
+    /** What the bot changed of how things are, which the person can take back. */
+    val adjustments: List<Adjustment> = emptyList(),
 )
 
 @Serializable
@@ -277,6 +286,7 @@ data class Conversation(
     val hasOlder: Boolean = false,
     val activities: List<Activity> = emptyList(),
     val attachments: List<Attachment> = emptyList(),
+    val meetings: List<Meeting> = emptyList(),
 )
 
 @Serializable

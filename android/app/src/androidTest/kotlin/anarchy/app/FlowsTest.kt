@@ -1,11 +1,12 @@
-// The flows of the app on an emulator, against the real server with the imitated engine. One server
-// and one installation, so it is one walk in order. `port` and `code` say where the server is;
-// `adb reverse` brings it to the port `behind` of the device.
+// The flows of the app on an emulator, against the real server with the imitated engine. `code`
+// comes in to it.
 package anarchy.app
 
 import anarchy.app.notify.Alive
 import anarchy.app.ui.dayFor
 import anarchy.shared.contract.Command
+import anarchy.testing.outputs
+import anarchy.testing.until
 import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Intent
@@ -32,7 +33,6 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.time.LocalDate
 
-private const val PATIENCE_MS = 30_000L
 private const val SHOWN_MS = 10_000L
 
 /** What the imitated voice hears in any recording, without the full stop of the sentence. */
@@ -298,8 +298,7 @@ class FlowsTest : Walking() {
         picture("agenda-ligar")
         everythingIsNamed()
         tap(hasText(words.linking_other))
-        val calendar = requireNotNull(arguments.getString("calendar")) { "give the calendar" }
-        node(tag("calendarAddress")).performTextInput(calendar)
+        node(tag("calendarAddress")).performTextInput(argument("calendar"))
         node(hasContentDescription(words.linking_user)).performTextInput("ana")
         node(hasContentDescription(words.linking_password)).performTextInput("senha-do-app")
         press(hasText(words.linking_link))
@@ -314,7 +313,7 @@ class FlowsTest : Walking() {
         reach(tag("saveEvent"))
         await(hasText("Dentista", substring = true))
         // Until the answer holds it, what was just written is only shown, and cannot be changed.
-        compose.waitUntil(PATIENCE_MS) {
+        waitOnScreen("what was written never got to the server") {
             graph.session
                 ?.state
                 ?.value
@@ -365,7 +364,7 @@ class FlowsTest : Walking() {
         picture("conversa-falada")
         everythingIsNamed()
         tap(tag("listen"))
-        compose.waitUntil(PATIENCE_MS) { graph.player.elapsed > 0 }
+        waitOnScreen("the answer was not heard") { graph.player.elapsed > 0 }
         assertNull(graph.player.failed)
         goBack()
     }

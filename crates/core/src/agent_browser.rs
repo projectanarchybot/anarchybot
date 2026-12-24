@@ -115,6 +115,8 @@ impl BrowserOf {
         Ok(Use {
             conversation: self.conversation.to_string(),
             agent,
+            bot: self.agent.to_string(),
+            person: person.map(|person| person.to_string()),
             folder: self.folder.clone(),
             request,
             sites: None,
@@ -137,18 +139,20 @@ impl Inner {
         Ok(profile_name(&agent.to_string(), made, person))
     }
 
-    /// Erases every profile of the bots and people `of` picks.
-    pub(crate) async fn forget_browsers(
-        &self,
-        of: impl Fn(&Paired) -> bool,
-    ) -> Result<(), CoreError> {
-        for pair in self.store.bots_by_person().await? {
-            if !of(&pair) {
-                continue;
+    /// Erases what the browser keeps of the bots, people and profiles that were removed. Also run
+    /// as the program starts, for what a stop left half done.
+    pub(crate) async fn sweep_browsers(&self) -> Result<(), CoreError> {
+        let kept = match self.browsers.kept().await {
+            Ok(kept) => kept,
+            Err(error) => {
+                log("could not see what the browser keeps", &error);
+                return Ok(());
             }
-            let name = profile_name(&pair.agent_id.to_string(), pair.made, Some(&pair.person));
+        };
+        for name in self.store.gone_browsers(kept).await? {
+            // One that cannot go is tried again at the next removal and start.
             if let Err(error) = self.browsers.forget(&name).await {
-                log("could not erase the browser of a bot", &error);
+                log("could not erase the browser of who was removed", &error);
             }
         }
         Ok(())
@@ -461,18 +465,14 @@ impl Core {
     ///
     /// # Errors
     ///
-    /// Fails when there is no such profile, or what it kept cannot be erased.
+    /// Fails when there is no such profile.
     pub async fn remove_browser_profile(
         &self,
         person: PersonId,
         id: ProfileId,
     ) -> Result<(), CoreError> {
-        self.inner
-            .store
-            .remove_browser_profile(person, id.clone())
-            .await?;
-        self.inner.browsers.forget_every(&folder_of(&id)).await?;
-        Ok(())
+        self.inner.store.remove_browser_profile(person, id).await?;
+        self.inner.sweep_browsers().await
     }
 
     /// The person gives the browser back, which answers whoever waited for them to do something
@@ -549,26 +549,9 @@ impl Inner {
         Ok((name, profile))
     }
 
-    /// Erases what a person who is gone signed in to in shared profiles: all there is of theirs,
-    /// and their own part of the others. `seen` is what they saw before they went.
-    pub(crate) async fn forget_profiles(&self, person: &PersonId, seen: &[BrowserProfile]) {
-        for one in seen.iter().filter(|one| !one.id.is_first()) {
-            let folder = folder_of(&one.id);
-            let erased = match one.owner == *person {
-                true => self.browsers.forget_every(&folder).await,
-                false => {
-                    let name = profile_name(&folder, false, Some(person));
-                    self.browsers.forget(&name).await
-                }
-            };
-            if let Err(error) = erased {
-                log("could not erase the browser of a profile", &error);
-            }
-        }
-    }
-
     /// Gives the browsers what the person chose for them.
     pub(crate) async fn load_browser(&self) -> Result<(), CoreError> {
+        self.sweep_browsers().await?;
         for site in self.store.browser_whole().await? {
             self.browsers.keep_whole(&site, true);
         }

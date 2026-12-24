@@ -77,6 +77,30 @@ impl Store {
         .await
     }
 
+    /// Whether nothing is being done or waits to be read here, and this message is not kept yet:
+    /// no turn in line or running, and no file given since the last message.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn at_rest(
+        &self,
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    ) -> Result<bool, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT NOT EXISTS (SELECT 1 FROM messages WHERE id = ?2)
+                AND NOT EXISTS (SELECT 1 FROM turns
+                    WHERE conversation_id = ?1 AND state IN ('queued', 'running'))
+                AND NOT EXISTS (SELECT 1 FROM attachments WHERE conversation_id = ?1
+                    AND at > ifnull((SELECT max(at) FROM messages WHERE conversation_id = ?1), 0))";
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_row(params![conversation_id, message_id], |row| row.get(0))?)
+        })
+        .await
+    }
+
     /// Adds a message, and puts who answers in the queue.
     ///
     /// # Errors

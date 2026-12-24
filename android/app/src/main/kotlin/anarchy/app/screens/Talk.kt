@@ -10,7 +10,6 @@ import anarchy.app.ui.Lit
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.stopwatch
-import anarchy.app.voice.Capture
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.Icon
@@ -18,6 +17,7 @@ import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
+import anarchy.shared.voice.Capture
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.SystemClock
