@@ -132,6 +132,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::PutSitePassword { .. }
         | Command::PutPersonalData { .. }
         | Command::PutCard { .. }
+        | Command::SetCardCeilings { .. }
+        | Command::SetHiddenWord { .. }
         | Command::ImportSitePasswords { .. }
         | Command::RemoveSitePassword { .. }
         | Command::RemoveCard
@@ -419,7 +421,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 372);
+        assert_eq!(kinds.len(), 374);
         Ok(())
     }
 }

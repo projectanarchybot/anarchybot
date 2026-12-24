@@ -8,6 +8,7 @@
   import { more } from '../ui/moreIcons'
   import CardDialog from './CardDialog.svelte'
   import DetailsDialog from './DetailsDialog.svelte'
+  import HiddenDialog from './HiddenDialog.svelte'
   import { kept } from './kept.svelte'
   import KeptRow from './KeptRow.svelte'
 
@@ -19,12 +20,13 @@
   const details = $derived(kept.now?.details)
   const card = $derived(kept.now?.card)
 
-  let editing = $state.raw<'contact' | 'address' | 'card'>()
+  let editing = $state.raw<'contact' | 'address' | 'card' | 'hidden'>()
 
   const rows = $derived([
     { part: 'contact', icon: more.user, title: t.sites.contact, detail: t.sites.forForms },
     { part: 'address', icon: more.mapPin, title: t.sites.address, detail: details?.street || t.sites.forForms },
     { part: 'card', icon: 'wallet', title: card ? t.sites.cardEnding(card.tail) : t.sites.card, detail: t.sites.onlyYes },
+    { part: 'hidden', icon: more.eye, title: t.sites.hiddenWords, detail: t.sites.hiddenCount(kept.now?.hidden.length ?? 0) },
   ] as const)
 </script>
 
@@ -45,6 +47,8 @@
 
 {#if editing === 'card'}
   <CardDialog onclose={() => (editing = undefined)} />
+{:else if editing === 'hidden'}
+  <HiddenDialog onclose={() => (editing = undefined)} />
 {:else if editing && details}
   <DetailsDialog part={editing} {details} onclose={() => (editing = undefined)} />
 {/if}

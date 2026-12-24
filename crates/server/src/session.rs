@@ -1511,6 +1511,8 @@ impl Session {
             | Command::ImportSitePasswords { .. }
             | Command::PutCard { .. }
             | Command::RemoveCard
+            | Command::SetCardCeilings { .. }
+            | Command::SetHiddenWord { .. }
             | Command::PutPersonalData { .. }
             | Command::WriteSignIn { .. }
             | Command::WritePayment { .. }) => return self.kept(command).await,

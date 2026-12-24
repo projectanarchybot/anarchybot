@@ -7,21 +7,24 @@ mod forms;
 mod mailed;
 pub(crate) mod tools;
 
-use anarchy_browser::site_of_address;
+use anarchy_browser::{money_of, site_of_address};
 use anarchy_store::{
-    AgentId, CardKept, PersonId, PersonalData, Sealed, SecondChange, SitePassword, SitePasswordId,
-    SiteSecret,
+    AgentId, CARD_CURRENCIES, CardKept, Ceilings, PersonId, PersonalData, Sealed, SecondChange,
+    SitePassword, SitePasswordId, SiteSecret, StoreError, can_hide,
 };
 pub(crate) use forms::short_site;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::{Core, CoreError, Inner, vault::Secret};
+use crate::{Core, CoreError, Event, Inner, vault::Secret};
 use authenticator::Key;
 
 const LONGEST_USER: usize = 200;
 const LONGEST_PASSWORD: usize = 1_000;
 const LONGEST_DETAIL: usize = 200;
 const LONGEST_HOLDER: usize = 80;
+/// A hundred million of any currency: beyond it, a ceiling is a slip of the hand.
+const MOST_CENTS: i64 = 10_000_000_000;
 /// More than any browser exports by far.
 const MOST_IMPORTED: usize = 5_000;
 
@@ -36,6 +39,8 @@ pub struct Kept {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card: Option<CardKept>,
     pub details: PersonalData,
+    /// The words this person hides.
+    pub hidden: Vec<String>,
 }
 
 /// A password of a site as a person saves it.
@@ -132,6 +137,7 @@ impl Core {
         Ok(Kept {
             sites: store.site_passwords(person.clone()).await?,
             card: store.card(person.clone()).await?.map(|(card, _)| card),
+            hidden: store.hidden_words(person.clone()).await?,
             details: store.personal_data(person).await?,
         })
     }
@@ -279,6 +285,8 @@ impl Core {
             holder: holder.to_owned(),
             expiry: expiry.to_owned(),
             tail: number.tail(),
+            // The ceilings stay as they are kept.
+            ceilings: Ceilings::default(),
         };
         let sealed = self
             .inner
@@ -287,6 +295,55 @@ impl Core {
             .seal(&card_id(&person), &number)?;
         let store = &self.inner.store;
         Ok(store.set_card(person, Some((card, sealed))).await?)
+    }
+
+    /// Sets the most the card may pay at once and in a day.
+    ///
+    /// # Errors
+    ///
+    /// Fails when a ceiling is no amount, or the person keeps no card.
+    pub async fn set_card_ceilings(
+        &self,
+        person: PersonId,
+        ceilings: Ceilings,
+    ) -> Result<(), CoreError> {
+        let amounts = [ceilings.each_limit, ceilings.day_limit];
+        let holds = CARD_CURRENCIES.contains(&ceilings.currency.as_str())
+            && amounts
+                .into_iter()
+                .flatten()
+                .all(|cents| (1..=MOST_CENTS).contains(&cents));
+        if !holds {
+            return Err(CoreError::Invalid("this cannot be a ceiling"));
+        }
+        Ok(self.inner.store.set_card_ceilings(person, ceilings).await?)
+    }
+
+    /// Hides a word from all that is shown, or shows it again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it is no word that can be hidden, or the person hides as many as may be.
+    pub async fn set_hidden_word(
+        &self,
+        person: PersonId,
+        word: &str,
+        hide: bool,
+    ) -> Result<(), CoreError> {
+        let word = word.trim().to_lowercase();
+        if hide && !can_hide(&word) {
+            return Err(CoreError::Invalid(
+                "a hidden word is one word of 4 letters or more",
+            ));
+        }
+        let store = &self.inner.store;
+        store
+            .set_hidden_word(person, word, hide, crate::now())
+            .await?;
+        // What a session was told is read again without it.
+        self.inner.engines.forget_warm();
+        self.inner.tell(Event::Workspace);
+        Ok(())
     }
 
     /// # Errors
@@ -360,6 +417,22 @@ impl Inner {
         let number = self.accounts.vault()?.unseal(&card_id(&person), &sealed)?;
         Ok(Some((card, number)))
     }
+
+    /// The day it is for a person, by which the ceiling of a day counts.
+    async fn paying_day(&self, person: PersonId) -> Result<String, StoreError> {
+        let (zone, _) = self.zone_of(Some(person)).await?;
+        Ok(Timestamp::now().to_zoned_datetime(zone).date().to_string())
+    }
+}
+
+/// The cents of an amount read on a page, when it is in the currency of the card. Another currency
+/// is not converted: it counts as an amount not read.
+fn cents_in(currency: &str, amount: Option<&str>) -> Option<i64> {
+    let (of_amount, cents) = money_of(amount?)?;
+    if of_amount != currency {
+        return None;
+    }
+    i64::try_from(cents).ok()
 }
 
 #[cfg(test)]

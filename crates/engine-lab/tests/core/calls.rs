@@ -850,3 +850,107 @@ async fn who_is_on_a_call_is_not_rung() -> Result<()> {
     assert!(phone.ringing.is_none() && phone.ongoing.is_some());
     Ok(())
 }
+
+/// Sentences that are a goodbye and sentences that only sound like one. Which is which is judged
+/// by the bot, so these lists are what a real engine is to be tried with.
+const GOODBYES: [&str; 20] = [
+    "Tchau.",
+    "Tchau, até amanhã.",
+    "Pode desligar.",
+    "É só isso, obrigado.",
+    "Então tá, um abraço.",
+    "Valeu, falou.",
+    "Era só isso mesmo.",
+    "Pode encerrar a ligação.",
+    "Vou desligar agora, até mais.",
+    "Boa noite, até depois.",
+    "Bye.",
+    "Goodbye, talk soon.",
+    "You can hang up now.",
+    "That's all, thank you.",
+    "Okay, see you.",
+    "I'm done, thanks a lot.",
+    "Please end the call.",
+    "Have a good one.",
+    "I have to go, bye.",
+    "That will be all for today.",
+];
+const NOT_GOODBYES: [&str; 20] = [
+    "Diga tchau para a Bia.",
+    "Escreva um e-mail que termine com um abraço.",
+    "Como se diz tchau em japonês?",
+    "É só isso que sobrou na conta?",
+    "Obrigado, e agora veja a agenda.",
+    "Pode desligar o alarme das sete?",
+    "O filme se chama Até Logo.",
+    "Antes de eu desligar, anote uma coisa.",
+    "Ela disse tchau e foi embora, lembra?",
+    "Não desligue ainda.",
+    "Tell Bia goodbye for me.",
+    "How do you say bye in Italian?",
+    "End the email with see you soon.",
+    "Is that all that is left?",
+    "Thanks, now check my calendar.",
+    "Can you hang up the picture idea?",
+    "The song is called Bye Bye.",
+    "Don't hang up yet.",
+    "Remind me to say goodbye to the neighbors.",
+    "Turn off the lights note, please.",
+];
+
+/// Hears out the answer of one sentence that is coming.
+async fn heard_out(call: &mut Call) -> Result<()> {
+    let told = call.sound().await?;
+    let number = told.iter().rev().find_map(|news| match news {
+        CallNews::Sentence { number, .. } => Some(*number),
+        _ => None,
+    });
+    // All the sound of it has to be out before it is said to have played.
+    sleep(Duration::from_millis(500)).await;
+    call.played(number.context("no sentence")?, true).await
+}
+
+#[tokio::test]
+async fn a_goodbye_the_bot_takes_is_heard_out_and_then_ends_the_call() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.will_say("tool call_end {}")?;
+    call.speak();
+
+    heard_out(&mut call).await?;
+
+    assert_eq!(call.ended().await?, CallEnd::HungUp);
+    Ok(())
+}
+
+#[tokio::test]
+async fn speaking_while_the_goodbye_is_heard_keeps_the_call() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    call.will_say("tool call_end {}")?;
+    call.speak();
+    call.sound().await?;
+    // Said before the person speaks over, so that the order is taken first.
+    sleep(Duration::from_millis(200)).await;
+    call.will_say("echo Continuo.")?;
+
+    call.loud();
+    call.until(|news| *news == CallNews::Hush).await?;
+    call.quiet();
+
+    heard_out(&mut call).await?;
+    call.state(CallState::Listening).await?;
+    call.hang_up().await
+}
+
+#[tokio::test]
+async fn no_words_end_a_call_by_themselves() -> Result<()> {
+    let mut call = called(CallTimes::default()).await?;
+    for sentence in GOODBYES.iter().chain(&NOT_GOODBYES) {
+        call.will_say(sentence)?;
+        call.speak();
+        heard_out(&mut call).await?;
+        call.state(CallState::Listening)
+            .await
+            .with_context(|| format!("after {sentence}"))?;
+    }
+    call.hang_up().await
+}

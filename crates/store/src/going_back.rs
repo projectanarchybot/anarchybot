@@ -105,7 +105,13 @@ DELETE FROM main.site_password_agents WHERE (password_id, agent_id) NOT IN
     (SELECT password_id, agent_id FROM today.site_password_agents);
 DELETE FROM main.cards WHERE owner NOT IN (SELECT owner FROM today.cards);
 UPDATE main.cards SET holder = n.holder, expiry = n.expiry, tail = n.tail, nonce = n.nonce,
-    value = n.value FROM today.cards n WHERE n.owner = main.cards.owner;
+    value = n.value, currency = n.currency, each_limit = n.each_limit, day_limit = n.day_limit
+    FROM today.cards n WHERE n.owner = main.cards.owner;
+-- What was paid today still counts, and a word once hidden stays hidden.
+DELETE FROM main.card_spending;
+INSERT INTO main.card_spending SELECT * FROM today.card_spending;
+DELETE FROM main.hidden_words;
+INSERT INTO main.hidden_words SELECT * FROM today.hidden_words;
 DELETE FROM main.personal_data WHERE owner NOT IN (SELECT owner FROM today.personal_data);
 UPDATE main.personal_data SET data = n.data
     FROM today.personal_data n WHERE n.owner = main.personal_data.owner;

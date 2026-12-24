@@ -110,7 +110,8 @@ pub enum Fill<'a> {
     Code { code: &'a str },
     /// Into the fields of a new password. Nothing is sent. An empty name is not written.
     NewPassword { user: &'a str, password: &'a str },
-    /// The card and the code on its back, then sent: only while the page asks for this amount.
+    /// The card and the code on its back, then sent: only while the page asks for this amount,
+    /// or, when none was read, while none can still be read.
     Card {
         /// Digits only.
         number: &'a str,
@@ -118,7 +119,7 @@ pub enum Fill<'a> {
         /// As MM/YY.
         expiry: &'a str,
         code: &'a str,
-        amount: &'a str,
+        amount: Option<&'a str>,
     },
     /// Nothing is sent.
     Details(Details<'a>),
@@ -344,7 +345,7 @@ async fn write(page: &Page, site: &str, fill: Fill<'_>) -> Result<Filled, Unfill
     let details: Vec<_> = values.iter().map(|(role, _)| *role).collect();
     let found = locate(page, site, fill.want(), &details).await?;
     match fill {
-        Fill::Card { amount, .. } if amount_of(&found.texts).as_deref() != Some(amount) => {
+        Fill::Card { amount, .. } if amount_of(&found.texts).as_deref() != amount => {
             return Err(Unfilled::Amount);
         }
         Fill::NewPassword { .. } if !found.roles.iter().any(|role| role == "password") => {

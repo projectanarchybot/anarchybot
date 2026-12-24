@@ -6,12 +6,12 @@ use std::sync::{Arc, OnceLock};
 use anarchy_browser::{Details, Fill, Filled, Unfilled, Want};
 use anarchy_engine::{Action, OfferedTool, SiteAsk, SiteDeed, ToolReply, text_property};
 use anarchy_store::{
-    AgentId, ConversationId, PersonId, PersonalData, SecondChange, SitePassword, SitePasswordId,
-    TurnId,
+    AgentId, ConversationId, PastCeiling, PersonId, PersonalData, SecondChange, SitePassword,
+    SitePasswordId, TurnId,
 };
 use serde::Deserialize;
 
-use super::{entering::PersonCall, password_id, user_of};
+use super::{cents_in, entering::PersonCall, password_id, user_of};
 use crate::{Inner, log, prompt, toolbox::asker_of, vault::Secret};
 
 pub(crate) const TOOLS: [&str; 4] = [
@@ -72,7 +72,8 @@ pub(crate) fn site_tools() -> Vec<OfferedTool> {
         tool(
             TOOLS[2],
             "Pays on the page your browser shows with the card the person keeps. They see the \
-             site and the amount and say yes, or no, to each purchase.",
+             site and the amount and say yes, or no, to each purchase, also when the amount \
+             cannot be read on the page. Over a ceiling they set on the card, nothing is asked.",
             &[],
         ),
         tool(
@@ -187,6 +188,35 @@ impl SiteDesk {
         Ok(data)
     }
 
+    /// The amount the page asks for, `None` when it cannot be read, or why the person cannot even
+    /// be asked to pay it.
+    async fn payable(&self, person: PersonId, site: &str) -> Result<Option<String>, String> {
+        let inner = &self.inner;
+        let unread = |error: &crate::CoreError| failed("could not look for a card", error);
+        let day = inner.paying_day(person.clone()).await;
+        let day = day.map_err(|error| unread(&error.into()))?;
+        let card = inner.store.card_ceilings(person, day).await;
+        let Some((ceilings, spent)) = card.map_err(|error| unread(&error.into()))? else {
+            return Err(
+                "The person keeps no card. Hand the browser over for them to pay.".to_owned(),
+            );
+        };
+        let amount = self.survey(site, Want::Card).await?.amount;
+        let cents = cents_in(&ceilings.currency, amount.as_deref());
+        let (which, most) = match ceilings.holds(spent, cents) {
+            None => return Ok(amount),
+            Some(PastCeiling::Each(most)) => ("each purchase", most),
+            Some(PastCeiling::Day(most)) => ("a day", most),
+        };
+        Err(format!(
+            "Nothing was asked: this purchase is over the ceiling the person set for {which}, \
+             {}.{:02} {}. Tell them so. Only they can change it, in the card in the settings.",
+            most / 100,
+            most % 100,
+            ceilings.currency
+        ))
+    }
+
     /// What a use would do, as the policy judges it, or why it cannot be done at all.
     pub(crate) async fn judge(&self, request: &SiteRequest) -> Result<Action, String> {
         let person = self.person().await?;
@@ -223,25 +253,7 @@ impl SiteDesk {
                 (SiteDeed::NewPassword, SiteAsk::Nothing)
             }
             SiteRequest::Pay {} => {
-                let card = inner.store.card(person).await;
-                if card
-                    .map_err(|error| failed("could not look for a card", &error.into()))?
-                    .is_none()
-                {
-                    return Err(
-                        "The person keeps no card. Hand the browser over for them to \
-                         pay."
-                            .to_owned(),
-                    );
-                }
-                amount = self.survey(&site, Want::Card).await?.amount;
-                if amount.is_none() {
-                    return Err(
-                        "The total to pay could not be told from the page, so nothing \
-                         was asked. Hand the browser over for the person to pay."
-                            .to_owned(),
-                    );
-                }
+                amount = self.payable(person, &site).await?;
                 (SiteDeed::Pay, SiteAsk::Form)
             }
             SiteRequest::FillDetails {} => {

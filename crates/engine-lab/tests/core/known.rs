@@ -278,7 +278,7 @@ async fn a_conversation_that_keeps_nothing_leaves_no_trace() -> Result<()> {
     let said = said.context("nothing said")?.id;
     let spoken = team
         .core
-        .speak(other.clone(), said, SpokenLanguage::Pt)
+        .speak(other.clone(), said, SpokenLanguage::Pt, None)
         .await;
     let refusal = spoken.err().context("spoken to another")?;
     assert!(refusal.to_string().contains("conversation"), "{refusal}");

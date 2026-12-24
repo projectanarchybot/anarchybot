@@ -12,8 +12,8 @@ use std::{
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{
     Agent, AgentId, AnswerSource, Autonomy, ConversationId, FactSubject, Item, ItemFilter, ItemId,
-    Kept, KeptNote, Learned, NewNote, Origin, PIN_ROOM, PersonId, ProjectId, ProposedPage, Sight,
-    SourceKind, StoreError, TurnId, Within, plain,
+    Kept, KeptNote, Learned, Mask, NewNote, Origin, PIN_ROOM, PersonId, ProjectId, ProposedPage,
+    Sight, SourceKind, StoreError, TurnId, Within, plain,
 };
 use jiff::tz::TimeZone;
 use serde::Deserialize;
@@ -268,6 +268,11 @@ impl Desk {
                 String::new()
             }
         }
+    }
+
+    /// The words hidden, which nothing remembered brings back.
+    pub(crate) fn mask(&self) -> Arc<Mask> {
+        self.inner.store.mask()
     }
 
     pub(crate) async fn run(&self, request: MemoryRequest) -> ToolReply {

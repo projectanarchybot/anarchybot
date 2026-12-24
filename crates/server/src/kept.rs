@@ -3,7 +3,7 @@
 //! it, never as another does.
 
 use anarchy_core::{CoreError, PutPassword};
-use anarchy_store::BrowserProfile;
+use anarchy_store::{BrowserProfile, Ceilings};
 
 use crate::{
     named,
@@ -53,6 +53,21 @@ impl Session {
                     .await?;
             }
             Command::RemoveCard => core.remove_card(person.clone()).await?,
+            Command::SetCardCeilings {
+                currency,
+                each_limit,
+                day_limit,
+            } => {
+                let ceilings = Ceilings {
+                    currency,
+                    each_limit,
+                    day_limit,
+                };
+                core.set_card_ceilings(person.clone(), ceilings).await?;
+            }
+            Command::SetHiddenWord { word, hide } => {
+                core.set_hidden_word(person.clone(), &word, hide).await?;
+            }
             Command::PutPersonalData { data } => {
                 core.put_personal_data(person.clone(), data).await?;
             }

@@ -41,6 +41,7 @@ mod folders;
 mod gate;
 mod general;
 mod groups;
+mod hiding;
 mod history;
 mod import;
 mod in_day;
@@ -455,6 +456,7 @@ struct Inner {
     mail: mail::Mail,
     server_id: String,
     events: broadcast::Sender<Event>,
+    hiding: hiding::Hiding,
     /// See [`Settings::watched_origin`].
     watched_origin: Option<String>,
     /// Held from a change until it is told, so that events come in the order things happened.
@@ -599,6 +601,7 @@ impl Core {
                 settings.sign_in_lasts,
             ),
             events: broadcast::Sender::new(EVENT_QUEUE),
+            hiding: hiding::Hiding::default(),
             order: Mutex::default(),
             arranging: Mutex::default(),
             wake: Notify::new(),
@@ -1192,8 +1195,10 @@ impl Inner {
     }
 
     fn tell(&self, event: Event) {
-        // Failing only means that nobody is watching.
-        let _ = self.events.send(event);
+        for event in self.hiding.apply(&self.store.mask(), event) {
+            // Failing only means that nobody is watching.
+            let _ = self.events.send(event);
+        }
     }
 
     async fn activities(&self, id: &ConversationId) -> Result<Vec<Activity>, StoreError> {

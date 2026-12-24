@@ -3,7 +3,9 @@
 
 use rusqlite::{Row, params};
 
-use crate::{AgentId, ConversationId, MessageId, PersonId, Store, StoreError, Voice, access::seen};
+use crate::{
+    AgentId, ConversationId, Mask, MessageId, PersonId, Store, StoreError, Voice, access::seen,
+};
 
 /// One answer to be spoken.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +32,18 @@ fn hearable(row: &Row<'_>) -> rusqlite::Result<Hearable> {
     })
 }
 
+/// What was heard, without the words hidden.
+fn said(
+    found: impl Iterator<Item = rusqlite::Result<Hearable>>,
+    mask: &Mask,
+) -> rusqlite::Result<Vec<Hearable>> {
+    let hidden = |mut one: Hearable| {
+        mask.hide(&mut one.text);
+        one
+    };
+    found.map(|one| one.map(hidden)).collect()
+}
+
 impl Store {
     /// The latest answer since `since` of each routine `person` sees. Of one that only watches,
     /// only an answer with news.
@@ -43,6 +57,7 @@ impl Store {
         since: i64,
         watches: bool,
     ) -> Result<Vec<Hearable>, StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
             let seen = seen("r", 1);
             let kind = if watches {
@@ -64,7 +79,7 @@ impl Store {
             );
             let mut query = connection.prepare_cached(&sql)?;
             let found = query.query_map(params![person, since], hearable)?;
-            Ok(found.collect::<rusqlite::Result<_>>()?)
+            Ok(said(found, &mask)?)
         })
         .await
     }
@@ -79,6 +94,7 @@ impl Store {
         person: PersonId,
         since: i64,
     ) -> Result<Vec<Hearable>, StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
             let sql = "SELECT msg.id, msg.conversation_id, msg.agent_id, m.title, m.ended_at,
                     msg.text, a.voice
@@ -92,7 +108,7 @@ impl Store {
                 ORDER BY m.ended_at DESC";
             let mut query = connection.prepare_cached(sql)?;
             let found = query.query_map(params![person, since], hearable)?;
-            Ok(found.collect::<rusqlite::Result<_>>()?)
+            Ok(said(found, &mask)?)
         })
         .await
     }

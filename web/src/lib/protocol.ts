@@ -1000,7 +1000,7 @@ export type VoiceFailure = 'disk' | 'network' | 'checksum' | 'off' | 'broken'
 export type Keep = { conversationId: string; messageId?: string }
 
 /** What is played: a message spoken, or a recording kept. */
-export type Sound = { messageId: string; language: 'pt' | 'en' } | { voice: Voice; language: 'pt' | 'en' } | { attachmentId: string }
+export type Sound = { messageId: string; language: 'pt' | 'en'; piece?: string } | { voice: Voice; language: 'pt' | 'en' } | { attachmentId: string }
 
 export type Older = { messages: Message[]; hasOlder: boolean }
 
@@ -2903,13 +2903,15 @@ export type SitePassword = {
 }
 
 /** What may be shown of the card. */
-export type CardKept = { holder: string; expiry: string; tail: string }
+/** In cents of its currency; a ceiling absent is none. */
+export type Ceilings = { currency: string; eachLimit?: number; dayLimit?: number }
+export type CardKept = Ceilings & { holder: string; expiry: string; tail: string }
 
 /** The plain details of a person, put into forms. */
 export type PersonalData = { name: string; phone: string; email: string; street: string; city: string; region: string; postcode: string }
 
 /** What a person keeps to be written into pages. */
-export type Kept = { sites: SitePassword[]; card?: CardKept; details: PersonalData }
+export type Kept = { sites: SitePassword[]; card?: CardKept; details: PersonalData; hidden: string[] }
 
 /** One password read from the file of a browser. */
 export type Brought = { site: string; user: string; password: string }
@@ -2923,6 +2925,8 @@ export type KeptQuestion =
   | { type: 'importSitePasswords'; entries: Brought[] }
   | { type: 'putCard'; number: string; holder: string; expiry: string }
   | { type: 'removeCard' }
+  | ({ type: 'setCardCeilings' } & Ceilings)
+  | { type: 'setHiddenWord'; word: string; hide: boolean }
   | { type: 'putPersonalData'; data: PersonalData }
 
 /** Each of these is answered with how the settings stand after it. */
@@ -3339,6 +3343,8 @@ export const ANSWERED_IN = {
   importSitePasswords: 'kept',
   putCard: 'kept',
   removeCard: 'kept',
+  setCardCeilings: 'kept',
+  setHiddenWord: 'kept',
   putPersonalData: 'kept',
   setLinkCards: 'settings',
   setLargestFile: 'settings',

@@ -477,6 +477,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemoveSitePassword { .. }
         | Command::ImportSitePasswords { .. }
         | Command::PutCard { .. }
+        | Command::SetCardCeilings { .. }
+        | Command::SetHiddenWord { .. }
         | Command::RemoveCard
         | Command::PutPersonalData { .. }
         | Command::RemoveSkill { .. }

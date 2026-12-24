@@ -12,7 +12,7 @@ use std::{
 use anarchy_engine::{OfferedTool, ToolReply};
 use anarchy_store::{
     Agent, AgentId, Askers, Ceiling, ConversationId, DEEPEST, FailureKind, HandedOff, Handing,
-    Handoff, NoHandoff, Outcome, Profile, SecretId, Sight, StartedTurn, StoreError, TurnId,
+    Handoff, Mask, NoHandoff, Outcome, Profile, SecretId, Sight, StartedTurn, StoreError, TurnId,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -300,6 +300,11 @@ impl Envoy {
     async fn kept_from_asker(&self) -> Result<Vec<AgentId>, StoreError> {
         let asker = self.inner.store.turn_asker(self.turn).await?;
         Ok(self.inner.store.bot_limits(asker).await?.unused)
+    }
+
+    /// The words hidden, which no teammate's answer brings back.
+    pub(crate) fn mask(&self) -> Arc<Mask> {
+        self.inner.store.mask()
     }
 
     pub(crate) async fn ask(self: Arc<Self>, request: AskRequest) -> ToolReply {

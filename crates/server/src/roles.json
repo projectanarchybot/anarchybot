@@ -198,6 +198,8 @@
     {"type": "importSitePasswords", "entries": []},
     {"type": "putCard", "number": "4111111111111111", "holder": "a", "expiry": "08/29"},
     {"type": "removeCard"},
+    {"type": "setCardCeilings", "currency": "BRL", "eachLimit": 100},
+    {"type": "setHiddenWord", "word": "abcd", "hide": true},
     {"type": "putPersonalData", "data": {}},
     {"type": "writeSignIn", "approvalId": "a", "user": "a", "password": "a", "keep": false},
     {"type": "writePayment", "approvalId": "a", "code": "123"},

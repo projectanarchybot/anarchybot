@@ -9,6 +9,7 @@
 //! measure brief                                 characters of memory every turn carries
 //! measure recall                                what a bot is given without asking
 //! measure hidden LIMIT_US                       taking the hidden text out of a page of 1 MB
+//! measure words LIMIT_US                        hiding the chosen words in a text of 1 MB
 //! measure claude <program> <model>              real turns: cold, live and prewarmed
 //! measure codex <program>                       real turns: first and following
 //! measure tool-search <program> <model>         a "hi" without and with the search for tools
@@ -40,6 +41,8 @@ mod tool_search;
 mod tools;
 #[path = "measure/translate.rs"]
 mod translate;
+#[path = "measure/words.rs"]
+mod words;
 
 use std::{
     hint::black_box,
@@ -81,6 +84,7 @@ async fn main() -> Result<()> {
         ["server"] => server(None).await,
         ["server", limit] => server(Some(Duration::from_micros(limit.parse()?))).await,
         ["hidden", limit] => hidden::run(Duration::from_micros(limit.parse()?)),
+        ["words", limit] => words::run(Duration::from_micros(limit.parse()?)),
         ["moments"] => moments::run().await,
         ["clashes"] => clashes::run(None).await,
         ["clashes", limit] => clashes::run(Some(Duration::from_micros(limit.parse()?))).await,

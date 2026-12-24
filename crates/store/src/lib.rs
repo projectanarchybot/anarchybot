@@ -27,6 +27,7 @@ mod browsers;
 mod calendar;
 mod calls;
 mod care;
+mod ceilings;
 mod changes;
 mod chats;
 mod checks;
@@ -52,6 +53,7 @@ mod general;
 mod going_back;
 mod groups;
 mod health;
+mod hidden_words;
 mod items;
 mod kept_servers;
 mod limits;
@@ -149,6 +151,7 @@ pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use calls::{Call, CallStart, Said};
 pub use care::{Held as PausedTurns, NextCard, Record, Retired};
+pub use ceilings::{CARD_CURRENCIES, Ceilings, PastCeiling};
 pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumber};
 pub use clashes::ClashLook;
 pub use connector_use::ConnectorUse;
@@ -179,6 +182,10 @@ pub use fuzzy::{mistyped, plain};
 pub use general::{KeptDefaults, Looking, Pace};
 pub use going_back::{RestorePoint, earliest, go_back};
 pub use groups::Group;
+pub use hidden_words::{
+    HIDDEN_WORD, LONGEST_HIDDEN, MOST_HIDDEN, Mask, SHORTEST_HIDDEN, Stream as HiddenStream,
+    can_hide,
+};
 pub use items::{
     Advance, Author, DueItem, Item, ItemChange, ItemFilter, KindCount, ListChange, Money,
     MoneyMonth, Period, Progress, Repeat, Sight, Subscriptions, Undo, Undone,
@@ -276,6 +283,8 @@ const LOCK_WAIT: Duration = Duration::from_secs(1);
 pub struct Store {
     writer: Writer,
     readers: Arc<Readers>,
+    /// The words hidden, read at once by all that shows text.
+    hidden: hidden_words::Hidden,
 }
 
 impl Store {
@@ -298,7 +307,10 @@ impl Store {
         )?;
         schema::migrate(&mut connection)?;
         keep_prepared(&connection);
+        let hidden = hidden_words::Hidden::default();
+        hidden.read(&connection)?;
         Ok(Self {
+            hidden,
             writer: Writer::start(connection, guard)?,
             readers: Arc::new(Readers::new(path.to_owned())),
         })

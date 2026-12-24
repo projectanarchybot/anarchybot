@@ -376,7 +376,7 @@ async fn a_card_is_written_only_while_the_amount_is_the_one_allowed() -> Result<
         holder: "ANA LIMA",
         expiry: "08/29",
         code: "739",
-        amount: "R$ 84,90",
+        amount: Some("R$ 84,90"),
     };
     let site = ground.site();
     let pay = || ground.browsers.fill("with-nina", "nina", &site, card);

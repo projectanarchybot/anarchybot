@@ -102,6 +102,7 @@ impl Store {
         within: Within,
     ) -> Result<Vec<Found>, StoreError> {
         let text = text.to_owned();
+        let mask = self.mask();
         self.read(move |connection| {
             // The index leads and goes from the newest back, which it does without sorting.
             let seen = seen("c", 10);
@@ -161,6 +162,11 @@ impl Store {
                 |one: &Found, other| one.message_id == other.message_id,
             )?;
             found.sort_by_key(|one| std::cmp::Reverse(one.at));
+            for one in found.iter_mut().filter(|one| one.agent_id.is_some()) {
+                for piece in [&mut one.before, &mut one.matched, &mut one.after] {
+                    mask.hide(piece);
+                }
+            }
             Ok(found)
         })
         .await

@@ -757,6 +757,8 @@ export class DemoServer implements Connection {
       case 'importSitePasswords':
       case 'putCard':
       case 'removeCard':
+      case 'setCardCeilings':
+      case 'setHiddenWord':
       case 'putPersonalData':
         return this.#forPages.ask(question)
       case 'undoAdjustment':

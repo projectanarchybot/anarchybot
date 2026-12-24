@@ -168,6 +168,7 @@ impl Store {
         person: PersonId,
         at: i64,
     ) -> Result<Apart, StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
             let agent = agent(connection, &agent_id)?;
             let via = accounts::via(connection, agent.profile.engine, &agent.profile.model)?;
@@ -180,7 +181,7 @@ impl Store {
                 at,
                 looked,
             )?;
-            let (news, recalled) = match &session {
+            let (mut news, recalled) = match &session {
                 Some(session) => {
                     let heard = Some(session.seen);
                     let news =
@@ -189,6 +190,7 @@ impl Store {
                 }
                 None => from_the_start(connection, &conversation_id, &agent_id, &asker, i64::MAX)?,
             };
+            mask.lines(&mut news);
             Ok(Apart {
                 folder: turns::folder(connection, &conversation_id, &agent)?,
                 agent,

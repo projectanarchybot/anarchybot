@@ -7,6 +7,6 @@ import type { Approval } from '../lib/protocol'
  */
 export const titleOfForm = ({ kind, target, command, reason }: Approval): string | undefined => {
   if (kind === 'signIn') return t.sites.signInTo(target)
-  if (kind === 'pay') return t.sites.payAt(command ?? '', target)
+  if (kind === 'pay') return t.sites.payAt(command, target)
   return kind === 'confirm' ? (reason ?? t.confirm.title(target)) : undefined
 }
