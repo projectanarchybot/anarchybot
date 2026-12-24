@@ -349,7 +349,9 @@ async fn what_the_person_corrects_is_in_no_kept_text() -> Result<()> {
         say(&team, &nina, &other, "echo oi").await?;
         assert_eq!(session_of(&team, &nina, &other).await?, session);
         let fixed = "o cofre fica na sala";
-        team.core.correct_fact(owner, note, fixed, None).await?;
+        team.core
+            .correct_fact(owner, note, fixed, None, None)
+            .await?;
         say(&team, &nina, &other, "echo oi").await?;
         let after = say(&team, &nina, &other, "told").await?;
 

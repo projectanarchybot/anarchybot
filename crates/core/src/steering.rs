@@ -6,7 +6,10 @@ use std::sync::atomic::Ordering;
 use anarchy_engine::{Conversation, EngineError};
 use anarchy_store::{AgentId, ConversationId, Line, MessageId, NewMessage, PersonId, Sent};
 
-use crate::{Core, CoreError, Event, Request, accepted, log, mention, prompt, turn::Draft};
+use crate::{
+    Core, CoreError, Event, Request, accepted, log, mention, prompt, recall::turns::Holds,
+    turn::Draft,
+};
 
 impl Core {
     /// Says something to an agent without stopping it. When it is not answering, or the text
@@ -105,18 +108,38 @@ impl Draft<'_> {
         match self.inner.store.take_steers(self.turn.id).await {
             Ok(waiting) => {
                 for (id, Line { author, text, .. }) in waiting {
+                    let found = self.found_for(&text).await;
                     // Named only when there is more than one person to tell apart.
                     let told = match author {
                         Some(name) => prompt::from(&name, &text),
                         None => text,
                     };
-                    conversation.steer(&id.to_string(), &told).await?;
+                    conversation
+                        .steer(&id.to_string(), &(told + &found))
+                        .await?;
                 }
             }
             // It stays in the database, and waits its turn when this one ends.
             Err(error) => log("could not read what was said", &error),
         }
         Ok(())
+    }
+
+    /// What goes with words that reach a turn at work, which its session already has much of.
+    async fn found_for(&self, text: &str) -> String {
+        if self.toolbox.guested {
+            return String::new();
+        }
+        let briefing = self.briefing.as_ref();
+        let told = briefing.map_or_else(String::new, |kept| {
+            format!("{}{}", kept.began.memory, kept.heard.memory)
+        });
+        let holds = Holds {
+            anew: false,
+            told: &told,
+        };
+        let said = [text];
+        self.inner.go_with_words(self.turn, &said, holds).await
     }
 
     /// The tool read what it was told.

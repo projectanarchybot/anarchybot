@@ -352,8 +352,11 @@ impl Store {
             keep_former(connection, &stays, &gone.text, gone.since, at)?;
             if verdict == Verdict::Join && !suggestion.is_empty() {
                 keep_former(connection, &stays, &kept.text, kept.since, at)?;
-                let sql = "UPDATE memory_notes SET text = ?2, at = ?3 WHERE id = ?1";
-                connection.execute(sql, params![stays, suggestion, at])?;
+                // One sentence for both ends only when both ended the same day.
+                let sql = "UPDATE memory_notes SET text = ?2, at = ?3, until = iif(
+                        until IS (SELECT until FROM memory_notes WHERE id = ?4), until, NULL)
+                    WHERE id = ?1";
+                connection.execute(sql, params![stays, suggestion, at, goes])?;
                 kept.told.forget(connection)?;
             }
             let sql = "UPDATE memory_notes SET confirmed = 1, used_at = ?2 WHERE id = ?1";

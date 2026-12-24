@@ -7,6 +7,7 @@
 //! measure search [max p95 in microseconds]      searching a hundred thousand messages
 //! measure browser [max p95 in microseconds]     from a press on a page to its picture
 //! measure brief                                 characters of memory every turn carries
+//! measure recall                                what a bot is given without asking
 //! measure hidden LIMIT_US                       taking the hidden text out of a page of 1 MB
 //! measure claude <program> <model>              real turns: cold, live and prewarmed
 //! measure codex <program>                       real turns: first and following
@@ -25,6 +26,10 @@ mod browser;
 mod hidden;
 #[path = "measure/moments.rs"]
 mod moments;
+#[path = "measure/recall.rs"]
+mod recall;
+#[path = "measure/recall_set.rs"]
+mod recall_set;
 #[path = "measure/search.rs"]
 mod search;
 #[path = "measure/tool_search.rs"]
@@ -80,6 +85,7 @@ async fn main() -> Result<()> {
         ["browser"] => browser::run(None).await,
         ["browser", limit] => browser::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["brief"] => brief::run(&fake_cli()?).await,
+        ["recall"] => recall::run(&fake_cli()?).await,
         ["claude", program, model] => claude(Path::new(program), model).await,
         ["codex", program] => codex(Path::new(program)).await,
         ["tool-search", program, model] => tool_search::run(Path::new(program), model).await,

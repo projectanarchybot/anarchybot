@@ -45,7 +45,7 @@ pub use page::FakePage;
 pub use processes::{runs, until_stopped};
 pub use serving::Serving;
 pub use shop::{FakeShop, Then};
-pub use team::{Team, events_until, request};
+pub use team::{Team, events_until, keep_note, request};
 pub use watching::{Came, Watching, forward_from, serve_folder};
 
 /// The SHA-256 of `bytes`, as the sites that publish a program write it.

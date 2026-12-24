@@ -1128,6 +1128,8 @@ pub(crate) enum Command {
         id: NoteId,
         text: String,
         subject: Option<FactSubject>,
+        /// Its last day, empty to take it away.
+        until: Option<String>,
     },
     /// Brings a sentence back from the archive.
     RestoreFact {

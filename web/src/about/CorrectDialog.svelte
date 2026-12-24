@@ -31,6 +31,8 @@
   // svelte-ignore state_referenced_locally
   let subject = $state<FactSubject>(fact.subject)
   // svelte-ignore state_referenced_locally
+  let until = $state(fact.until ?? '')
+  // svelte-ignore state_referenced_locally
   let pinned = $state(fact.pinned)
 
   const room = $derived(Math.max(0, PIN_ROOM - taken - (pinned ? [...text.trim()].length : 0)))
@@ -41,7 +43,8 @@
     const saved = await saving.run(async () => {
       // What is let go first makes room, and what is kept is measured as corrected.
       if (!pinned && fact.pinned) await pin()
-      if (sentence !== fact.text || subject !== fact.subject) await app.ask({ type: 'correctFact', id: fact.id, text: sentence, subject })
+      const corrected = sentence !== fact.text || subject !== fact.subject || until !== (fact.until ?? '')
+      if (corrected) await app.ask({ type: 'correctFact', id: fact.id, text: sentence, subject, until })
       if (pinned && !fact.pinned) await pin()
     })
     if (saved) onclose()
@@ -72,6 +75,11 @@
             <option value={one}>{t.about.subjects[one as FactSubject]}</option>
           {/each}
         </Select>
+      {/snippet}
+    </Field>
+    <Field label={t.about.until}>
+      {#snippet children(attributes)}
+        <input type="date" class="control h-12 max-mid:text-16" {...attributes} bind:value={until} />
       {/snippet}
     </Field>
     <SwitchLine name={t.about.remember} help={t.about.room(room)} get={() => pinned} set={(on) => (pinned = on)} />

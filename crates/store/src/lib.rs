@@ -78,6 +78,7 @@ mod preferences;
 mod preparing;
 mod proposals;
 mod readers;
+mod recall;
 mod recipes;
 mod resting;
 mod results;
@@ -172,7 +173,7 @@ pub use forms::{
     Arrived, Form, FormAnswer, FormArrival, FormPlan, FormReceived, FormToken, LinkedForm,
     Question, QuestionKind,
 };
-pub use fuzzy::plain;
+pub use fuzzy::{mistyped, plain};
 pub use general::{KeptDefaults, Looking, Pace};
 pub use going_back::{RestorePoint, earliest, go_back};
 pub use groups::Group;
@@ -211,6 +212,7 @@ pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
+pub use recall::{Having, KeptRow, Looked, Searcher};
 pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;

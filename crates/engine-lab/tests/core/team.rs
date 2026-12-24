@@ -18,7 +18,7 @@ use super::{
 };
 
 /// The prompt that makes the fake tool ask `name` to do `task`.
-fn asking(name: &str, task: &str) -> String {
+pub(super) fn asking(name: &str, task: &str) -> String {
     format!("tool ask_teammate {}", json!({"name": name, "task": task}))
 }
 
@@ -27,7 +27,7 @@ fn delegates(profile: &mut Profile) {
 }
 
 /// Nina, who asks, and Ivo, who asks too.
-async fn pair(engine: Engine, at_once: usize) -> Result<(Team, AgentId, AgentId)> {
+pub(super) async fn pair(engine: Engine, at_once: usize) -> Result<(Team, AgentId, AgentId)> {
     let team = Team::start(fake(), at_once).await?;
     let nina = team.agent_with("Nina", engine, delegates).await?;
     let ivo = team.agent_with("Ivo", engine, delegates).await?;

@@ -50,7 +50,7 @@ async fn with_routine(task: &str, when: When) -> Result<(Team, AgentId, RoutineP
 }
 
 /// Runs the routine by hand, waits for the answer and returns where it was written.
-async fn run_and_wait(team: &Team, plan: &RoutinePlan) -> Result<ConversationId> {
+pub(super) async fn run_and_wait(team: &Team, plan: &RoutinePlan) -> Result<ConversationId> {
     let mut events = team.core.watch();
     team.core
         .run_routine(plan.id.clone(), PersonId::owner())
