@@ -360,7 +360,11 @@ private fun ElsewhereLine(
 ) {
     val colors = LocalColors.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = choose).padding(horizontal = 12.dp),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = choose)
+            .padding(horizontal = 12.dp),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {

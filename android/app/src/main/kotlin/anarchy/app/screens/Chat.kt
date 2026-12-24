@@ -169,7 +169,12 @@ fun ChatScreen(
             }
             val run = state.workspace?.runs?.find { it.conversationId == id && it.state == "running" }
             if (run != null && state.participates) {
-                Button(w.stopHere, { graph.tell { askOnce(PageCommands.stopFlow(run.id)) {} } }, Modifier.testTag("stopFlow"), height = 40.dp)
+                Button(
+                    w.stopHere,
+                    { graph.tell { askOnce(PageCommands.stopFlow(run.id)) {} } },
+                    Modifier.testTag("stopFlow"),
+                    height = 40.dp,
+                )
             } else if (working != null && id != null) {
                 Button(w.stopHere, { graph.tell { stop(id, working.agentId) } }, Modifier.testTag("stop"), height = 40.dp)
             }

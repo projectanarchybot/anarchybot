@@ -116,7 +116,11 @@ private fun status(
             .orEmpty()
             .find { it.activity.agentId == bot.id && it.activity.state == "working" }
     if (working != null) {
-        val title = state.workspace?.conversations?.find { it.id == working.conversationId }?.title
+        val title =
+            state.workspace
+                ?.conversations
+                ?.find { it.id == working.conversationId }
+                ?.title
         return if (title == null) w.agentState["working"].orEmpty() else pages.form_workingIn(title)
     }
     return bot.freeSince?.let { pages.form_freeSince(whenOf(it)) } ?: pages.form_free

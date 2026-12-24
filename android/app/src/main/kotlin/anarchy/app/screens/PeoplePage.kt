@@ -116,8 +116,9 @@ fun PeopleScreen(
                         Column(Modifier.weight(1f)) {
                             Say(name, weight = FontWeight.Medium, lines = 1)
                             val ends = pages.people_ends(days)
-                            val entered =
-                                if (invitation.places > 1) "${pages.people_entered(invitation.used.toString(), invitation.places.toString())} · " else ""
+                            val several = invitation.places > 1
+                            val used = invitation.used.toString()
+                            val entered = if (several) "${pages.people_entered(used, invitation.places.toString())} · " else ""
                             Say(entered + ends, size = LetterSizes.s13, color = colors.muted)
                         }
                         IconButton(

@@ -79,7 +79,11 @@ fun MessageRow(
     val form = message.form
     if (agentId == null && form != null) {
         // What a form brought is from outside the house: it stands on the side of what comes in.
-        val running = state.workspace?.runs.orEmpty().any { it.conversationId == conversationId && it.state == "running" }
+        val running =
+            state.workspace
+                ?.runs
+                .orEmpty()
+                .any { it.conversationId == conversationId && it.state == "running" }
         FormCard(state, form, message.at, running)
         return
     }

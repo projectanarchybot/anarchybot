@@ -125,7 +125,13 @@ fun RoutinesScreen(
                     )
                     Column(Modifier.weight(1f)) {
                         Say(bot.name, size = LetterSizes.s13, color = colors.muted, lines = 1)
-                        Say(routine.name, size = LetterSizes.s16, color = if (routine.on) colors.ink else colors.muted, weight = FontWeight.SemiBold, lines = 2)
+                        Say(
+                            routine.name,
+                            size = LetterSizes.s16,
+                            color = if (routine.on) colors.ink else colors.muted,
+                            weight = FontWeight.SemiBold,
+                            lines = 2,
+                        )
                     }
                     switch()
                 }

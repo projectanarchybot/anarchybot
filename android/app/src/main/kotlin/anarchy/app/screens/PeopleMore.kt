@@ -126,7 +126,16 @@ internal fun InviteMail(
                 put("account", from)
                 put("to", JsonArray(listOf(JsonPrimitive(address))))
                 put("subject", pages.people_mailSubject)
-                put("text", pages.people_mailText(state.workspace?.me?.name.orEmpty(), link))
+                put(
+                    "text",
+                    pages.people_mailText(
+                        state.workspace
+                            ?.me
+                            ?.name
+                            .orEmpty(),
+                        link,
+                    ),
+                )
             }
         activity.graph.tell {
             askOnce(PageCommands.putMailDraft(draft)) { answer ->

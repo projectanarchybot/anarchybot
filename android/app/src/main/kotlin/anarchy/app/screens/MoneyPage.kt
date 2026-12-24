@@ -146,7 +146,12 @@ fun MoneyScreen(
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Column(Modifier.weight(1f)) {
-                        val at = month.atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        val at =
+                            month
+                                .atDay(1)
+                                .atStartOfDay(ZoneId.systemDefault())
+                                .toInstant()
+                                .toEpochMilli()
                         val title = w.monthSaid(at, today)
                         Say(
                             title.replaceFirstChar(Char::titlecase),

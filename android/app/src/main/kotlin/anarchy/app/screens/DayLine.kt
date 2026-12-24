@@ -85,7 +85,16 @@ internal fun DayLine(
                             .heightIn(min = 26.dp)
                             .background(colors.blue, CircleShape),
                         Alignment.Center,
-                    ) { Say(timeOf(now), size = LetterSizes.s13, color = colors.onStrong, weight = FontWeight.SemiBold, lines = 1, fitted = true) }
+                    ) {
+                        Say(
+                            timeOf(now),
+                            size = LetterSizes.s13,
+                            color = colors.onStrong,
+                            weight = FontWeight.SemiBold,
+                            lines = 1,
+                            fitted = true,
+                        )
+                    }
                 }
                 Side(state, below, day.width.dp, false)
             }
@@ -119,7 +128,15 @@ private fun Side(
         placed.forEach { (one, x, _) ->
             val bot = state.agent(one.agentId)
             val face = @Composable { BotFace(bot.shape, colors.named(bot.color), size = 48.dp, state = one.state) }
-            val name = @Composable { Say(one.name, size = LetterSizes.s13, weight = FontWeight.Medium, lines = 1, align = TextAlign.Center) }
+            val name = @Composable {
+                Say(
+                    one.name,
+                    size = LetterSizes.s13,
+                    weight = FontWeight.Medium,
+                    lines = 1,
+                    align = TextAlign.Center,
+                )
+            }
             Column(
                 Modifier.offset(x = x.dp - SLOT_WIDTH / 2).width(SLOT_WIDTH).semantics(mergeDescendants = true) {},
                 Arrangement.spacedBy(4.dp),

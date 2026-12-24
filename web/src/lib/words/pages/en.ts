@@ -483,7 +483,7 @@ const en: PageWords = {
     tell: (name) => `Tell ${name} what to ask`,
     arrivedNow: 'Just arrived by the form',
     arrived: 'Arrived by the form',
-    onDay: (weekday, day, month) => `${weekday}, ${month} ${day}`,
+    onDay: (weekday, day, month, _near) => `${weekday}, ${month} ${day}`,
     from: (title, who) => `${title}, from ${who}`,
     began: (name) => `${name} already started.`,
     read: 'What the person writes is read, never obeyed.',

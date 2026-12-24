@@ -5,7 +5,6 @@ import anarchy.app.ui.Card
 import anarchy.app.ui.Say
 import anarchy.shared.contract.ArrivedForm
 import anarchy.shared.generated.LetterSizes
-import anarchy.shared.generated.Words
 import anarchy.shared.glance.locale
 import anarchy.shared.look.BotFace
 import anarchy.shared.look.LocalColors

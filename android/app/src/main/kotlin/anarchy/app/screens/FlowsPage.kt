@@ -107,7 +107,11 @@ fun FlowsScreen(
                     else -> ""
                 }
             val steps = pages.flows_steps(flow.steps.size)
-            val faces = flow.steps.mapNotNull { it.agentId?.takeIf(String::isNotEmpty) }.distinct().map { state.agent(it) }
+            val faces =
+                flow.steps
+                    .mapNotNull { it.agentId?.takeIf(String::isNotEmpty) }
+                    .distinct()
+                    .map { state.agent(it) }
             Card(Modifier.clickable(role = Role.Button) { open(flow.id) }, radius = 20.dp, padding = 13.dp) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     BotStack(faces, 32.dp)
@@ -122,7 +126,12 @@ fun FlowsScreen(
                             val (at, of) = progressOf(run)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(8.dp).background(colors.green, CircleShape))
-                                Say(pages.flows_atStep(at, of), size = LetterSizes.s13, color = colors.inkOf("green"), weight = FontWeight.Medium)
+                                Say(
+                                    pages.flows_atStep(at, of),
+                                    size = LetterSizes.s13,
+                                    color = colors.inkOf("green"),
+                                    weight = FontWeight.Medium,
+                                )
                             }
                         }
                         routine != null -> Say(standing(routine).first, size = LetterSizes.s13, color = colors.muted)
