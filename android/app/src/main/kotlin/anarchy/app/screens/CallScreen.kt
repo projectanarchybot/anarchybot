@@ -356,7 +356,7 @@ private fun Asked(
             kept = null
         }
     }
-    if (kept == approval.id) ApprovalCard(activity, state.agent(asked.agentId ?: speaker).name, approval)
+    if (kept == approval.id) ApprovalCard(activity, state, call.conversationId, state.agent(asked.agentId ?: speaker).name, approval)
 }
 
 @Composable
