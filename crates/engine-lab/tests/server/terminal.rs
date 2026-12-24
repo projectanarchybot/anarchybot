@@ -35,7 +35,9 @@ mod typed {
     /// A program with a window of its own, out of reach of the console.
     pub(super) const A_JOB: &str = "$job = Start-Process -PassThru -WindowStyle Hidden ping \
         -ArgumentList '-n', '300', '127.0.0.1'; echo \"shell=$PID\"; echo \"job=$($job.Id)\"";
-    pub(super) const FLOOD: &str = "1..10000 | ForEach-Object { 'a' * 100 }; \
+    /// Written at once: by a pipeline, line after line, it takes this shell many seconds on a busy
+    /// computer.
+    pub(super) const FLOOD: &str = "[Console]::Write(('a' * 100 + [char]10) * 10000); \
         New-Item written -ItemType File | Out-Null; echo fin''ished";
     pub(super) const A_MOMENT: &str = "Start-Sleep -Milliseconds 500";
 }
