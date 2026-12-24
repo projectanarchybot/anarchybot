@@ -456,6 +456,8 @@ impl Inner {
             together,
         };
         let mut answer = self.answer(&turn, &stop, &mut draft).await;
+        self.ask_included_at_limit(&turn.via, &answer, &mut draft)
+            .await;
         let spared = self.go_to_spare(&turn, &answer, &stop, &mut draft).await;
         if let Some(next) = &spared {
             answer = self.answer(next, &stop, &mut draft).await;
@@ -473,6 +475,10 @@ impl Inner {
             answer = self.answer(next, &stop, &mut draft).await;
         }
         let ran = resumed.as_ref().unwrap_or(ran);
+        if spared.is_some() || resumed.is_some() {
+            self.ask_included_at_limit(&ran.via, &answer, &mut draft)
+                .await;
+        }
         if let Via::Account(account) = &ran.via
             && !draft.quota_is_old
         {

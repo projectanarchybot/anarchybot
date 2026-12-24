@@ -783,6 +783,8 @@ const en: PageWords = {
     add: 'Add account',
     change: 'Account',
     mainName: 'Main',
+    included: 'Included AI',
+    includedNote: 'Comes with this server',
     waiting: 'Waiting',
     inUse: 'In use',
     ready: 'Ready',

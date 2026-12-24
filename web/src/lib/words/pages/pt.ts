@@ -785,6 +785,8 @@ const pt = {
     add: 'Adicionar conta',
     change: 'Conta',
     mainName: 'Principal',
+    included: 'IA inclusa',
+    includedNote: 'Vem com este servidor',
     waiting: 'Esperando',
     inUse: 'Em uso',
     ready: 'Pronta',

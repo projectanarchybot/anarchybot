@@ -173,6 +173,7 @@ impl Folders {
             accounts: None,
             sign_in_with: None,
             keys_only: false,
+            included_ai: None,
             tools: None,
             tool_runner: None,
             tool_bridge: None,

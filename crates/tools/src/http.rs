@@ -10,7 +10,7 @@ use std::{
 };
 
 use http_body_util::{BodyExt, Full};
-use hyper::{Request, Response, Uri, body::Bytes, body::Incoming, header};
+use hyper::{Request, Response, Uri, body::Bytes, body::Incoming, header, header::HeaderValue};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::{
     client::legacy::{Client, connect::HttpConnector},
@@ -226,8 +226,24 @@ impl Http {
         limit: usize,
         patience: Duration,
     ) -> Option<(u16, Vec<u8>)> {
+        self.look_with_key(address, None, limit, patience).await
+    }
+
+    /// [`Http::look`], saying who asks with a key.
+    pub async fn look_with_key(
+        &self,
+        address: &Address,
+        key: Option<&str>,
+        limit: usize,
+        patience: Duration,
+    ) -> Option<(u16, Vec<u8>)> {
         let asked = async {
-            let request = Request::builder().uri(address.uri());
+            let mut request = Request::builder().uri(address.uri());
+            if let Some(key) = key {
+                let mut value = HeaderValue::from_str(&format!("Bearer {key}")).ok()?;
+                value.set_sensitive(true);
+                request = request.header(header::AUTHORIZATION, value);
+            }
             let request = request.body(Full::default()).ok()?;
             let response = self.send(request).await.ok()?;
             let status = response.status().as_u16();

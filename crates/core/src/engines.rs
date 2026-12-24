@@ -28,6 +28,7 @@ use uuid::Uuid;
 use crate::{
     assemble::{Taker, coordinate},
     gate::{converse, stopped},
+    included::Included,
     prompt,
     toolbox::Toolbox,
     turn::Draft,
@@ -74,6 +75,8 @@ pub(crate) struct Engines {
     codex: Mutex<HashMap<String, Arc<CodexServer>>>,
     /// Stands between Codex and the services that have only Chat Completions.
     translator: OnceCell<Translator>,
+    /// The account the server was started with.
+    included: Option<Included>,
 }
 
 /// A process of a session no conversation has yet.
@@ -113,6 +116,7 @@ impl Engines {
         accounts: AccountFolders,
         tools: ToolsRun,
         search_tools: bool,
+        included: Option<Included>,
     ) -> Self {
         Self {
             search_tools,
@@ -127,7 +131,12 @@ impl Engines {
             acp: AcpPool::default(),
             codex: Mutex::default(),
             translator: OnceCell::new(),
+            included,
         }
+    }
+
+    pub(crate) fn included(&self) -> Option<&Included> {
+        self.included.as_ref()
     }
 
     /// The program of a tool with accounts, as it is now.

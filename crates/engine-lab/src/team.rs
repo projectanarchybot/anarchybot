@@ -101,6 +101,16 @@ impl Team {
     ///
     /// Fails when the database cannot be opened again.
     pub async fn restart(self) -> Result<Self> {
+        self.restart_with(|_| {}).await
+    }
+
+    /// [`Team::restart`] with other settings.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be opened again.
+    pub async fn restart_with(mut self, adjust: impl FnOnce(&mut Settings)) -> Result<Self> {
+        adjust(&mut self.settings);
         self.core.shutdown().await;
         let core = core(&self.folder, self.settings.clone()).await?;
         Ok(Self { core, ..self })

@@ -32,6 +32,7 @@
 
   function situation({ engine, installed, account, keyEnd }: EngineInfo): string {
     if (!installed) return t.models.notInstalled
+    if (account === 'included') return t.accounts.included
     if (account === 'login') return words.signedIn
     return account === 'key' ? t.models.keyEnding(keyEnd ?? '') : signsIn ? words.enter[engine] : t.models.noKey
   }

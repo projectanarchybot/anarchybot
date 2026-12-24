@@ -24,6 +24,10 @@ use crate::vault::Secret;
 
 /// The variable Claude Code takes a key from.
 const CLAUDE_KEY: &str = "ANTHROPIC_API_KEY";
+/// Those it takes another address from, and the token that address asks for.
+/// <https://code.claude.com/docs/en/llm-gateway-connect>
+const CLAUDE_ADDRESS: &str = "ANTHROPIC_BASE_URL";
+const CLAUDE_TOKEN: &str = "ANTHROPIC_AUTH_TOKEN";
 
 /// Where the accounts added by the person keep what their tool keeps.
 #[derive(Debug, Clone)]
@@ -43,6 +47,8 @@ pub(crate) struct Access {
     home: Home,
     pub(crate) key: Option<Secret>,
     pub(crate) provider: Option<CodexProvider>,
+    /// Where Claude Code is sent instead of its own service, which the key is then for.
+    gateway: Option<String>,
     /// The service has only Chat Completions, which is translated for Codex.
     translated: bool,
     /// Of another tool, how it is started.
@@ -95,12 +101,20 @@ impl Engines {
             None if engine == Engine::Codex => Home::Shared,
             None => Home::Inherited,
         };
+        let included = self.included().filter(|_| id.is_included());
+        let gateway = included.filter(|_| engine == Engine::Claude);
+        let service = included.filter(|_| engine == Engine::Codex);
         Access {
             id: id.to_string(),
             engine,
             home,
-            key,
-            provider: None,
+            key: included.map(|one| one.token.clone()).or(key),
+            provider: service.map(|one| CodexProvider {
+                name: id.to_string(),
+                base_url: format!("{}/v1", one.address),
+                has_key: true,
+            }),
+            gateway: gateway.map(|one| one.address.clone()),
             translated: false,
             started: None,
         }
@@ -114,6 +128,7 @@ impl Engines {
             home: Home::Own(self.folder_of(id)),
             key: None,
             provider: None,
+            gateway: None,
             translated: false,
             started: Some(Arc::new(started)),
         }
@@ -142,6 +157,7 @@ impl Engines {
                 base_url: service.address.clone(),
                 has_key: key.is_some(),
             }),
+            gateway: None,
             translated: service.chat_only,
             key,
             started: None,
@@ -236,9 +252,16 @@ impl Engines {
     pub(super) fn claude_launch(&self, access: &Access, folder: &str) -> Launch {
         let mut launch = self.launch(access, folder);
         if let Some(key) = &access.key {
+            let variable = match &access.gateway {
+                Some(address) => {
+                    launch.env.push((CLAUDE_ADDRESS.into(), address.into()));
+                    CLAUDE_TOKEN
+                }
+                None => CLAUDE_KEY,
+            };
             launch
                 .env
-                .push((CLAUDE_KEY.into(), key.expose().to_owned().into()));
+                .push((variable.into(), key.expose().to_owned().into()));
         }
         launch
     }

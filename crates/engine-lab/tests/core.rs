@@ -34,6 +34,8 @@ mod guests;
 mod house;
 #[path = "core/in_day.rs"]
 mod in_day;
+#[path = "core/included.rs"]
+mod included;
 #[path = "core/items.rs"]
 mod items;
 #[path = "core/known.rs"]

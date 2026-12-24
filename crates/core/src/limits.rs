@@ -80,7 +80,8 @@ impl Inner {
             }
         };
         accounts.retain(|one| one.engine == limited.engine && one.id != limited.id);
-        accounts.sort_by_key(|one| !one.chosen);
+        // Those of the person before the included one.
+        accounts.sort_by_key(|one| (one.id.is_included(), !one.chosen));
         let now = now();
         for account in accounts.into_iter().filter(|one| has_room(one, now)) {
             if account.key.is_some() || self.probe_account(&account).await.signed_in {

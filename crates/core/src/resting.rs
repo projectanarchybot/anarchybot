@@ -72,7 +72,8 @@ impl Inner {
         context: u64,
         at: i64,
     ) -> Option<i64> {
-        let subscription = matches!(&turn.via, Via::Account(account) if account.key.is_none());
+        let subscription = matches!(&turn.via, Via::Account(account)
+            if account.key.is_none() && !account.id.is_included());
         let pays = subscription
             && turn.agent.profile.engine == Engine::Claude
             && !self.unkept.has(&turn.conversation_id)
