@@ -167,9 +167,10 @@ impl Session {
     }
 
     /// Refuses a command that is not known or not whole.
+    /// Its own reason, so that an app newer than this server can leave out what it lacks.
     pub(crate) fn refuse_unknown(&self, request: u64) {
-        let unknown = CoreError::Invalid("this command is not known");
-        self.tab.send(reply(request, Err(unknown)));
+        let why = "this command is not known";
+        self.tab.send(refused(request, Reason::Unknown, why));
     }
 
     pub(crate) async fn handle(&mut self, request: u64, mut command: Command) {

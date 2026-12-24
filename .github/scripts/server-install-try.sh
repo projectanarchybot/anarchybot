@@ -25,7 +25,7 @@ on_failure() {
 }
 trap on_failure ERR
 
-printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv iproute2\nCMD ["/sbin/init"]\n' "$system" |
+printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv iproute2 openssl\nCMD ["/sbin/init"]\n' "$system" |
     docker build --quiet --tag machine -
 docker network create --subnet 172.30.0.0/24 outside >/dev/null
 # Docker inside keeps its images on volumes: it cannot stack its filesystem on the one of a container.
@@ -47,11 +47,19 @@ booted
 # This runner is the computer of the person, which knows the name.
 echo "$address $name" >>/etc/hosts
 
-# Three releases: the one built, another of it, and one that does not start.
+# The keys of this test, made and used with the tool of the owner, and written into the installer as
+# the packaging writes ours.
+key=$(sh release/sign.sh keys "$work/key")
+sh release/sign.sh keys "$work/stranger" >/dev/null
+sed "s|^keys=''\$|keys='$key'|" docker/install-server.sh >"$work/install-server.sh"
+grep -qxF "keys='$key'" "$work/install-server.sh"
+
+# Four releases: the one built, another of it, one that does not start and one signed by a stranger.
 release() {
     mkdir -p "$work/$1"
     tar --create --gzip --file "$work/$1/$(basename "$archive")" --directory "$2" .
     (cd "$work/$1" && sha256sum ./*.tar.gz | sed 's| \./| |' >SHA256SUMS)
+    sh release/sign.sh sign "$work/${3:-key}" "$work/$1/SHA256SUMS"
     docker cp "$work/$1" "machine:/root/$1"
 }
 mkdir "$work/unpacked"
@@ -59,9 +67,10 @@ tar -xzf "$archive" -C "$work/unpacked"
 release first "$work/unpacked"
 echo again >"$work/unpacked/AGAIN"
 release second "$work/unpacked"
+release strange "$work/unpacked" stranger
 printf '#!/bin/sh\nexit 1\n' >"$work/unpacked/anarchy-bot"
 release broken "$work/unpacked"
-docker cp docker/install-server.sh machine:/root/
+docker cp "$work/install-server.sh" machine:/root/
 packed=$(basename "$archive")
 
 install_server --name "$name" --yes --from "/root/first/$packed" | tee "$work/said"
@@ -113,6 +122,14 @@ check "back after the machine restarted"
 
 install_server status | tee "$work/said"
 grep -q 'The server is well.' "$work/said"
+
+if install_server update --from "/root/strange/$packed" >"$work/said" 2>&1; then
+    echo "sums signed by a stranger were taken" && false
+fi
+cat "$work/said"
+grep -q 'not signed by who publishes' "$work/said"
+talks
+check "refused what a stranger signed"
 
 install_server update --from "/root/second/$packed" | tee "$work/said"
 grep -q '^Updated.' "$work/said"

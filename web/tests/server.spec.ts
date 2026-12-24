@@ -3,7 +3,7 @@ import { openNewConversation } from './organize'
 import { emptySettings } from '../src/lib/demo/settings'
 import { openConversation, Server, workspace } from './imitated'
 import { composer } from './steer'
-import type { FailureKind, Profile } from '../src/lib/protocol'
+import { CONTRACT, LEAST_CONTRACT, type FailureKind, type Profile } from '../src/lib/protocol'
 import { problemsOf } from './problems'
 
 test('sends, receives a streamed answer and gets the rest after losing the connection', async ({ page }) => {
@@ -25,7 +25,7 @@ test('sends, receives a streamed answer and gets the rest after losing the conne
   await server.drop()
   await expect(page.getByText('Sem conexão com o servidor').last()).toBeVisible()
   const start = await server.welcome()
-  expect(start).toEqual({ type: 'start', run: 'first', projectId: 'loja', zone: expect.any(String), open: [{ id: 'c1', seq: seen }] })
+  expect(start).toEqual({ type: 'start', run: 'first', projectId: 'loja', zone: expect.any(String), contract: CONTRACT, least: LEAST_CONTRACT, open: [{ id: 'c1', seq: seen }] })
   server.tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text: 'segunda parte.' })
   server.tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
   server.activities({ agentId: 'nina', state: 'done', tookMs: 2000 })

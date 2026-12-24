@@ -29,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     App,
     access::Place,
+    contract,
     hub::{Inbox, Out, Tab},
     session::Session,
     wire::{Command, Numbered, Request},
@@ -156,10 +157,14 @@ async fn read(
         open,
         project_id,
         zone,
+        contract,
     }) = serde_json::from_str(&text)
     else {
         return Some(close_code::POLICY);
     };
+    if contract < contract::LEAST {
+        return Some(contract::TOO_OLD);
+    }
     if !session.start(run, open, project_id, zone).await {
         return Some(close_code::ERROR);
     }

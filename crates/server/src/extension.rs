@@ -9,7 +9,7 @@ use anarchy_store::{Agent, AgentId, Color, ConversationId, Role, Shape};
 use axum::{
     extract::{
         State, WebSocketUpgrade,
-        ws::{Message, WebSocket},
+        ws::{CloseFrame, Message, Utf8Bytes, WebSocket},
     },
     http::HeaderMap,
     response::Response,
@@ -25,6 +25,7 @@ use tokio::{
 use crate::{
     App,
     access::{self, PAIR_LASTS},
+    contract,
     places::Pairing,
     session::Session,
     wire::{Doing, Payload, frame},
@@ -70,6 +71,19 @@ enum Said {
         id: u64,
         value: Value,
     },
+}
+
+/// The contract the first thing said is of, apart from the rest of it.
+#[derive(Deserialize)]
+struct Greeting {
+    #[serde(default = "contract::unsaid")]
+    contract: u32,
+}
+
+/// Whether the extension that said `first` is older than what is still taken.
+fn too_old(first: &str) -> bool {
+    let said = serde_json::from_str::<Greeting>(first);
+    said.is_ok_and(|said| said.contract < contract::LEAST)
 }
 
 /// Why the extension takes the tab from the bot.
@@ -282,6 +296,15 @@ async fn serve(app: Arc<App>, socket: WebSocket, described: String) {
     let Ok(Some(Ok(Message::Text(first)))) = first else {
         return;
     };
+    // Not told `refused`, after which it would forget its key: it is still linked once it is new.
+    if too_old(&first) {
+        let close = CloseFrame {
+            code: contract::TOO_OLD,
+            reason: Utf8Bytes::default(),
+        };
+        let _ = sink.send(Message::Close(Some(close))).await;
+        return;
+    }
     let Some(who) = entered(&app, &mut sink, &first, described).await else {
         tell(&mut sink, &Told::Refused).await;
         return;
@@ -439,4 +462,16 @@ async fn follow(sink: &mut Sink, held: &mut Option<Held>, event: Event) -> bool 
         .is_some_and(|one| matches!(one.state, ActivityState::Working { .. }));
     let activity = activity.map(Doing::from);
     tell(sink, &Told::Doing { activity }).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::too_old;
+
+    #[test]
+    fn only_an_extension_of_a_contract_no_longer_taken_is_too_old() {
+        assert!(too_old(r#"{"type":"hello","key":"k","contract":0}"#));
+        assert!(!too_old(r#"{"type":"hello","key":"k"}"#));
+        assert!(!too_old(r#"{"type":"link","code":"c","contract":1}"#));
+    }
 }

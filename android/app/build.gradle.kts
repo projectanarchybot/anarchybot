@@ -10,7 +10,6 @@ android {
     namespace = "anarchy.app"
     defaultConfig {
         minSdk = 28
-        versionCode = 1
     }
 }
 

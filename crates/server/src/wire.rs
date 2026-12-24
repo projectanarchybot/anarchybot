@@ -38,6 +38,7 @@ use crate::{
     Plan,
     care::Care,
     checkup::Check,
+    contract::{self, Numbers},
     flow_forms::ShownForm,
     places::{Pairing, Places},
     setup::{Computer, Upkeep},
@@ -69,6 +70,9 @@ pub(crate) enum Command {
         project_id: Option<ProjectId>,
         /// The time zone of the browser, in which the person reads times.
         zone: Option<String>,
+        /// The contract the app speaks.
+        #[serde(default = "contract::unsaid")]
+        contract: u32,
     },
     LivePages,
     LivePage {
@@ -1520,6 +1524,10 @@ pub(crate) struct Written {
 pub(crate) enum Notice<'a> {
     Welcome {
         run: &'a str,
+        /// The number of the release, by which a page knows that it came from another one.
+        version: &'static str,
+        #[serde(flatten)]
+        numbers: Numbers,
         /// Who the tab is, when it is not the owner.
         #[serde(skip_serializing_if = "Option::is_none")]
         me: Option<Me<'a>>,
@@ -1587,6 +1595,8 @@ pub(crate) enum Reason {
     OwnPort,
     /// What the person may do does not reach this.
     Role,
+    /// This server does not know what was asked: it is older than who asks.
+    Unknown,
 }
 
 /// What a reply carries besides being ok, under its own name.

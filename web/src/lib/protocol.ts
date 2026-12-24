@@ -1608,10 +1608,13 @@ export type MailQuestion =
 export type CallAddress = { url: string; secret: string }
 
 /** `signedOut` asks for the code of the program. `expired` says this browser was in before. */
-export type Link = { state: 'online' } | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
+export type Link =
+  /** `renew`: the server is another one than this page came from, of this version when it says it. */
+  | { state: 'online'; renew?: string }
+  | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'unknown'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -2119,7 +2122,7 @@ export type ServerEvent =
 
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
 export type ServerFrame =
-  | { type: 'welcome'; run: string; me?: Me }
+  | { type: 'welcome'; run: string; me?: Me; version?: string; contract?: number; least?: number }
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason } & Partial<ReplyData>)
   | WorkspaceEvent
   | CallNews
@@ -3401,10 +3404,17 @@ export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers
     ? ReplyData[(typeof ANSWERED_IN)[T]]
     : undefined
 
+/**
+ * The contract this screen speaks with the server, and the oldest one it still takes of a server.
+ * The server says the same of itself in `contract.rs`. An app that says nothing speaks the first.
+ */
+export const CONTRACT = 1
+export const LEAST_CONTRACT = 1
+
 /** A frame from the tab. The server answers each command with a `reply` of the same `request`. */
 export type TabFrame =
   /** `seq` is the last event seen of each conversation, counted in that `run` of the server. */
-  | { type: 'start'; run?: string; projectId?: string; zone?: string; open: { id: string; seq?: number }[] }
+  | { type: 'start'; run?: string; projectId?: string; zone?: string; contract?: number; least?: number; open: { id: string; seq?: number }[] }
   | (Command & { request: number })
   /** The conversation a visible tab shows. Nothing is sent about it meanwhile. */
   | { type: 'watching'; request: number; conversationId?: string }
@@ -3414,6 +3424,8 @@ export type TabFrame =
 /** The way to the server. */
 export interface Connection {
   start(onEvent: (event: ServerEvent) => void): void
+  /** Whether nothing asked or being sent is left to be done. */
+  settled?(): boolean
   /** Rejects with the reason the server gave. */
   ask<Q extends Question>(question: Q): Promise<ReplyTo<Q['type']>>
   open(conversationId: string): void
@@ -3469,8 +3481,8 @@ export interface Connection {
 
 /** What the extension says on its own channel, `/extension`, which only its key or a code opens. */
 export type ExtensionSaid =
-  | { type: 'link'; code: string }
-  | { type: 'hello'; key: string }
+  | { type: 'link'; code: string; contract?: number }
+  | { type: 'hello'; key: string; contract?: number }
   /** Gives the tab at `url` to the bot, with what is wanted of it, in the words of the person. */
   | { type: 'give'; url: string; text: string }
   | { type: 'keep'; url: string; title: string }

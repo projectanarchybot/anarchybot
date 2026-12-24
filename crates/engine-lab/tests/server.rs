@@ -38,6 +38,8 @@ mod https;
 mod inside;
 #[path = "server/items.rs"]
 mod items;
+#[path = "server/jump.rs"]
+mod jump;
 #[path = "server/memory.rs"]
 mod memory;
 #[path = "server/moving.rs"]
@@ -78,6 +80,8 @@ mod team;
 mod terminal;
 #[path = "server/tools.rs"]
 mod tools;
+#[path = "server/versions.rs"]
+mod versions;
 
 use std::{
     collections::HashMap,

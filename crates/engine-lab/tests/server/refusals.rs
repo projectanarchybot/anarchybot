@@ -47,7 +47,7 @@ async fn an_unknown_command_is_refused_and_the_tab_goes_on() -> Result<()> {
         json!({"nothing": true}),
     ] {
         let (error, reason) = tab.refusal(command.clone()).await?;
-        assert_eq!(reason, "invalid", "{command}: {error}");
+        assert_eq!(reason, "unknown", "{command}: {error}");
     }
 
     tab.new_agent("Nina").await?;

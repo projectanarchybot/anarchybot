@@ -16,22 +16,14 @@ pub(super) const TABLE: &str = include_str!("../../../server/src/roles.json");
 
 impl Running {
     /// The token of a new invitation, or of the link that `command` makes.
-    async fn token(owner: &mut Tab, command: Value) -> Result<String> {
+    pub(super) async fn token(owner: &mut Tab, command: Value) -> Result<String> {
         let link = owner.reply_to(command, "link").await?;
         let token = link.as_str().and_then(|link| link.split_once("/#invite="));
         Ok(token.context("no token in the link")?.1.to_owned())
     }
 
-    /// Accepts an invitation as the page does.
     async fn accept(&self, token: &str, name: &str, cookie: &str) -> Result<Answer> {
-        let origin = format!("http://{}", self.host);
-        let headers = [
-            ("Origin", origin.as_str()),
-            ("Content-Type", "application/json"),
-            ("Cookie", cookie),
-        ];
-        let body = json!({"invite": token, "name": name}).to_string();
-        self.request("POST", "/session", &headers, &body).await
+        accept(&self.host, token, name, cookie).await
     }
 
     /// Invites someone, lets them in, and returns their cookie.
@@ -86,8 +78,20 @@ pub(super) struct Joined {
     pub(super) bia: Tab,
 }
 
-fn invite(label: &str, role: &str) -> Value {
+pub(super) fn invite(label: &str, role: &str) -> Value {
     json!({"type": "invite", "label": label, "role": role})
+}
+
+/// Accepts an invitation as the page does.
+pub(super) async fn accept(host: &str, token: &str, name: &str, cookie: &str) -> Result<Answer> {
+    let origin = format!("http://{host}");
+    let headers = [
+        ("Origin", origin.as_str()),
+        ("Content-Type", "application/json"),
+        ("Cookie", cookie),
+    ];
+    let body = json!({"invite": token, "name": name}).to_string();
+    exchange(host, "POST", "/session", &headers, body.as_bytes()).await
 }
 
 /// The id a person has in what the owner is told.

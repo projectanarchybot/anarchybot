@@ -16,13 +16,13 @@ use axum::{
 use crate::{
     App,
     access::{self, Door, Place},
-    apps, attachments, browsing, calls, connection, entry, extension, files,
+    apps, attachments, browsing, calls, connection, contract, entry, extension, files,
     form_page::{self, FORMS},
     moving::{self, EXPORT},
     noting, oauth,
     preview::Preview,
     public::{self, PUBLIC},
-    terminal, voice,
+    terminal, updating, voice,
     wire::{Me, Notice, frame},
 };
 
@@ -90,6 +90,11 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route("/browser/{id}", get(browser_of))
         .route(EXTENSION, get(extension::socket))
         .route(HEALTH, get(entry::health))
+        .route(contract::PATH, get(contract::numbers))
+        .route(
+            updating::PATH,
+            post(updating::asked).layer(DefaultBodyLimit::max(LARGEST_BODY)),
+        )
         .route(SESSION, sign_in.get(entry::session))
         // Read as it arrives and held to its own limit.
         .route(FILES, post(attachments::upload))
@@ -201,6 +206,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     let path = request.uri().path();
     let posting = *request.method() == Method::POST;
     let entering = path == SESSION && posting;
+    let updating = path == updating::PATH && posting;
     let in_pieces = path
         .strip_prefix(UPLOADS)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
@@ -226,15 +232,16 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     {
         return Ok(());
     }
-    if !(entering || uploading || reading) {
+    if !(entering || uploading || updating || reading) {
         return refuse(StatusCode::METHOD_NOT_ALLOWED, "Only reading is allowed.");
     }
     // What changes or follows something must come from the page of the server.
     let socket = path == LIVE || path.starts_with(TERMINAL) || path.starts_with(BROWSER);
-    let from_page_only = socket || entering || uploading;
+    let from_page_only = socket || entering || uploading || updating;
     // Leaving for the sign-in of a connector is only for who entered. Coming back shows what only
     // that browser has, which is judged where it is read: the session is not sent from another site.
     let private = socket
+        || updating
         || path.starts_with(FILES)
         || path.starts_with(DOCUMENTS)
         || in_pieces
@@ -289,7 +296,12 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
 
 /// The least role each private route takes, as `roles` does for the commands.
 fn least(path: &str, uploading: bool) -> Role {
-    if path.starts_with(TERMINAL) || path.starts_with(EXPORT) || path == oauth::GO {
+    if path.starts_with(TERMINAL)
+        || path.starts_with(EXPORT)
+        || path == oauth::GO
+        || path == updating::PATH
+    {
+        // As `updateProgram` asks on the socket.
         Role::Owner
     } else if uploading || shows_a_page(path) || path.starts_with(form_page::PREVIEW) {
         Role::Member
@@ -314,7 +326,12 @@ async fn live(
         id: &who.person,
         role: who.role,
     });
-    let welcome = frame(&Notice::Welcome { run: &app.run, me });
+    let welcome = frame(&Notice::Welcome {
+        run: &app.run,
+        version: env!("CARGO_PKG_VERSION"),
+        numbers: contract::NUMBERS,
+        me,
+    });
     let Some((tab, inbox)) = app.hub.join(welcome, who.clone()) else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Too many tabs are open.").into_response();
     };
