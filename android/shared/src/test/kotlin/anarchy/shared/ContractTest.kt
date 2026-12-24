@@ -17,7 +17,7 @@ class ContractTest {
     private fun body(
         name: String,
         source: String = wire,
-    ) = source.substringAfter("enum $name {\n").substringBefore("\n}")
+    ) = Regex("enum $name\\b[^{]*\\{\n").split(source, limit = 2)[1].substringBefore("\n}")
 
     /** The variants of an enum, as they are named on the wire. */
     private fun variants(
