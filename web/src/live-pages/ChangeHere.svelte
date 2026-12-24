@@ -31,6 +31,12 @@
         return [body.label, body.does]
       case 'image':
         return ['', body.alt]
+      case 'alert':
+        return [body.title, body.text]
+      case 'dates':
+        return [body.title, body.items.map((item) => item.title).join(', ')]
+      case 'progress':
+        return [body.title, body.items.map((item) => `${item.label} ${t.teams.of(item.done, item.of)}`).join(', ')]
     }
   }
   const [title, detail] = $derived(told(block.body))

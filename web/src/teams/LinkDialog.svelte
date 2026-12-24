@@ -43,7 +43,7 @@
         const agentIds = workspace.conversations.find((one) => one.id === conversationId)?.agentIds ?? []
         await app.change({ type: 'putSecret', id: newId(), name: name.trim(), value: key, agentIds })
       }
-      await app.ask({ type: 'linkTeam', conversationId, linked: way, app: connector })
+      await app.ask({ type: 'linkTeam', conversationId, linked: way, app: connector ?? null })
       return true
     })
     if (!done) return

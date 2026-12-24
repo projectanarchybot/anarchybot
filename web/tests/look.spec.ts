@@ -1262,7 +1262,7 @@ screens.push(
     { name: 'tablet-', size: tablet },
     { name: 'celular-', size: phone },
   ].flatMap(({ name, size }): Screen[] => [
-    { name: `${name}equipe`, size, path: '/?scene=nobody#/equipe', prepare: shopChosen },
+    { name: `${name}equipes`, size, path: '/?scene=nobody#/equipe', prepare: shopChosen },
     { name: `${name}painelequipe`, size, path: '/?scene=teams#/equipe/faculdade', setup: atDrawingHour, prepare: panelShown },
   ]),
   { name: 'equipe-conversa', path: '/?scene=teams#/conversa/faculdade', setup: atDrawingHour },

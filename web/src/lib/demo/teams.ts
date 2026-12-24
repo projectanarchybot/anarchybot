@@ -119,6 +119,7 @@ const panel = (): LivePage => ({
   kept: false,
   everybody: false,
   mine: true,
+  linkable: false,
   version: 2,
   changedAt: Date.now(),
   blocks: [

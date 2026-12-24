@@ -1,7 +1,6 @@
 <script lang="ts">
   import ModelChoice from '../agents/ModelChoice.svelte'
   import { useApp } from '../lib/app.svelte'
-  import { choosable } from '../lib/agents'
   import { coordinator } from './coordinator'
   import { nameProblem, type NameProblem } from '../lib/page-agents'
   import { Asking } from '../lib/asking.svelte'
@@ -21,9 +20,12 @@
   const app = useApp()
   const asking = new Asking()
 
+  /** Read once: what the person chooses afterwards stays. */
+  const start = () => coordinator(app, workspace)
+
   let goal = $state('')
-  let engine = $state(coordinator(app, workspace).engine)
-  let model = $state(coordinator(app, workspace).model)
+  let engine = $state(start().engine)
+  let model = $state(start().model)
   let proposals = $state<{ id: string; profile: Profile; problem?: NameProblem }[]>([])
 
   async function propose() {
