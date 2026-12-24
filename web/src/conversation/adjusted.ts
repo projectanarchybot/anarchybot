@@ -70,7 +70,7 @@ export function lookOf(setting: string, name?: string): { icon: IconName; color:
   const app = appIn(name)
   if (app) return appOf(app)
   if (setting === 'pin' || setting === 'place') return { icon: 'messageCircle', color: 'green' }
-  if (setting === 'listed' || setting === 'ticked') return appOf('rotinas')
+  if (setting === 'listed' || setting === 'ticked') return appOf('listas')
   if (['quiet', 'silence', 'reminded'].includes(setting) || setting.startsWith('routine')) return { icon: 'alarmClock', color: 'blue' }
   if (setting.startsWith('automation')) return { icon: 'zap', color: 'orange' }
   if (setting === 'flow') return { icon: 'waypoints', color: 'pink' }

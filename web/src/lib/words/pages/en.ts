@@ -1951,7 +1951,7 @@ const en: PageWords = {
       outside_content: 'Pictures and links from outside', program: 'The program', restart: 'Restart', running: 'Running behind', bot_defaults: 'Bot defaults',
       silence: 'Silence', routine_skip: 'Routine held', new_bot: 'New bot', bot_name: 'Name', bot_model: 'Which AI', bot_effort: 'Thinking',
       bot_tools: 'Tool', limit_month: 'Limit of the month', limit_day: 'Limit of the day', kept_part: 'Kept for you',
-      reserve_bot: 'Reserve', shortcuts: 'Simple requests at once',
+      reserve_bot: 'Reserve', shortcuts: 'Simple requests at once', many: 'Several changes',
       pause: 'Pause', hide: 'Hidden from the list',
     } as Record<string, string>,
     values: {
