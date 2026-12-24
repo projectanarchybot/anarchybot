@@ -262,7 +262,8 @@ test('the opening shows the whole app soon after it is ready', async ({ browser 
     })
     await browser.startTracing(page, { categories: ['-*', 'devtools.timeline', 'disabled-by-default-devtools.timeline.frame'] })
     await page.goto('/?scene=still#/conversas')
-    times.push(await (await page.waitForFunction(() => (window as unknown as { opened?: number }).opened)).jsonValue())
+    const opened = await page.waitForFunction(() => (window as unknown as { opened?: number }).opened)
+    times.push((await opened.jsonValue())!)
     const { traceEvents } = JSON.parse((await browser.stopTracing()).toString()) as {
       traceEvents: { name: string; ts: number; args?: { data?: { message?: string } } }[]
     }
