@@ -188,7 +188,7 @@ const BUTTON: &str = "<title>Orders</title><body style='margin:0'>\
 
 #[tokio::test]
 async fn what_the_person_shows_is_kept_repeated_and_forgotten() -> Result<()> {
-    let (running, _site, mut tab, conversation, mut watching) = watched(BUTTON, "Orders").await?;
+    let (running, _site, _tab, _, mut watching) = watched(BUTTON, "Orders").await?;
 
     watching.say(json!({"type": "teach"})).await?;
     watching.told("teaching").await?;
@@ -335,20 +335,23 @@ async fn a_proof_is_the_persons_and_the_bot_goes_on_by_itself() -> Result<()> {
     };
 
     tab.done(send(&conversation, &hand("Mark the box"))).await?;
-    let workspace = tab.workspace_where(asked).await?;
+    let workspace = tab.workspace_where(asked).await.context("not asked")?;
     assert_eq!(workspace["requests"][0]["approval"]["proof"], true);
     watching.say(json!({"type": "take"})).await?;
-    watching.state(|state| state["held"] == true).await?;
+    let taken = watching.state(|state| state["held"] == true).await;
+    taken.context("it was not taken")?;
     for kind in ["down", "up"] {
         watching.say(pointer(kind, 50, 50)).await?;
     }
     // Nobody presses the button that gives it back.
-    watching.state(|state| state["held"] == false).await?;
+    let back = watching.state(|state| state["held"] == false).await;
+    back.context("it did not go back by itself")?;
     tab.workspace_where(|it| it["requests"] == json!([]))
         .await
         .context("the request stayed")?;
     tab.until(|told| told["activities"][0]["state"] == "done")
-        .await?;
+        .await
+        .context("the bot did not go on")?;
 
     // Asked a third time in one answer, the person is not called.
     let thrice = format!(
@@ -363,9 +366,11 @@ async fn a_proof_is_the_persons_and_the_bot_goes_on_by_itself() -> Result<()> {
             .await
             .context("not called")?;
         watching.say(json!({"type": "take"})).await?;
-        watching.state(|state| state["held"] == true).await?;
+        let taken = watching.state(|state| state["held"] == true).await;
+        taken.context("it was not taken again")?;
         watching.say(json!({"type": "give"})).await?;
-        watching.state(|state| state["held"] == false).await?;
+        let given = watching.state(|state| state["held"] == false).await;
+        given.context("it was not given back")?;
     }
     // Were the third put to them, the answer would be waiting.
     tab.until(|told| told["activities"][0]["state"] == "done")

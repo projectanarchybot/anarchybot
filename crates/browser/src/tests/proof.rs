@@ -4,6 +4,8 @@ use std::time::Instant;
 
 use tokio::task::JoinHandle;
 
+use std::io::Write;
+
 use super::{person::pointer, *};
 use crate::{MouseKind, Viewer, proof::Looking};
 
@@ -206,7 +208,8 @@ async fn a_look_at_a_page_is_cheap() -> Result<()> {
     }
     let each = began.elapsed() / looks;
 
-    println!("one look at a proof: {each:?}");
+    // Straight to the stream, which the harness of the tests does not hold: read in the log.
+    writeln!(std::io::stderr(), "one look at a proof: {each:?}")?;
     assert!(each < Duration::from_millis(100), "{each:?}");
     ground.browsers.shutdown().await;
     Ok(())
