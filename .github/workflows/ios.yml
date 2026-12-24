@@ -80,7 +80,7 @@ jobs:
     # The one GitHub hands out to this repository, as to the packages. Apple ends Intel with macOS 26, so one day
     # this moves to Apple silicon.
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 150
     concurrency:
       group: ios-mac
     steps:
@@ -145,13 +145,21 @@ jobs:
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcodebuild build-for-testing -project ios/Anarchy.xcodeproj -scheme Anarchy -destination "id=$device" \
             -derivedDataPath "$RUNNER_TEMP/derived" -quiet -IDEBuildingContinueBuildingAfterErrors=YES
+      # The first start of a simulator takes more than ten minutes on this machine, so it is not on the clock of the tests.
+      - name: Start the simulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 25
+        run: xcrun simctl bootstatus "$DEVICE" -b
+      # A test that hangs is ended by the runner of the tests and not by the limit of the step, which would take with
+      # it the pictures and all that was seen. What each test does is said as it goes.
       - name: Unit tests, flows and pictures on a simulator
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 30
+        timeout-minutes: 75
         run: |
-          xcrun simctl boot "$DEVICE"
           xcodebuild test-without-building -project ios/Anarchy.xcodeproj -scheme Anarchy -destination "id=$DEVICE" \
-            -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/result.xcresult" -quiet
+            -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/result.xcresult" \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 1500 -maximum-test-execution-time-allowance 1500
       - name: Measures, on a simulator
         if: ${{ !cancelled() }}
         run: |
