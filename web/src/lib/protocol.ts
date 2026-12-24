@@ -226,9 +226,19 @@ export type FlowStep = {
   wait: boolean
 }
 
-/** From a step of a flow to a later one, by its position from 0. `if` says when, where there is
- * more than one. */
+/** From a step of a flow to a later one, by its position from 0. Where there is more than one,
+ * those with `if` are one to choose between, and those without are all taken at once. */
 export type Way = { to: number; if?: string }
+
+/** From a step to an earlier one, to be done again with what is wrong, at most `times`. */
+export type SendBack = { to: number; times: number }
+
+/** How long a step may take, and what is done when it passes. */
+export type Deadline = { minutes: number; then: 'remind' | 'hand' | 'tell' }
+
+/** What is done when a step fails: how many times it is tried again by itself, and whether
+ * another bot then takes it over. */
+export type OnFail = { retries: number; hand: boolean }
 
 /** A step of a flow. */
 export type PathStep = Omit<FlowStep, 'agentId'> & {
@@ -237,6 +247,8 @@ export type PathStep = Omit<FlowStep, 'agentId'> & {
   title?: string
   /** Absent: on to the step after it, when there is one. Empty: the path ends here. */
   ways?: Way[]
+  back?: SendBack
+  deadline?: Deadline
 }
 
 export type Flow = {
@@ -244,18 +256,28 @@ export type Flow = {
   projectId: string
   name: string
   steps: PathStep[]
+  onFail?: OnFail
   /** A bot proposed it: it does not run until the person accepts it. */
   proposed?: true
 }
 
 export type RunStep = Omit<PathStep, 'ways'> & {
   ways: Way[]
-  state: 'done' | 'doing' | 'waiting' | 'next' | 'notTaken'
+  /** `lined`: its bot is on another step of the run, and does this one after it. */
+  state: 'done' | 'doing' | 'lined' | 'waiting' | 'failed' | 'next' | 'notTaken'
   /** The way the run left it by. */
   taken?: number
   tookMs?: number
   /** When it was done. */
   doneAt?: number
+  /** Past its deadline. */
+  late?: true
+  /** Why the step that failed did. */
+  why?: FailureKind
+  /** It was already tried again by itself. */
+  tried?: true
+  /** Another bot that could take over a step that failed or is late. */
+  heir?: string
 }
 
 /** A run of a flow as its conversation shows it. */
@@ -272,6 +294,61 @@ export type FlowRun = {
   /** The person holds it where it is. */
   paused?: boolean
   steps: RunStep[]
+  /** Of the list whose item it is done for: its card is the list's. */
+  batch?: string
+}
+
+/** An item of a list, as the screens show it. */
+export type BatchItem = {
+  label: string
+  state: 'wait' | 'on' | 'done' | 'off' | 'failed' | 'stopped'
+  /** Why it was passed over. */
+  why?: string
+  conversationId?: string
+  /** What is being done for it. */
+  step?: string
+}
+
+/** A flow being done for each item of a list. `shown`: the first one waits to be seen. */
+export type Batch = {
+  id: string
+  flowId: string
+  /** What the list is called. */
+  name: string
+  state: 'running' | 'shown' | 'done' | 'stopped'
+  total: number
+  done: number
+  passed: number
+  failed: number
+  itemMs?: number
+  costUsd?: number
+  atOnce: number
+  items: BatchItem[]
+}
+
+/** Where the items of a list are read from. */
+export type ItemSource =
+  | { of: 'table'; id: string }
+  | { of: 'list'; kind: string; list: string }
+  | { of: 'rows'; name: string; columns: string[]; rows: string[][] }
+
+/** What a list may be read from, and what the flow cost the last time. */
+export type FlowSources = {
+  tables: { id: string; agentId: string; name: string; rows: number }[]
+  lists: KindCount[]
+  costUsd?: number
+}
+
+/** A flow as one save of it left it. */
+export type FlowVersion = {
+  number: number
+  at: number
+  /** The name of who saved it, when it is known. */
+  by?: string
+  mine: boolean
+  name: string
+  steps: PathStep[]
+  onFail?: OnFail
 }
 
 /** How the assistant of a person behaves with them, as they chose it. */
@@ -392,6 +469,8 @@ export type Workspace = {
   flowsRev?: number
   /** The runs the conversations of the project show. */
   runs?: FlowRun[]
+  /** The lists this person is doing with a flow of the project. */
+  batches?: Batch[]
   /** Another one means the memory is to be asked for again. */
   memoryRev?: number
   /** Another one means the settings are to be asked for again. */
@@ -2173,6 +2252,7 @@ export type Question =
   | MailQuestion
   | OrganizeQuestion
   | FlowQuestion
+  | FlowAsked
   | RunQuestion
   | MemoryQuestion
   | KnownQuestion
@@ -2325,15 +2405,24 @@ export type OrganizeQuestion =
 /** Each of these is answered with the flows of the project as they stand after it. */
 export type FlowQuestion =
   | { type: 'flows' }
-  | { type: 'putFlow'; id: string; name: string; steps: PathStep[] }
+  | { type: 'putFlow'; id: string; name: string; steps: PathStep[]; onFail?: OnFail }
   | { type: 'acceptFlow'; id: string }
   | { type: 'removeFlow'; id: string }
+  /** Saves again what a version held. */
+  | { type: 'restoreFlow'; id: string; number: number }
 
 /** About a run of a flow, which the workspace tells. */
 export type RunQuestion =
   /** Runs it with what is asked, in a conversation made for it. */
   | { type: 'runFlow'; id: string; conversationId: string; message: NewMessage }
   | { type: 'stopFlow'; runId: string }
+  | { type: 'mendStep'; runId: string; step: number; mend: { how: 'again' | 'skip' | 'more' } | { how: 'hand'; agentId: string } }
+  | { type: 'runFlowItems'; id: string; flowId: string; source: ItemSource; atOnce: number; firstAlone: boolean }
+  | { type: 'stopFlowItems'; id: string }
+  | { type: 'goFlowItems'; id: string }
+
+/** Each of these is answered with what it asks about a flow. */
+export type FlowAsked = { type: 'flowSources'; flowId: string } | { type: 'flowVersions'; id: string }
 
 /** How a thing comes again. Weekdays go from 1, Monday, and `monthDay` past the end of a month is its last. */
 export type Repeat = {
@@ -2837,6 +2926,8 @@ type ReplyData = {
   accountLimits: AccountLimit[]
   browserProfiles: BrowserProfile[]
   flows: Flow[]
+  flowSources: FlowSources
+  flowVersions: FlowVersion[]
   routines: Routines
   livePages: LivePageLine[]
   livePage: LivePage
@@ -3042,6 +3133,9 @@ export const ANSWERED_IN = {
   putFlow: 'flows',
   removeFlow: 'flows',
   acceptFlow: 'flows',
+  restoreFlow: 'flows',
+  flowSources: 'flowSources',
+  flowVersions: 'flowVersions',
   putRoutine: 'routines',
   removeRoutine: 'routines',
   runRoutine: 'routines',

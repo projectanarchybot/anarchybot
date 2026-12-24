@@ -4,10 +4,12 @@
   import { conversationHref, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
+  import Button from '../ui/Button.svelte'
   import Dialog from '../ui/Dialog.svelte'
 
-  type Props = { flowId: string; onclose: () => void }
-  let { flowId, onclose }: Props = $props()
+  /** `oneach`: to do it once for each item of a list instead. */
+  type Props = { flowId: string; onclose: () => void; oneach: () => void }
+  let { flowId, onclose, oneach }: Props = $props()
 
   const app = useApp()
   const starting = new Asking()
@@ -22,7 +24,11 @@
   }
 </script>
 
-<Dialog title={t.flows.runNow} submitLabel={t.flows.start} busy={starting.busy} {onclose} onsubmit={() => void start()}>
+{#snippet each()}
+  <Button look="quiet" class="h-10 px-3" onclick={oneach}>{t.flows.forEach}</Button>
+{/snippet}
+
+<Dialog title={t.flows.runNow} submitLabel={t.flows.start} busy={starting.busy} {onclose} onsubmit={() => void start()} aside={each}>
   <div class="flex flex-col gap-3">
     {#if starting.failure}<Alert>{starting.failure}</Alert>{/if}
     <label class="flex flex-col gap-2 font-medium">

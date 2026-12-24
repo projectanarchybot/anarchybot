@@ -1,16 +1,18 @@
 /** A flow as it is being changed on screen. Nothing of it reaches the server before it is saved. */
 import { Asking } from '../lib/asking.svelte'
 import type { App } from '../lib/app.svelte'
-import type { Flow, PathStep } from '../lib/protocol'
+import type { Flow, OnFail, PathStep } from '../lib/protocol'
 import { spelled, written, type Step } from './path'
 
-const keptAs = (name: string, steps: Step[]): string => JSON.stringify([name, written(steps)])
+const keptAs = (name: string, steps: Step[], { retries, hand }: OnFail): string => JSON.stringify([name, written(steps), retries, hand])
 
 export class FlowDraft {
   readonly id: string
   readonly saving = new Asking()
   name = $state('')
   steps = $state<Step[]>([])
+  /** What is done when a step of it fails. */
+  onFail = $state<OnFail>({ retries: 0, hand: false })
   /** The step whose panel is open. */
   chosen = $state<number>()
   /** It is not on the server yet. */
@@ -24,12 +26,13 @@ export class FlowDraft {
     this.proposed = flow.proposed === true
     this.name = flow.name
     this.steps = spelled(structuredClone(flow.steps))
-    this.#saved = keptAs(flow.name, this.steps)
+    if (flow.onFail) this.onFail = { ...flow.onFail }
+    this.#saved = keptAs(flow.name, this.steps, this.onFail)
     this.chosen = fresh ? 0 : undefined
   }
 
   get dirty(): boolean {
-    return keptAs(this.name, this.steps) !== this.#saved
+    return keptAs(this.name, this.steps, this.onFail) !== this.#saved
   }
 
   /** Some step still waits for the person to say which bot does it. */
@@ -52,10 +55,12 @@ export class FlowDraft {
     if (this.unchosen) return false
     const name = this.name.trim()
     const steps = this.plan
-    const done = await this.saving.run(async () => onchange(await app.ask({ type: 'putFlow', id: this.id, name, steps })))
+    const onFail = $state.snapshot(this.onFail)
+    const rules = onFail.retries > 0 || onFail.hand ? onFail : undefined
+    const done = await this.saving.run(async () => onchange(await app.ask({ type: 'putFlow', id: this.id, name, steps, onFail: rules })))
     if (!done) return false
     this.name = name
-    this.#saved = keptAs(name, spelled(steps))
+    this.#saved = keptAs(name, spelled(steps), onFail)
     this.fresh = false
     return true
   }
@@ -63,7 +68,7 @@ export class FlowDraft {
   async remove(app: App, onchange: (flows: Flow[]) => void): Promise<boolean> {
     const done = await this.saving.run(async () => onchange(await app.ask({ type: 'removeFlow', id: this.id })))
     // Nothing left to keep from being lost.
-    if (done) this.#saved = keptAs(this.name, this.steps)
+    if (done) this.#saved = keptAs(this.name, this.steps, this.onFail)
     return done
   }
 

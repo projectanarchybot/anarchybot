@@ -2,6 +2,7 @@ import { choosable } from '../lib/agents'
 import type { Agent, Flow, FlowRun, FlowStep, PathStep, RunStep, Way, Workspace } from '../lib/protocol'
 import type { BotState } from '../lib/state'
 import type { StripItem } from '../ui/strip'
+import { awaitedBy, type Step } from './path'
 
 /** The most steps a flow has. */
 export const MOST_STEPS = 12
@@ -22,8 +23,11 @@ export const newFlow = (workspace: Workspace, id: string): Flow => ({
 export function markOf({ steps }: FlowRun, index: number): StripItem['state'] {
   const state = steps[index]?.state
   if (state === 'done') return 'done'
-  return state === 'doing' || state === 'waiting' ? 'now' : 'later'
+  return state === 'doing' || state === 'waiting' || state === 'failed' ? 'now' : 'later'
 }
+
+/** The steps a run is on: more than one where they began at once. */
+export const underWay = (run: FlowRun): RunStep[] => run.steps.filter((step) => step.state === 'doing' || step.state === 'waiting')
 
 export type StripWords = { done: string; now: string; waiting: string; later: string; approve: string; yourTurn: string; failed: string; stopped: string }
 
@@ -36,7 +40,8 @@ export function stripOf(run: FlowRun, agent: (id: string) => Agent, words: Strip
     const state = markOf(run, index)
     const waiting = step.state === 'waiting'
     // A flow that is over did not get past this step, and says so instead of claiming it is at it.
-    const over = state === 'now' && run.state !== 'running' ? words[run.state === 'failed' ? 'failed' : 'stopped'] : undefined
+    const ended = run.state === 'running' ? (step.state === 'failed' ? words.failed : undefined) : words[run.state === 'failed' ? 'failed' : 'stopped']
+    const over = state === 'now' ? ended : undefined
     const sub = over ?? (waiting ? words.waiting : words[state])
     const { agentId } = step
     if (agentId === undefined) return [{ label, sub: state === 'later' ? words.yourTurn : sub, state, waiting }]
@@ -62,26 +67,45 @@ export const ifOf = (steps: { ways?: Way[] }[], to: number): string | undefined 
 /** A step is called by its title, or else by what is to be done in it. */
 export const stepName = ({ title, task }: PathStep, unnamed: string): string => title ?? (task.trim() || unnamed)
 
-export type NodeWords = { done: string; doing: (since?: number) => string; waiting: string; queued: string; notTaken: string; before: string; you: string }
+export type NodeWords = {
+  done: string
+  doing: (since?: number) => string
+  waiting: string
+  queued: string
+  /** In the line of its bot, which is on another step. */
+  lined: (name: string) => string
+  failed: string
+  late: string
+  awaits: (steps: number) => string
+  notTaken: string
+  before: string
+  you: string
+}
 
 export type Said = { text: string; tone: string; state: BotState }
 
 /** What is written under a step, how it is coloured and what the eyes of its bot say. `run` while it goes on. */
-export function saidOf(steps: PathStep[], index: number, run: RunStep | undefined, words: NodeWords, who?: string, since?: number): Said {
+export function saidOf(steps: Step[], index: number, run: RunStep | undefined, words: NodeWords, who?: string, since?: number): Said {
   const when = ifOf(steps, index)
+  const awaited = awaitedBy(steps, index)
+  const waits = awaited === undefined ? undefined : words.awaits(awaited)
   const quiet = (text: string): Said => ({ text, tone: 'text-muted', state: 'resting' })
   switch (run?.state) {
     case 'done':
       return { text: words.done, tone: 'text-blue-ink', state: 'done' }
     case 'doing':
-      return { text: words.doing(since), tone: 'text-green-ink', state: 'working' }
+      return run.late ? { text: words.late, tone: 'text-orange-ink', state: 'working' } : { text: words.doing(since), tone: 'text-green-ink', state: 'working' }
+    case 'lined':
+      return quiet(words.lined(who ?? words.you))
+    case 'failed':
+      return { text: words.failed, tone: 'text-red-ink', state: 'waiting' }
     case 'waiting':
       return { text: words.waiting, tone: 'text-orange-ink', state: 'waiting' }
     case 'next':
-      return quiet(when ?? words.queued)
+      return quiet(when ?? waits ?? words.queued)
     case 'notTaken':
       return quiet(when ?? words.notTaken)
     default:
-      return quiet(when ?? (steps[index]?.wait ? words.before : (who ?? words.you)))
+      return quiet(when ?? waits ?? (steps[index]?.wait ? words.before : (who ?? words.you)))
   }
 }

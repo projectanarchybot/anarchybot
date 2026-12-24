@@ -8,7 +8,7 @@
 
 <script lang="ts">
   import { tick } from 'svelte'
-  import { stripOf } from '../flows/flow'
+  import { stripOf, underWay } from '../flows/flow'
   import { narrow, useApp, wide } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
   import { roughNow } from '../lib/clock.svelte'
@@ -90,7 +90,7 @@
   const working = $derived(busy.filter((bot) => app.stateOf(bot.id) !== 'waiting' && !(asksAway && bot.id === main?.id)).length)
   const going = $derived((workspace.runs ?? []).filter((run) => run.state === 'running'))
   // Who works on a flow shown whole does not get a card of its own as well.
-  const inFlows = $derived(new Set(going.map((run) => run.steps[run.step]?.agentId)))
+  const inFlows = $derived(new Set(going.flatMap((run) => underWay(run).map((step) => step.agentId))))
   const apart = $derived(busy.filter((bot) => !inFlows.has(bot.id) || app.stateOf(bot.id) === 'waiting'))
   const quiet = $derived(busy.length === 0 && workspace.requests.length === 0 && going.length === 0 && !home?.away)
   const hour = $derived(new Date(roughNow()).getHours())

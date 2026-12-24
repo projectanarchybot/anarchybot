@@ -120,11 +120,9 @@ pub(super) fn keep(
     let plan = written(&plan);
     let sql = "SELECT number, plan FROM flow_versions WHERE flow_id = ?1
         ORDER BY number DESC LIMIT 1";
-    let latest = connection
+    let latest: Option<(u32, String)> = connection
         .prepare_cached(sql)?
-        .query_row([id], |row| {
-            Ok((row.get::<_, u32>(0)?, row.get::<_, String>(1)?))
-        })
+        .query_row([id], |row| Ok((row.get(0)?, row.get(1)?)))
         .optional()?;
     let number = match latest {
         Some((_, kept)) if kept == plan => return Ok(()),

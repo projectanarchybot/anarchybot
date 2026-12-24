@@ -62,6 +62,35 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
   expect(problems).toEqual([])
 })
 
+test('two steps run at once, and the one they lead to receives both', async ({ page, server }) => {
+  const problems = problemsOf(page)
+  await enter(page, server)
+  await createAgent(page, 'Nina')
+  await createAgent(page, 'Ivo')
+
+  await page.evaluate(() => (location.hash = '#/fluxos/novo'))
+  await page.getByRole('textbox', { name: 'Nome do fluxo' }).fill('Festa')
+  await page.getByRole('textbox', { name: 'O que fazer no passo 1' }).fill('echo Sábado.')
+  for (const [step, task] of [[2, 'echo Salão livre.'], [3, 'recite']] as const) {
+    await page.getByRole('button', { name: 'Mais um passo' }).click()
+    await page.getByRole('textbox', { name: `O que fazer no passo ${step}` }).fill(task)
+  }
+  const path = page.getByRole('region', { name: 'Caminho' })
+  await path.getByRole('button', { name: /Salão livre/ }).click()
+  await page.getByRole('button', { name: 'Mais um ao mesmo tempo' }).click()
+  await page.getByRole('textbox', { name: 'O que fazer no passo 3' }).fill('echo Bolo pronto.')
+  await page.getByRole('combobox', { name: 'Bot do passo 3' }).selectOption({ label: 'Ivo' })
+  await expect(path.getByText('Ao mesmo tempo', { exact: true })).toBeVisible()
+
+  await runNow(page, 'Monte a festa')
+
+  const last = page.locator('article').last()
+  await expect(last).toContainText('Salão livre')
+  await expect(last).toContainText('Bolo pronto')
+  await expect(page.getByRole('region', { name: 'Festa' })).toHaveCount(0)
+  expect(problems).toEqual([])
+})
+
 /** What the main bot is asked to use, in the words of the fake tool. */
 const PROPOSAL = {
   name: 'Viagem',

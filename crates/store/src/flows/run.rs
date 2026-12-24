@@ -4,8 +4,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{
-    CHOICE_TOOL, OnFail, PathStep, STEP_REQUEST_LASTS, STEP_TOOL, SendBack, Way, batches,
-    insert_steps,
+    CHOICE_TOOL, OnFail, PathStep, STEP_TOOL, SendBack, Way, batches, insert_steps,
     machine::{self, Node, chooses},
     steps,
 };
@@ -14,6 +13,9 @@ use crate::{
     Guard, MessageId, NewMessage, RoutineId, RunState, Stand, StepKind, StoreError, TurnId,
     TurnState, access::used, asker::AUTHOR, conversations::join, items::json,
 };
+
+/// Longer than other requests: a flow often waits for a person who is away.
+const STEP_REQUEST_LASTS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 /// Keeps the steps as they are now, and puts the first one in line.
 pub(crate) fn begin_run(

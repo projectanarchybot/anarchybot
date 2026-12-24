@@ -364,7 +364,7 @@ impl Store {
             if connection.execute(sql, [&id])? == 0 {
                 return Err(StoreError::NotFound("flow"));
             }
-            versions::keep(connection, &id, Some(&by), at)
+            Ok(versions::keep(connection, &id, Some(&by), at)?)
         };
         self.writer.write(change).await
     }

@@ -28,7 +28,7 @@
   {#each flows as flow (flow.id)}
     {const current = $derived(flow.id === selected)}
     {const routine = $derived(routines.find((one) => one.flowId === flow.id && one.on))}
-    {const run = $derived(workspace.runs?.find((one) => one.flowId === flow.id && one.state === 'running'))}
+    {const run = $derived(workspace.runs?.find((one) => one.flowId === flow.id && one.state === 'running' && !one.batch))}
     <li class={['rounded-[20px] max-mid:surface', current ? 'bg-field' : 'mid:hover:bg-field/60']}>
       <a href={flowHref(flow.id)} class="flex min-h-19 items-center gap-3.5 rounded-[20px] px-3.5 py-3" aria-current={current ? 'page' : undefined}>
         <BotStack agents={app.agentsOf([...new Set(flow.steps.flatMap((step) => step.agentId || []))])} size={32} />
