@@ -373,7 +373,7 @@ fn call_the_late(connection: &Connection, id: &MeetingId, at: i64) -> rusqlite::
         SELECT m.id, p.agent_id, c.id, 0 FROM meetings m
         JOIN meeting_topics c ON c.meeting_id = m.id AND c.recap
         JOIN meetings b ON b.id = (SELECT id FROM meetings
-            WHERE conversation_id = m.conversation_id AND state = 'ended'
+            WHERE conversation_id = m.conversation_id AND state = 'ended' AND noted IS NULL
             ORDER BY ended_at DESC LIMIT 1)
         JOIN meeting_points p ON p.meeting_id = b.id AND p.confirmed
         JOIN items i ON i.id = p.id

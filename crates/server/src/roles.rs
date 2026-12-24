@@ -196,6 +196,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::KeepHere { .. }
         | Command::Separate { .. }
         | Command::Meeting(_)
+        | Command::Noting(_)
         | Command::Call(_)
         | Command::StartItem { .. }
         | Command::Steer { .. }
@@ -369,7 +370,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 342);
+        assert_eq!(kinds.len(), 344);
         Ok(())
     }
 }

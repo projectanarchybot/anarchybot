@@ -5,12 +5,13 @@ export const VOICE = '/?scene=still&voice=on#/conversa/agenda'
 
 export const TALK = {
   /** As a microphone that hears something all the time: the fake one of the browser only beeps. */
-  hum: () => {
+  hum: (loud = 1) => {
     navigator.mediaDevices.getUserMedia = () => {
       const context = new AudioContext()
       const tone = context.createOscillator()
+      const volume = new GainNode(context, { gain: loud })
       const microphone = context.createMediaStreamDestination()
-      tone.connect(microphone)
+      tone.connect(volume).connect(microphone)
       tone.start()
       return Promise.resolve(microphone.stream)
     }
@@ -23,6 +24,21 @@ export const TALK = {
   denyCamera: () => {
     const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
     navigator.mediaDevices.getUserMedia = (wanted) => (wanted?.video ? Promise.reject(new DOMException('no', 'NotAllowedError')) : asked(wanted))
+  },
+  /** As a computer where the person chooses no screen, so that only the microphone is heard. */
+  noScreen: () => {
+    navigator.mediaDevices.getDisplayMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError'))
+  },
+  /** As a computer where the person picks a tab with its sound. */
+  soundingScreen: () => {
+    navigator.mediaDevices.getDisplayMedia = () => {
+      const context = new AudioContext()
+      const tone = context.createOscillator()
+      const sound = context.createMediaStreamDestination()
+      tone.connect(sound)
+      tone.start()
+      return Promise.resolve(sound.stream)
+    }
   },
   /** As a computer where the person picks a screen to show. */
   screen: () => {
@@ -62,3 +78,15 @@ export async function answeredAloud(page: Page): Promise<void> {
   await speak(page)
   await expect(page.getByRole('button', { name: 'Ouvir' })).toBeVisible()
 }
+
+/** How loud the microphone of the drawing of the noted meeting is: 30 of its 48 lines. */
+export const SPEAKING_VOLUME = 0.221
+
+/** Begins to take notes of a meeting, by the "+" of the conversation. */
+export async function takeNotes(page: Page): Promise<void> {
+  await page.getByRole('main').getByRole('button', { name: 'Anexar arquivo' }).click()
+  await page.getByRole('button', { name: 'Anotar uma reunião' }).click()
+}
+
+/** The card of the meeting being noted, by how it stands. */
+export const notingCard = (page: Page, name = 'Ouvindo a reunião') => page.getByRole('region', { name })

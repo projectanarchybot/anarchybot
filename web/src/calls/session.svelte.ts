@@ -23,6 +23,8 @@ type From = { ring: string } | { call: string; since: number }
 
 /** Calls the bot of a conversation, or goes back to the call that is on: a tab has one at a time. */
 export function startCall(app: App, conversationId: string, agentId: string, from?: From): void {
+  // Never two at the microphone at once.
+  app.noting?.pause()
   if (!app.call) {
     app.call = new CallSession(app, conversationId, agentId, from)
     void app.call.start()

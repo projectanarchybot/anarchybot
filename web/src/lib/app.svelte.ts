@@ -1,6 +1,7 @@
 import { createContext, untrack } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
 import type { CallSession } from '../calls/session.svelte'
+import type { NotingSession } from '../noting/session.svelte'
 import { outside } from './outside.svelte'
 import type { Following } from './pieces'
 import { choosable } from './agents'
@@ -110,6 +111,8 @@ export class App {
   readonly canAttach: boolean
   /** The call of this tab, while there is one. */
   call = $state.raw<CallSession | undefined>()
+  /** The meeting this tab takes notes of, while there is one. */
+  noting = $state.raw<NotingSession | undefined>()
   /** The call that rings for the person, and the one they have on whichever device. */
   phone = $state.raw<Phone>({})
 
@@ -521,6 +524,10 @@ export class App {
     const given = this.signOf(message) === sign ? undefined : sign
     const say = given === '👍' ? { id: newId(), text: yes } : undefined
     this.#connection.react(conversation.id, message.id, given, say)
+  }
+
+  notePiece(id: string, number: number, sound: Blob): Promise<number> {
+    return this.#connection.notePiece!(id, number, sound)
   }
 
   /** What was said, written down and not kept. */

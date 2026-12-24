@@ -29,6 +29,7 @@ mod lockout;
 mod meetings;
 mod moving;
 mod named;
+mod noting;
 mod oauth;
 mod people;
 mod places;

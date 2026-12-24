@@ -5,11 +5,13 @@
 
 mod brief;
 mod flow;
+mod noting;
 mod order;
 
 pub(crate) use brief::brief;
 pub use brief::{Agreed, AgreedState, MeetingBrief, Noted};
 pub(crate) use flow::{keep_notes, settle, take_up};
+pub use noting::{NotedPoint, Noting};
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
@@ -64,6 +66,8 @@ pub struct Meeting {
     /// Put on the screen by the latest who showed something.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shown: Vec<Body>,
+    /// Taken by a person of a meeting of people, not held by bots.
+    pub noted: bool,
     /// What was said last to close it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
@@ -790,13 +794,13 @@ fn read(connection: &Connection, id: &MeetingId) -> Result<Meeting, StoreError> 
             m.first_message, m.last_message, m.started_at, m.ended_at,
             (SELECT next_at FROM routines r WHERE r.id = m.routine_id AND r.enabled),
             EXISTS (SELECT 1 FROM meetings p WHERE p.conversation_id = m.conversation_id
-                AND p.state = 'ended' AND p.id <> m.id),
+                AND p.state = 'ended' AND p.id <> m.id AND p.noted IS NULL),
             (SELECT t.agent_id FROM turns t WHERE t.meeting = m.id AND t.meeting_part <> 'prepare'
                 AND t.state IN ('queued', 'running')),
-            (SELECT msg.text FROM turns t JOIN messages msg ON msg.seq = t.answer
+            ifnull(m.noted, (SELECT msg.text FROM turns t JOIN messages msg ON msg.seq = t.answer
                 WHERE t.meeting = m.id AND t.meeting_part = 'close' AND t.state = 'done'
-                ORDER BY t.id DESC LIMIT 1),
-            m.routine_id IS NOT NULL, m.zone, m.person_id
+                ORDER BY t.id DESC LIMIT 1)),
+            m.routine_id IS NOT NULL, m.zone, m.person_id, m.noted IS NOT NULL
         FROM meetings m WHERE m.id = ?1";
     let found = connection
         .prepare_cached(sql)?
@@ -855,6 +859,7 @@ fn read_row(connection: &Connection, row: &Row<'_>) -> rusqlite::Result<Meeting>
         topics,
         speaker: row.get(21)?,
         shown: shown.unwrap_or_default(),
+        noted: row.get(26)?,
         summary: row.get(22)?,
         first_message,
         last_message,

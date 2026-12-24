@@ -38,10 +38,12 @@
   let talking = $state<Talking>()
   let asking = $state(false)
   let pressedAt = 0
+  /** A meeting being noted holds the microphone. */
+  const taken = $derived(app.noting?.listening === true)
 
   // Asked by the shortcut of the installed program. The address goes back to home, so it is asked once.
   $effect(() => {
-    if (location.hash !== TALK || !voice || only) return
+    if (location.hash !== TALK || !voice || only || taken) return
     history.replaceState(null, '', '#/')
     if (voice === 'on') talking = 'dictate'
     else asking = true
@@ -68,7 +70,7 @@
 
 {#snippet end(empty: boolean)}
   {#if voice && (!only || empty)}
-    <IconButton icon="mic" label={t.talk} look={only ? 'muted' : 'field'} size={44} onpointerdown={press} onclick={click} />
+    <IconButton icon="mic" label={t.talk} look={only ? 'muted' : 'field'} size={44} disabled={taken} onpointerdown={press} onclick={click} />
   {/if}
   <!-- On a phone, the microphone takes the place of the arrow while there is nothing to send. -->
   {#if !only && (!voice || !narrow.current || !empty)}

@@ -20,6 +20,9 @@
   const phoneButton = lazy(() => import('../calls/PhoneButton.svelte'))
   const callBar = lazy(() => import('../calls/CallBar.svelte'))
   const elsewhere = lazy(() => import('../calls/Elsewhere.svelte'))
+  // Only while a meeting is noted.
+  const notingCard = lazy(() => import('../noting/NotingCard.svelte'))
+  const notingBar = lazy(() => import('../noting/NotingBar.svelte'))
   const cardThread = lazy(() => import('./CardThread.svelte'))
   // Only in a group, which is where meetings are held.
   const meetingButton = lazy(() => import('../meetings/MeetingButton.svelte'))
@@ -373,6 +376,14 @@
       {:else if app.phone.ongoing}
         {const ongoing = $derived(app.phone.ongoing!)}
         {#await elsewhere() then { default: Elsewhere }}<Elsewhere {ongoing} />{/await}
+      {/if}
+      {#if app.noting}
+        {const noting = $derived(app.noting!)}
+        {#if noting.conversationId === conversation.id}
+          {#await notingCard() then { default: NotingCard }}<NotingCard {noting} />{/await}
+        {:else}
+          {#await notingBar() then { default: NotingBar }}<NotingBar {noting} />{/await}
+        {/if}
       {/if}
       {#if conversation.uploads.length > 0}
         {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}

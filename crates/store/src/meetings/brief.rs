@@ -205,7 +205,8 @@ fn agreed_before(
         FROM meeting_points p JOIN items i ON i.id = p.id
         LEFT JOIN agents a ON a.id = i.agent_id
         WHERE p.confirmed AND p.meeting_id = (SELECT id FROM meetings
-            WHERE conversation_id = ?1 AND state = 'ended' ORDER BY ended_at DESC LIMIT 1)
+            WHERE conversation_id = ?1 AND state = 'ended' AND noted IS NULL
+            ORDER BY ended_at DESC LIMIT 1)
         ORDER BY p.seq";
     list(connection, sql, params![conversation, at], |row| {
         let done: bool = row.get(2)?;

@@ -55,7 +55,7 @@ const seats = [
   seat('rui', 'Vê os preços dos fornecedores'),
 ]
 
-const planned: Meeting = {
+export const planned: Meeting = {
   id: 'segunda',
   conversationId: GROUP,
   title: 'Reunião de segunda',
@@ -63,6 +63,7 @@ const planned: Meeting = {
   state: 'planned',
   byVoice: false,
   alone: false,
+  noted: false,
   toBoard: true,
   every: 'week',
   weekday: 1,
@@ -84,7 +85,7 @@ const planned: Meeting = {
   requests: 12,
 }
 
-const point = (id: string, kind: MeetingPoint['kind'], text: string, topicTitle: string, agentId?: string, due?: string, kept = true): MeetingPoint => ({
+export const point = (id: string, kind: MeetingPoint['kind'], text: string, topicTitle: string, agentId?: string, due?: string, kept = true): MeetingPoint => ({
   id,
   kind,
   text,

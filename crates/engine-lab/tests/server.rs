@@ -38,6 +38,8 @@ mod memory;
 mod moving;
 #[path = "server/notices.rs"]
 mod notices;
+#[path = "server/noting.rs"]
+mod noting;
 #[path = "server/oauth.rs"]
 mod oauth;
 #[path = "server/pages.rs"]

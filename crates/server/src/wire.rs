@@ -1120,6 +1120,7 @@ pub(crate) enum Command {
     Inside(InsideCommand),
     #[serde(untagged)]
     Meeting(MeetingCommand),
+    Noting(NotingCommand),
     /// The app of files.
     #[serde(untagged)]
     Files(FilesCommand),
@@ -1209,6 +1210,21 @@ pub(crate) enum MeetingCommand {
     /// Puts on the board the tasks switched on.
     #[serde(rename = "meetingConfirm")]
     Confirm { id: MeetingId },
+}
+
+/// What a tab asks of the notes of a meeting of people. The sound goes by itself, over HTTP.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
+pub(crate) enum NotingCommand {
+    /// Only a touch of the person leads to this: no bot has a way to ask it.
+    #[serde(rename = "notingStart")]
+    Start {
+        conversation_id: ConversationId,
+        title: String,
+    },
+    /// `today` is the day where the person is, `YYYY-MM-DD`.
+    #[serde(rename = "notingFinish")]
+    Finish { id: MeetingId, today: String },
 }
 
 /// What the owner asks about the care of the server. Each is answered with
@@ -1433,6 +1449,10 @@ pub(crate) struct Findings {
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Payload {
     Older(Older),
+    /// The id of the notes that began.
+    NotingId(MeetingId),
+    /// Whether something was heard and became a record.
+    Noted(bool),
     Sources(Vec<ShownSource>),
     Folders(Folders),
     ProjectId(ProjectId),

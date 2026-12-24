@@ -20,7 +20,7 @@ import { connectAccount, toStep, turnOnHouse } from './preparing'
 import { PASSWORDS } from './sitesFile'
 import { composer, QUIET, say } from './steer'
 import { chooseIn, messageOf } from './talk'
-import { answeredAloud, holdMic, recorded, TALK, VOICE } from './talking'
+import { answeredAloud, holdMic, notingCard, recorded, SPEAKING_VOLUME, takeNotes, TALK, VOICE } from './talking'
 import { SHEET } from './madeFile'
 
 const phone = { width: 390, height: 844 }
@@ -601,6 +601,26 @@ function voiceScreens(): Screen[] {
   return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
 }
 
+/** A meeting being noted, at the time and loudness of its drawing. */
+function notingScreens(): Screen[] {
+  const noting: Screen = {
+    name: 'noting',
+    path: VOICE,
+    setup: async (page) => {
+      await page.clock.install()
+      await page.addInitScript(TALK.hum, SPEAKING_VOLUME)
+      await page.addInitScript(TALK.noScreen)
+    },
+    prepare: async (page) => {
+      await takeNotes(page)
+      await expect(notingCard(page)).toBeVisible()
+      await page.clock.fastForward('24:10')
+      await expect(notingCard(page)).toContainText('24:1')
+    },
+  }
+  return [noting, { ...noting, name: 'tablet-noting', size: tablet }, { ...noting, name: 'celular-noting', size: phone }]
+}
+
 /** Each state of a call, on a computer and on a phone, and what is left of one in its conversation. */
 function callScreens(): Screen[] {
   const call = (scene: string) => `/?scene=still&voice=on&call=${scene}#/conversa/presente`
@@ -1155,6 +1175,7 @@ const screens: Screen[] = [
   ...anywhereScreens(),
   ...careScreens(),
   ...voiceScreens(),
+  ...notingScreens(),
   ...siteScreens(),
   ...bookingScreens(),
   ...callScreens(),
