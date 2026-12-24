@@ -242,5 +242,5 @@ private fun DrawScope.mark(
     }
 }
 
-private const val MARK_GRID = 88f
-private const val MARK_EDGE = 4f
+internal const val MARK_GRID = 88f
+internal const val MARK_EDGE = 4f

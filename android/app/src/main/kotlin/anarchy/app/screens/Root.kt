@@ -1,10 +1,13 @@
 // Which screen is on, and the way back through them.
 package anarchy.app.screens
 
+import anarchy.app.Graph
 import anarchy.app.MainActivity
+import anarchy.app.R
 import anarchy.app.call.From
 import anarchy.app.graph
 import anarchy.app.ui.Button
+import anarchy.app.ui.Opening
 import anarchy.shared.contract.CallCommands
 import anarchy.shared.link.LinkState
 import anarchy.shared.look.AnarchyTheme
@@ -28,7 +31,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -36,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 
 sealed interface Place {
     data object Home : Place
@@ -126,7 +132,10 @@ class Way(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun Root(activity: MainActivity) {
+fun Root(
+    activity: MainActivity,
+    cold: Boolean,
+) {
     val graph = activity.graph
     val choices = graph.choices
     AnarchyTheme(choices.theme, graph.words()) {
@@ -156,8 +165,17 @@ fun Root(activity: MainActivity) {
                 }
                 if (graph.locked) Locked(activity)
             }
+            var opening by remember { mutableStateOf(cold) }
+            if (opening) Opening({ graph.firstScreen() }) { opening = false }
         }
+        // The window had the logo until the app drew: from here on it is only its colour.
+        LaunchedEffect(Unit) { activity.window.setBackgroundDrawableResource(R.color.first_window) }
     }
+}
+
+/** Waits for the first screen to have what it shows. */
+private suspend fun Graph.firstScreen() {
+    session?.state?.first { it.workspace != null || it.link != LinkState.Connecting }
 }
 
 /** The screen an address leads to, over the first one. */

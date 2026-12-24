@@ -235,3 +235,45 @@ test('a conversation of 5,000 messages opens, scrolls up and is written in witho
   expect(holds.filter((hold) => hold > 100)).toEqual([])
   expect(median(typed)).toBeLessThan(SWITCH_MS)
 })
+
+/** From the first screen being ready to the whole of it seen, and the frames of the way. */
+test('the opening shows the whole app soon after it is ready', async ({ browser }) => {
+  const times: number[] = []
+  const drawn: number[] = []
+  const dropped: number[] = []
+  for (let run = 0; run < 5; run++) {
+    // A tab of its own each time, which is what opens with the logo.
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      const animate = Element.prototype.animate
+      Element.prototype.animate = function (frames, options) {
+        if (this.matches('#opening > .cover')) {
+          console.timeStamp('opening')
+          const ready = performance.now()
+          new MutationObserver((_, observer) => {
+            if (document.getElementById('opening')) return
+            observer.disconnect()
+            Object.assign(window, { opened: performance.now() - ready })
+          }).observe(document.body, { childList: true })
+        }
+        return animate.call(this, frames, options)
+      }
+    })
+    await browser.startTracing(page, { categories: ['-*', 'devtools.timeline', 'disabled-by-default-devtools.timeline.frame'] })
+    await page.goto('/?scene=still#/conversas')
+    const opened = await page.waitForFunction(() => (window as unknown as { opened?: number }).opened)
+    times.push((await opened.jsonValue())!)
+    const { traceEvents } = JSON.parse((await browser.stopTracing()).toString()) as {
+      traceEvents: { name: string; ts: number; args?: { data?: { message?: string } } }[]
+    }
+    const start = traceEvents.find((one) => one.name === 'TimeStamp' && one.args?.data?.message === 'opening')?.ts ?? Number.NaN
+    const within = (name: string) => traceEvents.filter((one) => one.name === name && one.ts >= start && one.ts <= start + 360_000).length
+    drawn.push(within('DrawFrame'))
+    dropped.push(within('DroppedFrame'))
+    await context.close()
+  }
+  console.log(`opening: ready to the whole app, median ${median(times).toFixed(0)} ms (${show(times)}); frames drawn ${show(drawn)}; dropped ${show(dropped)}`)
+  // It takes 360 ms; what is over that is the machine.
+  expect(median(times)).toBeLessThan(900)
+})

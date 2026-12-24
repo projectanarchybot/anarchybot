@@ -5,7 +5,7 @@
   import { choosable } from './lib/agents'
   import { narrow, provideApp, type App } from './lib/app.svelte'
   import { refuseStrayFiles } from './lib/files'
-  import { fetchRest, later, lazy } from './lib/lazy'
+  import { arrived, fetchRest, later, lazy } from './lib/lazy'
   import { panelPart } from './panels/load'
   import { conversationHref } from './lib/route'
   import { remembered } from './lib/storage'
@@ -82,6 +82,17 @@
   const notingSession = lazy(() => import('./noting/session.svelte'))
 
   onMount(fetchRest)
+
+  // Asked for along with the program and not part of it: the first screen does not wait for the way the logo opens it.
+  const opening = import('./opening/play')
+  /** Takes the logo of the opening away at once. */
+  const leave = () => document.getElementById('opening')?.remove()
+  /** There is a first screen to draw: the logo of the opening gives way to it once it is there. */
+  const ready = $derived(workspace !== undefined || app.link.state === 'signedOut')
+  $effect(() => {
+    if (ready) void Promise.all([opening, arrived()]).then(([{ openUp }]) => openUp(), leave)
+    else if (app.link.state === 'offline') leave()
+  })
 
   // Notes left when the page was closed, which only who took them sees.
   let restored = false
@@ -369,11 +380,13 @@
     {#await folderDialog() then { default: FolderDialog }}<FolderDialog {workspace} />{/await}
   {/if}
 {:else if app.link.state === 'offline'}
-  <!-- Nothing to show yet, and the connection keeps being tried. -->
-  <main class="m-auto flex h-full w-full max-w-80 flex-col items-center justify-center gap-4 p-4 text-center">
-    <Logo />
-    <h1 class="text-18 font-semibold">{t.unreachable}</h1>
-    <p class="text-muted">{t.checkProgram}</p>
-    <div class="w-full text-left"><LinkPill /></div>
+  <!-- Nothing to show yet, and the connection keeps being tried. The logo stays where the opening had it. -->
+  <main class="grid h-full grid-rows-[1fr_auto_1fr] justify-items-center p-4 text-center">
+    <div class="opening-logo row-start-2 flex"><Logo /></div>
+    <div class="flex w-full max-w-80 flex-col items-center gap-4 self-start pt-6">
+      <h1 class="text-18 font-semibold">{t.unreachable}</h1>
+      <p class="text-muted">{t.checkProgram}</p>
+      <div class="w-full text-left"><LinkPill /></div>
+    </div>
   </main>
 {/if}
