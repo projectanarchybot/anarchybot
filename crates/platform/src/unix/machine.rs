@@ -12,7 +12,7 @@ pub const V6_TAKES_V4: bool = true;
 /// Fails when the system does not say.
 pub fn free_space(folder: &Path) -> io::Result<u64> {
     let found = nix::sys::statvfs::statvfs(folder)?;
-    Ok(found.blocks_available() * found.fragment_size())
+    Ok(bytes(found.blocks_available(), found.fragment_size()))
 }
 
 /// All the room of the disk that holds `folder`.
@@ -22,7 +22,12 @@ pub fn free_space(folder: &Path) -> io::Result<u64> {
 /// Fails when the system does not say.
 pub fn total_space(folder: &Path) -> io::Result<u64> {
     let found = nix::sys::statvfs::statvfs(folder)?;
-    Ok(found.blocks() * found.fragment_size())
+    Ok(bytes(found.blocks(), found.fragment_size()))
+}
+
+/// The systems count the blocks of a disk in numbers of different sizes.
+fn bytes(blocks: impl Into<u64>, size: impl Into<u64>) -> u64 {
+    blocks.into() * size.into()
 }
 
 /// All the memory of the machine, where it can be told.
