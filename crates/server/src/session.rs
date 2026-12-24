@@ -12,9 +12,9 @@ use anarchy_core::{
     READY_SERVICES, READY_TEAMS, Request, Secret, Who,
 };
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FlowId, ItemFilter, LongView,
-    May, Message, MessageId, Month, Move, Named, NoticeWay, Profile, ProjectId, ProposalAnswer,
-    ProviderId, PushSubscription, Role, RoutineId, Skill, StoreError,
+    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId, FlowId,
+    ItemFilter, LongView, May, Message, MessageId, Month, Move, Named, NoticeWay, Profile,
+    ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role, RoutineId, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -471,6 +471,7 @@ impl Session {
                 conversation_id,
                 message_id,
             } => return self.learn(request, conversation_id, message_id),
+            Command::JoinSkills { id } => return self.join_skills(request, id),
             command @ (Command::Places
             | Command::SetPrivate { .. }
             | Command::SetNetwork { .. }
@@ -580,15 +581,20 @@ impl Session {
 
     /// A model is asked, and the tab goes on meanwhile.
     fn learn(&self, request: u64, conversation_id: ConversationId, message_id: MessageId) {
-        let app = Arc::clone(&self.app);
-        let sender = self.tab.sender();
-        let person = self.who.person.clone();
-        self.app.spawn(async move {
-            let learned = app.core.learn(person, conversation_id, message_id).await;
-            sender.send(reply(
-                request,
-                learned.map(|learned| Some(Payload::LearnedSkill(learned))),
-            ));
+        self.later(request, |app, who| async move {
+            let learned = app
+                .core
+                .learn(who.person, conversation_id, message_id)
+                .await;
+            learned.map(Payload::LearnedSkill)
+        });
+    }
+
+    /// Asked of a model too.
+    fn join_skills(&self, request: u64, id: FindingId) {
+        self.later(request, |app, who| async move {
+            let joined = app.core.join_skills(who.person, id).await;
+            joined.map(Payload::JoinedSkill)
         });
     }
 
@@ -1461,6 +1467,13 @@ impl Session {
                 return self.shown_skill(skill).await;
             }
             Command::RefuseSkillProposal { id } => core.refuse_skill_proposal(id).await?,
+            Command::SkillFindings => {
+                let findings = core.skill_findings(anarchy_core::now()).await?;
+                return Ok(Some(Payload::SkillFindings(findings)));
+            }
+            Command::AnswerSkillFinding { id, answer } => {
+                core.answer_skill_finding(id, answer).await?;
+            }
             Command::ShareLocation {
                 approval_id,
                 latitude,
@@ -1537,6 +1550,7 @@ impl Session {
             | Command::WholeFile { .. }
             | Command::Assemble { .. }
             | Command::LearnFrom { .. }
+            | Command::JoinSkills { .. }
             | Command::SetLimit { .. }
             | Command::SetDayLimit { .. }
             | Command::SetKeptPercent { .. }

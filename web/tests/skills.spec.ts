@@ -81,3 +81,20 @@ test('the skills of an agent are chosen in its profile too', async ({ page }) =>
   await page.getByRole('link', { name: /Nina/ }).click()
   await expect(skill).toBeChecked()
 })
+
+test('what a look over them found is settled one by one, and joining shows the text first', async ({ page }) => {
+  await page.goto('/?scene=tidy#/skills')
+  await expect(title(page, 'Nenhum bot usa')).toBeVisible()
+
+  await press(page, 'Juntar')
+  await expect(title(page, 'As duas em uma')).toBeVisible()
+  await press(page, 'Voltar')
+  await press(page, 'Juntar')
+  await press(page, 'Guardar')
+  await expect(card(page, 'Escrever documentação')).toHaveCount(0)
+  await expect(card(page, 'Tela nova')).toContainText('Versão 8')
+
+  await press(page, 'Tirar')
+  await expect(card(page, 'Publicar versão')).toHaveCount(0)
+  await expect(title(page, 'Nenhum bot usa')).toHaveCount(0)
+})

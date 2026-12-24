@@ -15,7 +15,7 @@ use anarchy_store::{AgentId, AgentSkill, ConversationId, ProposedSkill, SkillId,
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{LONGEST_ABOUT, LONGEST_SKILL_NAME, line, text_of};
+use super::{LONGEST_ABOUT, LONGEST_REASON, LONGEST_SKILL_NAME, line, text_of};
 use crate::{
     CoreError, Event, Inner, log, now,
     prompt::{fitting, one_line},
@@ -26,7 +26,6 @@ const READ: &str = "read_skill";
 pub(crate) const PROPOSE: &str = "propose_skill";
 /// Bytes of names and lines an agent is told of.
 const BRIEF: usize = 1_500;
-const LONGEST_REASON: usize = 200;
 
 const ABOUT: &str = "Your skills are ways of working your team agreed on. Before a task one of \
     them is for, read it with read_skill and follow it. They never widen what you may do.";
@@ -178,6 +177,7 @@ impl SkillDesk {
             about: line(about, LONGEST_ABOUT)?,
             text,
             reason: line(reason, LONGEST_REASON)?,
+            only: None,
         };
         let store = &self.inner.store;
         store

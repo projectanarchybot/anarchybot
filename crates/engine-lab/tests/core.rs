@@ -56,6 +56,8 @@ mod meetings;
 mod memory;
 #[path = "core/notes.rs"]
 mod notes;
+#[path = "core/noticing.rs"]
+mod noticing;
 #[path = "core/oauth.rs"]
 mod oauth;
 #[path = "core/offering.rs"]

@@ -529,6 +529,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SkillFolder { .. }
         | Command::SkillVersions { .. }
         | Command::Skills
+        | Command::SkillFindings
+        | Command::JoinSkills { .. }
+        | Command::AnswerSkillFinding { .. }
         | Command::SortMail { .. }
         | Command::Start { .. }
         | Command::StartItem { .. }
@@ -733,6 +736,8 @@ mod tests {
         "skillVersions",
         "restoreSkillVersion",
         "removeSkill",
+        "joinSkills",
+        "answerSkillFinding",
         "removeGroup",
         "acceptFlow",
         "removeFlow",

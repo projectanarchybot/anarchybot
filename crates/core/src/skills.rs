@@ -15,6 +15,8 @@ pub(crate) const LONGEST_SKILL_NAME: usize = 60;
 pub(crate) const LONGEST_ABOUT: usize = 160;
 /// In bytes: a text is read whole by the agent that asks for it.
 pub(crate) const LONGEST_TEXT: usize = 32_000;
+/// Characters of why a change of a skill is suggested.
+pub(crate) const LONGEST_REASON: usize = 200;
 
 impl Core {
     /// The skills there are, and what waits for the person.

@@ -8,7 +8,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, Color, ConversationId, ProposalId, Sight, SkillIcon, SkillId, Store, StoreError,
+    AgentId, Color, ConversationId, PersonId, ProposalId, Sight, SkillIcon, SkillId, Store,
+    StoreError,
     access::{SEEN, seen},
     agents::joined_ids,
     memory::{KEPT_VERSIONS, title_key},
@@ -104,6 +105,8 @@ pub struct ProposedSkill {
     pub about: String,
     pub text: String,
     pub reason: String,
+    /// The one who sees it. Absent: whoever sees the conversation it was proposed in.
+    pub only: Option<PersonId>,
 }
 
 /// What an agent is told of one of its skills.
@@ -364,7 +367,8 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn count_skill_use(&self, id: SkillId) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE skills SET uses = uses + 1 WHERE id = ?1";
+            let sql = "UPDATE skills SET uses = uses + 1,
+                used_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = ?1";
             connection.execute(sql, [&id])?;
             Ok(())
         };
@@ -403,15 +407,16 @@ impl Store {
                 Some((id, version, name, true)) => (Some(id), version, name),
                 None => (None, 0, skill.name),
             };
-            let sql = "DELETE FROM skill_proposals WHERE agent_id = ?1 AND name_key = ?2";
-            connection.execute(sql, params![agent_id, key])?;
+            let sql = "DELETE FROM skill_proposals WHERE agent_id = ?1 AND name_key = ?2
+                AND owner IS coalesce(?3, (SELECT owner FROM conversations WHERE id = ?4))";
+            connection.execute(sql, params![agent_id, key, skill.only, conversation_id])?;
             make_room(connection, "skill_proposals", Some(&agent_id))?;
             // Who sees the conversation it was proposed in sees it.
             let sql = "INSERT INTO skill_proposals
                     (id, agent_id, at, skill_id, base_version, name, name_key, about, text, reason,
                     owner)
                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
-                    (SELECT owner FROM conversations WHERE id = ?11))";
+                    coalesce(?12, (SELECT owner FROM conversations WHERE id = ?11)))";
             connection.execute(
                 sql,
                 params![
@@ -425,7 +430,8 @@ impl Store {
                     skill.about,
                     skill.text,
                     skill.reason,
-                    conversation_id
+                    conversation_id,
+                    skill.only
                 ],
             )?;
             Ok(())
