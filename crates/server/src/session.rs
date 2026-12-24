@@ -31,8 +31,8 @@ use crate::{
     talking, team_care, tools,
     wire::{
         CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings,
-        GeneralCommand, Listed, Notice, Older, Payload, Reason, Recap, Refusal, Shown, Stamped,
-        Topic, Written, frame,
+        GeneralCommand, Listed, Notice, OfferingSet, Older, Payload, Reason, Recap, Refusal, Shown,
+        Stamped, Topic, Written, frame,
     },
     workspace,
     workspace::summaries,
@@ -1098,6 +1098,20 @@ impl Session {
                     core.set_quiet(person.clone(), quiet).await?;
                 }
                 return Ok(Some(Payload::Quiet(core.quiet(person).await?)));
+            }
+            Command::Offering { set } => {
+                let person = self.who.person.clone();
+                let state = match set {
+                    Some(OfferingSet { on, reach }) => {
+                        core.set_offering(person, self.project()?, on, reach)
+                            .await?
+                    }
+                    None => core.offering(person).await?,
+                };
+                return Ok(Some(Payload::Offering(state)));
+            }
+            Command::AnswerOffer { id, yes } => {
+                core.answer_offer(self.who.person.clone(), id, yes).await?;
             }
             command @ (Command::LivePages
             | Command::LivePage { .. }

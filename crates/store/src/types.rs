@@ -244,6 +244,14 @@ text_enums! {
         Page = "page",
         Note = "note",
     }
+    /// How much the main bot looks for a person.
+    #[derive(Default)]
+    Reach {
+        Calm = "calm",
+        #[default]
+        Normal = "normal",
+        Active = "active",
+    }
     /// Where a task stands on the board.
     Stage { Todo = "todo", Doing = "doing", Waiting = "waiting", Done = "done" }
 

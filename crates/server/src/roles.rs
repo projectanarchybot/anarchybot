@@ -219,6 +219,9 @@ pub(crate) fn least(command: &Command) -> Role {
         // Whose a bot is says who uses it, which is looked at where it is done.
         | Command::SetBotPeople { .. }
         | Command::SetShare { .. }
+        // What looks costs, and what is offered is taken by who may ask.
+        | Command::Offering { .. }
+        | Command::AnswerOffer { .. }
         // One's own first bot, which someone invited makes too, or leaves for later.
         | Command::StartAssistant { .. }
         | Command::BotLater => Role::Member,
@@ -369,7 +372,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 342);
+        assert_eq!(kinds.len(), 344);
         Ok(())
     }
 }

@@ -405,6 +405,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::PutMailDraft { .. }
         | Command::PutProvider { .. }
         | Command::Quiet { .. }
+        | Command::Offering { .. }
+        | Command::AnswerOffer { .. }
         | Command::ReadBots { .. }
         | Command::ReadyBots
         | Command::RefreshCalendars

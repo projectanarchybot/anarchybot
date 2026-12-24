@@ -22,6 +22,8 @@ mod live_pages;
 mod long;
 #[path = "store/memory.rs"]
 mod memory;
+#[path = "store/offers.rs"]
+mod offers;
 #[path = "store/sources.rs"]
 mod sources;
 #[path = "store/team.rs"]

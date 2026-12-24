@@ -296,14 +296,15 @@ impl Store {
         &self,
         source: &CalendarSource,
         error: SourceError,
+        at: i64,
     ) -> Result<bool, StoreError> {
         if source.error == Some(error) {
             return Ok(false);
         }
         let id = source.id.clone();
         let change = move |connection: &Connection| {
-            let sql = "UPDATE calendar_sources SET error = ?2 WHERE id = ?1";
-            connection.execute(sql, params![id, error])?;
+            let sql = "UPDATE calendar_sources SET error = ?2, error_at = ?3 WHERE id = ?1";
+            connection.execute(sql, params![id, error, at])?;
             Ok(true)
         };
         self.writer.write(change).await

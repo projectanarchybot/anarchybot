@@ -177,7 +177,7 @@ impl Inner {
                     FetchError::Unreadable => SourceError::Unreadable,
                     FetchError::Unreachable | FetchError::Changed => SourceError::Offline,
                 };
-                if self.store.fail_calendar(&source, kept).await? {
+                if self.store.fail_calendar(&source, kept, now()).await? {
                     self.tell(Event::Calendar);
                 }
                 return Ok(Err(error));

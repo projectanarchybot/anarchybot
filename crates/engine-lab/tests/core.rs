@@ -50,6 +50,10 @@ mod memory;
 mod notes;
 #[path = "core/oauth.rs"]
 mod oauth;
+#[path = "core/offering.rs"]
+mod offering;
+#[path = "core/offering.rs"]
+mod offering;
 #[path = "core/paths.rs"]
 mod paths;
 #[path = "core/permissions.rs"]

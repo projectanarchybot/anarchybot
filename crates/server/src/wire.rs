@@ -7,9 +7,9 @@ use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm,
     FoundSkill, ItemInput, Kept, LearnedSkill, LinkCard, Listened, Look, MailAccountSummary,
-    MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, Phone,
-    ProviderProblem, ReadyBot, Secret, ServiceProblem, SheetView, Spoken, SpokenLanguage, TextView,
-    VoiceStatus,
+    MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer,
+    OfferingState, Phone, ProviderProblem, ReadyBot, Secret, ServiceProblem, SheetView, Spoken,
+    SpokenLanguage, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
@@ -23,8 +23,8 @@ use anarchy_store::{
     MemoryOverview, MemoryPage, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
     MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
     PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, PersonalData, Picked,
-    Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine,
-    RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign,
+    Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reach, Reaction, Role, RoleId,
+    Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign,
     SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
     StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
@@ -41,6 +41,13 @@ use crate::{
     shelf::FilesCommand,
     team_care::TeamCareCommand,
 };
+
+/// What `offering` sets.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub(crate) struct OfferingSet {
+    pub(crate) on: bool,
+    pub(crate) reach: Reach,
+}
 
 /// From a tab.
 #[derive(Debug, Deserialize)]
@@ -758,6 +765,15 @@ pub(crate) enum Command {
     /// The quiet hours of the person: read, or set when given.
     Quiet {
         set: Option<Quiet>,
+    },
+    /// Whether the main bot offers help, and how much: read, or set when given.
+    Offering {
+        set: Option<OfferingSet>,
+    },
+    /// What the person said to an offer, or to an app that stopped.
+    AnswerOffer {
+        id: String,
+        yes: bool,
     },
     /// The routines of the project of the tab. Each command about them answers with the list.
     Routines,
@@ -1486,6 +1502,7 @@ pub(crate) enum Payload {
     ItemHistory(Vec<ItemChange>),
     Revealed(String),
     Quiet(Option<Quiet>),
+    Offering(OfferingState),
     General(General),
     Retiring(Retiring),
     /// The bots a change of several left as they were.

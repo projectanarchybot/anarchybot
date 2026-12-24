@@ -78,6 +78,9 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
         if let Err(error) = inner.check_due_mail(now()).await {
             log("could not look at the e-mail", &error);
         }
+        if let Err(error) = inner.announce_offers(now()).await {
+            log("could not show what was left to offer", &error);
+        }
         inner.end_idle_unkept().await;
         match inner.take_due_tidying(now()).await {
             // It waits for a model, and the clock waits for nobody.
@@ -98,12 +101,13 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
     let automation = inner.next_automation_at().await?;
     let calendar = inner.next_calendar_at().await?;
     let mail = inner.next_mail_at().await?;
-    let (wait, away, tidying, unkept, held) = tokio::try_join!(
+    let (wait, away, tidying, unkept, held, offer) = tokio::try_join!(
         inner.store.next_wait_at(),
         inner.store.next_away_at(AWAY_FOR, PATIENCE),
         inner.store.next_tidying(),
         inner.store.oldest_unkept(),
         inner.store.next_held(),
+        inner.store.next_offer_at(),
     )?;
     let times = routine.into_iter().chain(item).chain(automation);
     Ok(times
@@ -113,6 +117,7 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
         .chain(away)
         .chain(tidying)
         .chain(held)
+        .chain(offer)
         .chain(unkept.map(|last| last + LEFT_FOR))
         .min())
 }

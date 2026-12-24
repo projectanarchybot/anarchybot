@@ -64,6 +64,7 @@ mod moments;
 mod moving;
 mod named_roles;
 mod notices;
+mod offers;
 mod overview;
 mod people;
 mod pins;
@@ -182,6 +183,7 @@ pub use moments::moments_folder;
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use named_roles::NamedRole;
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
+pub use offers::{HelpKept, HelpOffer, NewHelpOffer, Offering, Stopped, StoppedApp, WeekNumber};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use pins::{MOST_PINS, Pin};
@@ -223,8 +225,8 @@ pub use types::{
     Language, Learned, Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId,
     MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
     PageId, PersonId, Persona, Place, PointKind, Profile, Project, ProjectId, ProposalId, Proposed,
-    ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
-    SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, StartedTurn, Step,
+    ProviderId, Reach, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape,
+    Site, SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, StartedTurn, Step,
     StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId,
     TurnResult, TurnState, Usage, Voice, WaitId, Why,
 };

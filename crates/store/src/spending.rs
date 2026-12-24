@@ -139,6 +139,21 @@ impl Store {
             .await
     }
 
+    /// Whether `part` of some limit of the bot or of the workspace was used.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn is_near_limit(
+        &self,
+        agent_id: AgentId,
+        at: i64,
+        part: f64,
+    ) -> Result<bool, StoreError> {
+        self.read(move |connection| Ok(reached(connection, Some(&agent_id), at, part)?.is_some()))
+            .await
+    }
+
     /// The limit of the whole workspace for a month, or none.
     ///
     /// # Errors
@@ -182,6 +197,16 @@ pub(crate) fn over(
     agent_id: Option<&AgentId>,
     at: i64,
 ) -> rusqlite::Result<Option<Over>> {
+    reached(connection, agent_id, at, 1.0)
+}
+
+/// The first limit of which `part` was used.
+fn reached(
+    connection: &Connection,
+    agent_id: Option<&AgentId>,
+    at: i64,
+    part: f64,
+) -> rusqlite::Result<Option<Over>> {
     let used = |period: &str, agent_id: Option<&AgentId>| {
         let sql = format!(
             "SELECT ifnull(sum(cost_usd), 0.0), ifnull(max(cost_estimated AND cost_usd > 0), 0)
@@ -215,7 +240,7 @@ pub(crate) fn over(
         };
         let period = if of_day { TODAY } else { THIS_MONTH };
         let (used_usd, estimated) = used(period, agent_id.filter(|_| !of_all))?;
-        if used_usd >= limit_usd {
+        if used_usd >= limit_usd * part {
             return Ok(Some(Over {
                 used_usd,
                 limit_usd,
