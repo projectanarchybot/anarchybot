@@ -14,9 +14,9 @@ import { readWeb } from './read-web.mjs'
 const [out] = process.argv.slice(2)
 if (!out) throw new Error('usage: node native/from-web.mjs <out>')
 
-const { words, tokens } = await readWeb()
+const { words, pages, tokens } = await readWeb()
 rmSync(out, { recursive: true, force: true })
 mkdirSync(join(out, 'neutral'), { recursive: true })
-writeFileSync(join(out, 'neutral/words.json'), JSON.stringify(words, null, 1))
+writeFileSync(join(out, 'neutral/words.json'), JSON.stringify({ ...words, pages }, null, 1))
 writeFileSync(join(out, 'neutral/tokens.json'), JSON.stringify(tokens, null, 1))
-writeAndroid(out, words, tokens)
+writeAndroid(out, words, pages, tokens)

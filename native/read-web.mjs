@@ -60,6 +60,14 @@ const TABLES = [
   'linking.errors',
 ]
 
+/**
+ * What only the pages opened from the apps say, read when one of them opens so that the first screen
+ * does not pay for it.
+ */
+const ON_PAGES = ['appsPage', 'things', 'about', 'files', 'mailPage', 'routinesPage', 'watches', 'automations', 'flows', 'usagePage', 'limits']
+/** Drawn only where a flow is laid out in space, which the apps do not do: what it takes cannot be carried. */
+const NOT_ON_APPS = new Set(['flows.leads'])
+
 async function readWords(language) {
   const first = (await load(`src/lib/words/${language}.ts`)).default
   const pages = (await load(`src/lib/words/pages/${language}.ts`)).default
@@ -70,9 +78,10 @@ async function readWords(language) {
 const at = (words, path) => path.split('.').reduce((held, key) => held?.[key], words)
 
 /** Every word as `name`, `kind` and what it holds. */
-function flatten(words) {
+function flatten(words, said) {
   const found = new Map()
   const add = (path, value) => {
+    if (NOT_ON_APPS.has(path)) return
     const name = path.replaceAll('.', '_')
     if (TABLES.includes(path)) found.set(name, { kind: 'table', value })
     else if (typeof value === 'string') found.set(name, { kind: 'text', value })
@@ -81,7 +90,7 @@ function flatten(words) {
     else if (value && typeof value === 'object') for (const [key, under] of Object.entries(value)) add(`${path}.${key}`, under)
     else throw new Error(`no word at ${path}`)
   }
-  for (const path of SAID) add(path, at(words, path))
+  for (const path of said) add(path, at(words, path))
   return found
 }
 
@@ -94,6 +103,7 @@ function formula(written, name) {
   const expression = (node) => {
     switch (node.type) {
       case 'Literal':
+        if (node.regex) return { pattern: node.regex.pattern }
         return typeof node.value === 'string' ? { text: node.value } : { number: node.raw }
       case 'Identifier':
         return { name: node.name }
@@ -122,7 +132,25 @@ function formula(written, name) {
         const called = source.slice(callee.start, callee.end)
         if (called === 'String') return { show: args[0] }
         if (called === 'Math.round') return { round: args[0] }
-        if (callee.type === 'MemberExpression' && callee.property.name === 'toLowerCase') return { lower: expression(callee.object) }
+        if (callee.type === 'MemberExpression') {
+          const of = () => expression(callee.object)
+          switch (callee.property.name) {
+            case 'toLowerCase':
+              return { lower: of() }
+            case 'toUpperCase':
+              return { upper: of() }
+            case 'charAt':
+              return args[0]?.number === '0' ? { first: of() } : fail(node)
+            case 'slice':
+              return args.length === 1 && args[0].number === '1' ? { rest: of() } : fail(node)
+            case 'join':
+              return { joined: of(), with: args[0] }
+            case 'test':
+              return { found: of(), in: args[0] }
+            case 'toLocaleString':
+              return { grouped: of(), locale: args[0] }
+          }
+        }
         if (callee.type === 'Identifier') return { call: called, args }
         return fail(node)
       }
@@ -153,9 +181,10 @@ function formula(written, name) {
 }
 
 /** Built code no longer says the types: the name of the parameter does. */
-const NUMBERS = new Set(['n', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'count'])
-const BOOLEANS = new Set(['mine'])
-const typeOf = (name) => (NUMBERS.has(name) ? 'number' : BOOLEANS.has(name) ? 'boolean' : 'string')
+const NUMBERS = new Set(['n', 'km', 'low', 'high', 'way', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'count'])
+const BOOLEANS = new Set(['mine', 'pressure'])
+const LISTS = new Set(['names', 'amounts'])
+const typeOf = (name) => (NUMBERS.has(name) ? 'number' : BOOLEANS.has(name) ? 'boolean' : LISTS.has(name) ? 'list' : 'string')
 
 /** The colours and the sizes of the letters of the web. */
 function readColors() {
@@ -223,11 +252,31 @@ function circles(svg) {
   })
 }
 
-export async function readWeb() {
-  const [pt, en] = await Promise.all([readWords('pt'), readWords('en')])
-  const words = { pt: Object.fromEntries(flatten(pt)), en: Object.fromEntries(flatten(en)) }
+/** The words at `paths` in both languages, which have to say the same ones. */
+function both(pt, en, paths) {
+  const words = { pt: Object.fromEntries(flatten(pt, paths)), en: Object.fromEntries(flatten(en, paths)) }
   const missing = Object.keys(words.pt).filter((name) => !(name in words.en))
   if (missing.length > 0) throw new Error(`said in one language only: ${missing.join(', ')}`)
+  return words
+}
+
+/** The kinds of things, what draws each and what its form asks, and the categories of money. */
+async function readKinds(said) {
+  const { SCREEN_KINDS, READY_KINDS } = await load('src/things/kinds.ts')
+  const { more } = await load('src/ui/moreIcons.ts')
+  const { CATEGORIES, lookOfCategory } = await load('src/things/categories.ts')
+  const named = (icon) => (typeof icon === 'string' ? icon : Object.keys(more).find((name) => more[name] === icon))
+  const look = ({ icon, tone }) => ({ icon: named(icon), tone })
+  const kinds = Object.entries(SCREEN_KINDS).map(([key, one]) => ({ key, ...one, ...look(one) }))
+  // The web tells a category by what is written, so it is asked with the word of the screen.
+  const categories = CATEGORIES.map((key) => ({ key, ...look(lookOfCategory(said[key])) }))
+  return { kinds, ready: READY_KINDS, categories }
+}
+
+export async function readWeb() {
+  const [pt, en] = await Promise.all([readWords('pt'), readWords('en')])
+  const words = both(pt, en, SAID)
+  const pages = both(pt, en, ON_PAGES)
 
   const { BODIES, EYES } = fromComponent('src/ui/Bot.svelte', ['BODIES', 'EYES'])
   const { apps } = await load('src/lib/apps.ts')
@@ -240,8 +289,9 @@ export async function readWeb() {
     eyes: EYES,
     logo: circles(read('src/ui/Logo.svelte')),
     launcher: { circles: circles(launcher), background: /<rect[^>]*fill="(#[0-9a-f]+)"/.exec(launcher)[1] },
-    apps: apps.map(({ key, icon, color, group }) => ({ key, icon, color, group })),
+    apps: apps.map(({ key, icon, color, group, starts, advanced }) => ({ key, icon, color, group, starts: starts === true, advanced: advanced === true })),
+    ...(await readKinds(pt.things.categories)),
   }
-  return { words, tokens }
+  return { words, pages, tokens }
 }
 

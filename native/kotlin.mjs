@@ -9,7 +9,7 @@ const HEADER = `// Made from the web by native/from-web.mjs. Never edit it here.
 const text = (value) => JSON.stringify(value).replaceAll('$', '\\$')
 const list = (values) => `listOf(${values.map(text).join(', ')})`
 
-const KOTLIN_TYPES = { string: 'String', number: 'Int', boolean: 'Boolean' }
+const KOTLIN_TYPES = { string: 'String', number: 'Int', boolean: 'Boolean', list: 'List<String>' }
 
 // A name of the web may be a word of Kotlin, which takes it only between backticks.
 const KEYWORDS = new Set(
@@ -23,7 +23,8 @@ function formulaBody({ parameters, body }, types) {
   for (const one of parameters) held.set(one.name, one.type)
 
   const kindOf = (node) => {
-    if ('text' in node || 'join' in node || 'show' in node || 'lower' in node) return 'string'
+    if (['text', 'join', 'show', 'lower', 'upper', 'first', 'rest', 'joined', 'grouped'].some((key) => key in node)) return 'string'
+    if ('found' in node) return 'boolean'
     if ('number' in node || 'round' in node) return 'number'
     if ('name' in node) return held.get(node.name) ?? 'string'
     if ('group' in node) return kindOf(node.group)
@@ -52,6 +53,14 @@ function formulaBody({ parameters, body }, types) {
     if (node.round?.op === '/') return `Math.round(${expression(node.round.left)}.toDouble() / ${expression(node.round.right)}).toInt()`
     if ('round' in node) return `Math.round((${expression(node.round)}).toDouble()).toInt()`
     if ('lower' in node) return `(${expression(node.lower)}).lowercase()`
+    if ('upper' in node) return `(${expression(node.upper)}).uppercase()`
+    if ('first' in node) return `(${expression(node.first)}).take(1)`
+    if ('rest' in node) return `(${expression(node.rest)}).drop(1)`
+    if ('joined' in node) return `(${expression(node.joined)}).joinToString(${expression(node.with)})`
+    if ('found' in node) return `Regex(${text(node.found.pattern)}).containsMatchIn(${expression(node.in)})`
+    if ('grouped' in node) {
+      return `java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag(${expression(node.locale)})).format(${expression(node.grouped)})`
+    }
     if ('if' in node) return `(if (${truth(node.if)}) ${expression(node.then)} else ${expression(node.else)})`
     if ('pick' in node) return `listOf(${node.pick.map(expression).join(', ')}).getOrNull(${expression(node.at)})`
     if ('call' in node) return `${id(node.call)}(${node.args.map(expression).join(', ')})`
@@ -97,13 +106,14 @@ function definition(name, word) {
   return `${head} {\n${formulaBody(word, [])}\n}`
 }
 
-function words({ pt, en }) {
+/** An interface with every word, and one object for each language. */
+function words(name, { pt, en }) {
   const contract = Object.entries(pt).map(([name, word]) => `    ${signature(name, word)}`)
   const language = (object, said) =>
-    `object ${object} : Words {\n${Object.entries(said)
+    `object ${object} : ${name} {\n${Object.entries(said)
       .map(([name, word]) => definition(name, word))
       .join('\n\n')}\n}\n`
-  return `${HEADER}interface Words {\n${contract.join('\n')}\n}\n\n${language('PtWords', pt)}\n${language('EnWords', en)}`
+  return `${HEADER}interface ${name} {\n${contract.join('\n')}\n}\n\n${language(`Pt${name}`, pt)}\n${language(`En${name}`, en)}`
 }
 
 const camel = (name) => name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())
@@ -137,7 +147,7 @@ ${turning.map((one) => `    ${one.at}f to ${color(one.color)},`).join('\n')}
 
 const art = (one) => (one.sign === undefined ? `Art(parts = ${text(one.parts)}, body = ${text(one.body)}, piece = ${text(one.piece)}, mark = ${text(one.mark)})` : `Art(sign = ${text(one.sign)})`)
 
-function drawings({ icons, bodies, eyes, logo, apps }) {
+function drawings({ icons, bodies, eyes, logo, apps, kinds, ready, categories }) {
   const eye = ([state, one]) =>
     `    ${text(state)} to Eyes(${text(one.d)}, ${color(one.color.length === 4 ? `#${[...one.color.slice(1)].map((c) => c + c).join('')}` : one.color)}, ${one.width ?? 0}f, ${one.least === true})`
   return `${HEADER}import androidx.compose.ui.graphics.Color
@@ -169,10 +179,42 @@ val MarkDots = listOf(
 ${logo.map((one) => `    Dot(${one.x}f, ${one.y}f, ${one.r}f, ${one.stroke}f, ${text(one.color === 'none' ? 'ink' : one.color)}),`).join('\n')}
 )
 
-class AppLook(val icon: Art, val color: String)
+class AppLook(val icon: Art, val color: String, val group: String, val starts: Boolean, val advanced: Boolean)
 
+/** In the order of the web, which is the order of the menu before the person gives one. */
 val AppLooks = mapOf(
-${apps.map(({ key, icon, color: tone }) => `    ${text(key)} to AppLook(Icons.${id(icon)}, ${text(tone)}),`).join('\n')}
+${apps
+  .map(({ key, icon, color: tone, group, starts, advanced }) => `    ${text(key)} to AppLook(Icons.${id(icon)}, ${text(tone)}, ${text(group)}, ${starts}, ${advanced}),`)
+  .join('\n')}
+)
+
+class FormField(val name: String, val type: String, val needed: Boolean)
+
+class KindLook(
+    val icon: Art,
+    val tone: String,
+    val fields: List<FormField>,
+    val day: String?,
+    val insists: Boolean,
+    val rings: Boolean,
+)
+
+val Kinds = mapOf(
+${kinds
+  .map(({ key, icon, tone, fields, day, insists, rings }) => {
+    const asked = fields.map((one) => `FormField(${text(one.name)}, ${text(one.type)}, ${one.needed === true})`).join(', ')
+    return `    ${text(key)} to KindLook(Icons.${id(icon)}, ${text(tone)}, listOf<FormField>(${asked}), ${day ? text(day) : 'null'}, ${insists === true}, ${rings === true}),`
+  })
+  .join('\n')}
+)
+
+/** The lists that come ready, in the order they are shown. */
+val ReadyKinds = ${list(ready)}
+
+class CategoryLook(val key: String, val icon: Art, val tone: String)
+
+val Categories = listOf(
+${categories.map((one) => `    CategoryLook(${text(one.key)}, Icons.${id(one.icon)}, ${text(one.tone)}),`).join('\n')}
 )
 `
 }
@@ -239,12 +281,13 @@ function resources({ launcher: { circles, background } }, { pt, en }) {
   }
 }
 
-export function writeAndroid(out, said, tokens) {
+export function writeAndroid(out, said, pages, tokens) {
   const write = (path, content) => {
     mkdirSync(dirname(join(out, path)), { recursive: true })
     writeFileSync(join(out, path), content)
   }
-  write('kotlin/anarchy/shared/generated/Words.kt', words(said))
+  write('kotlin/anarchy/shared/generated/Words.kt', words('Words', said))
+  write('kotlin/anarchy/shared/generated/PageWords.kt', words('PageWords', pages))
   write('kotlin/anarchy/shared/generated/Colors.kt', colors(tokens))
   write('kotlin/anarchy/shared/generated/Drawings.kt', drawings(tokens))
   for (const [path, content] of Object.entries(resources(tokens, said))) write(`res/${path}`, content)
