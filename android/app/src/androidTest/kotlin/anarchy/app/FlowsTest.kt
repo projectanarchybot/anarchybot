@@ -303,6 +303,11 @@ class FlowsTest : Walking() {
         node(hasContentDescription(words.linking_user)).performTextInput("ana")
         node(hasContentDescription(words.linking_password)).performTextInput("senha-do-app")
         press(hasText(words.linking_link))
+        // Linked, what is ready to be made is offered, as the web does; here it is left for later.
+        await(tag("offers"))
+        picture("agenda-ofertas")
+        everythingIsNamed()
+        tap(hasText(pages.linking_offers_later))
         await(hasText("Reunião", substring = true))
         tap(tag("addEvent"))
         node(tag("eventName")).performTextInput("Dentista")

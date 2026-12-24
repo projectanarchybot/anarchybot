@@ -108,7 +108,7 @@ fun ThingForm(
     var ring by rememberSaveable { mutableStateOf(opened?.ring != null) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var values by rememberSaveable {
-        mutableStateOf(
+        mutableStateOf<Map<String, String>>(
             HashMap(
                 data.entries.associate { (name, value) ->
                     name to
@@ -122,7 +122,7 @@ fun ThingForm(
             ),
         )
     }
-    var times by rememberSaveable { mutableStateOf(ArrayList((data["times"] as? JsonArray).orEmpty().map(::textOf))) }
+    var times by rememberSaveable { mutableStateOf<List<String>>(ArrayList((data["times"] as? JsonArray).orEmpty().map(::textOf))) }
 
     fun value(field: FormField): JsonElement {
         val typed = values[field.name].orEmpty().trim()

@@ -2,7 +2,6 @@
 // in and leaves by itself so that it does not matter which walk runs first.
 package anarchy.app
 
-import anarchy.shared.look.pageWordsOf
 import anarchy.shared.things.dollars
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -19,7 +18,6 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class PagesTest : Walking("pages") {
-    private val pages get() = pageWordsOf(graph.language())
 
     @Test
     fun aWalkThroughThePages() {

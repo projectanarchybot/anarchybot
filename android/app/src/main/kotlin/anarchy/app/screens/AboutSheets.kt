@@ -114,7 +114,7 @@ fun ImportSheet(
     var reading by rememberSaveable { mutableStateOf(false) }
     var nothing by rememberSaveable { mutableStateOf(false) }
     var all by rememberSaveable { mutableStateOf(false) }
-    var left by rememberSaveable { mutableStateOf(ArrayList<String>()) }
+    var left by rememberSaveable { mutableStateOf<List<String>>(ArrayList()) }
     val overview = state.readAs(PageQuestions.memory.name, MemoryOverview.serializer())
     // What was read and waits for a yes, whether now or before the page was left.
     val waiting =

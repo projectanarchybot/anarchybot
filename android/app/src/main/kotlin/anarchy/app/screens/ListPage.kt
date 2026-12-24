@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -138,7 +139,7 @@ fun ListScreen(
     var clearing by rememberSaveable { mutableStateOf(false) }
     var shown by rememberSaveable { mutableStateOf(false) }
     var listing by rememberSaveable { mutableStateOf(false) }
-    var cleared by rememberSaveable { mutableStateOf(ArrayList<String>()) }
+    var cleared by rememberSaveable { mutableStateOf<List<String>>(ArrayList()) }
 
     fun add() {
         val written = splitMany(typed, w.language)
@@ -372,7 +373,7 @@ internal fun open(
     address: String,
 ) {
     try {
-        activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE))
+        activity.startActivity(Intent(Intent.ACTION_VIEW, address.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
     } catch (_: ActivityNotFoundException) {
         // With no browser on the device there is nothing to open it with.
     }

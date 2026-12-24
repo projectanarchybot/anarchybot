@@ -3,6 +3,7 @@
 // `behind` of the device.
 package anarchy.app
 
+import anarchy.shared.look.pageWordsOf
 import android.Manifest
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
@@ -61,6 +62,8 @@ abstract class Walking(
     protected val port = argument("port").toInt()
     protected val wall = Wall(port, argument("behind").toInt())
     protected val words get() = graph.words()
+
+    protected val pages get() = pageWordsOf(graph.language())
 
     /** One of the arguments of the server of this walk: `port` or, with a prefix, `pagesPort`. */
     protected fun argument(name: String): String {
