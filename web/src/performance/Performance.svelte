@@ -42,7 +42,7 @@
 </script>
 
 {#snippet face(bot: BotPerformance)}
-  {@const agent = app.agent(bot.agentId)}
+  {const agent = $derived(app.agent(bot.agentId))}
   <Bot {agent} size={40} state={app.stateOf(bot.agentId)} />
   <span class="min-w-0">
     <span class="block truncate font-semibold">{agent.name}</span>
@@ -51,7 +51,7 @@
 {/snippet}
 
 {#snippet onTime(bot: BotPerformance)}
-  {@const hundredths = share(bot)}
+  {const hundredths = $derived(share(bot))}
   {#if hundredths === undefined}
     <span class="text-13 text-muted">{t.performance.unknownShort}</span>
   {:else}

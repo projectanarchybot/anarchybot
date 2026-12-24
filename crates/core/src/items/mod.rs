@@ -519,7 +519,7 @@ impl Inner {
     ) -> Result<Vec<(ConversationId, AgentId)>, StoreError> {
         let mut busy = Vec::new();
         for id in ids {
-            busy.extend(self.store.at_work(sight.clone(), id.clone()).await?);
+            busy.extend(self.store.bots_on(sight.clone(), id.clone()).await?);
         }
         Ok(busy)
     }
@@ -535,7 +535,7 @@ impl Inner {
         }
         let mut still = Vec::new();
         for id in ids {
-            still.extend(self.store.at_work(None, id.clone()).await?);
+            still.extend(self.store.bots_on(None, id.clone()).await?);
         }
         for (conversation_id, agent_id) in busy {
             if !still.contains(&(conversation_id.clone(), agent_id.clone())) {

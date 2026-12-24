@@ -157,7 +157,7 @@ async fn a_part_that_cannot_begin_brings_its_task_back_and_removing_it_takes_the
     let start = start_of(&fixture, &part);
     let owner = Some(PersonId::owner());
     fixture.store.start_item(owner.clone(), start).await?;
-    assert_eq!(fixture.store.at_work(owner, task.clone()).await?.len(), 1);
+    assert_eq!(fixture.store.bots_on(owner, task.clone()).await?.len(), 1);
 
     fixture.put(task, None).await?;
     assert!(fixture.parts().await?.is_empty());

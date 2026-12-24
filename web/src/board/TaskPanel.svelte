@@ -67,7 +67,8 @@
 >
   <header class="flex flex-none items-center gap-2">
     {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={BOARD} />{/if}
-    <h2 class="min-w-0 flex-1 text-18 font-semibold">{item.title}</h2>
+    <!-- On a phone this is the whole screen, and its title is the screen's. -->
+    <svelte:element this={narrow.current ? 'h1' : 'h2'} class="min-w-0 flex-1 text-18 font-semibold">{item.title}</svelte:element>
     {#if !narrow.current}<IconButton icon="x" label={t.close} href={BOARD} />{/if}
   </header>
   {#if doing.failure}<Alert>{doing.failure}</Alert>{/if}

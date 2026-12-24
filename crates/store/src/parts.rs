@@ -246,16 +246,7 @@ fn ready(connection: &Connection) -> rusqlite::Result<Vec<NextCard>> {
         "SELECT p.run_by, p.run_in, c.id FROM items p JOIN items c ON c.parent = p.id
         WHERE p.run_by IS NOT NULL AND {READY} ORDER BY c.priority DESC, c.seq"
     );
-    connection
-        .prepare_cached(&sql)?
-        .query_map([], |row| {
-            Ok(NextCard {
-                person: row.get(0)?,
-                project: row.get(1)?,
-                item: row.get(2)?,
-            })
-        })?
-        .collect()
+    care::cards(connection, &sql)
 }
 
 /// The bots at work on a task or on a part of it, each with its conversation.
@@ -306,7 +297,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn at_work(
+    pub async fn bots_on(
         &self,
         sight: Sight,
         id: ItemId,

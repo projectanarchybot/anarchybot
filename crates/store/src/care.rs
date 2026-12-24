@@ -55,6 +55,20 @@ pub struct Retired {
     pub missions: Vec<ConversationId>,
 }
 
+/// The cards to begin that a query of who, where and which finds.
+pub(crate) fn cards(connection: &Connection, sql: &str) -> rusqlite::Result<Vec<NextCard>> {
+    connection
+        .prepare_cached(sql)?
+        .query_map([], |row| {
+            Ok(NextCard {
+                person: row.get(0)?,
+                project: row.get(1)?,
+                item: row.get(2)?,
+            })
+        })?
+        .collect()
+}
+
 impl Store {
     /// Holds bots back until `until`, or lets them go on without one. What one was doing stops
     /// and is put back in line, where it stays until then.
@@ -363,17 +377,7 @@ impl Store {
                         WHERE first.person = l.person
                         ORDER BY c.working DESC, c.priority DESC, first.place LIMIT 1)"
             );
-            let mut query = connection.prepare_cached(&sql)?;
-            let cards = query
-                .query_map([], |row| {
-                    Ok(NextCard {
-                        person: row.get(0)?,
-                        project: row.get(1)?,
-                        item: row.get(2)?,
-                    })
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(cards)
+            Ok(cards(connection, &sql)?)
         };
         self.writer.write(change).await
     }
