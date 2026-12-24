@@ -202,8 +202,8 @@ struct Flow: Layout {
     var spacing = 8.0
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> CGSize {
-        let places = places(subviews, within: proposal.width ?? .infinity)
-        return CGSize(width: places.map(\.maxX).max() ?? 0, height: places.map(\.maxY).max() ?? 0)
+        let found = places(subviews, within: proposal.width ?? .infinity)
+        return CGSize(width: found.map(\.maxX).max() ?? 0, height: found.map(\.maxY).max() ?? 0)
     }
 
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
