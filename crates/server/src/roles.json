@@ -87,6 +87,7 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "linkExtension"},
     {"type": "setCell", "fileId": "a", "tab": 0, "row": 0, "column": 0, "value": "1", "comma": true},
     {"type": "undoCell", "fileId": "a", "comma": true},
     {"type": "saveText", "fileId": "a", "text": "a", "base": 0},

@@ -24,6 +24,7 @@ async fn an_ended_invitation_lets_nobody_in() -> Result<()> {
         name: "Firefox".to_owned(),
         seen_at,
         person_id: PersonId::random(),
+        extension: false,
     };
 
     let late = store
@@ -43,7 +44,7 @@ async fn an_ended_invitation_lets_nobody_in() -> Result<()> {
     assert_eq!(store.person_names().await?.len(), 2);
     let ended = store.remove_person(entered.person_id, 101).await?;
     assert_eq!(ended, [entered.id]);
-    assert_eq!(store.browser([2; 32], 0).await?, None);
+    assert_eq!(store.browser([2; 32], 0, false).await?, None);
     Ok(())
 }
 
@@ -71,6 +72,7 @@ async fn a_link_for_several_stops_at_its_places_even_all_at_once() -> Result<()>
                 name: "Firefox".to_owned(),
                 seen_at: 50,
                 person_id: PersonId::random(),
+                extension: false,
             };
             let token = [number.saturating_add(2); 32];
             store

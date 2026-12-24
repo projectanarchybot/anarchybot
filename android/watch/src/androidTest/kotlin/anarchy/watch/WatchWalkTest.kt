@@ -109,7 +109,15 @@ class WatchWalkTest : Walk() {
 
     private fun open(page: Page) = screen.onActivity { it.pages.go(page) }
 
-    private fun back() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+    /** A key goes to who has the screen, which just after the watch starts may be the system. */
+    private fun back() {
+        waitOnScreen("the screen was not given back to the app") {
+            var ours = false
+            screen.onActivity { ours = it.hasWindowFocus() }
+            ours
+        }
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+    }
 
     /** Brought into the circle first, since the screen scrolls. */
     private fun press(matcher: SemanticsMatcher) {

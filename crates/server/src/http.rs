@@ -16,7 +16,7 @@ use axum::{
 use crate::{
     App,
     access::{self, Door, Place},
-    apps, attachments, browsing, calls, connection, entry, files,
+    apps, attachments, browsing, calls, connection, entry, extension, files,
     moving::{self, EXPORT},
     noting, oauth,
     preview::Preview,
@@ -52,6 +52,8 @@ const LISTEN: &str = "/listen/";
 /// The pieces of a meeting being noted.
 const NOTING: &str = "/noting/";
 const BROWSER: &str = "/browser/";
+/// Where the extension of a person's browser speaks, with a key of its own.
+const EXTENSION: &str = "/extension";
 pub(crate) const HEALTH: &str = "/health";
 /// Where outside services call the routines.
 pub(crate) const CALL: &str = "/call";
@@ -85,6 +87,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(LIVE, get(live))
         .route("/terminal/{id}", get(terminal))
         .route("/browser/{id}", get(browser_of))
+        .route(EXTENSION, get(extension::socket))
         .route(HEALTH, get(entry::health))
         .route(SESSION, sign_in.get(entry::session))
         // Read as it arrives and held to its own limit.
@@ -234,6 +237,18 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     let Some(at) = at else {
         return refuse(StatusCode::FORBIDDEN, "Unknown host.");
     };
+    // The extension shows its key on the socket, not a cookie, and no page of the web can say it
+    // is one.
+    if path == EXTENSION {
+        let from_extension = headers
+            .get(header::ORIGIN)
+            .and_then(|origin| origin.to_str().ok())
+            .is_some_and(|origin| origin.starts_with("chrome-extension://"));
+        return match from_extension {
+            true => Ok(()),
+            false => refuse(StatusCode::FORBIDDEN, "Unknown origin."),
+        };
+    }
     // Browsers send cookies to sockets opened by any page, but always say which page it was.
     let from_page = headers
         .get(header::ORIGIN)

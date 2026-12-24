@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "anarchy",
+  "description": "__MSG_description__",
+  "default_locale": "en",
+  "version": "1.0.0",
+  "minimum_chrome_version": "120",
+  "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "incognito": "not_allowed",
+  "icons": { "192": "icon-192.png", "512": "icon-512.png" },
+  "action": { "default_title": "anarchy" },
+  "side_panel": { "default_path": "panel.html" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "background": { "service_worker": "background.js", "type": "module" }
+}

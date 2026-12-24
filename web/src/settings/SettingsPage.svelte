@@ -24,6 +24,7 @@
   import LinkRow from '../ui/LinkRow.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import AccessCard from './AccessCard.svelte'
+  import ExtensionCard from './ExtensionCard.svelte'
   import BackupCard from './BackupCard.svelte'
   import ConnectorsCard from './ConnectorsCard.svelte'
   import DefaultsCard from './general/DefaultsCard.svelte'
@@ -111,6 +112,8 @@
     {:else}
       <AccessCard sessions={settings.sessions} terminal={settings.terminal} linkCards={settings.linkCards} wanted={group === name} />
       <LinkCard />
+      <!-- Who only watches has no bot to give a tab to. -->
+      {#if app.participates}<ExtensionCard />{/if}
       {#if app.owns}
         <AppsCard />
       {:else}
