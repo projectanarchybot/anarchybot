@@ -10,7 +10,7 @@
   import Icon from '../ui/Icon.svelte'
   import type { IconSource } from '../ui/icons'
   import { more } from '../ui/moreIcons'
-  import type { Panel } from './panel.svelte'
+  import type { Panel } from './linked.svelte'
 
   let { panel }: { panel: Panel } = $props()
 
