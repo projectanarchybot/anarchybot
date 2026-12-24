@@ -5,24 +5,24 @@ use zip::{ZipWriter, unstable::write::FileOptionsExt, write::SimpleFileOptions};
 
 use super::*;
 
-fn archive(path: &Path, files: &[(&str, &[u8])]) -> Result<()> {
-    let mut zip = ZipWriter::new(File::create(path)?);
+fn zipped(files: &[(&str, &[u8])]) -> Result<Vec<u8>> {
+    let mut zip = ZipWriter::new(io::Cursor::new(Vec::new()));
     for (name, content) in files {
         zip.start_file(*name, SimpleFileOptions::default())?;
         zip.write_all(content)?;
     }
-    zip.finish()?;
-    Ok(())
+    Ok(zip.finish()?.into_inner())
+}
+
+fn archive(path: &Path, files: &[(&str, &[u8])]) -> Result<()> {
+    Ok(std::fs::write(path, zipped(files)?)?)
 }
 
 fn word_document() -> Result<Vec<u8>> {
-    let mut zip = ZipWriter::new(io::Cursor::new(Vec::new()));
-    zip.start_file("word/document.xml", SimpleFileOptions::default())?;
-    zip.write_all(
+    let written: &[u8] =
         b"<w:document><w:body><w:p><w:r><w:t>Rent</w:t></w:r><w:r><w:tab/><w:t>900</w:t></w:r>\
-          </w:p><w:p><w:r><w:t>Paid</w:t></w:r></w:p></w:body></w:document>",
-    )?;
-    Ok(zip.finish()?.into_inner())
+          </w:p><w:p><w:r><w:t>Paid</w:t></w:r></w:p></w:body></w:document>";
+    zipped(&[("word/document.xml", written)])
 }
 
 #[test]

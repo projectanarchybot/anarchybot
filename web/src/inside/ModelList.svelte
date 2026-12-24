@@ -86,7 +86,7 @@
       <h3 class="px-2.5 pt-3 pb-1 text-13 font-medium text-muted">{group.name}</h3>
       {#if group.note}<p class="px-2.5 pb-1 text-13 text-muted">{group.note}</p>{/if}
       {#each group.options as option (option.model)}
-        {@const picks = { engine: option.engine, model: option.model }}
+        {const picks = $derived({ engine: option.engine, model: option.model })}
         {@render choice(option.label, nature(option.label), option.engine === current?.engine && option.model === current.model, () =>
           own ? own.onpick(picks) : void choose(picks),
         )}

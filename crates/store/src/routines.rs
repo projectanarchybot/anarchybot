@@ -692,7 +692,7 @@ fn fire_together(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fire
                 |row| {
                     let project: ProjectId = row.get(0)?;
                     let owner: PersonId = row.get(1)?;
-                    let engine: Option<Engine> = row.get(3)?;
+                    let engine: Option<String> = row.get(3)?;
                     let model: Option<String> = row.get(4)?;
                     Ok(((project, owner, engine, model), row.get::<_, i64>(2)?))
                 },

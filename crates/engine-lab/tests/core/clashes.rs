@@ -24,6 +24,13 @@ fn offered(team: &Team) -> Result<Vec<String>> {
     Ok(found.collect::<Result<_, _>>()?)
 }
 
+/// What the one offer about plans that clash says.
+fn only_offer(team: &Team) -> Result<String> {
+    let mut found = offered(team)?;
+    assert_eq!(found.len(), 1, "{found:?}");
+    found.pop().context("nothing was offered")
+}
+
 /// A team whose owner asked to be offered help, and a calendar of theirs.
 async fn with_agenda(events: &[String]) -> Result<(Team, FakeCalendar)> {
     let (team, _) = started().await?;
@@ -53,16 +60,13 @@ async fn two_at_the_same_time_are_offered_once_and_a_no_is_not_asked_again() -> 
 
     team.core.look_for_clashes(noon()?).await?;
 
-    let found = offered(&team)?;
-    let [detail] = found.as_slice() else {
-        bail!("{found:?}");
-    };
+    let detail = only_offer(&team)?;
     assert!(
         detail.contains("Dentista") && detail.contains("Banco"),
         "{detail}"
     );
     team.core.look_for_clashes(noon()?).await?;
-    assert_eq!(offered(&team)?.len(), 1);
+    only_offer(&team)?;
     Ok(())
 }
 
@@ -107,10 +111,7 @@ async fn the_road_counts_only_by_the_time_the_person_gave() -> Result<()> {
     )?;
     team.core.look_for_clashes(noon()?).await?;
 
-    let found = offered(&team)?;
-    let [detail] = found.as_slice() else {
-        bail!("{found:?}");
-    };
+    let detail = only_offer(&team)?;
     assert!(detail.contains("30 min"), "{detail}");
     Ok(())
 }
