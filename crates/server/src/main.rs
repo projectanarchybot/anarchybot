@@ -48,9 +48,7 @@ const PORT: u16 = 4317;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .init();
+    tracing_subscriber::fmt().with_writer(io::stderr).init();
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     if let Some(done) = desktop::run(&args).await {
         return done;
