@@ -42,6 +42,15 @@ async function middle(of: ReturnType<Page['locator']>) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width }
 }
 
+/** The middle of each ball: one that is growing still has it in the same place. */
+const centers = (page: Page) =>
+  balls(page).evaluateAll((all) =>
+    all.map((ball) => {
+      const { left, top, width, height } = ball.getBoundingClientRect()
+      return { x: left + width / 2, y: top + height / 2 }
+    }),
+  )
+
 for (const [name, system, chosen, window] of [
   ['of a light system', 'light', undefined, WINDOW.light],
   ['of a dark system', 'dark', undefined, WINDOW.dark],
@@ -149,6 +158,8 @@ for (const [prefix, size] of [
       if (size) await page.setViewportSize(size)
       const release = await beforeTheApp(page)
       await pace(page, 0)
+      const center = await middle(ring(page))
+      const spots = await centers(page)
       release()
       const chats = page.getByRole('navigation', { name: 'Conversas' })
       await expect(chats).toBeVisible()
@@ -161,6 +172,14 @@ for (const [prefix, size] of [
             one.currentTime = at
           }
         }, at)
+        // Each ball leaves from its own place in the logo, away from the ring.
+        const now = await centers(page)
+        spots.forEach((spot, index) => {
+          const gone = Math.hypot(now[index]!.x - center.x, now[index]!.y - center.y)
+          const was = Math.hypot(spot.x - center.x, spot.y - center.y)
+          if (at === 0) expect(Math.hypot(now[index]!.x - spot.x, now[index]!.y - spot.y)).toBeLessThan(1)
+          else expect(gone).toBeGreaterThan(was)
+        })
         await page.screenshot({ path: `shots/${prefix}abertura-${theme}-${at}.png` })
       }
       await pace(page, 1)

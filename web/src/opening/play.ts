@@ -53,8 +53,9 @@ function play(opening: HTMLElement): Animation {
       }),
     )
   })
-  // From here on the line of the ring is what is between the two layers.
-  ring!.remove()
+  // From here on the line of the ring is what is between the two layers. Hidden, not taken out: each ball has its place
+  // by its number among them all.
+  ring!.style.display = 'none'
   run(ink!, scenes.map(({ radius, line }) => ({ clipPath: around(radius - line) })))
   return run(cover!, scenes.map(({ radius }) => ({ clipPath: around(radius) })))
 }
