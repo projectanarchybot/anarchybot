@@ -57,3 +57,60 @@ test('the place of what only the person does is opened, and an example is said b
   await expect(page).toHaveURL(/#\/email$/)
   expect(problems).toEqual([])
 })
+
+const more = async (page: Page): Promise<string[]> => {
+  const problems = problemsOf(page)
+  await page.goto('/?scene=still#/conversa/mudar')
+  await expect(page.getByRole('region', { name: 'Desligar o Codex' })).toBeVisible()
+  return problems
+}
+
+test('before turning one off, the card says which bots use it and where each goes', async ({ page }) => {
+  const problems = await more(page)
+  const card = page.getByRole('region', { name: 'Desligar o Codex' })
+  await expect(card.getByRole('term')).toHaveText(['Codex', 'Tobias', 'Rui'])
+  await expect(card.getByRole('definition').first()).toContainText('Desligado')
+
+  await card.getByRole('button', { name: 'Desligar' }).click()
+
+  await expect(card).toHaveCount(0)
+  await expect(page.getByText('Codex: desligado')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Desfazer: Codex: desligado' })).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('several changes take one yes and one undo', async ({ page }) => {
+  const problems = await more(page)
+  const card = page.getByRole('region', { name: 'Modo férias' })
+  await expect(card.getByRole('term')).toHaveText(['Silêncio', 'Resumo da manhã'])
+
+  await card.getByRole('button', { name: 'Mudar' }).click()
+  await press(page, 'Desfazer: Modo férias')
+
+  await expect(page.getByRole('button', { name: 'Desfazer: Modo férias' })).toHaveCount(0)
+  await expect(page.getByText('Desfeito')).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('what was done without a bot is said, and undone by one touch', async ({ page }) => {
+  const problems = await more(page)
+  await expect(page.getByText('Na lista', { exact: true })).toBeVisible()
+
+  await press(page, 'Desfazer: leite')
+
+  await expect(page.getByText('Desfeito')).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('the search offers to change the look, at once and to be given back', async ({ page }) => {
+  const problems = await conversation(page)
+  await page.keyboard.press('ControlOrMeta+k')
+
+  await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('escuro')
+  await press(page, 'Mudar: Tema: escuro')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await press(page, 'Desfazer: Tema: escuro')
+
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark')
+  expect(problems).toEqual([])
+})

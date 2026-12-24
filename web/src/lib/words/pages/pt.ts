@@ -1976,6 +1976,16 @@ const pt = {
     stopped: 'Parado',
     /** Turning a service on or off. */
     switched: { on: (name: string) => `Ligar o ${name}`, off: (name: string) => `Desligar o ${name}` },
+    /** What the search offers to change, and the words that call for each, without accents. */
+    isNow: (value: string) => `Agora: ${value}`,
+    sought: {
+      dark: ['escuro', 'tema escuro', 'modo escuro'],
+      light: ['claro', 'tema claro', 'modo claro'],
+      theme: ['tema', 'cores'],
+      letters: ['letra', 'letras', 'tamanho da letra', 'fonte', 'texto maior'],
+      simple: ['modo simples'],
+      complete: ['modo completo', 'modo avancado'],
+    } as Record<string, string[]>,
     ofRoutine: { on: 'ligada', off: 'pausada', removed: 'apagada' } as Record<string, string>,
     completeAnswers: 'completas',
     ways: { push: 'no celular', telegram: 'no Telegram' } as Record<string, string>,

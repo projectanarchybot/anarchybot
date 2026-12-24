@@ -1967,6 +1967,16 @@ const en: PageWords = {
     stopped: 'Stays still',
     /** Turning a service on or off. */
     switched: { on: (name: string) => `Turn on ${name}`, off: (name: string) => `Turn off ${name}` },
+    /** What the search offers to change, and the words that call for each, without accents. */
+    isNow: (value: string) => `Now: ${value}`,
+    sought: {
+      dark: ['dark', 'dark theme', 'dark mode'],
+      light: ['light', 'light theme', 'light mode'],
+      theme: ['theme', 'colors'],
+      letters: ['letters', 'letter size', 'font size', 'text size'],
+      simple: ['simple mode'],
+      complete: ['complete mode', 'advanced mode'],
+    } as Record<string, string[]>,
     ofRoutine: { on: 'on', off: 'paused', removed: 'deleted' } as Record<string, string>,
     completeAnswers: 'complete',
     ways: { push: 'on the phone', telegram: 'on Telegram' } as Record<string, string>,

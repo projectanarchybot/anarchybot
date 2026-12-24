@@ -6,9 +6,8 @@
   import type { Adjustment } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import Alert from '../ui/Alert.svelte'
-  import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
-  import Icon from '../ui/Icon.svelte'
+  import ChangeRow from './ChangeRow.svelte'
   import { labelOf, lookOf, placeOf, rowOf } from './adjusted'
 
   type Props = { conversation: ConversationView; adjustments: Adjustment[] }
@@ -36,19 +35,9 @@
 </script>
 
 {#snippet row(setting: string, title: string, detail: string, end?: { label: string; strong?: boolean; press: () => void }, name?: string)}
-  {const look = $derived(lookOf(setting, name))}
   <!-- What is about one bot is shown by its face. -->
-  {const moved = $derived(FACED.includes(setting) ? app.workspace?.agents.find((one) => !one.removed && one.name === name) : undefined)}
-  <div class="flex min-h-16 items-center gap-3 rounded-[18px] bg-field px-3">
-    {#if moved}<Bot agent={moved} size={36} state="resting" />{:else}<Icon name={look.icon} color={look.color} size={32} />{/if}
-    <div class="min-w-0 flex-1">
-      <p class="truncate text-14 leading-5 font-semibold">{title}</p>
-      <p class="truncate text-13 leading-[18px] text-muted" role="status">{detail}</p>
-    </div>
-    {#if end}
-      <Button look={end.strong ? 'strong' : 'quiet'} class={['h-11', end.strong ? 'px-4' : 'px-2']} aria-label="{end.label}: {title}" onclick={end.press}>{end.label}</Button>
-    {/if}
-  </div>
+  {const bot = $derived(FACED.includes(setting) ? app.workspace?.agents.find((one) => !one.removed && one.name === name) : undefined)}
+  <ChangeRow look={lookOf(setting, name)} {bot} {title} {detail} {end} />
 {/snippet}
 
 {#each adjustments as one (one.id)}

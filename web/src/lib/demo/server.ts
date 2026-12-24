@@ -1085,8 +1085,12 @@ export class DemoServer implements Connection {
       if (!message?.approval) continue
       this.#emit({ type: 'approval', conversationId, messageId: message.id, approval: { ...message.approval, answer } })
       const { change } = message.approval
-      if (change && answer !== 'refuse')
-        this.#emit({ type: 'adjusted', conversationId, messageId: message.id, adjustment: { ...change, id: approvalId, undone: false } })
+      if (change && answer !== 'refuse') {
+        const { also, ...one } = change
+        // The row that stands for several says how many they were.
+        const after = change.setting === 'many' ? String(also?.length ?? 0) : one.after
+        this.#emit({ type: 'adjusted', conversationId, messageId: message.id, adjustment: { ...one, after, id: approvalId, undone: false } })
+      }
     }
   }
 

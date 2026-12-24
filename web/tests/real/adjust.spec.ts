@@ -20,3 +20,17 @@ test('the main bot changes the theme of this browser when asked, and it is undon
   await expect(page.getByText('Desfeito')).toBeVisible()
   expect(problems).toEqual([])
 })
+
+test('a simple request is done without a bot, and undone', async ({ page, server }) => {
+  const problems = problemsOf(page)
+  await meetAssistant(page, server)
+  await say(page, 'echo oi')
+  await expect(said(page, 'oi')).toBeVisible()
+
+  await say(page, 'põe leite na lista')
+
+  await expect(said(page, 'Anotado: leite está na lista Compras.')).toBeVisible()
+  await page.getByRole('button', { name: 'Desfazer: leite' }).click()
+  await expect(page.getByText('Desfeito')).toBeVisible()
+  expect(problems).toEqual([])
+})
