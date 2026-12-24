@@ -346,12 +346,13 @@ async fn a_proof_is_the_persons_and_the_bot_goes_on_by_itself() -> Result<()> {
     // Nobody presses the button that gives it back.
     let back = watching.state(|state| state["held"] == false).await;
     back.context("it did not go back by itself")?;
-    tab.workspace_where(|it| it["requests"] == json!([]))
-        .await
-        .context("the request stayed")?;
+    // The end of the answer may be told before the list without the request: waited for first.
     tab.until(|told| told["activities"][0]["state"] == "done")
         .await
         .context("the bot did not go on")?;
+    tab.workspace_where(|it| it["requests"] == json!([]))
+        .await
+        .context("the request stayed")?;
 
     // Asked a third time in one answer, the person is not called.
     let thrice = format!(
