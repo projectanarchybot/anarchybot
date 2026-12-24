@@ -131,7 +131,7 @@ fn counted() -> Option<&'static str> {
 /// The date of `at` in UTC.
 fn date(at: i64) -> Date {
     let at = Timestamp::from_millisecond(at).unwrap_or(Timestamp::UNIX_EPOCH);
-    at.to_zoned(TimeZone::UTC).date()
+    at.to_zoned_datetime(TimeZone::UTC).date()
 }
 
 fn sent_on(sent_at: Option<i64>, at: i64) -> bool {

@@ -384,6 +384,7 @@ fn config(folder: &Path) -> Result<Config> {
     let fake = fake_cli()?;
     Ok(Config {
         port: 0,
+        usage_map: UsageMapSetting::default(),
         listen: Ipv4Addr::LOCALHOST.into(),
         address: None,
         preview_port: None,
@@ -417,7 +418,6 @@ fn config(folder: &Path) -> Result<Config> {
         browser_sandbox: true,
         voice: None,
         updates: Updates::default(),
-        usage_map: UsageMapSetting::default(),
         https: None,
         tailscale: None,
         autostart: None,
