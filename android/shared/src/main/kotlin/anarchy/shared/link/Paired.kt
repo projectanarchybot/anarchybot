@@ -2,6 +2,7 @@
 // same app, signed with the same key, which is what lets them talk.
 package anarchy.shared.link
 
+import anarchy.shared.contract.Ringing
 import android.content.Context
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,12 @@ object Paired {
 
     /** From the watch: the tag of a notice answered on it. */
     const val ANSWERED = "/anarchy/answered"
+
+    /** To the watch: a [Rung], a call that rings on the phone. */
+    const val RING = "/anarchy/ring"
+
+    /** To the watch: the id of a ring that stopped, taken, refused or too late. */
+    const val RING_OVER = "/anarchy/ring-over"
 
     // Away from the caller, which may be the thread that takes what the server says, and one at a
     // time so that what was told first is heard first.
@@ -52,6 +59,13 @@ data class Invitation(
     val origin: String? = null,
     val code: String? = null,
     val print: String? = null,
+)
+
+/** A call that rings: who calls, and by what name. */
+@Serializable
+data class Rung(
+    val ringing: Ringing,
+    val name: String,
 )
 
 /** A notice of the phone, for the watch to show as its own. */

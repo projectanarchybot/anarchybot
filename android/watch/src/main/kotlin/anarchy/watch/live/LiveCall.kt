@@ -21,6 +21,8 @@ class LiveCall(
     private val context: Context,
     private val graph: Graph,
     val conversationId: String,
+    /** The ring this takes, when the bot is the one who called. */
+    private val ring: String? = null,
 ) {
     private val letGo = graph.hold()
     private var over = false
@@ -45,7 +47,13 @@ class LiveCall(
         graph.player.pause()
         scope.launch { line.audio.run() }
         graph.session?.let { session -> scope.launch { line.keep(session.state) } }
-        line.begin(CallCommands.start(conversationId, graph.spoken()), refused = ::hangUp) {
+        val command =
+            ring?.let { CallCommands.answer(it, graph.spoken()) } ?: CallCommands.start(conversationId, graph.spoken())
+        val refused = {
+            graph.refused = conversationId
+            hangUp()
+        }
+        line.begin(command, refused = refused) {
             since = System.currentTimeMillis()
         }
     }

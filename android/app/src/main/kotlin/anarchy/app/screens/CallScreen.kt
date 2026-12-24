@@ -48,11 +48,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -61,6 +65,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
 import kotlinx.coroutines.delay
 
@@ -68,6 +73,10 @@ import kotlinx.coroutines.delay
 private const val ANSWERED_MS = 3_000L
 
 private val SUBTITLE = LetterSize(20f, 28f)
+
+/** With letters this large the face gives way to what is said, down to no less than this. */
+private const val LARGE_LETTERS = 1.5f
+private val SMALLEST_FACE = 96.dp
 
 @Composable
 fun CallScreen(
@@ -102,7 +111,16 @@ fun CallScreen(
         CallHeader(agent, meeting, agenda != null, view.since, minimize) { seeing = !seeing }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val room = maxHeight
-            val face = min(if (meeting == null) 320.dp else 250.dp, maxWidth - 56.dp)
+            val widest = min(if (meeting == null) 320.dp else 250.dp, maxWidth - 56.dp)
+            var said by remember { mutableIntStateOf(0) }
+            val density = LocalDensity.current
+            val face =
+                if (density.fontScale < LARGE_LETTERS) {
+                    widest
+                } else {
+                    // The space above and below the two, and between them.
+                    min(widest, max(room - with(density) { said.toDp() } - 44.dp, SMALLEST_FACE))
+                }
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -126,7 +144,13 @@ fun CallScreen(
                                 if (agent.role.isEmpty()) agent.name else w.meetings_named(agent.name, agent.role.lowercase())
                             Say(name, size = LetterSizes.s14, color = LocalColors.current.muted)
                         }
-                        Spoken(activity, state, conversation, meeting, call)
+                        Column(
+                            Modifier.onSizeChanged { said = it.height },
+                            Arrangement.spacedBy(20.dp),
+                            Alignment.CenterHorizontally,
+                        ) {
+                            Spoken(activity, state, conversation, meeting, call)
+                        }
                     }
                     if (meeting == null) {
                         Beside(state, conversation, speaker, view.talk.shown)

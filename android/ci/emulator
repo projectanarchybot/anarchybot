@@ -2,8 +2,8 @@
 # What runs while an emulator is up: `flows`, with their pictures, `calls`, with theirs and, when
 # MEASURE_CALLS is true, what a call costs, `measures`, with the profile of the start, or `watch`,
 # the walk on the round screen. GRADLE_FLAGS, FLOWS_CODE, PAGES_CODE, CALLS_CODE, MEASURE_CODE,
-# WATCH_CODE, MEASURE_CALLS and CALENDAR come from the workflow. Each run of Gradle has a limit of its
-# own, short of the one of the step, so that the script ends and says what held it.
+# WATCH_CODE, MEASURE_CALLS, CALENDAR, IMAP and SMTP come from the workflow. Each run of Gradle has a
+# limit of its own, short of the one of the step, so that the script ends and says what held it.
 set -uo pipefail
 cd android || exit 1
 failed=0
@@ -71,7 +71,7 @@ case $1 in
       sleep 2
     done
     try 22 :watch:connectedDebugAndroidTest "$runner.port=4131" "$runner.behind=9111" \
-      "$runner.code=$WATCH_CODE" "$runner.timeout_msec=900000"
+      "$runner.code=$WATCH_CODE" "$runner.imap=$IMAP" "$runner.smtp=$SMTP" "$runner.timeout_msec=900000"
     ;;
   measures)
     # A system just booted is still busy with its own work, and the app would pay for it in what is
@@ -86,6 +86,13 @@ case $1 in
     measure=("$runner.port=4121" "$runner.code=$MEASURE_CODE" "$runner.timeout_msec=900000")
     try 14 :app:generateReleaseBaselineProfile "${measure[@]}"
     try 18 :benchmark:connectedBenchmarkReleaseAndroidTest "${measure[@]}"
+    # How fast this machine is, told by an app that is not ours: what is held against the cold
+    # start of ours is read beside it.
+    for _ in $(seq 5); do
+      adb shell am force-stop com.android.settings
+      sleep 1
+      timeout 30s adb shell am start -W -a android.settings.SETTINGS | tr -d '\r' | sed -n 's/^TotalTime: //p'
+    done | sort -n | sed -n 3p > "$out/reference"
     ;;
   *)
     echo "flows, calls, measures or watch" >&2

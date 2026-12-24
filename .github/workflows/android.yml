@@ -82,15 +82,17 @@ jobs:
             code=$(android/ci/serve "${try#*:}" "${voice[@]}")
             echo "${try%:*}_CODE=$code" >> "$GITHUB_ENV"
           done
-          # The calendar the walk links, which says where it is once it listens.
+          # The calendar and the e-mail the walks link, which say where they are once they listen.
           nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &
           for _ in $(seq 50); do
-            calendar=$(sed -n 's/^calendar //p' "$RUNNER_TEMP/fakes")
-            [ -n "$calendar" ] && break
+            smtp=$(sed -n 's/^smtp //p' "$RUNNER_TEMP/fakes")
+            [ -n "$smtp" ] && break
             sleep 0.2
           done
-          [ -n "$calendar" ]
-          echo "CALENDAR=$calendar" >> "$GITHUB_ENV"
+          [ -n "$smtp" ]
+          for what in calendar imap smtp; do
+            echo "${what^^}=$(sed -n "s/^$what //p" "$RUNNER_TEMP/fakes")" >> "$GITHUB_ENV"
+          done
 
       - name: Style
         if: ${{ !cancelled() }}
@@ -205,18 +207,25 @@ jobs:
           script: android/ci/emulator measures
 
       # A second is what a telephone is held to. The emulator of a shared machine takes from 1.0 to
-      # 1.8 s for the same app, so what is refused here is only one that got worse.
+      # 1.8 s for the same app, so what is refused here is only one that got worse. A slow machine
+      # tells on itself by an app that is not ours, and is allowed that much more; never a fast one less.
       - name: Cold start no worse than it was
         if: ${{ !cancelled() }}
         run: |
           shopt -s globstar nullglob
           results=(android/benchmark/build/outputs/**/*benchmarkData.json)
           test ${#results[@]} -gt 0
+          reference=$(cat android/build/ci/measures/reference)
+          # What the settings of the system take to open cold on a machine of the usual speed, where
+          # ours takes about 1.4 s: they took 0.62 s on one where ours took 1.0 s.
+          usual=850
+          limit=$((reference > usual ? 2000 * reference / usual : 2000))
           {
             echo '### Measures, on an emulator'
+            echo "- settings of the system, cold: $reference ms (usual $usual), so our cold start is held to $limit ms"
             jq -r '.benchmarks[] | "- \(.name): " + ([(.metrics // {} | to_entries[] | "\(.key) median \(.value.median)"), (.sampledMetrics // {} | to_entries[] | "\(.key) P50 \(.value.P50) P99 \(.value.P99)")] | join(", "))' "${results[@]}"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          jq -e -s '[.[].benchmarks[].metrics.timeToInitialDisplayMs.median // empty] | length > 0 and max < 2000' "${results[@]}"
+          jq -e -s --argjson limit "$limit" '[.[].benchmarks[].metrics.timeToInitialDisplayMs.median // empty] | length > 0 and max < $limit' "${results[@]}"
       - name: The same screens of the web
         if: ${{ !cancelled() }}
         continue-on-error: true

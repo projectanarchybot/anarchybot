@@ -37,6 +37,9 @@ abstract class Joined(
 
     private val holds = Holds(scope, { session?.start() }, { session?.stop() })
 
+    /** Whether a screen of the app is in front of the person. */
+    @Volatile var visible = false
+
     abstract fun language(): String
 
     /** The language as the server takes it for the voice. */

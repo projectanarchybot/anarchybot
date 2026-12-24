@@ -249,6 +249,7 @@ const en: AppWords = {
     sendsLater: 'Goes when the network is back',
     sentRecording: 'The recording went to the bot.',
     meeting: 'Meeting',
+    isCalling: 'Is calling',
     speaking: (name: string) => `${name} is speaking`,
     tasks: (n: number) => (n === 1 ? '1 task' : `${n} tasks`),
     yours: (n: number) => (n === 1 ? '1 is yours' : `${n} are yours`),

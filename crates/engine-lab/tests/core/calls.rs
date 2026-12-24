@@ -3,7 +3,9 @@
 
 use std::{fs, time::Duration};
 
-use anarchy_core::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Settings};
+use anarchy_core::{
+    CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Ringing, Settings,
+};
 use anarchy_store::{Audience, BrowserId, CallId, MeetingState, Voice};
 use anarchy_voice::Language;
 use engine_lab::Team;
@@ -738,12 +740,18 @@ async fn reachable(times: CallTimes) -> Result<Team> {
     Ok(team)
 }
 
-#[tokio::test]
-async fn a_bot_calls_about_a_reminder_and_says_why_once_answered() -> Result<()> {
-    let team = reachable(CallTimes::default()).await?;
+/// The same, with its owner rung about a reminder.
+async fn rung(times: CallTimes) -> Result<(Team, Ringing)> {
+    let team = reachable(times).await?;
     let owner = PersonId::owner();
     reminded(&team, &owner).await?;
     let ringing = team.core.phone(&owner).ringing.context("does not ring")?;
+    Ok((team, ringing))
+}
+
+#[tokio::test]
+async fn a_bot_calls_about_a_reminder_and_says_why_once_answered() -> Result<()> {
+    let (team, ringing) = rung(CallTimes::default()).await?;
     let holder = BrowserId::random();
     let (id, news) = team.core.answer_ring(&ringing.id, caller(&holder)).await?;
     let mut call = Call {
@@ -765,10 +773,8 @@ async fn a_call_nobody_takes_becomes_a_message_and_does_not_ring_again() -> Resu
         ring_for: Duration::from_millis(300),
         ..CallTimes::default()
     };
-    let team = reachable(times).await?;
+    let (team, ringing) = rung(times).await?;
     let owner = PersonId::owner();
-    reminded(&team, &owner).await?;
-    let ringing = team.core.phone(&owner).ringing.context("does not ring")?;
     written_in(&team, &ringing.conversation_id, "Tomar água").await?;
     let at: Timestamp = "2099-01-03T00:00:00Z".parse()?;
     team.core.remind_due(at.as_millisecond()).await?;
@@ -791,6 +797,24 @@ async fn a_bot_calls_two_people_of_the_house_each_on_their_own() -> Result<()> {
     team.core.decline_ring(&mine.id, &owner).await?;
     assert!(team.core.phone(&owner).ringing.is_none());
     assert!(team.core.phone(&bia).ringing.is_some());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_ring_taken_that_cannot_be_made_stops_ringing_everywhere() -> Result<()> {
+    let (team, ringing) = rung(CallTimes::default()).await?;
+    care::pause(&team, &ringing.agent_id).await?;
+    let mut events = team.core.watch();
+    let taken = team
+        .core
+        .answer_ring(&ringing.id, caller(&BrowserId::random()));
+    assert!(taken.await.is_err());
+    // The other screens of the person are told.
+    events_until(
+        &mut events,
+        |event| matches!(event, Event::Phone { phone, .. } if phone.ringing.is_none()),
+    )
+    .await?;
     Ok(())
 }
 

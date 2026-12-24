@@ -3,7 +3,9 @@
 package anarchy.app.call
 
 import anarchy.app.graph
+import anarchy.app.wear.Watch
 import anarchy.shared.contract.Ringing
+import anarchy.shared.link.Rung
 import anarchy.shared.state.Session
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
@@ -18,9 +20,22 @@ fun rings(
     session: Session,
 ) {
     scope.launch {
+        var rang: String? = null
         session.state.map { it.phone.ringing }.distinctUntilChanged().collect { ringing ->
+            // Taken or refused anywhere, or too late: the watch stops at once.
+            rang?.takeIf { it != ringing?.id }?.let { Watch.rangOver(context, it) }
+            rang = ringing?.id
             if (ringing != null) {
                 take(context, ringing, answered = false)
+                Watch.rings(
+                    context,
+                    Rung(
+                        ringing,
+                        session.state.value
+                            .agent(ringing.agentId)
+                            .name,
+                    ),
+                )
             }
         }
     }

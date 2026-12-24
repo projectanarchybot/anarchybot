@@ -159,15 +159,14 @@ class Graph(
     /** The one call of this device, while there is one: as the web keeps one in a tab. */
     var call by mutableStateOf<LiveCall?>(null)
 
+    /** The bot a widget asked to call, until a screen calls them. */
+    var dialing by mutableStateOf<String?>(null)
+
     /** Where the voice of the person comes from. A test speaks for itself. */
     var ears: () -> Ear = ::microphone
 
     /** The conversation whose call could not be made and why, until the person has seen it. */
     var callProblem by mutableStateOf<Pair<String, String>?>(null)
-
-    /** Whether a screen of the app is in front of the person. */
-    @Volatile var visible = false
-        private set
 
     private var watching: Job? = null
 

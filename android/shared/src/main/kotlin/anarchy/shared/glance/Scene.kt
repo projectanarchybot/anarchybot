@@ -18,6 +18,11 @@ sealed interface Tap {
         val piece: String,
     ) : Tap
 
+    /** A call to a bot, which only the button of a widget of the app may ask for: no address does. */
+    data class Call(
+        val bot: String,
+    ) : Tap
+
     /** The choices of the widget itself. */
     data object Choose : Tap
 }

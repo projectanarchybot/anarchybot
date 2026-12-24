@@ -193,6 +193,23 @@ fun Inside(
     val graph = activity.graph
     val call = graph.call
     val answer = rememberCaller(activity) { way.go(Place.Call(it)) }
+    // "Ligar" of a widget: the call of the latest talk with that bot, once it is known whether the
+    // server is there. A bot never spoken to has no conversation to call in yet, so it is opened.
+    val dialing = graph.dialing
+    val reaching = state.link != LinkState.Online && state.link !is LinkState.Offline
+    LaunchedEffect(dialing, reaching, state.workspace == null) {
+        val bot = dialing ?: return@LaunchedEffect
+        val conversations = state.workspace?.conversations
+        if (reaching || conversations == null) return@LaunchedEffect
+        graph.dialing = null
+        way.tab(Place.Home)
+        val talk = conversations.filter { it.agentIds == listOf(bot) }.maxByOrNull { it.updatedAt }
+        if (talk == null) {
+            way.go(Place.Chat(null, listOf(bot)))
+        } else {
+            answer(talk.id, bot, From.New)
+        }
+    }
     // Who rings takes the screen until the person says, as long as the server rings.
     val ringing = state.phone.ringing
     val held = call?.view?.collectAsState()?.value

@@ -21,6 +21,8 @@ import anarchy.shared.R as Shared
 private const val CHANNEL = "listening"
 private const val NOTICE = 1
 
+private const val STOP = "stop"
+
 /** The most a meeting lasts, so that a forgotten one does not hold the watch awake for good. */
 private const val MOST_MS = 4 * 3_600_000L
 
@@ -34,6 +36,10 @@ class Listening : Service() {
         flags: Int,
         startId: Int,
     ): Int {
+        if (intent?.action == STOP) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         val words = graph.words()
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, words.app_channelCall, NotificationManager.IMPORTANCE_LOW))
@@ -73,8 +79,12 @@ class Listening : Service() {
             context.startForegroundService(Intent(context, Listening::class.java))
         }
 
+        /**
+         * Asked of the service itself, so that it comes after the start: one stopped before it could
+         * say it is in front, as by a call refused at once, takes the app down with it.
+         */
         fun stop(context: Context) {
-            context.stopService(Intent(context, Listening::class.java))
+            context.startService(Intent(context, Listening::class.java).setAction(STOP))
         }
     }
 }

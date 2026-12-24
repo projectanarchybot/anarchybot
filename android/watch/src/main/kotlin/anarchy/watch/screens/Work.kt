@@ -140,7 +140,10 @@ fun Here.Mission() {
     Screen(gap = 9.dp) {
         running.forEach { run ->
             val total = run.steps.size.coerceAtLeast(1)
-            Ring(run.step.toFloat() / total, Colors.violet) { AppIcon("fluxos", 44.dp) }
+            Ring(run.step.toFloat() / total, Colors.violet) {
+                val bot = run.steps.getOrNull(run.step)?.agentId
+                if (bot == null) AppIcon("fluxos", 44.dp) else Face(state.agent(bot), 52.dp, "working")
+            }
             Strong(run.name, 17f, 23f)
             Small(w.app_watch_stepOf(run.step + 1, total))
             val request = state.workspace?.requests?.find { it.conversationId == run.conversationId }
