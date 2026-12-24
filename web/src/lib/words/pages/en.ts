@@ -2781,6 +2781,8 @@ const en: PageWords = {
     onTheWay: 'On its way',
     on: (day) => `For: ${day.toLowerCase()}`,
     atKm: (km) => `At ${km.toLocaleString('en-US')} km`,
+    kmLeft: (km) => `${km.toLocaleString('en-US')} km left`,
+    talked: (days) => (days === 0 ? 'Talked today' : days === 1 ? 'Talked yesterday' : `Talked ${days} days ago`),
     unusedSince: (month) => `Not used since ${month}`,
     dueToday: 'Due today',
     overdue: (day) => `Was due ${day}`,

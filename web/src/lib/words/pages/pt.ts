@@ -2790,6 +2790,8 @@ const pt = {
     onTheWay: 'A caminho',
     on: (day: string) => `Em ${day.toLowerCase()}`,
     atKm: (km: number) => `Aos ${km.toLocaleString('pt-BR')} km`,
+    kmLeft: (km: number) => `${km === 1 ? 'Falta' : 'Faltam'} ${km.toLocaleString('pt-BR')} km`,
+    talked: (days: number) => (days === 0 ? 'Falou hoje' : days === 1 ? 'Falou ontem' : `Falou há ${days} dias`),
     unusedSince: (month: string) => `Sem uso desde ${month}`,
     dueToday: 'Vence hoje',
     overdue: (day: string) => `Venceu em ${day}`,
