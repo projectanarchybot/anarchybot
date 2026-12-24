@@ -7,8 +7,6 @@ import anarchy.shared.contract.Item
 import anarchy.shared.contract.Request
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.Words
-import java.time.DayOfWeek
-import java.time.temporal.TemporalAdjusters
 
 internal const val HOME = "#/"
 internal const val NEW_BOT = "#/novo-bot"
@@ -66,6 +64,9 @@ fun sceneOf(
         Glance.Shopping -> shopping(input)
         Glance.Board -> board(input, bot, requireNotNull(choice))
         Glance.Progress -> progress(input, bot)
+        Glance.Money -> money(input, requireNotNull(choice))
+        Glance.Week -> week(input, requireNotNull(choice))
+        Glance.Morning -> morning(input)
     }
 }
 
@@ -86,6 +87,9 @@ fun Words.nameOf(widget: Glance): String =
         Glance.Shopping -> app_widgetName_shopping
         Glance.Board -> app_widgetName_board
         Glance.Progress -> app_widgetName_progress
+        Glance.Money -> app_widgetName_money
+        Glance.Week -> app_widgetName_week
+        Glance.Morning -> app_widgetName_morning
     }
 
 private fun ask(
@@ -98,6 +102,7 @@ private fun ask(
         bot.name,
         w.ask,
         talkTo(bot.id),
+        talkTo(bot.id, "falar"),
         listOf(
             Shortcut(w.app_photo, Icons.camera, "blue", talkTo(bot.id, "foto")),
             Shortcut(w.app_expense, Icons.receipt, "green", talkTo(bot.id, "gasto")),
@@ -199,12 +204,12 @@ private fun waiting(
             )
         }
     val keys = listOfNotNull(Key(w.app_readIt, open), yes.takeIf { kind in ANSWERED_FROM_OUTSIDE && choice.text })
-    return Scene.Request(input.bot(request.agentId), title, line, open, keys)
+    return Scene.Said(input.bot(request.agentId), title, line, open, keys, waits = true)
 }
 
 /** The tasks of the board: those done count from Monday, as on the page. */
 private fun Input.cards(bot: Agent?): List<Item> {
-    val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay(zone).toInstant()
+    val monday = mondayOf(today).atStartOfDay(zone).toInstant()
     return things("task").filter { task ->
         (bot == null || task.agentId == bot.id) && task.doneAt?.let { it >= monday.toEpochMilli() } != false
     }

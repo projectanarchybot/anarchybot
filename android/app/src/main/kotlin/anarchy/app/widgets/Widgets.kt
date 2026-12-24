@@ -52,7 +52,7 @@ fun Drawn(
     is Scene.Ask -> Ask(paint, scene)
     is Scene.One -> One(paint, scene)
     is Scene.Team -> Team(paint, scene)
-    is Scene.Request -> Waiting(paint, scene)
+    is Scene.Said -> Said(paint, scene)
     is Scene.Next -> Next(paint, scene)
     is Scene.Day -> Day(paint, scene)
     is Scene.Tasks -> Tasks(paint, scene)
@@ -64,6 +64,8 @@ fun Drawn(
     is Scene.Shopping -> Shopping(paint, scene)
     is Scene.Board -> Board(paint, scene)
     is Scene.Progress -> Progress(paint, scene)
+    is Scene.Money -> Spending(paint, scene)
+    is Scene.Week -> Week(paint, scene)
 }
 
 @Composable
@@ -146,6 +148,12 @@ class BoardWidget : Widget(Glance.Board)
 
 class ProgressWidget : Widget(Glance.Progress)
 
+class MoneyWidget : Widget(Glance.Money)
+
+class WeekWidget : Widget(Glance.Week)
+
+class MorningWidget : Widget(Glance.Morning)
+
 class AskReceiver : Receiver(AskWidget())
 
 class BotReceiver : Receiver(BotWidget())
@@ -174,6 +182,12 @@ class BoardReceiver : Receiver(BoardWidget())
 
 class ProgressReceiver : Receiver(ProgressWidget())
 
+class MoneyReceiver : Receiver(MoneyWidget())
+
+class WeekReceiver : Receiver(WeekWidget())
+
+class MorningReceiver : Receiver(MorningWidget())
+
 private class Kind(
     val widget: Glance,
     val receiver: Class<out Receiver>,
@@ -196,6 +210,9 @@ private val KINDS =
         Kind(Glance.Shopping, ShoppingReceiver::class.java, ::ShoppingWidget),
         Kind(Glance.Board, BoardReceiver::class.java, ::BoardWidget),
         Kind(Glance.Progress, ProgressReceiver::class.java, ::ProgressWidget),
+        Kind(Glance.Money, MoneyReceiver::class.java, ::MoneyWidget),
+        Kind(Glance.Week, WeekReceiver::class.java, ::WeekWidget),
+        Kind(Glance.Morning, MorningReceiver::class.java, ::MorningWidget),
     )
 
 /** Which widget an `appWidgetId` is of. */

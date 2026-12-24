@@ -293,6 +293,17 @@ data class Home(
     val ready: List<Ready> = emptyList(),
     val coming: List<Coming> = emptyList(),
     val away: Away? = null,
+    /** What makes their week a good one: nothing until they choose. */
+    val week: List<WeekNumber> = emptyList(),
+)
+
+/** `done` is absent while there is nothing to count by. Money is in cents of `currency`. */
+@Serializable
+data class WeekNumber(
+    val label: String,
+    val done: Long? = null,
+    val of: Long = 0,
+    val currency: String? = null,
 )
 
 /** One thing to hear, spoken by the server at `/listen/{id}`. */

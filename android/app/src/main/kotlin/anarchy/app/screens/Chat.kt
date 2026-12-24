@@ -67,6 +67,7 @@ fun ChatScreen(
             "gasto" -> w.app_draftExpense
             "tarefa" -> w.app_draftTask
             "lista" -> w.app_draftList
+            "semana" -> w.offering_changeAsk
             else -> ""
         }
     var draft by rememberSaveable(id) { mutableStateOf(if (id == null) begun else "") }

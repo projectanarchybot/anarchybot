@@ -3,8 +3,14 @@
 package anarchy.shared
 
 import anarchy.shared.contract.Agent
+import anarchy.shared.contract.ConversationSummary
 import anarchy.shared.contract.Item
 import anarchy.shared.contract.Me
+import anarchy.shared.contract.Piece
+import anarchy.shared.contract.Routine
+import anarchy.shared.contract.Run
+import anarchy.shared.contract.WeekNumber
+import anarchy.shared.contract.When
 import anarchy.shared.contract.Workspace
 import anarchy.shared.generated.EnWords
 import anarchy.shared.generated.PtWords
@@ -17,6 +23,7 @@ import anarchy.shared.glance.Glance
 import anarchy.shared.glance.Input
 import anarchy.shared.glance.Pending
 import anarchy.shared.glance.Scene
+import anarchy.shared.glance.Spent
 import anarchy.shared.glance.Tap
 import anarchy.shared.glance.sceneOf
 import anarchy.shared.state.TeamState
@@ -24,6 +31,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,12 +64,13 @@ private fun input(
     pressed: List<Act> = emptyList(),
     words: Words = PtWords,
     server: String = SERVER,
+    fetched: Fetched = Fetched(SERVER, PERSON, items.groupBy { it.kind }, at = NOW),
 ) = Input(
     words = words,
     team = team,
     choice = choice,
     server = server,
-    fetched = Fetched(SERVER, PERSON, items.groupBy { it.kind }, at = NOW),
+    fetched = fetched,
     pending = pressed.map { Pending(SERVER, PERSON, it, NOW) },
     now = NOW,
     zone = ZoneOffset.UTC,
@@ -75,6 +84,44 @@ private inline fun <reified T : Scene> scene(
     assertTrue("$widget showed $made", made is T)
     return made as T
 }
+
+private val WITH_MONEY = Choice(SERVER, PERSON, money = true)
+
+private fun read(
+    at: Long = NOW,
+    spent: Spent? = null,
+    week: List<WeekNumber>? = null,
+    routines: List<Routine>? = null,
+    heard: List<Piece> = emptyList(),
+) = Fetched(SERVER, PERSON, at = at, spent = spent, week = week, routines = routines, heard = heard)
+
+private fun spent(
+    total: Long,
+    ceiling: Long? = null,
+    month: String = "2026-12",
+) = Spent("BRL", total, ceiling, month)
+
+private const val DAY_MS = 24 * 60 * 60 * 1000L
+
+private fun routine(
+    id: String = "r",
+    agent: String = "nina",
+    at: String = "07:00",
+    ran: Long? = NOW - 2 * 60 * 60 * 1000L,
+) = Routine(
+    id,
+    "Bom dia",
+    agent,
+    on = true,
+    `when` = When("clock", at),
+    runs = listOfNotNull(ran?.let { Run(it, "done", "c") }),
+)
+
+/** The team with what the routine wrote as the latest of its conversation. */
+private fun told(latest: String) =
+    team("nina").let {
+        it.copy(workspace = it.workspace?.copy(conversations = listOf(ConversationSummary("c", latest = latest))))
+    }
 
 class GlanceTest {
     @Test
@@ -173,5 +220,115 @@ class GlanceTest {
         val old =
             Input(EnWords, team("nina"), null, SERVER, Fetched(SERVER, PERSON, at = 1), emptyList(), NOW, ZoneOffset.UTC)
         assertNotNull(sceneOf(Glance.Tasks, old).since)
+    }
+
+    @Test
+    fun theMonthSaysItsTotalAndItsCeilingOnlyWhenThereIsOne() {
+        fun shown(
+            spent: Spent,
+            choice: Choice = WITH_MONEY,
+        ) = scene<Scene.Money>(Glance.Money, input(choice = choice, fetched = read(spent = spent)))
+        val none = shown(spent(124_000))
+        assertTrue(none.amount.contains("1.240"))
+        assertEquals("", none.note)
+        assertNull(none.part)
+        val under = shown(spent(124_000, 200_000))
+        assertTrue(under.note.startsWith("de "))
+        assertEquals(0.62f, under.part)
+        assertFalse(under.over)
+        val over = shown(spent(250_000, 200_000))
+        assertTrue(over.note.startsWith("Passou de "))
+        assertEquals(1f, over.part)
+        assertTrue(over.over)
+        assertTrue(shown(spent(0)).amount.contains("0"))
+        val hidden = shown(spent(250_000, 200_000), Choice(SERVER, PERSON))
+        assertEquals("—", hidden.amount)
+        assertEquals("", hidden.note)
+        assertNull(hidden.part)
+        assertEquals("—", shown(spent(5, month = "2026-11")).amount)
+    }
+
+    @Test
+    fun theWeekShowsUpToThreeNumbersAndAsksForThemWithNone() {
+        fun shown(vararg numbers: WeekNumber) = sceneOf(Glance.Week, input(choice = WITH_MONEY, fetched = read(week = numbers.toList())))
+        val training = WeekNumber("Treinos", 2, 3)
+        val nights = WeekNumber("Noites com 7 horas", of = 6)
+        val outside = WeekNumber("Gasto fora de casa", 12_000, 25_000, "BRL")
+        assertEquals(1, (shown(training) as Scene.Week).numbers.size)
+        assertEquals(2, (shown(training, nights) as Scene.Week).numbers.size)
+        val three = shown(training, nights, outside) as Scene.Week
+        assertEquals("2 de 3", three.numbers[0].value)
+        assertEquals(PtWords.offering_uncounted, three.numbers[1].value)
+        assertEquals(0f, three.numbers[1].part)
+        assertTrue(three.numbers[2].value.contains("250"))
+        assertEquals("Faltam 4 dias", three.line)
+        assertEquals(Tap.Open("#/nova/nina/semana"), (shown() as Scene.Note).tap)
+        val hidden =
+            scene<Scene.Week>(Glance.Week, input(choice = Choice(SERVER, PERSON), fetched = read(week = listOf(outside))))
+        assertEquals("—", hidden.numbers.single().value)
+    }
+
+    @Test
+    fun theWeekOfBeforeIsNotShownAsThisOne() {
+        val before = read(at = NOW - 7 * DAY_MS, week = listOf(WeekNumber("Treinos", 3, 3)))
+        scene<Scene.Note>(Glance.Week, input(choice = WITH_MONEY, fetched = before))
+    }
+
+    @Test
+    fun theMorningIsWhatItsRoutineWroteToday() {
+        val heard = listOf(Piece("m1", "Bom dia", "nina"))
+        val morning =
+            scene<Scene.Said>(
+                Glance.Morning,
+                input(
+                    told("Nina: 3 compromissos e 1 conta."),
+                    fetched = read(routines = listOf(routine()), heard = heard),
+                ),
+            )
+        assertEquals("Bom dia", morning.title)
+        assertEquals("3 compromissos e 1 conta.", morning.line)
+        assertEquals(listOf(Tap.Hear("m1"), Tap.Open("#/")), morning.keys.map { it.tap })
+        // What the person answered since is not the summary.
+        val answered = scene<Scene.Said>(Glance.Morning, input(told("Obrigado"), fetched = read(routines = listOf(routine()))))
+        assertEquals("Bom dia", answered.line)
+        assertEquals(listOf(Tap.Open("#/")), answered.keys.map { it.tap })
+    }
+
+    @Test
+    fun theSummaryOfYesterdayIsNotShownAsOfToday() {
+        for (ran in listOf(NOW - DAY_MS, null)) {
+            val note = scene<Scene.Note>(Glance.Morning, input(fetched = read(routines = listOf(routine(ran = ran)))))
+            assertEquals(PtWords.app_noSummaryToday, note.title)
+        }
+        // Just past midnight, what ran a moment ago was yesterday.
+        val midnight = LocalDateTime.parse("2026-12-23T00:00").toInstant(ZoneOffset.UTC).toEpochMilli()
+        val late = routine(at = "00:00", ran = midnight - 1)
+        val input =
+            Input(PtWords, team("nina"), null, SERVER, read(routines = listOf(late)), emptyList(), midnight, ZoneOffset.UTC)
+        assertEquals(PtWords.app_noSummaryToday, (sceneOf(Glance.Morning, input) as Scene.Note).title)
+    }
+
+    @Test
+    fun withNoRoutineOfTheMorningOrItsBotGoneOneIsOffered() {
+        val evening = routine(at = "18:00")
+        val removed = routine(agent = "gone")
+        for (routines in listOf(emptyList(), listOf(evening), listOf(removed))) {
+            val note = scene<Scene.Note>(Glance.Morning, input(fetched = read(routines = routines)))
+            assertEquals(Tap.Open("#/rotinas"), note.tap)
+        }
+    }
+
+    @Test
+    fun aWidgetWhoseBotWasRemovedAsksToChooseAgain() {
+        for (widget in listOf(Glance.Ask, Glance.Bot, Glance.Day)) {
+            assertEquals(Tap.Choose, scene<Scene.Note>(widget, input(choice = Choice(SERVER, PERSON, "gone"))).tap)
+        }
+    }
+
+    @Test
+    fun talkingFromAWidgetOpensListening() {
+        val ask = scene<Scene.Ask>(Glance.Ask, input())
+        assertEquals(Tap.Open("#/nova/nina/falar"), ask.talk)
+        assertEquals(Tap.Open("#/nova/nina"), ask.open)
     }
 }

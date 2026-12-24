@@ -7,12 +7,20 @@ import anarchy.shared.contract.Agenda
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Frame
+import anarchy.shared.contract.Home
 import anarchy.shared.contract.Item
+import anarchy.shared.contract.Listed
 import anarchy.shared.contract.PAGE_OF_THINGS
+import anarchy.shared.contract.Piece
+import anarchy.shared.contract.Routine
+import anarchy.shared.contract.WeekNumber
 import anarchy.shared.contract.Wire
 import anarchy.shared.glance.Deed
 import anarchy.shared.glance.Fetched
+import anarchy.shared.glance.Glance
 import anarchy.shared.glance.Pending
+import anarchy.shared.glance.Spent
+import anarchy.shared.glance.mondayOf
 import anarchy.shared.link.LinkState
 import anarchy.shared.link.UNANSWERED
 import anarchy.shared.state.Session
@@ -33,12 +41,15 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
-import java.time.temporal.TemporalAdjusters
+import java.time.ZonedDateTime
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -52,6 +63,7 @@ private const val AGENDA_DAYS = 7L
 private const val LATER_AT = "T09:00"
 private const val NET = "widgets"
 private const val SOON = "widgets soon"
+private const val DAY = "widgets day"
 
 private val one = Mutex()
 
@@ -61,10 +73,23 @@ object Looks {
     fun schedule(context: Context) {
         val request = PeriodicWorkRequestBuilder<Look>(EVERY_HOURS, TimeUnit.HOURS).setConstraints(connected).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(NET, ExistingPeriodicWorkPolicy.KEEP, request)
+        atMidnight(context, ExistingWorkPolicy.KEEP)
+    }
+
+    /** What is of yesterday stops being said as of today, with or without a network. */
+    fun atMidnight(
+        context: Context,
+        policy: ExistingWorkPolicy,
+    ) {
+        val now = ZonedDateTime.now()
+        val next = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+        val request = OneTimeWorkRequestBuilder<Turn>().setInitialDelay(Duration.between(now, next)).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(DAY, policy, request)
     }
 
     fun end(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(NET)
+        WorkManager.getInstance(context).cancelUniqueWork(DAY)
     }
 
     /** As soon as there is a network. */
@@ -207,6 +232,17 @@ private suspend fun Session.items(
     return Wire.decodeFromJsonElement(ListSerializer(Item.serializer()), items).take(PAGE_OF_THINGS)
 }
 
+/** The summaries there are to hear; none where the server cannot speak. */
+private suspend fun Session.summaries(language: String): List<Piece>? =
+    withTimeoutOrNull(PATIENCE_MS) {
+        suspendCancellableCoroutine { waiting ->
+            listening(language) { listening ->
+                val summary = listening?.takeIf { it.voice }?.groups?.find { it.kind == "summary" }
+                if (waiting.isActive) waiting.resume(listening?.let { summary?.pieces.orEmpty() })
+            }
+        }
+    }
+
 /** Everything the widgets on the screens read. Nothing when any of it did not come. */
 private suspend fun Session.read(
     context: Context,
@@ -215,7 +251,7 @@ private suspend fun Session.read(
     val shown = placed(context)
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
-    val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    val monday = mondayOf(today)
     val items =
         shown.flatMap { it.reads }.distinct().associateWith { kind ->
             when (kind) {
@@ -235,13 +271,36 @@ private suspend fun Session.read(
                 }
             }
         }
+    var spent: Spent? = null
+    if (Glance.Money in shown) {
+        val month = YearMonth.from(today).toString()
+        val reply = reply(Commands.money(month)) ?: return null
+        val months = (reply.body["money"] as? JsonObject)?.get("months") as? JsonArray ?: return null
+        // The first, as on the page; a month with nothing spent has none.
+        val first = months.firstOrNull()?.let { Wire.decodeFromJsonElement(Spent.serializer(), it) }
+        spent = (first ?: Spent()).copy(month = month)
+    }
+    var week: List<WeekNumber>? = null
+    if (Glance.Week in shown) {
+        val reply = reply(Commands.home()) ?: return null
+        val body = reply.body["home"] ?: return null
+        week = Wire.decodeFromJsonElement(Home.serializer(), body).week
+    }
+    var routines: List<Routine>? = null
+    var heard = emptyList<Piece>()
+    if (Glance.Morning in shown) {
+        val reply = reply(Commands.routines()) ?: return null
+        val body = reply.body["routines"] ?: return null
+        routines = Wire.decodeFromJsonElement(Listed.serializer(Routine.serializer()), body).list
+        heard = summaries(context.graph.spoken()) ?: return null
+    }
     var agenda = Agenda()
     if (shown.any { it.readsAgenda }) {
         val reply = reply(Commands.agenda("$today", "${today.plusDays(AGENDA_DAYS)}")) ?: return null
         val body = reply.body["agenda"] ?: return null
         agenda = Wire.decodeFromJsonElement(Agenda.serializer(), body)
     }
-    return Fetched(server.origin, me, items, agenda, System.currentTimeMillis())
+    return Fetched(server.origin, me, items, agenda, System.currentTimeMillis(), spent, week, routines, heard)
 }
 
 class Look(
@@ -249,4 +308,17 @@ class Look(
     parameters: WorkerParameters,
 ) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = if (Looks.now(applicationContext)) Result.success() else Result.retry()
+}
+
+/** The day turned: what is kept is drawn again, and the next turn is waited for. */
+class Turn(
+    context: Context,
+    parameters: WorkerParameters,
+) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result {
+        redraw(applicationContext)
+        // After this one, which is still running.
+        Looks.atMidnight(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        return Result.success()
+    }
 }

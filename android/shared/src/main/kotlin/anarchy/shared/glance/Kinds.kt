@@ -27,6 +27,9 @@ enum class Glance(
     Shopping(reads = setOf("entry")),
     Board(Bots.OneOrAll, needsBot = true, asksText = true, reads = setOf("task")),
     Progress(Bots.OneOrAll, needsBot = true),
+    Money(asksMoney = true),
+    Week(needsBot = true, asksMoney = true),
+    Morning(needsBot = true),
     ;
 
     /** Whether there is anything to ask when it is put on the screen. */
