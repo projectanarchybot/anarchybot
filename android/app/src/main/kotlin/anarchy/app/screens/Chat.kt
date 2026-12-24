@@ -96,7 +96,7 @@ fun ChatScreen(
         val attachments = conversation?.attachments.orEmpty()
         Header(conversation?.title?.ifEmpty { null } ?: names.ifEmpty { w.newConversation }, way::back, under = names) {
             if (attachments.isNotEmpty()) {
-                IconButton(Icons.paperclip, w.conversationMenu_attachments(attachments.size), { listing = !listing })
+                IconButton(Icons.paperclip, "${w.conversationMenu_attachments}, ${attachments.size}", { listing = !listing })
             }
             if (working != null && id != null) {
                 Button(w.stopHere, { graph.tell { stop(id, working.agentId) } }, Modifier.testTag("stop"), height = 40.dp)

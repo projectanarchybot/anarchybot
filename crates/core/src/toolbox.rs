@@ -70,7 +70,7 @@ pub(crate) async fn asker_of(
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 19] = [
+const ONLY_READ: [&str; 20] = [
     PLAN,
     "nothing_new",
     "research_begin",
