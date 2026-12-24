@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # What runs while an emulator is up: `flows`, with their pictures, or `measures`, with the profile of
-# the start. GRADLE_FLAGS, FLOWS_CODE, MEASURE_CODE and CALENDAR come from the workflow. Each run of Gradle has
-# a limit of its own, short of the one of the step, so that the script ends and says what held it.
+# the start. GRADLE_FLAGS, FLOWS_CODE, MEASURE_CODE and CALENDAR come from the workflow. Each run of
+# Gradle has a limit of its own, short of the one of the step, so that the script ends and says what
+# held it.
 set -uo pipefail
 cd android || exit 1
 failed=0
