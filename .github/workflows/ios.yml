@@ -74,7 +74,8 @@ jobs:
   app:
     name: The app, on a simulator
     needs: shared
-    # The Mac is disputed with the packages of what is out: one at a time, and only when asked for.
+    # The Mac is disputed with the packages of what is out: one at a time, and only when asked for. The wait for one
+    # goes from minutes to more than a day.
     if: ${{ !contains(github.event.head_commit.message, '[linux]') }}
     # The one GitHub hands out to this repository, as to the packages. Apple ends Intel with macOS 26, so one day
     # this moves to Apple silicon.
