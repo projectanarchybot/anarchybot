@@ -38,8 +38,7 @@ abstract class Walk(
     protected val port = argument("port").toInt()
     protected val wall = Wall(port, argument("behind").toInt())
 
-    protected fun argument(name: String) =
-        anarchy.testing.argument(if (of.isEmpty()) name else of + name.replaceFirstChar(Char::titlecase))
+    protected fun argument(name: String) = anarchy.testing.argument(if (of.isEmpty()) name else of + name.replaceFirstChar(Char::titlecase))
 
     @After
     fun after() {

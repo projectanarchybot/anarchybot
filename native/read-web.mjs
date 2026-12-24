@@ -70,8 +70,8 @@ const TURNED = new Set(['things.kinds'])
  */
 const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'mailPage', 'routinesPage', 'watches', 'write', 'automations', 'flows', 'form', 'usagePage', 'limits',
   'estimated', 'outOf', 'chooseBot', 'settingsPage', 'accounts', 'access', 'people', 'services', 'team', 'location', 'teamCare']
-/** Drawn only where a flow is laid out in space, which the apps do not do: what it takes cannot be carried. */
-const NOT_ON_APPS = new Set(['flows.leads'])
+/** Of the flow laid out in space and of its versions, which the apps do not show: what they take cannot be carried. */
+const NOT_ON_APPS = new Set(['flows.leads', 'flows.savedBy'])
 
 async function readWords(language) {
   const first = (await load(`src/lib/words/${language}.ts`)).default
@@ -198,7 +198,7 @@ function formula(written, name) {
 }
 
 /** Built code no longer says the types: the name of the parameter does. */
-const NUMBERS = new Set(['n', 'km', 'way', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'requests', 'count', 'at', 'of'])
+const NUMBERS = new Set(['n', 'km', 'way', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left', 'requests', 'count', 'at', 'of', 'times', 'rows'])
 const BOOLEANS = new Set(['mine', 'pressure', 'weekend'])
 const LISTS = new Set(['names', 'amounts'])
 const typeOf = (name) => (NUMBERS.has(name) ? 'number' : BOOLEANS.has(name) ? 'boolean' : LISTS.has(name) ? 'list' : 'string')

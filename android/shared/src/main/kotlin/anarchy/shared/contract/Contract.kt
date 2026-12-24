@@ -49,10 +49,8 @@ data class Agent(
     val shape: String = "petals",
     val color: String = "blue",
     val removed: Boolean = false,
-    /** `claude`, `codex` or `acp`. */
-    val engine: String = "",
     val freeSince: Long? = null,
-    /** What runs it and on which model, which say whether it sees what is shown to it. */
+    /** What runs it (`claude`, `codex` or `acp`) and on which model, which say whether it sees what is shown to it. */
     val engine: String = "",
     val model: String = "",
     /** Until when it starts nothing. */
@@ -173,8 +171,6 @@ data class Workspace(
     val filesRev: Long = 0,
     val automationsRev: Long = 0,
     val flowsRev: Long = 0,
-    /** Whether the bots can call. */
-    val calls: Boolean = false,
     /** `off` or `on`, and nothing where the server cannot hear and speak. */
     val voice: String? = null,
     /** What a call needs is on the server. */
