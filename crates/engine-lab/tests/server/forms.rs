@@ -59,6 +59,16 @@ impl Formed {
         Ok(formed)
     }
 
+    /// Makes a new bot and gives it the step of the flow. Everybody uses it, and it can be
+    /// removed, as the first bot of all cannot.
+    async fn hand_to(&mut self, name: &str) -> Result<String> {
+        let bot = self.tab.new_agent(name).await?;
+        let steps = json!([{"agentId": bot, "task": "recite", "wait": false}]);
+        let put = json!({"type": "putFlow", "id": self.flow, "name": "Bolos", "steps": steps});
+        self.tab.done(put).await?;
+        Ok(bot)
+    }
+
     async fn switch(&mut self, on: bool) -> Result<Value> {
         let command = json!({"type": "switchFlowForm", "id": self.flow, "on": on});
         self.tab.reply_to(command, "flowForm").await
@@ -387,11 +397,8 @@ async fn what_changes_while_the_page_is_open_is_told() -> Result<()> {
     assert!(answer.body.contains("Seu apelido"), "{}", answer.body);
     assert_eq!(arrived(&formed.running).await?, 0);
 
-    // Without the bot of its step the flow cannot run. The first bot of all cannot be removed.
-    let ivo = formed.tab.new_agent("Ivo").await?;
-    let steps = json!([{"agentId": ivo, "task": "recite", "wait": false}]);
-    let put = json!({"type": "putFlow", "id": formed.flow, "name": "Bolos", "steps": steps});
-    formed.tab.done(put).await?;
+    // Without the bot of its step the flow cannot run.
+    let ivo = formed.hand_to("Ivo").await?;
     let stamp = formed.stamp().await?;
     formed
         .tab
@@ -405,11 +412,8 @@ async fn what_changes_while_the_page_is_open_is_told() -> Result<()> {
 #[tokio::test]
 async fn the_form_rests_once_who_turned_it_on_only_reads() -> Result<()> {
     let mut formed = Formed::start(20).await?;
-    // The first bot is of who made it: the step is done by one that everybody uses.
-    let ivo = formed.tab.new_agent("Ivo").await?;
-    let steps = json!([{"agentId": ivo, "task": "recite", "wait": false}]);
-    let put = json!({"type": "putFlow", "id": formed.flow, "name": "Bolos", "steps": steps});
-    formed.tab.done(put).await?;
+    // The first bot is of who made it: Bia runs the flow with one that everybody uses.
+    formed.hand_to("Ivo").await?;
     let (mut bia, id) = formed.running.member(&mut formed.tab, "Bia").await?;
     let switch = json!({"type": "switchFlowForm", "id": formed.flow, "on": true});
     bia.done(switch).await?;
