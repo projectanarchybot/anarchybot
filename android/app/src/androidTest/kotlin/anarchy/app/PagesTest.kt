@@ -2,6 +2,8 @@
 // in and leaves by itself so that it does not matter which walk runs first.
 package anarchy.app
 
+import anarchy.shared.contract.Commands
+import anarchy.shared.state.newId
 import anarchy.shared.things.dollars
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -15,9 +17,16 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class PagesTest : Walking("pages") {
@@ -28,6 +37,7 @@ class PagesTest : Walking("pages") {
         wall.open()
         ActivityScenario.launch(MainActivity::class.java).use {
             comingIn()
+            havingSomethingToShow()
             arrangingTheMenu()
             keepingLists()
             goBack()
@@ -52,6 +62,74 @@ class PagesTest : Walking("pages") {
         await(hasText(words.appsPage_work))
     }
 
+    /** A second bot and things of each kind, so that the pictures show the pages with something on them. */
+    private fun havingSomethingToShow() {
+        val today = LocalDate.now()
+        val money = { cents: Long ->
+            buildJsonObject {
+                put("cents", cents)
+                put("currency", "BRL")
+            }
+        }
+        val things =
+            listOf(
+                thing("entry", "Detergente", list = "Mercado", everybody = true),
+                thing("entry", "Arroz", list = "Mercado", everybody = true),
+                thing("expense", "Feira", today.minusMonths(1)) {
+                    put("amount", money(25_000))
+                    put("category", "market")
+                },
+                thing("expense", "Ônibus", today) {
+                    put("amount", money(1_800))
+                    put("category", "transport")
+                },
+                thing("bill", "Luz", today.plusDays(3)) {
+                    put("amount", money(18_990))
+                    put("pay_code", "34191.79001 01043.510047")
+                },
+                thing("subscription", "Música", today.plusDays(10)) {
+                    put("amount", money(3_990))
+                    put("every", "month")
+                    put("used", today.minusMonths(3).toString())
+                },
+                thing("medicine", "Vitamina D") {
+                    put("dose", "1 comprimido")
+                    putJsonArray("times") {
+                        add("08:00")
+                        add("20:00")
+                    }
+                },
+                thing("health", "Dor de cabeça leve", today.minusDays(1)),
+            ) +
+                listOf(12.0, 13.0, 12.0).mapIndexed { back, value ->
+                    thing("health", "Pressão", today.minusDays(back.toLong())) {
+                        put("measure", "pressão")
+                        put("value", value)
+                    }
+                }
+        elsewhere { tell(Commands.addBot(newId(), "Rui", "Faz as contas", "leaf", "blue"), *things.toTypedArray()) }
+    }
+
+    private fun thing(
+        kind: String,
+        title: String,
+        day: LocalDate? = null,
+        list: String = "",
+        everybody: Boolean = false,
+        data: JsonObjectBuilder.() -> Unit = {},
+    ) = Commands.saveItem(
+        buildJsonObject {
+            put("id", newId())
+            put("version", 0)
+            put("kind", kind)
+            put("title", title)
+            day?.let { put("date", it.toString()) }
+            if (list.isNotEmpty()) put("list", list)
+            if (everybody) put("everybody", true)
+            putJsonObject("data", data)
+        },
+    )
+
     private fun arrangingTheMenu() {
         picture("apps-todos")
         everythingIsNamed()
@@ -73,6 +151,7 @@ class PagesTest : Walking("pages") {
         await(hasText(pages.things_readyLists))
         picture("listas")
         everythingIsNamed()
+        largeAndBack("listas")
         tap(tag("createList"))
         node(tag("nameText")).performTextInput("Compras")
         press(tag("nameSave"))
@@ -249,6 +328,7 @@ class PagesTest : Walking("pages") {
             runCatching { compose.onNode(tag("peoplePage")).performScrollToNode(hasText("Bia")) }.isSuccess
         }
         everythingIsNamed()
+        picture("pessoas")
         goBack()
         goBack()
         await(hasText(words.appsPage_work))
