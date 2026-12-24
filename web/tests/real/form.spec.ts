@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, type Browser, type Locator, type Page } from '@playwright/test'
-import { problemsOf } from '../problems'
+import { faultless, problemsOf } from '../problems'
 import { createAgent, enter, go, press, RealServer, test } from './server'
 
 const PUBLIC = 'http://casa.exemplo.test'
@@ -29,10 +28,7 @@ async function looked(browser: Browser, address: string) {
       await page.evaluate(() => document.fonts.ready)
       await page.screenshot({ path: `shots/${prefix}formulario-publico-${colorScheme}.png`, fullPage: true })
 
-      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
-      expect(violations.map((one) => `${one.id}: ${one.nodes.map((node) => `${node.html} ${node.failureSummary}`).join('\n')}`)).toEqual([])
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing overflows sideways').toBeLessThanOrEqual(0)
-      expect(problems).toEqual([])
+      await faultless(page, problems)
       await context.close()
     }
   }

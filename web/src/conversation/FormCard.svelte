@@ -42,7 +42,7 @@
   {#if rows.length > 0}
     <dl class="flex flex-col gap-2 rounded-[18px] bg-field p-3.5">
       {#each rows as answer, index (index)}
-        {@const long = answer.value.length > SHORT || answer.value.includes('\n')}
+        {const long = $derived(answer.value.length > SHORT || answer.value.includes('\n'))}
         <div class={['flex gap-x-3', long ? 'flex-col' : 'items-baseline']}>
           <dt class="min-w-0 flex-1 text-13 text-muted [overflow-wrap:anywhere]">{answer.label}</dt>
           <dd class={['font-medium whitespace-pre-wrap [overflow-wrap:anywhere]', !long && 'text-right']}>{answer.kind === 'day' ? onDay(answer.value) : answer.value}</dd>

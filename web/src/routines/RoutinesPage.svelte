@@ -14,7 +14,7 @@
   import NoBot from '../ui/NoBot.svelte'
   import DayLine from './DayLine.svelte'
   import { faceOf, fromExample, ROUTINE_EXAMPLES, SHOWN_EXAMPLES } from './examples'
-  import { newWatch, planOf } from './plan'
+  import { handed, newWatch, planOf } from './plan'
   import RoutineCards from './RoutineCards.svelte'
   import RoutineForm from './RoutineForm.svelte'
   import Waits from './Waits.svelte'

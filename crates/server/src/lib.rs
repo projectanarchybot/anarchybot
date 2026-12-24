@@ -70,7 +70,7 @@ use anyhow::{Context, Result, ensure};
 use axum::{
     Extension,
     http::{HeaderValue, Uri},
-    serve::ListenerExt,
+    serve::{ListenerExt, TapIo},
 };
 use tokio::{
     net::TcpListener,
@@ -600,9 +600,11 @@ pub fn try_out(data: &Path) -> Result<()> {
 }
 
 /// Without it, small frames wait for one another.
+///
+/// The type says it is a listener of TCP, which is what lets a request tell where it came from.
 fn prompt_listener(
     listener: TcpListener,
-) -> impl axum::serve::Listener<Addr = SocketAddr, Io = tokio::net::TcpStream> {
+) -> TapIo<TcpListener, impl FnMut(&mut tokio::net::TcpStream) + Send + 'static> {
     listener.tap_io(|stream| {
         if let Err(error) = stream.set_nodelay(true) {
             tracing::warn!(%error, "could not turn off the delay of a connection");

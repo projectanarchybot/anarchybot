@@ -1,4 +1,3 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Doing, Workspace } from '../src/lib/protocol'
 import { botList, contacts, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
@@ -11,7 +10,7 @@ import { Server, showCart, workspace } from './imitated'
 import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
 import { tryOwnTool } from './ownTool'
-import { problemsOf } from './problems'
+import { faultless, problemsOf } from './problems'
 import { publicCopy } from './publicCopy'
 import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
@@ -1568,10 +1567,7 @@ async function looked(page: Page, name: string, problems: string[], expected?: R
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path: `shots/${name}.png` })
 
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
-  expect(violations.map((one) => `${one.id}: ${one.nodes.map((node) => `${node.html} ${node.failureSummary}`).join('\n')}`)).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing overflows sideways').toBeLessThanOrEqual(0)
-  expect(problems.filter((problem) => !expected?.test(problem))).toEqual([])
+  await faultless(page, problems, expected)
 }
 
 const shopChosen = async (page: Page) => page.getByRole('button', { name: /^Loja na internet/ }).click()

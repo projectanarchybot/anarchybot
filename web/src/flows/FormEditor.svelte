@@ -167,7 +167,7 @@
 </Modal>
 
 {#if editing !== undefined}
-  {@const at = editing}
+  {const at = $derived(editing)}
   <QuestionDialog
     question={plan.questions[at]}
     onput={(question) => put(question, at)}

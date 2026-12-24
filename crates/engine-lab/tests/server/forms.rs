@@ -7,6 +7,9 @@ const PUBLIC: &str = "https://anarchy.example";
 const TITLE: &str = "Pedido de bolo";
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n rest";
 
+/// What is typed or chosen for each question, by its position.
+type Typed<'a> = &'a [(usize, &'a [u8])];
+
 /// Every kind of question, the name needed.
 fn questions() -> Value {
     json!([
@@ -76,7 +79,7 @@ impl Formed {
 
     /// Sends what was typed for the questions, by their position, as a browser would from the
     /// address `from`.
-    async fn post(&self, stamp: &str, answers: &[(usize, &[u8])], from: &str) -> Result<Answer> {
+    async fn post(&self, stamp: &str, answers: Typed<'_>, from: &str) -> Result<Answer> {
         let mut body = Vec::new();
         let mut part = |name: &str, file: &str, content: &[u8]| {
             let head =
@@ -105,8 +108,18 @@ impl Formed {
             .await
     }
 
+    /// The page, once the form takes nothing more from what was typed before `stamp`.
+    async fn rests(&self, stamp: &str) -> Result<String> {
+        let page = self.open(&self.path).await?;
+        let answer = self.post(stamp, &[(0, b"Bia")], "203.0.113.1").await?;
+        ensure!(page.body.contains("não está recebendo"), "{}", page.body);
+        ensure!(answer.status == 503, "{}", answer.status);
+        ensure!(arrived(&self.running).await? == 0, "something arrived");
+        Ok(page.body)
+    }
+
     /// Sends a name and what else is typed, and expects it to be taken.
-    async fn takes(&self, answers: &[(usize, &[u8])], from: &str) -> Result<()> {
+    async fn takes(&self, answers: Typed<'_>, from: &str) -> Result<()> {
         let stamp = self.stamp().await?;
         let answer = self.post(&stamp, answers, from).await?;
         ensure!(answer.status == 303, "{}: {}", answer.status, answer.body);
@@ -235,7 +248,7 @@ async fn what_is_wrong_is_refused_and_opens_nothing() -> Result<()> {
     let short = "a".repeat(201);
     let mut huge = PNG.to_vec();
     huge.resize(5 * 1024 * 1024 + 1, 0);
-    let refused: [(&[(usize, &[u8])], &str); 9] = [
+    let refused: [(Typed, &str); 9] = [
         (&[], "Falta responder."),
         (&[(0, short.as_bytes())], "O texto é longo demais."),
         (
@@ -380,12 +393,7 @@ async fn what_changes_while_the_page_is_open_is_told() -> Result<()> {
         .tab
         .done(json!({"type": "removeAgent", "agentId": formed.nina}))
         .await?;
-    let page = formed.open(&formed.path).await?;
-    let answer = formed.post(&stamp, &[(0, b"Bia")], "203.0.113.1").await?;
-
-    assert!(page.body.contains("não está recebendo"), "{}", page.body);
-    assert_eq!(answer.status, 503);
-    assert_eq!(arrived(&formed.running).await?, 0);
+    formed.rests(&stamp).await?;
     formed.running.server.shutdown().await;
     Ok(())
 }
@@ -402,13 +410,9 @@ async fn near_the_limit_of_spending_nothing_more_is_taken() -> Result<()> {
     let command = create(&id, &formed.nina, "echo caro");
     formed.tab.converse(&id, &mut view, command, 2).await?;
 
-    let page = formed.open(&formed.path).await?;
-    let answer = formed.post(&stamp, &[(0, b"Bia")], "203.0.113.1").await?;
+    let page = formed.rests(&stamp).await?;
 
-    assert!(page.body.contains("não está recebendo"), "{}", page.body);
-    assert!(!page.body.contains("US$"), "{}", page.body);
-    assert_eq!(answer.status, 503);
-    assert_eq!(arrived(&formed.running).await?, 0);
+    assert!(!page.contains("US$"), "{page}");
     formed.running.server.shutdown().await;
     Ok(())
 }
