@@ -1,4 +1,4 @@
-use std::{fs::File, io::Write as _};
+use std::{fs, fs::File, io::Write as _};
 
 use anyhow::{Context, Result, ensure};
 use zip::{ZipWriter, unstable::write::FileOptionsExt, write::SimpleFileOptions};
@@ -15,7 +15,7 @@ fn zipped(files: &[(&str, &[u8])]) -> Result<Vec<u8>> {
 }
 
 fn archive(path: &Path, files: &[(&str, &[u8])]) -> Result<()> {
-    Ok(std::fs::write(path, zipped(files)?)?)
+    Ok(fs::write(path, zipped(files)?)?)
 }
 
 fn word_document() -> Result<Vec<u8>> {

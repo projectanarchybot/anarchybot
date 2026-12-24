@@ -192,6 +192,8 @@ jobs:
         run: target/release/measure server 5000
       - name: Search among a hundred thousand messages
         run: target/release/measure search 50000
+      - name: Looking for plans that clash
+        run: target/release/measure clashes 5000
       - name: What keeping every change, to go back to a moment, adds to a write
         run: target/release/measure moments
       - name: From a press on a page to its picture, through the browser and the server

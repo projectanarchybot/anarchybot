@@ -21,6 +21,8 @@
 mod brief;
 #[path = "measure/browser.rs"]
 mod browser;
+#[path = "measure/clashes.rs"]
+mod clashes;
 #[path = "measure/hidden.rs"]
 mod hidden;
 #[path = "measure/moments.rs"]
@@ -75,6 +77,8 @@ async fn main() -> Result<()> {
         ["server", limit] => server(Some(Duration::from_micros(limit.parse()?))).await,
         ["hidden", limit] => hidden::run(Duration::from_micros(limit.parse()?)),
         ["moments"] => moments::run().await,
+        ["clashes"] => clashes::run(None).await,
+        ["clashes", limit] => clashes::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["search"] => search::run(None).await,
         ["search", limit] => search::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["browser"] => browser::run(None).await,

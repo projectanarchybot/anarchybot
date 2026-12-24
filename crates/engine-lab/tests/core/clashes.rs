@@ -1,8 +1,6 @@
 //! Plans that clash: offered once, by the way help is offered, and never for what takes no time
 //! of the person.
 
-use std::{io::Write as _, time::Instant};
-
 use anarchy_store::PersonId;
 use engine_lab::FakeCalendar;
 use rusqlite::Connection;
@@ -130,67 +128,6 @@ async fn who_did_not_ask_to_be_offered_is_told_nothing_later() -> Result<()> {
 
     team.core.look_for_clashes(noon()?).await?;
 
-    assert_eq!(offered(&team)?, Vec::<String>::new());
-    Ok(())
-}
-
-/// Keeps an event as the reading of a calendar would, with the span it takes.
-fn keep(database: &Connection, source: &str, number: i32, text: &str) -> Result<()> {
-    let sql = "INSERT INTO calendar_objects (source_id, href, etag, text, first_at, last_at)
-        VALUES (?1, ?2, '', ?3, ?4, ?5)";
-    let (hour, day) = (60 * 60 * 1000, 24 * 60 * 60 * 1000);
-    // Noon of tomorrow is a day and a half past the midnight today began at.
-    let midnight = noon()? - 36 * hour;
-    let start = midnight + i64::from(number % 250 - 100) * day + i64::from(number / 250) * hour;
-    database.prepare_cached(sql)?.execute((
-        source,
-        format!("m{number}"),
-        text,
-        start,
-        start + hour / 2,
-    ))?;
-    Ok(())
-}
-
-#[tokio::test]
-async fn measure_looking_for_clashes_in_five_thousand_events() -> Result<()> {
-    let (team, _server) = with_agenda(&[]).await?;
-    let database = Connection::open(team.database())?;
-    let source: String =
-        database.query_row("SELECT id FROM calendar_sources LIMIT 1", [], |row| {
-            row.get(0)
-        })?;
-    // Spread over the year around today, none at the time of another of the same day.
-    for number in 0..5_000_i32 {
-        let date = compact(number % 250 - 100)?;
-        let hour = number / 250;
-        let text = format!(
-            "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:m{number}\nSUMMARY:Item {number}\n\
-             DTSTART:{date}T{hour:02}0000Z\nDTEND:{date}T{hour:02}3000Z\nEND:VEVENT\nEND:VCALENDAR"
-        );
-        keep(&database, &source, number, &text)?;
-    }
-    database.execute("DELETE FROM clash_looks", [])?;
-    let mut took = Vec::new();
-    for round in 0..100_i32 {
-        database.execute(
-            "INSERT OR REPLACE INTO clash_looks (ref, person_id)
-                SELECT 'e' || o.seq, 'owner' FROM calendar_objects o
-                WHERE o.href = ?1",
-            // One of the days that are looked ahead at, at one of its hours.
-            [format!("m{}", 250 * (round % 20) + 101 + round % 55)],
-        )?;
-        let from = Instant::now();
-        team.core.look_for_clashes(noon()?).await?;
-        took.push(from.elapsed());
-    }
-    took.sort();
-    let p99 = took[took.len() - 2];
-    writeln!(
-        std::io::stderr(),
-        "MEASURE clash look in 5000 events: p99 {p99:?}"
-    )?;
-    assert!(p99.as_millis() < 50, "{p99:?}");
     assert_eq!(offered(&team)?, Vec::<String>::new());
     Ok(())
 }
