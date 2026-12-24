@@ -867,8 +867,11 @@ async fn wait(
     };
     let until = Instant::now() + patience;
     loop {
-        if on.shows(text).await? {
-            return Ok(Done::said("It is on the page."));
+        match on.shows(text).await {
+            Ok(true) => return Ok(Done::said("It is on the page.")),
+            // A page giving its place to another refuses what is asked of it: it is asked again.
+            Ok(false) | Err(BrowserError::Refused(_)) => {}
+            Err(why) => return Err(why),
         }
         if Instant::now() >= until {
             return Ok(Done::failed("It did not show."));

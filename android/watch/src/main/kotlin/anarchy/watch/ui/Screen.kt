@@ -26,13 +26,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
 
 private const val DRAWN = 316f
+private val TOUCH = 48.dp
 
 /** The colours of the dark theme of the web, which the watch always has. */
 val Colors = DarkPalette
@@ -43,8 +47,22 @@ val Black = Color.Black
 @Composable
 fun AsDrawn(content: @Composable () -> Unit) {
     val width = LocalResources.current.displayMetrics.widthPixels
-    val fontScale = LocalDensity.current.fontScale
-    CompositionLocalProvider(LocalDensity provides Density(width / DRAWN, fontScale), content = content)
+    val system = LocalDensity.current
+    val drawn = width / DRAWN
+    // A finger is as wide as ever, however small a thing is drawn: 48 dp of the system, in drawn units.
+    val finger = (TOUCH.value * system.density / drawn).dp
+    val configuration = LocalViewConfiguration.current
+    val touch =
+        remember(configuration, finger) {
+            object : ViewConfiguration by configuration {
+                override val minimumTouchTargetSize = DpSize(finger, finger)
+            }
+        }
+    CompositionLocalProvider(
+        LocalDensity provides Density(drawn, system.fontScale),
+        LocalViewConfiguration provides touch,
+        content = content,
+    )
 }
 
 /**

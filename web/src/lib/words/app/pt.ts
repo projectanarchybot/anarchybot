@@ -244,6 +244,12 @@ const pt = {
     run: 'Rodar',
     done: 'Feita',
     notDone: 'Por fazer',
+    goesToShopping: 'Vai para a lista de compras',
+    goesToList: (name: string) => `Vai para a lista ${name}`,
+    becomesReminder: 'Vira um lembrete',
+    inCategory: (what: string, category: string) => `${what}, em ${category}`,
+    right: 'Certo',
+    change: 'Mudar',
   },
 }
 

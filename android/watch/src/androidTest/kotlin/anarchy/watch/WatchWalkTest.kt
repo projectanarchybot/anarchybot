@@ -38,11 +38,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,6 +88,7 @@ class WatchWalkTest : Walk() {
             tooMuchForTheWrist()
             theDay()
             theRest()
+            noting()
             calling()
             recording()
             largeLetters()
@@ -272,10 +275,11 @@ class WatchWalkTest : Walk() {
             thing("reminder", "Ligar para a Ana", "${day}T00:01"),
             thing("task", "Comprar presente", day),
             thing("entry", "Leite"),
+            thing("meal", "Frango assado", day) { putJsonArray("ingredients") { add("Batata") } },
             Commands.saveItem(card),
         )
         graph.tell { graph.day.ask(this) }
-        waitOnScreen("the things of the day were not read") { graph.day.items.size == 9 }
+        waitOnScreen("the things of the day were not read") { graph.day.items.size == 10 }
         open(Page.Home)
         press(hasText(words.app_watch_label_day))
         await(hasText("Dentista"))
@@ -303,6 +307,7 @@ class WatchWalkTest : Walk() {
         await(hasText("Leite"))
         seen("compras")
         back()
+        dinner()
         press(hasText(words.app_heardSummary))
         await(hasText(words.app_watch_goodMorning))
         seen("resumo")
@@ -314,6 +319,37 @@ class WatchWalkTest : Walk() {
         seen("remedio")
         press(hasText(words.app_watch_taken))
         await(hasText("Dentista"))
+    }
+
+    private fun kept(
+        kind: String,
+        title: String,
+    ) = graph.day.items.count { it.kind == kind && it.title == title }
+
+    private fun dinner() {
+        press(hasText("Frango assado"))
+        await(hasText(words.app_missing("batata")))
+        seen("cardapio")
+        press(hasText(words.app_addToList))
+        waitOnScreen("what was missing is not on the list") { kept("entry", "Batata") == 1 }
+    }
+
+    /** Said, shown before it is kept, and kept once. */
+    private fun noting() {
+        open(Page.More)
+        press(hasText(words.things_note))
+        say()
+        seen("anotar")
+        press(hasText(words.app_watch_right))
+        waitOnScreen("what was said was not kept") { kept("reminder", "Pagar a conta de luz") == 1 }
+    }
+
+    /** Speaks to the screen that listens, until it shows what it understood. */
+    private fun say() {
+        await(hasText(words.app_watch_tapToSend))
+        SystemClock.sleep(SOUND_MS)
+        tap(hasText(words.app_watch_tapToSend))
+        await(hasText(words.app_watch_right))
     }
 
     /** One of the screens of "Mais", and back to it. */
@@ -355,6 +391,7 @@ class WatchWalkTest : Walk() {
         await(hasContentDescription(words.app_watch_hangUp))
         waitOnScreen("the server did not take the call") { graph.live?.since != null }
         seen("ligacao")
+        aFingerFits(hasContentDescription(words.app_watch_mute))
         press(hasContentDescription(words.app_watch_mute))
         await(hasContentDescription(words.app_watch_unmute))
         press(hasContentDescription(words.app_watch_hangUp))
@@ -362,7 +399,71 @@ class WatchWalkTest : Walk() {
         press(hasText(words.app_watch_meeting))
         await(hasText(words.call_phone))
         seen("grupo")
+        meeting(group)
     }
+
+    /** What is drawn small is still touched as wide as a finger, which is 48 dp of the system. */
+    private fun aFingerFits(matcher: SemanticsMatcher) {
+        val least = 48 * context.resources.displayMetrics.density
+        val touched = node(matcher).fetchSemanticsNode().touchBoundsInRoot
+        assertTrue("touched in $touched, under $least px", touched.width >= least - 1 && touched.height >= least - 1)
+    }
+
+    /** The meeting of a group, where the floor is passed on by the raised hand. */
+    private fun meeting(group: String) {
+        tell(
+            Command(
+                "meetingPlan",
+                buildJsonObject {
+                    put("conversationId", group)
+                    put("zone", "UTC")
+                },
+            ),
+        )
+
+        fun held() =
+            graph.session
+                ?.state
+                ?.value
+                ?.conversations
+                ?.get(group)
+                ?.meetings
+                ?.lastOrNull()
+        waitOnScreen("the meeting was not marked") { held() != null }
+        tell(agenda(requireNotNull(held()).id))
+        press(hasText(words.call_phone))
+        await(hasContentDescription(words.meetings_pass))
+        seen("reuniao")
+        press(hasContentDescription(words.meetings_pass))
+        press(hasContentDescription(words.app_watch_hangUp))
+        awaitGone(hasContentDescription(words.app_watch_hangUp))
+        tell(Command("meetingEnd", buildJsonObject { put("id", requireNotNull(held()).id) }))
+    }
+
+    /** Topics nobody finishes, or bots that answer at once end the meeting before the hand is up. */
+    private fun agenda(meetingId: String) =
+        Command(
+            "meetingSave",
+            buildJsonObject {
+                put("id", meetingId)
+                putJsonObject("edit") {
+                    putJsonArray("bots") { listOf(nina, bento).forEach { add(it) } }
+                    putJsonArray("topics") {
+                        listOf(nina, bento).forEach { bot ->
+                            addJsonObject {
+                                put("title", "wait")
+                                put("agentId", bot)
+                                put("minutes", 3)
+                            }
+                        }
+                    }
+                    put("toBoard", false)
+                    put("every", "once")
+                    put("weekday", 1)
+                    put("at", "")
+                }
+            },
+        )
 
     private fun conversations() = workspace()?.conversations?.size ?: 0
 
@@ -403,6 +504,11 @@ class WatchWalkTest : Walk() {
         open(Page.Today)
         keepScreen("hoje-letras-grandes")
         node(hasText(words.app_watch_talk)).performScrollTo().assertIsDisplayed()
+        open(Page.Note)
+        say()
+        node(hasText(words.app_watch_right)).performScrollTo().assertIsDisplayed()
+        keepScreen("anotar-letras-grandes")
+        open(Page.Home)
         shell("settings put system font_scale 1.0")
         portuguese()
     }

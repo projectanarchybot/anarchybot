@@ -98,5 +98,6 @@ private fun Here.Show(page: Page) {
         is Page.Team -> Team(page.conversationId)
         is Page.Decide -> Decide(page)
         Page.Record -> Record()
+        Page.Note -> Note()
     }
 }

@@ -185,7 +185,13 @@ async fn tabs_are_listed_frozen_when_unseen_and_the_bot_keeps_its_own() -> Resul
     assert!(viewer.new_tab().await?);
     viewer.next().await;
     viewer.go(&ground.url("/still")).await?;
-    sleep(Duration::from_secs(1)).await;
+    timeout(Duration::from_secs(20), async {
+        while view_of(&ground).await.tabs[1].title != "Still" {
+            sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await?;
+    sleep(Duration::from_millis(500)).await;
     // A third: the second is seen by nobody and is not the one the bot works in.
     assert!(viewer.new_tab().await?);
     viewer.next().await;

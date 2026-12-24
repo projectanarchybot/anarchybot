@@ -51,14 +51,14 @@ const SAID = [
   'linking.unlink', 'linking.remove', 'linking.errors', 'linking.retry',
   'form.save', 'adjust.pinned', 'adjust.unpinned', 'request', 'emptyPlaceholder', 'agents',
   'whoJoins', 'takeOut', 'addAgent', 'folder', 'use', 'useNamed', 'form.removeTitle', 'form.removeConfirm',
-  'things.shopping', 'things.shoppingList',
+  'things.shopping', 'things.shoppingList', 'things.note', 'things.categories',
   'routinesPage.none', 'automations.none', 'call', 'meetings', 'board.up', 'board.down',
 ]
 /** Looked up by a name that comes from the server, so they stay tables. */
 const TABLES = [
   'requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes',
   'form.colors', 'apps', 'settingsPage.groups', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
-  'linking.errors', 'call.states', 'meetings.every',
+  'linking.errors', 'call.states', 'meetings.every', 'things.categories',
 ]
 
 async function readWords(language) {

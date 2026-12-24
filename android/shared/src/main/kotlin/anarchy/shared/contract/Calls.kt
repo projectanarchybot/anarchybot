@@ -282,6 +282,7 @@ object MeetingCommands {
     /** Begins it in writing: by voice, the call begins it. */
     fun start(id: String) = of("meetingStart", id)
 
+    /** The turn of a meeting goes on to the next. */
     fun pass(id: String) = of("meetingPass", id)
 
     fun end(id: String) = of("meetingEnd", id)
