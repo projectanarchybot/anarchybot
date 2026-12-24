@@ -12,8 +12,8 @@ use std::{
 use anarchy_browser::{Request, browser_tools};
 use anarchy_engine::{Action, Deed, Needs, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, Autonomy, Cause, ConnectorId, ConversationId, MeetingPart, MessageId, PersonId, Sight,
-    StartedTurn, StoreError, Tools, TurnId,
+    Agent, AgentId, Autonomy, Cause, ConnectorId, ConversationId, MeetingPart, MessageId, PersonId,
+    Sight, StartedTurn, StoreError, Tools, TurnId,
 };
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 use serde::de::DeserializeOwned;
@@ -35,6 +35,7 @@ use crate::{
     making::tools::{Delivery, FileRequest, file_tool},
     meetings::tools::{self as meeting, MeetingRequest, Minutes, meeting_tools},
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
+    offering::tools::{OfferRequest, help_tool, later_tool, week_tool},
     planning::{PLAN, PlanRequest, plan_tool},
     proposing::{ProposeRequest, Proposer, proposing_tools},
     reports::{ReportRequest, Researcher, report_tools},
@@ -48,7 +49,7 @@ use crate::{
         Quiet, WaitRequest, Waiter, keep_tool, nothing_new_tool, stay_quiet_tool, waiting_tools,
     },
     watches::tools::{WatchRequest, Watcher, watching_tool},
-    why::{Teller, WhyRequest, why_tool},
+    why::{WhyRequest, why_tool},
 };
 
 /// The longest name a tool is offered by, leaving room for what the engine puts before it.
@@ -69,8 +70,17 @@ pub(crate) async fn asker_of(
     Ok(asker.ok_or_else(|| StoreError::Refused(nothing.to_owned()))?)
 }
 
+/// One turn of one bot: all that the tools that keep nothing of their own are used from.
+#[derive(Debug)]
+pub(crate) struct OneTurn {
+    pub(crate) inner: Arc<Inner>,
+    /// Absent in a process started ahead.
+    pub(crate) turn: Option<TurnId>,
+    pub(crate) agent_id: AgentId,
+}
+
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 20] = [
+const ONLY_READ: [&str; 22] = [
     PLAN,
     "nothing_new",
     "research_begin",
@@ -93,6 +103,9 @@ const ONLY_READ: [&str; 20] = [
     "stay_quiet",
     "why_did",
     "file_open",
+    // Only what the person themself is shown.
+    "offer_help",
+    "offer_later",
 ];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
@@ -161,7 +174,9 @@ pub(crate) struct Toolbox {
     /// Absent when there is nobody to leave a note for.
     messenger: Option<Arc<Messenger>>,
     waiter: Arc<Waiter>,
-    teller: Arc<Teller>,
+    teller: Arc<OneTurn>,
+    /// Only the main assistant offers help.
+    offerer: Option<Arc<OneTurn>>,
     /// Where the files it makes go.
     delivery: Arc<Delivery>,
     /// The files of the conversation it reads and changes.
@@ -251,7 +266,11 @@ pub(crate) enum Use {
     },
     Why {
         request: WhyRequest,
-        teller: Arc<Teller>,
+        teller: Arc<OneTurn>,
+    },
+    Offer {
+        request: OfferRequest,
+        offerer: Arc<OneTurn>,
     },
     Proposal {
         request: ProposeRequest,
@@ -357,7 +376,8 @@ impl Use {
                 agreed,
             } => messenger.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
-            Self::Why { request, teller } => teller.run(request).await,
+            Self::Why { request, teller } => teller.tell_why(request).await,
+            Self::Offer { request, offerer } => offerer.offer_by(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
             Self::Watch {
                 request,
@@ -650,6 +670,7 @@ impl Toolbox {
         } else if WaitRequest::parse(&call.tool, &call.input).is_some()
             || PageRequest::parse(&call.tool, &call.input).is_some()
             || WhyRequest::parse(&call.tool, &call.input).is_some()
+            || OfferRequest::parse(&call.tool, &call.input).is_some()
         {
             // What it writes or notes is the person's: the steps of a conversation are seen by
             // all who open it.
@@ -717,6 +738,7 @@ impl Toolbox {
                 || MailRequest::parse(tool, input).is_some()
                 || WaitRequest::parse(tool, input).is_some()
                 || WhyRequest::parse(tool, input).is_some()
+                || OfferRequest::parse(tool, input).is_some()
                 || ProposeRequest::parse(tool, input).is_some()
                 || WatchRequest::parse(tool, input).is_some()
                 || ReportRequest::parse(tool, input).is_some()
@@ -890,6 +912,14 @@ impl Toolbox {
             return Ok(Use::Why {
                 request: request.map_err(ToolReply::failed)?,
                 teller: Arc::clone(&self.teller),
+            });
+        }
+        if let Some(offerer) = &self.offerer
+            && let Some(request) = OfferRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Offer {
+                request: request.map_err(ToolReply::failed)?,
+                offerer: Arc::clone(offerer),
             });
         }
         if let Some(proposer) = &self.proposer
@@ -1257,6 +1287,31 @@ impl Inner {
                 &agent.profile.name,
             ))
         });
+        // The turn of the routine that looks for something to offer says nothing, whatever it
+        // answers, and reads only.
+        let looking = match turn.filter(|turn| turn.routine) {
+            Some(turn) => self.is_looking(turn.id).await,
+            None => false,
+        };
+        let one_turn = Arc::new(OneTurn {
+            inner: Arc::clone(self),
+            turn: turn_id,
+            agent_id: agent.id.clone(),
+        });
+        let offerer = match agent.persona.is_some() {
+            true => {
+                if looking {
+                    offered.push(help_tool());
+                } else if attended {
+                    offered.push(week_tool().rare());
+                    if self.offers_to(whose_bots.clone()).await {
+                        offered.push(later_tool().rare());
+                    }
+                }
+                Some(Arc::clone(&one_turn))
+            }
+            false => None,
+        };
         offered.push(file_tool().rare());
         // A process started ahead only offers the tools: it uses none before its turn.
         let answer = turn.map_or_else(MessageId::random, |turn| turn.answer.id.clone());
@@ -1376,6 +1431,14 @@ impl Inner {
             secrets.clear();
             connected.clear();
         }
+        if looking && let Some(turn) = turn {
+            // A research costs a turn of its own.
+            offered.retain(|tool| only_reads(&tool.name) && tool.name != "research_begin");
+            match self.store.go_quiet(turn.id).await {
+                Ok(task) => waiter.say_nothing(task),
+                Err(error) => log("could not keep a look quiet", &error),
+            }
+        }
         Arc::new(Toolbox {
             offered: offered.into(),
             desk: Arc::new(desk),
@@ -1388,7 +1451,8 @@ impl Inner {
             post,
             messenger,
             waiter: Arc::new(waiter),
-            teller: Arc::new(Teller::new(Arc::clone(self), turn_id, agent.id.clone())),
+            teller: one_turn,
+            offerer,
             delivery: Arc::new(delivery),
             bench: Arc::new(bench),
             proposer,

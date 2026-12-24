@@ -3,7 +3,7 @@
 
 mod change;
 pub(crate) mod clock;
-mod kinds;
+pub(crate) mod kinds;
 pub(crate) mod schedule;
 pub(crate) mod tools;
 mod views;

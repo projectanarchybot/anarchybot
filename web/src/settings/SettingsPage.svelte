@@ -41,6 +41,7 @@
   import ModeCard from './ModeCard.svelte'
   import AccountsCard from './AccountsCard.svelte'
   import NoticesCard from './NoticesCard.svelte'
+  import OfferCard from './OfferCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
   import ProfilesCard from './ProfilesCard.svelte'
   import RulesCard from './RulesCard.svelte'
@@ -88,6 +89,8 @@
       <TightCard {settings} {workspace} />
     {:else if name === 'avisos'}
       {#if app.owns}<NoticesCard notices={settings.notices} wanted={group === name} />{/if}
+      <!-- With no bot there is nobody to offer anything. -->
+      {#if app.participates && app.assistantId}<OfferCard />{/if}
       <PlacesCard notices={settings.notices} sessions={settings.sessions} />
       <InstallCard />
     {:else if name === 'conectores'}

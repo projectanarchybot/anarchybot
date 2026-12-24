@@ -152,6 +152,11 @@ impl Waiter {
         }
     }
 
+    /// Has the turn leave nothing behind, whatever it answers.
+    pub(crate) fn say_nothing(&self, task: MessageId) {
+        let _ = self.quiet.set(Quiet { task: Some(task) });
+    }
+
     pub(crate) fn quiet(&self) -> Option<Quiet> {
         self.quiet.get().cloned()
     }

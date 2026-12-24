@@ -212,14 +212,15 @@ impl Store {
         &self,
         account: &MailAccount,
         error: SourceError,
+        at: i64,
     ) -> Result<bool, StoreError> {
         if account.error == Some(error) {
             return Ok(false);
         }
         let id = account.id.clone();
         let change = move |connection: &Connection| {
-            let sql = "UPDATE mail_accounts SET error = ?2 WHERE id = ?1";
-            connection.execute(sql, params![id, error])?;
+            let sql = "UPDATE mail_accounts SET error = ?2, error_at = ?3 WHERE id = ?1";
+            connection.execute(sql, params![id, error, at])?;
             Ok(true)
         };
         self.writer.write(change).await

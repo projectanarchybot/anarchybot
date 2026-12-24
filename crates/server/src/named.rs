@@ -418,6 +418,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::PutMailDraft { .. }
         | Command::PutProvider { .. }
         | Command::Quiet { .. }
+        | Command::Offering { .. }
+        | Command::AnswerOffer { .. }
         | Command::ReadBots { .. }
         | Command::ReadyBots
         | Command::ReadyTeams
@@ -738,6 +740,7 @@ mod tests {
         "limitConnector",
         // What each person keeps is looked up as theirs.
         "removeSitePassword",
+        "answerOffer",
         "putFileFolder",
         "removeFileFolder",
         // Who reaches a file is asked where every file is opened.

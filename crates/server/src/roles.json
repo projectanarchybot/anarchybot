@@ -146,6 +146,8 @@
     {"type": "removePage", "id": "a"},
     {"type": "linkPage", "id": "a", "days": 7},
     {"type": "unlinkPage", "id": "a"},
+    {"type": "offering"},
+    {"type": "answerOffer", "id": "a", "yes": true},
     {"type": "saveItem", "item": {"kind": "task", "title": "x"}},
     {"type": "finishItem", "id": "a", "done": true},
     {"type": "removeItem", "id": "a"},

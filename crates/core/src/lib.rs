@@ -64,6 +64,7 @@ mod next_ask;
 mod notices;
 mod noting;
 mod offered;
+mod offering;
 mod patience;
 mod people;
 mod pins;
@@ -183,6 +184,7 @@ pub use mail::{
 };
 pub use notices::{NoticeStatus, TelegramStatus, WhatsappStatus};
 pub use offered::{Offered, OfferedSkill};
+pub use offering::{Counted, Number, OfferingState};
 pub use patience::{Patience, Retries, Summaries};
 pub use people::Several;
 pub use providers::ProviderProblem;

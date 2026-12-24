@@ -400,6 +400,10 @@ impl Inner {
             };
             turn.agent.profile.autonomy = turn.agent.profile.autonomy.min(most);
         }
+        // What looks for something to offer only reads.
+        if turn.routine && self.is_looking(turn.id).await {
+            turn.agent.profile.autonomy = Autonomy::Read;
+        }
         // Preparing for a meeting only reads, and in one with nobody there nothing is done that
         // would need a yes.
         if let Some(meeting) = &turn.meeting {

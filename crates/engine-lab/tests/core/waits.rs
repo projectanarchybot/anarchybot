@@ -288,7 +288,7 @@ async fn nothing_inside_this_machine_or_its_network_is_looked_at() -> Result<()>
 }
 
 /// Waits until the routine of the team is as wanted, looking again after each thing told.
-async fn until_routine(
+pub(super) async fn until_routine(
     team: &Team,
     events: &mut Receiver<Event>,
     wanted: impl Fn(&Routine) -> bool,
