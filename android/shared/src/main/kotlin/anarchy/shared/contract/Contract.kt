@@ -23,6 +23,13 @@ data class Me(
 data class Person(
     val id: String,
     val name: String = "",
+    val role: String = "member",
+    /** The role with a name they were given. */
+    val roleId: String? = null,
+    /** Absent while the person is here. */
+    val seenAt: Long? = null,
+    /** The title of the conversation the person has on screen. */
+    val at: String? = null,
 )
 
 @Serializable
@@ -125,10 +132,19 @@ data class Project(
     val name: String = "",
 )
 
+/** What was spent this month, and the limit of everybody. */
+@Serializable
+data class Spend(
+    val usedUsd: Double = 0.0,
+    val limitUsd: Double? = null,
+    val estimated: Boolean = false,
+)
+
 @Serializable
 data class Workspace(
     val me: Me? = null,
     val people: List<Person> = emptyList(),
+    val spend: Spend? = null,
     val project: Project? = null,
     val agents: List<Agent> = emptyList(),
     val modes: List<Mode> = emptyList(),

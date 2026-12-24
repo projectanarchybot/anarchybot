@@ -18,6 +18,9 @@ internal val PAGE_COMMANDS =
         listOf("routines", "putRoutine", "runRoutine", "removeRoutine", "newCallAddress", "waits", "cancelWait", "writeFrom")
             .plus(listOf("automations", "putAutomation", "setAutomation", "removeAutomation", "testAutomation"))
             .plus(listOf("flows", "putFlow", "acceptFlow", "removeFlow", "runFlow", "stopFlow"))
+            .plus(listOf("usage", "accountLimits", "useAccount", "settings", "setLimit", "setDayLimit", "endSession", "newCode"))
+            .plus(listOf("people", "invite", "inviteLink", "removeInvite", "setRole", "removePerson", "rename"))
+            .plus(listOf("profile", "updateAgent", "removeAgent"))
 
 object PageCommands {
     /** The menu the person already had, kept by the server before it is moved. */

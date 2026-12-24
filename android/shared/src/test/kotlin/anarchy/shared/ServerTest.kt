@@ -2,6 +2,7 @@
 // ANARCHY_ORIGIN and ANARCHY_CODE say where it is.
 package anarchy.shared
 
+import anarchy.shared.contract.AccountLimit
 import anarchy.shared.contract.Arrangement
 import anarchy.shared.contract.Automation
 import anarchy.shared.contract.Command
@@ -13,9 +14,13 @@ import anarchy.shared.contract.KindCount
 import anarchy.shared.contract.ListChange
 import anarchy.shared.contract.Listed
 import anarchy.shared.contract.MoneyOfMonth
+import anarchy.shared.contract.MonthUsage
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.PathStep
+import anarchy.shared.contract.People
 import anarchy.shared.contract.Routine
+import anarchy.shared.contract.ServerSettings
+import anarchy.shared.contract.SettingsCommands
 import anarchy.shared.contract.Workspace
 import anarchy.shared.link.Address
 import anarchy.shared.link.Door
@@ -321,6 +326,26 @@ class ServerTest {
         val kept = read.readAs("automations", Listed.serializer(Automation.serializer()))?.list.orEmpty().single()
         assertEquals(planOf(automation), planOf(kept))
         assertEquals(steps, read.readAs("flows", ListSerializer(Flow.serializer())).orEmpty().single().steps)
+        theSettingsAreAnswered(session)
+    }
+
+    private suspend fun theSettingsAreAnswered(session: Session) {
+        val month = YearMonth.now().toString()
+        val usage = PageQuestions.usage(month, 0)
+        val asked = listOf(usage, PageQuestions.accountLimits, PageQuestions.people)
+        session.run {
+            ask(SettingsCommands.setLimit(20.0)) { read(PageQuestions.settings) }
+            asked.forEach(::read)
+        }
+        val read =
+            session.until("read the settings") { state ->
+                state.denied == null && (asked.map { it.name } + "settings").all { it in state.read }
+            }
+        assertEquals(20.0, read.readAs("settings", ServerSettings.serializer())?.limitUsd)
+        assertEquals(20.0, read.readAs(usage.name, MonthUsage.serializer())?.limitUsd)
+        read.readAs("accountLimits", ListSerializer(AccountLimit.serializer()))
+        val people = read.readAs("people", People.serializer())?.people.orEmpty()
+        assertEquals(1, people.count { it.role == "owner" })
     }
 
     @Test
@@ -329,17 +354,10 @@ class ServerTest {
             val owner = joined((door.enter(address, code) as Entry.In).server)
             var viewer: Session? = null
             try {
-                // The app invites nobody: the invitation is made as the web makes it.
                 val link = CompletableDeferred<String>()
-                val invite =
-                    Command(
-                        "invite",
-                        buildJsonObject {
-                            put("label", "Bia")
-                            put("role", "viewer")
-                        },
-                    )
-                owner.run { ask(invite) { link.complete(it.body["link"]!!.jsonPrimitive.content) } }
+                owner.run {
+                    ask(SettingsCommands.invite("Bia", "viewer")) { link.complete(it.body["link"]!!.jsonPrimitive.content) }
+                }
                 val token = withTimeout(PATIENCE_MS) { link.await() }.substringAfter("#invite=")
                 val joining =
                     Request

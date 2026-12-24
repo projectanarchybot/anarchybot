@@ -66,7 +66,8 @@ const TURNED = new Set(['things.kinds'])
  * What only the pages opened from the apps say, read when one of them opens so that the first screen
  * does not pay for it.
  */
-const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'mailPage', 'routinesPage', 'watches', 'write', 'automations', 'flows', 'form', 'usagePage', 'limits']
+const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'mailPage', 'routinesPage', 'watches', 'write', 'automations', 'flows', 'form', 'usagePage', 'limits',
+  'estimated', 'outOf', 'settingsPage', 'accounts', 'access', 'people', 'services', 'team']
 /** Drawn only where a flow is laid out in space, which the apps do not do: what it takes cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads'])
 

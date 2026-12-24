@@ -129,7 +129,10 @@ fun ChatScreen(
     Column(Modifier.fillMaxSize()) {
         val names = agents.joinToString(", ") { it.name }
         val attachments = conversation?.attachments.orEmpty()
-        Header(conversation?.title?.ifEmpty { null } ?: names.ifEmpty { w.newConversation }, way::back, under = names) {
+        // The one bot of a conversation is opened from its title, as the web opens it from there.
+        val opened = agents.singleOrNull()?.let { one -> { way.go(Place.Page("agentes", one.id)) } }
+        val title = conversation?.title?.ifEmpty { null } ?: names.ifEmpty { w.newConversation }
+        Header(title, way::back, under = names, open = opened) {
             if (attachments.isNotEmpty()) {
                 IconButton(Icons.paperclip, "${w.conversationMenu_attachments}, ${attachments.size}", { listing = !listing })
             }

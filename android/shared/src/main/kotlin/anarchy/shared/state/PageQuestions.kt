@@ -1,8 +1,10 @@
 // What the pages opened from the apps ask of the server, each under the name its answer is kept by.
 package anarchy.shared.state
 
+import anarchy.shared.contract.BotCommands
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.PageCommands
+import anarchy.shared.contract.SettingsCommands
 
 object PageQuestions {
     val lists = Question("itemLists", "itemLists", PageCommands.itemLists())
@@ -52,4 +54,15 @@ object PageQuestions {
     val waits = Question("waits", "waits", PageCommands.waits())
     val flows = Question("flows", "flows", PageCommands.flows())
     val automations = Question("automations", "automations", PageCommands.automations())
+
+    fun usage(
+        month: String,
+        offset: Int,
+    ) = Question("usage:$month", "usage", SettingsCommands.usage(month, offset))
+
+    val accountLimits = Question("accountLimits", "accountLimits", SettingsCommands.accountLimits())
+    val settings = Question("settings", "settings", SettingsCommands.settings())
+    val people = Question("people", "people", SettingsCommands.people())
+
+    fun profile(agentId: String) = Question("profile:$agentId", "profile", BotCommands.profile(agentId))
 }

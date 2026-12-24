@@ -12,6 +12,7 @@ import anarchy.shared.look.LocalWords
 import anarchy.shared.look.inkOf
 import anarchy.shared.look.soft
 import anarchy.shared.look.style
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
@@ -65,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 @Composable
 fun Say(
@@ -281,6 +286,8 @@ fun Header(
     onBack: () -> Unit,
     under: String = "",
     section: Boolean = false,
+    /** What a touch on the title opens. */
+    open: (() -> Unit)? = null,
     actions: @Composable () -> Unit = {},
 ) {
     Row(
@@ -289,7 +296,8 @@ fun Header(
         Alignment.CenterVertically,
     ) {
         IconButton(Icons.chevronLeft, LocalWords.current.back, onBack, size = 44.dp, drawn = 22.dp)
-        Column(Modifier.weight(1f)) {
+        val opens = if (open == null) Modifier else Modifier.clickable(role = Role.Button, onClick = open)
+        Column(Modifier.weight(1f).then(opens)) {
             val size = if (section) LetterSizes.s22 else LetterSizes.s16
             Say(title, Modifier.semantics { heading() }, size, weight = FontWeight.SemiBold, lines = 2)
             if (under.isNotEmpty()) Say(under, size = LetterSizes.s13, color = LocalColors.current.muted, lines = 1)
@@ -364,6 +372,26 @@ private fun Knob(on: Boolean) {
         Modifier.size(width = 44.dp, height = 26.dp).background(if (on) colors.blue else colors.outline, CircleShape).padding(3.dp),
         if (on) Alignment.CenterEnd else Alignment.CenterStart,
     ) { Box(Modifier.size(20.dp).background(Color.White, CircleShape)) }
+}
+
+/** A measure drawn as short bars, as web/src/ui/Meter.svelte. It says nothing: the numbers beside it do. */
+@Composable
+fun Meter(
+    value: Float,
+    bars: Int,
+    color: Color = LocalColors.current.blue,
+    height: Dp = 22.dp,
+) {
+    val rest = LocalColors.current.line
+    Canvas(Modifier.fillMaxWidth().height(height)) {
+        val gap = 2.dp.toPx()
+        val width = (size.width - gap * (bars - 1)) / bars
+        val lit = (value.coerceIn(0f, 1f) * bars).roundToInt()
+        repeat(bars) { at ->
+            val ink = if (at < lit) color else rest
+            drawRoundRect(ink, Offset(at * (width + gap), 0f), Size(width, size.height), CornerRadius(2.dp.toPx()))
+        }
+    }
 }
 
 /** A short word on a soft ground, as web/src/ui/Tag.svelte. */
