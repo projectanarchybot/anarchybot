@@ -271,7 +271,7 @@ class LiveCall private constructor(
 
     fun hold(on: Boolean) {
         mutable.update { it.copy(held = on) }
-        line.audio.pause(on)
+        line.audio.aside(on)
     }
 
     fun show(on: Boolean) {

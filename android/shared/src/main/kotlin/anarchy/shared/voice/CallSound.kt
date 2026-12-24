@@ -66,8 +66,8 @@ class CallSound(
         speech.trySend(Out.Hush)
     }
 
-    /** Stops where it is, to go on from there. */
-    fun pause(on: Boolean) {
+    /** The system set the call aside, or gave it back: what the bot says waits meanwhile. */
+    fun aside(on: Boolean) {
         speaker?.pause(on)
     }
 
