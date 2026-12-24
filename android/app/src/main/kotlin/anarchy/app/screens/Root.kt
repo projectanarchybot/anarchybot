@@ -240,7 +240,7 @@ private fun CallPlace(
     } else if (call != null) {
         CallScreen(activity, state, call, { way.toChat(conversationId) })
     } else {
-        // It ended.
-        LaunchedEffect(Unit) { way.toChat(conversationId) }
+        // It ended. A notice may have led elsewhere since, while the screen was not drawn.
+        LaunchedEffect(Unit) { if (way.here == Place.Call(conversationId)) way.toChat(conversationId) }
     }
 }

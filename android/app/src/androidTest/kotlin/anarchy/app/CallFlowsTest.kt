@@ -104,16 +104,18 @@ class CallFlowsTest : Walking() {
         microphoneClosed()
     }
 
-    private fun planned(topic: String) {
+    private fun planned(vararg topics: String) {
         tap(hasContentDescription(words.meetings_start))
         await(tag("topic"))
-        node(tag("addTopic")).performScrollTo().performClick()
-        node(tag("topicName")).performTextInput(topic)
-        node(hasText(words.meetings_whose, substring = true)).performScrollTo()
-        tap(hasText(words.meetings_whose, substring = true))
-        tap(hasText("Nina"))
-        node(tag("saveTopic")).performScrollTo()
-        tap(tag("saveTopic"))
+        for (topic in topics) {
+            node(tag("addTopic")).performScrollTo().performClick()
+            node(tag("topicName")).performTextInput(topic)
+            node(hasText(words.meetings_whose, substring = true)).performScrollTo()
+            tap(hasText(words.meetings_whose, substring = true))
+            tap(hasText("Nina"))
+            node(tag("saveTopic")).performScrollTo()
+            tap(tag("saveTopic"))
+        }
     }
 
     private fun meetingInWriting() {
@@ -137,6 +139,13 @@ class CallFlowsTest : Walking() {
             ?.get(group)
             ?.meetings
             .orEmpty()
+
+    /** The topics of the meeting going on, and which one it is in. */
+    private fun agenda() = goingTopics().map { it.title }
+
+    private fun onTopic() = goingTopics().indexOfFirst { it.state == "now" }
+
+    private fun goingTopics() = meetings().find { it.state == "going" }?.topics.orEmpty()
 
     private fun aCall() {
         callFromHere()
@@ -315,12 +324,12 @@ class CallFlowsTest : Walking() {
 
     private fun meetingByVoice() {
         open(group)
-        // It waits in this turn until the meeting is ended.
-        planned("slow")
+        // The bot stays in each of these turns until it is taken from it: the meeting waits there.
+        planned("wait", "wait")
         tap(tag("begin"))
         await(tag("callBody"))
         await(tag("round"))
-        until("the meeting did not begin") { meetings().any { it.state == "going" } }
+        within(MEETING_MS, "the meeting did not reach the turn that waits") { onTopic() == agenda().indexOf("wait") }
         picture("reuniao-voz")
         everythingIsNamed()
         tap(hasContentDescription(words.meetings_seeAgenda))
@@ -328,6 +337,7 @@ class CallFlowsTest : Walking() {
         picture("reuniao-voz-pauta")
         tap(hasContentDescription(words.meetings_seeAgenda))
         tap(hasContentDescription(words.meetings_pass))
+        within(MEETING_MS, "the turn was not passed") { onTopic() == agenda().lastIndexOf("wait") }
         tap(hasContentDescription(words.meetings_finish))
         within(MEETING_MS, "the meeting did not end its call") { graph.call == null }
         microphoneClosed()
