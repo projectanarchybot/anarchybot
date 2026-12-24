@@ -123,8 +123,7 @@ impl Browsers {
                     continue;
                 };
                 match &mut proof {
-                    Some(proof) if proof.over(&now) => sure += 1,
-                    Some(_) => sure = 0,
+                    Some(proof) => sure = if proof.over(&now) { sure + 1 } else { 0 },
                     None => proof = Some(Proof::new(now)),
                 }
                 // Looked at again: they may have touched it while the page was read.
