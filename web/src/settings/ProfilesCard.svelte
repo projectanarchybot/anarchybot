@@ -22,6 +22,9 @@
   /** `new` adds one; a profile changes it. */
   let editing = $state.raw<BrowserProfile | 'new'>()
 
+  /** Another person's is only shown: the server lets their owner change it, and the server's. */
+  const changes = ({ owner }: BrowserProfile) => app.owns || owner === app.workspace?.me?.id
+
   const nameOf = ({ name }: BrowserProfile) => name || t.profiles.first
 
   function detail({ agentIds, proxy }: BrowserProfile): string {
@@ -38,9 +41,9 @@
   <ul class="flex flex-col gap-2">
     {#each profiles as profile (profile.id)}
       <li>
-        <KeptRow title={nameOf(profile)} detail={detail(profile)} onopen={() => (editing = profile)}>
+        <KeptRow title={nameOf(profile)} detail={detail(profile)} onopen={changes(profile) ? () => (editing = profile) : undefined}>
           {#snippet lead()}<span class="size-3.5 flex-none rounded-full" style:background="var(--{profile.color})"></span>{/snippet}
-          {#snippet end()}<Icon name={more.chevronRight} class="text-muted" />{/snippet}
+          {#snippet end()}{#if changes(profile)}<Icon name={more.chevronRight} class="text-muted" />{/if}{/snippet}
         </KeptRow>
       </li>
     {/each}

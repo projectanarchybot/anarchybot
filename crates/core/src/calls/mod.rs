@@ -20,7 +20,7 @@ pub(crate) use beside::{Aside, Beside};
 use anarchy_engine::ToolCall;
 use anarchy_store::{
     AgentId, Answer, ApprovalId, BrowserId, CallId, CallStart, ConversationId, May, MessageId,
-    Named, Paired, PersonId, StoreError,
+    Named, PersonId, StoreError,
 };
 use anarchy_voice::{Failure, Language, Microphone, PartKind};
 use serde::Serialize;
@@ -206,6 +206,16 @@ struct Live {
     unseen: bool,
 }
 
+impl Inner {
+    /// Ends the calls picked by who is on them and with which bot.
+    pub(crate) async fn hang_up(&self, picked: impl Fn(&PersonId, &AgentId) -> bool) {
+        for orders in self.calls.lines(picked) {
+            // Failing means it has just ended.
+            let _ = orders.send(Order::Control(CallControl::HangUp)).await;
+        }
+    }
+}
+
 /// The calls going on.
 #[derive(Default)]
 pub(crate) struct Calls {
@@ -362,15 +372,11 @@ impl Calls {
             .ok_or(CoreError::Invalid("there is no such call"))
     }
 
-    /// The lines of the calls with a bot its person may no longer have work.
-    pub(crate) fn of_those_kept_from(&self, pairs: &[Paired]) -> Vec<mpsc::Sender<Order>> {
+    /// The lines of the calls picked by who is on them and with which bot.
+    fn lines(&self, picked: impl Fn(&PersonId, &AgentId) -> bool) -> Vec<mpsc::Sender<Order>> {
         lock(&self.live)
             .values()
-            .filter(|call| {
-                pairs.iter().any(|pair| {
-                    pair.kept_from && pair.person == call.person && pair.agent_id == call.agent_id
-                })
-            })
+            .filter(|call| picked(&call.person, &call.agent_id))
             .map(|call| call.orders.clone())
             .collect()
     }

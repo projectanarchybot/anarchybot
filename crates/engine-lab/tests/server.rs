@@ -1,5 +1,7 @@
 //! The whole server, with a real socket and the fake command line tool.
 
+#[path = "server/access.rs"]
+mod access;
 #[path = "server/assistant.rs"]
 mod assistant;
 #[path = "server/backups.rs"]

@@ -124,7 +124,7 @@ pub use approvals::{Ask, Settled};
 pub use apps::{AppAnswer, AppAsk, AppKey};
 pub use arrangement::{Arrangeable, Arrangement, Move, Placed};
 pub use asked::counting;
-pub use audience::{Barred, BotUsers, Paired, UsesBot};
+pub use audience::{Barred, BarredTurn, BotUsers, Paired, UsesBot};
 pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,
     CALLED, Compared, Condition, EVENT_CHANGED, EVENT_SOON, FILE_ARRIVED, HOURLY, Happening,

@@ -672,7 +672,8 @@ export type Activity = { agentId: string } & (
   | { state: 'paused'; until: number; down?: true; kept?: true }
   /** `message` is technical, shown only when the kind says nothing. */
   | { state: 'failed'; kind: FailureKind; message: string; resetsAt?: number }
-  | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all'; estimated?: true; day?: true }
+  /** The amounts are not told to who only looks. */
+  | { state: 'limit'; usedUsd?: number; limitUsd?: number; of: 'agent' | 'all'; estimated?: true; day?: true }
 )
 
 export type DiffLine = { number: number; kind: 'same' | 'added' | 'removed'; text: string }

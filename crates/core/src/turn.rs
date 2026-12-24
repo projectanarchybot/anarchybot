@@ -305,7 +305,7 @@ impl Inner {
     }
 
     /// Tells of a turn that did not begin, and who had a path going is told why.
-    async fn stopped_without_access(&self, barred: Barred) {
+    pub(crate) async fn stopped_without_access(&self, barred: Barred) {
         let Barred {
             conversation_id,
             person,

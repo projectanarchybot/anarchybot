@@ -737,15 +737,9 @@ impl Core {
             self.inner.signals(turn).await.stop.cancel();
         }
         self.inner.turns_ended();
+        self.inner.hang_up(|_, agent_id| *agent_id == id).await;
         // What it was signed in to goes with it, for everyone.
-        self.inner
-            .forget_browsers(|pair| pair.agent_id == id)
-            .await?;
-        for name in [id.to_string(), format!("{id}@")] {
-            if let Err(error) = self.inner.browsers.forget(&name).await {
-                log("could not erase the browser of an agent", &error);
-            }
-        }
+        self.inner.sweep_browsers().await?;
         // The line moved where nothing was running for it to tell by itself.
         for conversation_id in removal.left_line {
             self.inner.tell_activities(&conversation_id, None).await;
