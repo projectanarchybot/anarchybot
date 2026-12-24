@@ -75,7 +75,7 @@
 {/if}
 
 <!-- The key has the focus where it is all there is to do: a ready one just chosen, or one refused. -->
-<div class="flex flex-col gap-3" {@attach (node) => (service || refused ? node.querySelector('input')?.focus() : undefined)}>
+<div class="flex flex-col gap-3" {@attach (node) => (refused || service ? node.querySelector('input')?.focus() : undefined)}>
   <Field
     label={t.connectors.key}
     help={service && !form.looked && !form.connector ? words.help : undefined}

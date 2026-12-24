@@ -236,7 +236,13 @@ for (const [device, size] of [
     await form.getByLabel('Chave', { exact: true }).fill('chave-parcial')
     await save(form)
     await expect(form.getByRole('status')).toHaveText('3 de 4 funcionam')
-    expect(await form.evaluate((node) => [node, ...node.querySelectorAll('div')].every((one) => one.scrollWidth <= one.clientWidth))).toBe(true)
+    // Only what scrolls or cuts can go sideways: the window itself and what scrolls inside it.
+    const sideways = await form.evaluate((node) =>
+      [node, ...node.querySelectorAll('div')]
+        .filter((one) => getComputedStyle(one).overflowX !== 'visible' && one.scrollWidth > one.clientWidth)
+        .map((one) => `${one.tagName} ${one.className} ${one.scrollWidth}>${one.clientWidth}`),
+    )
+    expect(sideways).toEqual([])
     await save(form)
     await expect(form).toHaveCount(0)
   })
