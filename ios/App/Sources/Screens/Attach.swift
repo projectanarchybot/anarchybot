@@ -42,6 +42,7 @@ struct AttachMenu: View {
     let conversationId: String
     let done: () -> Void
     @State var photos: [PhotosPickerItem] = []
+    @State var choosing = false
     @State var browsing = false
     @State var filming = false
     @State var denied = false
@@ -51,18 +52,12 @@ struct AttachMenu: View {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 PillButton(text: words.app_takePhoto, wide: true) { takePhoto() }
             }
-            PhotosPicker(selection: $photos, matching: .any(of: [.images, .videos])) {
-                Text(words.app_photos)
-                    .letters(Letters.s15, .medium)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .boxed(radius: 100)
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
+            PillButton(text: words.app_photos, wide: true) { choosing = true }
             PillButton(text: words.app_files, wide: true) { browsing = true }
             if denied { Failure(text: words.app_noCamera) }
             PillButton(text: words.cancel, fill: .quiet, wide: true, action: done)
         }
+        .photosPicker(isPresented: $choosing, selection: $photos, matching: .any(of: [.images, .videos]))
         .onChange(of: photos) {
             guard !photos.isEmpty else { return }
             let chosen = photos
