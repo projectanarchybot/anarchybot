@@ -155,6 +155,7 @@ const en: Words = {
     invalid: 'Check what you typed.',
     busy: 'The last run has not finished yet.',
     server: 'The server could not do this.',
+    unknown: 'The server could not do this.',
     tooBig: 'Too big for this server.',
     unread: 'I could not open it here: the bot does not see or hear what is in it.',
     full: 'The conversation already has too many files.',

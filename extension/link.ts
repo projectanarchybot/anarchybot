@@ -1,5 +1,5 @@
 /** The key of this extension, the server it is of, and the only channel between the two. */
-import type { ExtensionSaid, ExtensionTold } from '../web/src/lib/protocol'
+import { CONTRACT, type ExtensionSaid, type ExtensionTold } from '../web/src/lib/protocol'
 
 export type Linked = { server: string; key: string }
 
@@ -27,7 +27,7 @@ export type Channel = { say(said: ExtensionSaid): void; close(): void }
 /** `first` says who this is: a code, or the key. `closed` is told only of an end that was not asked for. */
 export function channel(server: string, first: ExtensionSaid, told: (heard: ExtensionTold) => void, closed: () => void): Channel {
   const socket = new WebSocket(`${server.replace(/^http/, 'ws')}/extension`)
-  socket.onopen = () => socket.send(JSON.stringify(first))
+  socket.onopen = () => socket.send(JSON.stringify({ ...first, contract: CONTRACT }))
   socket.onmessage = ({ data }: MessageEvent<string>) => told(JSON.parse(data) as ExtensionTold)
   socket.onclose = closed
   return {

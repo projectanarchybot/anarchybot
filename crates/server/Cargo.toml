@@ -28,6 +28,7 @@ anarchy-store.workspace = true
 anarchy-tools.workspace = true
 anyhow.workspace = true
 axum = { workspace = true, features = ["query"] }
+base64.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
@@ -37,6 +38,7 @@ hyper-util = { workspace = true, features = ["server", "service"] }
 instant-acme.workspace = true
 jiff.workspace = true
 rcgen.workspace = true
+ring.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true

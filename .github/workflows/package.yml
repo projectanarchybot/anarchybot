@@ -1,9 +1,10 @@
 name: Package
 
-# What people install. Only a tag of a version is published; the rest is built, tried and thrown away.
+# What people install. A tag of a version leaves a draft of its release, which the owner signs and
+# publishes (docs/publishing.md); the rest is built, tried and thrown away.
 on:
   push:
-    branches: [main, empacotar]
+    branches: [main, empacotar, versoes-base]
     tags: ['v*']
   workflow_dispatch:
 
@@ -15,18 +16,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  version:
+    name: The number of the release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      jumps: ${{ steps.jumps.outputs.jumps }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: A tag is the number of Cargo.toml, above the last published
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: >
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft,isPrerelease
+          | node .github/scripts/release.mjs tag "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - id: jumps
+        run: echo "jumps=$(node .github/scripts/release.mjs jumps)" >> "$GITHUB_OUTPUT"
+
   screen:
     name: Screen
+    needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
         working-directory: web
     steps:
-      - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *checkout
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -83,16 +107,10 @@ jobs:
         include:
           - { name: linux-x64, os: ubuntu-22.04, archive: tar.gz }
           - { name: linux-arm64, os: ubuntu-22.04-arm, archive: tar.gz }
-          # The Intel machines are the ones GitHub has free: the other program is made there too, but
-          # cannot be tried.
-          # No program that speaks is made for the older Mac, and the voice says so there.
-          - { name: macos-x64, os: macos-26-intel, archive: tar.gz, voice: unable }
-          - { name: macos-arm64, os: macos-26-intel, archive: tar.gz, target: aarch64-apple-darwin, library: Darwin-arm64 }
           - { name: windows-x64, os: windows-2025, archive: zip }
     runs-on: ${{ matrix.os }}
-    # The program for the newer Mac, made on the older one, takes the longest.
     timeout-minutes: 80
-    steps:
+    steps: &program
       - *checkout
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -201,6 +219,25 @@ jobs:
           name: anarchy-bot-${{ matrix.name }}-setup
           path: target/release/anarchy-bot-setup-x64.exe
           retention-days: 7
+
+  # Apart, and only when the repository says GitHub gives it Mac machines: waiting for one that does
+  # not come would hold the release.
+  mac:
+    name: Program for ${{ matrix.name }}
+    needs: screen
+    if: vars.MAC_PACKAGES == 'yes'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The Intel machines are the ones GitHub has free: the other program is made there too, but
+          # cannot be tried. No program that speaks is made for the older Mac, and the voice says so.
+          - { name: macos-x64, os: macos-26-intel, archive: tar.gz, voice: unable }
+          - { name: macos-arm64, os: macos-26-intel, archive: tar.gz, target: aarch64-apple-darwin, library: Darwin-arm64 }
+    runs-on: ${{ matrix.os }}
+    # The program for the newer Mac, made on the older one, takes the longest.
+    timeout-minutes: 80
+    steps: *program
 
   image:
     name: Docker image
@@ -316,21 +353,121 @@ jobs:
       - name: Install, enter, restart, update, go back and remove
         run: sudo env "PATH=$PATH" .github/scripts/server-install-try.sh "${{ matrix.system }}" "anarchy-bot-${{ matrix.program }}.tar.gz"
 
-  publish:
-    name: Publish
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [program, image, server]
+  # Each version that was out, put on the machine of a person and then changed to this one.
+  jump:
+    name: Update from ${{ join(matrix.from, ', ') }}
+    needs: [version, program]
+    if: ${{ !cancelled() && needs.version.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ${{ fromJSON(needs.version.outputs.jumps) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FROM: ${{ join(matrix.from, ' ') }}
+      # Nothing here is debugged, and without the notes of a debugger it is built sooner.
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - *checkout
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: anarchy-bot-linux-x64
+      - run: mkdir new && tar -xzf anarchy-bot-linux-x64.tar.gz -C new
+      - name: The programs that were out
+        run: |
+          for version in $FROM; do
+            mkdir -p "old/$version"
+            if [ "$version" = main ]; then
+              # Before the first release, the program of main stands in for it.
+              git fetch --quiet --depth 1 origin main
+              git worktree add --quiet ../main FETCH_HEAD
+              CARGO_TARGET_DIR=$PWD/target cargo build --locked --manifest-path ../main/Cargo.toml --bin anarchy-bot
+              cp target/debug/anarchy-bot old/main/
+            else
+              gh release download "v$version" --repo "$GITHUB_REPOSITORY" --pattern anarchy-bot-linux-x64.tar.gz --dir "old/$version"
+              tar -xzf "old/$version/anarchy-bot-linux-x64.tar.gz" -C "old/$version"
+            fi
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: What a person has goes to the new program, and back
+        run: |
+          for version in $FROM; do
+            echo "from $version"
+            ANARCHY_JUMP_OLD=$PWD/old/$version/anarchy-bot ANARCHY_JUMP_NEW=$PWD/new/anarchy-bot \
+              cargo test --locked -p engine-lab --test server -- --ignored --exact \
+              jump::what_a_person_has_goes_to_the_new_program_and_back
+          done
+
+  # Everything a release holds, made and rehearsed up to the point of creating it.
+  assemble:
+    name: The release, ready to sign
+    needs: [program, mac, image, server, jump]
+    if: >-
+      !cancelled() && needs.program.result == 'success' && needs.image.result == 'success'
+      && needs.server.result == 'success' && needs.jump.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - *node
+      - run: npm ci --prefix web --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: anarchy-bot-*
+          merge-multiple: true
+          path: files
+      - name: The installer of a server carries the public keys
+        run: |
+          keys=$(grep -v -e '^#' -e '^$' crates/server/release-keys.txt | tr '\n' ' ' | sed 's/ $//')
+          sed "s|^keys=''\$|keys='$keys'|" docker/install-server.sh > files/install-server.sh
+      - name: The file of the release and the sums
+        run: |
+          node .github/scripts/release.mjs channel files
+          cd files && sha256sum *.tar.gz *.zip *.exe install-server.sh > SHA256SUMS
+      - name: It can be signed, tried with a key made and thrown away here
+        run: |
+          cp -r files "$RUNNER_TEMP/rehearsal" && cd "$RUNNER_TEMP/rehearsal"
+          sign=$GITHUB_WORKSPACE/release/sign.sh
+          sed -i 's/"pt": ""/"pt": "ensaio"/; s/"en": ""/"en": "rehearsal"/' stable.json
+          sh "$sign" keys "$RUNNER_TEMP/key" > keys
+          sh "$sign" sign "$RUNNER_TEMP/key" stable.json SHA256SUMS
+          sh "$sign" check stable.json keys
+          sh "$sign" check SHA256SUMS keys
+          rm "$RUNNER_TEMP/key"
+      - name: A release without the programs of Mac says so
+        if: needs.mac.result != 'success'
+        run: |
+          echo '::warning::This release has no program for Mac: a server on a Mac finds nothing newer.'
+          echo 'No program for Mac in this release: a server on a Mac finds nothing newer.' >> "$GITHUB_STEP_SUMMARY"
+      - name: What published/ becomes once this is out
+        run: node .github/scripts/release.mjs record record
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: files
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: published
+          path: record
+          retention-days: 90
+
+  # Public only once the owner signed it on their computer and publishes it.
+  draft:
+    name: Draft of the release
+    if: startsWith(github.ref, 'refs/tags/v') && !cancelled() && needs.assemble.result == 'success'
+    needs: assemble
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - *checkout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: anarchy-bot-*
-          merge-multiple: true
-      - run: cp docker/install-server.sh . && sha256sum *.tar.gz *.zip *.exe install-server.sh > SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes *.tar.gz *.zip *.exe install-server.sh SHA256SUMS
+          name: release
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes ./*
         env:
           GH_TOKEN: ${{ github.token }}

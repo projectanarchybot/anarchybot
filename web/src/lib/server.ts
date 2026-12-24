@@ -1,5 +1,7 @@
 import {
   ANSWERED_IN,
+  CONTRACT,
+  LEAST_CONTRACT,
   Refusal,
   type Command,
   type Connection,
@@ -133,6 +135,10 @@ export class LiveServer implements Connection {
     if (!('caches' in window) || !(await caches.has(KEPT))) return
     const { keptSendings } = await pieces()
     for (const { id, file, to } of await keptSendings()) void this.#sendPieces(to, file, id)
+  }
+
+  settled(): boolean {
+    return this.#waiting.size === 0 && this.#held.size === 0 && this.#stopping.size === 0
   }
 
   open(conversationId: string): void {
@@ -370,7 +376,7 @@ export class LiveServer implements Connection {
     this.#socket = socket
     socket.binaryType = 'arraybuffer'
     socket.onopen = () => {
-      this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
+      this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, contract: CONTRACT, least: LEAST_CONTRACT, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
       this.#writeLook()
       if (this.#watched !== undefined) this.#writeWatched()
       for (const waiting of this.#waiting.values()) {
@@ -536,7 +542,8 @@ export class LiveServer implements Connection {
       this.#me = frame.me
       this.#welcomedAt = Date.now()
       remembered.write(ENTERED_KEY, 'yes')
-      this.#emit({ type: 'link', link: { state: 'online' } })
+      const renew = (frame.version !== undefined && frame.version !== __VERSION__) || (frame.contract ?? 1) < LEAST_CONTRACT
+      this.#emit({ type: 'link', link: { state: 'online', ...(renew && { renew: frame.version ?? '' }) } })
     } else if (frame.type === 'reply') {
       this.#settle(frame)
     } else if (frame.type === 'call') {
@@ -553,7 +560,8 @@ export class LiveServer implements Connection {
         }
       }
       else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
-      else if (frame.type !== 'appearance' && frame.type !== 'arranged' && frame.type !== 'phone') this.#shown.set(frame.conversationId, frame.seq)
+      // What this page does not know of is of no conversation it shows.
+      else if ('conversationId' in frame) this.#shown.set(frame.conversationId, frame.seq)
       this.#emit(frame.type === 'workspace' && this.#me ? { ...frame, workspace: { ...frame.workspace, me: this.#me } } : frame)
     }
   }

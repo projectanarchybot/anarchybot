@@ -91,7 +91,7 @@
 <!-- Prevented, so that a dialog the recording is in stays open. -->
 <svelte:window onkeydown={(event) => event.key === 'Escape' && !understanding && (event.preventDefault(), onclose())} />
 
-<div class="flex flex-col gap-2.5">
+<div class="flex flex-col gap-2.5" data-recording>
   {#if problem}
     <Alert class="flex items-center gap-3">
       <span class="min-w-0 flex-1">{problem}</span>

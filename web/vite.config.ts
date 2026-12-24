@@ -6,6 +6,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import tailwindcss from '@tailwindcss/vite'
 import type { Plugin, Rollup } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { VERSION } from './version'
 
 // The server sends the same rules. Tested here so that nothing on the page ever needs an exception.
 const contentSecurityPolicy = readFileSync(new URL('./content-security-policy.txt', import.meta.url), 'utf8').trim()
@@ -106,6 +107,7 @@ function firstScreen(): (id: string, modules: Modules) => string | null {
 }
 
 export default defineConfig({
+  define: { __VERSION__: JSON.stringify(VERSION) },
   plugins: [svelte(), tailwindcss(), together, worker, compressed],
   build: {
     target: 'baseline-widely-available',

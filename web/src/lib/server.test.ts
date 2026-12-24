@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Message, Reason, ServerEvent, ServerFrame, TabFrame } from './protocol'
+import { CONTRACT, LEAST_CONTRACT, type Message, type Reason, type ServerEvent, type ServerFrame, type TabFrame } from './protocol'
 import { LiveServer, liveAddress } from './server'
 
 class FakeSocket {
@@ -108,10 +108,10 @@ it('follows the page in being secure or not', () => {
   expect(liveAddress({ protocol: 'https:', host: 'there' })).toBe('wss://there/live')
 })
 
-/** The time zone the tab says it is in. */
-const zone: unknown = expect.any(String)
+/** What every `start` says besides what the tab shows: its time zone and the contract it speaks. */
+const greeting = { zone: expect.any(String) as unknown, contract: CONTRACT, least: LEAST_CONTRACT }
 const greetedThenOpened = [
-  { type: 'start', zone, open: [] },
+  { type: 'start', ...greeting, open: [] },
   { type: 'open', request: 1, conversationId: 'c1' },
 ]
 
@@ -132,7 +132,7 @@ describe('every connection', () => {
     await fall()
     vi.advanceTimersByTime(300)
     socket().accept()
-    expect(socket().sent[0]).toEqual({ type: 'start', run: 'a', zone, open: [{ id: 'c1', seq: 7 }, { id: 'c2' }] })
+    expect(socket().sent[0]).toEqual({ type: 'start', run: 'a', ...greeting, open: [{ id: 'c1', seq: 7 }, { id: 'c2' }] })
   })
 
   it('forgets how far it was when the server is another run', async () => {
@@ -145,7 +145,7 @@ describe('every connection', () => {
     await fall()
     vi.advanceTimersByTime(600)
     socket().accept('b')
-    expect(socket().sent[0]).toEqual({ type: 'start', run: 'b', zone, open: [{ id: 'c1' }] })
+    expect(socket().sent[0]).toEqual({ type: 'start', run: 'b', ...greeting, open: [{ id: 'c1' }] })
   })
 
   it('sends again, in order, only what had no reply', async () => {
@@ -289,7 +289,7 @@ describe('replies', () => {
     await fall()
     vi.advanceTimersByTime(300)
     socket().accept()
-    expect(socket().sent).toEqual([{ type: 'start', run: 'a', zone, open: [] }])
+    expect(socket().sent).toEqual([{ type: 'start', run: 'a', ...greeting, open: [] }])
   })
 })
 
@@ -331,7 +331,7 @@ describe('the project of the tab', () => {
     await changed
     started()
     socket().accept()
-    expect(socket().sent[0]).toEqual({ type: 'start', projectId: 'loja', zone, open: [] })
+    expect(socket().sent[0]).toEqual({ type: 'start', projectId: 'loja', ...greeting, open: [] })
   })
 
   it('stays the one on screen after the connection falls, without being a choice', async () => {
@@ -341,7 +341,7 @@ describe('the project of the tab', () => {
     await fall()
     vi.advanceTimersByTime(300)
     socket().accept()
-    expect(socket().sent[0]).toEqual({ type: 'start', run: 'a', projectId: 'site', zone, open: [] })
+    expect(socket().sent[0]).toEqual({ type: 'start', run: 'a', projectId: 'site', ...greeting, open: [] })
     expect(kept.has('project')).toBe(false)
   })
 })
@@ -540,5 +540,41 @@ describe('a message waiting for a file when the page is loaded again', () => {
     await vi.advanceTimersByTimeAsync(100)
     expect(FakeRequest.made).toHaveLength(0)
     expect(waitingKept()).toBe(1)
+  })
+})
+
+describe('a server of another version', () => {
+  const linked = () => events.flatMap((event) => (event.type === 'link' ? [event.link] : []))
+
+  it.each([
+    ['of this version', { version: __VERSION__, contract: CONTRACT }, undefined],
+    ['that says nothing of itself', {}, undefined],
+    ['of another version', { version: '99.0.0', contract: CONTRACT }, '99.0.0'],
+    ['too old for this page', { contract: LEAST_CONTRACT - 1 }, ''],
+  ])('%s', (_, said, renew) => {
+    started()
+    socket().accept()
+    socket().receive({ type: 'welcome', run: 'b', ...said })
+    expect(linked().at(-1)).toEqual({ state: 'online', ...(renew !== undefined && { renew }) })
+  })
+
+  it('may send what this page does not know of, which is left alone', async () => {
+    started()
+    socket().accept()
+    socket().receive({ type: 'somethingNew', seq: 1 } as unknown as ServerFrame)
+    await drop()
+    vi.advanceTimersByTime(300)
+    socket().accept()
+    expect(socket().sent[0]).toEqual({ type: 'start', run: 'a', ...greeting, open: [] })
+  })
+
+  it('is not left behind while something asked of it has no answer', () => {
+    const server = started()
+    socket().accept()
+    expect(server.settled()).toBe(true)
+    server.open('c1')
+    expect(server.settled()).toBe(false)
+    socket().receive({ type: 'reply', request: 1 })
+    expect(server.settled()).toBe(true)
   })
 })

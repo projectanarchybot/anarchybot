@@ -42,6 +42,7 @@ import type {
 } from './protocol'
 import { apps, menuOf, type AppKey } from './apps'
 import { Newest } from './newest'
+import { renewWhenQuiet } from './renew'
 import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
 import { botState, type BotState } from './state'
 import { watchLook, wear } from './preferences'
@@ -257,6 +258,19 @@ export class App {
 
   #startMenu(): void {
     void this.ask({ type: 'startMenu', keys: menuOf(this.bar) }).catch(() => {})
+  }
+
+  /** What loading the page again would throw away or cut short, apart from what the screen shows. */
+  #wouldLose(): boolean {
+    return (
+      this.call !== undefined ||
+      this.notetaking !== undefined ||
+      this.#ask !== undefined ||
+      this.newRequest !== '' ||
+      this.#connection.settled?.() === false ||
+      [...this.#conversations.values()].some((one) => one.draft !== '' || one.quoting.length > 0) ||
+      (this.current?.activities.some((one) => one.state === 'working' || one.state === 'queued') ?? false)
+    )
   }
 
   #arranged(order: Arrangement): void {
@@ -650,6 +664,7 @@ export class App {
     if (event.type === 'link') {
       const back = event.link.state === 'online' && this.link.state === 'offline'
       this.link = event.link
+      if (event.link.state === 'online' && event.link.renew !== undefined) renewWhenQuiet(event.link.renew, () => this.#wouldLose())
       this.justBack = back
       if (back) {
         setTimeout(() => (this.justBack = false), BACK_STAYS_MS)

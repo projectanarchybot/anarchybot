@@ -4,7 +4,7 @@ on:
   push:
     # It takes long, so only where the app is changed, where work is joined and in what is out.
     # A commit with nothing in it matches no path: only a change under these runs it again.
-    branches: ['android*', 'juntar-*', main]
+    branches: ['android*', 'juntar-*', main, versoes-base]
     paths:
       - 'android/**'
       - 'native/**'

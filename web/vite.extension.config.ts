@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type BuildOptions, type Plugin } from 'vite'
+import { VERSION } from './version'
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)))
 
@@ -18,8 +19,9 @@ const asFunction: Plugin = {
 const asWritten: Plugin = {
   name: 'as-written',
   generateBundle() {
+    const manifest = { ...JSON.parse(String(read('../extension/manifest.json'))), version: VERSION }
+    this.emitFile({ type: 'asset', fileName: 'manifest.json', source: JSON.stringify(manifest, undefined, 2) })
     const files: Record<string, string> = {
-      'manifest.json': '../extension/manifest.json',
       '_locales/en/messages.json': '../extension/_locales/en/messages.json',
       '_locales/pt_BR/messages.json': '../extension/_locales/pt_BR/messages.json',
       'theme.js': './public/theme.js',
@@ -44,6 +46,7 @@ export default defineConfig(({ mode }) => {
         output: { entryFileNames: ({ name }) => (name === 'background' ? '[name].js' : 'assets/[name]-[hash].js') },
       }
   return {
+    define: { __VERSION__: JSON.stringify(VERSION) },
     plugins: [asFunction, ...(page ? [] : [svelte(), tailwindcss(), asWritten])],
     publicDir: false,
     build: {

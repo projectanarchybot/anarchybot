@@ -9,6 +9,7 @@ mod calls;
 mod care;
 mod checkup;
 mod connection;
+mod contract;
 mod desk;
 mod entry;
 mod extension;
@@ -197,8 +198,10 @@ pub struct IncludedAi {
 pub struct Updates {
     /// The file of this program. The one that runs when absent.
     pub program: Option<PathBuf>,
-    /// Another place that tells of the releases, of this machine, to test with.
+    /// Another place of the releases, of this machine, to test with.
     pub releases: Option<String>,
+    /// The public keys that sign those, in the place of the ones the program carries.
+    pub keys: Option<String>,
     /// Inside a container the program is changed with its image.
     pub contained: bool,
 }
@@ -401,8 +404,13 @@ impl Server {
             Some(program) => program,
             None => std::env::current_exe()?,
         };
-        let program =
-            updating::Program::new(program, config.updates.releases, config.updates.contained)?;
+        let program = updating::Program::new(
+            program,
+            config.updates.releases,
+            config.updates.keys,
+            config.updates.contained,
+            data.join("update"),
+        )?;
 
         let preview_port = bound_to(previews.as_ref())?;
         let pairs = preview_port.map_or_else(Vec::new, |preview_port| {
