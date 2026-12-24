@@ -2,11 +2,13 @@
 package anarchy.app.ui
 
 import anarchy.shared.generated.Art
+import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -184,11 +186,32 @@ fun Pick(
     modifier: Modifier = Modifier,
     /** What shows before anything is chosen. */
     unchosen: String = name,
+    /** Drawn before what is chosen, as the face of a bot. */
+    lead: (@Composable () -> Unit)? = null,
     choose: (String) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val shown = options.find { it.first == chosen }?.second.orEmpty()
-    Button(shown.ifEmpty { unchosen }, { open = true }, modifier.fillMaxWidth().semantics { contentDescription = "$name: $shown" })
+    val colors = LocalColors.current
+    val shape = RoundedCornerShape(14.dp)
+    // A field with an arrow, as every such choice of the web (`control`): not a button.
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(colors.field)
+            .border(1.dp, colors.outline, shape)
+            .clickable(role = Role.DropdownList) { open = true }
+            .semantics { contentDescription = "$name: $shown" }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        Arrangement.spacedBy(10.dp),
+        Alignment.CenterVertically,
+    ) {
+        lead?.invoke()
+        Say(shown.ifEmpty { unchosen }, Modifier.weight(1f))
+        Icon(Icons.chevronDown, colors.muted, size = 16.dp)
+    }
     if (open) {
         Sheet(name, { open = false }) {
             options.forEach { (value, text) ->
