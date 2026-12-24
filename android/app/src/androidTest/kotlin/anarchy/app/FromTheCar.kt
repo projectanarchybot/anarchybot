@@ -68,13 +68,23 @@ class FromTheCar(
             ?.toString()
             .orEmpty()
 
+    /** The action as it was seen: the notice may be posted again between two looks. */
+    private fun awaitAction(
+        otherwise: String,
+        tag: String,
+        semantic: Int,
+    ): NotificationCompat.Action {
+        var seen: NotificationCompat.Action? = null
+        until(otherwise) { action(tag, semantic).also { seen = it } != null }
+        return requireNotNull(seen)
+    }
+
     /** As the car does: what was said is written into the intent of the action of reply. */
     private fun answerByVoice(
         tag: String,
         said: String,
     ) {
-        until("no notice to answer by voice") { action(tag, NotificationCompat.Action.SEMANTIC_ACTION_REPLY) != null }
-        val reply = requireNotNull(action(tag, NotificationCompat.Action.SEMANTIC_ACTION_REPLY))
+        val reply = awaitAction("no notice to answer by voice", tag, NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
         val filled = Intent()
         val results = Bundle().apply { putCharSequence(AnswerReceiver.SAID, said) }
         RemoteInput.addResultsToIntent(requireNotNull(reply.remoteInputs), filled, results)
@@ -121,8 +131,8 @@ class FromTheCar(
         // The end of that answer is a notice of its own, which would come after the one read here.
         until("the end of what was asked by voice was not told") { lastSaid(talk) == words.botState["done"] }
 
-        until("no action to mark as read") { action(talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ) != null }
-        requireNotNull(action(talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)?.actionIntent).send()
+        val read = awaitAction("no action to mark as read", talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+        requireNotNull(read.actionIntent).send()
         until("the notice read in the car stayed") { notice(talk) == null }
     }
 
