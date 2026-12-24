@@ -25,7 +25,7 @@ form.addEventListener('submit', event => {
 
 impl Tab {
     /// Everything that came, from `frames` to the first that says this, as one text.
-    async fn told(&mut self, mut frames: Vec<Value>, said: &str) -> Result<String> {
+    pub(super) async fn told(&mut self, mut frames: Vec<Value>, said: &str) -> Result<String> {
         while !frames.iter().any(|frame| frame.to_string().contains(said)) {
             frames.push(self.next().await?);
         }

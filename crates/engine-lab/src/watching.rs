@@ -136,10 +136,57 @@ impl Watching {
 ///
 /// Fails when Python does.
 pub async fn serve_folder(folder: &Path) -> Result<(Child, String)> {
+    let arguments = ["-m", "http.server", "0", "--bind", "127.0.0.1"];
+    served_from(folder, &arguments).await
+}
+
+/// Hands on to `port` of this machine whatever reaches a process working in `folder`, so that a
+/// site the test serves is an app of the project there. Ends when dropped.
+///
+/// # Errors
+///
+/// Fails when Python does.
+pub async fn forward_from(folder: &Path, port: &str) -> Result<(Child, String)> {
+    served_from(folder, &["-c", FORWARD, port]).await
+}
+
+/// Says where it listens as `http.server` does, between parentheses.
+const FORWARD: &str = r#"
+import socket, socketserver, sys, threading
+
+def pipe(here, there):
+    try:
+        while data := here.recv(65536):
+            there.sendall(data)
+    except OSError:
+        pass
+    try:
+        there.shutdown(socket.SHUT_WR)
+    except OSError:
+        pass
+
+class One(socketserver.BaseRequestHandler):
+    def handle(self):
+        with socket.create_connection(("127.0.0.1", int(sys.argv[1]))) as there:
+            back = threading.Thread(target=pipe, args=(there, self.request))
+            back.start()
+            pipe(self.request, there)
+            back.join()
+
+class Server(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+
+server = Server(("127.0.0.1", 0), One)
+print("(http://127.0.0.1:%d/)" % server.server_address[1])
+server.serve_forever()
+"#;
+
+async fn served_from(folder: &Path, arguments: &[&str]) -> Result<(Child, String)> {
     // Windows has it by the shorter name alone.
     let python = if cfg!(windows) { "python" } else { "python3" };
     let mut server = Command::new(python)
-        .args(["-u", "-m", "http.server", "0", "--bind", "127.0.0.1"])
+        .arg("-u")
+        .args(arguments)
         .current_dir(folder)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

@@ -20,7 +20,7 @@ use super::{
 /// Only in the text of one message.
 const WITHIN: &str = "segredo-do-corpo";
 
-fn account(server: &FakeMail, password: &str) -> NewMailAccount {
+pub(super) fn account(server: &FakeMail, password: &str) -> NewMailAccount {
     let at = |port| {
         Some(MailServer {
             host: "127.0.0.1".to_owned(),
@@ -38,7 +38,7 @@ fn account(server: &FakeMail, password: &str) -> NewMailAccount {
 }
 
 /// A message of `from`, with other headers as lines of their own.
-fn message(from: &str, subject: &str, more: &str, text: &str) -> String {
+pub(super) fn message(from: &str, subject: &str, more: &str, text: &str) -> String {
     format!(
         "From: {from}\nTo: ana@example.com\nSubject: {subject}\n\
          Date: Mon, 21 Dec 2026 10:00:00 +0000\n{more}Content-Type: text/plain; charset=utf-8\n\

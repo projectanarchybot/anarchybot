@@ -11,6 +11,7 @@ mod oauth;
 mod page;
 mod processes;
 mod serving;
+mod shop;
 mod team;
 mod watching;
 
@@ -41,8 +42,9 @@ pub use oauth::{Deeds, FakeSignIn, Ways};
 pub use page::FakePage;
 pub use processes::{runs, until_stopped};
 pub use serving::Serving;
+pub use shop::{FakeShop, Then};
 pub use team::{Team, events_until, request};
-pub use watching::{Came, Watching, serve_folder};
+pub use watching::{Came, Watching, forward_from, serve_folder};
 
 /// The SHA-256 of `bytes`, as the sites that publish a program write it.
 #[must_use]

@@ -7,7 +7,7 @@ use std::{
     collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use anarchy_browser::{Request, browser_tools};
@@ -45,7 +45,10 @@ use crate::{
     recipes::tools::{Learner, RECIPE, recipe_tool},
     reports::{ReportRequest, Researcher, report_tools},
     shelf::tools::{Bench, ShelfRequest, shelf_tools},
-    sites::tools::{self as site_tools, SiteDesk, SiteRequest},
+    sites::{
+        entering::PersonCall,
+        tools::{self as site_tools, SiteDesk, SiteRequest},
+    },
     skills::tools::{self as skill, SkillDesk, SkillRequest, skill_tools},
     tables::tools::{TableDesk, TablesRequest, table_tools},
     team::{AskRequest, Envoy, Mates},
@@ -348,6 +351,8 @@ pub(crate) enum Use {
         desk: Arc<SiteDesk>,
         /// What it was judged to do.
         judged: Action,
+        /// Set when the use ends with the person having to sign in themselves.
+        called: Arc<OnceLock<PersonCall>>,
     },
     /// The rest of an answer too long to have gone whole.
     Kept {
@@ -453,7 +458,8 @@ impl Use {
                 request,
                 desk,
                 judged,
-            } => desk.run(request, judged).await,
+                called,
+            } => desk.run(request, judged, &called).await,
             Self::Kept {
                 number,
                 wanted,
@@ -465,6 +471,14 @@ impl Use {
     /// What it answers is to be followed, and goes whole however long it is.
     pub(crate) fn is_instructions(&self) -> bool {
         matches!(self, Self::Skill { .. })
+    }
+
+    /// Where a use says that the person is to be called, for the one that may.
+    pub(crate) fn may_call(&self) -> Option<Arc<OnceLock<PersonCall>>> {
+        match self {
+            Self::Site { called, .. } => Some(Arc::clone(called)),
+            _ => None,
+        }
     }
 }
 
@@ -863,6 +877,7 @@ impl Toolbox {
                 request: request.map_err(ToolReply::failed)?,
                 desk: Arc::clone(desk),
                 judged: call.action.clone(),
+                called: Arc::default(),
             });
         }
         if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {

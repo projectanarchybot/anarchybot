@@ -46,6 +46,36 @@ function (spec, ...held) {
       .toLowerCase()
   const attribute = (element, name) => Element.prototype.getAttribute.call(element, name)
 
+  // Words only the field of a code of entry has, also when it hides what is typed.
+  const ONE_TIME = /one.?time|\botp\b|totp|\b2fa\b|verification code|authentication code|c[oó]digo de verifica/
+  const ENTRY_CODE = /two.?(factor|step)|\bmfa\b|verification|verifica[cç][aã]o|authenticat|autentica|passcode|security.?code|c[oó]digo de (seguran|acesso|confirma|entrada)/
+  // Never a code of entry: another kind of code, or a proof of being human, which is the person's.
+  const OTHER_CODE = /postal|zip|\bcep\b|coupon|cupom|promo|discount|desconto|gift|voucher|referral|indica|card|cart[aã]o|cvv|cvc|country|area|\bddd\b|barcode|captcha/
+  const typed = (field) => ['text', 'tel', 'number'].includes(field.type)
+  const isCode = (field) => {
+    const said = words(field)
+    if (OTHER_CODE.test(said) || hints(field).some((hint) => hint.startsWith('cc-') || hint === 'postal-code')) return false
+    if (hints(field).includes('one-time-code')) return typed(field) || field.type === 'password'
+    if (field.type === 'password') return ONE_TIME.test(said)
+    if (!typed(field)) return false
+    const alone = [field.name, field.id, field.placeholder, attribute(field, 'aria-label')].some((one) => /^\s*(code|c[oó]digo)\s*$/i.test(one ?? ''))
+    return alone || ONE_TIME.test(said) || ENTRY_CODE.test(said)
+  }
+  // The field of a code among these, or the boxes that take it one digit each.
+  const codeFields = (fields) => {
+    const boxes = fields.filter((field) => field.maxLength === 1 && (typed(field) || field.type === 'password') && open(field))
+    const row = boxes.filter((field) => field.form === boxes[0].form)
+    if (row.length >= 4 && row.length <= 8) {
+      const around = (row[0].form ?? row[0].ownerDocument.body).innerText.toLowerCase()
+      if (row.some(isCode) || ONE_TIME.test(around) || ENTRY_CODE.test(around) || /c[oó]digo|\bcode\b/.test(around)) return row
+    }
+    const one = fields.find((field) => isCode(field) && open(field))
+    return one ? [one] : []
+  }
+  // What a page says of a password it did not take.
+  const REFUSED =
+    /(senha|usu[aá]rio|e-?mail|credenciais|password|credentials|login)[^.\n]{0,40}(incorret|inv[aá]lid|errad|n[aã]o (confere|reconhecid)|wrong|incorrect|invalid|not (match|recognized))|(incorrect|invalid|wrong) (password|credentials|login|e-?mail|username)/i
+
   // The amount is what the buttons of the form and the lines of the total say.
   const amountTexts = (form) => {
     const buttons = [...form.querySelectorAll('button, input[type=submit]')]
@@ -101,7 +131,7 @@ function (spec, ...held) {
       }
     }
     walk(document)
-    const nameable = (field) => ['text', 'email', 'tel'].includes(field.type)
+    const nameable = (field) => ['text', 'email', 'tel'].includes(field.type) && !isCode(field)
     const nameBefore = (password) =>
       fields
         .slice(0, fields.indexOf(password))
@@ -114,11 +144,15 @@ function (spec, ...held) {
       found.push(field)
     }
 
-    if (spec.want === 'signIn') {
-      const password = fields.find((field) => field.type === 'password' && !hints(field).includes('new-password') && open(field))
+    if (spec.want === 'code') {
+      for (const field of codeFields(fields)) take('code', field)
+    } else if (spec.want === 'signIn') {
+      const password = fields.find((field) => field.type === 'password' && !hints(field).includes('new-password') && !isCode(field) && open(field))
       if (password) {
         take('user', nameBefore(password))
         take('password', password)
+        // A way in that asks for the code together with the password.
+        for (const field of codeFields(fields.filter((field) => field.form === password.form))) take('code', field)
       } else {
         // A way in that asks for the name first.
         take(
@@ -131,6 +165,7 @@ function (spec, ...held) {
               open(field),
           ),
         )
+        for (const field of codeFields(fields)) take('code', field)
       }
     } else if (spec.want === 'newPassword') {
       let passwords = fields.filter((field) => field.type === 'password' && !hints(field).includes('current-password') && open(field))
@@ -189,7 +224,13 @@ function (spec, ...held) {
 
     const user = found[roles.indexOf('user')]?.value ?? ''
     const texts = spec.want === 'card' && found.length ? amountTexts(found[0].form) : []
-    return [JSON.stringify({ status: found.length ? 'found' : 'none', roles, user, texts }), ...found]
+    // Whether the way in looks like one that did not take what was written.
+    const password = found[roles.indexOf('password')]
+    const wrong =
+      spec.want === 'signIn' &&
+      password !== undefined &&
+      (password.value === '' || attribute(password, 'aria-invalid') === 'true' || REFUSED.test(password.ownerDocument.body.innerText))
+    return [JSON.stringify({ status: found.length ? 'found' : 'none', roles, user, texts, wrong }), ...found]
   }
 
   const form = held[0].form
@@ -219,9 +260,14 @@ function (spec, ...held) {
     }
     for (const type of ['input', 'change']) field.dispatchEvent(new Event(type, { bubbles: true, composed: true }))
   }
+  // A code split into boxes goes one digit to each.
+  const boxes = spec.roles.filter((role) => role === 'code').length
+  if (boxes > 1 && spec.values.code && spec.values.code[0].length !== boxes) return { status: 'moved' }
+  let box = 0
   for (const [at, field] of held.entries()) {
     const role = spec.roles[at]
-    const values = spec.values[role]
+    let values = spec.values[role]
+    if (role === 'code' && values && boxes > 1) values = [values[0][box++]]
     if (!values || (role === 'user' && spec.want === 'newPassword' && field.value)) continue
     // Stays hidden even if the page shows it as text.
     if (role === 'password') field.style.setProperty('-webkit-text-security', 'disc', 'important')

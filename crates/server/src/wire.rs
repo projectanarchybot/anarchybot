@@ -492,6 +492,10 @@ pub(crate) enum Command {
         /// Without one, the password stays as it is.
         password: Option<Secret>,
         agent_ids: Vec<AgentId>,
+        /// The key of an authenticator app. Empty takes away the one kept; without one it stays.
+        code_key: Option<Secret>,
+        /// Whether the code that comes by e-mail is read; without it, as it was.
+        by_mail: Option<bool>,
     },
     RemoveSitePassword {
         id: SitePasswordId,

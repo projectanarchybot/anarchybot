@@ -1,16 +1,17 @@
 //! The tools by which a bot has something written into the page it has open. It names no site and
 //! is told no value: the server looks at where the page is and writes what the person kept for it.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use anarchy_browser::{Details, Fill, Filled, Unfilled, Want};
 use anarchy_engine::{Action, OfferedTool, SiteAsk, SiteDeed, ToolReply, text_property};
 use anarchy_store::{
-    AgentId, ConversationId, PersonId, PersonalData, SitePassword, SitePasswordId, TurnId,
+    AgentId, ConversationId, PersonId, PersonalData, SecondChange, SitePassword, SitePasswordId,
+    TurnId,
 };
 use serde::Deserialize;
 
-use super::{password_id, user_of};
+use super::{entering::PersonCall, password_id, user_of};
 use crate::{Inner, log, prompt, toolbox::asker_of, vault::Secret};
 
 pub(crate) const TOOLS: [&str; 4] = [
@@ -53,7 +54,9 @@ pub(crate) fn site_tools() -> Vec<OfferedTool> {
             TOOLS[0],
             "Signs in on the page your browser shows, for the person: fills the password they \
              keep for this site, or asks them for it in the conversation. You never see it. Use \
-             it instead of asking for a password or handing the browser over.",
+             it instead of asking for a password or handing the browser over, and call it again \
+             when the page then asks for a sign-in code: it writes the code, or calls the \
+             person.",
             &[],
         ),
         tool(
@@ -90,7 +93,7 @@ pub(crate) struct SiteDesk {
     pub(crate) agent: AgentId,
 }
 
-fn failed(what: &str, error: &crate::CoreError) -> String {
+pub(super) fn failed(what: &str, error: &crate::CoreError) -> String {
     log(what, error);
     "It could not be done.".to_owned()
 }
@@ -130,7 +133,7 @@ fn new_password() -> Option<Secret> {
 
 impl SiteDesk {
     /// The window and the profile of the browser this turn uses now.
-    async fn names(&self) -> Result<(String, String), String> {
+    pub(super) async fn names(&self) -> Result<(String, String), String> {
         let person = self.person().await?;
         let profile = self.inner.browser_profile(&self.agent, Some(&person)).await;
         let profile = profile.map_err(|error| format!("Nothing was done: {error}."))?;
@@ -149,7 +152,11 @@ impl SiteDesk {
         shown.ok_or_else(|| NO_PAGE.to_owned())
     }
 
-    async fn survey(&self, site: &str, want: Want) -> Result<anarchy_browser::Survey, String> {
+    pub(super) async fn survey(
+        &self,
+        site: &str,
+        want: Want,
+    ) -> Result<anarchy_browser::Survey, String> {
         let (conversation, agent) = self.names().await?;
         let browsers = &self.inner.browsers;
         browsers
@@ -158,7 +165,7 @@ impl SiteDesk {
             .map_err(unwritten)
     }
 
-    async fn fill(&self, site: &str, fill: Fill<'_>) -> Result<Filled, String> {
+    pub(super) async fn fill(&self, site: &str, fill: Fill<'_>) -> Result<Filled, String> {
         let (conversation, agent) = self.names().await?;
         let browsers = &self.inner.browsers;
         browsers
@@ -259,9 +266,14 @@ impl SiteDesk {
         })
     }
 
-    /// Does what was judged, and allowed.
-    pub(crate) async fn run(&self, request: SiteRequest, judged: Action) -> ToolReply {
-        match self.done(request, judged).await {
+    /// Does what was judged, and allowed. `called` is set when only the person can go on.
+    pub(crate) async fn run(
+        &self,
+        request: SiteRequest,
+        judged: Action,
+        called: &OnceLock<PersonCall>,
+    ) -> ToolReply {
+        match self.done(request, judged, called).await {
             Ok((said, page)) => ToolReply::done(format!("{said}\n{}", prompt::marked(&page))),
             Err(why) => ToolReply::failed(why),
         }
@@ -272,6 +284,7 @@ impl SiteDesk {
         &self,
         request: SiteRequest,
         judged: Action,
+        called: &OnceLock<PersonCall>,
     ) -> Result<(&'static str, String), String> {
         let Action::Site {
             deed, site, ask, ..
@@ -292,7 +305,7 @@ impl SiteDesk {
         }
         let person = self.person().await?;
         match deed {
-            SiteDeed::SignIn => self.sign_in(person, &site).await,
+            SiteDeed::SignIn => self.sign_in(person, &site, called).await,
             SiteDeed::NewPassword => {
                 let user = match request {
                     SiteRequest::NewPassword { user } => user,
@@ -304,30 +317,6 @@ impl SiteDesk {
             // A payment is only ever done by the form of its request.
             SiteDeed::Pay => Err("Nothing was paid.".to_owned()),
         }
-    }
-
-    async fn sign_in(
-        &self,
-        person: PersonId,
-        site: &str,
-    ) -> Result<(&'static str, String), String> {
-        let kept = self
-            .inner
-            .password_for(person, site.to_owned(), self.agent.clone())
-            .await
-            .map_err(|error| failed("could not open a password", &error))?;
-        let (user, password) = kept.ok_or("You may no longer use a password of this site.")?;
-        let fill = Fill::SignIn {
-            user: &user,
-            password: password.expose(),
-        };
-        let filled = self.fill(site, fill).await?;
-        let said = if filled.sent {
-            "Filled in and sent. The page now:"
-        } else {
-            "Filled in. Press the button of the page to send it. The page now:"
-        };
-        Ok((said, filled.page))
     }
 
     /// Makes a password, keeps it and only then writes it.
@@ -368,9 +357,11 @@ impl SiteDesk {
             site: site.to_owned(),
             user: user.clone(),
             agent_ids: vec![self.agent.clone()],
+            second: Default::default(),
         };
+        let second = SecondChange::default();
         store
-            .put_site_password(person.clone(), entry, Some(sealed), crate::now())
+            .put_site_password(person.clone(), entry, Some(sealed), second, crate::now())
             .await
             .map_err(|error| failed("could not keep a password", &error.into()))?;
         let fill = Fill::NewPassword {

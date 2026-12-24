@@ -28,7 +28,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc};
 
 pub(crate) use inbound::listen;
-pub(crate) use words::{away_words, news_words, note_words};
+pub(crate) use words::{CallWords, away_words, call_words, news_words, note_words};
 
 use crate::{
     Core, CoreError, Inner, Limit,
@@ -136,6 +136,8 @@ pub(crate) enum FlowNews {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Request,
+    /// A request that only the person signing in on a site in the browser answers.
+    SignInCall,
     Answered,
     Failed,
     RoutineFailed,
@@ -160,7 +162,7 @@ enum Kind {
 impl Kind {
     fn wanted(self, kinds: NoticeKinds) -> bool {
         match self {
-            Self::Request => kinds.requests,
+            Self::Request | Self::SignInCall => kinds.requests,
             Self::Answered | Self::Failed | Self::OutOfUsual => kinds.answers,
             Self::RoutineFailed
             | Self::WatchStopped
@@ -275,6 +277,7 @@ impl Notice {
             return (item.id.to_string(), "#/".to_owned());
         }
         match (&self.conversation_id, self.kind) {
+            (Some(id), Kind::SignInCall) => (id.to_string(), format!("#/navegador/{id}")),
             (Some(id), _) => (id.to_string(), format!("#/conversa/{id}")),
             (None, Kind::NearLimit | Kind::LimitReached) => {
                 ("limit".to_owned(), "#/uso".to_owned())
@@ -425,13 +428,29 @@ impl Inner {
             }
             Happened::Asked(asked) => {
                 let who = self.agent_name(&asked.agent_id).await?;
+                // One made to sign in on a site says so, and why, in place of what was asked.
+                let called = match asked.approval.kind {
+                    StepKind::Handover => {
+                        let id = asked.approval.id.clone();
+                        self.store.called_to_sign_in(id).await?
+                    }
+                    _ => None,
+                };
+                let (kind, about) = match &called {
+                    Some(_) => (
+                        Kind::SignInCall,
+                        asked.approval.reason.clone().unwrap_or_default(),
+                    ),
+                    None => (Kind::Request, buttons::asked_for(&asked)),
+                };
                 Notice {
-                    about: buttons::asked_for(&asked),
+                    about,
+                    person: called,
                     by_hand: by_hand(&asked),
                     conversation_id: Some(asked.conversation_id),
                     approval_id: Some(asked.approval.id),
                     change: asked.approval.change,
-                    ..Notice::of(Kind::Request, who)
+                    ..Notice::of(kind, who)
                 }
             }
             Happened::Ended {
@@ -666,8 +685,8 @@ impl Inner {
         person: PersonId,
         way: &'static str,
     ) -> Result<bool, CoreError> {
-        let urgent =
-            notice.kind == Kind::Request || notice.item.as_ref().is_some_and(|item| item.urgent);
+        let urgent = matches!(notice.kind, Kind::Request | Kind::SignInCall)
+            || notice.item.as_ref().is_some_and(|item| item.urgent);
         if urgent {
             return Ok(false);
         }
@@ -785,7 +804,7 @@ impl Inner {
             let inner = Arc::clone(self);
             let key = Arc::clone(&key);
             let topic = topic(&notice.place().0);
-            let asking = notice.kind == Kind::Request;
+            let asking = matches!(notice.kind, Kind::Request | Kind::SignInCall);
             self.spawn(async move {
                 inner
                     .push_one(&key, subscription, &payload, &topic, asking)
@@ -885,6 +904,7 @@ fn payload(notice: &Notice, with_text: bool, language: Language) -> String {
 fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
     let happened = match notice.kind {
         Kind::Request => words.request,
+        Kind::SignInCall => words.call.needed,
         Kind::Answered => words.answered,
         Kind::Failed => words.failed,
         Kind::RoutineFailed => words.routine_failed,

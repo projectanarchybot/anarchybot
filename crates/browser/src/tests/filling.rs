@@ -106,6 +106,32 @@ const DETAILS: &str = r#"<title>Delivery</title>
 <label>City <input name="city" value="Porto"></label>
 </form>"#;
 
+/// Codes of every other kind, none of them a code of entry.
+const OTHER_CODES: &str = r#"<title>Other codes</title>
+<form method="post">
+<label>CEP <input name="cep"></label>
+<label>Cupom <input name="coupon" placeholder="Código do cupom"></label>
+<label>Código de segurança do cartão <input name="security"></label>
+<label>Digite o código da imagem <input name="captcha"></label>
+<label>Código <input name="zip" autocomplete="postal-code"></label>
+</form>"#;
+
+/// A code of entry typed a digit to a box.
+const BOXES: &str = r#"<title>Boxes</title>
+<form method="post"><p>Enter the code</p>
+<input maxlength="1" size="2"><input maxlength="1" size="2"><input maxlength="1" size="2">
+<input maxlength="1" size="2"><input maxlength="1" size="2"><input maxlength="1" size="2">
+<button>Confirm</button></form>
+<p id="state">waiting</p>
+<script>
+const form = document.forms[0];
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  const typed = [...form.querySelectorAll('input')].map(box => box.value).join('');
+  state.textContent = typed === '482913' ? 'right digits' : 'wrong digits';
+});
+</script>"#;
+
 impl Ground {
     async fn hostile() -> Result<Self> {
         let expected = serde_json::json!(PASSWORD).to_string();
@@ -125,6 +151,8 @@ impl Ground {
                     .route("/new", get(|| async { Html(NEW_ACCOUNT) }))
                     .route("/pay", get(|| async { Html(PAY) }))
                     .route("/details", get(|| async { Html(DETAILS) }))
+                    .route("/other-codes", get(|| async { Html(OTHER_CODES) }))
+                    .route("/boxes", get(|| async { Html(BOXES) }))
                     .route("/framed", get(framed)),
             )
             .await?,
@@ -145,6 +173,7 @@ impl Ground {
         let fill = Fill::SignIn {
             user: "ana",
             password,
+            code: None,
         };
         self.browsers
             .fill("with-nina", "nina", &self.site(), fill)
@@ -208,6 +237,37 @@ async fn a_value_written_letter_by_letter_is_not_read_nor_pictured() -> Result<(
     assert!(page.contains("letter by letter"), "{page}");
     let picture = ground.run("nina", Request::Picture {}).await;
     assert!(picture.picture.is_none() && !picture.ok, "{}", picture.text);
+    ground.browsers.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_code_of_entry_goes_only_where_one_is_asked() -> Result<()> {
+    let ground = Ground::hostile().await?;
+    let survey = async || {
+        let site = ground.site();
+        ground
+            .browsers
+            .survey("with-nina", "nina", &site, Want::Code)
+            .await
+    };
+    ground.open("nina", "/other-codes").await?;
+    assert_eq!(survey().await?.code, 0);
+
+    ground.open("nina", "/boxes").await?;
+    assert_eq!(survey().await?.code, 6);
+    let write = async |code: &str| {
+        let site = ground.site();
+        let fill = Fill::Code { code };
+        ground.browsers.fill("with-nina", "nina", &site, fill).await
+    };
+    // Of another length than the boxes, it is not the code of this page.
+    let refused = write("4829").await;
+    assert!(matches!(refused, Err(Unfilled::Moved)), "{refused:?}");
+    let filled = write("482913").await?;
+    assert!(filled.sent);
+    assert!(filled.page.contains("right digits"), "{}", filled.page);
+    says_nothing_of(&filled.page, &["482913"])?;
     ground.browsers.shutdown().await;
     Ok(())
 }

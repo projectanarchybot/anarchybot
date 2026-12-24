@@ -68,6 +68,8 @@ pub enum Want {
     Card,
     /// The details named, of those the person gave.
     Details,
+    /// The field of a code of entry, or its boxes.
+    Code,
 }
 
 impl Want {
@@ -77,6 +79,7 @@ impl Want {
             Self::NewPassword => "newPassword",
             Self::Card => "card",
             Self::Details => "details",
+            Self::Code => "code",
         }
     }
 }
@@ -97,7 +100,14 @@ pub struct Details<'a> {
 #[derive(Clone, Copy)]
 pub enum Fill<'a> {
     /// Into the way in, which is then sent. A way in that asks for the name first gets only it.
-    SignIn { user: &'a str, password: &'a str },
+    /// The code is written when the same form asks for it too.
+    SignIn {
+        user: &'a str,
+        password: &'a str,
+        code: Option<&'a str>,
+    },
+    /// The code of entry, which is then sent.
+    Code { code: &'a str },
     /// Into the fields of a new password. Nothing is sent. An empty name is not written.
     NewPassword { user: &'a str, password: &'a str },
     /// The card and the code on its back, then sent: only while the page asks for this amount.
@@ -121,6 +131,7 @@ impl Fill<'_> {
             Self::NewPassword { .. } => Want::NewPassword,
             Self::Card { .. } => Want::Card,
             Self::Details(_) => Want::Details,
+            Self::Code { .. } => Want::Code,
         }
     }
 
@@ -128,7 +139,17 @@ impl Fill<'_> {
     fn values(self) -> Vec<(&'static str, Vec<String>)> {
         let one = |role, value: &str| (role, vec![value.to_owned()]);
         let found = match self {
-            Self::SignIn { user, password } | Self::NewPassword { user, password } => {
+            Self::SignIn {
+                user,
+                password,
+                code,
+            } => vec![
+                one("user", user),
+                one("password", password),
+                one("code", code.unwrap_or_default()),
+            ],
+            Self::Code { code } => vec![one("code", code)],
+            Self::NewPassword { user, password } => {
                 vec![one("user", user), one("password", password)]
             }
             Self::Card {
@@ -193,6 +214,11 @@ pub struct Survey {
     pub amount: Option<String>,
     /// Whether there is a field of a password.
     pub password: bool,
+    /// How many fields take a code of entry: more than one when it goes a digit to each.
+    pub code: usize,
+    /// The field of the password is as one that was not taken: emptied, marked or with the page
+    /// saying so.
+    pub wrong: bool,
 }
 
 /// What came of filling.
@@ -232,6 +258,7 @@ struct Found {
     user: String,
     texts: Vec<String>,
     fields: Vec<String>,
+    wrong: bool,
 }
 
 impl Browsers {
@@ -273,6 +300,8 @@ impl Browsers {
             user: found.user,
             amount: amount_of(&found.texts),
             password: found.roles.iter().any(|role| role == "password"),
+            code: found.roles.iter().filter(|role| *role == "code").count(),
+            wrong: found.wrong,
         })
     }
 
@@ -321,6 +350,10 @@ async fn write(page: &Page, site: &str, fill: Fill<'_>) -> Result<Filled, Unfill
         Fill::NewPassword { .. } if !found.roles.iter().any(|role| role == "password") => {
             return Err(Unfilled::NoFields);
         }
+        // A page that asks only for a code is not a way in: it would be sent empty.
+        Fill::SignIn { .. } if found.roles.iter().all(|role| role == "code") => {
+            return Err(Unfilled::NoFields);
+        }
         _ => {}
     }
     // Hidden from every reading before anything is written, also if the writing stops halfway.
@@ -339,7 +372,14 @@ async fn write(page: &Page, site: &str, fill: Fill<'_>) -> Result<Filled, Unfill
         }
     }
     match fill {
-        Fill::SignIn { password, .. } | Fill::NewPassword { password, .. } => page.hush(password),
+        Fill::SignIn { password, code, .. } => {
+            page.hush(password);
+            if let Some(code) = code.filter(|_| found.roles.iter().any(|role| role == "code")) {
+                page.hush(code);
+            }
+        }
+        Fill::NewPassword { password, .. } => page.hush(password),
+        Fill::Code { code } => page.hush(code),
         Fill::Card { number, code, .. } => {
             page.hush(number);
             page.hush(&grouped(number));
@@ -353,7 +393,7 @@ async fn write(page: &Page, site: &str, fill: Fill<'_>) -> Result<Filled, Unfill
         "roles": found.roles,
         "values": values.into_iter().collect::<std::collections::HashMap<_, _>>(),
         "texts": found.texts,
-        "submit": matches!(fill, Fill::SignIn { .. } | Fill::Card { .. }),
+        "submit": matches!(fill, Fill::SignIn { .. } | Fill::Card { .. } | Fill::Code { .. }),
     });
     let mut arguments = vec![json!({"value": spec})];
     arguments.extend(found.fields.iter().map(|field| json!({"objectId": field})));
@@ -432,6 +472,7 @@ async fn locate(page: &Page, site: &str, want: Want, roles: &[&str]) -> Result<F
         roles: texts("roles"),
         user: status["user"].as_str().unwrap_or_default().to_owned(),
         texts: texts("texts"),
+        wrong: status["wrong"].as_bool().unwrap_or_default(),
         fields: entries
             .filter_map(|one| one["objectId"].as_str().map(str::to_owned))
             .collect(),
