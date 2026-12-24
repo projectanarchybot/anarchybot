@@ -315,7 +315,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 40] = [
+    const LEFT: [&str; 45] = [
         "accounts.nonce",
         "accounts.value",
         "app_keys.token_hash",
@@ -335,6 +335,11 @@ mod tests {
         "connector_logins.value",
         "connectors.nonce",
         "connectors.value",
+        "elsewhere.locked_with",
+        "elsewhere.locked_with_nonce",
+        "elsewhere.secret",
+        "elsewhere.secret_nonce",
+        "elsewhere.takes",
         "flow_forms.token_nonce",
         "flow_forms.token_sealed",
         "invitations.token_hash",
