@@ -124,6 +124,9 @@ val EVENTS_READ =
         "attachments",
     )
 
+/** The news of a call the app reads, held against `talking.rs`. */
+val CALL_NEWS_READ = listOf("sentence", "hush", "moved", "ended")
+
 private fun <T> JsonObject.read(
     name: String,
     serializer: KSerializer<T>,
