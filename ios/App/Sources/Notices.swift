@@ -74,12 +74,15 @@ enum Notices {
         }
         let stillAsked = Set(new.requests.map(\.conversationId))
         for one in old.requests where !stillAsked.contains(one.conversationId) { cancel(one.conversationId) }
-        let working = Set(new.live.filter { $0.activity.state == "working" }.map { [$0.conversationId, $0.activity.agentId] })
+        let working = Set(
+            new.live.filter { $0.activity.state == "working" }.map { [$0.conversationId, $0.activity.agentId] })
         for one in old.live
         where one.activity.state == "working" && !working.contains([one.conversationId, one.activity.agentId])
             && !stillAsked.contains(one.conversationId)
         {
-            show(one.conversationId, now.agent(one.activity.agentId).name, words.botState["done"] ?? "", approval: nil, words)
+            show(
+                one.conversationId, now.agent(one.activity.agentId).name, words.botState["done"] ?? "", approval: nil,
+                words)
         }
     }
 

@@ -30,7 +30,7 @@ final class Wall {
     func shut() {
         listener?.cancel()
         listener = nil
-        open.forEach { $0.cancel() }
+        for one in open { one.cancel() }
         open = []
     }
 

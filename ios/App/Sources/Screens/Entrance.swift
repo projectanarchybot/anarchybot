@@ -136,7 +136,8 @@ private struct CodeBoxes: View {
                     Text(at < typed.count ? String(typed[at]) : "")
                         .letters(Letters.s22, .semibold)
                         .frame(maxWidth: .infinity, minHeight: 60)
-                        .boxed(radius: 16, fill: Tint.field, edge: at == typed.count && writing ? Tint.blue : Tint.outline)
+                        .boxed(
+                            radius: 16, fill: Tint.field, edge: at == typed.count && writing ? Tint.blue : Tint.outline)
                 }
             }
             .accessibilityHidden(true)

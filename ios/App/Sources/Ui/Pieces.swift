@@ -112,11 +112,14 @@ struct PillField: View {
     var body: some View {
         HStack(spacing: 10) {
             if let leading { Icon(art: leading, ink: Tint.muted, size: 16) }
-            TextField("", text: $text, prompt: Text(hint).foregroundStyle(Tint.muted), axis: lines > 1 ? .vertical : .horizontal)
-                .lineLimit(1...lines)
-                .letters(Letters.s16)
-                .tint(Tint.blue)
-                .accessibilityLabel(hint)
+            TextField(
+                "", text: $text, prompt: Text(hint).foregroundStyle(Tint.muted),
+                axis: lines > 1 ? .vertical : .horizontal
+            )
+            .lineLimit(1...lines)
+            .letters(Letters.s16)
+            .tint(Tint.blue)
+            .accessibilityLabel(hint)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -206,7 +209,8 @@ struct Flow: Layout {
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
         for (view, place) in zip(subviews, places(subviews, within: bounds.width)) {
             view.place(
-                at: CGPoint(x: bounds.minX + place.minX, y: bounds.minY + place.minY), proposal: ProposedViewSize(place.size))
+                at: CGPoint(x: bounds.minX + place.minX, y: bounds.minY + place.minY),
+                proposal: ProposedViewSize(place.size))
         }
     }
 

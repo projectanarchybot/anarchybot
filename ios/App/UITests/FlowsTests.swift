@@ -55,7 +55,7 @@ final class FlowsTests: XCTestCase {
         for number in 1...15 {
             say("echo \(number)\numa linha\noutra linha")
         }
-        await_(element("send"))
+        seen(element("send"))
         let list = element("messages")
         let metrics: [any XCTMetric] = [
             XCTCPUMetric(application: app), XCTMemoryMetric(application: app),
@@ -72,7 +72,7 @@ final class FlowsTests: XCTestCase {
     /// Cold, with what was seen kept on the device.
     func testCOpening() throws {
         start()
-        await_(element("ask"))
+        seen(element("ask"))
         measure(metrics: [XCTApplicationLaunchMetric()]) {
             app.launch()
         }
@@ -92,13 +92,13 @@ final class FlowsTests: XCTestCase {
     }
 
     @discardableResult
-    private func await_(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+    private func seen(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         XCTAssertTrue(element.waitForExistence(timeout: patience), "never \(element)", file: file, line: line)
         return element
     }
 
     private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        await_(element, file: file, line: line).tap()
+        seen(element, file: file, line: line).tap()
     }
 
     private func button(_ label: String) -> XCUIElement {
@@ -145,13 +145,13 @@ final class FlowsTests: XCTestCase {
     }
 
     private func comingIn(_ code: String) throws {
-        await_(text(said.enter_title))
+        seen(text(said.enter_title))
         picture("entrar")
         try everythingIsNamed()
         write("http://127.0.0.1:\(wallPort)", in: "address")
         write(code, in: "code")
         tap(element("enter"))
-        await_(text(said.app_noBots))
+        seen(text(said.app_noBots))
         picture("inicio-sem-bots")
     }
 
@@ -164,38 +164,38 @@ final class FlowsTests: XCTestCase {
         picture("novo-bot")
         try everythingIsNamed()
         tap(element("createBot"))
-        await_(element("ask"))
+        seen(element("ask"))
     }
 
     private func talking() throws {
         say("echo bom dia")
-        await_(text("bom dia"))
+        seen(text("bom dia"))
         picture("conversa")
         try everythingIsNamed()
         back()
-        await_(element("ask"))
+        seen(element("ask"))
         picture("inicio")
         try everythingIsNamed()
         tap(tab("conversas"))
-        await_(text(said.yourBots))
+        seen(text(said.yourBots))
         picture("conversas")
         try everythingIsNamed()
         tap(tab("apps"))
-        await_(text(said.appsPage_work))
+        seen(text(said.appsPage_work))
         picture("apps")
         tap(button(said.settings))
-        await_(element("leave"))
+        seen(element("leave"))
         picture("configuracoes")
         try everythingIsNamed()
         back()
         tap(tab("conversas"))
         tap(contact("Nina"))
-        await_(text("bom dia"))
+        seen(text("bom dia"))
     }
 
     private func stopping() throws {
         say("slow")
-        await_(element("stop"))
+        seen(element("stop"))
         picture("conversa-respondendo")
         tap(element("stop"))
         XCTAssertTrue(element("stop").waitForNonExistence(timeout: patience))
@@ -203,21 +203,21 @@ final class FlowsTests: XCTestCase {
 
     private func answering() throws {
         say("use bash make")
-        await_(element("allow"))
+        seen(element("allow"))
         picture("conversa-pedido")
         try everythingIsNamed()
         tap(element("allow"))
-        await_(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'yes'")).firstMatch)
+        seen(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'yes'")).firstMatch)
     }
 
     private func fallingAndComingBack(_ wall: Wall) throws {
         wall.shut()
-        await_(element("offline"))
+        seen(element("offline"))
         say("echo depois")
-        await_(text(said.app_queued))
+        seen(text(said.app_queued))
         picture("conversa-sem-rede")
         try wall.up()
-        await_(text("depois"))
+        seen(text("depois"))
         XCTAssertTrue(text(said.app_queued).waitForNonExistence(timeout: patience))
         // Said once, not twice.
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'echo depois'")).count, 1)
@@ -227,7 +227,7 @@ final class FlowsTests: XCTestCase {
         write("rascunho", in: "ask")
         for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
             XCUIDevice.shared.orientation = orientation
-            await_(element("ask"))
+            seen(element("ask"))
             XCTAssertEqual(element("ask").value as? String, "rascunho")
         }
     }
@@ -236,13 +236,13 @@ final class FlowsTests: XCTestCase {
     private func largeLetters() throws {
         app.terminate()
         start(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
-        await_(element("ask"))
+        seen(element("ask"))
         XCTAssertTrue(element("ask").isHittable)
         picture("inicio-letras-grandes")
         tap(tab("conversas"))
         picture("conversas-letras-grandes")
         tap(contact("Nina"))
-        await_(element("send"))
+        seen(element("send"))
         XCTAssertTrue(element("send").isHittable)
         picture("conversa-letras-grandes")
         app.terminate()
@@ -270,7 +270,7 @@ final class FlowsTests: XCTestCase {
         await other.send(talk, "use bash make")
 
         let notice = system.otherElements.matching(NSPredicate(format: "label CONTAINS 'Nina'")).firstMatch
-        await_(notice).press(forDuration: 1.2)
+        seen(notice).press(forDuration: 1.2)
         tap(system.buttons[said.authorize].firstMatch)
         try await answered(other)
         await other.stop()
@@ -291,9 +291,9 @@ final class FlowsTests: XCTestCase {
     }
 
     private func leaving() throws {
-        await_(element("leave"))
+        seen(element("leave"))
         tap(element("leave"))
         tap(element("leaveNow"))
-        await_(text(said.enter_title))
+        seen(text(said.enter_title))
     }
 }

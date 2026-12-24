@@ -50,7 +50,9 @@ struct RequestCards: View {
     var body: some View {
         let requests = graph.team.workspace?.requests ?? []
         ForEach(Array(requests.enumerated()), id: \.element.approval.id) { at, request in
-            RequestCard(graph: graph, agent: graph.team.agent(request.agentId), approval: request.approval, first: at == 0) {
+            RequestCard(
+                graph: graph, agent: graph.team.agent(request.agentId), approval: request.approval, first: at == 0
+            ) {
                 way.go(.chat(request.conversationId, [request.agentId]))
             }
         }

@@ -54,7 +54,9 @@ struct Home: View {
                 BotFace(shape: main.shape, tone: tone(main.color), size: 60, state: team.stateOf(main.id, now: now))
             }
             VStack(alignment: .leading, spacing: 0) {
-                Title(words.homePage_greeting(Calendar.current.component(.hour, from: Date()), team.myName), size: greeting)
+                Title(
+                    words.homePage_greeting(Calendar.current.component(.hour, from: Date()), team.myName),
+                    size: greeting)
                 // On a phone the requests are on screen right below, so only they are said.
                 let summary = Text(words.homePage_summary(requests == 0 ? working : 0, requests))
                     .letters()
@@ -62,7 +64,11 @@ struct Home: View {
                 if requests == 0 {
                     summary
                 } else {
-                    Button { way.go(.requests) } label: { summary }.buttonStyle(.plain)
+                    Button {
+                        way.go(.requests)
+                    } label: {
+                        summary
+                    }.buttonStyle(.plain)
                 }
             }
         }
@@ -85,7 +91,9 @@ struct Home: View {
                         way.go(.chat(nil, [bot.id]))
                     } label: {
                         VStack(spacing: 0) {
-                            BotFace(shape: bot.shape, tone: tone(bot.color), size: 52, state: team.stateOf(bot.id, now: now()))
+                            BotFace(
+                                shape: bot.shape, tone: tone(bot.color), size: 52,
+                                state: team.stateOf(bot.id, now: now()))
                             Text(bot.name).letters(Letters.s13).lineLimit(1)
                         }
                         .frame(width: 68)

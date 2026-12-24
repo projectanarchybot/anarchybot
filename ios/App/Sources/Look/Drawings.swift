@@ -52,7 +52,8 @@ struct Icon: View {
         ZStack {
             if let sign = art.sign {
                 Drawn(path: path(sign))
-                    .stroke(ink, style: StrokeStyle(lineWidth: signWidth * size / grid, lineCap: .round, lineJoin: .round))
+                    .stroke(
+                        ink, style: StrokeStyle(lineWidth: signWidth * size / grid, lineCap: .round, lineJoin: .round))
             } else {
                 Drawn(path: path(art.parts)).fill(ink)
                 if lit {
