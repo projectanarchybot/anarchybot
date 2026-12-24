@@ -69,7 +69,8 @@ const TURNED = new Set(['things.kinds'])
  * does not pay for it.
  */
 const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'mailPage', 'routinesPage', 'watches', 'write', 'automations', 'flows', 'form', 'usagePage', 'limits',
-  'estimated', 'outOf', 'chooseBot', 'settingsPage', 'accounts', 'access', 'people', 'services', 'team', 'location', 'teamCare']
+  'estimated', 'outOf', 'chooseBot', 'settingsPage', 'accounts', 'access', 'people', 'services', 'team', 'location', 'teamCare',
+  'browser.proof']
 /** Of the flow laid out in space and of its versions, which the apps do not show: what they take cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads', 'flows.savedBy'])
 

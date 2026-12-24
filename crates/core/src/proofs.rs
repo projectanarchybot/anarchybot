@@ -42,7 +42,8 @@ impl ProofsAsked {
 impl Inner {
     /// Answers the request once the person passed the proof, which gives the browser back. Ends
     /// with the request, however it is settled. Call before the request is told, so that no
-    /// answer to it is missed.
+    /// answer to it is missed. It is not made again after a restart: the person then gives the
+    /// browser back with the button, which answers the same request.
     pub(crate) fn watch_proof(
         self: &Arc<Self>,
         conversation: ConversationId,
