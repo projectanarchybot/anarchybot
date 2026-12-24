@@ -133,8 +133,12 @@ fun ChatScreen(
         LaunchedEffect(nearOldest, messages.firstOrNull()?.id) {
             if (nearOldest && id != null && conversation?.hasOlder == true) graph.tell { loadOlder(id) }
         }
-        // One's own message is followed to the end, wherever the reading was.
-        LaunchedEffect(messages.lastOrNull()?.takeIf { it.agentId == null }?.id) { list.scrollToItem(0) }
+        // One's own message is followed to the end, wherever the reading was, also when an answer came
+        // along with it. Whoever is at the end stays there as what is new arrives.
+        LaunchedEffect(messages.lastOrNull { it.agentId == null }?.id) { list.scrollToItem(0) }
+        LaunchedEffect(messages.lastOrNull()?.id) {
+            if (list.firstVisibleItemIndex <= 1 && list.firstVisibleItemScrollOffset == 0) list.scrollToItem(0)
+        }
 
         // Laid from the end, so that an answer that grows pushes what is above it.
         LazyColumn(
