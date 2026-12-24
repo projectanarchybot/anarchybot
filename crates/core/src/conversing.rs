@@ -20,29 +20,29 @@ const READ_TO_NAME: usize = 600;
 /// A card is looked at again after this long.
 const CARD_KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
-/// Lets a thumbs up say yes to the request on that message, when there is no doubt about
-/// which one it is: see [`anarchy_store::Store::thumbed_request`].
-///
-/// # Errors
-///
-/// Fails when the database cannot be read or written.
-pub async fn approve_by_sign(
-    &self,
-    conversation_id: ConversationId,
-    message_id: MessageId,
-    by: Option<PersonId>,
-) -> Result<(), CoreError> {
-    let store = &self.inner.store;
-    let found = store
-        .thumbed_request(conversation_id, message_id, now())
-        .await?;
-    match found {
-        Some(id) => self.answer_by(id, Answer::Once, by).await,
-        None => Ok(()),
-    }
-}
-
 impl Core {
+    /// Lets a thumbs up say yes to the request on that message, when there is no doubt about
+    /// which one it is: see [`anarchy_store::Store::thumbed_request`].
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read or written.
+    pub async fn approve_by_sign(
+        &self,
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        by: Option<PersonId>,
+    ) -> Result<(), CoreError> {
+        let store = &self.inner.store;
+        let found = store
+            .thumbed_request(conversation_id, message_id, now())
+            .await?;
+        match found {
+            Some(id) => self.answer_by(id, Answer::Once, by).await,
+            None => Ok(()),
+        }
+    }
+
     /// Gives, changes or takes back the sign of a person to an answer. With `say`, a 👍 on a
     /// plain question is sent as that message, which answers it. A request is never answered so.
     ///
