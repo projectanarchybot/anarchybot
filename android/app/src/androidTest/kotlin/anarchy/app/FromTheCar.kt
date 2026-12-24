@@ -161,6 +161,8 @@ class FromTheCar(
                 ?.messages
                 ?.any { it.agentId != null && it.text.startsWith("do carro") } == true
         }
+        // The end of that answer is a notice of its own, which would come after the one read here.
+        until("the end of what was asked by voice was not told") { lastSaid(talk) == words.botState["done"] }
 
         until("no action to mark as read") { action(talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ) != null }
         requireNotNull(action(talk, NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)?.actionIntent).send()
