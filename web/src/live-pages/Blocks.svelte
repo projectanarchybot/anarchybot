@@ -97,10 +97,10 @@
         <dl class="flex flex-wrap gap-3">
           {#each body.items as item, at (at)}
             <div class={['flex min-w-40 flex-1 flex-col border border-line bg-card', big ? 'gap-1.5 rounded-[24px] p-4.5' : 'rounded-[22px] p-4']}>
-              <dt class="text-13 text-muted">{item.label}</dt>
-              <dd class={['font-semibold', big ? 'text-34' : 'text-28']}>{item.value}</dd>
+              <dt class={['text-13 text-muted', big && 'leading-4.5']}>{item.label}</dt>
+              <dd class={['font-semibold', big ? 'text-34 leading-10' : 'text-28']}>{item.value}</dd>
               {#if item.note}
-                <dd class={['text-13', noteInk(item.tone)]}>{item.note}</dd>
+                <dd class={['text-13', noteInk(item.tone), big && 'leading-4.5']}>{item.note}</dd>
               {/if}
             </div>
           {/each}
@@ -121,8 +121,9 @@
     {:else}
       <section
         class={[
-          'group flex min-w-0 flex-col gap-2 border border-line bg-card p-4',
-          small ? 'rounded-[18px]' : 'rounded-[22px]',
+          'group flex min-w-0 flex-col border border-line bg-card',
+          // What comes and how far each got are the larger cards of a panel.
+          body.kind === 'dates' ? 'gap-1 rounded-[24px] p-4.5' : body.kind === 'progress' ? 'gap-3 rounded-[24px] p-4.5' : ['gap-2 p-4', small ? 'rounded-[18px]' : 'rounded-[22px]'],
           body.kind === 'chart' ? 'flex-[999_1_340px]' : body.kind === 'checklist' ? 'flex-[1_0_320px] max-mid:flex-[1_1_100%]' : 'w-full',
         ]}
       >

@@ -171,9 +171,9 @@
     {#if picked}
       <section class="flex w-93 flex-col gap-4 max-mid:w-full" aria-label={name}>
         <div class="flex flex-col gap-1 rounded-[24px] border border-line bg-card p-4.5">
-          <h2 class="text-16 font-semibold">{name}</h2>
+          <h2 class="flex min-h-8 items-center text-16 font-semibold">{name}</h2>
           <p class="text-13 text-muted">{t.teams.adjust}</p>
-          <ul class="flex flex-col">
+          <ul class="flex flex-col gap-1">
             {#each rows as row (row.id)}
               <li class="flex h-15 items-center gap-3">
                 <button type="button" class="flex min-w-0 flex-1 items-center gap-3 text-left" onclick={() => (changing = row)}>
@@ -192,7 +192,7 @@
           </button>
         </div>
         <div class="flex flex-col gap-1.5 rounded-[24px] border border-line bg-card p-4.5">
-          <h2 class="text-16 font-semibold">{t.teams.start}</h2>
+          <h2 class="flex min-h-8 items-center text-16 font-semibold">{t.teams.start}</h2>
           <label class="flex min-h-12 items-center gap-3">
             <span class="flex min-w-0 flex-1 flex-col">
               <span class="font-medium">{t.teams.meeting}</span>

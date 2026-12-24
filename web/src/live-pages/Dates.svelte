@@ -17,7 +17,7 @@
   <h2 class="min-w-0 flex-1 text-16 font-semibold">{body.title}</h2>
   {#if agenda}<a class="px-2 text-14 text-muted" href={agenda}>{t.teams.agenda}</a>{/if}
 </div>
-<ul class="flex flex-col">
+<ul class="flex flex-col gap-1">
   {#each body.items as item, at (at)}
     {const { label, tone } = $derived(dayTone(item.day, t.language))}
     {const bot = $derived(botNamed(item.bot))}

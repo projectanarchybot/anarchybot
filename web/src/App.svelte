@@ -193,7 +193,7 @@
 {:else if workspace}
   {#if app.guest}
     <!-- The group they were invited to, and nothing else of the program. -->
-    <div class="flex h-full mid:p-3">
+    <div class="flex h-full gap-3 mid:p-3">
       {#if app.current}<Conversation conversation={app.current} />{:else}{@render blank()}{/if}
     </div>
   {:else if starting && step !== undefined}

@@ -66,7 +66,7 @@
   <header class="flex flex-none flex-wrap items-center gap-3.5 px-7 pt-5.5 pb-3 max-mid:px-3 max-mid:pt-3">
     {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={CHATS} />{/if}
     <IconTile icon={iconNamed(team.icon)} tone={team.color} size={48} />
-    <div class="min-w-0 flex-1">
+    <div class="min-w-40 flex-1">
       <h1 class="truncate text-22 font-semibold max-mid:text-18">{conversation?.title}</h1>
       {#if page && seen}
         <p class="truncate text-13 text-muted">{t.teams.seen(seen.name, seenWhen(page.changedAt))}</p>
@@ -90,7 +90,7 @@
       <div class="flex w-90 flex-auto flex-col gap-3.5 mid:flex-none">
         <Blocks blocks={aside} />
         <section class="flex flex-col gap-0.5 rounded-[24px] border border-line bg-card p-4.5">
-          <h2 class="text-16 font-semibold">{t.teams.care}</h2>
+          <h2 class="flex min-h-8 items-center text-16 font-semibold">{t.teams.care}</h2>
           <ul class="flex flex-col">
             {#each caring as bot (bot.id)}
               <li>
