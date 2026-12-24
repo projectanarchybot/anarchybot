@@ -8,6 +8,7 @@ import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Conversation
 import anarchy.shared.contract.Event
 import anarchy.shared.contract.Frame
+import anarchy.shared.contract.Heard
 import anarchy.shared.contract.Home
 import anarchy.shared.contract.Message
 import anarchy.shared.contract.Older
@@ -34,6 +35,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import okhttp3.Call
 import okhttp3.RequestBody
 import java.util.UUID
 
@@ -176,6 +178,21 @@ class Session(
         done: (Frame.Reply) -> Unit,
     ) = link.tell(command, done)
 
+    /** Writes down what was recorded; with a conversation it is kept there as the voice of `messageId`. */
+    suspend fun hear(
+        recording: ByteArray,
+        conversationId: String? = null,
+        messageId: String? = null,
+    ): Heard? =
+        withContext(Dispatchers.IO) {
+            door.hear(server, recording, conversationId, messageId)?.let {
+                runCatching { Wire.decodeFromString(Heard.serializer(), it) }.getOrNull()
+            }
+        }
+
+    /** A sound of the server, at `path`. */
+    fun sound(path: String): Call = door.fetch(server, path)
+
     fun openProject(projectId: String) = link.tell(Commands.project(projectId))
 
     fun forgetDenied() = mutable.update { it.copy(denied = null) }
@@ -184,8 +201,8 @@ class Session(
         conversationId: String,
         text: String,
         steer: String? = null,
+        id: String = newId(),
     ) {
-        val id = newId()
         show(conversationId) { it.said(mine(id, text)) }
         mutable.update { it.copy(queued = it.queued + id, refused = it.refused - conversationId) }
         link.tell(if (steer == null) Commands.send(conversationId, id, text) else Commands.steer(conversationId, steer, id, text))
@@ -198,10 +215,10 @@ class Session(
         conversationId: String = newId(),
         folderId: String? = null,
         files: List<Pair<String, RequestBody>> = emptyList(),
+        id: String = newId(),
     ): String {
         // The message waits until the files are there.
         attach(conversationId, files)
-        val id = newId()
         val begun =
             Conversation(
                 id = conversationId,

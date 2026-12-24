@@ -37,6 +37,8 @@ fun AskBox(
     onChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     plus: Pair<String, () -> Unit>? = null,
+    /** The microphone, where there is a voice: it takes the place of the arrow while nothing is written. */
+    mic: (@Composable () -> Unit)? = null,
     onSend: () -> Unit,
 ) {
     val colors = LocalColors.current
@@ -61,13 +63,16 @@ fun AskBox(
                 field()
             }
         }
-        IconButton(
-            Icons.arrowUp,
-            w.send,
-            { if (text.isNotBlank()) onSend() },
-            Modifier.testTag("send"),
-            fill = colors.strong,
-            ink = colors.onStrong,
-        )
+        mic?.invoke()
+        if (mic == null || text.isNotEmpty()) {
+            IconButton(
+                Icons.arrowUp,
+                w.send,
+                { if (text.isNotBlank()) onSend() },
+                Modifier.testTag("send"),
+                fill = colors.strong,
+                ink = colors.onStrong,
+            )
+        }
     }
 }

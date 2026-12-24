@@ -42,6 +42,9 @@ data class TeamState(
 ) {
     val me: String get() = workspace?.me?.id ?: OWNER
 
+    /** Whether the server is theirs: what is installed in it is theirs to decide. */
+    val owns: Boolean get() = workspace?.me?.role.let { it == null || it == OWNER }
+
     /** Whether the person only looks. */
     val watches: Boolean get() = workspace?.me?.role == "viewer"
 
@@ -99,7 +102,15 @@ data class TeamState(
     /** The name of whoever wrote, when it was not the one looking. Nothing for their own. */
     fun otherPerson(by: String?): String? {
         val who = by ?: OWNER
-        return if (who == me) null else workspace?.people?.find { it.id == who }?.name?.takeIf { it.isNotEmpty() }
+        return if (who == me) {
+            null
+        } else {
+            workspace
+                ?.people
+                ?.find { it.id == who }
+                ?.name
+                ?.takeIf { it.isNotEmpty() }
+        }
     }
 }
 

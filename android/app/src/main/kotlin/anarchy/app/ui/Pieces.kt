@@ -318,8 +318,8 @@ fun Count(
 fun Switch(
     label: String,
     on: Boolean,
-    change: (Boolean) -> Unit,
     lead: @Composable () -> Unit = {},
+    change: (Boolean) -> Unit,
 ) {
     val colors = LocalColors.current
     Row(

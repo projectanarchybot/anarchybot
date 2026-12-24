@@ -82,7 +82,11 @@ fun ArrangeMenu(
         "mute" -> MuteSheet(activity, line, onClose)
         "folder" -> FolderSheet(activity, state, line, onClose)
         else -> {
-            val pinned = order.bots.filter { it.pinned }.map { it.id }.toSet() + order.groups
+            val pinned =
+                order.bots
+                    .filter { it.pinned }
+                    .map { it.id }
+                    .toSet() + order.groups
             val names = listOf(w.arrange_pin, w.arrange_unpin, w.board_up, w.board_down)
             val moved =
                 moves(line, pinned).map { (name, place) ->

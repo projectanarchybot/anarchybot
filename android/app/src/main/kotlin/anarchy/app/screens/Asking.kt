@@ -9,16 +9,15 @@ import anarchy.app.ui.Card
 import anarchy.app.ui.Field
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
+import anarchy.app.ui.WaitingBot
 import anarchy.app.ui.request
 import anarchy.shared.contract.Approval
 import anarchy.shared.contract.Request
 import anarchy.shared.contract.Way
 import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.BotFace
 import anarchy.shared.look.GeistMono
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
-import anarchy.shared.look.named
 import anarchy.shared.state.TeamState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -39,7 +38,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -181,13 +179,10 @@ fun RequestCard(
     val minutes = ((approval.expiresAt - System.currentTimeMillis()) / MINUTE_MS).coerceAtLeast(0)
     val left = if (approval.expiresAt > 0 && minutes < SOON) w.requests_expiresIn(minutes.toInt()) else null
     Card(edge = if (first) colors.orange else colors.line) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            BotFace(agent.shape, colors.named(agent.color), size = 44.dp, state = "waiting")
-            Column(Modifier.weight(1f)) {
-                Say(w.request(approval.kind), size = LetterSizes.s16, weight = FontWeight.SemiBold)
-                val under = listOfNotNull(agent.name, left?.lowercase()).joinToString(", ")
-                Say(under, size = LetterSizes.s13, color = colors.muted, lines = 2)
-            }
+        WaitingBot(agent) {
+            Say(w.request(approval.kind), size = LetterSizes.s16, weight = FontWeight.SemiBold)
+            val under = listOfNotNull(agent.name, left?.lowercase()).joinToString(", ")
+            Say(under, size = LetterSizes.s13, color = colors.muted, lines = 2)
         }
         val what = approval.command ?: approval.target
         if (what.isNotEmpty()) Command(what)

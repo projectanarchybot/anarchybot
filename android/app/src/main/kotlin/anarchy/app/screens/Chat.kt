@@ -63,13 +63,18 @@ fun ChatScreen(
 
     // What the server does not give without being asked, and who is looking.
     DisposableEffect(id) {
+        // The sound stops with the conversation.
+        val player = graph.player
         if (id != null) {
             graph.tell {
                 open(id)
                 watching(id)
             }
         }
-        onDispose { graph.tell { watching(null) } }
+        onDispose {
+            player.stop()
+            graph.tell { watching(null) }
+        }
     }
 
     // A refused message gives its text back to be changed.
@@ -92,6 +97,21 @@ fun ChatScreen(
         }
     }
 
+    // What was said aloud is kept already, and goes as a message of its words.
+    fun said(
+        conversationId: String,
+        messageId: String,
+        text: String,
+    ) {
+        if (id == null) {
+            graph.tell { create(agentIds, text, conversationId, id = messageId) }
+            way.replace(Place.Chat(conversationId))
+        } else {
+            val steer = working?.agentId?.takeUnless { after }
+            graph.tell { send(conversationId, text, steer, messageId) }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         val names = agents.joinToString(", ") { it.name }
         val attachments = conversation?.attachments.orEmpty()
@@ -111,6 +131,18 @@ fun ChatScreen(
         }
 
         val messages = conversation?.messages.orEmpty()
+        val recordings = attachments.mapNotNull { file -> file.saidIn?.let { it to file } }.toMap()
+        // The answers to what was asked aloud show their button to be heard.
+        val answeringAloud =
+            remember(messages, attachments) {
+                var aloud = false
+                messages
+                    .filter { one ->
+                        if (one.agentId == null) aloud = one.id in recordings
+                        one.agentId != null && aloud
+                    }.map { it.id }
+                    .toSet()
+            }
         val list = rememberLazyListState()
         val nearOldest by remember(list) {
             derivedStateOf {
@@ -153,7 +185,15 @@ fun ChatScreen(
             contentPadding = PaddingValues(16.dp),
         ) {
             items(messages.asReversed(), key = { it.id }, contentType = { it.agentId == null }) { message ->
-                MessageRow(activity, state, id.orEmpty(), message, queued = message.id in state.queued)
+                MessageRow(
+                    activity,
+                    state,
+                    id.orEmpty(),
+                    message,
+                    queued = message.id in state.queued,
+                    recording = recordings[message.id],
+                    spoken = message.id in answeringAloud,
+                )
             }
         }
 
@@ -178,7 +218,9 @@ fun ChatScreen(
             if (attaching && id != null) {
                 AttachMenu(activity, { files -> graph.tell { attach(id, files) } }) { attaching = false }
             }
-            AskBox(draft, { draft = it }, plus = id?.let { w.attach to { attaching = !attaching } }, onSend = ::send)
+            Talk(activity, state, id, { draft = dictated(draft, it) }, ::said) { mic ->
+                AskBox(draft, { draft = it }, plus = id?.let { w.attach to { attaching = !attaching } }, mic = mic, onSend = ::send)
+            }
         }
     }
 }

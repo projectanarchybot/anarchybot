@@ -73,7 +73,11 @@ private class Contacts(
     /** The folders the person keeps a bot of the list in, with their bots. The assistant stays out. */
     val shelves: List<Pair<Folder, List<Agent>>> =
         state.workspace?.folders.orEmpty().mapNotNull { folder ->
-            val inside = order.shelved.filter { it.folder == folder.id }.map { it.id }.toSet()
+            val inside =
+                order.shelved
+                    .filter { it.folder == folder.id }
+                    .map { it.id }
+                    .toSet()
             val bots = listed.filter { it.id != state.assistantId && it.id in inside }
             if (bots.isEmpty()) null else folder to bots
         }
@@ -92,7 +96,11 @@ private class Contacts(
 
     fun inside(folder: Folder) = all.filter { it.folderId == folder.id }
 
-    val pinned = order.bots.filter { it.pinned }.map { it.id }.toSet() + order.groups
+    val pinned =
+        order.bots
+            .filter { it.pinned }
+            .map { it.id }
+            .toSet() + order.groups
 }
 
 @Composable
@@ -237,7 +245,11 @@ private fun ShelfHeading(
 ) {
     val colors = LocalColors.current
     val ids = bots.map { it.id }.toSet()
-    val waiting = state.workspace?.requests.orEmpty().count { it.agentId in ids }
+    val waiting =
+        state.workspace
+            ?.requests
+            .orEmpty()
+            .count { it.agentId in ids }
     Row(
         Modifier
             .fillMaxWidth()
@@ -390,7 +402,11 @@ private fun BotContact(
     ContactRow(
         bot.name,
         whenOf(waiting.firstOrNull()?.at ?: bot.freeSince ?: 0),
-        answering = state.workspace?.live.orEmpty().any { it.activity.agentId == bot.id && it.activity.state == "working" },
+        answering =
+            state.workspace
+                ?.live
+                .orEmpty()
+                .any { it.activity.agentId == bot.id && it.activity.state == "working" },
         pinned,
         unread = conversation?.id in state.arranged.unread,
         options,
@@ -423,7 +439,11 @@ private fun GroupContact(
     ContactRow(
         group.title,
         "",
-        answering = state.workspace?.live.orEmpty().any { it.conversationId == group.id && it.activity.state == "working" },
+        answering =
+            state.workspace
+                ?.live
+                .orEmpty()
+                .any { it.conversationId == group.id && it.activity.state == "working" },
         pinned,
         unread = group.id in state.arranged.unread,
         options,

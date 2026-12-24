@@ -117,7 +117,14 @@ fun PickSheet(
     onClose: () -> Unit,
     picked: (Agent) -> Unit,
 ) {
-    var chosen by rememberSaveable { mutableStateOf(state.bots.firstOrNull()?.id.orEmpty()) }
+    var chosen by rememberSaveable {
+        mutableStateOf(
+            state.bots
+                .firstOrNull()
+                ?.id
+                .orEmpty(),
+        )
+    }
     Sheet(LocalWords.current.board_pickTitle, onClose) {
         WhoDoes(state.bots, chosen, { chosen = it })
         val bot = state.bots.find { it.id == chosen }

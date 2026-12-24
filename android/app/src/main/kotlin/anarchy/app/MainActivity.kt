@@ -13,17 +13,26 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
-/** Where a notice may lead: the first screen or a conversation, as the addresses of the web. */
-private val PLACE = Regex("#/(conversa/[A-Za-z0-9_-]{1,64})?")
+/** Where a notice or a shortcut of the icon may lead, as the addresses of the web. */
+private val PLACE = Regex("#/(nova|falar|pedidos|conversa/[A-Za-z0-9_-]{1,64})?")
 
 const val EXTRA_PLACE = "place"
 
 class MainActivity : ComponentActivity() {
     private var letGo: (() -> Unit)? = null
+    private var secrets = false
 
-    /** What a notice asked to see, until a screen takes it. */
+    /** What a notice or a shortcut asked to see, until a screen takes it. */
     var asked by mutableStateOf<String?>(null)
+
+    /** Whether the shortcut to talk was pressed and nothing listens yet. */
+    var talking by mutableStateOf(false)
+
+    /** What another app shared, until the person does something with it. */
+    var shared by mutableStateOf<Shared?>(null)
 
     private val network =
         object : ConnectivityManager.NetworkCallback() {
@@ -34,6 +43,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) take(intent)
+        guard()
         setContent { Root(this) }
     }
 
@@ -44,7 +54,12 @@ class MainActivity : ComponentActivity() {
 
     /** Any app can start this screen, so only a place of the app itself is followed. */
     private fun take(intent: Intent) {
-        asked = intent.getStringExtra(EXTRA_PLACE)?.takeIf(PLACE::matches)
+        if (!intent.shares()) {
+            asked = intent.getStringExtra(EXTRA_PLACE)?.takeIf(PLACE::matches)
+        } else if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            // Read once: opening the app again from the list of recent ones brings the same intent.
+            graph.scope.launch(Dispatchers.IO) { shared = readShared(intent) }
+        }
     }
 
     override fun onStart() {
@@ -63,9 +78,17 @@ class MainActivity : ComponentActivity() {
         letGo?.invoke()
     }
 
-    /** Screens with a secret on them stay out of screenshots and of the list of recent apps. */
     fun secret(on: Boolean) {
-        if (on && graph.guarded) {
+        secrets = on
+        guard()
+    }
+
+    /**
+     * Screens with a secret on them, and every screen of an app that is locked, stay out of
+     * screenshots and of the list of recent apps.
+     */
+    fun guard() {
+        if (graph.guarded && (secrets || graph.choices.lock)) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)

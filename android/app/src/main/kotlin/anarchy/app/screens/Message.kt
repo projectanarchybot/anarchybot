@@ -3,11 +3,14 @@
 package anarchy.app.screens
 
 import anarchy.app.MainActivity
+import anarchy.app.ui.Choice
 import anarchy.app.ui.Markdown
+import anarchy.app.ui.Menu
 import anarchy.app.ui.Say
 import anarchy.app.ui.step
 import anarchy.app.ui.took
 import anarchy.app.ui.whenOf
+import anarchy.shared.contract.Attachment
 import anarchy.shared.contract.Message
 import anarchy.shared.contract.Step
 import anarchy.shared.generated.Icons
@@ -27,6 +30,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +45,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,8 +53,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,6 +68,10 @@ fun MessageRow(
     conversationId: String,
     message: Message,
     queued: Boolean,
+    /** What the person said aloud to write this message. */
+    recording: Attachment? = null,
+    /** Whether it answers something said aloud. */
+    spoken: Boolean = false,
 ) {
     val colors = LocalColors.current
     val w = LocalWords.current
@@ -70,13 +81,9 @@ fun MessageRow(
             state.otherPerson(message.by)?.let { Say(it, size = LetterSizes.s13, color = colors.muted) }
             val shape = RoundedCornerShape(22.dp, 22.dp, 8.dp, 22.dp)
             Box(Modifier.fillMaxWidth(0.84f), Alignment.CenterEnd) {
-                SelectionContainer {
-                    Say(
-                        message.text,
-                        Modifier.background(colors.strong, shape).padding(horizontal = 16.dp, vertical = 11.dp),
-                        LetterSizes.s16,
-                        colors.onStrong,
-                    )
+                Column(Modifier.background(colors.strong, shape).padding(horizontal = 16.dp, vertical = 11.dp)) {
+                    recording?.let { Recorded(activity, it) }
+                    SelectionContainer { Say(message.text, size = LetterSizes.s16, color = colors.onStrong) }
                 }
             }
             if (queued) Say(w.app_queued, size = LetterSizes.s13, color = colors.muted)
@@ -85,8 +92,27 @@ fun MessageRow(
         return
     }
     val agent = state.agent(agentId)
+    // A bot is listened to once it is done writing.
+    val listens = state.workspace?.voice == "on" && !message.open && message.text.isNotEmpty()
+    var menu by remember { mutableStateOf(false) }
+    val listen = { listenTo(activity, message.id, w.language) }
+    val held =
+        if (!listens) {
+            Modifier
+        } else {
+            Modifier.combinedClickable(onLongClickLabel = w.voice_listen, onLongClick = { menu = true }) {}.semantics {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction(w.voice_listen) {
+                            listen()
+                            true
+                        },
+                    )
+            }
+        }
+    if (menu) Menu(agent.name, listOf(Choice(w.voice_listen, Icons.volume) { listen() }), { menu = false })
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(held, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             BotFace(agent.shape, colors.named(agent.color), size = 30.dp)
             Say(agent.name, weight = FontWeight.SemiBold)
             Say(whenOf(message.at), size = LetterSizes.s13, color = colors.muted)
@@ -97,6 +123,7 @@ fun MessageRow(
         if (message.text.isNotEmpty()) SelectionContainer { Markdown(message.text) }
         if (message.steps.isNotEmpty()) Steps(message.id, message.steps)
         message.approval?.let { ApprovalCard(activity, state, conversationId, agent.name, it) }
+        if (listens) Listen(activity, message.id, spoken)
     }
 }
 

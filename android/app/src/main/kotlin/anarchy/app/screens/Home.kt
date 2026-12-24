@@ -6,12 +6,13 @@ import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
+import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.RunProgress
 import anarchy.app.ui.Say
 import anarchy.app.ui.Strip
 import anarchy.app.ui.Title
-import anarchy.app.ui.IconButton
+import anarchy.app.ui.WaitingBot
 import anarchy.app.ui.atIt
 import anarchy.app.ui.comingAt
 import anarchy.app.ui.stateInk
@@ -126,6 +127,10 @@ fun HomeScreen(
     val inFlows = going.mapNotNull { it.steps.getOrNull(it.step)?.agentId }.toSet()
     val apart = busy.filter { it.id !in inFlows || state.stateOf(it.id, now) == "waiting" }
     val quiet = busy.isEmpty() && requests.isEmpty() && going.isEmpty() && away == null
+    // With nobody to talk to, the shortcut is forgotten instead of listening some other time.
+    LaunchedEffect(activity.talking, workspace != null) {
+        if (workspace != null && (main == null || state.watches)) activity.talking = false
+    }
 
     Column(Modifier.fillMaxWidth()) {
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp).testTag("home"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -166,12 +171,9 @@ fun HomeScreen(
             if (away != null) {
                 item(key = "away") {
                     Card(edge = if (requests.isEmpty()) colors.orange else colors.line) {
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                            BotFace(main!!.shape, colors.named(main.color), size = 44.dp, state = "waiting")
-                            Column(Modifier.weight(1f)) {
-                                Say(w.homePage_away_title, size = LetterSizes.s16, weight = FontWeight.SemiBold)
-                                Say(w.homePage_away_since(away.days), size = LetterSizes.s13, color = colors.orangeInk)
-                            }
+                        WaitingBot(main!!) {
+                            Say(w.homePage_away_title, size = LetterSizes.s16, weight = FontWeight.SemiBold)
+                            Say(w.homePage_away_since(away.days), size = LetterSizes.s13, color = colors.orangeInk)
                         }
                         val inDays = ((away.pausesAt - now + DateUtils.DAY_IN_MILLIS / 2) / DateUtils.DAY_IN_MILLIS).toInt()
                         Say(w.homePage_away_text(away.routines, inDays))
@@ -257,21 +259,35 @@ fun HomeScreen(
             }
         }
         if (main != null && !state.watches) {
-            AskBox(
-                draft,
-                { draft = it },
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                // Files are attached where a conversation begins, which keeps what was written here.
-                plus = w.newConversation to {
-                    way.go(Place.New(draft))
-                    draft = ""
-                },
-            ) {
-                val text = draft.trim()
-                draft = ""
-                val id = newId()
-                activity.graph.tell { create(listOf(main.id), text, id) }
-                way.go(Place.Chat(id))
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Talk(
+                    activity,
+                    state,
+                    null,
+                    { draft = dictated(draft, it) },
+                    { conversationId, messageId, text ->
+                        activity.graph.tell { create(listOf(main.id), text, conversationId, id = messageId) }
+                        way.go(Place.Chat(conversationId))
+                    },
+                ) { mic ->
+                    AskBox(
+                        draft,
+                        { draft = it },
+                        // Files are attached where a conversation begins, which keeps what was written here.
+                        plus =
+                            w.newConversation to {
+                                way.go(Place.New(draft))
+                                draft = ""
+                            },
+                        mic = mic,
+                    ) {
+                        val text = draft.trim()
+                        draft = ""
+                        val id = newId()
+                        activity.graph.tell { create(listOf(main.id), text, id) }
+                        way.go(Place.Chat(id))
+                    }
+                }
             }
         }
         Tabs(way, requests.size)
@@ -411,7 +427,14 @@ private fun Due(item: Item) {
             if (note.isNotEmpty()) Say(note, size = LetterSizes.s13, color = colors.muted, lines = 1)
         }
         if (code != null) {
-            val label = if (copied) w.copied else if (code.startsWith(PIX)) w.homePage_copyPix else w.homePage_copyCode
+            val label =
+                if (copied) {
+                    w.copied
+                } else if (code.startsWith(PIX)) {
+                    w.homePage_copyPix
+                } else {
+                    w.homePage_copyCode
+                }
             Button(label, {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(item.title, code))
                 copied = true

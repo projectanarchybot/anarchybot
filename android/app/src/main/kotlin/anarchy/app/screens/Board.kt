@@ -99,7 +99,12 @@ private fun startOfWeek(): Long =
 
 /** The cards that wait for one another, the next first, with what was just asked of it. */
 private fun TeamState.line(): List<String> {
-    val asked = writes.lastOrNull { it.command.type == "lineUp" }?.command?.fields?.get("ids") as? JsonArray
+    val asked =
+        writes
+            .lastOrNull { it.command.type == "lineUp" }
+            ?.command
+            ?.fields
+            ?.get("ids") as? JsonArray
     return asked?.mapNotNull { (it as? JsonPrimitive)?.content }
         ?: readAs("boardLine", ListSerializer(String.serializer())).orEmpty()
 }
@@ -203,7 +208,11 @@ fun BoardScreen(
             Say(w.board_hints[stage].orEmpty(), color = colors.muted)
         }
         LazyColumn(
-            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp).testTag("board"),
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 16.dp)
+                .testTag("board"),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(columns.getValue(stage), key = { it.id }) { item ->
@@ -244,7 +253,13 @@ fun BoardScreen(
                 }
             }
         }
-        Tabs(way, state.workspace?.requests.orEmpty().size)
+        Tabs(
+            way,
+            state.workspace
+                ?.requests
+                .orEmpty()
+                .size,
+        )
     }
 
     val open = cards.find { it.id == editing }
@@ -367,7 +382,11 @@ private fun BoardCard(
             ?.live
             ?.find { it.conversationId == item.conversationId && it.activity.agentId == item.agentId }
             ?.activity
-    val request = state.workspace?.requests?.find { it.conversationId == item.conversationId }.takeIf { stage == "waiting" }
+    val request =
+        state.workspace
+            ?.requests
+            ?.find { it.conversationId == item.conversationId }
+            .takeIf { stage == "waiting" }
     val shape = RoundedCornerShape(22.dp)
     Card(
         if (press == null) Modifier else Modifier.clip(shape).clickable(role = Role.Button, onClick = press),
@@ -418,9 +437,7 @@ private fun BoardCard(
         item.progress?.let { done -> Segments(List(done.total) { it < done.done }, colors.green) }
         if (request != null && !state.watches) {
             Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
-                Answers(activity, state, request.conversationId, request.approval) {
-                    way.go(Place.Chat(request.conversationId))
-                }
+                Answers(activity, state, request.conversationId, request.approval, { way.go(Place.Chat(request.conversationId)) })
             }
         }
     }

@@ -110,12 +110,18 @@ fun Root(activity: MainActivity) {
                     Entrance(activity, expired = false)
                     return@Column
                 }
-                val state by session.state.collectAsState()
-                if (state.link == LinkState.SignedOut) {
-                    Entrance(activity, expired = true)
-                } else {
-                    Inside(activity, state)
+                // What was on screen stays under the lock; before a first opening nothing is drawn.
+                val opened = remember { booleanArrayOf(false) }
+                if (!graph.locked) opened[0] = true
+                if (opened[0]) {
+                    val state by session.state.collectAsState()
+                    if (state.link == LinkState.SignedOut) {
+                        Entrance(activity, expired = true)
+                    } else {
+                        Inside(activity, state)
+                    }
                 }
+                if (graph.locked) Locked(activity)
             }
         }
     }
@@ -131,11 +137,14 @@ fun Inside(
     LaunchedEffect(asked) {
         if (asked == null) return@LaunchedEffect
         way.tab(Place.Home)
-        asked
-            .removePrefix("#/")
-            .removePrefix("conversa/")
-            .takeIf { it.isNotEmpty() }
-            ?.let { way.go(Place.Chat(it)) }
+        when (val to = asked.removePrefix("#/")) {
+            "" -> {}
+            "nova" -> way.go(Place.New())
+            "pedidos" -> way.go(Place.Requests)
+            // The box of the first screen listens.
+            "falar" -> activity.talking = true
+            else -> way.go(Place.Chat(to.removePrefix("conversa/")))
+        }
         activity.asked = null
     }
     BackHandler(way.canGoBack) { way.back() }
@@ -152,5 +161,11 @@ fun Inside(
         Place.Board -> BoardScreen(activity, state, way)
         Place.Agenda -> AgendaScreen(activity, state, way)
         is Place.Chat -> ChatScreen(activity, state, way, place)
+    }
+    // It waits while the bot it needs is being made.
+    val shared = activity.shared
+    if (shared != null && way.here != Place.NewBot && !activity.graph.locked) {
+        // Who only reads here cannot send anything, as in the web.
+        if (state.watches) activity.shared = null else ShareSheet(activity, state, way, shared)
     }
 }

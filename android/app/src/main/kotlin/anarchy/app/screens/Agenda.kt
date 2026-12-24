@@ -11,6 +11,7 @@ import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.Switch
+import anarchy.app.ui.WaitingBot
 import anarchy.app.ui.shortDay
 import anarchy.app.ui.timeOf
 import anarchy.app.ui.weekday
@@ -23,7 +24,6 @@ import anarchy.shared.contract.Request
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.Words
-import anarchy.shared.look.BotFace
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.named
@@ -223,7 +223,11 @@ private fun Week(
             }
         }
         LazyColumn(
-            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp).testTag("agenda"),
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 16.dp)
+                .testTag("agenda"),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item { Line(state) { activity.graph.tell { retryNow() } } }
@@ -262,9 +266,8 @@ private fun Week(
                         calendars.mapIndexed { index, one -> Triple(one.id, one.name, TONES[index % TONES.size]) } +
                             Triple(OURS, w.agendaPage_ours, OURS_TONE)
                     rows.forEach { (id, name, tone) ->
-                        Switch(name, id !in choices.unshown, { choices.show(id, it) }) {
-                            Box(Modifier.size(10.dp).background(colors.named(tone), CircleShape))
-                        }
+                        val dot = @Composable { Box(Modifier.size(10.dp).background(colors.named(tone), CircleShape)) }
+                        Switch(name, id !in choices.unshown, dot) { choices.show(id, it) }
                         calendars.find { it.id == id }?.error?.let {
                             Say(w.linking_errors[it] ?: it, size = LetterSizes.s13, color = colors.orangeInk)
                         }
@@ -374,12 +377,9 @@ private fun Proposal(
         }
     val agent = state.agent(request.agentId)
     Card(edge = colors.orange) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            BotFace(agent.shape, colors.named(agent.color), size = 44.dp, state = "waiting")
-            Column(Modifier.weight(1f)) {
-                Say(asked, size = LetterSizes.s16, weight = FontWeight.SemiBold)
-                Say("$title, ${at ?: name}", size = LetterSizes.s13, color = colors.orangeInk, weight = FontWeight.Medium)
-            }
+        WaitingBot(agent) {
+            Say(asked, size = LetterSizes.s16, weight = FontWeight.SemiBold)
+            Say("$title, ${at ?: name}", size = LetterSizes.s13, color = colors.orangeInk, weight = FontWeight.Medium)
         }
         if (!state.watches) {
             val yes = w.agendaPage_yes[kind].orEmpty()

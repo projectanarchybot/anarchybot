@@ -5,10 +5,14 @@ package anarchy.app
 
 import android.Manifest
 import android.app.ActivityManager
+import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.provider.MediaStore
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -25,11 +29,12 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToLog
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -47,6 +52,7 @@ import java.io.File
 private const val PATIENCE_MS = 30_000L
 private const val SHOWN_MS = 10_000L
 private const val LOOK_MS = 100L
+private const val PIN = "1234"
 
 @RunWith(AndroidJUnit4::class)
 class FlowsTest {
@@ -68,6 +74,7 @@ class FlowsTest {
 
     @After
     fun after() {
+        shell("locksettings clear --old $PIN")
         shell("settings put system font_scale 1.0")
         wall.shut()
     }
@@ -129,7 +136,13 @@ class FlowsTest {
         for (theme in listOf("light", "dark")) {
             instrumentation.runOnMainSync { graph.choices.theme(theme) }
             compose.waitForIdle()
-            val image = compose.onRoot().captureToImage().asAndroidBitmap()
+            // The last window: a sheet is one over the screen.
+            val image =
+                compose
+                    .onAllNodes(isRoot())
+                    .onLast()
+                    .captureToImage()
+                    .asAndroidBitmap()
             File(folder, "$name-$theme.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
@@ -159,6 +172,12 @@ class FlowsTest {
             turning()
             largeLetters()
             answeringFromANotice()
+            arrangingTheBoard()
+            markingTheAgenda()
+            talkingAloud()
+            sharingFromAnotherApp()
+            comingByAShortcut()
+            lockingTheScreen()
             leaving()
         }
     }
@@ -326,10 +345,182 @@ class FlowsTest {
         await(tag("ask"))
     }
 
-    private fun leaving() {
+    /** A button of a form or a sheet that may be below what shows of it. */
+    private fun reach(matcher: SemanticsMatcher) {
+        node(matcher).performScrollTo()
+        tap(matcher)
+    }
+
+    /** As the launcher, a notice or another app do, over the screen that is there. */
+    private fun arrive(how: Intent.() -> Unit) {
+        context.startActivity(
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .apply(how),
+        )
+    }
+
+    private fun arriveAt(place: String) = arrive { putExtra(EXTRA_PLACE, place) }
+
+    private fun largeAndBack(name: String) {
+        shell("settings put system font_scale 2.0")
+        compose.waitForIdle()
+        picture("$name-letras-grandes")
+        shell("settings put system font_scale 1.0")
+        compose.waitForIdle()
+    }
+
+    private fun arrangingTheBoard() {
         goBack()
+        tap(hasText(words.apps["quadro"]!!))
+        tap(tag("addTask"))
+        node(tag("taskName")).performTextInput("Comprar o presente")
+        device.setOrientationLeft()
+        await(hasText("Comprar o presente"))
+        device.setOrientationNatural()
+        reach(tag("saveTask"))
+        await(hasText("Comprar o presente"))
+        picture("quadro")
+        everythingIsNamed()
+        largeAndBack("quadro")
+
+        // Made without network: on screen at once, and kept by the server when it is back.
+        wall.shut()
+        await(tag("offline"))
+        tap(tag("addTask"))
+        node(tag("taskName")).performTextInput("Regar as plantas")
+        reach(tag("saveTask"))
+        await(hasText("Regar as plantas"))
+        wall.open()
+        awaitGone(tag("offline"))
+        await(hasText("Regar as plantas"))
+        assertTrue(compose.onAllNodes(hasText("Regar as plantas")).fetchSemanticsNodes().size == 1)
+    }
+
+    private fun markingTheAgenda() {
+        tap(hasText(words.apps["apps"]!!))
+        tap(hasText(words.apps["agenda"]!!))
+        tap(tag("addEvent"))
+        node(tag("eventName")).performTextInput("Dentista")
+        reach(tag("saveEvent"))
+        await(hasText("Dentista", substring = true))
+        picture("agenda")
+        everythingIsNamed()
+        largeAndBack("agenda")
+        device.pressBack()
+        await(hasText(words.appsPage_work))
+    }
+
+    /** The server of the walk has no voice yet, so the microphone offers to get one. */
+    private fun talkingAloud() {
+        tap(hasText(words.apps["inicio"]!!))
+        tap(tag("talk"))
+        await(hasText(words.voice_title))
+        picture("voz")
+        everythingIsNamed()
+        device.pressBack()
+        awaitGone(hasText(words.voice_title))
+    }
+
+    private fun sharingFromAnotherApp() {
+        arrive {
+            action = Intent.ACTION_SEND
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "um endereço para ver")
+        }
+        await(hasText(words.share_title))
+        picture("compartilhar")
+        everythingIsNamed()
+        device.setOrientationLeft()
+        await(hasText("um endereço para ver"))
+        device.setOrientationNatural()
+        // Closed by the back of the system: nothing was sent.
+        device.pressBack()
+        awaitGone(hasText(words.share_title))
+
+        // What is of the app itself is never taken, whoever asks.
+        val own = File(context.cacheDir, "taken").apply { mkdirs() }.resolve("segredo.txt")
+        own.writeText("segredo")
+        shareFile(FileProvider.getUriForFile(context, "${context.packageName}.files", own))
+        await(hasText(words.share_empty))
+        device.pressBack()
+        awaitGone(hasText(words.share_title))
+
+        val given =
+            ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "recibo.txt")
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            }
+        val uri = requireNotNull(context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, given))
+        requireNotNull(context.contentResolver.openOutputStream(uri)).use { it.write("um recibo".toByteArray()) }
+        shareFile(uri)
+        await(hasText("recibo.txt"))
+        largeAndBack("compartilhar")
+        reach(hasText(words.share_put))
+        reach(tag("shareSend"))
+        awaitGone(hasText(words.share_title))
+        await(hasText(words.share_putRequest, substring = true))
+        context.contentResolver.delete(uri, null, null)
+    }
+
+    private fun shareFile(uri: Uri) =
+        arrive {
+            action = Intent.ACTION_SEND
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+    private fun comingByAShortcut() {
+        val shortcuts = context.getSystemService(ShortcutManager::class.java).manifestShortcuts
+        assertTrue("shortcuts of the icon: $shortcuts", shortcuts.size == 3)
+        arriveAt("#/pedidos")
+        await(hasText(words.app_channelRequests))
+        arriveAt("#/nova")
+        await(tag("newText"))
+        arriveAt("#/falar")
+        await(hasText(words.voice_title))
+        device.pressBack()
+        awaitGone(hasText(words.voice_title))
+    }
+
+    private fun lockingTheScreen() {
         tap(hasText(words.apps["apps"]!!))
         tap(hasContentDescription(words.settings))
+        // With no lock on the device there is nothing to open the app with.
+        reach(hasText(words.app_lock))
+        await(hasText(words.app_lockMissing))
+        shell("locksettings set-pin $PIN")
+        reach(hasText(words.app_lock))
+        awaitGone(hasText(words.app_lockMissing))
+        instrumentation.runOnMainSync { graph.grace = 0 }
+
+        device.pressHome()
+        until("the app is still in front") { !graph.visible }
+        arrive {}
+        val pin = By.pkg("com.android.systemui").clazz("android.widget.EditText")
+        // Asked at once. Leaving the prompt leaves the app closed.
+        requireNotNull(device.wait(Until.findObject(pin), SHOWN_MS)) { "the system did not ask who it is" }
+        // The first back may only put the keyboard away.
+        device.pressBack()
+        if (!device.wait(Until.gone(pin), SHOWN_MS)) device.pressBack()
+        await(tag("unlock"))
+        assertTrue(graph.locked)
+        picture("trancado")
+        everythingIsNamed()
+        tap(tag("unlock"))
+        val field = requireNotNull(device.wait(Until.findObject(pin), SHOWN_MS)) { "the system did not ask again" }
+        field.text = PIN
+        device.pressEnter()
+        until("still locked") { !graph.locked }
+        // What was open is where it was left.
+        await(hasText(words.app_leave))
+        reach(hasText(words.app_lock))
+        shell("locksettings clear --old $PIN")
+    }
+
+    /** From the settings, where the lock was just turned off. */
+    private fun leaving() {
         node(tag("leave")).performScrollTo().performClick()
         node(tag("leaveNow")).performScrollTo().performClick()
         await(hasText(words.enter_title))

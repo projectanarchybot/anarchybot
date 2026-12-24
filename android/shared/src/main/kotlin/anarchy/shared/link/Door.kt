@@ -1,6 +1,7 @@
 // Coming in, asking whether one is still in, and sending files: what goes apart from the socket.
 package anarchy.shared.link
 
+import okhttp3.Call
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -129,6 +130,40 @@ class Door(
         } catch (_: IOException) {
             false
         }
+
+    /**
+     * A recording to be written down, kept as the voice of `messageId` when a conversation is named.
+     * What the server answered, or nothing when it did not.
+     */
+    fun hear(
+        server: Server,
+        recording: ByteArray,
+        conversationId: String?,
+        messageId: String?,
+    ): String? {
+        val url =
+            request(server, "/hear")
+                .build()
+                .url
+                .newBuilder()
+                .addQueryParameter("name", "gravacao.wav")
+        conversationId?.let { url.addQueryParameter("conversation", it) }
+        messageId?.let { url.addQueryParameter("message", it) }
+        return try {
+            client
+                .newCall(request(server, "/hear").url(url.build()).post(recording.toRequestBody()).build())
+                .execute()
+                .use { reply -> reply.takeIf { it.isSuccessful }?.body?.string() }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    /** What is read as it arrives, as a sound: the caller runs it, and may give it up. */
+    fun fetch(
+        server: Server,
+        path: String,
+    ): Call = client.newCall(request(server, path).build())
 
     /** A file of a conversation. The status, or nothing when it never got there. */
     fun upload(

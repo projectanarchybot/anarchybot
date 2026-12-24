@@ -75,7 +75,10 @@ fun EntrySheet(
             Icon(art, colors.muted)
             Say(text, Modifier.weight(1f))
         }
-        entry.event?.place?.takeIf { it.isNotEmpty() }?.let { line(Icons.mapPin, it) }
+        entry.event
+            ?.place
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { line(Icons.mapPin, it) }
         (entry.event?.notes ?: entry.item?.text)?.takeIf { it.isNotEmpty() }?.let { line(Icons.fileText, it) }
         line(Icons.calendar, entry.event?.let { w.agendaPage_calendarNamed(it.calendar) } ?: w.agendaPage_ours)
         if (change != null && takeOut != null) {

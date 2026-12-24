@@ -62,7 +62,14 @@ private fun stripOf(
         val waiting = step.state == "waiting"
         // A flow that is over did not get past this step, and says so instead of claiming it is at it.
         val stopped = state == "now" && run.state != "running"
-        val over = if (!stopped) null else if (run.state == "failed") w.strip_failed else w.strip_stopped
+        val over =
+            if (!stopped) {
+                null
+            } else if (run.state == "failed") {
+                w.strip_failed
+            } else {
+                w.strip_stopped
+            }
         val said = mapOf("done" to w.strip_done, "now" to w.strip_now, "later" to w.strip_later).getValue(state)
         val sub = over ?: if (waiting) w.strip_waiting else said
         if (step.agentId == null) {

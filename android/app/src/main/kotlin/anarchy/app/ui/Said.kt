@@ -44,14 +44,13 @@ fun timeOf(at: Long): String = DateFormat.getTimeFormat(LocalContext.current).fo
 
 /** The hour for today, "ontem" for the day before and the date for the rest. */
 @Composable
-fun whenOf(at: Long): String {
-    return when {
+fun whenOf(at: Long): String =
+    when {
         at <= 0 -> ""
         DateUtils.isToday(at) -> timeOf(at)
         DateUtils.isToday(at + DateUtils.DAY_IN_MILLIS) -> LocalWords.current.yesterday
         else -> DateFormat.getDateFormat(LocalContext.current).format(Date(at))
     }
-}
 
 /** When something comes: at a time today, on a date and time otherwise. */
 @Composable

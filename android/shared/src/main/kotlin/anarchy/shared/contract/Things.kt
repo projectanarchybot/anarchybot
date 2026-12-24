@@ -137,3 +137,10 @@ data class VoiceStatus(
     val why: String? = null,
     val failed: String? = null,
 )
+
+/** What the server understood of a recording, and where it kept it when asked to. */
+@Serializable
+data class Heard(
+    val text: String = "",
+    val attachment: Attachment? = null,
+)

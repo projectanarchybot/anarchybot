@@ -16,6 +16,7 @@ import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -106,6 +107,19 @@ fun SettingsScreen(
                 if (on) ask { Alive.start(activity) } else Alive.stop(activity)
             }
             Say(w.app_noticesKeepNote, size = LetterSizes.s13, color = colors.muted)
+        }
+        Card {
+            Title(w.app_lockTitle, size = LetterSizes.s16)
+            var missing by remember { mutableStateOf(false) }
+            if (missing) Failure(w.app_lockMissing)
+            Switch(w.app_lock, choices.lock) { on ->
+                missing = on && !activity.getSystemService(KeyguardManager::class.java).isDeviceSecure
+                if (!missing) {
+                    choices.lock(on)
+                    activity.guard()
+                }
+            }
+            Say(w.app_lockNote, size = LetterSizes.s13, color = colors.muted)
         }
         if (leaving) {
             Card(edge = colors.red) {

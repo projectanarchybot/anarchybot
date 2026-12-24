@@ -3,6 +3,7 @@ package anarchy.app
 
 import anarchy.app.notify.Notices
 import anarchy.app.notify.noticeOf
+import anarchy.app.voice.Player
 import anarchy.shared.cache.Keeper
 import anarchy.shared.cache.SqliteStore
 import anarchy.shared.generated.Words
@@ -14,6 +15,7 @@ import anarchy.shared.state.Session
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,6 +28,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
+
+private const val GRACE_MS = 30_000L
 
 /** The server lists this device by it (crates/server/src/access.rs). */
 val DEVICE = "anarchy-android (Android ${Build.VERSION.RELEASE})"
@@ -57,6 +61,8 @@ class Choices(
         private set
     var notices by mutableStateOf(kept.getBoolean("notices", false))
         private set
+    var lock by mutableStateOf(kept.getBoolean("lock", false))
+        private set
 
     fun theme(value: String) {
         theme = value
@@ -71,6 +77,11 @@ class Choices(
     fun keepOpen(value: Boolean) {
         keepOpen = value
         kept.edit { putBoolean("keepOpen", value) }
+    }
+
+    fun lock(value: Boolean) {
+        lock = value
+        kept.edit { putBoolean("lock", value) }
     }
 
     fun notices(value: Boolean) {
@@ -114,6 +125,9 @@ class Graph(
 
     val choices = Choices(context)
 
+    /** What sounds, whichever screen asked for it. */
+    val player = Player()
+
     var session by mutableStateOf<Session?>(null)
         private set
 
@@ -130,6 +144,23 @@ class Graph(
 
     /** Off only while a test takes pictures of the screens. */
     var guarded = true
+
+    /** Whether the screen is closed until the person shows who they are. */
+    var locked by mutableStateOf(choices.lock)
+        private set
+
+    private var leftAt = 0L
+
+    /**
+     * How long one may be away without being asked again, so that choosing a file or taking a picture
+     * is not leaving. Shortened only by the tests.
+     */
+    var grace = GRACE_MS
+
+    fun unlock() {
+        leftAt = 0L
+        locked = false
+    }
 
     init {
         keeper.server()?.let { session = open(it) }
@@ -176,19 +207,27 @@ class Graph(
     }
 
     fun seen() {
+        if (choices.lock && leftAt != 0L && SystemClock.elapsedRealtime() - leftAt >= grace) locked = true
         visible = true
         known = null
         val now = session ?: return
         watching =
             scope.launch {
                 val fresh = now.state.first { it.link == LinkState.Online && it.workspace != null }
-                known = fresh.workspace?.requests.orEmpty().map { it.approval.id }.toSet()
+                known =
+                    fresh.workspace
+                        ?.requests
+                        .orEmpty()
+                        .map { it.approval.id }
+                        .toSet()
             }
     }
 
     /** What came in while the app was seen and was not answered is told as the app leaves the screen. */
     fun unseen() {
         visible = false
+        leftAt = SystemClock.elapsedRealtime()
+        player.stop()
         watching?.cancel()
         val before = known ?: return
         val state = session?.state?.value ?: return
