@@ -201,6 +201,7 @@ fun BoardScreen(
                             color = if (one == stage) tone else colors.muted,
                             weight = FontWeight.Medium,
                             lines = 1,
+                            fitted = true,
                         )
                     }
                 }

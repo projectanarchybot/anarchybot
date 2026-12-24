@@ -102,6 +102,7 @@ fun Tabs(
                         color = if (current) colors.ink else colors.muted,
                         weight = if (current) FontWeight.SemiBold else FontWeight.Medium,
                         lines = 1,
+                        fitted = true,
                     )
                 }
                 if (count > 0) Count(count, Modifier.align(Alignment.TopCenter).offset(x = 18.dp, y = 2.dp))

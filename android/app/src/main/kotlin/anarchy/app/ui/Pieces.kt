@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -69,6 +70,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 @Composable
@@ -81,12 +83,15 @@ fun Say(
     family: FontFamily = Geist,
     lines: Int = Int.MAX_VALUE,
     align: TextAlign = TextAlign.Start,
+    /** Where the room cannot grow, as in a bar of tabs: large letters shrink to fit instead of being cut. */
+    fitted: Boolean = false,
 ) = BasicText(
     text,
     modifier,
     style = size.style(color, weight, family).copy(textAlign = align),
     maxLines = lines,
     overflow = TextOverflow.Ellipsis,
+    autoSize = if (fitted) TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = size.font.sp) else null,
 )
 
 /** The title of a screen or of a part of it, which TalkBack jumps between. */

@@ -18,6 +18,12 @@ class Reminder : BroadcastReceiver() {
         intent: Intent,
     ) {
         val graph = context.graph
+        // The clock of the system forgets when the device starts again: the link kept open, which
+        // leaves the reminders with it, starts again too, without waiting for the app to be opened.
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            if (graph.choices.keepOpen && graph.session != null) Alive.start(context)
+            return
+        }
         val at = intent.getLongExtra(AT, 0)
         // What was kept on the device: it is read before the link is up, and works without it.
         val items =
