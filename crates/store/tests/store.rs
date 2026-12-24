@@ -664,7 +664,7 @@ impl Fixture {
             by: None,
             each_time: false,
         };
-        let asked = self
+        Ok(self
             .store
             .ask(Ask {
                 picture: None,
@@ -676,8 +676,7 @@ impl Fixture {
                 approval,
                 at: 16,
             })
-            .await?;
-        Ok(asked)
+            .await?)
     }
 
     async fn allowed(&self, input: &str) -> Result<bool> {

@@ -224,7 +224,7 @@ fn body(message: &Message<'_>) -> Body {
     let mut text = String::new();
     if message
         .html_body()
-        .any(|part| part.kind() == PartKind::Html)
+        .any(|part| matches!(part.kind(), PartKind::Html))
     {
         let parts = message.html_body().filter_map(|part| match part.kind() {
             PartKind::Html => part.text().map(|html| {
@@ -241,7 +241,7 @@ fn body(message: &Message<'_>) -> Body {
     if text.trim().is_empty() {
         let parts = message
             .text_body()
-            .filter(|part| part.kind() == PartKind::Text)
+            .filter(|part| matches!(part.kind(), PartKind::Text))
             .filter_map(|part| part.text());
         text = parts.collect::<Vec<_>>().join("\n");
     }
