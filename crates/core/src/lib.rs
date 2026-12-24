@@ -34,6 +34,7 @@ mod driving;
 mod engines;
 mod error;
 mod event;
+mod extension;
 mod family_note;
 mod flows;
 mod folders;
@@ -149,6 +150,7 @@ pub use acp_tools::{
 };
 pub use adjusting::{Look, Setting};
 pub use agent_browser::{Browsing, bot_of_profile};
+pub use anarchy_browser::{Ask, Ending, Tab, Wanted};
 pub use anarchy_store::{Looking, Pace};
 pub use anarchy_tools::{LinkCard, ServiceProblem};
 pub use anarchy_voice::{
@@ -173,6 +175,7 @@ pub use defaults::{Account, BotDefaults, BotWays, FileUse, Followers, Way, Ways}
 pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
+pub use extension::Shared;
 pub use in_day::ToolState;
 pub use included::Included;
 pub use items::{ItemInput, forget_sealed};

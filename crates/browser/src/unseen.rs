@@ -8,7 +8,7 @@ use anarchy_tools::unseen::reads_on;
 use serde_json::{Value, json};
 
 /// The styles asked of every laid out node, in the order they are read.
-const STYLES: [&str; 16] = [
+pub(crate) const STYLES: [&str; 16] = [
     "opacity",
     "visibility",
     "font-size",

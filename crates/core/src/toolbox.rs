@@ -1384,8 +1384,14 @@ impl Inner {
             }
             (None, _) => None,
         };
-        let has_browser = agent.profile.tools.browser && self.browsers.available();
-        let writes = has_browser && agent.profile.autonomy != Autonomy::Read;
+        let own_browser = agent.profile.tools.browser && self.browsers.available();
+        // One who was given a tab of the person has the tools for it, with no browser of its own.
+        let given = match turn {
+            Some(turn) => self.holds_tab(turn.id, conversation_id, &agent.id).await,
+            None => false,
+        };
+        let has_browser = own_browser || given;
+        let writes = own_browser && agent.profile.autonomy != Autonomy::Read;
         let sites = writes.then(|| {
             offered.extend(site_tools::site_tools());
             Arc::new(SiteDesk {
@@ -1397,8 +1403,15 @@ impl Inner {
         });
         let browsing = has_browser.then(|| {
             let changes = agent.profile.autonomy != Autonomy::Read;
-            offered.extend(browser_tools(changes).into_iter().map(OfferedTool::rare));
-            offered.push(locating::locate_tool().rare());
+            let tools = browser_tools(changes).into_iter();
+            // With a tab given they are what the turn is about.
+            offered.extend(tools.map(|tool| match given {
+                true => tool,
+                false => tool.rare(),
+            }));
+            if own_browser {
+                offered.push(locating::locate_tool().rare());
+            }
             // A process started ahead only offers the tools: it uses none before its turn.
             let folder = turn.map_or_else(PathBuf::new, |turn| PathBuf::from(&turn.folder));
             BrowserOf {

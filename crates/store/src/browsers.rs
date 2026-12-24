@@ -11,6 +11,8 @@ pub struct Browser {
     pub seen_at: i64,
     /// Whose it is.
     pub person_id: PersonId,
+    /// The extension of a browser, which does not open the screen.
+    pub extension: bool,
 }
 
 impl Store {
@@ -68,7 +70,8 @@ impl Store {
     }
 
     /// The browser with this token and what its person may do, when it was seen after `expired`
-    /// and the person was not removed.
+    /// and the person was not removed. The key of an extension is only found as `extension`, and
+    /// that of a screen only as not one.
     ///
     /// # Errors
     ///
@@ -77,15 +80,17 @@ impl Store {
         &self,
         token_hash: [u8; 32],
         expired: i64,
+        extension: bool,
     ) -> Result<Option<(Browser, Role, bool)>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT b.id, b.name, b.seen_at, b.person_id,
+            let sql = "SELECT b.id, b.name, b.seen_at, b.person_id, b.extension,
                     iif(p.guest_of IS NULL, p.role, 'guest'), p.answers
                 FROM browsers b JOIN people p ON p.id = b.person_id
-                WHERE b.token_hash = ?1 AND b.seen_at > ?2 AND p.removed_at IS NULL";
+                WHERE b.token_hash = ?1 AND b.seen_at > ?2 AND b.extension = ?3
+                    AND p.removed_at IS NULL";
             let mut query = connection.prepare_cached(sql)?;
-            let found = query.query_row(params![token_hash, expired], |row| {
-                Ok((read_browser(row)?, row.get(4)?, row.get(5)?))
+            let found = query.query_row(params![token_hash, expired, extension], |row| {
+                Ok((read_browser(row)?, row.get(5)?, row.get(6)?))
             });
             Ok(found.optional()?)
         })
@@ -99,7 +104,7 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn browsers(&self, expired: i64) -> Result<Vec<Browser>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT id, name, seen_at, person_id FROM browsers
+            let sql = "SELECT id, name, seen_at, person_id, extension FROM browsers
                 WHERE seen_at > ?1 ORDER BY seen_at DESC, id";
             let mut query = connection.prepare_cached(sql)?;
             let browsers = query.query_map([expired], read_browser)?;
@@ -156,15 +161,17 @@ pub(crate) fn add(
     expired: i64,
 ) -> rusqlite::Result<()> {
     connection.execute("DELETE FROM browsers WHERE seen_at <= ?1", [expired])?;
-    let sql = "INSERT INTO browsers (id, token_hash, name, seen_at, person_id)
-        VALUES (?1, ?2, ?3, ?4, ?5)";
+    let sql = "INSERT INTO browsers (id, token_hash, name, seen_at, person_id, extension)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
     let Browser {
         id,
         name,
         seen_at,
         person_id,
+        extension,
     } = browser;
-    connection.execute(sql, params![id, token_hash, name, seen_at, person_id])?;
+    let values = params![id, token_hash, name, seen_at, person_id, extension];
+    connection.execute(sql, values)?;
     Ok(())
 }
 
@@ -182,5 +189,6 @@ fn read_browser(row: &Row<'_>) -> rusqlite::Result<Browser> {
         name: row.get(1)?,
         seen_at: row.get(2)?,
         person_id: row.get(3)?,
+        extension: row.get(4)?,
     })
 }

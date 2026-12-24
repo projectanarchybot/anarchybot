@@ -1,0 +1,32 @@
+{
+  "forbidden": [
+    "chrome://settings/passwords",
+    "chrome-extension://abcdefgh/panel.html",
+    "about:blank",
+    "file:///home/me/statement.pdf",
+    "data:text/html,hello",
+    "view-source:https://example.com/",
+    "https://www.itau.com.br/",
+    "https://internetbanking.caixa.gov.br/",
+    "https://banco.exemplo.com.br/conta",
+    "https://www.nubank.com.br/",
+    "https://conta.exemplo.b.br/",
+    "https://my.example.bank/",
+    "https://vault.bitwarden.com/#/vault",
+    "https://passwords.google.com/",
+    "https://chromewebstore.google.com/detail/x",
+    "https://chrome.google.com/webstore/category/extensions",
+    "https://exemplo.com/conta/alterar-senha",
+    "https://example.com/#/reset-password",
+    "https://USER:key@PayPal.com./myaccount"
+  ],
+  "allowed": [
+    "https://exemplo.com/pedidos",
+    "http://127.0.0.1:8080/loja",
+    "http://[::1]:3000/",
+    "https://exemplo.com/busca?q=password",
+    "https://chrome.google.com/",
+    "https://notpaypal.example.com/",
+    "https://exemplo.com/blog/itau.com.br"
+  ]
+}

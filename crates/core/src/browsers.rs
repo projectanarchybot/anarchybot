@@ -73,12 +73,38 @@ impl Core {
         token_hash: [u8; 32],
         name: String,
     ) -> Result<BrowserId, CoreError> {
+        self.add_device(token_hash, name, PersonId::owner(), false)
+            .await
+    }
+
+    /// The extension of a browser of `person`, with a key that opens only its own door.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn add_extension(
+        &self,
+        token_hash: [u8; 32],
+        name: String,
+        person: PersonId,
+    ) -> Result<BrowserId, CoreError> {
+        self.add_device(token_hash, name, person, true).await
+    }
+
+    async fn add_device(
+        &self,
+        token_hash: [u8; 32],
+        name: String,
+        person_id: PersonId,
+        extension: bool,
+    ) -> Result<BrowserId, CoreError> {
         let id = BrowserId::random();
         let browser = Browser {
             id: id.clone(),
             name,
             seen_at: now(),
-            person_id: PersonId::owner(),
+            person_id,
+            extension,
         };
         self.inner
             .store
@@ -93,10 +119,27 @@ impl Core {
     ///
     /// Fails when the database cannot be used.
     pub async fn browser(&self, token_hash: [u8; 32]) -> Result<Option<Who>, CoreError> {
+        self.device(token_hash, false).await
+    }
+
+    /// As [`Core::browser`], of the key of an extension.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be used.
+    pub async fn extension(&self, token_hash: [u8; 32]) -> Result<Option<Who>, CoreError> {
+        self.device(token_hash, true).await
+    }
+
+    async fn device(
+        &self,
+        token_hash: [u8; 32],
+        extension: bool,
+    ) -> Result<Option<Who>, CoreError> {
         let found = self
             .inner
             .store
-            .browser(token_hash, now() - IDLE_END)
+            .browser(token_hash, now() - IDLE_END, extension)
             .await?;
         let Some((browser, role, answers)) = found else {
             return Ok(None);

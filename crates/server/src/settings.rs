@@ -137,6 +137,7 @@ fn session(browser: Browser, who: &Who) -> BrowserSession {
         name: browser.name,
         at: browser.seen_at,
         by: (!browser.person_id.is_owner()).then_some(browser.person_id),
+        extension: browser.extension,
     }
 }
 

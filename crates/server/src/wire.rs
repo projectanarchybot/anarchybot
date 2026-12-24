@@ -571,6 +571,8 @@ pub(crate) enum Command {
     },
     /// A code and a link that bring another device in, once.
     Pair,
+    /// Asks for the code that links the extension of the browser of whoever asks.
+    LinkExtension,
     /// What the computer of the server has, for the preparing.
     Computer,
     /// What keeps the server running: whether it starts with the computer, and where bots work.
@@ -2024,6 +2026,9 @@ pub(crate) struct BrowserSession {
     /// Whose it is, when not the owner's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) by: Option<PersonId>,
+    /// The extension of a browser.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) extension: bool,
 }
 
 #[derive(Debug, Serialize)]

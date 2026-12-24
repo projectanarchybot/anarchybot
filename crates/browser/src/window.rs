@@ -115,6 +115,22 @@ impl Default for Window {
     }
 }
 
+/// What a use takes, counting that acting at a site not yet allowed is asked about.
+pub(crate) fn of_new_site(mut intent: Intent, allowed: &HashSet<String>) -> Intent {
+    let Some(site) = intent.site.clone() else {
+        return intent;
+    };
+    let acts = intent.deed == Deed::Open || intent.deed.changes();
+    if acts && intent.needs < Needs::NewSite && !allowed.contains(&site) {
+        intent.needs = Needs::NewSite;
+        // What is asked about is the site it leads to.
+        if site_of(&intent.at).as_ref() != Some(&site) {
+            intent.at = format!("https://{site}");
+        }
+    }
+    intent
+}
+
 impl Window {
     fn state(&self) -> MutexGuard<'_, State> {
         // Nothing done under this lock can panic halfway.
@@ -189,19 +205,8 @@ impl Window {
     }
 
     /// What a use takes here, once what was already allowed in this conversation is left out.
-    pub(crate) fn needs(&self, mut intent: Intent) -> Intent {
-        let Some(site) = intent.site.clone() else {
-            return intent;
-        };
-        let acts = intent.deed == Deed::Open || intent.deed.changes();
-        if acts && intent.needs < Needs::NewSite && !self.state().sites.contains(&site) {
-            intent.needs = Needs::NewSite;
-            // What is asked about is the site it leads to.
-            if site_of(&intent.at).as_ref() != Some(&site) {
-                intent.at = format!("https://{site}");
-            }
-        }
-        intent
+    pub(crate) fn needs(&self, intent: Intent) -> Intent {
+        of_new_site(intent, &self.state().sites)
     }
 
     pub(crate) fn allow(&self, site: String) {

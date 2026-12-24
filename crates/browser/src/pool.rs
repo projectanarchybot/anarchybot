@@ -20,6 +20,7 @@ use crate::{
     BrowserError,
     adverts::Whole,
     cdp::Cdp,
+    given::Tab,
     hush::Hush,
     process::{self, Chromium},
     profile::{Profile, Proxy},
@@ -120,6 +121,8 @@ pub struct Browsers {
     hushed: Mutex<HashMap<String, Arc<Hush>>>,
     /// The sites where advertising is fetched too.
     whole: Arc<Whole>,
+    /// The tabs the people gave from their own browsers.
+    given: Mutex<Vec<Arc<Tab>>>,
 }
 
 impl std::fmt::Debug for Browsers {
@@ -139,7 +142,12 @@ impl Browsers {
             windows: Mutex::default(),
             hushed: Mutex::default(),
             whole: Arc::default(),
+            given: Mutex::default(),
         })
+    }
+
+    pub(crate) fn given_tabs(&self) -> MutexGuard<'_, Vec<Arc<Tab>>> {
+        lock(&self.given)
     }
 
     /// Fetches everything at a site, advertising included, or no longer.

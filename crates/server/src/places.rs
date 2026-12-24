@@ -37,12 +37,12 @@ pub(crate) struct Places {
 #[derive(Debug, Serialize)]
 pub(crate) struct Pairing {
     /// To be typed on the other device.
-    code: String,
+    pub(crate) code: String,
     /// How long both are good.
-    seconds: u64,
+    pub(crate) seconds: u64,
     /// The link that brings the other device in, when there is an address it can reach.
     #[serde(skip_serializing_if = "Option::is_none")]
-    url: Option<String>,
+    pub(crate) url: Option<String>,
 }
 
 /// One that is turned on and off from the screen.
