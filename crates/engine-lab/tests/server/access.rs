@@ -31,15 +31,17 @@ const NOT_A_READ: &str = "start";
 async fn no_list_names_a_bot_or_a_conversation_out_of_sight() -> Result<()> {
     let running = Running::start().await?;
     let mut owner = running.tab().await?;
-    let bot = owner.new_agent("Zulmira").await?;
-    owner.done(restrict(&bot)).await?;
+    // Who is let in keeps to themselves: what Bia makes is Bia's alone.
+    let (mut bia, _) = running.member(&mut owner, "Bia").await?;
+    let bot = bia.new_agent("Zulmira").await?;
+    bia.done(restrict(&bot)).await?;
     let conversation = new_id();
     let mut view = View::default();
     let asked = create(&conversation, &bot, "echo segredoqwx");
-    owner.converse(&conversation, &mut view, asked, 2).await?;
+    bia.converse(&conversation, &mut view, asked, 2).await?;
 
     // Something of each kind that keeps the bot with it.
-    let project = owner.workspace["project"]["id"].clone();
+    let project = bia.workspace["project"]["id"].clone();
     let steps = json!([{"agentId": bot, "task": "echo ok", "wait": false}]);
     for command in [
         json!({"type": "putRoutine", "routine": {
@@ -60,7 +62,7 @@ async fn no_list_names_a_bot_or_a_conversation_out_of_sight() -> Result<()> {
             "columns": [{"name": "Pago", "kind": "yesno"}]}),
         json!({"type": "pin", "conversationId": conversation, "messageId": view.messages[1].0, "pinned": true}),
     ] {
-        owner.done(command).await?;
+        bia.done(command).await?;
     }
 
     let cookie = running.joined(&mut owner, "Caio", "member").await?;
@@ -154,6 +156,9 @@ async fn let_browse_the_new_one(tab: &mut Tab, done: &mut Vec<String>) -> Result
     };
     let workspace = tab.workspace_where(|it| new(it).is_some()).await?;
     let conversation = new(&workspace).context("nothing asked")?;
+    // What happens in a conversation is told to the tabs that have it open.
+    tab.done(json!({"type": "open", "conversationId": conversation}))
+        .await?;
     let_browse(tab, &conversation).await?;
     done.push(conversation);
     Ok(())
@@ -200,7 +205,7 @@ async fn what_runs_by_itself_browses_as_its_maker_and_goes_with_who_is_removed()
         .await?;
     let_browse_the_new_one(&mut bia, &mut done).await?;
     // None of them went by the sign-ins of who made the bot.
-    assert_eq!(kept_browsing(&running)?, [hers.clone()]);
+    assert_eq!(kept_browsing(&running)?, std::slice::from_ref(&hers));
 
     let his = new_id();
     owner.done(create(&his, &nina, &open)).await?;
@@ -210,7 +215,7 @@ async fn what_runs_by_itself_browses_as_its_maker_and_goes_with_who_is_removed()
     owner
         .done(json!({"type": "removePerson", "id": bia_id}))
         .await?;
-    assert_eq!(kept_browsing(&running)?, [nina.clone()]);
+    assert_eq!(kept_browsing(&running)?, std::slice::from_ref(&nina));
     owner
         .done(json!({"type": "removeAgent", "agentId": nina}))
         .await?;
