@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::{
     AgentId, ApprovalId, ConversationId, FlowRunId, ItemId, MessageId, PersonId, ProjectId,
     Removal, Store, StoreError, TurnId, access::seen, approvals, audience::turn_off_barred, board,
-    conversations, team,
+    conversations, recipes, team,
 };
 
 /// More than the question is ever about.
@@ -76,6 +76,7 @@ impl Store {
                 conversations_of(connection, agent, &mut held.conversations)?;
                 if until.is_some() {
                     hold(connection, "agent_id = ?1", agent.as_str(), &mut held)?;
+                    recipes::leave_those_of(connection, agent)?;
                 }
             }
             board::settle(connection, 0)?;

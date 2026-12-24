@@ -244,6 +244,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         ],
         Command::RemoveRoutine { id }
         | Command::RunRoutine { id }
+        | Command::AnswerRecipe { id, .. }
         | Command::NewCallAddress { id } => vec![Routine(id)],
         Command::Answer { approval_id, .. }
         | Command::AnswerSaid { approval_id, .. }

@@ -1150,6 +1150,10 @@ impl Session {
                 core.run_routine(id, self.who.person.clone()).await?;
                 return self.routines().await;
             }
+            Command::AnswerRecipe { id, keep } => {
+                core.answer_recipe(id, keep).await?;
+                return self.routines().await;
+            }
             Command::NewCallAddress { id } => return self.new_call_address(id).await,
             Command::Calendars => return self.calendars().await,
             Command::AddCalendar { calendar } => {
@@ -1631,12 +1635,17 @@ impl Session {
     }
 
     async fn routines(&self) -> Result<Option<Payload>, CoreError> {
+        let mut list = self
+            .app
+            .core
+            .routines(self.project()?, Some(self.who.person.clone()))
+            .await?;
+        // Who only looks is told nothing of what was learned.
+        if self.who.role < Role::Member {
+            list.iter_mut().for_each(|routine| routine.learned = None);
+        }
         let routines = Listed {
-            list: self
-                .app
-                .core
-                .routines(self.project()?, Some(self.who.person.clone()))
-                .await?,
+            list,
             public: self.app.access.is_public(),
         };
         Ok(Some(Payload::Routines(routines)))

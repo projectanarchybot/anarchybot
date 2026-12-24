@@ -74,6 +74,7 @@ mod preferences;
 mod preparing;
 mod proposals;
 mod readers;
+mod recipes;
 mod resting;
 mod results;
 mod room;
@@ -197,9 +198,12 @@ pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
+pub use recipes::{KeptRecipe, Learned, LearnedCheck, LearnedState};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;
-pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
+pub use routines::{
+    Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, Unattended, When,
+};
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Transcript, Within};
 pub use secrets::{Sealed, SecretSummary};

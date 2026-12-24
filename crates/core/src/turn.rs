@@ -646,6 +646,12 @@ impl Inner {
         }
         let engine = ran.agent.profile.engine;
         let session = end.session.clone();
+        // Read before the end takes away what a run with nothing to tell wrote.
+        let compared = match turn.routine && turn.joined.is_empty() {
+            true => self.store.turn_routine(turn.id).await.ok().flatten(),
+            false => None,
+        };
+        let compared = compared.map(|routine| (routine, end.text.clone(), quiet.is_some()));
         // So that the next answer of this conversation is never told before the end of this one.
         let order = self.order.lock().await;
         let finished = self.store.finish_turn(turn.id, engine, end).await;
@@ -722,6 +728,15 @@ impl Inner {
         }
         self.advance_line().await;
         let answered = done.is_some();
+        if let Some((routine, answer, quiet)) = compared.filter(|_| answered) {
+            let (inner, turn, began) = (Arc::clone(self), turn.id, turn.answer.at);
+            self.spawn(async move {
+                let done = inner.compare_recipe(routine, turn, began, quiet, answer, cost);
+                if let Err(error) = done.await {
+                    log("could not compare a recipe with its bot", &error);
+                }
+            });
+        }
         self.tell_activities(conversation_id, done).await;
         self.tell(Event::Workspace);
         if answered && let Err(error) = self.keep_spare(&turn).await {

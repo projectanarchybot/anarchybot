@@ -145,6 +145,11 @@ impl Shown {
         about
     }
 
+    /// The words it shows, a line each.
+    pub(crate) fn text(&self) -> String {
+        self.lines.join("\n")
+    }
+
     /// The price of what is looked for.
     pub(crate) fn price(&self, look_for: Option<&str>) -> Option<Price> {
         let declared = self.declared.clone().filter(|_| look_for.is_none());

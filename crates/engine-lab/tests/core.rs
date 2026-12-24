@@ -60,6 +60,8 @@ mod offering;
 mod paths;
 #[path = "core/permissions.rs"]
 mod permissions;
+#[path = "core/recipes.rs"]
+mod recipes;
 #[path = "core/routines.rs"]
 mod routines;
 #[path = "core/sharing.rs"]
