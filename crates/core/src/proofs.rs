@@ -87,3 +87,39 @@ impl Inner {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use anarchy_engine::{Deed, Needs};
+    use serde_json::json;
+
+    use super::*;
+
+    fn call(at: &str, proof: bool) -> ToolCall {
+        ToolCall {
+            id: "one".to_owned(),
+            tool: HAND_OVER.to_owned(),
+            input: json!({"task": "Mark the box", "proof": proof}),
+            action: Action::Browser {
+                deed: Deed::Look,
+                on: String::new(),
+                at: at.to_owned(),
+                needs: Needs::Nothing,
+                last: None,
+            },
+            reason: None,
+        }
+    }
+
+    #[test]
+    fn a_site_calls_the_person_twice_in_a_run_and_each_is_counted_apart() {
+        let mut asked = ProofsAsked::default();
+        let shop = |path: &str| call(&format!("https://shop.example/{path}"), true);
+        assert!(!asked.too_many(&shop("one")));
+        assert!(!asked.too_many(&shop("two")));
+        assert!(!asked.too_many(&call("https://bank.example", true)));
+        // What is not a proof is neither counted nor held back.
+        assert!(!asked.too_many(&call("https://shop.example", false)));
+        assert!(asked.too_many(&shop("three")));
+    }
+}
