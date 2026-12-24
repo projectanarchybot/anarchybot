@@ -5,7 +5,8 @@
   import Dialog from '../ui/Dialog.svelte'
   import BotSelect from './BotSelect.svelte'
 
-  type Props = { bots: Agent[]; submitLabel: string; onclose: () => void; onpick: (bot: Agent) => void }
+  /** `onpick` is given no bot when whoever is free takes it. */
+  type Props = { bots: Agent[]; submitLabel: string; onclose: () => void; onpick: (bot: Agent | undefined) => void }
   let { bots, submitLabel, onclose, onpick }: Props = $props()
 
   let chosen = $state(untrack(() => bots[0]?.id ?? ''))
@@ -15,10 +16,7 @@
   title={t.board.pickTitle}
   {submitLabel}
   {onclose}
-  onsubmit={() => {
-    const bot = bots.find((one) => one.id === chosen)
-    if (bot) onpick(bot)
-  }}
+  onsubmit={() => onpick(bots.find((one) => one.id === chosen))}
 >
-  <BotSelect {bots} bind:value={chosen} />
+  <BotSelect {bots} bind:value={chosen} none={t.board.free} />
 </Dialog>

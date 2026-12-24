@@ -4,18 +4,24 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, ConversationId, ITEM_DONE, Item, ItemId, May, NewMessage, ProjectId, Sight, Stage,
-    Store, StoreError, TurnState,
+    AgentId, ConversationId, ITEM_DONE, Item, ItemId, May, NewMessage, PersonId, ProjectId, Sight,
+    Stage, Store, StoreError, TurnState,
     access::may_bot,
     care,
     conversations::{insert, receive},
-    flows, items, meetings,
+    flows, items, meetings, parts,
 };
+
+/// The condition of a task `i` that its bot did itself, not one only marked done by hand.
+pub(crate) const DELIVERED: &str = "EXISTS (SELECT 1 FROM turns d
+    WHERE d.conversation_id = i.conversation_id AND d.agent_id = i.agent_id AND d.state = 'done')";
+/// Why a task with nobody to take it was refused.
+const NOBODY: &str = "nobody is free to take it";
 
 /// The digits of the keys that sort the cards, in their order.
 const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 /// Why a card came back when nothing failed.
-const STOPPED: &str = "stopped";
+pub(crate) const STOPPED: &str = "stopped";
 
 /// A card about to be given to its agent.
 #[derive(Debug, Clone)]
@@ -46,13 +52,18 @@ impl Store {
     }
 
     /// Gives a task to its agent: a conversation where the task is the request, and the card
-    /// follows it from now on. `asker` is the person who gave it, who has to see it. Returns the
-    /// agent.
+    /// follows it from now on. `asker` is the person who gave it, who has to see it, and who is
+    /// free takes a task nobody was given. Returns the agent, or none for a task done in parts,
+    /// whose parts are set going instead.
     ///
     /// # Errors
     ///
     /// Fails when there is no such task, it has no agent, or it is already being done.
-    pub async fn start_item(&self, sight: Sight, start: Start) -> Result<AgentId, StoreError> {
+    pub async fn start_item(
+        &self,
+        sight: Sight,
+        start: Start,
+    ) -> Result<Option<AgentId>, StoreError> {
         let write = move |connection: &Connection| {
             let refused = |why: &str| StoreError::Refused(why.to_owned());
             let sql = "SELECT agent_id, stage IS NOT NULL AND repeat IS NULL, working
@@ -67,12 +78,6 @@ impl Store {
                 })
                 .optional()?;
             let (agent, given, working) = card.ok_or(StoreError::NotFound("item"))?;
-            let agent = agent.ok_or_else(|| refused("give the task an agent first"))?;
-            if let Some(person) = &sight
-                && may_bot(connection, person, &agent)? == May::Nothing
-            {
-                return Err(StoreError::NotFound("agent"));
-            }
             if !given {
                 return Err(refused(
                     "only a task that does not repeat is given to an agent",
@@ -82,6 +87,27 @@ impl Store {
                 return Err(refused("the task is already being done"));
             }
             let at = start.message.at;
+            let person = sight.clone().unwrap_or_else(PersonId::owner);
+            redone(connection, &start.id, at)?;
+            if parts::has_parts(connection, &start.id)? {
+                parts::begin(connection, &start.id, &person, &start.project_id, at)?;
+                return Ok(None);
+            }
+            let agent = match agent {
+                Some(agent) => {
+                    if sight.is_some() && may_bot(connection, &person, &agent)? == May::Nothing {
+                        return Err(StoreError::NotFound("agent"));
+                    }
+                    agent
+                }
+                None => {
+                    let agent =
+                        parts::pick(connection, &person, at)?.ok_or_else(|| refused(NOBODY))?;
+                    let sql = "UPDATE items SET agent_id = ?2 WHERE id = ?1";
+                    connection.execute(sql, params![start.id, agent])?;
+                    agent
+                }
+            };
             insert(
                 connection,
                 &start.conversation_id,
@@ -105,18 +131,11 @@ impl Store {
                     changed_at = ?4
                 WHERE id = ?1";
             connection.execute(sql, params![start.id, start.conversation_id, position, at])?;
-            Ok(agent)
+            parts::settle(connection, at)?;
+            Ok(Some(agent))
         };
         self.writer.write(write).await
     }
-}
-
-/// Whether the stage of a card follows the turn of its conversation.
-pub(crate) fn follows(connection: &Connection, id: &ItemId) -> rusqlite::Result<bool> {
-    let sql = "SELECT working FROM items WHERE id = ?1";
-    connection
-        .prepare_cached(sql)?
-        .query_row([id], |row| row.get(0))
 }
 
 /// Keeps what goes together on a card as one change is written: `done` and the time it was done,
@@ -148,8 +167,16 @@ pub(crate) fn follow(
         return Ok(());
     }
     item.reason = None;
+    if was == Some(Stage::Done) {
+        redone(connection, id, at)?;
+    }
+    // A part taken back by hand waits to be asked for again.
+    if item.parent.is_some() && before.is_some() && item.stage == Some(Stage::Todo) {
+        item.reason = Some(STOPPED.to_owned());
+    }
     let sql = "UPDATE items SET working = 0 WHERE id = ?1";
     connection.prepare_cached(sql)?.execute([id])?;
+    parts::halt(connection, id, at)?;
     // Unless whoever moved it said where.
     if before.is_none_or(|before| before.position == item.position) {
         item.position = place(connection, item, None)?;
@@ -179,7 +206,7 @@ pub(crate) fn place(
 
 /// Takes a card out of an agent's hands when it goes, or when its conversation does.
 pub(crate) fn release(connection: &Connection, agent: &AgentId, at: i64) -> Result<(), StoreError> {
-    let sql = "SELECT id FROM items WHERE working AND agent_id = ?1";
+    let sql = "SELECT id FROM items WHERE working AND agent_id = ?1 AND run_by IS NULL";
     let working = connection
         .prepare_cached(sql)?
         .query_map([agent], |row| row.get(0))?
@@ -187,7 +214,8 @@ pub(crate) fn release(connection: &Connection, agent: &AgentId, at: i64) -> Resu
     for id in working {
         shift(connection, &id, Stage::Todo, Some(STOPPED), at)?;
     }
-    let sql = "UPDATE items SET agent_id = NULL WHERE agent_id = ?1";
+    // What it delivered stays its own, so that how it did is still told.
+    let sql = "UPDATE items SET agent_id = NULL WHERE agent_id = ?1 AND stage IS NOT 'done'";
     connection.prepare_cached(sql)?.execute([agent])?;
     Ok(())
 }
@@ -204,7 +232,7 @@ pub(crate) fn settle(connection: &Connection, at: i64) -> Result<(), StoreError>
                 AND state IN ('queued', 'running', 'paused'))
         FROM items i LEFT JOIN turns t ON t.id = (SELECT max(id) FROM turns
             WHERE conversation_id = i.conversation_id AND agent_id = i.agent_id AND asked = 0)
-        WHERE i.working";
+        WHERE i.working AND i.run_by IS NULL";
     let cards = connection
         .prepare_cached(sql)?
         .query_map([], |row| {
@@ -238,11 +266,22 @@ pub(crate) fn settle(connection: &Connection, at: i64) -> Result<(), StoreError>
             }
         }
     }
+    parts::settle(connection, at)
+}
+
+/// Notes that a task a bot delivered was taken back to be done again, before it is written.
+fn redone(connection: &Connection, id: &ItemId, at: i64) -> rusqlite::Result<()> {
+    let sql = format!(
+        "INSERT INTO redone (item, agent_id, owner, at)
+        SELECT i.id, i.agent_id, i.owner, ?2 FROM items i
+        WHERE i.id = ?1 AND i.stage = 'done' AND {DELIVERED}"
+    );
+    connection.prepare_cached(&sql)?.execute(params![id, at])?;
     Ok(())
 }
 
 /// Moves a card as its agent's work goes. Out of doing and waiting, it stops following.
-fn shift(
+pub(crate) fn shift(
     connection: &Connection,
     id: &ItemId,
     stage: Stage,

@@ -9,6 +9,8 @@ use crate::{
     conversations, recipes, team,
 };
 
+/// The order a line begins in, for a query that joins its card as `i`.
+const LINE_ORDER: &str = "i.working DESC, i.priority DESC, l.place";
 /// More than the question is ever about.
 const MOST_RECORDS: u32 = 30;
 
@@ -51,6 +53,20 @@ pub struct Retired {
     pub removal: Removal,
     /// Conversations where a mission it was in changed.
     pub missions: Vec<ConversationId>,
+}
+
+/// The cards to begin that a query of who, where and which finds.
+pub(crate) fn cards(connection: &Connection, sql: &str) -> rusqlite::Result<Vec<NextCard>> {
+    connection
+        .prepare_cached(sql)?
+        .query_map([], |row| {
+            Ok(NextCard {
+                person: row.get(0)?,
+                project: row.get(1)?,
+                item: row.get(2)?,
+            })
+        })?
+        .collect()
 }
 
 impl Store {
@@ -334,22 +350,27 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// The cards a person has in line, the next first.
+    /// The cards a person has in line, in the order they will begin: the one being done, then the
+    /// urgent ones.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
     pub async fn board_line(&self, person: PersonId) -> Result<Vec<ItemId>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT item FROM board_line WHERE person = ?1 ORDER BY place";
-            let mut query = connection.prepare_cached(sql)?;
+            let sql = format!(
+                "SELECT l.item FROM board_line l JOIN items i ON i.id = l.item
+                WHERE l.person = ?1 ORDER BY {LINE_ORDER}"
+            );
+            let mut query = connection.prepare_cached(&sql)?;
             let items = query.query_map([&person], |row| row.get(0))?;
             Ok(items.collect::<Result<_, _>>()?)
         })
         .await
     }
 
-    /// The first card of each line that has not begun.
+    /// The first card of each line that has not begun, the urgent first. What a bot is doing is
+    /// never cut.
     ///
     /// # Errors
     ///
@@ -364,17 +385,11 @@ impl Store {
             )?;
             let sql = "SELECT l.person, l.project, l.item FROM board_line l
                 JOIN items i ON i.id = l.item
-                WHERE i.stage = 'todo' AND NOT i.working AND l.place =
-                    (SELECT min(place) FROM board_line WHERE person = l.person)";
-            let mut query = connection.prepare_cached(sql)?;
-            let cards = query.query_map([], |row| {
-                Ok(NextCard {
-                    person: row.get(0)?,
-                    project: row.get(1)?,
-                    item: row.get(2)?,
-                })
-            })?;
-            Ok(cards.collect::<Result<_, _>>()?)
+                WHERE i.stage = 'todo' AND NOT i.working AND l.item =
+                    (SELECT first.item FROM board_line first JOIN items c ON c.id = first.item
+                        WHERE first.person = l.person
+                        ORDER BY c.working DESC, c.priority DESC, first.place LIMIT 1)";
+            Ok(cards(connection, sql)?)
         };
         self.writer.write(change).await
     }

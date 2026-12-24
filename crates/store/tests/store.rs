@@ -26,6 +26,8 @@ mod long;
 mod memory;
 #[path = "store/offers.rs"]
 mod offers;
+#[path = "store/parts.rs"]
+mod parts;
 #[path = "store/sources.rs"]
 mod sources;
 #[path = "store/team.rs"]

@@ -297,6 +297,14 @@ text_enums! {
     }
     /// Where a task stands on the board.
     Stage { Todo = "todo", Doing = "doing", Waiting = "waiting", Done = "done" }
+    /// How urgent a task is. The names sort as the urgency does, which the queries rely on.
+    #[derive(Default)]
+    Priority {
+        Low = "low",
+        #[default]
+        Normal = "normal",
+        Urgent = "urgent",
+    }
 
     Engine {
         Claude = "claude",
@@ -794,6 +802,31 @@ pub struct Tools {
     /// The skills it knows.
     #[serde(default)]
     pub skills: Vec<SkillId>,
+}
+
+impl Tools {
+    /// Whether whoever has these can do what was done with `other`.
+    #[must_use]
+    pub fn covers(&self, other: &Self) -> bool {
+        let flags = |tools: &Self| {
+            [
+                tools.files,
+                tools.commands,
+                tools.web,
+                tools.browser,
+                tools.calendar,
+                tools.mail,
+            ]
+        };
+        flags(self)
+            .iter()
+            .zip(flags(other))
+            .all(|(has, needs)| *has || !needs)
+            && other
+                .connectors
+                .iter()
+                .all(|one| self.connectors.contains(one))
+    }
 }
 
 impl Default for Tools {

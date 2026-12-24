@@ -2,8 +2,8 @@
 //! each takes the thing as it is and says what it is to be.
 
 use anarchy_store::{
-    AgentId, Author, ConversationId, Item, ItemId, Period, PersonId, Progress, Repeat, Share,
-    Sight, Stage, StoreError,
+    AgentId, Author, ConversationId, Item, ItemId, Period, PersonId, Priority, Progress, Repeat,
+    Share, Sight, Stage, StoreError,
 };
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
 use serde::Deserialize;
@@ -49,6 +49,14 @@ pub struct ItemInput {
     pub agent: Option<String>,
     /// Of a task: its steps.
     pub progress: Option<Progress>,
+    /// Of a task: how urgent it is.
+    pub priority: Option<Priority>,
+    /// Of a new part: the task it is a part of.
+    pub part_of: Option<ItemId>,
+    /// Of a part: the part it waits for, or empty for none.
+    pub waits_for: Option<String>,
+    /// `false` takes a part a bot suggested.
+    pub proposed: Option<bool>,
     /// The agent of that name, found before writing.
     #[serde(skip)]
     pub(crate) agent_id: Option<Option<AgentId>>,
@@ -136,10 +144,33 @@ impl Writing {
             item.ring = ring.then(|| self.asker()).transpose()?;
         }
         card(kind, input, &mut item)?;
+        self.part(input, is_new, &mut item)?;
         self.date(kind, input, before.as_ref(), &mut item)?;
         self.repeat(kind, input, before.as_ref(), &mut item)?;
         self.reminder(kind, input, before.as_ref(), &mut item)?;
         Ok(item)
+    }
+
+    /// What makes a task a part of another. What a bot writes as a part is only suggested, until
+    /// the person takes it.
+    fn part(&self, input: &ItemInput, is_new: bool, item: &mut Item) -> Result<(), StoreError> {
+        if let Some(task) = &input.part_of {
+            if !is_new {
+                return Err(refused("a part stays where it was made"));
+            }
+            item.parent = Some(task.clone());
+            item.proposed = self.conversation_id.is_some();
+        }
+        if let Some(waits_for) = &input.waits_for {
+            item.waits_for = (!waits_for.is_empty())
+                .then(|| waits_for.parse())
+                .transpose()
+                .map_err(|_| refused("waits_for is the id of a part"))?;
+        }
+        if input.proposed == Some(false) && self.conversation_id.is_none() {
+            item.proposed = false;
+        }
+        Ok(())
     }
 
     /// Whether a new thing of this kind is everybody's when nothing says whose it is.
@@ -204,6 +235,10 @@ impl Writing {
             position: None,
             progress: None,
             reason: None,
+            priority: Priority::default(),
+            parent: None,
+            waits_for: None,
+            proposed: false,
             ring: None,
         }
     }
@@ -592,17 +627,24 @@ pub(super) fn taken(item: &Item, day: Option<&str>, due_at: Option<i64>) -> bool
 
 /// What is written of a task as a card of the board.
 fn card(kind: &Kind, input: &ItemInput, item: &mut Item) -> Result<(), StoreError> {
-    if input.stage.is_none() && input.agent.is_none() && input.progress.is_none() {
+    let said = input.stage.is_some()
+        || input.agent.is_some()
+        || input.progress.is_some()
+        || input.priority.is_some();
+    if !said {
         return Ok(());
     }
     if !kind.staged {
-        return Err(refused("only a task has a stage, an agent and steps"));
+        return Err(refused(
+            "only a task has a stage, a priority, an agent and steps",
+        ));
     }
     item.stage = input.stage.or(item.stage);
     if let Some(agent) = &input.agent_id {
         item.agent_id.clone_from(agent);
     }
     item.progress = input.progress.or(item.progress);
+    item.priority = input.priority.unwrap_or(item.priority);
     Ok(())
 }
 

@@ -68,7 +68,9 @@ mod notices;
 mod off;
 mod offers;
 mod overview;
+mod parts;
 mod people;
+mod performance;
 mod pins;
 mod preferences;
 mod preparing;
@@ -194,6 +196,7 @@ pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
 pub use offers::{HelpKept, HelpOffer, NewHelpOffer, Offering, Stopped, StoppedApp, WeekNumber};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
+pub use performance::{BotWork, Deliveries, Span, WorkDone};
 pub use pins::{MOST_PINS, Pin};
 pub use preferences::Mode;
 pub use proposals::{
@@ -237,11 +240,11 @@ pub use types::{
     ItemId, Language, Late, Learned, LearnedState, Line, LivePageId, MadeFile, MailAccountId,
     MailDraftId, Manner, MeetingId, MeetingPart, MeetingState, Message, MessageId, NewMessage,
     NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona, Place, PointKind,
-    Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyToStart,
-    Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site, SitePasswordId, SkillIcon,
-    SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus,
-    Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult,
-    TurnState, Usage, Voice, WaitId, Why,
+    Priority, Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId,
+    ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
+    SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step,
+    StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd,
+    TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

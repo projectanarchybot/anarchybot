@@ -1,7 +1,7 @@
 /** What the board decides without the screen: where a card may go, and what it says of its time. */
 import { daysBetween, timeOfDay } from '../lib/format'
 import { dateOf, shortDay, weekdayName } from '../lib/page-format'
-import type { Item, Stage } from '../lib/protocol'
+import type { Item, Priority, Stage } from '../lib/protocol'
 import { t } from '../lib/page-texts'
 
 /** The element that says how the keyboard moves a card, which every card points to. */
@@ -29,6 +29,35 @@ const WAY: readonly Stage[] = ['todo', 'doing', 'done']
 /** The column beside that of a card, `by` places along. */
 export const beside = (item: Pick<Item, 'stage'>, by: -1 | 1): Stage | undefined =>
   WAY[WAY.indexOf(item.stage === 'waiting' ? 'doing' : (item.stage ?? 'todo')) + by]
+
+const URGENCY: Record<Priority, number> = { urgent: 2, normal: 1, low: 0 }
+
+/** The urgent first and what has no hurry last, each as they were placed. */
+export const byUrgency = <T extends Pick<Item, 'priority'>>(column: T[]): T[] =>
+  [...column].sort((one, other) => URGENCY[other.priority ?? 'normal'] - URGENCY[one.priority ?? 'normal'])
+
+/** What a part says of itself under its name. `working` is its running time, when there is one. */
+export function partState(part: Item, parts: Item[], working?: string): string {
+  const stage = part.stage ?? 'todo'
+  if (stage === 'done') return part.text || t.board.columns.done
+  if (stage === 'doing') return working === undefined ? t.board.columns.doing : t.board.working(working)
+  if (stage === 'waiting') return t.board.columns.waiting
+  if (part.reason === 'nobody') return t.board.nobodyFree
+  if (part.reason !== undefined) return part.reason === 'stopped' ? t.board.stopped : t.board.failed
+  const waited = parts.find((one) => one.id === part.waitsFor)
+  return waited && waited.stage !== 'done' ? t.board.after(waited.title) : t.board.columns.todo
+}
+
+/** The parts of each task, those a bot only suggested apart. */
+export function partsByTask(parts: Item[]): Map<string, { taken: Item[]; suggested: Item[] }> {
+  const tasks = new Map<string, { taken: Item[]; suggested: Item[] }>()
+  for (const part of parts) {
+    const task = tasks.get(part.parent!) ?? { taken: [], suggested: [] }
+    ;(part.proposed ? task.suggested : task.taken).push(part)
+    tasks.set(part.parent!, task)
+  }
+  return tasks
+}
 
 /** The card to go above, to move one place up or down in its column. */
 export function reorder(column: Pick<Item, 'id'>[], id: string, by: -1 | 1): { before?: string } | undefined {

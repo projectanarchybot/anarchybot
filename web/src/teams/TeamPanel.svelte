@@ -1,23 +1,18 @@
 <script lang="ts">
   import { lineOf } from '../conversation/describe'
   import { conversationWith } from '../lib/agents'
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { useApp } from '../lib/app.svelte'
   import { roughNow } from '../lib/clock.svelte'
   import { latest } from '../lib/latest.svelte'
   import { t } from '../lib/page-texts'
   import type { Area, Block, Team, Workspace } from '../lib/protocol'
-  import { AGENDA, CHATS, agentHref, meetingHref } from '../lib/route'
+  import { AGENDA, agentHref } from '../lib/route'
   import { STATE_TINTS } from '../lib/state'
   import { changedWhen } from '../live-pages/values'
   import Blocks from '../live-pages/Blocks.svelte'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
-  import IconButton from '../ui/IconButton.svelte'
-  import Icon from '../ui/Icon.svelte'
-  import IconTile from '../ui/IconTile.svelte'
-  import { more } from '../ui/moreIcons'
-  import { iconNamed } from '../ui/named'
-  import TeamTabs from './TeamTabs.svelte'
+  import TeamHeader from './TeamHeader.svelte'
 
   type Props = { workspace: Workspace; team: Team }
   let { workspace, team }: Props = $props()
@@ -63,22 +58,7 @@
 </script>
 
 <main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto mid:rounded-[24px] mid:surface">
-  <header class="flex flex-none flex-wrap items-center gap-3.5 px-7 pt-5.5 pb-3 max-mid:px-3 max-mid:pt-3">
-    {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={CHATS} />{/if}
-    <IconTile icon={iconNamed(team.icon)} tone={team.color} size={48} />
-    <div class="min-w-40 flex-1">
-      <h1 class="truncate text-22 font-semibold max-mid:text-18">{conversation?.title}</h1>
-      {#if page && seen}
-        <p class="truncate text-13 text-muted">{t.teams.seen(seen.name, seenWhen(page.changedAt))}</p>
-      {/if}
-    </div>
-    <TeamTabs conversationId={team.conversationId} value="panel" />
-    {#if app.participates}
-      <a class="flex h-11 flex-none items-center gap-2 rounded-full bg-strong px-4.5 font-medium text-on-strong" href={meetingHref(team.conversationId)}>
-        <Icon name={more.phone} size={16} />{t.teams.meet}
-      </a>
-    {/if}
-  </header>
+  <TeamHeader {workspace} {team} side="panel" note={page && seen ? t.teams.seen(seen.name, seenWhen(page.changedAt)) : undefined} />
   <div class="flex flex-col gap-3.5 px-7 pb-6 max-mid:px-3">
     {#if asked.failure}<Alert>{t.teams.unreadable}</Alert>{/if}
     <Blocks blocks={numbers} big />

@@ -52,6 +52,9 @@ pub(crate) fn thing_tools() -> Vec<OfferedTool> {
         "stage": text_property("Of a task: todo, doing, waiting or done"),
         "agent": text_property("Of a task: name of who does it, or none"),
         "progress": {"type": "object", "description": "Of a task: {done, total} steps"},
+        "priority": text_property("Of a task: low, normal or urgent"),
+        "partOf": text_property("Of a new task: id of the task it is a part of, up to 20 each"),
+        "waitsFor": text_property("Of a part: id of the part it waits for"),
     }});
     vec![
         OfferedTool::new(
@@ -211,6 +214,7 @@ impl Counter {
                 // Only the person marks what they are to be called for.
                 for item in &mut items {
                     item.ring = None;
+                    item.proposed = None;
                 }
                 self.say_whence(&mut items).await?;
                 let writing = self.writing(sight).await?;

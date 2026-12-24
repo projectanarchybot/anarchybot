@@ -8,8 +8,8 @@ use anarchy_core::{
     CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm,
     FoundSkill, ItemInput, ItemSource, Kept, LearnedSkill, LinkCard, Listened, Look,
     MailAccountSummary, MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount,
-    Offer, OfferingState, Phone, ProviderProblem, ReadyBot, ReadyTeam, Secret, ServiceProblem,
-    SheetView, Sources, Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
+    Offer, OfferingState, Performance, Phone, ProviderProblem, ReadyBot, ReadyTeam, Secret,
+    ServiceProblem, SheetView, Sources, Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
@@ -23,11 +23,11 @@ use anarchy_store::{
     MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
     MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
     NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
-    PageVersion, PathStep, PersonId, PersonName, Persona, PersonalData, Picked, Profile, ProfileId,
-    ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine, RoutineId,
-    RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId,
-    Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Team,
-    Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
+    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, Profile,
+    ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine,
+    RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign,
+    SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
+    StepKind, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -659,6 +659,9 @@ pub(crate) enum Command {
         agent_id: Option<AgentId>,
         /// Only what was done from this moment on.
         done_since: Option<i64>,
+        /// The parts of tasks, in place of the rest.
+        #[serde(default)]
+        parts: bool,
         #[serde(default)]
         page: u32,
     },
@@ -680,6 +683,11 @@ pub(crate) enum Command {
         done: bool,
         /// Which dose of a medicine, `HH:MM`.
         at: Option<String>,
+    },
+    /// How the bots did this week or month, only those of the team of a group when given.
+    Performance {
+        period: Period,
+        conversation_id: Option<ConversationId>,
     },
     /// What was spent in a month, `YYYY-MM`.
     Money {
@@ -1613,6 +1621,7 @@ pub(crate) enum Payload {
     /// The bots a change of several left as they were.
     Unchanged(Vec<AgentId>),
     BoardLine(Vec<ItemId>),
+    Performance(Box<Performance>),
     Care(Care),
     Flows(Vec<Flow>),
     FlowSources(Sources),

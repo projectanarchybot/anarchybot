@@ -27,6 +27,12 @@ import { SHEET } from './madeFile'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
+/** A screen seen on each of them, under the name it has there. */
+const everySize = [
+  { name: '', size: undefined },
+  { name: 'tablet-', size: tablet },
+  { name: 'celular-', size: phone },
+]
 
 type Screen = {
   name: string
@@ -1017,6 +1023,12 @@ const screens: Screen[] = [
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
   ]),
   { name: 'tablet-quadro', path: '/?scene=board#/quadro', size: tablet, setup: atDrawingHour },
+  ...everySize.flatMap(({ name, size }): Screen[] => [
+    { name: `${name}quadro-partes`, size, path: '/?scene=parts#/quadro/festa/partes', setup: atDrawingHour, prepare: appears('heading', 'Partes') },
+    { name: `${name}rendimento`, size, path: '/?scene=parts#/rendimento', setup: atDrawingHour, prepare: appears('heading', 'Cada bot') },
+    { name: `${name}equipe-rendimento`, size, path: '/?scene=teams#/equipe/faculdade/rendimento', setup: atDrawingHour, prepare: appears('heading', 'Cada bot') },
+  ]),
+  { name: 'celular-quadro-urgente', path: '/?scene=parts#/quadro', size: phone, setup: atDrawingHour, prepare: appears('heading', 'Responder a escola') },
   { name: 'tablet-automacoes', path: '/?scene=board#/automacoes', size: tablet, setup: atDrawingHour },
   { name: 'tablet-agenda', path: '/?scene=life#/agenda', size: tablet, setup: atDrawingHour, prepare: agendaLoaded },
   { name: 'tablet-correio', path: '/?scene=life#/email', size: tablet, setup: atDrawingHour, prepare: mailLoaded },
@@ -1565,11 +1577,7 @@ const linkingSystem = async (page: Page) => {
   await expect(page.getByRole('dialog', { name: 'Ligar um sistema' })).toBeVisible()
 }
 screens.push(
-  ...[
-    { name: '', size: undefined },
-    { name: 'tablet-', size: tablet },
-    { name: 'celular-', size: phone },
-  ].flatMap(({ name, size }): Screen[] => [
+  ...everySize.flatMap(({ name, size }): Screen[] => [
     { name: `${name}equipes`, size, path: '/?scene=nobody#/equipe', prepare: shopChosen },
     { name: `${name}painelequipe`, size, path: '/?scene=teams#/equipe/faculdade', setup: atDrawingHour, prepare: panelShown },
   ]),

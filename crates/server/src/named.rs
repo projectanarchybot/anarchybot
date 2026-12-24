@@ -289,6 +289,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::MadeBy { agent_id }
         | Command::MemoryNotes { agent_id }
         | Command::Trust { agent_id } => vec![Bot(agent_id)],
+        Command::Performance {
+            conversation_id, ..
+        } => conversation_id.iter_mut().map(Conversation).collect(),
         Command::Deeds { agent_id } | Command::Items { agent_id, .. } => {
             agent_id.iter_mut().map(Bot).collect()
         }

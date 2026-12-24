@@ -1087,6 +1087,7 @@ impl Session {
                 stage,
                 agent_id,
                 done_since,
+                parts,
                 page,
             } => {
                 let filter = ItemFilter {
@@ -1099,6 +1100,7 @@ impl Session {
                     stage,
                     agent_id,
                     done_since,
+                    parts,
                     ..ItemFilter::default()
                 };
                 let items = core.items(self.who.sight(), filter, page).await?;
@@ -1114,6 +1116,16 @@ impl Session {
                     Some(time) => core.finish_dose(person, id, time, done).await?,
                     None => core.finish_item(person, id, done).await?,
                 }
+            }
+            Command::Performance {
+                period,
+                conversation_id,
+            } => {
+                let (person, money) = (self.who.person.clone(), self.who.spends());
+                let how = core
+                    .performance(person, conversation_id, money, period)
+                    .await?;
+                return Ok(Some(Payload::Performance(Box::new(how))));
             }
             Command::Money { month } => {
                 let money = core.money(self.who.sight(), &month).await?;
