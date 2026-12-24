@@ -124,7 +124,7 @@ pub(crate) fn summaries(conversations: Vec<ConversationSummary>, agents: &[Agent
                 latest,
                 waiting,
                 folder_id,
-                ..
+                updated_at,
             } = summary;
             let latest = match latest {
                 Some((author, text)) if !text.is_empty() => {
@@ -142,6 +142,7 @@ pub(crate) fn summaries(conversations: Vec<ConversationSummary>, agents: &[Agent
                 latest,
                 waiting,
                 folder_id,
+                updated_at,
             }
         })
         .collect()

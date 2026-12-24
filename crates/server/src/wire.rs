@@ -2099,6 +2099,8 @@ pub(crate) struct Summary {
     pub(crate) waiting: u32,
     #[serde(rename = "folderId", skip_serializing_if = "Option::is_none")]
     pub(crate) folder_id: Option<FolderId>,
+    /// When something last happened in it, which places it in the day.
+    pub(crate) updated_at: i64,
 }
 
 #[expect(

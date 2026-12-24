@@ -71,14 +71,6 @@ class Alive : Service() {
     ) {
         val old = before.workspace ?: return
         val new = now.workspace ?: return
-        android.util.Log.w(
-            "probe",
-            "tell same=${old === new} visible=${graph.visible} done=${finished(old, new)} " +
-                "live=${old.live.map { it.activity.state }}>${new.live.map { it.activity.state }} " +
-                "freed=${old.agents.map { it.freeSince }}>${new.agents.map { it.freeSince }} " +
-                "updated=${old.conversations.map { it.updatedAt }}>${new.conversations.map { it.updatedAt }} " +
-                "asked=${new.requests.size}",
-        )
         if (old === new || graph.visible) return
         val words = graph.words()
         // One that keeps nothing is not listed, and is told of nowhere.

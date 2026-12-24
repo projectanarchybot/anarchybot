@@ -138,6 +138,8 @@ export type ConversationSummary = {
   waiting?: number
   /** Absent for a loose one. */
   folderId?: string
+  /** When something last happened in it. */
+  updatedAt?: number
 }
 
 /** This month, of everyone. */
