@@ -47,7 +47,7 @@ async fn a_guest_sees_their_group_and_nothing_else_by_any_id() -> Result<()> {
     ];
     assert_eq!(
         seen(&team, &guest, things).await?,
-        [May::Use, May::Nothing, May::Use, May::Nothing]
+        [May::Use, May::Nothing, May::Nothing, May::Nothing]
     );
     // Taken out, they have nothing left.
     team.core.remove_person(guest.clone()).await?;

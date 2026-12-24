@@ -142,6 +142,8 @@ async fn a_linked_app_is_only_read_by_the_bots_of_the_team() -> Result<()> {
         team.core.teams().await?.first().and_then(|one| one.linked),
         Some(Linked::App)
     );
+    // The first turn of the bot is told the greeting too: only after it does it hear one line.
+    ask(&team, &id, &lead, "echo oi").await?;
     // Writing is refused without being asked, and a system that went away stops nothing.
     let written = r#"tool crm_say {"text":"oi"}"#;
     let said = ask(&team, &id, &lead, written).await?;
