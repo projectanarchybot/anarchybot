@@ -51,7 +51,10 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn has_slack(&self) -> Result<bool, StoreError> {
         self.read(|connection| {
-            let number = |sql| connection.query_row(sql, [], |row| row.get::<_, u64>(0));
+            let number = |sql| {
+                let count = connection.query_row(sql, [], |row| row.get::<_, i64>(0));
+                count.map(i64::unsigned_abs)
+            };
             let free = number("PRAGMA freelist_count")?;
             let all = number("PRAGMA page_count")?;
             Ok(worth(free, all, number("PRAGMA page_size")?))

@@ -3410,6 +3410,7 @@ const pt = {
       voice: 'Voz e navegador',
       cleanable: 'Dá para limpar',
       clean: (size: string) => `Limpar ${size}`,
+      byBot: 'Cada bot',
       note: 'Só sai o que dá para fazer de novo.',
     },
     moments: {
@@ -3477,8 +3478,13 @@ const pt = {
         },
         database: {
           title: () => 'Os dados guardados têm um defeito',
-          detail: 'Dá para arrumar a ordem deles',
-          fix: 'Arrumar de novo a ordem dos dados. Nada é apagado.',
+          detail: 'Dá para voltar à última cópia boa',
+          fix: 'Voltar à última cópia boa e recomeçar. O que veio depois dela sai, e o arquivo com defeito fica guardado.',
+        },
+        tidy: {
+          title: () => 'Os dados guardados têm espaço vazio',
+          detail: 'Dá para arrumar e liberar',
+          fix: 'Fazer uma cópia de tudo e arrumar os dados. Nada é apagado.',
         },
         claude: { title: () => 'O Claude Code não responde', detail: 'Veja em Contas', fix: 'Abrir Contas, onde dá para ver o que falta.' },
         codex: { title: () => 'O Codex não responde', detail: 'Veja em Contas', fix: 'Abrir Contas, onde dá para ver o que falta.' },

@@ -173,6 +173,7 @@ const en: Words = {
     notListening: 'Nothing answers on this port.',
     ownPort: 'That port is of anarchy itself.',
   },
+  errorCode: (code) => `Code ${code}.`,
   notDelivered: (why) => `Not sent. ${why}`,
   changes: 'Changes',
   addedRemoved: (added, removed) => `${added} lines in, ${removed} out`,

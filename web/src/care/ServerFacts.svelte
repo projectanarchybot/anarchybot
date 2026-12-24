@@ -10,10 +10,9 @@
   import SwitchRow from '../settings/general/SwitchRow.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
-  import Command from '../ui/Command.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
-  import Window from '../ui/Window.svelte'
+  import KeyWindow from './KeyWindow.svelte'
 
   type Props = { server: ServerHealth; onchange: (found: Checkup) => void; oncheck: () => Promise<unknown> }
   let { server, onchange, oncheck }: Props = $props()
@@ -88,18 +87,5 @@
 {/if}
 
 {#if made}
-  <Window title={words.figures} onclose={() => (made = undefined)}>
-    <p>{t.care.apps.made}</p>
-    <div class="flex flex-col gap-1">
-      <p class="font-medium">{t.care.apps.key}</p>
-      <Command command={made.key} label={t.care.apps.copyKey} />
-    </div>
-    <div class="flex flex-col gap-1">
-      <p class="font-medium">{t.care.apps.address}</p>
-      <Command command={made.address} label={t.care.apps.copyAddress} />
-    </div>
-    {#snippet actions()}
-      <Button look="strong" onclick={() => (made = undefined)}>{t.close}</Button>
-    {/snippet}
-  </Window>
+  <KeyWindow title={words.figures} {made} onclose={() => (made = undefined)} />
 {/if}

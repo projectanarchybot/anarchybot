@@ -79,7 +79,10 @@ impl Store {
                     WHERE m.conversation_id = p.conversation_id)
                 FROM participants p WHERE p.position = 0";
             let mut query = connection.prepare(sql)?;
-            let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+            let rows = query.query_map([], |row| {
+                let bytes = row.get::<_, i64>(2)?.unsigned_abs();
+                Ok((row.get(0)?, row.get(1)?, bytes))
+            })?;
             Ok(rows.collect::<Result<_, _>>()?)
         })
         .await
