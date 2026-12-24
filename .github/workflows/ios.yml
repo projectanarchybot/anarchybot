@@ -131,17 +131,25 @@ jobs:
         working-directory: ios/Shared
         run: ANARCHY_ORIGIN=http://127.0.0.1:4201 ANARCHY_CODE="$SHARED_CODE" swift test -Xswiftc -warnings-as-errors
 
-      - name: Unit tests, flows and pictures on a simulator
+      # Apart from the tests, so that their limit is not spent compiling on a slow machine.
+      - name: Build the app and its tests
+        id: build
         if: ${{ !cancelled() }}
         timeout-minutes: 30
         run: |
           xcodebuild -version
           device=$(xcrun simctl list devices available -j |
             jq -r '[.devices | to_entries[] | select(.key | test("iOS-26")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
-          xcrun simctl boot "$device"
-          xcodebuild test -project ios/Anarchy.xcodeproj -scheme Anarchy -destination "id=$device" \
-            -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/result.xcresult" -quiet \
-            -IDEBuildingContinueBuildingAfterErrors=YES
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcodebuild build-for-testing -project ios/Anarchy.xcodeproj -scheme Anarchy -destination "id=$device" \
+            -derivedDataPath "$RUNNER_TEMP/derived" -quiet -IDEBuildingContinueBuildingAfterErrors=YES
+      - name: Unit tests, flows and pictures on a simulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 30
+        run: |
+          xcrun simctl boot "$DEVICE"
+          xcodebuild test-without-building -project ios/Anarchy.xcodeproj -scheme Anarchy -destination "id=$DEVICE" \
+            -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/result.xcresult" -quiet
       - name: Measures, on a simulator
         if: ${{ !cancelled() }}
         run: |
