@@ -14,6 +14,7 @@ import anarchy.shared.link.addressOf
 import anarchy.shared.state.newId
 import anarchy.testing.Walk
 import anarchy.testing.argument
+import anarchy.testing.keep
 import anarchy.testing.shell
 import anarchy.testing.tellServer
 import anarchy.watch.data.today
