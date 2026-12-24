@@ -18,6 +18,8 @@ pub struct CloudFile {
 /// Google Drive, OneDrive and the like.
 pub trait CloudFiles: Send + Sync {
     fn list(&self) -> impl Future<Output = Result<Vec<CloudFile>, CoreError>> + Send;
+    /// Gives the file whole in memory: before a real service is linked, this has to write it to
+    /// disk in pieces, as what is sent in pieces does.
     fn fetch(&self, key: &str) -> impl Future<Output = Result<Vec<u8>, CoreError>> + Send;
     /// Takes the file from where it is, so that a big one is never whole in memory.
     fn store(&self, name: &str, from: &Path) -> impl Future<Output = Result<(), CoreError>> + Send;
