@@ -27,6 +27,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -152,14 +153,17 @@ class FlowsTest {
         for (theme in listOf("light", "dark")) {
             instrumentation.runOnMainSync { graph.choices.theme(theme) }
             compose.waitForIdle()
-            // The last window: a sheet is one over the screen.
-            val image =
-                compose
-                    .onAllNodes(isRoot())
-                    .onLast()
-                    .captureToImage()
-                    .asAndroidBitmap()
-            File(folder, "$name-$theme.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val file = File(folder, "$name-$theme.png")
+            val sheets = compose.onAllNodes(isDialog())
+            val over = sheets.fetchSemanticsNodes().isNotEmpty()
+            // It waits for the window to be drawn.
+            val image = (if (over) sheets else compose.onAllNodes(isRoot())).onLast().captureToImage()
+            // A sheet is a window of its own, shown over what it covers only by the whole screen.
+            if (over) {
+                device.takeScreenshot(file)
+            } else {
+                file.outputStream().use { image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
         }
     }
 
