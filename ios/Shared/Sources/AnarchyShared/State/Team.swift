@@ -81,6 +81,20 @@ public struct TeamState: Sendable, Equatable {
         return messages + [Message(id: "expected", agentId: one.agentId, at: messages.last?.at ?? 0, open: true)]
     }
 
+    /// What a bot at work is at: its step, or else the subject. As `atIt` of the web.
+    public func atIt(_ words: any Words, _ agentId: String) -> String? {
+        let working = workspace?.live.first { $0.activity.agentId == agentId && $0.activity.state == "working" }
+        guard let working else { return nil }
+        return working.activity.step.map { words.doing($0) }
+            ?? workspace?.conversations.first { $0.id == working.conversationId }?.title
+    }
+
+    /// The conversation a bot waits or works in.
+    public func busyIn(_ agentId: String) -> String? {
+        workspace?.requests.first { $0.agentId == agentId }?.conversationId
+            ?? workspace?.live.first { $0.activity.agentId == agentId }?.conversationId
+    }
+
     public func agent(_ id: String) -> Agent {
         workspace?.agents.first { $0.id == id } ?? Agent(id: id)
     }

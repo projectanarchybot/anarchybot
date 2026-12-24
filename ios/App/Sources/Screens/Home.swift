@@ -1,9 +1,13 @@
-// The first screen: the bots, what waits for the person, what got ready and the box to ask.
+// The first screen, in the order of the web on a phone (web/src/home): the bots, what waits for the
+// person, what is going on, what got ready, what comes and the box to ask.
 import AnarchyShared
 import SwiftUI
 
 /// The greeting of a phone, which web/src/home/HomePage.svelte writes apart from the sizes.
 private let greeting = LetterSize(24, 30)
+
+/// Beside each suggestion, in the order of the words.
+private let suggested = [Icons.plane, Icons.mail, Icons.receipt]
 
 struct Home: View {
     @Environment(\.words) var words
@@ -14,19 +18,27 @@ struct Home: View {
 
     var body: some View {
         let team = graph.team
+        let time = now()
         let bots = team.bots
         let requests = team.workspace?.requests ?? []
+        let waits = { (bot: Agent) in team.stateOf(bot.id, now: time) == .waiting }
+        let busy = bots.filter { [.waiting, .working, .thinking].contains(team.stateOf($0.id, now: time)) }
+        let quiet = busy.isEmpty && requests.isEmpty
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    header(team, bots: bots, requests: requests.count)
+                    header(team, main: bots.first, waiting: busy.filter(waits).count, busy: busy.count)
                     Offline(graph: graph)
                     if team.workspace != nil && bots.isEmpty { noBots(team) }
-                    if bots.count > 1 { row(of: Array(bots.dropFirst()), team) }
+                    // Whoever waits comes first.
+                    let others = Array(bots.dropFirst())
+                    if !others.isEmpty { row(of: others.filter(waits) + others.filter { !waits($0) }, team) }
+                    if quiet && !bots.isEmpty && !team.watches { suggestions }
                     RequestCards(graph: graph, way: way)
-                    lists(team)
-                    let quiet = requests.isEmpty && team.home?.ready.isEmpty != false
-                    if !bots.isEmpty && quiet && !team.watches { suggestions }
+                    ForEach(busy) { work($0, team) }
+                    ready(team)
+                    coming(team)
+                    if quiet && !bots.isEmpty { canDo(bots) }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
@@ -45,24 +57,24 @@ struct Home: View {
             }
             Tabs(way: way, waiting: requests.count)
         }
+        // Anything that happens may have changed what is ready and what comes.
+        .task(id: team.workspace) { graph.tell { $0.askHome() } }
     }
 
-    private func header(_ team: TeamState, bots: [Agent], requests: Int) -> some View {
-        let time = now()
-        let working = bots.filter { [.working, .thinking].contains(team.stateOf($0.id, now: time)) }.count
-        return HStack(spacing: 14) {
-            if let main = bots.first {
-                BotFace(shape: main.shape, tone: tone(main.color), size: 60, state: team.stateOf(main.id, now: time))
+    private func header(_ team: TeamState, main: Agent?, waiting: Int, busy: Int) -> some View {
+        HStack(spacing: 14) {
+            if let main {
+                BotFace(shape: main.shape, tone: tone(main.color), size: 60, state: team.stateOf(main.id, now: now()))
             }
             VStack(alignment: .leading, spacing: 0) {
                 Title(
                     words.homePage_greeting(Calendar.current.component(.hour, from: Date()), team.myName),
                     size: greeting)
                 // On a phone the requests are on screen right below, so only they are said.
-                let summary = Text(words.homePage_summary(requests == 0 ? working : 0, requests))
+                let summary = Text(words.homePage_summary(waiting > 0 ? 0 : busy, waiting))
                     .letters()
                     .foregroundStyle(Tint.muted)
-                if requests == 0 {
+                if team.workspace?.requests.isEmpty != false {
                     summary
                 } else {
                     Button {
@@ -109,60 +121,140 @@ struct Home: View {
         }
     }
 
+    private var suggestions: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(words.homePage_suggestions.enumerated()), id: \.offset) { at, one in
+                    Button {
+                        draft = one
+                    } label: {
+                        HStack(spacing: 8) {
+                            Icon(
+                                art: suggested.indices.contains(at) ? suggested[at] : Icons.sparkle, ink: Tint.muted,
+                                size: 16)
+                            Text(one).letters(Letters.s15, .medium)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .boxed(radius: 100)
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    /// A bot that works, or waits for the person.
+    private func work(_ bot: Agent, _ team: TeamState) -> some View {
+        let doing = team.stateOf(bot.id, now: now())
+        let conversationId = team.busyIn(bot.id)
+        let title = team.workspace?.conversations.first { $0.id == conversationId }?.title
+        let step = doing == .waiting ? nil : team.atIt(words, bot.id)
+        return Button {
+            if let conversationId { way.go(.chat(conversationId, [])) }
+        } label: {
+            Card(radius: 24) {
+                HStack(spacing: 12) {
+                    BotFace(shape: bot.shape, tone: tone(bot.color), size: 48, state: doing)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title ?? bot.name).letters(Letters.s15, .semibold).lineLimit(1)
+                        Text(step ?? words.botState[doing.rawValue] ?? "")
+                            .letters(Letters.s13)
+                            .foregroundStyle(stateInk(doing))
+                            .lineLimit(1)
+                            .accessibilityLabel("\(bot.name). \(step ?? words.botState[doing.rawValue] ?? "")")
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
     @ViewBuilder
-    private func lists(_ team: TeamState) -> some View {
+    private func ready(_ team: TeamState) -> some View {
         let ready = team.home?.ready ?? []
         if !ready.isEmpty {
-            said(words.homePage_ready)
-            ForEach(Array(ready.enumerated()), id: \.offset) { _, one in
+            list(words.homePage_ready) {
+                ForEach(Array(ready.enumerated()), id: \.offset) { _, one in
+                    let agent = team.agent(one.agentId)
+                    Button {
+                        way.go(.chat(one.conversationId, []))
+                    } label: {
+                        Passed(title: one.title, under: "\(agent.name), \(words.when(one.at, locale: locale))") {
+                            if one.files {
+                                Icon(art: Icons.fileText, ink: Tint.yellow, size: 40, lit: true)
+                            } else {
+                                BotFace(shape: agent.shape, tone: tone(agent.color), size: 40)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func coming(_ team: TeamState) -> some View {
+        let coming = team.home?.coming ?? []
+        if !coming.isEmpty {
+            list(words.homePage_coming) {
+                ForEach(Array(coming.enumerated()), id: \.offset) { _, one in
+                    let agent = team.agent(one.agentId)
+                    Passed(title: one.name, beside: words.comingIn(one.at, locale: locale)) {
+                        BotFace(shape: agent.shape, tone: tone(agent.color), size: 32)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
+    /// What each bot is for, while there is nothing else to show.
+    private func canDo(_ bots: [Agent]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Title(words.homePage_canDo, size: Letters.s16)
+            ForEach(bots) { bot in
                 Button {
-                    way.go(.chat(one.conversationId, []))
+                    way.go(.chat(nil, [bot.id]))
                 } label: {
-                    Passed(agent: team.agent(one.agentId), title: one.title, at: words.when(one.at, locale: locale))
+                    Passed(title: bot.name, under: bot.role) {
+                        BotFace(shape: bot.shape, tone: tone(bot.color), size: 40)
+                    }
                 }
                 .buttonStyle(.plain)
             }
         }
-        let coming = team.home?.coming ?? []
-        if !coming.isEmpty {
-            said(words.homePage_coming)
-            ForEach(Array(coming.enumerated()), id: \.offset) { _, one in
-                Passed(agent: team.agent(one.agentId), title: one.name, at: words.when(one.at, locale: locale))
-            }
-        }
     }
 
-    private func said(_ text: String) -> some View {
-        Text(text).letters(Letters.s13, .medium).foregroundStyle(Tint.muted)
-    }
-
-    private var suggestions: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(words.homePage_suggestions, id: \.self) { one in
-                    PillButton(text: one, height: 40) { draft = one }
-                }
-            }
+    private func list(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
+        let lines = rows()
+        return Card(radius: 24, spacing: 4) {
+            Title(title, size: Letters.s16)
+            lines
         }
     }
 }
 
-/// A line of something that got ready or is coming.
-private struct Passed: View {
-    let agent: Agent
+/// A line of something that got ready, is coming or a bot can do.
+private struct Passed<Lead: View>: View {
     let title: String
-    let at: String
+    var under = ""
+    var beside = ""
+    @ViewBuilder let lead: Lead
 
     var body: some View {
-        HStack(spacing: 10) {
-            BotFace(shape: agent.shape, tone: tone(agent.color), size: 32)
-            Text(title).letters().lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-            Text(at).letters(Letters.s13).foregroundStyle(Tint.muted)
+        HStack(spacing: 12) {
+            lead
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).letters(Letters.s15, beside.isEmpty ? .semibold : .medium).lineLimit(2)
+                if !under.isEmpty { Text(under).letters(Letters.s13).foregroundStyle(Tint.muted).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !beside.isEmpty { Text(beside).letters(Letters.s13).foregroundStyle(Tint.muted) }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
         .frame(minHeight: 56)
-        .boxed(radius: 100)
-        .contentShape(Capsule())
+        .contentShape(Rectangle())
     }
 }

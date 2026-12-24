@@ -22,6 +22,20 @@ extension Words {
         kind == "press" ? mayISend : requestNames[kind] ?? kind
     }
 
+    /// When something comes, in a list: only its time today, with its day otherwise.
+    public func comingIn(_ at: Int64, locale: Locale, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let date = Date(timeIntervalSince1970: Double(at) / 1000)
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = calendar.timeZone
+        formatter.timeStyle = .short
+        let time = formatter.string(from: date)
+        if calendar.isDate(date, inSameDayAs: now) { return time }
+        formatter.timeStyle = .none
+        formatter.dateStyle = .short
+        return onDay("\(formatter.string(from: date)), \(time)")
+    }
+
     /// The hour for today, "ontem" for the day before and the date for the rest.
     public func when(_ at: Int64, locale: Locale, now: Date = Date(), calendar: Calendar = .current) -> String {
         if at <= 0 { return "" }

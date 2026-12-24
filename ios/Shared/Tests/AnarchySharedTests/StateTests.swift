@@ -63,6 +63,18 @@ private func team(_ agentIds: [String]) -> TeamState {
     #expect(state.otherPerson("p") == nil)
 }
 
+@Test func aBotAtWorkIsSaidByItsStepAndElseByTheSubject() {
+    var state = team(["a"])
+    state.workspace?.conversations = [ConversationSummary(id: "c", title: "Feira")]
+    state.workspace?.live = [Live(conversationId: "c", activity: Activity(agentId: "a", state: "working"))]
+
+    #expect(state.busyIn("a") == "c")
+    #expect(state.atIt(words(for: "pt"), "a") == "Feira")
+    state.workspace?.live[0].activity.step = Doing(kind: "read", target: "a.txt")
+    #expect(state.atIt(words(for: "pt"), "a") == "Lendo a.txt")
+    #expect([state.busyIn("b"), state.atIt(words(for: "pt"), "b")] == [nil, nil])
+}
+
 @TeamActor
 @Test func whatWasSeenAndWhatWaitsAreKeptOnTheDevice() throws {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(newId()).db")

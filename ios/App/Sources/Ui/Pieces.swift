@@ -82,13 +82,15 @@ struct IconButton: View {
 
 struct Card<Content: View>: View {
     var edge = Tint.line
+    var radius = 22.0
+    var spacing = 12.0
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) { content }
+        VStack(alignment: .leading, spacing: spacing) { content }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .boxed(radius: 22, edge: edge)
+            .boxed(radius: radius, edge: edge)
             .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
     }
 }

@@ -43,3 +43,20 @@ import Testing
     #expect(took(125_000, locale: Locale(identifier: "en")) == "2 min 5 s")
     #expect(took(1_500, locale: Locale(identifier: "en")) == "1.5 s")
 }
+
+@Test func whatComesTodayIsSaidByItsTimeAndElseWithItsDay() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+    let locale = Locale(identifier: "pt_BR")
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let at = { (date: Date) in
+        words(for: "pt").comingIn(
+            Int64(date.timeIntervalSince1970 * 1000), locale: locale, now: now, calendar: calendar)
+    }
+
+    let today = at(now)
+    let later = at(now.addingTimeInterval(86_400))
+
+    #expect(today.contains(":") && !today.contains(" "))
+    #expect(later.hasPrefix("em ") && later.hasSuffix(", \(today)"))
+}

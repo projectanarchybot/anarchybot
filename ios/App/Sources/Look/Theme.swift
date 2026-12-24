@@ -22,6 +22,17 @@ func tone(_ name: String) -> Color {
     }
 }
 
+/// The colour of the words about what a bot is doing (web/src/lib/state.ts).
+func stateInk(_ state: BotState) -> Color {
+    switch state {
+    case .waiting: Tint.orangeInk
+    case .working: Tint.greenInk
+    case .thinking: Tint.violetInk
+    case .done: Tint.blueInk
+    case .listening, .resting: Tint.muted
+    }
+}
+
 extension Color {
     /// As the drawings write it: `0xRRGGBB`.
     init(hex: UInt32) {

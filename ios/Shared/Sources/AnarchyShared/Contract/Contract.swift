@@ -148,6 +148,8 @@ public struct Ready: Codable, Sendable, Equatable {
     @Lenient public var title: String = ""
     public var agentId: String
     @Lenient public var at: Int64 = 0
+    /// The bot changed files in it.
+    @Lenient public var files: Bool = false
 }
 
 public struct Coming: Codable, Sendable, Equatable {
