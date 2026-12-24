@@ -167,7 +167,7 @@ pub use in_day::ToolState;
 pub use items::{ItemInput, forget_sealed};
 pub use learning::LearnedSkill;
 pub use limit::Limit;
-pub use listening::{ListenKind, Listened, ListenedGroup, Piece};
+pub use listening::{ListenKind, Listened, ListenedGroup};
 pub use live_pages::Visit;
 pub use long::Offer;
 pub use mail::{
