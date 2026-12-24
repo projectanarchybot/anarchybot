@@ -7,6 +7,7 @@ import android.Manifest
 import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.net.Uri
@@ -469,10 +470,7 @@ class FlowsTest {
                 ?.voice == "on"
         }
 
-        // The microphone is asked for on the first use only.
-        tap(tag("talk"))
-        val allow = By.res("com.android.permissioncontroller", "permission_allow_foreground_only_button")
-        requireNotNull(device.wait(Until.findObject(allow), SHOWN_MS)) { "the system did not ask for the microphone" }.click()
+        allowTheMicrophone()
         tap(tag("talk"))
         recording()
         picture("voz-ditando")
@@ -491,6 +489,17 @@ class FlowsTest {
         compose.waitUntil(PATIENCE_MS) { graph.player.elapsed > 0 }
         assertNull(graph.player.failed)
         goBack()
+    }
+
+    /**
+     * The system asks on the first use. The tools of the test may have installed the app with every
+     * permission given, and then there is nothing to ask.
+     */
+    private fun allowTheMicrophone() {
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) return
+        tap(tag("talk"))
+        val allow = By.res("com.android.permissioncontroller", "permission_allow_foreground_only_button")
+        requireNotNull(device.wait(Until.findObject(allow), SHOWN_MS)) { "the system did not ask for the microphone" }.click()
     }
 
     /** Until some of it was recorded: finishing right away would send nothing. */
