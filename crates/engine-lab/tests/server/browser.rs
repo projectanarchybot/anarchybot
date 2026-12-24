@@ -1,7 +1,7 @@
 //! The browser of an agent through the whole server: the agent asks to open a page, the person
 //! allows it, watches it, takes it over and gives it back.
 
-use engine_lab::{Browser, serve_folder};
+use engine_lab::{Browser, Watching, serve_folder};
 use tokio::process::Child;
 
 use super::*;
@@ -45,6 +45,17 @@ async fn opened(tab: &mut Tab, url: &str) -> Result<(String, Value)> {
         .await
         .context("the opening did not end")?;
     Ok((conversation, approval_id))
+}
+
+/// The same, with the person already watching the page, whose title is `title`.
+async fn watched(page: &str, title: &str) -> Result<(Running, Child, Tab, String, Watching)> {
+    let (running, site, url) = with_site(page).await?;
+    let mut tab = running.tab().await?;
+    let (conversation, _) = opened(&mut tab, &url).await?;
+    let watcher = Browser::open(&running.server).await?;
+    let mut watching = watcher.watch(&conversation).await?;
+    watching.state(|state| state["title"] == title).await?;
+    Ok((running, site, tab, conversation, watching))
 }
 
 /// The status with which the window of a conversation refuses to open.
@@ -177,12 +188,7 @@ const BUTTON: &str = "<title>Orders</title><body style='margin:0'>\
 
 #[tokio::test]
 async fn what_the_person_shows_is_kept_repeated_and_forgotten() -> Result<()> {
-    let (running, _site, url) = with_site(BUTTON).await?;
-    let mut tab = running.tab().await?;
-    let (conversation, _) = opened(&mut tab, &url).await?;
-    let watcher = Browser::open(&running.server).await?;
-    let mut watching = watcher.watch(&conversation).await?;
-    watching.state(|state| state["title"] == "Orders").await?;
+    let (running, _site, mut tab, conversation, mut watching) = watched(BUTTON, "Orders").await?;
 
     watching.say(json!({"type": "teach"})).await?;
     watching.told("teaching").await?;
@@ -321,12 +327,7 @@ const PROOF: &str = "<title>Check</title><input type=\"checkbox\" class=\"captch
 
 #[tokio::test]
 async fn a_proof_is_the_persons_and_the_bot_goes_on_by_itself() -> Result<()> {
-    let (running, _site, url) = with_site(PROOF).await?;
-    let mut tab = running.tab().await?;
-    let (conversation, _) = opened(&mut tab, &url).await?;
-    let watcher = Browser::open(&running.server).await?;
-    let mut watching = watcher.watch(&conversation).await?;
-    watching.state(|state| state["title"] == "Check").await?;
+    let (running, _site, mut tab, conversation, mut watching) = watched(PROOF, "Check").await?;
     let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "handover";
     let hand = |task: &str| {
         let input = json!({"task": task, "proof": true});
