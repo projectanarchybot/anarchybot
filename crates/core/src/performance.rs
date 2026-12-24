@@ -4,7 +4,11 @@
 use anarchy_store::{
     AgentId, BotWork, ConversationId, Deliveries, Period, PersonId, Sight, Span, WorkDone,
 };
-use jiff::{ToSpan, Zoned, civil::Date, tz::TimeZone};
+use jiff::{
+    ToSpan,
+    civil::{Date, Time as Clock},
+    tz::TimeZone,
+};
 use serde::Serialize;
 
 use crate::{Core, CoreError, items::schedule, now};
@@ -118,10 +122,7 @@ impl Time {
                 (first, first.checked_sub(1.month()).ok()?, days)
             }
         };
-        let begins = |day: Date| {
-            let midnight = day.to_zoned(zone.clone()).ok();
-            midnight.map(|midnight: Zoned| midnight.timestamp().as_millisecond())
-        };
+        let begins = |day: Date| schedule::instant(zone, day.to_datetime(Clock::midnight()));
         Some(Self {
             before: begins(previous)?,
             from: begins(first)?,

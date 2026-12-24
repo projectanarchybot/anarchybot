@@ -111,7 +111,7 @@
 
   <section class="flex flex-none flex-col gap-0.5" aria-label={t.board.parts}>
     <header class="flex min-h-8 items-center gap-2">
-      <h3 class="flex-1 text-16 font-semibold">{t.board.parts}</h3>
+      <h2 class="flex-1 text-16 font-semibold">{t.board.parts}</h2>
       {#if parts.length > 0}<span class="text-13 text-muted tabular-nums">{t.board.partsDone(done, parts.length)}</span>{/if}
     </header>
     {#if parts.length > 0}<Segments lit={parts.map((_, index) => index < done)} />{/if}
@@ -140,7 +140,7 @@
 
   {#if suggested.length > 0}
     <section class="flex flex-none flex-col gap-1 rounded-[18px] bg-field p-3" aria-label={t.board.suggested}>
-      <h3 class="font-semibold">{t.board.suggested}</h3>
+      <h2 class="font-semibold">{t.board.suggested}</h2>
       <ul class="flex flex-col">
         {#each suggested as part (part.id)}
           <li class="flex min-h-11 items-center gap-2">

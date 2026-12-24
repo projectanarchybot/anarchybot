@@ -369,15 +369,13 @@ impl Store {
                     (SELECT id FROM items WHERE stage = 'done')",
                 [],
             )?;
-            let sql = format!(
-                "SELECT l.person, l.project, l.item FROM board_line l
+            let sql = "SELECT l.person, l.project, l.item FROM board_line l
                 JOIN items i ON i.id = l.item
                 WHERE i.stage = 'todo' AND NOT i.working AND l.item =
                     (SELECT first.item FROM board_line first JOIN items c ON c.id = first.item
                         WHERE first.person = l.person
-                        ORDER BY c.working DESC, c.priority DESC, first.place LIMIT 1)"
-            );
-            Ok(cards(connection, &sql)?)
+                        ORDER BY c.working DESC, c.priority DESC, first.place LIMIT 1)";
+            Ok(cards(connection, sql)?)
         };
         self.writer.write(change).await
     }
