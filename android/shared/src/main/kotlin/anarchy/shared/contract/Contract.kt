@@ -49,6 +49,7 @@ data class ConversationSummary(
     val agentIds: List<String> = emptyList(),
     val latest: String = "",
     val waiting: Int = 0,
+    val updatedAt: Long = 0,
 )
 
 @Serializable

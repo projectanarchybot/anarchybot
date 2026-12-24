@@ -4,6 +4,7 @@ package anarchy.app.notify
 
 import anarchy.app.graph
 import anarchy.shared.state.TeamState
+import anarchy.shared.state.finished
 import android.app.Notification
 import android.app.Service
 import android.content.Context
@@ -80,13 +81,7 @@ class Alive : Service() {
         }
         val stillAsked = new.requests.map { it.conversationId }.toSet()
         old.requests.filter { it.conversationId !in stillAsked }.forEach { Notices.answered(this, it.conversationId) }
-        val working =
-            new.live
-                .filter { it.activity.state == "working" }
-                .map { it.conversationId to it.activity.agentId }
-                .toSet()
-        old.live
-            .filter { it.activity.state == "working" && (it.conversationId to it.activity.agentId) !in working }
+        finished(old, new)
             .filter { it.conversationId !in stillAsked && it.conversationId in listed }
             .forEach {
                 Notices.show(
@@ -94,7 +89,7 @@ class Alive : Service() {
                     words,
                     Notice(
                         it.conversationId,
-                        now.agent(it.activity.agentId).name,
+                        now.agent(it.agentId).name,
                         words.botState["done"].orEmpty(),
                         "#/conversa/${it.conversationId}",
                     ),
