@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use anarchy_tools::unseen::reads_on;
 use serde_json::{Value, json};
 
 /// The styles asked of every laid out node, in the order they are read.
@@ -27,8 +28,6 @@ const STYLES: [&str; 14] = [
 const FAR: f64 = -900.0;
 /// Below this a page is not looked at yet, where what fades in when reached is still clear.
 const FIRST_SCREEN: f64 = 700.0;
-/// Two colours closer than this, by the contrast of the guides of access, read as one.
-const SAME_COLOUR: f64 = 1.15;
 
 /// What is asked of the browser.
 pub(crate) fn asked() -> Value {
@@ -142,14 +141,14 @@ impl<'a> Document<'a> {
             || matches!(self.style(painted, "visibility"), "hidden" | "collapse")
             || fill.is_some_and(|fill| {
                 (fill.alpha < 0.05 && !around.pictured)
-                    || behind.is_some_and(|behind| !fill.reads_on(&behind))
+                    || behind.is_some_and(|behind| !reads_on(fill.rgb, behind.rgb))
             })
     }
 }
 
 #[derive(Debug)]
 struct Colour {
-    rgb: [f64; 3],
+    rgb: [u8; 3],
     alpha: f64,
 }
 
@@ -159,29 +158,12 @@ fn colour(written: &str) -> Option<Colour> {
     let mut parts = inside
         .split(',')
         .map(|part| part.trim().parse::<f64>().ok());
-    Some(Colour {
-        rgb: [parts.next()??, parts.next()??, parts.next()??],
-        alpha: parts.next().flatten().unwrap_or(1.0),
-    })
-}
-
-impl Colour {
-    fn light(&self) -> f64 {
-        let [red, green, blue] = self.rgb.map(|one| {
-            let one = one / 255.0;
-            if one <= 0.040_45 {
-                one / 12.92
-            } else {
-                ((one + 0.055) / 1.055).powf(2.4)
-            }
-        });
-        0.2126 * red + 0.7152 * green + 0.0722 * blue
+    let mut rgb = [0; 3];
+    for one in &mut rgb {
+        *one = parts.next()??.clamp(0.0, 255.0) as u8;
     }
-
-    fn reads_on(&self, behind: &Self) -> bool {
-        let (one, other) = (self.light(), behind.light());
-        (one.max(other) + 0.05) / (one.min(other) + 0.05) >= SAME_COLOUR
-    }
+    let alpha = parts.next().flatten().unwrap_or(1.0);
+    Some(Colour { rgb, alpha })
 }
 
 /// The nodes of a snapshot, as `DOMSnapshot.captureSnapshot` answers, that nobody sees: the texts

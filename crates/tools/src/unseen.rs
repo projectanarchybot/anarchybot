@@ -153,24 +153,27 @@ impl Colour {
         }
     }
 
-    /// The relative luminance of the guides of access.
-    fn light(self) -> f32 {
-        let part = |one: u8| {
+    fn reads_on(self, behind: Self) -> bool {
+        reads_on(self.rgb, behind.rgb)
+    }
+}
+
+/// Whether a text of one colour can be read on another, by the contrast of the guides of access.
+#[must_use]
+pub fn reads_on(text: [u8; 3], behind: [u8; 3]) -> bool {
+    let light = |rgb: [u8; 3]| {
+        let [red, green, blue] = rgb.map(|one| {
             let one = f32::from(one) / 255.0;
             if one <= 0.040_45 {
                 one / 12.92
             } else {
                 ((one + 0.055) / 1.055).powf(2.4)
             }
-        };
-        let [red, green, blue] = self.rgb;
-        0.2126 * part(red) + 0.7152 * part(green) + 0.0722 * part(blue)
-    }
-
-    fn reads_on(self, behind: Self) -> bool {
-        let (one, other) = (self.light(), behind.light());
-        (one.max(other) + 0.05) / (one.min(other) + 0.05) >= SAME_COLOUR
-    }
+        });
+        0.2126 * red + 0.7152 * green + 0.0722 * blue
+    };
+    let (one, other) = (light(text), light(behind));
+    (one.max(other) + 0.05) / (one.min(other) + 0.05) >= SAME_COLOUR
 }
 
 /// How the text of an element is painted.
@@ -493,16 +496,17 @@ fn tag(page: &str, at: usize) -> Option<Tag<'_>> {
         }
         match bytes.get(here)? {
             b'>' => {
+                // Not when the slash ends a value written without quotes.
+                let closes_itself = bytes[here - 1] == b'/'
+                    && attributes
+                        .last()
+                        .is_none_or(|one: &Attribute<'_>| one.to < here);
                 return Some(Tag {
                     name,
                     closing,
                     attributes,
                     end: here + 1,
-                    // Not when the slash ends a value written without quotes.
-                    closes_itself: bytes[here - 1] == b'/'
-                        && attributes
-                            .last()
-                            .is_none_or(|one: &Attribute<'_>| one.to < here),
+                    closes_itself,
                 });
             }
             // A tag never holds another: this one was not one.
