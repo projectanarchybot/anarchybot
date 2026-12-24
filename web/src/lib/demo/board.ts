@@ -125,11 +125,17 @@ export class DemoBoard {
     return this.#items
       .filter(
         (one) =>
+          one.parent === undefined &&
           one.stage === stage &&
           (agentId === undefined || one.agentId === agentId) &&
           (doneSince === undefined || (one.doneAt ?? 0) >= doneSince),
       )
       .slice(page * PAGE, (page + 1) * PAGE)
+  }
+
+  /** The parts of the tasks. */
+  parts(): Item[] {
+    return this.#items.filter((one) => one.parent !== undefined)
   }
 
   change(question: Exclude<Questions, { type: 'items' }>): Item | undefined {
@@ -148,9 +154,9 @@ export class DemoBoard {
   }
 
   /** Puts a card in the hands of its bot, in a conversation made for it. */
-  start(id: string, conversationId: string): Item | undefined {
+  start(id: string, conversationId: string, agentId: string): Item | undefined {
     this.#move(id, 'doing')
-    return this.#keep(id, { conversationId })
+    return this.#keep(id, { conversationId, agentId })
   }
 
   #save(input: ItemInput): Item {
@@ -163,6 +169,10 @@ export class DemoBoard {
       ...(input.title !== undefined && { title: input.title }),
       ...(input.text !== undefined && { text: input.text }),
       agentId,
+      ...(input.priority !== undefined && { priority: input.priority }),
+      ...(input.partOf !== undefined && { parent: input.partOf }),
+      ...(input.waitsFor !== undefined && { waitsFor: input.waitsFor || undefined }),
+      ...(input.proposed !== undefined && { proposed: input.proposed }),
       day: day?.slice(0, 10),
       dueAt: day?.includes('T') ? new Date(day).getTime() : input.date === undefined ? known?.dueAt : undefined,
       version: (known?.version ?? 0) + 1,

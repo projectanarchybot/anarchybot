@@ -12,12 +12,13 @@ mod views;
 pub use views::{KindCount, ListChange, Money, MoneyMonth, Subscriptions};
 
 use crate::{
-    AgentId, ConversationId, Happening, ITEM_DONE, ITEM_MADE, ItemId, PersonId, Stage, Store,
-    StoreError,
+    AgentId, ConversationId, Happening, ITEM_DONE, ITEM_MADE, ItemId, PersonId, Priority, Stage,
+    Store, StoreError,
     access::SEEN,
     automations::{self, item_data},
     board, documents,
     fuzzy::{self, Vocabulary},
+    parts,
     search::query,
 };
 
@@ -33,7 +34,8 @@ const DUE_AT_ONCE: u32 = 100;
 
 const COLUMNS: &str = "id, kind, owner, list, title, text, data, day, due_at, zone, repeat,
     remind_at, insist, done_at, version, made_by, conversation_id, created_at, changed_at, stage,
-    agent_id, position, steps_done, steps_total, reason, ring";
+    agent_id, position, steps_done, steps_total, reason, ring, priority, parent, waits_for,
+    proposed";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,6 +88,18 @@ pub struct Item {
     /// Who the bot calls when its time comes, and not only tells.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ring: Option<PersonId>,
+    /// Of a task. A part has that of its task.
+    #[serde(default)]
+    pub priority: Priority,
+    /// The task this one is a part of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<ItemId>,
+    /// The part of the same task it waits for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<ItemId>,
+    /// A part a bot suggested and the person has not taken yet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub proposed: bool,
 }
 
 /// Steps of a task.
@@ -141,6 +155,8 @@ pub struct ItemFilter {
     pub agent_id: Option<AgentId>,
     /// Only what was done from this moment on.
     pub done_since: Option<i64>,
+    /// The parts of tasks in place of the tasks and the rest, which leave the parts out.
+    pub parts: bool,
     pub limit: u32,
     pub offset: u32,
 }
@@ -209,8 +225,7 @@ pub struct Advance {
 
 impl Store {
     /// Puts a card where it was dragged to: `change` says what the item becomes, and it goes right
-    /// above `before`, or to the end of its stage. Returns the work of a bot the card no longer
-    /// follows, for it to be stopped.
+    /// above `before`, or to the end of its stage.
     ///
     /// # Errors
     ///
@@ -224,7 +239,7 @@ impl Store {
         author: Author,
         at: i64,
         change: impl FnOnce(Item) -> Result<Item, StoreError> + Send + 'static,
-    ) -> Result<Option<(ConversationId, AgentId)>, StoreError> {
+    ) -> Result<(), StoreError> {
         let write = move |connection: &Connection| {
             let current = seen(connection, sight.as_ref(), &id)?;
             let current = current.ok_or(StoreError::NotFound("item"))?;
@@ -238,15 +253,8 @@ impl Store {
                 None => None,
             };
             after.position = board::place(connection, &after, next.as_ref())?;
-            let followed = match (current.stage == after.stage, &current.conversation_id) {
-                (false, Some(conversation)) if board::follows(connection, &id)? => current
-                    .agent_id
-                    .clone()
-                    .map(|agent| (conversation.clone(), agent)),
-                _ => None,
-            };
             apply(connection, &id, Some(current), Some(after), &author, at)?;
-            Ok(followed)
+            Ok(())
         };
         self.writer.write(write).await
     }
@@ -307,6 +315,11 @@ impl Store {
                 }
                 let after = change(index, before.clone())?;
                 let new = before.is_none();
+                if let Some(task) = after.as_ref().and_then(|after| after.parent.as_ref())
+                    && seen(connection, sight.as_ref(), task)?.is_none()
+                {
+                    return Err(StoreError::NotFound("item"));
+                }
                 ended.push(apply(connection, id, before, after, &author, at)?);
                 // Whose it is, even while everybody sees it.
                 if new && let Some(person) = &sight {
@@ -448,8 +461,8 @@ impl Store {
                 .query_map(params![at, DUE_AT_ONCE], |row| {
                     Ok(DueItem {
                         item: item_of(row)?,
-                        told: row.get(26)?,
-                        first_told: row.get(27)?,
+                        told: row.get(30)?,
+                        first_told: row.get(31)?,
                     })
                 })?
                 .collect::<rusqlite::Result<_>>()?;
@@ -503,7 +516,7 @@ impl Store {
             );
             let waiting = connection
                 .prepare_cached(&sql)?
-                .query_map([], |row| Ok((item_of(row)?, row.get(26)?)))?
+                .query_map([], |row| Ok((item_of(row)?, row.get(30)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(waiting)
         })
@@ -591,8 +604,14 @@ fn find(
     if let Some(since) = filter.done_since {
         and("done_at >= ?", Sql::Integer(since));
     }
-    // The cards of a stage go as they were placed.
+    sql.push_str(if filter.parts {
+        " AND parent IS NOT NULL"
+    } else {
+        " AND parent IS NULL"
+    });
+    // The cards of a stage go as they were placed, and parts in the order they were written.
     let order = match filter.stage {
+        _ if filter.parts => "seq",
         Some(_) => "position, seq",
         None => "day IS NULL, day, due_at, seq DESC",
     };
@@ -631,7 +650,7 @@ pub(crate) fn open_between(
         .collect()
 }
 
-fn seen(
+pub(crate) fn seen(
     connection: &Connection,
     sight: Option<&PersonId>,
     id: &ItemId,
@@ -656,7 +675,7 @@ fn exists(connection: &Connection, id: &ItemId) -> rusqlite::Result<bool> {
         .query_row([id], |row| row.get(0))
 }
 
-fn apply(
+pub(crate) fn apply(
     connection: &Connection,
     id: &ItemId,
     before: Option<Item>,
@@ -666,10 +685,14 @@ fn apply(
 ) -> Result<Option<Item>, StoreError> {
     let after = match after {
         Some(mut after) => {
+            parts::check(connection, id, before.as_ref(), &mut after)?;
             board::follow(connection, id, before.as_ref(), &mut after, at)?;
             Some(after)
         }
-        None => None,
+        None => {
+            parts::let_go(connection, id, author, at)?;
+            None
+        }
     };
     let after = after.map(|mut after| {
         after.id = id.clone();
@@ -724,6 +747,15 @@ fn apply(
             )?;
         }
     }
+    if let Some(after) = &after {
+        parts::spread(connection, after)?;
+    }
+    let part_of = before
+        .as_ref()
+        .or(after.as_ref())
+        .and_then(|item| item.parent.clone());
+    // A task with parts shows how many are done, whatever changed one of them.
+    let tallied = part_of.as_ref().unwrap_or(id);
     let owner = before.as_ref().or(after.as_ref());
     let sql = "INSERT INTO item_changes
         (item, version, owner, before, at, author, conversation)
@@ -737,7 +769,11 @@ fn apply(
         author.by,
         author.conversation_id
     ])?;
-    Ok(after)
+    parts::tally(connection, tallied, part_of.is_some(), at)?;
+    Ok(match after {
+        Some(_) if tallied == id => Some(any(connection, id)?),
+        after => after,
+    })
 }
 
 /// Tells the automations of what happened to a thing.
@@ -770,7 +806,7 @@ fn undo_latest(
         return Ok(false);
     }
     let sql = format!(
-        "SELECT seq, before, conversation, {SEEN} FROM item_changes
+        "SELECT seq, before, conversation, {SEEN}, at FROM item_changes
         WHERE item = ?2 ORDER BY seq DESC LIMIT 1"
     );
     let latest = connection
@@ -781,15 +817,20 @@ fn undo_latest(
                 json::<Item>(row, 1)?,
                 row.get::<_, Option<ConversationId>>(2)?,
                 row.get::<_, Option<bool>>(3)?,
+                row.get::<_, i64>(4)?,
             ))
         })
         .optional()?;
-    let Some((seq, before, conversation, Some(true))) = latest else {
+    let Some((seq, before, conversation, Some(true), at)) = latest else {
         return Ok(false);
     };
     if of.is_some_and(|of| conversation.as_ref() != Some(of)) {
         return Ok(false);
     }
+    let part_of = current
+        .as_ref()
+        .and_then(|item| item.parent.clone())
+        .or_else(|| before.as_ref().and_then(|item| item.parent.clone()));
     match before {
         None => delete_item(connection, id)?,
         Some(mut before) => {
@@ -803,6 +844,8 @@ fn undo_latest(
     }
     let sql = "DELETE FROM item_changes WHERE seq = ?1";
     connection.prepare_cached(sql)?.execute([seq])?;
+    let task = part_of.as_ref().unwrap_or(id);
+    parts::tally(connection, task, part_of.is_some(), at)?;
     Ok(true)
 }
 
@@ -810,12 +853,13 @@ fn write_item(connection: &Connection, item: &Item) -> rusqlite::Result<()> {
     let sql = format!(
         "INSERT INTO items ({COLUMNS})
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-            ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)
+            ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)
         ON CONFLICT (id) DO UPDATE SET kind = ?2, owner = ?3, list = ?4, title = ?5, text = ?6,
             data = ?7, day = ?8, due_at = ?9, zone = ?10, repeat = ?11, remind_at = ?12,
             insist = ?13, done_at = ?14, version = ?15, made_by = ?16, conversation_id = ?17,
             created_at = ?18, changed_at = ?19, stage = ?20, agent_id = ?21, position = ?22,
-            steps_done = ?23, steps_total = ?24, reason = ?25, ring = ?26"
+            steps_done = ?23, steps_total = ?24, reason = ?25, ring = ?26, priority = ?27,
+            parent = ?28, waits_for = ?29, proposed = ?30"
     );
     connection.prepare_cached(&sql)?.execute(params![
         item.id,
@@ -843,7 +887,11 @@ fn write_item(connection: &Connection, item: &Item) -> rusqlite::Result<()> {
         item.progress.map(|progress| progress.done),
         item.progress.map(|progress| progress.total),
         item.reason,
-        item.ring
+        item.ring,
+        item.priority,
+        item.parent,
+        item.waits_for,
+        item.proposed
     ])?;
     Ok(())
 }
@@ -893,6 +941,10 @@ fn item_of(row: &Row<'_>) -> rusqlite::Result<Item> {
             .map(|(done, total)| Progress { done, total }),
         reason: row.get(24)?,
         ring: row.get(25)?,
+        priority: row.get(26)?,
+        parent: row.get(27)?,
+        waits_for: row.get(28)?,
+        proposed: row.get(29)?,
     })
 }
 

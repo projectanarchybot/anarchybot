@@ -4,11 +4,12 @@
   import { now } from '../lib/clock.svelte'
   import { stopwatch } from '../lib/format'
   import type { Item, Stage, Workspace } from '../lib/protocol'
-  import { conversationHref, taskHref } from '../lib/route'
+  import { conversationHref, partsHref, taskHref } from '../lib/route'
   import { STATE_TINTS, type BotState } from '../lib/state'
   import { t } from '../lib/page-texts'
   import RequestAnswer from '../requests/RequestAnswer.svelte'
   import Bot from '../ui/Bot.svelte'
+  import BotStack from '../ui/BotStack.svelte'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
@@ -21,6 +22,10 @@
     item: Item
     /** The cards of its column, in order. */
     column: Item[]
+    /** The parts of the task, when it is done in parts. */
+    parts?: Item[]
+    /** Shown beside the board. */
+    selected?: boolean
     /** Where it waits among the cards that begin one after the other; -1 outside them. */
     place: number
     online: (on: boolean) => void
@@ -28,7 +33,7 @@
     onpick: (item: Item) => void
     onremove: (item: Item) => void
   }
-  let { workspace, item, column, place, online, onmove, onpick, onremove }: Props = $props()
+  let { workspace, item, parts = [], selected = false, column, place, online, onmove, onpick, onremove }: Props = $props()
 
   const app = useApp()
   const stage = $derived(item.stage ?? 'todo')
@@ -40,9 +45,13 @@
   const request = $derived(
     stage === 'waiting' ? workspace.requests.find((one) => one.conversationId === item.conversationId) : undefined,
   )
+  const done = $derived(parts.filter((part) => part.stage === 'done').length)
+  /** Who does the parts, each once. */
+  const doers = $derived(app.agentsOf([...new Set(parts.flatMap((part) => part.agentId ?? []))]))
   const waits = $derived(stage === 'todo' && place >= 0 ? (place === 1 ? t.teamCare.next : t.teamCare.inLine(place + 1)) : undefined)
   const sub = $derived.by(() => {
     if (waits) return waits
+    if (parts.length > 0) return t.board.partsCount(done, parts.length)
     if (stage === 'doing') return activity?.state === 'working' && activity.step ? doing(activity.step) : item.text || undefined
     if (stage !== 'waiting') return undefined
     return request ? (request.approval.reason ?? asking(request.approval)) : item.text || undefined
@@ -50,7 +59,8 @@
   const time = $derived.by(() => {
     if (stage === 'done') return item.doneAt === undefined ? undefined : finishedAt(item.doneAt, now())
     if (stage === 'todo') return item.day === undefined ? undefined : dayFor(item.day, now())
-    return stage === 'doing' && activity?.state === 'working' ? stopwatch(now() - activity.since) : undefined
+    if (stage === 'doing' && activity?.state === 'working') return stopwatch(now() - activity.since)
+    return parts.length > 0 && item.day !== undefined ? dayFor(item.day, now()) : undefined
   })
   const lit = $derived(item.progress ? Array.from({ length: item.progress.total }, (_, index) => index < item.progress!.done) : undefined)
 
@@ -78,6 +88,7 @@
       place >= 0 && { name: t.teamCare.unline, chosen: () => online(false) },
       place < 0 && stage === 'todo' && !busy && agent !== undefined && !item.repeat && { name: t.teamCare.line, chosen: () => online(true) },
       open,
+      !item.repeat && { name: t.board.seeParts, chosen: () => (location.hash = partsHref(item.id)) },
       { name: t.board.change, chosen: () => (location.hash = taskHref(item.id)) },
       // A card a bot is on is stopped first.
       !busy && { name: t.board.remove, danger: true, chosen: () => onremove(item) },
@@ -119,22 +130,26 @@
 {/snippet}
 
 {#snippet face(size: number)}
-  {#if agent}
+  {#if doers.length > 0}
+    <BotStack agents={doers} {size} />
+  {:else if agent}
     <Bot {agent} {size} state={states[stage]} />
   {:else}
     <span class="flex flex-none items-center justify-center rounded-full border border-outline text-muted" style:width="{size}px" style:height="{size}px">
-      <Icon name="plus" size={16} />
+      <Icon name="users" size={16} />
     </span>
   {/if}
 {/snippet}
 
 {#snippet who()}
-  {#if agent}
+  {#if doers.length > 0}
+    <span class="sr-only">{doers.map((one) => one.name).join(', ')}</span>
+  {:else if agent}
     {agent.name}
   {:else if app.participates && !withBot(item)}
-    <button type="button" class="relative z-10 text-muted" onclick={() => onpick(item)}>{t.board.pick}</button>
+    <button type="button" class="relative z-10 text-muted" aria-label="{t.board.anyone}: {t.board.pick}" onclick={() => onpick(item)}>{t.board.anyone}</button>
   {:else}
-    <span class="text-muted">{t.board.nobody}</span>
+    <span class="text-muted">{t.board.anyone}</span>
   {/if}
 {/snippet}
 
@@ -142,7 +157,7 @@
   class={[
     'relative flex flex-col gap-3 border p-4',
     narrow.current ? 'rounded-[22px] bg-panel' : 'rounded-[20px] bg-card',
-    stage === 'waiting' ? 'border-[1.5px] border-orange' : 'border-line',
+    selected ? 'border-2 border-blue' : stage === 'waiting' ? 'border-[1.5px] border-orange' : 'border-line',
   ]}
   draggable={app.participates}
   ondragstart={(event) => {
@@ -153,6 +168,9 @@
   ondragend={() => (dragging = false)}
   {@attach cardDrag.takes((id) => onmove(id, stage, item.id))}
 >
+  {#if item.priority === 'urgent' && stage !== 'done'}
+    <p class="flex h-6 items-center self-start rounded-full bg-red-soft px-2.5 text-12 font-semibold text-red-ink">{t.board.urgent}</p>
+  {/if}
   {#if narrow.current}
     <div class="flex items-center gap-3">
       {@render face(44)}

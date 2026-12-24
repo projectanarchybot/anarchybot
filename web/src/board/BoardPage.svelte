@@ -4,7 +4,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { latest } from '../lib/latest.svelte'
   import type { Agent, Item, Stage, Workspace } from '../lib/protocol'
-  import { BOARD, NEW_TASK_ID, taskHref } from '../lib/route'
+  import { BOARD, NEW_TASK_ID, PERFORMANCE, taskHref } from '../lib/route'
   import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
   import AddLink from '../ui/AddLink.svelte'
@@ -12,8 +12,9 @@
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
+  import Icon from '../ui/Icon.svelte'
   import WindowedList from '../ui/WindowedList.svelte'
-  import { KEYS_HINT, planMove, STAGES } from './board'
+  import { byUrgency, KEYS_HINT, partsByTask, planMove, STAGES } from './board'
   import Card from './Card.svelte'
   import Column from './Column.svelte'
   import { loadBoard } from './load'
@@ -21,6 +22,7 @@
   import PickDialog from './PickDialog.svelte'
   import NoBot from '../ui/NoBot.svelte'
   import TaskDialog from './TaskDialog.svelte'
+  import TaskPanel from './TaskPanel.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -66,33 +68,42 @@
   /** The title an example begins a new task with. */
   let example = $state('')
 
-  const shown = $derived((cards.value ?? []).filter((item) => only === undefined || item.agentId === only))
-  const columns = $derived(
-    Object.fromEntries(STAGES.map((stage) => [stage, shown.filter((item) => item.stage === stage)])) as Record<Stage, Item[]>,
+  const tasks = $derived(partsByTask(cards.value?.parts ?? []))
+  const shown = $derived(
+    (cards.value?.cards ?? []).filter(
+      (item) => only === undefined || item.agentId === only || tasks.get(item.id)?.taken.some((part) => part.agentId === only),
+    ),
   )
+  const columns = $derived.by(() => {
+    const byStage = Object.fromEntries(STAGES.map((stage) => [stage, shown.filter((item) => item.stage === stage)])) as Record<Stage, Item[]>
+    byStage.todo = byUrgency(byStage.todo)
+    return byStage
+  })
   const stage = $derived(chosen ?? (columns.waiting.length > 0 ? 'waiting' : 'todo'))
 
   const route = $derived(app.route.page === 'board' ? app.route.id : undefined)
-  const changed = $derived(cards.value?.find((item) => item.id === route))
+  const changed = $derived(cards.value?.cards.find((item) => item.id === route))
+  const beside = $derived(app.route.page === 'board' && app.route.parts ? changed : undefined)
   const close = () => (location.hash = BOARD)
 
-  async function start(item: Item, bot?: Agent) {
+  /** `agent` is who was chosen to do it: a name, or `none` for whoever is free. */
+  async function start(item: Item, agent?: string) {
     refused = undefined
     await doing.run(async () => {
-      if (bot) await app.ask({ type: 'saveItem', item: { id: item.id, agent: bot.name, version: item.version } })
+      if (agent !== undefined) await app.ask({ type: 'saveItem', item: { id: item.id, agent, version: item.version } })
       await app.ask({ type: 'startItem', id: item.id })
       told = t.board.moved(item.title, t.board.columns.doing)
     })
   }
 
   function move(id: string, to: Stage, before?: string) {
-    const item = cards.value?.find((one) => one.id === id)
+    const item = cards.value?.cards.find((one) => one.id === id)
     if (!item || !app.participates) return
     refused = undefined
     const plan = planMove(item, to, before)
     if (plan.kind === 'repeats') refused = t.board.repeats
     else if (plan.kind === 'start') {
-      if (item.agentId === undefined) picking = { item, start: true }
+      if (item.agentId === undefined && !tasks.get(item.id)?.taken.length) picking = { item, start: true }
       else void start(item)
     } else if (plan.kind === 'move') {
       void doing.run(async () => {
@@ -107,12 +118,13 @@
     if (!item.repeat) picking = { item, start: false }
   }
 
-  function picked(bot: Agent) {
+  function picked(bot: Agent | undefined) {
     const asked = picking
     picking = undefined
     if (!asked) return
-    if (asked.start) void start(asked.item, bot)
-    else void doing.run(() => app.ask({ type: 'saveItem', item: { id: asked.item.id, agent: bot.name, version: asked.item.version } }))
+    const agent = bot?.name ?? (asked.item.agentId === undefined ? undefined : 'none')
+    if (asked.start) void start(asked.item, agent)
+    else if (agent !== undefined) void doing.run(() => app.ask({ type: 'saveItem', item: { id: asked.item.id, agent, version: asked.item.version } }))
   }
 
   function begin(title: string) {
@@ -123,13 +135,24 @@
 
 {#snippet add()}
   <!-- Whoever only reads adds nothing. -->
-  {#if app.participates}<AddLink label={t.board.add} href={taskHref(NEW_TASK_ID)} />{/if}
+  {#if app.participates}
+    <a
+      class={['flex h-10 flex-none items-center justify-center gap-2 rounded-full font-medium surface', narrow.current ? 'w-11' : 'px-4.5']}
+      href={PERFORMANCE}
+      aria-label={t.performance.title}
+    >
+      <Icon name="chartColumn" size={16} />{#if !narrow.current}{t.performance.title}{/if}
+    </a>
+    <AddLink label={t.board.add} href={taskHref(NEW_TASK_ID)} />
+  {/if}
 {/snippet}
 
 {#snippet card(item: Item)}
   <Card
     {workspace}
     {item}
+    parts={tasks.get(item.id)?.taken}
+    selected={beside?.id === item.id}
     column={columns[item.stage ?? 'todo']}
     place={line.indexOf(item.id)}
     online={(on) => lineUp(on ? [...line, item.id] : line.filter((id) => id !== item.id))}
@@ -141,7 +164,7 @@
 
 <!-- A board with nothing at all shows how to begin. -->
 {#snippet examples()}
-  {#if cards.value?.length === 0 && app.participates}
+  {#if cards.value?.cards.length === 0 && app.participates}
     {#if bots.length === 0}<NoBot />{/if}
     <ul class="flex flex-col gap-2" aria-label={t.board.examplesTitle}>
       {#each t.board.examples as title (title)}
@@ -154,6 +177,8 @@
   {/if}
 {/snippet}
 
+<!-- On a phone what is beside the board is the whole screen. -->
+{#if !narrow.current || !beside}
 <SectionPage app="quadro" aside={add} close>
   <div class="flex h-full min-h-0 flex-col gap-3.5 mid:-mx-2 mid:-mb-2 mid:h-[calc(100%+8px)] mid:gap-4.5">
     <p class="sr-only" aria-live="polite">{told}</p>
@@ -204,10 +229,16 @@
     {/if}
   </div>
 </SectionPage>
+{/if}
+{#if beside}
+  {#key beside.id}
+    <TaskPanel {workspace} {bots} item={beside} parts={tasks.get(beside.id)?.taken ?? []} suggested={tasks.get(beside.id)?.suggested ?? []} />
+  {/key}
+{/if}
 
 {#if route === NEW_TASK_ID && app.participates}
   <TaskDialog {bots} title={example} onclose={() => ((example = ''), close())} />
-{:else if changed && app.participates}
+{:else if changed && !beside && app.participates}
   {#key changed.id}<TaskDialog {bots} item={changed} onclose={close} />{/key}
 {/if}
 {#if picking}

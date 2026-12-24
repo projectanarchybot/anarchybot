@@ -73,6 +73,8 @@
 
   const newTeamPage = lazy(() => import('./teams/NewTeamPage.svelte'))
   const teamPanel = lazy(() => import('./teams/TeamPanel.svelte'))
+  const teamPerformance = lazy(() => import('./teams/TeamPerformance.svelte'))
+  const performancePage = lazy(() => import('./performance/PerformancePage.svelte'))
   const linkDialog = lazy(() => import('./teams/LinkDialog.svelte'))
   const meetingPage = lazy(() => import('./meetings/PlanPage.svelte'))
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
@@ -162,6 +164,10 @@
   {#await boardPage() then { default: BoardPage }}<BoardPage workspace={shown} />{/await}
 {/snippet}
 
+{#snippet performance(shown: NonNullable<typeof workspace>)}
+  {#await performancePage() then { default: PerformancePage }}<PerformancePage workspace={shown} />{/await}
+{/snippet}
+
 {#snippet automations(shown: NonNullable<typeof workspace>)}
   {#await automationsPage() then { default: AutomationsPage }}<AutomationsPage workspace={shown} />{/await}
 {/snippet}
@@ -238,6 +244,8 @@
         {@render routines(workspace)}
       {:else if app.route.page === 'board'}
         {@render board(workspace)}
+      {:else if app.route.page === 'performance'}
+        {@render performance(workspace)}
       {:else if app.route.page === 'automations'}
         {@render automations(workspace)}
       {:else if app.route.page === 'flows'}
@@ -258,9 +266,15 @@
       {:else if app.route.page === 'team'}
         {const team = $derived(workspace.teams?.find((one) => one.conversationId === (app.route.page === 'team' ? app.route.id : undefined)))}
         {#if team}
-          {#await teamPanel() then { default: TeamPanel }}
-            {#key team.conversationId}<TeamPanel {workspace} {team} />{/key}
-          {/await}
+          {#if app.route.performance && app.participates}
+            {#await teamPerformance() then { default: TeamPerformance }}
+              {#key team.conversationId}<TeamPerformance {workspace} {team} />{/key}
+            {/await}
+          {:else}
+            {#await teamPanel() then { default: TeamPanel }}
+              {#key team.conversationId}<TeamPanel {workspace} {team} />{/key}
+            {/await}
+          {/if}
         {:else if app.route.id === undefined && app.manages}
           {#await newTeamPage() then { default: NewTeamPage }}<NewTeamPage {workspace} />{/await}
         {:else}

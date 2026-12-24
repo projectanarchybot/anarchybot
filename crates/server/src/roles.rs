@@ -172,6 +172,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::MailList { .. }
         | Command::MailMessage { .. }
         | Command::MoveItem { .. }
+        | Command::Performance { .. }
         | Command::NewCalendarFeed
         | Command::NewCallAddress { .. }
         | Command::OpenPreview { .. }
@@ -401,7 +402,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 354);
+        assert_eq!(kinds.len(), 355);
         Ok(())
     }
 }

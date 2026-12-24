@@ -138,6 +138,7 @@
     {"type": "endCalendarFeed"},
     {"type": "moveItem", "id": "a", "stage": "doing"},
     {"type": "startItem", "id": "a"},
+    {"type": "performance", "period": "week", "conversationId": "a"},
     {"type": "cancelWait", "id": "a"},
     {"type": "keepRoutines", "keep": true},
     {"type": "tickPage", "id": "a", "block": 1, "item": 0, "done": true},

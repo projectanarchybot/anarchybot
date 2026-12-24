@@ -2383,11 +2383,46 @@ export type Item = {
   progress?: Progress
   /** Why the agent's work did not finish it. */
   reason?: string
+  priority?: Priority
+  /** The task this one is a part of, and the part of it that it waits for. */
+  parent?: string
+  waitsFor?: string
+  /** A part a bot suggested and the person has not taken yet. */
+  proposed?: boolean
 }
 
 export type Stage = 'todo' | 'doing' | 'waiting' | 'done'
 
 export type Progress = { done: number; total: number }
+
+export type Priority = 'low' | 'normal' | 'urgent'
+
+/** What one bot did in a time. What is absent is not known yet. */
+export type BotPerformance = {
+  agentId: string
+  delivered: number
+  /** Of those delivered, the ones that had a day, and the ones delivered by it. */
+  withDay: number
+  inTime: number
+  redone: number
+  millis?: number
+  costUsd?: number
+  estimated: boolean
+  line: number
+}
+
+/** One bot with too much in hand, and another that can take some of it. */
+export type Advice = { busy: string; free: string; late: number; withDay: number; line: number; freeLine: number }
+
+export type Performance = {
+  from: number
+  bots: BotPerformance[]
+  /** Deliveries of each day of the time, from its first. */
+  days: number[]
+  today: number
+  before: number
+  advice?: Advice
+}
 
 /** A thing as it is written: what is left out stays as it was. */
 export type ItemInput = {
@@ -2411,6 +2446,13 @@ export type ItemInput = {
   /** The name of who does it, or `none`. */
   agent?: string
   progress?: Progress
+  priority?: Priority
+  /** Of a new part: the task it is a part of. */
+  partOf?: string
+  /** Of a part: the part it waits for, or empty for none. */
+  waitsFor?: string
+  /** `false` takes a part a bot suggested. */
+  proposed?: boolean
   /** A null field is removed. */
   data?: Record<string, unknown>
   /** The one it was written from, 0 for a new one with an id of the tab. */
@@ -2444,7 +2486,7 @@ export type KindCount = { kind: string; list: string; open: number; total: numbe
 export type ListChange = { id: string; title: string; what: 'added' | 'done' | 'undone' | 'removed' | 'changed'; at: number; by: string; latest: boolean }
 
 export type ItemQuestion =
-  | { type: 'items'; kind?: string; list?: string; text?: string; from?: string; to?: string; done?: boolean; stage?: Stage; agentId?: string; doneSince?: number; page?: number }
+  | { type: 'items'; kind?: string; list?: string; text?: string; from?: string; to?: string; done?: boolean; stage?: Stage; agentId?: string; doneSince?: number; parts?: boolean; page?: number }
   | { type: 'saveItem'; item: ItemInput }
   /** Puts a card in a stage, above `before` or at the end. */
   | { type: 'moveItem'; id: string; stage: Stage; before?: string }
@@ -2452,6 +2494,8 @@ export type ItemQuestion =
   | { type: 'startItem'; id: string }
   /** `at` says which dose of a medicine, `HH:MM`. */
   | { type: 'finishItem'; id: string; done: boolean; at?: string }
+  /** How the bots did this week or month, only those of the team of a group when given. */
+  | { type: 'performance'; period: 'week' | 'month'; conversationId?: string }
   /** What was spent in a month, `YYYY-MM`, and what is paid every month. */
   | { type: 'money'; month: string }
   | { type: 'itemLists' }
@@ -2856,6 +2900,7 @@ type ReplyData = {
   items: Item[]
   item: Item
   itemHistory: ItemChange[]
+  performance: Performance
   money: Money
   itemLists: KindCount[]
   itemChanges: ListChange[]
@@ -3082,6 +3127,7 @@ export const ANSWERED_IN = {
   keptServers: 'keptServers',
   deeds: 'deeds',
   writeFrom: 'filledForm',
+  performance: 'performance',
   money: 'money',
   itemLists: 'itemLists',
   itemChanges: 'itemChanges',

@@ -35,7 +35,7 @@ pub enum Next {
 }
 
 impl Store {
-    /// Takes the next turn out of the queue: the oldest one whose conversation is free and whose
+    /// Takes the next turn out of the queue: the most urgent, then the oldest, one whose conversation is free and whose
     /// bot has not as many running as `of_one`, not counting those that wait for the person nor
     /// what a teammate waits for.
     ///
@@ -71,7 +71,10 @@ impl Store {
                     -- It waits to be answered with another, for as long as that one does.
                     AND NOT EXISTS (
                         SELECT 1 FROM turns l WHERE l.id = t.joined AND l.state = 'queued')
-                ORDER BY id LIMIT 1";
+                -- The urgent task first, then the rest, then what has no hurry.
+                ORDER BY ifnull((SELECT max(c.priority) FROM items c
+                        WHERE c.conversation_id = t.conversation_id AND c.working), 'normal')
+                    DESC, id LIMIT 1";
             let next = connection
                 .prepare_cached(sql)?
                 .query_row(params![at, of_one], |row| {

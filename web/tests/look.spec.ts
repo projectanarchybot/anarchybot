@@ -989,6 +989,16 @@ const screens: Screen[] = [
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
   ]),
   { name: 'tablet-quadro', path: '/?scene=board#/quadro', size: tablet, setup: atDrawingHour },
+  ...[
+    { name: '', size: undefined },
+    { name: 'tablet-', size: tablet },
+    { name: 'celular-', size: phone },
+  ].flatMap(({ name, size }): Screen[] => [
+    { name: `${name}quadro-partes`, size, path: '/?scene=parts#/quadro/festa/partes', setup: atDrawingHour, prepare: appears('heading', 'Festa do Théo') },
+    { name: `${name}rendimento`, size, path: '/?scene=parts#/rendimento', setup: atDrawingHour, prepare: appears('heading', 'Cada bot') },
+    { name: `${name}equipe-rendimento`, size, path: '/?scene=teams#/equipe/faculdade/rendimento', setup: atDrawingHour, prepare: appears('heading', 'Cada bot') },
+  ]),
+  { name: 'celular-quadro-urgente', path: '/?scene=parts#/quadro', size: phone, setup: atDrawingHour, prepare: appears('heading', 'Responder a escola') },
   { name: 'tablet-automacoes', path: '/?scene=board#/automacoes', size: tablet, setup: atDrawingHour },
   { name: 'tablet-agenda', path: '/?scene=life#/agenda', size: tablet, setup: atDrawingHour, prepare: agendaLoaded },
   { name: 'tablet-correio', path: '/?scene=life#/email', size: tablet, setup: atDrawingHour, prepare: mailLoaded },

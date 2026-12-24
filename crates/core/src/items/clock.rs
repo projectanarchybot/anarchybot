@@ -257,7 +257,7 @@ fn advance(due: DueItem, expected: i64, quiet: Option<&Quiet>, at: i64) -> Advan
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{ItemId, Period, Repeat};
+    use anarchy_store::{ItemId, Period, Priority, Repeat};
     use anyhow::{Context, Result};
     use serde_json::Map;
 
@@ -298,6 +298,10 @@ mod tests {
             position: None,
             progress: None,
             reason: None,
+            priority: Priority::default(),
+            parent: None,
+            waits_for: None,
+            proposed: false,
             ring: None,
         })
     }

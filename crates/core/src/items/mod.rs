@@ -9,10 +9,13 @@ pub(crate) mod tools;
 mod views;
 
 use anarchy_store::{
-    ConversationId, Item, ItemChange, ItemFilter, ItemId, MessageId, NewMessage, PersonId,
+    AgentId, ConversationId, Item, ItemChange, ItemFilter, ItemId, MessageId, NewMessage, PersonId,
     ProjectId, Quiet, Sealed, Sight, Stage, Start, StoreError, Undo, Undone,
 };
-use std::sync::PoisonError;
+use std::{
+    slice,
+    sync::{Arc, PoisonError},
+};
 
 use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
@@ -60,6 +63,8 @@ impl Core {
     pub async fn save_item(&self, by: PersonId, input: ItemInput) -> Result<Item, CoreError> {
         let writing = self.inner.writing_of(by).await?;
         let saved = self.inner.put_items(writing, vec![input]).await?;
+        // A part added to a task under way begins at once.
+        self.inner.advance_parts().await;
         let item = saved
             .into_iter()
             .next()
@@ -75,6 +80,7 @@ impl Core {
     pub async fn finish_item(&self, by: PersonId, id: ItemId, done: bool) -> Result<(), CoreError> {
         let writing = self.inner.writing_of(by).await?;
         self.inner.finish_items(writing, vec![id], done).await?;
+        self.inner.advance_parts().await;
         Ok(())
     }
 
@@ -115,8 +121,8 @@ impl Core {
         self.inner.remove_items(writing, vec![id]).await
     }
 
-    /// Puts a card in a stage, above `before` or at the end. Done is done as anywhere else. A bot
-    /// that was on a card taken out of its stage is stopped.
+    /// Puts a card in a stage, above `before` or at the end. Done is done as anywhere else. The
+    /// bots that were on a card taken out of its stage, or on its parts, are stopped.
     ///
     /// # Errors
     ///
@@ -130,10 +136,10 @@ impl Core {
     ) -> Result<(), CoreError> {
         let writing = self.inner.writing_of(by).await?;
         let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
-        let left = self
-            .inner
+        let busy = self.inner.at_work(&sight, slice::from_ref(&id)).await?;
+        self.inner
             .store
-            .move_item(sight, id, before, author, at, move |mut item| {
+            .move_item(sight, id.clone(), before, author, at, move |mut item| {
                 if item.stage.is_none() {
                     return Err(StoreError::Refused("only a task is moved".to_owned()));
                 }
@@ -144,25 +150,38 @@ impl Core {
                 Ok(item)
             })
             .await?;
-        if let Some((conversation_id, agent_id)) = left {
-            self.stop(conversation_id, agent_id).await?;
-        }
+        self.inner.stop_left(busy, &[id]).await?;
+        self.inner.advance_parts().await;
         self.inner.items_changed();
         Ok(())
     }
 
     /// Gives a task to its agent, in a conversation of the project made for it, as a routine
-    /// runs one.
+    /// runs one. A task done in parts has its parts set going.
     ///
     /// # Errors
     ///
-    /// Fails when there is no such task, it has no agent or it is already being done.
+    /// Fails when there is no such task, nobody is free to take it or it is already being done.
     pub async fn start_item(
         &self,
         project_id: ProjectId,
         by: PersonId,
         id: ItemId,
     ) -> Result<(), CoreError> {
+        if !self.begin_item(project_id, by, id).await? {
+            self.inner.advance_parts().await;
+        }
+        Ok(())
+    }
+
+    /// Gives one task or part to its bot. `false` for a task done in parts, which the caller
+    /// begins.
+    pub(crate) async fn begin_item(
+        &self,
+        project_id: ProjectId,
+        by: PersonId,
+        id: ItemId,
+    ) -> Result<bool, CoreError> {
         let inner = &self.inner;
         let sight = Some(by.clone());
         let item = inner.store.item(sight.clone(), id.clone()).await?;
@@ -186,12 +205,16 @@ impl Core {
             message: message.clone(),
         };
         let order = inner.order.lock().await;
-        let agent = inner.store.start_item(sight, start).await?;
+        let Some(agent) = inner.store.start_item(sight, start).await? else {
+            drop(order);
+            inner.items_changed();
+            return Ok(false);
+        };
         inner.tell_message(&conversation_id, message, (None, None), Some(vec![agent]));
         drop(order);
         inner.follow_up(&conversation_id).await;
         inner.items_changed();
-        Ok(())
+        Ok(true)
     }
 
     /// Takes back the latest change of a thing.
@@ -470,27 +493,69 @@ impl Inner {
     }
 
     async fn finish_items(
-        &self,
+        self: &Arc<Self>,
         writing: Writing,
         ids: Vec<ItemId>,
         done: bool,
     ) -> Result<Vec<Item>, CoreError> {
         let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
+        let busy = self.at_work(&sight, &ids).await?;
         let saved = self
             .store
-            .change_items(sight, ids, author, at, move |_, before| {
+            .change_items(sight, ids.clone(), author, at, move |_, before| {
                 before.map(|item| writing.done(item, done)).transpose()
             })
             .await?;
+        self.stop_left(busy, &ids).await?;
         self.items_changed();
         Ok(saved.into_iter().flatten().collect())
     }
 
-    async fn remove_items(&self, writing: Writing, ids: Vec<ItemId>) -> Result<(), CoreError> {
+    /// The bots at work on these tasks or their parts, as far as the writer sees them.
+    async fn at_work(
+        &self,
+        sight: &Sight,
+        ids: &[ItemId],
+    ) -> Result<Vec<(ConversationId, AgentId)>, StoreError> {
+        let mut busy = Vec::new();
+        for id in ids {
+            busy.extend(self.store.at_work(sight.clone(), id.clone()).await?);
+        }
+        Ok(busy)
+    }
+
+    /// Stops those of `busy` whose card the change just made no longer follows.
+    async fn stop_left(
+        self: &Arc<Self>,
+        busy: Vec<(ConversationId, AgentId)>,
+        ids: &[ItemId],
+    ) -> Result<(), CoreError> {
+        if busy.is_empty() {
+            return Ok(());
+        }
+        let mut still = Vec::new();
+        for id in ids {
+            still.extend(self.store.at_work(None, id.clone()).await?);
+        }
+        for (conversation_id, agent_id) in busy {
+            if !still.contains(&(conversation_id.clone(), agent_id.clone())) {
+                self.stop_agent(conversation_id, agent_id).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn remove_items(
+        self: &Arc<Self>,
+        writing: Writing,
+        ids: Vec<ItemId>,
+    ) -> Result<(), CoreError> {
         let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
+        let busy = self.at_work(&sight, &ids).await?;
         self.store
-            .change_items(sight, ids, author, at, |_, _| Ok(None))
+            .change_items(sight, ids.clone(), author, at, |_, _| Ok(None))
             .await?;
+        self.stop_left(busy, &ids).await?;
         self.drop_gone_documents().await;
         self.items_changed();
         Ok(())

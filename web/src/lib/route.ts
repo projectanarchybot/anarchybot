@@ -21,8 +21,11 @@ export type Route =
   | { page: 'paginas'; id?: string }
   /** `id` is absent on the list alone and `NEW_ROUTINE_ID` on the form of a new one. */
   | { page: 'routines'; id?: string }
-  /** The board: `id` is a task being changed, `NEW_TASK_ID` a new one. */
-  | { page: 'board'; id?: string }
+  /**
+   * The board: `id` is a task being changed, `NEW_TASK_ID` a new one, and `parts` shows its hurry
+   * and its parts beside the board.
+   */
+  | { page: 'board'; id?: string; parts?: true }
   /** `id` is absent on the list alone and `NEW_AUTOMATION_ID` on the form of a new one. */
   | { page: 'automations'; id?: string }
   /** Beside the routines: `id` is absent on the list alone and `NEW_FLOW_ID` on a new one. */
@@ -55,8 +58,10 @@ export type Route =
   | { page: 'health' }
   /** `id` is a list of the person, or `@` and a kind for one of the ready ones; absent for the lists. */
   | { page: 'lists'; id?: string }
-  /** Where a team is put together; with an `id`, the panel of the team of that group. */
-  | { page: 'team'; id?: string }
+  /** Where a team is put together; with an `id`, the panel of the team of that group, or how it did. */
+  | { page: 'team'; id?: string; performance?: true }
+  /** How all the bots of the person did. */
+  | { page: 'performance' }
   /** Every app, and which are in the bar. */
   | { page: 'apps' }
   /** The bots, routines and flows made ready by us. */
@@ -80,6 +85,7 @@ export const FLOWS = '#/fluxos'
 export const NEW_FLOW_ID = 'novo'
 export const BOARD = '#/quadro'
 export const NEW_TASK_ID = 'nova'
+export const PERFORMANCE = '#/rendimento'
 export const AUTOMATIONS = '#/automacoes'
 export const NEW_AUTOMATION_ID = 'nova'
 export const AGENDA = '#/agenda'
@@ -102,6 +108,7 @@ export const READY = '#/prontos'
 export const PAGES = '#/paginas'
 export const TEAM = '#/equipe'
 export const teamHref = (conversationId: string): string => `${TEAM}/${encodeURIComponent(conversationId)}`
+export const teamPerformanceHref = (conversationId: string): string => `${teamHref(conversationId)}/rendimento`
 export const livePageHref = (id: string): string => `${PAGES}/${encodeURIComponent(id)}`
 export const MONEY = '#/dinheiro'
 export const LISTS = '#/listas'
@@ -135,6 +142,7 @@ export const routineHref = (id: string): string => `${ROUTINES}/${encodeURICompo
 export const mailHref = (id: string): string => `${EMAIL}/${encodeURIComponent(id)}`
 export const flowHref = (id: string): string => `${FLOWS}/${encodeURIComponent(id)}`
 export const taskHref = (id: string): string => `${BOARD}/${encodeURIComponent(id)}`
+export const partsHref = (id: string): string => `${taskHref(id)}/partes`
 export const automationHref = (id: string): string => `${AUTOMATIONS}/${encodeURIComponent(id)}`
 export const pageHref = (id: string): string => `${MEMORY}/${encodeURIComponent(id)}`
 export const notesHref = (agentId: string): string => `${MEMORY}/notas/${encodeURIComponent(agentId)}`
@@ -177,8 +185,9 @@ export function readRoute(hash: string): Route {
   if (hash === READY) return { page: 'prontos' }
   if (hash === MONEY) return { page: 'money' }
   if (hash === HEALTH) return { page: 'health' }
-  const team = /^#\/equipe(?:\/(.+))?$/.exec(hash)
-  if (team) return { page: 'team', id: team[1] && decodeURIComponent(team[1]) }
+  const team = /^#\/equipe(?:\/([^/]+)(\/rendimento)?)?$/.exec(hash)
+  if (team) return { page: 'team', id: team[1] && decodeURIComponent(team[1]), ...(team[2] && { performance: true }) }
+  if (hash === PERFORMANCE) return { page: 'performance' }
   const lists = /^#\/listas(?:\/(.+))?$/.exec(hash)
   if (lists) return { page: 'lists', id: lists[1] && decodeURIComponent(lists[1]) }
   const files = /^#\/arquivos(?:\/(.+))?$/.exec(hash)
@@ -192,8 +201,8 @@ export function readRoute(hash: string): Route {
   if (flows) return { page: 'flows', id: flows[1] && decodeURIComponent(flows[1]) }
   const own = /^#\/(agenda|email|paginas)(?:\/(.+))?$/.exec(hash)
   if (own) return { page: own[1] as 'agenda' | 'email' | 'paginas', id: own[2] && decodeURIComponent(own[2]) }
-  const board = /^#\/quadro(?:\/(.+))?$/.exec(hash)
-  if (board) return { page: 'board', id: board[1] && decodeURIComponent(board[1]) }
+  const board = /^#\/quadro(?:\/([^/]+)(\/partes)?)?$/.exec(hash)
+  if (board) return { page: 'board', id: board[1] && decodeURIComponent(board[1]), ...(board[2] && { parts: true }) }
   const automations = /^#\/automacoes(?:\/(.+))?$/.exec(hash)
   if (automations) return { page: 'automations', id: automations[1] && decodeURIComponent(automations[1]) }
   const skills = /^#\/skills(?:\/([^/]+)(?:\/(abrir|mudar))?)?$/.exec(hash)
