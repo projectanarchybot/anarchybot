@@ -136,6 +136,9 @@ impl Inner {
             .answer(id, answer, by, listener.is_some(), now())
             .await?;
         let stands = settled.asked.approval.answer;
+        if stands.is_some() {
+            self.calls.answered(&settled.asked.approval.id);
+        }
         self.tell_approval(settled.asked.clone()).await;
         if let Some((listener, stands)) = listener.zip(stands) {
             // Failing means the turn is over.

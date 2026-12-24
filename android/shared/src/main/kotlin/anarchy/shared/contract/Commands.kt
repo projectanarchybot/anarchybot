@@ -21,6 +21,13 @@ val COMMANDS_SENT =
         "stop",
         "resume",
         "answer",
+        "answerSaid",
+        "listening",
+        "arrange",
+        "callStart",
+        "callBack",
+        "callHangUp",
+        "callPlayed",
         "home",
         "addBot",
         "settings",
@@ -44,9 +51,11 @@ class Command(
 private fun written(
     id: String,
     text: String,
+    driving: Boolean = false,
 ) = buildJsonObject {
     put("id", id)
     put("text", text)
+    if (driving) put("driving", true)
 }
 
 private fun texts(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
@@ -77,16 +86,18 @@ object Commands {
         agentIds: List<String>,
         messageId: String,
         text: String,
+        driving: Boolean = false,
     ) = of("create", conversationId) {
         put("agentIds", texts(agentIds))
-        put("message", written(messageId, text))
+        put("message", written(messageId, text, driving))
     }
 
     fun send(
         conversationId: String,
         messageId: String,
         text: String,
-    ) = of("send", conversationId) { put("message", written(messageId, text)) }
+        driving: Boolean = false,
+    ) = of("send", conversationId) { put("message", written(messageId, text, driving)) }
 
     fun steer(
         conversationId: String,
@@ -116,6 +127,63 @@ object Commands {
         buildJsonObject {
             put("approvalId", approvalId)
             put("answer", answer)
+        },
+    )
+
+    /** A yes or a no said, judged by the server by the rule of the yes of a call. */
+    fun answerSaid(
+        approvalId: String,
+        said: String,
+        language: String,
+    ) = Command(
+        "answerSaid",
+        buildJsonObject {
+            put("approvalId", approvalId)
+            put("said", said)
+            put("language", language)
+        },
+    )
+
+    fun listening(language: String) = Command("listening", buildJsonObject { put("language", language) })
+
+    /** Takes off the mark the person put on a conversation to see it later: it was read. */
+    fun markRead(conversationId: String) =
+        Command(
+            "arrange",
+            buildJsonObject {
+                put("kind", "unread")
+                put("id", conversationId)
+                put("pinned", false)
+            },
+        )
+
+    fun callStart(
+        conversationId: String,
+        language: String,
+    ) = Command(
+        "callStart",
+        buildJsonObject {
+            put("conversationId", conversationId)
+            put("language", language)
+        },
+    )
+
+    /** The line of this app's call came back. */
+    fun callBack(callId: String) = Command("callBack", buildJsonObject { put("callId", callId) })
+
+    fun callHangUp(callId: String) = Command("callHangUp", buildJsonObject { put("callId", callId) })
+
+    /** The latest sentence that began to sound, and whether all the sound has played. */
+    fun callPlayed(
+        callId: String,
+        sentence: Int,
+        done: Boolean,
+    ) = Command(
+        "callPlayed",
+        buildJsonObject {
+            put("callId", callId)
+            put("sentence", sentence)
+            put("done", done)
         },
     )
 

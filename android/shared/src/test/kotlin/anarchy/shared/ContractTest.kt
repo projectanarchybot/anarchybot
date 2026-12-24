@@ -23,6 +23,9 @@ class ContractTest {
 
     @Test
     fun theServerStillSaysEveryEventTheAppReads() {
-        assertEquals(emptyList<String>(), EVENTS_READ - (variants("Notice") + variants("Change")))
+        // What is told of a call has a shape of its own, apart from the others.
+        val talking = File(System.getProperty("repository"), "crates/server/src/talking.rs").readText()
+        val call = if ("rename = \"call\"" in talking) setOf("call") else emptySet()
+        assertEquals(emptyList<String>(), EVENTS_READ - (variants("Notice") + variants("Change") + call))
     }
 }

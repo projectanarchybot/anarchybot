@@ -71,11 +71,10 @@ class Push : PushService() {
         val keys = endpoint.pubKeySet ?: return
         val graph = graph
         if (!graph.choices.notices) return
-        val language = if (graph.language().startsWith("pt")) "pt" else "en"
         // The link stays until the server has answered, or for as long as a service may take.
         val letGo = graph.hold()
         val answered = CompletableDeferred<Unit>()
-        graph.tell { subscribe(endpoint.url, keys.pubKey, keys.auth, language) { answered.complete(Unit) } }
+        graph.tell { subscribe(endpoint.url, keys.pubKey, keys.auth, graph.spoken()) { answered.complete(Unit) } }
         graph.scope.launch {
             withTimeoutOrNull(PATIENCE_MS) { answered.await() }
             letGo()

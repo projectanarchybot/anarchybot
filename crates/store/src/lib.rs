@@ -51,6 +51,7 @@ mod groups;
 mod health;
 mod items;
 mod limits;
+mod listening;
 mod live_pages;
 mod logins;
 mod long;
@@ -162,6 +163,7 @@ pub use items::{
     MoneyMonth, Period, Progress, Repeat, Sight, Subscriptions, Undo, Undone,
 };
 pub use limits::{LimitChoices, Spare, Spent};
+pub use listening::Hearable;
 pub use live_pages::{
     Block, Body, CheckLine, LinkRow, LinkState, LivePage, LivePageChange, LivePageLine, Made,
     MadeKind, NewLivePage, Number, Opened as OpenedLink, Tone,

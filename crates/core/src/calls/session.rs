@@ -544,7 +544,6 @@ impl Session {
             } if conversation_id == self.conversation_id => {
                 let asked = self.asked.as_ref().is_some_and(|one| one.id == approval.id);
                 if approval.answer.is_some() {
-                    self.inner.calls.answered(&approval.id);
                     if asked {
                         self.asked = None;
                     }

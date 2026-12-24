@@ -25,17 +25,22 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Canvas as PictureCanvas
 
 private const val GRID = 40f
 private val DARK_PIECE = Color(0xFF0B0C0E)
@@ -63,22 +68,26 @@ fun Icon(
     size: Dp = 18.dp,
     lit: Boolean = false,
 ) {
-    Canvas(modifier.size(size)) {
-        onGrid(GRID) {
-            val sign = art.sign
-            if (sign != null) {
-                drawPath(pathOf(sign), ink, style = Stroke(SIGN_WIDTH, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                return@onGrid
-            }
-            drawPath(pathOf(art.parts), ink)
-            if (lit) {
-                drawPath(pathOf(art.body), ink)
-                drawPath(pathOf(art.piece), DARK_PIECE)
-                drawPath(pathOf(art.mark), Color.White)
-            } else {
-                drawPath(pathOf(art.body, PathFillType.EvenOdd), ink)
-            }
-        }
+    Canvas(modifier.size(size)) { onGrid(GRID) { icon(art, ink, lit) } }
+}
+
+private fun DrawScope.icon(
+    art: Art,
+    ink: Color,
+    lit: Boolean,
+) {
+    val sign = art.sign
+    if (sign != null) {
+        drawPath(pathOf(sign), ink, style = Stroke(SIGN_WIDTH, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        return
+    }
+    drawPath(pathOf(art.parts), ink)
+    if (lit) {
+        drawPath(pathOf(art.body), ink)
+        drawPath(pathOf(art.piece), DARK_PIECE)
+        drawPath(pathOf(art.mark), Color.White)
+    } else {
+        drawPath(pathOf(art.body, PathFillType.EvenOdd), ink)
     }
 }
 
@@ -118,14 +127,44 @@ fun BotFace(
 ) {
     val eyes = remember(state) { EyesByState[state] ?: EyesByState.getValue("listening") }
     val move by movement(state)
-    Canvas(modifier.size(size)) {
-        onGrid(GRID) {
-            drawPath(pathOf(Bodies[shape] ?: Bodies.getValue("petals")), tone)
-            drawRoundRect(DARK_PIECE, Offset(6.8f, 12f), Size(26.4f, 14.4f), CornerRadius(7.2f))
-            look(eyes, size.value, state, move)
-        }
-    }
+    Canvas(modifier.size(size)) { onGrid(GRID) { face(shape, tone, eyes, size.value, state, move) } }
 }
+
+private fun DrawScope.face(
+    shape: String,
+    tone: Color,
+    eyes: Eyes,
+    shownAt: Float,
+    state: String?,
+    move: Float,
+) {
+    drawPath(pathOf(Bodies[shape] ?: Bodies.getValue("petals")), tone)
+    drawRoundRect(DARK_PIECE, Offset(6.8f, 12f), Size(26.4f, 14.4f), CornerRadius(7.2f))
+    look(eyes, shownAt, state, move)
+}
+
+private fun picture(
+    px: Int,
+    draw: DrawScope.() -> Unit,
+): ImageBitmap {
+    val made = ImageBitmap(px, px)
+    val side = Size(px.toFloat(), px.toFloat())
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, PictureCanvas(made), side) { onGrid(GRID, draw) }
+    return made
+}
+
+/** A bot as a picture, for what the system draws: notices, the car and the audio. */
+fun facePicture(
+    shape: String,
+    tone: Color,
+    px: Int,
+): ImageBitmap = picture(px) { face(shape, tone, EyesByState.getValue("listening"), px.toFloat(), null, 0f) }
+
+fun iconPicture(
+    art: Art,
+    tone: Color,
+    px: Int,
+): ImageBitmap = picture(px) { icon(art, tone, lit = true) }
 
 private fun DrawScope.look(
     eyes: Eyes,

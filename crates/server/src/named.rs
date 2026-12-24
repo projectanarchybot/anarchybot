@@ -240,6 +240,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RunRoutine { id }
         | Command::NewCallAddress { id } => vec![Routine(id)],
         Command::Answer { approval_id, .. }
+        | Command::AnswerSaid { approval_id, .. }
         | Command::CallCardShown { approval_id, .. }
         | Command::WriteSignIn { approval_id, .. }
         | Command::WritePayment { approval_id, .. } => {
@@ -507,6 +508,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Usage { .. }
         | Command::UseAccount { .. }
         | Command::Voice
+        | Command::Listening { .. }
         | Command::VoiceCancel
         | Command::VoiceInstall { .. }
         | Command::VoiceRemove

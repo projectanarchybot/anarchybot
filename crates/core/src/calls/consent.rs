@@ -1,4 +1,4 @@
-//! What a spoken yes may allow. Only what reads or looks: whatever sends, changes, spends or
+//! What a spoken yes may allow, in a call or in the car. Only what reads or looks: whatever sends, changes, spends or
 //! comes from outside asks for a touch.
 
 use anarchy_engine::{Action, Needs, ToolCall};
@@ -33,6 +33,15 @@ pub(super) fn is_yes(said: &str, language: Language) -> bool {
         Language::En => &["yes", "go ahead"],
     };
     yes.contains(&spoken_alone(said).as_str())
+}
+
+/// Whether what was said is a no, and nothing besides.
+pub(super) fn is_no(said: &str, language: Language) -> bool {
+    let no: &[&str] = match language {
+        Language::Pt => &["não", "nao", "não pode"],
+        Language::En => &["no", "don t"],
+    };
+    no.contains(&spoken_alone(said).as_str())
 }
 
 /// Whether what was said in a meeting only gives the floor to the next.
@@ -142,5 +151,7 @@ mod tests {
         ] {
             assert_eq!(is_yes(said, language), yes, "{said}");
         }
+        assert!(is_no("Não.", Language::Pt) && is_no("No!", Language::En));
+        assert!(!is_no("Não sei", Language::Pt));
     }
 }

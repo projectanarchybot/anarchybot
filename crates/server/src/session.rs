@@ -630,6 +630,9 @@ impl Session {
             } => {
                 let (id, project) = (conversation_id.clone(), self.project()?);
                 core.spoke_from(id.clone(), Some(self.who.browser.clone()));
+                if message.driving {
+                    core.driving(id.clone());
+                }
                 let request = self.said(message);
                 if keeps_nothing {
                     let person = self.who.person.clone();
@@ -650,6 +653,9 @@ impl Session {
                 message,
             } => {
                 core.spoke_from(conversation_id.clone(), Some(self.who.browser.clone()));
+                if message.driving {
+                    core.driving(conversation_id.clone());
+                }
                 core.send_typed(conversation_id, self.said(message)).await?;
             }
             Command::Topics { conversation_id } => {
@@ -787,6 +793,19 @@ impl Session {
             Command::Home => {
                 let home = core.home(self.project()?, self.who.person.clone()).await?;
                 return Ok(Some(Payload::Home(home)));
+            }
+            Command::AnswerSaid {
+                approval_id,
+                said,
+                language,
+            } => {
+                let by = self.who.other_than_owner();
+                let spoken = core.answer_said(approval_id, &said, language, by).await?;
+                return Ok(Some(Payload::Said(spoken)));
+            }
+            Command::Listening { language } => {
+                let listened = core.listening(self.who.person.clone(), language).await?;
+                return Ok(Some(Payload::Listening(listened)));
             }
             Command::Answered => {
                 return Ok(Some(Payload::Answered(
@@ -1433,6 +1452,7 @@ impl Session {
             text,
             quotes,
             uses,
+            ..
         } = written;
         Request {
             id,
