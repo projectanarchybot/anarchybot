@@ -28,7 +28,14 @@ object Voice {
                 // An emulator with no sound at all gives nothing to pace by.
                 val bytes = if (read > 0) read else into.size.also { SystemClock.sleep(50) }
                 for (at in 0 until bytes - 1 step 2) {
-                    val sample = if (!speaking) 0 else if ((at / 2 / HALF_WAVE) % 2 == 0) LOUD else -LOUD
+                    val sample =
+                        if (!speaking) {
+                            0
+                        } else if ((at / 2 / HALF_WAVE) % 2 == 0) {
+                            LOUD
+                        } else {
+                            -LOUD
+                        }
                     into[at] = sample.toByte()
                     into[at + 1] = (sample shr 8).toByte()
                 }

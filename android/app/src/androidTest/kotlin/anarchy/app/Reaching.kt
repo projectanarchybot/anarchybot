@@ -83,7 +83,12 @@ abstract class Reaching {
         within(VOICE_MS, "the voice did not come on") { state?.workspace?.calls == true }
     }
 
-    private fun bot(name: String) = state?.workspace?.agents?.find { it.name == name }?.id
+    private fun bot(name: String) =
+        state
+            ?.workspace
+            ?.agents
+            ?.find { it.name == name }
+            ?.id
 
     /** Made as the person would, and waited for. */
     protected fun makeBot(

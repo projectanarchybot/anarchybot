@@ -131,7 +131,12 @@ class CallFlowsTest : Walking() {
         until("the task was not put on the board") { meetings().any { meeting -> meeting.points.any { it.confirmed } } }
     }
 
-    private fun meetings() = state?.conversations?.get(group)?.meetings.orEmpty()
+    private fun meetings() =
+        state
+            ?.conversations
+            ?.get(group)
+            ?.meetings
+            .orEmpty()
 
     private fun aCall() {
         callFromHere()

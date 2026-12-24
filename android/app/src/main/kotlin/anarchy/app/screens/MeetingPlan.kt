@@ -135,7 +135,7 @@ fun MeetingScreen(
             order(MeetingCommands.save(id, next)) { reply ->
                 if (reply.error != null) {
                     failed = w.refusal[reply.reason] ?: reply.reason
-                    edit = planned?.let(::editOf)
+                    edit = editOf(planned)
                 }
             }
         }
@@ -184,7 +184,11 @@ fun MeetingScreen(
         if (planned == null || shown == null) return@Column
         var opened by rememberSaveable(planned.id) { mutableStateOf<Int?>(null) }
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).testTag("plan"),
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+                .testTag("plan"),
             Arrangement.spacedBy(16.dp),
         ) {
             PlanAgenda(state, planned, shown, members.find { it.id == planned.chair }) { opened = it }
@@ -341,7 +345,11 @@ private fun When(
         }
         val at = edit.at.ifEmpty { "--:--" }
         Picked(w.meetings_hour, at, participates) {
-            val (hour, minute) = edit.at.ifEmpty { USUAL_HOUR }.split(":").map(String::toInt)
+            val (hour, minute) =
+                edit.at
+                    .ifEmpty { USUAL_HOUR }
+                    .split(":")
+                    .map(String::toInt)
             TimePickerDialog(
                 context,
                 { _, h, m -> change(edit.copy(at = "%02d:%02d".format(Locale.ROOT, h, m))) },

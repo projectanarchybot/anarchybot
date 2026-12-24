@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -85,7 +86,7 @@ fun Words.dueDay(day: String): String {
         ahead == 1L -> tomorrow
         ahead == -1L -> yesterday
         ahead in 2..6 -> at.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
-        else -> at.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", locale))
+        else -> at.format(DateTimeFormatter.ofPattern("d MMM", locale))
     }
 }
 
@@ -300,7 +301,11 @@ fun Round(
 ) {
     val w = LocalWords.current
     val colors = LocalColors.current
-    val others = meeting.bots.map { it.agentId }.filter { it != speaker }.map(state::agent)
+    val others =
+        meeting.bots
+            .map { it.agentId }
+            .filter { it != speaker }
+            .map(state::agent)
     val doings = state.conversations[conversationId]?.activities.orEmpty()
     FlowRow(
         Modifier.fillMaxWidth().testTag("round"),
@@ -332,7 +337,11 @@ fun Round(
                     BotFace(agent.shape, colors.named(agent.color), size = 48.dp, state = if (hand) "waiting" else "resting")
                     if (hand) {
                         Box(
-                            Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp).size(28.dp).background(colors.orange, CircleShape),
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(6.dp, (-6).dp)
+                                .size(28.dp)
+                                .background(colors.orange, CircleShape),
                             Alignment.Center,
                         ) { Icon(Icons.hand, Color(0xFF101214), size = 16.dp) }
                     }
