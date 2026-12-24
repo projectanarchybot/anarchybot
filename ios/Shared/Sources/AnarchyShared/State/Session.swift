@@ -12,7 +12,8 @@ public func newId() -> String {
     UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
 }
 
-private func now() -> Int64 {
+/// Milliseconds, as the server counts.
+public func now() -> Int64 {
     Int64(Date().timeIntervalSince1970 * 1000)
 }
 
@@ -44,12 +45,10 @@ public final class Session: Listener {
         self.store = store
         link = Link(door: door, server: server, outbox: store, zone: zone)
         let loaded = store.load()
-        kept = TeamState(
-            workspace: loaded.workspace,
-            home: loaded.home,
-            conversations: Dictionary(loaded.conversations.map { ($0.id, $0) }) { _, last in last },
-            queued: Set(store.waiting().compactMap(\.messageId))
-        )
+        kept.workspace = loaded.workspace
+        kept.home = loaded.home
+        kept.conversations = Dictionary(loaded.conversations.map { ($0.id, $0) }) { _, last in last }
+        kept.queued = Set(store.waiting().compactMap(\.messageId))
         state = kept
         link.listener = self
     }

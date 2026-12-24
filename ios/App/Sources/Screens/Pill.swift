@@ -1,0 +1,129 @@
+// What a bot is doing in this conversation, in the black pill of the web, and the line said without a server.
+import AnarchyShared
+import SwiftUI
+
+extension Session {
+    /// What can be done from the pill: stop who is at work, go on with who stopped.
+    func stopOrResume(_ conversationId: String, _ activity: Activity) {
+        if activity.state == "stopped" || activity.state == "failed" {
+            resume(conversationId, agentId: activity.agentId)
+        } else {
+            stopAnswer(conversationId, agentId: activity.agentId)
+        }
+    }
+}
+
+struct Pill: View {
+    @Environment(\.words) private var words
+    let agent: Agent
+    let activity: Activity
+    let act: () -> Void
+
+    var body: some View {
+        if let title {
+            HStack(spacing: 12) {
+                BotFace(
+                    shape: agent.shape, tone: tone(agent.color), size: 40,
+                    state: activity.state == "working" ? .working : nil)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).letters(Letters.s15, .semibold).foregroundStyle(.white).lineLimit(2)
+                    if let message = activity.message {
+                        Text(message).letters(Letters.s13).foregroundStyle(Tint.pillMuted).lineLimit(2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                actions
+            }
+            .padding(8)
+            .background(Tint.pill, in: Capsule())
+            .accessibilityElement(children: .contain)
+            .onChange(of: title, initial: true) { AccessibilityNotification.Announcement(title).post() }
+        }
+    }
+
+    private var title: String? {
+        let name = agent.name
+        switch activity.state {
+        case "working":
+            if let step = activity.step {
+                let doing = words.doing(step)
+                return words.pill_doing(name, doing.prefix(1).lowercased() + doing.dropFirst())
+            }
+            return activity.writing ? words.pill_writing(name) : words.pill_thinking(name)
+        case "queued": return words.pill_queued(name)
+        case "waiting": return words.pill_waiting(name)
+        case "stopped": return words.pill_stopped(name)
+        case "failed": return words.pill_failed(name)
+        case "paused": return words.pill_paused(name)
+        case "limit": return words.pill_limit(name)
+        default: return nil
+        }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        switch activity.state {
+        case "working":
+            if let since = activity.since { Watch(since: since) }
+            stop
+        case "queued": stop
+        case "stopped": PillButton(text: words.pill_resume, fill: .strong, height: 40, action: act)
+        case "failed": PillButton(text: words.pill_retry, fill: .strong, height: 40, action: act)
+        default: EmptyView()
+        }
+    }
+
+    /// A red square in a ring, which VoiceOver reads by its label.
+    private var stop: some View {
+        Button(action: act) {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(Tint.pillRed)
+                .frame(width: 14, height: 14)
+                .frame(width: 48, height: 48)
+                .overlay(Circle().strokeBorder(Tint.pillRed, lineWidth: 2))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(words.pill_stop(agent.name))
+        .accessibilityIdentifier("stopPill")
+    }
+}
+
+/// Since when, counting.
+private struct Watch: View {
+    let since: Int64
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let seconds = max(0, (now() - since) / 1000)
+            Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
+                .letters(Letters.s16)
+                .foregroundStyle(Tint.pillGreen)
+        }
+    }
+}
+
+/// Said while the server is not there: what is written waits, and a touch tries at once.
+struct Offline: View {
+    @Environment(\.words) private var words
+    let graph: Graph
+    var retry = true
+
+    var body: some View {
+        if case .offline = graph.team.link {
+            HStack(spacing: 8) {
+                Text(words.pill_offline)
+                    .letters(Letters.s13)
+                    .foregroundStyle(Tint.orangeInk)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if retry {
+                    PillButton(text: words.pill_retry, height: 36) { graph.tell { $0.retryNow() } }
+                }
+            }
+            .padding(12)
+            .background(Tint.orangeSoft, in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("offline")
+        }
+    }
+}

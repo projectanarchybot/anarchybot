@@ -4,6 +4,12 @@ public struct Kept: Sendable {
     public var workspace: Workspace?
     public var home: Home?
     public var conversations: [Conversation]
+
+    public init(workspace: Workspace? = nil, home: Home? = nil, conversations: [Conversation] = []) {
+        self.workspace = workspace
+        self.home = home
+        self.conversations = conversations
+    }
 }
 
 @TeamActor

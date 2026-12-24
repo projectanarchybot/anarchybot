@@ -1,0 +1,299 @@
+// The flows of the app on a simulator, against the real server with the imitated engine, as those of the
+// Android app. One server and one installation, so it is one walk in order. ANARCHY_PORT and ANARCHY_CODE say
+// where the server is.
+import AnarchyShared
+import XCTest
+
+private let patience: TimeInterval = 30
+private let wallPort: UInt16 = 4299
+/// The language of the pictures of the web, beside which these are looked at.
+private let portuguese = ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
+
+@MainActor
+final class FlowsTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    private let said = words(for: "pt")
+
+    private func server() throws -> (port: UInt16, code: String) {
+        let environment = ProcessInfo.processInfo.environment
+        let port = try XCTUnwrap(environment["ANARCHY_PORT"].flatMap { UInt16($0) }, "give the port of the server")
+        return (port, try XCTUnwrap(environment["ANARCHY_CODE"], "give the code"))
+    }
+
+    func testAWalkThroughTheApp() async throws {
+        continueAfterFailure = false
+        let (port, code) = try server()
+        let wall = Wall(port: wallPort, to: port)
+        try wall.up()
+        defer { wall.shut() }
+        start()
+
+        try comingIn(code)
+        try makingABot()
+        try talking()
+        try stopping()
+        try answering()
+        try fallingAndComingBack(wall)
+        turning()
+        try largeLetters()
+        try await answeringFromANotice(port: port, code: code)
+        try leaving()
+    }
+
+    /// Runs after the walk, on the bot it made: how long the app takes to open, and what a long conversation
+    /// takes to scroll.
+    func testBMeasures() throws {
+        continueAfterFailure = false
+        let (port, code) = try server()
+        start()
+        write("http://127.0.0.1:\(port)", in: "address")
+        write(code, in: "code")
+        tap(element("enter"))
+        tap(tab("conversas"))
+        tap(contact("Nina"))
+        for number in 1...15 {
+            say("echo \(number)\numa linha\noutra linha")
+        }
+        await_(element("send"))
+        let list = element("messages")
+        let metrics: [any XCTMetric] = [
+            XCTCPUMetric(application: app), XCTMemoryMetric(application: app),
+            XCTOSSignpostMetric.scrollDecelerationMetric,
+        ]
+        measure(metrics: metrics) {
+            list.swipeDown(velocity: .fast)
+            list.swipeDown(velocity: .fast)
+            list.swipeUp(velocity: .fast)
+            list.swipeUp(velocity: .fast)
+        }
+    }
+
+    /// Cold, with what was seen kept on the device.
+    func testCOpening() throws {
+        start()
+        await_(element("ask"))
+        measure(metrics: [XCTApplicationLaunchMetric()]) {
+            app.launch()
+        }
+    }
+
+    private func start(_ more: [String] = []) {
+        app.launchArguments = portuguese + more
+        app.launch()
+    }
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func text(_ label: String) -> XCUIElement {
+        app.staticTexts[label].firstMatch
+    }
+
+    @discardableResult
+    private func await_(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        XCTAssertTrue(element.waitForExistence(timeout: patience), "never \(element)", file: file, line: line)
+        return element
+    }
+
+    private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        await_(element, file: file, line: line).tap()
+    }
+
+    private func button(_ label: String) -> XCUIElement {
+        app.buttons[label].firstMatch
+    }
+
+    private func tab(_ key: String) -> XCUIElement {
+        button(said.apps[key] ?? key)
+    }
+
+    /// A line of the list of conversations, which is read together with what stands under the name.
+    private func contact(_ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+
+    private func write(_ words: String, in identifier: String) {
+        tap(element(identifier))
+        element(identifier).typeText(words)
+    }
+
+    private func say(_ words: String) {
+        write(words, in: "ask")
+        tap(element("send"))
+    }
+
+    private func back() {
+        tap(button(said.back))
+    }
+
+    /// Light and dark, beside which the pictures of the web at the same width are looked at.
+    private func picture(_ name: String) {
+        for (theme, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
+            XCUIDevice.shared.appearance = appearance
+            let taken = XCTAttachment(screenshot: app.screenshot())
+            taken.name = "\(name)-\(theme)"
+            taken.lifetime = .keepAlways
+            add(taken)
+        }
+    }
+
+    /// Whatever can be touched says what it is, and is large enough for a finger.
+    private func everythingIsNamed() throws {
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .elementDetection, .trait, .hitRegion])
+    }
+
+    private func comingIn(_ code: String) throws {
+        await_(text(said.enter_title))
+        picture("entrar")
+        try everythingIsNamed()
+        write("http://127.0.0.1:\(wallPort)", in: "address")
+        write(code, in: "code")
+        tap(element("enter"))
+        await_(text(said.app_noBots))
+        picture("inicio-sem-bots")
+    }
+
+    private func makingABot() throws {
+        tap(element("newBot"))
+        write("Nina", in: "botName")
+        write("Ajuda no dia a dia", in: "botDoes")
+        tap(element("shape-arch"))
+        tap(element("color-orange"))
+        picture("novo-bot")
+        try everythingIsNamed()
+        tap(element("createBot"))
+        await_(element("ask"))
+    }
+
+    private func talking() throws {
+        say("echo bom dia")
+        await_(text("bom dia"))
+        picture("conversa")
+        try everythingIsNamed()
+        back()
+        await_(element("ask"))
+        picture("inicio")
+        try everythingIsNamed()
+        tap(tab("conversas"))
+        await_(text(said.yourBots))
+        picture("conversas")
+        try everythingIsNamed()
+        tap(tab("apps"))
+        await_(text(said.appsPage_work))
+        picture("apps")
+        tap(button(said.settings))
+        await_(element("leave"))
+        picture("configuracoes")
+        try everythingIsNamed()
+        back()
+        tap(tab("conversas"))
+        tap(contact("Nina"))
+        await_(text("bom dia"))
+    }
+
+    private func stopping() throws {
+        say("slow")
+        await_(element("stop"))
+        picture("conversa-respondendo")
+        tap(element("stop"))
+        XCTAssertTrue(element("stop").waitForNonExistence(timeout: patience))
+    }
+
+    private func answering() throws {
+        say("use bash make")
+        await_(element("allow"))
+        picture("conversa-pedido")
+        try everythingIsNamed()
+        tap(element("allow"))
+        await_(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'yes'")).firstMatch)
+    }
+
+    private func fallingAndComingBack(_ wall: Wall) throws {
+        wall.shut()
+        await_(element("offline"))
+        say("echo depois")
+        await_(text(said.app_queued))
+        picture("conversa-sem-rede")
+        try wall.up()
+        await_(text("depois"))
+        XCTAssertTrue(text(said.app_queued).waitForNonExistence(timeout: patience))
+        // Said once, not twice.
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'echo depois'")).count, 1)
+    }
+
+    private func turning() {
+        write("rascunho", in: "ask")
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            XCUIDevice.shared.orientation = orientation
+            await_(element("ask"))
+            XCTAssertEqual(element("ask").value as? String, "rascunho")
+        }
+    }
+
+    /// The largest letters the system has, those of who sees little.
+    private func largeLetters() throws {
+        app.terminate()
+        start(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        await_(element("ask"))
+        XCTAssertTrue(element("ask").isHittable)
+        picture("inicio-letras-grandes")
+        tap(tab("conversas"))
+        picture("conversas-letras-grandes")
+        tap(contact("Nina"))
+        await_(element("send"))
+        XCTAssertTrue(element("send").isHittable)
+        picture("conversa-letras-grandes")
+        app.terminate()
+        start()
+    }
+
+    /// The app is left, another device of the person asks for something, and the notice is answered.
+    private func answeringFromANotice(port: UInt16, code: String) async throws {
+        tap(tab("apps"))
+        tap(button(said.settings))
+        tap(app.switches[said.app_noticesTurnOn].firstMatch.switches.firstMatch)
+        let allow = system.buttons["Allow"]
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
+
+        let door = Door(device: "anarchy-ios (iPhone; test)")
+        guard case .good(let place) = address(of: "http://127.0.0.1:\(port)"),
+            case .entered(let server) = await door.enter(place, code: code)
+        else { return XCTFail("the second device did not enter") }
+        let other = await Session(door: door, server: server, store: Memory(), zone: "America/Sao_Paulo")
+        await other.start()
+        let talk = try await firstConversation(of: other)
+
+        XCUIDevice.shared.press(.home)
+        try await Task.sleep(for: .seconds(2))
+        await other.send(talk, "use bash make")
+
+        let notice = system.otherElements.matching(NSPredicate(format: "label CONTAINS 'Nina'")).firstMatch
+        await_(notice).press(forDuration: 1.2)
+        tap(system.buttons[said.authorize].firstMatch)
+        try await answered(other)
+        await other.stop()
+        app.activate()
+    }
+
+    private func firstConversation(of session: Session) async throws -> String {
+        for await state in await session.states() {
+            if state.link == .online, let first = state.workspace?.conversations.first { return first.id }
+        }
+        throw CancellationError()
+    }
+
+    private func answered(_ session: Session) async throws {
+        for await state in await session.states() {
+            if state.workspace?.requests.isEmpty == true { return }
+        }
+    }
+
+    private func leaving() throws {
+        await_(element("leave"))
+        tap(element("leave"))
+        tap(element("leaveNow"))
+        await_(text(said.enter_title))
+    }
+}

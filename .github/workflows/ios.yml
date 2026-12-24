@@ -70,3 +70,98 @@ jobs:
           path: ${{ runner.temp }}/format.patch
           if-no-files-found: ignore
           retention-days: 7
+
+  app:
+    name: The app, on a simulator
+    needs: shared
+    # The Mac is disputed with the packages of what is out: one at a time, and only when asked for.
+    if: ${{ !contains(github.event.head_commit.message, '[linux]') }}
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    concurrency:
+      group: ios-mac
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: web
+      - name: Words, colours, drawings and the picture of the app, from the web
+        run: ios/ci/generate
+
+      # The project of Xcode is made from ios/project.yml by a tool held to this file.
+      - name: Make the project
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" |
+            shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          "$RUNNER_TEMP/xcodegen/xcodegen/bin/xcodegen" generate --spec ios/project.yml
+
+      - name: Server with the imitated engine
+        run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice
+      - name: Start the servers of the tests
+        run: |
+          echo "SHARED_CODE=$(android/ci/serve 4201)" >> "$GITHUB_ENV"
+          # The walk makes the first bot, so it has a server of its own.
+          {
+            echo "TEST_RUNNER_ANARCHY_PORT=4211"
+            echo "TEST_RUNNER_ANARCHY_CODE=$(android/ci/serve 4211)"
+          } >> "$GITHUB_ENV"
+          # A certificate of the server's own, tried by this machine's address and by its address at home.
+          nohup ios/ci/tls 4221 127.0.0.1 "$(ipconfig getifaddr en0)" > "$RUNNER_TEMP/tls" 2>&1 < /dev/null &
+          for _ in $(seq 50); do
+            grep -q PRINT "$RUNNER_TEMP/tls" && break
+            sleep 0.2
+          done
+          grep '^TEST_RUNNER_' "$RUNNER_TEMP/tls" >> "$GITHUB_ENV"
+
+      - name: The shared package on the system of Apple, against the real server
+        working-directory: ios/Shared
+        run: ANARCHY_ORIGIN=http://127.0.0.1:4201 ANARCHY_CODE="$SHARED_CODE" swift test -Xswiftc -warnings-as-errors
+
+      - name: Unit tests, flows and pictures on a simulator
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        run: |
+          xcodebuild -version
+          device=$(xcrun simctl list devices available -j |
+            jq -r '[.devices | to_entries[] | select(.key | test("iOS-26")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$device"
+          xcodebuild test -project ios/Anarchy.xcodeproj -scheme Anarchy -destination "id=$device" \
+            -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/result.xcresult" -quiet
+      - name: Measures, on a simulator
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo '### Measures, on a simulator'
+            xcrun xcresulttool get test-results metrics --path "$RUNNER_TEMP/result.xcresult" |
+              jq -r '.[] | .testIdentifier as $test | .testRuns[].metrics[] |
+                "- \($test) \(.displayName): \(.measurements | add / length) \(.unitOfMeasurement)"'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The pictures
+        if: ${{ !cancelled() }}
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/result.xcresult" --output-path "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # For a telephone, as it would go out, without the signature that asks for an account.
+      - name: The size of the app
+        if: ${{ !cancelled() }}
+        run: |
+          xcodebuild build -project ios/Anarchy.xcodeproj -scheme Anarchy -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/release" CODE_SIGNING_ALLOWED=NO -quiet
+          size=$(du -sk "$RUNNER_TEMP/release/Build/Products/Release-iphoneos/Anarchy.app" | cut -f1)
+          echo "### The app for a telephone: $size KiB" | tee -a "$GITHUB_STEP_SUMMARY"

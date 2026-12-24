@@ -40,6 +40,8 @@ public struct TeamState: Sendable, Equatable {
     public var sending: [Sending] = []
     public var expected: [String: Expected] = [:]
 
+    public init() {}
+
     public var me: String { workspace?.me?.id ?? owner }
 
     /// Who can still be talked to, the person's assistant first.

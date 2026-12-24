@@ -54,7 +54,7 @@ public struct Command: Sendable, Equatable {
 
     /// A message of the person: it waits without a connection, even after the app is closed.
     var isMessage: Bool { ["create", "send", "steer"].contains(type) }
-    var messageId: String? { fields["message"]?["id"]?.string }
+    public var messageId: String? { fields["message"]?["id"]?.string }
     var messageText: String? { fields["message"]?["text"]?.string }
 
     func frame(_ request: Int64) -> String {

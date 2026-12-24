@@ -190,8 +190,8 @@ final class Link {
     }
 
     private func listen(_ task: URLSessionWebSocketTask) {
-        task.receive { result in
-            Task { @TeamActor [weak self] in
+        task.receive { [weak self] result in
+            Task { @TeamActor in
                 self?.took(result, from: task)
             }
         }

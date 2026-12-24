@@ -7,27 +7,6 @@ import Testing
 
 private let patience = Duration.seconds(30)
 
-@TeamActor
-private final class Memory: Store {
-    private var held: [Command] = []
-
-    func load() -> Kept { Kept(conversations: []) }
-    func keep(_: Workspace) {}
-    func keep(_: Home) {}
-    func keep(_: Conversation) {}
-    func keepOnly(_: Set<String>) {}
-    func erase() { held = [] }
-    func waiting() -> [Command] { held }
-
-    func hold(_ command: Command) {
-        if !held.contains(where: { $0.messageId == command.messageId }) { held.append(command) }
-    }
-
-    func release(_ command: Command) {
-        held.removeAll { $0.messageId == command.messageId }
-    }
-}
-
 private struct Unmet: Error {
     let what: String
 }

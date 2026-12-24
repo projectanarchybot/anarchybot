@@ -1,0 +1,51 @@
+// The bar at the foot of the three screens one goes between.
+import AnarchyShared
+import SwiftUI
+
+private let tabs: [(key: String, tab: Tab)] = [("inicio", .home), ("conversas", .chats), ("apps", .apps)]
+
+struct Tabs: View {
+    @Environment(\.words) private var words
+    let way: Way
+    let waiting: Int
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(tabs, id: \.key) { key, tab in
+                button(key, tab, count: tab == .home ? waiting : 0)
+            }
+        }
+        .padding(7)
+        .boxed(radius: 100)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private func button(_ key: String, _ tab: Tab, count: Int) -> some View {
+        let current = way.tab == tab
+        let look = appLooks[key]
+        Button {
+            way.show(tab)
+        } label: {
+            VStack(spacing: 2) {
+                if let look {
+                    Icon(art: look.icon, ink: current ? tone(look.color) : Tint.muted, size: 20, lit: current)
+                }
+                Text(words.apps[key] ?? "")
+                    .letters(Letters.s12, current ? .semibold : .medium)
+                    .foregroundStyle(current ? Tint.ink : Tint.muted)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(current ? Tint.field : Tint.panel, in: Capsule())
+            .contentShape(Capsule())
+            .overlay(alignment: .top) {
+                if count > 0 { Count(number: count).offset(x: 18, y: 2) }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(current ? .isSelected : [])
+        .accessibilityValue(count > 0 ? "\(count) \(words.waitingForYou)" : "")
+    }
+}

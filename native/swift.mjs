@@ -3,6 +3,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { crc32, deflateSync } from 'node:zlib'
 import { translate } from './formula.mjs'
 
 const HEADER = '// Made from the web by native/from-web.mjs. Never edit it here.\n\n'
@@ -133,7 +134,7 @@ const catalog = { info: { author: 'xcode', version: 1 } }
 /** Each colour of the web as a colour of the system, which is light or dark by itself. */
 function colorsets({ light, dark }) {
   return Object.keys(light).map((name) => [
-    `app/Colors.xcassets/${name}.colorset/Contents.json`,
+    `app/Assets.xcassets/${name}.colorset/Contents.json`,
     JSON.stringify({
       colors: [
         { idiom: 'universal', color: shade(light[name]) },
@@ -155,6 +156,59 @@ ${names.map((name) => `  static let ${id(camel(name))} = Color(${text(name)})`).
 `
 }
 
+const channels = (hex) => [1, 3, 5].map((at) => parseInt(full(hex).slice(at, at + 2), 16))
+
+function chunk(type, data) {
+  const body = Buffer.concat([Buffer.from(type), data])
+  const around = Buffer.alloc(8)
+  around.writeUInt32BE(data.length, 0)
+  around.writeUInt32BE(crc32(body), 4)
+  return Buffer.concat([around.subarray(0, 4), body, around.subarray(4)])
+}
+
+/**
+ * The picture of the app: the drawing of `web/public/icon.svg`, whose side is 96, square to the edges and
+ * without transparency, as the system asks. It cuts the corners itself.
+ */
+function icon({ circles, background }) {
+  const side = 1024
+  const unit = side / 96
+  const dots = circles.map((one) => ({
+    x: one.x * unit,
+    y: one.y * unit,
+    radius: one.r * unit,
+    ring: (one.stroke * unit) / 2,
+    ink: channels(one.stroke ? one.strokeColor : one.color),
+  }))
+  const back = channels(background)
+  // Each line begins with the number of its filter, which is none.
+  const pixels = Buffer.alloc((side * 3 + 1) * side)
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      const seen = [...back]
+      for (const dot of dots) {
+        const far = Math.hypot(x + 0.5 - dot.x, y + 0.5 - dot.y)
+        const inside = dot.ring ? dot.ring - Math.abs(far - dot.radius) : dot.radius - far
+        // Half a pixel on each side of an edge, so that it is not jagged.
+        const cover = Math.min(1, Math.max(0, inside + 0.5))
+        if (cover > 0) for (let at = 0; at < 3; at++) seen[at] += (dot.ink[at] - seen[at]) * cover
+      }
+      pixels.set(seen.map(Math.round), y * (side * 3 + 1) + 1 + x * 3)
+    }
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(side, 0)
+  header.writeUInt32BE(side, 4)
+  // Eight bits of red, green and blue.
+  header.set([8, 2], 8)
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(pixels)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+
 /** The reasons the system shows when it asks a permission, which it takes from files of its own. */
 function reasons({ pt, en }) {
   const asked = [
@@ -174,7 +228,12 @@ export function writeApple(out, said, held) {
     ['shared/Words.swift', words(said)],
     ['shared/Tokens.swift', tokens(held)],
     ['app/Tint.swift', tints(held)],
-    ['app/Colors.xcassets/Contents.json', JSON.stringify(catalog)],
+    ['app/Assets.xcassets/Contents.json', JSON.stringify(catalog)],
+    [
+      'app/Assets.xcassets/AppIcon.appiconset/Contents.json',
+      JSON.stringify({ images: [{ idiom: 'universal', platform: 'ios', size: '1024x1024', filename: 'icon.png' }], ...catalog }),
+    ],
+    ['app/Assets.xcassets/AppIcon.appiconset/icon.png', icon(held.launcher)],
     ...colorsets(held),
     ...reasons(said),
   ]

@@ -10,8 +10,12 @@ extension Words {
         step[kind].flatMap { $0.indices.contains(form) ? $0[form] : nil } ?? kind
     }
 
-    public func doing(_ doing: Doing) -> String {
-        "\(stepName(doing.kind)) \(doing.target)".trimmingCharacters(in: .whitespaces)
+    public func doing(_ kind: String, _ target: String) -> String {
+        "\(stepName(kind)) \(target)".trimmingCharacters(in: .whitespaces)
+    }
+
+    public func doing(_ now: Doing) -> String {
+        doing(now.kind, now.target)
     }
 
     public func request(_ kind: String) -> String {

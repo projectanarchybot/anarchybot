@@ -1,0 +1,112 @@
+// The settings this part has: who is in, the server, the look, the notices and leaving.
+import AnarchyShared
+import SwiftUI
+
+struct Settings: View {
+    @Environment(\.words) private var words
+    let graph: Graph
+    @State private var leaving = false
+    @State private var denied = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Header(title: words.settings)
+            ScrollView {
+                VStack(spacing: 14) {
+                    who
+                    server
+                    look
+                    notices
+                    leave
+                }
+                .padding(16)
+            }
+        }
+    }
+
+    private var who: some View {
+        Card {
+            Title(words.you, size: Letters.s16)
+            Text(graph.team.myName.isEmpty ? words.owner : graph.team.myName).letters()
+        }
+    }
+
+    private var server: some View {
+        Card {
+            Title(words.app_server, size: Letters.s16)
+            Text(graph.session?.server.origin ?? "").letters()
+            if let print = graph.session?.server.print {
+                Text(print).letters(Letters.s12, mono: true).foregroundStyle(Tint.muted)
+            }
+        }
+    }
+
+    private var look: some View {
+        Card {
+            Title(words.app_chooseLook, size: Letters.s16)
+            said(words.settingsPage_groups["tema"] ?? "")
+            choice(words.themes.pairs, graph.choices.theme) { graph.choices.theme = $0 }
+            said(words.settingsPage_groups["idioma"] ?? "")
+            choice(
+                [(key: "pt-BR", value: words.app_portuguese), (key: "en", value: words.app_english)],
+                graph.choices.language.hasPrefix("pt") ? "pt-BR" : "en"
+            ) { graph.choices.chosenLanguage = $0 }
+        }
+    }
+
+    private func said(_ text: String) -> some View {
+        Text(text).letters(Letters.s13).foregroundStyle(Tint.muted)
+    }
+
+    /// One of a few, side by side; they go on to the next line when the letters are large.
+    private func choice(
+        _ options: [(key: String, value: String)], _ chosen: String, _ choose: @escaping (String) -> Void
+    ) -> some View {
+        Flow {
+            ForEach(options, id: \.key) { key, label in
+                PillButton(text: label, fill: key == chosen ? .strong : .outline, height: 44) { choose(key) }
+                    .accessibilityAddTraits(key == chosen ? .isSelected : [])
+            }
+        }
+    }
+
+    private var notices: some View {
+        Card {
+            Title(words.app_notices, size: Letters.s16)
+            Text(words.app_noticesWhenAllowed).letters().foregroundStyle(Tint.muted)
+            if denied { Failure(text: words.app_noticesDenied) }
+            SwitchLine(
+                label: words.app_noticesTurnOn,
+                on: Binding(
+                    get: { graph.choices.notices },
+                    set: { on in
+                        guard on else {
+                            graph.choices.notices = false
+                            Notices.forget()
+                            return
+                        }
+                        Task {
+                            let allowed = await Notices.allowed()
+                            graph.choices.notices = allowed
+                            denied = !allowed
+                        }
+                    }))
+        }
+    }
+
+    @ViewBuilder
+    private var leave: some View {
+        if leaving {
+            Card(edge: Tint.red) {
+                Title(words.app_leaveTitle, size: Letters.s16)
+                Text(words.app_leaveText).letters().foregroundStyle(Tint.muted)
+                PillButton(text: words.app_leave, fill: .strong, wide: true) { graph.leave() }
+                    .accessibilityIdentifier("leaveNow")
+                PillButton(text: words.cancel, wide: true) { leaving = false }
+            }
+        } else {
+            PillButton(text: words.app_leave, wide: true) { leaving = true }
+                .accessibilityIdentifier("leave")
+        }
+    }
+}
