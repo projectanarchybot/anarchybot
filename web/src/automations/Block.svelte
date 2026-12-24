@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { t } from '../lib/page-texts'
-  import type { Agent } from '../lib/protocol'
+  import type { Agent, AgentColor } from '../lib/protocol'
   import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
   import type { IconSource } from '../ui/icons'
@@ -12,18 +12,21 @@
     violet: 'text-violet-ink',
     green: 'text-green-ink',
     blue: 'text-blue-ink',
+    yellow: 'text-yellow-ink',
   }
 
   type Props = {
     label: string
     tone: keyof typeof TONES
     icon?: IconSource
+    /** Of the drawing, when not that of the label. */
+    color?: AgentColor
     /** Who does it, in place of the drawing of the block. */
     agent?: Agent
     items?: { name: string; danger?: boolean; chosen: () => void }[]
     children: Snippet
   }
-  let { label, tone, icon, agent, items = [], children }: Props = $props()
+  let { label, tone, icon, color, agent, items = [], children }: Props = $props()
 </script>
 
 <!-- One part of the sentence. The one being changed has the blue line. -->
@@ -31,7 +34,7 @@
   {#if agent}
     <Bot {agent} size={56} state="listening" />
   {:else if icon}
-    <Icon name={icon} color={tone} size={56} />
+    <Icon name={icon} color={color ?? tone} size={56} />
   {/if}
   <div class="flex min-w-0 flex-1 flex-col gap-1">
     <h2 class={['text-14 font-semibold', TONES[tone]]}>{label}</h2>

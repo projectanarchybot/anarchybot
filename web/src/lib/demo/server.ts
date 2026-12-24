@@ -89,7 +89,7 @@ import { DemoMemory } from './memory'
 import { asHouse, asViewer, DemoPeople } from './people'
 import { bringing, DOWNLOAD, LEARNED } from './sharing'
 import { DemoSkills } from './skills'
-import { changeAutomations, demoAutomations, drawnAutomations } from './automations'
+import { changeAutomations, demoAutomations, demoOwn, demoPast, demoRuns, drawnAutomations, takenBack } from './automations'
 import { arranged, muted, shelved } from './arranging'
 import { contactsConversations, contactsOrder, contactsWorkspace } from './contacts'
 import { DemoPages, pagesConversations, pagesOrder, pagesWorkspace } from './pages'
@@ -853,7 +853,17 @@ export class DemoServer implements Connection {
       case 'removeAutomation':
         this.#automations = changeAutomations(this.#automations, question)
         if (question.type !== 'automations') this.#setWorkspace({ automationsRev: (this.#workspace.automationsRev ?? 0) + 1 })
-        return { list: this.#automations, public: false }
+        return { list: this.#automations, public: false, ...demoOwn }
+      case 'automationPast':
+        return demoPast()
+      case 'automationRuns':
+        return demoRuns(this.#automations, question.id)
+      case 'undoRun': {
+        const { list, left } = takenBack(this.#automations, question.id, question.run)
+        this.#automations = list
+        this.#setWorkspace({ automationsRev: (this.#workspace.automationsRev ?? 0) + 1 })
+        return left
+      }
       case 'files':
       case 'sheet':
       case 'fileText':
