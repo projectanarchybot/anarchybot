@@ -2171,7 +2171,7 @@ const pt = {
     bots: 'Bots',
     verbs: { on: 'Ligar', off: 'Pausar', removed: 'Apagar', change: 'Mudar', create: 'Criar', switchOff: 'Desligar' },
     notNow: 'Agora não',
-    examples: ['Deixe as letras maiores', 'Pause a rotina das 8h', 'Limite de R$ 100 por mês'],
+    examples: ['Deixe as letras maiores', 'Pause a rotina das 8h', 'Limite de US$ 20 por mês'],
     examplesLabel: 'O que pedir',
   },
   contacts: {
