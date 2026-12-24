@@ -1,5 +1,5 @@
 // Plays 16-bit samples as they arrive. One thing sounds at a time (web/src/voice/player.svelte.ts).
-package anarchy.app.voice
+package anarchy.shared.voice
 
 import android.media.AudioAttributes
 import android.media.AudioFormat

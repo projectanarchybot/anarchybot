@@ -28,7 +28,7 @@ jobs:
   app:
     name: Build, tests, emulator and APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
       # To fetch the pictures the web took, to be seen beside those of the app.
@@ -73,11 +73,11 @@ jobs:
         run: |
           # Ten apart, because each server also takes the port after its own. One at a time, so
           # that a server that does not start stops the run here.
-          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121; do
-            # The walk talks, so its server has the imitated voice. The measures stay without it, to
+          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 WATCH:4131; do
+            # The walks talk, so their servers have the imitated voice. The measures stay without it, to
             # be of the same screens as before.
             voice=()
-            if [ "${try%:*}" = FLOWS ]; then voice=(--voice "$PWD/target/debug/fake-voice"); fi
+            case "${try%:*}" in FLOWS | WATCH) voice=(--voice "$PWD/target/debug/fake-voice") ;; esac
             code=$(android/ci/serve "${try#*:}" "${voice[@]}")
             echo "${try%:*}_CODE=$code" >> "$GITHUB_ENV"
           done
@@ -119,21 +119,23 @@ jobs:
       - name: Lint
         if: ${{ !cancelled() }}
         working-directory: android
-        run: ./gradlew :app:lintDebug :shared:lintDebug --continue $GRADLE_FLAGS
+        run: ./gradlew :app:lintDebug :watch:lintDebug :shared:lintDebug --continue $GRADLE_FLAGS
       - name: APKs
         if: ${{ !cancelled() }}
         working-directory: android
         run: |
-          ./gradlew :app:assembleDebug :app:assembleRelease $GRADLE_FLAGS
+          ./gradlew :app:assembleDebug :app:assembleRelease :watch:assembleDebug :watch:assembleRelease $GRADLE_FLAGS
           {
             echo '### APK size'
-            find app/build/outputs/apk -name '*.apk' -printf '%f: %s bytes\n'
+            find app/build/outputs/apk watch/build/outputs/apk -name '*.apk' -printf '%f: %s bytes\n'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: anarchy-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/watch/build/outputs/apk/debug/*.apk
           retention-days: 14
 
       - name: Let the emulator use the machine
@@ -154,6 +156,20 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: android/ci/emulator flows
+      # The oldest system of a watch the app takes, on a round screen.
+      - name: The walk on the watch
+        if: ${{ !cancelled() && env.WATCH_CODE != '' }}
+        timeout-minutes: 35
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: android-wear
+          arch: x86
+          profile: wearos_large_round
+          disable-animations: true
+          # In the language of the drawings, beside which its screens are looked at.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -change-locale pt-BR
+          script: android/ci/emulator watch
       # The system without Google's services, which work by themselves just after it starts and would
       # be measured together with the app.
       - name: Profile and measures
@@ -196,8 +212,9 @@ jobs:
       - name: Gather the pictures
         if: ${{ !cancelled() }}
         run: |
-          mkdir -p pictures/android
+          mkdir -p pictures/android pictures/watch
           find android/app/build/outputs -name '*.png' -path '*additional*' -exec cp {} pictures/android/ \;
+          find android/watch/build/outputs -name '*.png' -path '*additional*' -exec cp {} pictures/watch/ \;
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

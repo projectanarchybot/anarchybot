@@ -31,9 +31,10 @@ class ContractTest {
 
     @Test
     fun theServerHasEveryCommandTheAppSends() {
-        // Those of a call are apart, each with its name written.
+        // Some are kept apart, each with its subject, and those of a call with their names written.
         val ofCalls = Regex("rename = \"(\\w+)\"").findAll(body("CallCommand")).map { it.groupValues[1] }
-        assertEquals(emptyList<String>(), COMMANDS_SENT - (variants("Command") + variants("TeamCareCommand") + ofCalls))
+        val known = variants("Command") + variants("CareCommand") + variants("TeamCareCommand") + ofCalls
+        assertEquals(emptyList<String>(), COMMANDS_SENT - known)
     }
 
     @Test

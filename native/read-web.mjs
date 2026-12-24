@@ -52,6 +52,7 @@ const SAID = [
   'form.save', 'adjust.pinned', 'adjust.unpinned', 'request', 'emptyPlaceholder', 'agents',
   'whoJoins', 'takeOut', 'addAgent', 'folder', 'use', 'useNamed', 'form.removeTitle', 'form.removeConfirm',
   'things.shopping', 'things.shoppingList',
+  'call.states', 'call.phone', 'routinesPage.none', 'automations.none',
 ]
 /** Looked up by a name that comes from the server, so they stay tables. */
 const TABLES = [

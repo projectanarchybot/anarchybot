@@ -56,6 +56,18 @@ val COMMANDS_SENT =
         "voiceInstall",
         "voiceCancel",
         "project",
+        "routines",
+        "runRoutine",
+        "automations",
+        "setAutomation",
+        "mailList",
+        "mailDrafts",
+        "sendMailDraft",
+        "accountLimits",
+        "pause",
+        "checkup",
+        "undoAdjustment",
+        "pair",
     )
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
@@ -387,4 +399,48 @@ object Commands {
     fun voiceInstall(english: Boolean) = plain("voiceInstall") { put("english", english) }
 
     fun voiceCancel() = plain("voiceCancel")
+
+    fun routines() = plain("routines")
+
+    fun runRoutine(id: String) = plain("runRoutine") { put("id", id) }
+
+    fun automations() = plain("automations")
+
+    fun setAutomation(
+        id: String,
+        on: Boolean,
+    ) = plain("setAutomation") {
+        put("id", id)
+        put("on", on)
+    }
+
+    fun unreadMail() = plain("mailList") { put("unread", true) }
+
+    fun mailDrafts() = plain("mailDrafts")
+
+    /** `changedAt` is of the draft the person saw. */
+    fun sendMailDraft(
+        id: String,
+        changedAt: Long,
+    ) = plain("sendMailDraft") {
+        put("id", id)
+        put("changedAt", changedAt)
+    }
+
+    fun accountLimits() = plain("accountLimits")
+
+    /** Without `until` they stay paused. */
+    fun pause(
+        agentIds: List<String>,
+        until: Long? = null,
+    ) = plain("pause") {
+        put("agentIds", texts(agentIds))
+        until?.let { put("until", it) }
+    }
+
+    fun checkup() = plain("checkup")
+
+    fun undoAdjustment(id: String) = plain("undoAdjustment") { put("id", id) }
+
+    fun pair() = plain("pair")
 }

@@ -5,8 +5,6 @@ import anarchy.app.notify.Working
 import anarchy.app.screens.Root
 import anarchy.app.widgets.redraw
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.Network
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -42,11 +40,6 @@ class MainActivity : ComponentActivity() {
     /** What another app shared, until the person does something with it. */
     var shared by mutableStateOf<Shared?>(null)
 
-    private val network =
-        object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = graph.tell { retryNow() }
-        }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -63,7 +56,9 @@ class MainActivity : ComponentActivity() {
     /** Any app can start this screen, so only a place of the app itself is followed. */
     private fun take(intent: Intent) {
         if (!intent.shares()) {
-            asked = intent.getStringExtra(EXTRA_PLACE)?.takeIf(PLACE::matches)
+            // "Open on the phone" of the watch comes as an address: anarchybot://open/conversa/…
+            val place = intent.getStringExtra(EXTRA_PLACE) ?: intent.data?.let { "#${it.path}" }
+            asked = place?.takeIf(PLACE::matches)
         } else if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             // Read once: opening the app again from the list of recent ones brings the same intent.
             graph.scope.launch(Dispatchers.IO) { shared = readShared(intent) }
@@ -72,17 +67,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        letGo = graph.hold()
-        graph.seen()
+        letGo = graph.seen()
+        graph.onScreen()
         // The system may have ended it, or the device started again.
         if (graph.choices.keepOpen && graph.session != null) Alive.start(this)
-        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     }
 
     override fun onStop() {
         super.onStop()
-        graph.unseen()
-        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+        graph.offScreen()
         // What was chosen here, and the work going on, show outside from now on.
         graph.tell {
             Working.follow(applicationContext, server.origin, state.value)

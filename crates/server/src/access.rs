@@ -427,7 +427,8 @@ fn name(agent: &str) -> String {
         ("Chrome/", "Chrome"),
         ("Safari/", "Safari"),
     ];
-    const SYSTEMS: [(&str, &str); 6] = [
+    const SYSTEMS: [(&str, &str); 7] = [
+        ("Wear OS", "Wear OS"),
         ("Android", "Android"),
         ("iPhone", "iPhone"),
         ("iPad", "iPad"),
@@ -542,6 +543,7 @@ mod tests {
             "Firefox · Windows"
         );
         assert_eq!(name("anarchy-android (Android)"), "anarchy · Android");
+        assert_eq!(name("anarchy-android (Wear OS 14)"), "anarchy · Wear OS");
         assert_eq!(name("<b>evil</b>"), "");
     }
 
