@@ -9,6 +9,8 @@
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
   import Dialog from '../ui/Dialog.svelte'
+  import Field from '../ui/Field.svelte'
+  import SecretInput from '../ui/SecretInput.svelte'
   import SwitchLine from '../ui/SwitchLine.svelte'
   import Credentials from './Credentials.svelte'
   import { kept, shortSite } from './kept.svelte'
@@ -18,6 +20,9 @@
   type Props = { one?: SitePassword; onclose: () => void }
   let { one, onclose }: Props = $props()
 
+  /** What stands for a key that is kept, which the server never sends back. */
+  const KEPT = '•'.repeat(16)
+
   const app = useApp()
   const asking = new Asking()
   let site = $state(untrack(() => (one ? shortSite(one.site) : '')))
@@ -25,9 +30,19 @@
   /** Lives only while the dialog is open. */
   let password = $state('')
   let agentIds = $state.raw(untrack(() => one?.agentIds ?? []))
+  /** Left as it came, the key stays; written over, it is changed; emptied, it is taken away. */
+  const keptKey = untrack(() => (one?.hasKey ? KEPT : ''))
+  let codeKey = $state(keptKey)
+  let byMail = $state(untrack(() => one?.byMail ?? false))
+  /** Whether the person has a mailbox here, once known. */
+  let mailbox = $state<boolean>()
+  app.ask({ type: 'mailAccounts' }).then((accounts) => (mailbox = accounts.length > 0), () => {})
 
   async function save() {
-    const question = { type: 'putSitePassword', id: one?.id ?? newId(), site: site.trim(), user, password: password || undefined, agentIds } as const
+    // A click can leave the cursor among the dots: what is typed there is the key, without them.
+    const typed = codeKey.replaceAll('•', '')
+    const key = codeKey === keptKey || (codeKey && !typed) ? undefined : typed
+    const question = { type: 'putSitePassword', id: one?.id ?? newId(), site: site.trim(), user, password: password || undefined, agentIds, codeKey: key, byMail } as const
     if (await asking.run(() => kept.change(app, question))) onclose()
   }
 </script>
@@ -37,6 +52,20 @@
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     <TextField label={t.sites.site} bind:value={site} inputmode="url" required />
     <Credentials bind:user bind:password placeholder={one ? t.keepEmpty : undefined} required={!one} />
+    <Field label={t.sites.codeKey}>
+      {#snippet children(field)}
+        <SecretInput {field} bind:value={codeKey} placeholder={t.sites.codeKeyEmpty} onfocus={(event) => event.currentTarget.select()} />
+        <p class="text-13 text-muted">{t.sites.codeKeyHelp}</p>
+      {/snippet}
+    </Field>
+    <SwitchLine
+      name={t.sites.byMail}
+      help={mailbox === false ? t.sites.noMailbox : t.sites.byMailHelp}
+      largerHelp
+      disabled={!mailbox && !byMail}
+      get={() => byMail}
+      set={(on) => (byMail = on)}
+    />
     <fieldset>
       <legend class="mb-0.5 font-medium">{t.sites.who}</legend>
       {#each choosable(app.workspace?.agents ?? []) as agent (agent.id)}

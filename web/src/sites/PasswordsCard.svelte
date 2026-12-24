@@ -35,10 +35,11 @@
   let unreadable = $state(false)
   let picker = $state<HTMLInputElement>()
 
-  function detail({ user, agentIds }: SitePassword): string {
+  function detail({ user, agentIds, hasKey }: SitePassword): string {
     const names = list(app.agentsOf(agentIds).map((agent) => agent.name))
     const use = agentIds.length === 0 ? t.sites.unused : t.sites.usedBy(names)
-    return user ? `${user}, ${use}` : use
+    const what = [user, hasKey ? t.sites.code : ''].filter(Boolean)
+    return what.length > 0 ? `${list(what)}, ${use}` : use
   }
 
   /** The file is read here: only what the person chooses is sent. */

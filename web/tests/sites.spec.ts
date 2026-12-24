@@ -3,6 +3,7 @@ import { PASSWORDS } from './sitesFile'
 
 const card = (page: Page, name: string) => page.getByRole('region', { name })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
+const row = (page: Page, site: string) => card(page, 'Senhas dos sites').getByRole('listitem').filter({ hasText: site })
 
 async function openSettings(page: Page, group: 'senhas' | 'dados') {
   await page.goto(`/?scene=sites#/configuracoes/${group}`)
@@ -17,7 +18,8 @@ test('a password is kept for a site, changed and forgotten', async ({ page }) =>
 
   await passwords.getByRole('button', { name: 'Guardar uma senha' }).click()
   const form = dialog(page, 'Guardar uma senha')
-  await form.getByLabel('Site').fill('agua.exemplo.com')
+  // Exactly: the words under the e-mail switch speak of the site too.
+  await form.getByLabel('Site', { exact: true }).fill('agua.exemplo.com')
   await form.getByLabel('Nome de usuário ou e-mail').fill('marina')
   const password = form.getByLabel('Senha', { exact: true })
   await password.fill('segredo')
@@ -27,7 +29,7 @@ test('a password is kept for a site, changed and forgotten', async ({ page }) =>
   await form.getByRole('switch', { name: 'Tobias' }).check()
   await form.getByRole('button', { name: 'Guardar', exact: true }).click()
   await expect(form).toHaveCount(0)
-  await expect(passwords.getByRole('listitem').filter({ hasText: 'agua.exemplo.com' })).toContainText('marina, usada por Tobias')
+  await expect(row(page, 'agua.exemplo.com')).toContainText('marina, usada por Tobias')
 
   await passwords.getByRole('button', { name: 'Mais em agua.exemplo.com' }).click()
   await page.getByRole('button', { name: 'Mudar', exact: true }).click()
@@ -42,6 +44,45 @@ test('a password is kept for a site, changed and forgotten', async ({ page }) =>
   await passwords.getByRole('button', { name: 'Esquecer' }).click()
   await dialog(page, 'Esquecer a senha de agua.exemplo.com?').getByRole('button', { name: 'Esquecer' }).click()
   await expect(passwords).not.toContainText('agua.exemplo.com')
+})
+
+test('the key of the code app is kept as dots, changed or taken away, and the row says a code is kept', async ({ page }) => {
+  await openSettings(page, 'senhas')
+  const passwords = card(page, 'Senhas dos sites')
+  await expect(passwords).toContainText('Os bots nunca veem a senha nem o código.')
+  await passwords.getByRole('button', { name: 'Guardar uma senha' }).click()
+  const form = dialog(page, 'Guardar uma senha')
+  await form.getByLabel('Site', { exact: true }).fill('agua.exemplo.com')
+  await form.getByLabel('Nome de usuário ou e-mail').fill('marina')
+  await form.getByLabel('Senha', { exact: true }).fill('segredo')
+  const key = form.getByLabel('Chave do aplicativo de códigos')
+  await expect(key).toHaveValue('')
+  await expect(key).toHaveAttribute('type', 'password')
+  await key.fill('GEZDGNBVGY3TQOJQ')
+  const byMail = form.getByRole('switch', { name: /^Pegar o código no e-mail/ })
+  await expect(byMail).not.toBeChecked()
+  await byMail.check()
+  await form.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(row(page, 'agua.exemplo.com')).toContainText('marina e código, ninguém usa ainda')
+
+  await passwords.getByRole('button', { name: 'Mais em agua.exemplo.com' }).click()
+  await page.getByRole('button', { name: 'Mudar', exact: true }).click()
+  const changing = dialog(page, 'Mudar a senha')
+  await expect(changing.getByRole('switch', { name: /^Pegar o código no e-mail/ })).toBeChecked()
+  // Only dots stand for the key that is kept; emptied, it is taken away.
+  const kept = changing.getByLabel('Chave do aplicativo de códigos')
+  await expect(kept).toHaveValue('•'.repeat(16))
+  await kept.fill('')
+  await changing.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(row(page, 'agua.exemplo.com')).toContainText('marina, ninguém usa ainda')
+})
+
+test('without a mailbox the code by e-mail cannot be turned on, and the line says why', async ({ page }) => {
+  await page.goto('/?scene=still#/configuracoes/senhas')
+  await card(page, 'Senhas dos sites').getByRole('button', { name: 'Guardar uma senha' }).click()
+  const byMail = dialog(page, 'Guardar uma senha').getByRole('switch', { name: /^Pegar o código no e-mail/ })
+  await expect(byMail).toHaveAccessibleName(/Ligue antes uma conta no app E-mail/)
+  await expect(byMail).toBeDisabled()
 })
 
 test('only the chosen passwords of a browser are brought, and the banks come unmarked', async ({ page }) => {

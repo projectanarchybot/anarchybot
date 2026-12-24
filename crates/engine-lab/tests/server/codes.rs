@@ -11,6 +11,12 @@ use super::{
 /// How the notice of a sign-in that needs the person begins, in their chat.
 const NEEDED: &str = "Precisa de você para entrar em um site";
 
+/// Whether the saved password, as the last answer shows it, has a key and reads the e-mail.
+fn second_step(frames: &[Value]) -> Result<(Value, Value)> {
+    let shown = &frames.last().context("no reply")?["kept"]["sites"][0];
+    Ok((shown["hasKey"].clone(), shown["byMail"].clone()))
+}
+
 #[tokio::test]
 async fn a_sign_in_that_needs_the_person_is_told_once_and_the_key_never_comes_back() -> Result<()> {
     let chrome = anarchy_browser::find(None).context("this test needs Chrome")?;
@@ -33,28 +39,17 @@ async fn a_sign_in_that_needs_the_person_is_told_once_and_the_key_never_comes_ba
     unreadable["codeKey"] = "not a key".into();
     team.tab.refused(unreadable).await?;
     let frames = team.tab.done(kept.clone()).await?;
-    let shown = &frames.last().context("no reply")?["kept"]["sites"][0];
-    assert_eq!(
-        (&shown["hasKey"], &shown["byMail"]),
-        (&true.into(), &true.into())
-    );
+    assert_eq!(second_step(&frames)?, (true.into(), true.into()));
     assert!(!json!(frames).to_string().contains(FakeShop::KEY));
     // Saved again with neither, both stay; an empty key takes it away.
     let mut again = kept.clone();
     let fields = again.as_object_mut().context("not an object")?;
     fields.retain(|name, _| name != "codeKey" && name != "byMail");
     let frames = team.tab.done(again.clone()).await?;
-    let shown = &frames.last().context("no reply")?["kept"]["sites"][0];
-    assert_eq!(
-        (&shown["hasKey"], &shown["byMail"]),
-        (&true.into(), &true.into())
-    );
+    assert_eq!(second_step(&frames)?, (true.into(), true.into()));
     again["codeKey"] = "".into();
     let frames = team.tab.done(again).await?;
-    assert_eq!(
-        frames.last().context("no reply")?["kept"]["sites"][0]["hasKey"],
-        false
-    );
+    assert_eq!(second_step(&frames)?, (false.into(), true.into()));
 
     let open = json!({"url": shop.sign_in_page()});
     let uses = format!("all tool browser_open {open} && tool site_sign_in {{}}");

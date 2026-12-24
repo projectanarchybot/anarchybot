@@ -32,8 +32,6 @@ pub struct SecondStep {
     pub has_key: bool,
     /// The code that comes by e-mail is read.
     pub by_mail: bool,
-    /// The site refused the password, which is not tried again as it is.
-    pub refused: bool,
 }
 
 /// What a person changes of the second step when they save a password. Absent stays as it is.
@@ -92,7 +90,6 @@ fn password_of(row: &Row<'_>) -> rusqlite::Result<SitePassword> {
         second: SecondStep {
             has_key: row.get(3)?,
             by_mail: row.get(4)?,
-            refused: row.get(5)?,
         },
     })
 }
@@ -110,7 +107,7 @@ impl Store {
                 JOIN agents a ON a.id = s.agent_id AND a.removed_at IS NULL
                 ORDER BY a.created_at, a.id";
             let mut allowed = granted_to::<SitePasswordId>(connection, sql, [&owner])?;
-            let sql = "SELECT id, site, user, code_value IS NOT NULL, code_by_mail, refused
+            let sql = "SELECT id, site, user, code_value IS NOT NULL, code_by_mail
                 FROM site_passwords WHERE owner = ?1 ORDER BY changed_at, site, user";
             let mut query = connection.prepare_cached(sql)?;
             let passwords = query.query_map([&owner], password_of)?;

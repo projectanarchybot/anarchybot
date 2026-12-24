@@ -88,7 +88,7 @@ export const lifeWorkspace: Workspace = {
   mailOf: ['owner'],
 }
 
-const ACCOUNTS: MailAccount[] = [
+export const ACCOUNTS: MailAccount[] = [
   { id: 'pessoal', name: 'Pessoal', address: 'marina@exemplo.com' },
   { id: 'trabalho', name: 'Trabalho', address: 'marina.trabalho@exemplo.com' },
 ]

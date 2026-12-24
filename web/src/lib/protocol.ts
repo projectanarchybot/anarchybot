@@ -2836,6 +2836,10 @@ export type SitePassword = {
   user: string
   /** The bots that may use it. */
   agentIds: string[]
+  /** The key of an authenticator app is kept; the key itself never comes back. */
+  hasKey: boolean
+  /** The code that comes by e-mail is read. */
+  byMail: boolean
 }
 
 /** What may be shown of the card. */
@@ -2853,8 +2857,8 @@ export type Brought = { site: string; user: string; password: string }
 /** Each of these is answered with what the person keeps after it. */
 export type KeptQuestion =
   | { type: 'keptForPages' }
-  /** Without a password, the one there is stays. */
-  | { type: 'putSitePassword'; id: string; site: string; user: string; password?: string; agentIds: string[] }
+  /** Without a password, the one there is stays; so does the key, which an empty one takes away. */
+  | { type: 'putSitePassword'; id: string; site: string; user: string; password?: string; agentIds: string[]; codeKey?: string; byMail?: boolean }
   | { type: 'removeSitePassword'; id: string }
   | { type: 'importSitePasswords'; entries: Brought[] }
   | { type: 'putCard'; number: string; holder: string; expiry: string }
