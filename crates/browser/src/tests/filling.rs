@@ -129,6 +129,8 @@ form.addEventListener('submit', event => {
   event.preventDefault();
   const typed = [...form.querySelectorAll('input')].map(box => box.value).join('');
   state.textContent = typed === '482913' ? 'right digits' : 'wrong digits';
+  // As a site moves on: while it still shows the code a digit to a box, the page is not read.
+  form.remove();
 });
 </script>"#;
 
