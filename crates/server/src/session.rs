@@ -8,8 +8,8 @@ use std::{
 };
 
 use anarchy_core::{
-    Accepted, Along, CoreError, ListPace, NewAssistant, OpenConversation, Phone, READY_BOTS,
-    READY_TEAMS, Request, Secret, Who,
+    Accepted, Along, ByKey, CoreError, ListPace, NewAssistant, OpenConversation, Phone, READY_BOTS,
+    READY_SERVICES, READY_TEAMS, Request, Secret, Who,
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FlowId, ItemFilter, LongView,
@@ -32,7 +32,7 @@ use crate::{
     wire::{
         CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings,
         GeneralCommand, Listed, Notice, OfferingSet, Older, Payload, Reason, Recap, Refusal, Shown,
-        Stamped, Topic, Written, frame,
+        Stamped, Topic, TriedRead, Written, frame,
     },
     workspace,
     workspace::summaries,
@@ -295,11 +295,28 @@ impl Session {
                 address,
                 key,
                 on,
+                by_key,
             } => {
                 let app = Arc::clone(&self.app);
-                let put = async move { app.core.put_connector(id, &name, &address, key, on).await };
+                let put = async move {
+                    match by_key {
+                        Some(by_key) => {
+                            app.core
+                                .put_keyed_connector(id, &name, &address, key, on, by_key)
+                                .await
+                        }
+                        None => app.core.put_connector(id, &name, &address, key, on).await,
+                    }
+                };
                 return self.settings_later(request, false, put);
             }
+            Command::TestConnector {
+                id,
+                address,
+                key,
+                by_key,
+            } => return self.test_connector(request, id, address, key, by_key),
+            Command::ReadyServices => return Ok(Some(Payload::ReadyServices(&READY_SERVICES))),
             Command::Connect { engine } => {
                 let app = Arc::clone(&self.app);
                 let connected = async move { app.core.connect(engine).await };
@@ -1500,6 +1517,8 @@ impl Session {
             | Command::PutProvider { .. }
             | Command::RemoveProvider { .. }
             | Command::TestProvider { .. }
+            | Command::TestConnector { .. }
+            | Command::ReadyServices
             | Command::TryTool { .. }
             | Command::SaveTool { .. }
             | Command::PutSecret { .. }
@@ -1829,6 +1848,27 @@ impl Session {
                 request,
                 lines.map(|lines| Some(Payload::Lines(lines))),
             ));
+        });
+    }
+
+    /// As a service of models, one read by its key may take a while to answer.
+    fn test_connector(
+        &self,
+        request: u64,
+        id: Option<ConnectorId>,
+        address: String,
+        key: Option<Secret>,
+        by_key: ByKey,
+    ) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
+            let tried = app.core.test_connector(id, &address, key, by_key).await;
+            let tried = tried.map(|tried| {
+                let read = |(name, problem)| TriedRead { name, problem };
+                Some(Payload::Tried(tried.into_iter().map(read).collect()))
+            });
+            sender.send(reply(request, tried));
         });
     }
 

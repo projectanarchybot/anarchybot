@@ -21,7 +21,7 @@ use tokio::time::timeout;
 
 use crate::{
     oauth,
-    wall::{Reach, Resolver, is_metadata_ip, is_number, reach},
+    wall::{Reach, Resolver, is_metadata_ip, is_number, may_fetch, reach},
 };
 
 const CONNECT: Duration = Duration::from_secs(5);
@@ -86,6 +86,13 @@ impl Address {
     #[must_use]
     pub fn reach(&self) -> Reach {
         reach(self.0.host().unwrap_or_default())
+    }
+
+    /// Whether it is written as an address of the web at large. A name is judged again by what it
+    /// stands for when it is connected to, by [`Http::public`].
+    #[must_use]
+    pub fn is_of_the_web(&self) -> bool {
+        may_fetch(self.0.host().unwrap_or_default(), true)
     }
 
     /// The host as written, with its brackets when it is an IPv6 address.

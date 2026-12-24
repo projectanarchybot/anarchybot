@@ -921,6 +921,10 @@ export class DemoServer implements Connection {
         return { url: `http://127.0.0.1:4173/call/${question.id}`, secret: 'demo-secret' }
       case 'testProvider':
         return triedService(question.address)
+      // No screen of the demo asks these yet.
+      case 'testConnector':
+      case 'readyServices':
+        return []
       case 'people':
       case 'invite':
       case 'inviteLink':

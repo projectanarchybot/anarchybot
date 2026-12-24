@@ -47,6 +47,7 @@ mod in_day;
 mod included;
 mod items;
 mod kept_servers;
+mod keyed;
 mod learning;
 mod limit;
 mod limits;
@@ -81,6 +82,7 @@ mod proposing;
 mod providers;
 mod quotas;
 mod ready_bots;
+mod ready_services;
 mod ready_teams;
 mod recipes;
 mod repeating;
@@ -156,7 +158,7 @@ pub use adjusting::{Look, Setting};
 pub use agent_browser::{Browsing, bot_of_profile};
 pub use anarchy_browser::{Ask, Ending, Tab, Wanted};
 pub use anarchy_store::{Looking, Pace};
-pub use anarchy_tools::{LinkCard, ServiceProblem};
+pub use anarchy_tools::{ByKey, KeyedProblem, KeyedRead, LinkCard, ServiceProblem};
 pub use anarchy_voice::{
     ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,
     Status as VoiceStatus,
@@ -201,6 +203,7 @@ pub use performance::{Advice, BotPerformance, Performance};
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
+pub use ready_services::{READY_SERVICES, ReadyRead, ReadyService};
 pub use ready_teams::{READY_TEAMS, ReadyTeam, TeamBot};
 pub use routines::Proof;
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
@@ -313,6 +316,8 @@ pub struct Settings {
     pub public_only: bool,
     /// An origin of this machine taken for a page of the web, to test waiting for one with.
     pub watched_origin: Option<String>,
+    /// An origin of this machine taken for a service read by its key, to test with.
+    pub keyed_origin: Option<String>,
 }
 
 /// Where the attached files are kept when no other folder is given, inside the data folder.
@@ -364,6 +369,7 @@ impl Settings {
             call_times: CallTimes::default(),
             public_only: false,
             watched_origin: None,
+            keyed_origin: None,
         }
     }
 }
@@ -531,7 +537,7 @@ impl Core {
         let public_only = Http::public().map_err(|_| CoreError::Crypto)?;
         let (notices, happened) = Notices::new(
             http.clone(),
-            public_only,
+            public_only.clone(),
             settings.telegram_api,
             settings.whatsapp_api,
             settings.address,
@@ -571,6 +577,8 @@ impl Core {
             connectors: Connectors::new(
                 http,
                 Http::guarded().map_err(|_| CoreError::Crypto)?,
+                public_only,
+                settings.keyed_origin,
                 settings.connector_stale_after,
                 settings.connector_kept_for,
                 settings.sign_in_lasts,

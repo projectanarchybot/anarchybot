@@ -327,6 +327,8 @@
     {"type": "setNewBot", "engine": "acp", "model": "@a:"},
     {"type": "putSecret", "id": "a", "name": "n", "agentIds": []},
     {"type": "putConnector", "id": "a", "name": "n", "address": "a", "on": true},
+    {"type": "testConnector", "id": "a", "address": "a", "byKey": {"reads": [{"name": "n", "path": "/n", "brings": "b"}]}},
+    {"type": "readyServices"},
     {"type": "signIn", "id": "a"},
     {"type": "linkTeam", "conversationId": "a", "linked": "file", "app": null},
     {"type": "finishSignIn", "address": "a"},

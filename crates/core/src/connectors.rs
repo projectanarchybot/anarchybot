@@ -10,8 +10,12 @@ use std::{
     time::Duration,
 };
 
+use anarchy_engine::Action;
 use anarchy_store::{Connector, ConnectorError, ConnectorId, ConnectorUse, StoreError};
-use anarchy_tools::{Address, Http, McpError, McpServer, McpTool, Oauth, ToolReply};
+use anarchy_tools::{
+    Address, ByKey, Challenge, Http, KeyedProblem, KeyedServer, McpError, McpServer, McpTool,
+    Oauth, ToolReply,
+};
 use serde_json::Value;
 use tokio::{
     task::JoinSet,
@@ -29,12 +33,47 @@ const RETRY_AFTER: Duration = Duration::from_secs(30);
 const FIRST_LOOK: Duration = Duration::from_secs(3);
 pub(crate) const LONGEST_KEY: usize = 4_000;
 
+/// What is on the other side of a connector.
+pub(crate) enum Server {
+    Mcp(McpServer),
+    /// A service that is only looked at, by its key.
+    Keyed(KeyedServer),
+}
+
+impl Server {
+    pub(crate) fn challenge(&self) -> Option<Challenge> {
+        match self {
+            Self::Mcp(server) => server.challenge(),
+            Self::Keyed(_) => None,
+        }
+    }
+
+    pub(crate) async fn tools(&self) -> Result<Vec<McpTool>, McpError> {
+        match self {
+            Self::Mcp(server) => server.tools().await,
+            Self::Keyed(server) => Ok(server.tools()),
+        }
+    }
+
+    pub(crate) fn only_looks(&self) -> bool {
+        matches!(self, Self::Keyed(_))
+    }
+}
+
+/// What a use of a tool of a connected app does, as the policy judges it.
+fn action(only_looks: bool, connector: String, tool: String) -> Action {
+    match only_looks {
+        true => Action::Lookup { connector, tool },
+        false => Action::Connector { connector, tool },
+    }
+}
+
 /// A connector that is on.
 pub(crate) struct Link {
     pub(crate) id: ConnectorId,
     pub(crate) name: String,
     pub(crate) address: Address,
-    pub(crate) server: McpServer,
+    pub(crate) server: Server,
     /// The person gave it a key, so it never signs in.
     pub(crate) typed_key: bool,
     pub(crate) held: Arc<Held>,
@@ -83,9 +122,29 @@ impl Link {
         if self.installed.swap(renewals, Ordering::AcqRel) != renewals {
             let tokens = login.as_ref().and_then(|login| login.tokens.as_ref());
             let token = tokens.map(|tokens| Zeroizing::new(tokens.access.clone()));
-            self.server.set_key(token);
+            if let Server::Mcp(server) = &self.server {
+                server.set_key(token);
+            }
         }
         renewals
+    }
+
+    pub(crate) fn action(&self, tool: &str) -> Action {
+        let only_looks = self.server.only_looks();
+        action(only_looks, self.name.clone(), tool.to_owned())
+    }
+
+    /// Of a service read by its key, whose tools are known without asking: what was last seen of
+    /// it. `false` for one that has to be asked.
+    fn known(&self, error: Option<ConnectorError>) -> bool {
+        let Server::Keyed(server) = &self.server else {
+            return false;
+        };
+        let mut seen = self.seen();
+        seen.tools = Some(server.tools().into());
+        seen.error = error;
+        seen.at = Some(Instant::now());
+        true
     }
 
     /// Whether it asks the person to sign in.
@@ -111,6 +170,10 @@ pub(crate) struct Connectors {
     links: Mutex<HashMap<ConnectorId, Arc<Link>>>,
     /// For the addresses of documents of others, when signing in.
     pub(crate) guarded: Http,
+    /// For services read by their key: a name only leads to the web.
+    pub(crate) public: Http,
+    /// See [`crate::Settings::keyed_origin`].
+    pub(crate) keyed_origin: Option<String>,
     logins: Mutex<HashMap<ConnectorId, Arc<Held>>>,
     pub(crate) flows: Mutex<Flows>,
     pub(crate) sign_in_lasts: Duration,
@@ -125,6 +188,8 @@ impl Connectors {
     pub(crate) fn new(
         http: Http,
         guarded: Http,
+        public: Http,
+        keyed_origin: Option<String>,
         stale_after: Duration,
         kept_for: Duration,
         sign_in_lasts: Duration,
@@ -132,6 +197,8 @@ impl Connectors {
         Self {
             http,
             guarded,
+            public,
+            keyed_origin,
             logins: Mutex::default(),
             flows: Mutex::default(),
             sign_in_lasts,
@@ -146,6 +213,15 @@ impl Connectors {
     fn links(&self) -> MutexGuard<'_, HashMap<ConnectorId, Arc<Link>>> {
         // Nothing done under this lock can panic.
         self.links.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// [`Link::action`] of the one with this id. One that is not linked is taken to write.
+    pub(crate) fn action_of(&self, id: &ConnectorId, tool: &str) -> Action {
+        let link = self.links().get(id).cloned();
+        link.map_or_else(
+            || action(false, String::new(), tool.to_owned()),
+            |link| link.action(tool),
+        )
     }
 
     fn set(&self, id: ConnectorId, link: Option<Arc<Link>>) {
@@ -205,7 +281,9 @@ impl Inner {
                 Ok(link) => {
                     self.connectors
                         .set(connector.id.clone(), Some(Arc::clone(&link)));
-                    self.refresh(connector.id, link);
+                    if !link.known(connector.error) {
+                        self.refresh(connector.id, link);
+                    }
                 }
                 Err(error) => log("could not use a connector", &error),
             }
@@ -233,8 +311,18 @@ impl Inner {
         };
         let typed_key = key.is_some();
         let address = address(&connector.address)?;
-        let key = key.map(|key| Zeroizing::new(key.expose().to_owned()));
-        let server = McpServer::new(self.connectors.http.clone(), address.clone(), key);
+        let server = match &connector.by_key {
+            Some(by_key) => {
+                let by_key: ByKey = serde_json::from_str(by_key)
+                    .map_err(|_| CoreError::Invalid("what may be read of it cannot be used"))?;
+                Server::Keyed(self.keyed_server(&connector.address, by_key, key.as_ref())?)
+            }
+            None => {
+                let key = key.map(|key| Zeroizing::new(key.expose().to_owned()));
+                let http = self.connectors.http.clone();
+                Server::Mcp(McpServer::new(http, address.clone(), key))
+            }
+        };
         let link = Arc::new(Link {
             id: connector.id.clone(),
             name: connector.name.clone(),
@@ -332,12 +420,16 @@ impl Inner {
             }
             Err(error) => log("could not count the use of a connector", &error),
         }
+        let server = match &link.server {
+            Server::Mcp(server) => server,
+            Server::Keyed(server) => return self.look_up(link, server, tool, arguments).await,
+        };
         let seen_token = self.authorize(link, None).await;
-        let mut done = link.server.call(tool, arguments).await;
+        let mut done = server.call(tool, arguments).await;
         // Nothing was done, so it is safe to ask again.
         if done == Err(McpError::Unauthorized) && link.held.has_token().await {
             self.authorize(link, Some(seen_token)).await;
-            done = link.server.call(tool, arguments).await;
+            done = server.call(tool, arguments).await;
         }
         let failed = match done {
             Ok(reply) => return reply,
@@ -353,6 +445,29 @@ impl Inner {
             }
         }
         ToolReply::failed(format!("{}: {failed}.", link.name))
+    }
+
+    /// Reads a service by its key. A key refused is kept to be shown, until it is taken again.
+    async fn look_up(
+        &self,
+        link: &Arc<Link>,
+        server: &KeyedServer,
+        tool: &str,
+        arguments: &Value,
+    ) -> ToolReply {
+        let (mut reply, problem) = server.call(tool, arguments).await;
+        if reply.ok || problem == Some(KeyedProblem::Refused) {
+            let error = (!reply.ok).then_some(ConnectorError::Refused);
+            let changed = std::mem::replace(&mut link.seen().error, error) != error;
+            if changed {
+                self.note(link.id.clone(), link).await;
+                self.tell(Event::Connectors);
+            }
+        }
+        if !reply.ok {
+            reply.text = format!("{}: {}", link.name, reply.text);
+        }
+        reply
     }
 
     /// Takes the tools away from a link that has to be signed in again.
@@ -472,7 +587,7 @@ impl Inner {
         if failed {
             stale_after = stale_after.min(RETRY_AFTER);
         }
-        if age.is_some_and(|age| age >= stale_after) {
+        if !link.server.only_looks() && age.is_some_and(|age| age >= stale_after) {
             self.refresh(id.clone(), Arc::clone(&link));
         }
         if let Some(tools) = tools {
@@ -506,7 +621,7 @@ fn count(tools: &[McpTool]) -> u32 {
 }
 
 /// What the key of a connector is sealed under. No secret nor engine key can have it.
-fn key_id(id: &ConnectorId) -> String {
+pub(crate) fn key_id(id: &ConnectorId) -> String {
     format!("connector:{id}")
 }
 
@@ -561,6 +676,41 @@ impl Core {
         key: Option<Secret>,
         on: bool,
     ) -> Result<(), CoreError> {
+        self.keep_connector(id, name, address, key, on, None).await
+    }
+
+    /// [`Core::put_connector`] of a service that is only looked at, by its key. One that has no
+    /// `by_key` keeps the kind it was.
+    ///
+    /// # Errors
+    ///
+    /// As [`Core::put_connector`], and when the address is not one of the web over https, there
+    /// is no key, or something of what may be read cannot be used.
+    pub async fn put_keyed_connector(
+        &self,
+        id: ConnectorId,
+        name: &str,
+        address: &str,
+        key: Option<Secret>,
+        on: bool,
+        by_key: ByKey,
+    ) -> Result<(), CoreError> {
+        by_key.check().map_err(CoreError::Invalid)?;
+        let by_key = serde_json::to_string(&by_key)
+            .map_err(|_| CoreError::Invalid("what may be read of it cannot be used"))?;
+        self.keep_connector(id, name, address, key, on, Some(by_key))
+            .await
+    }
+
+    async fn keep_connector(
+        &self,
+        id: ConnectorId,
+        name: &str,
+        address: &str,
+        key: Option<Secret>,
+        on: bool,
+        by_key: Option<String>,
+    ) -> Result<(), CoreError> {
         let inner = &self.inner;
         let name = named(name)?;
         let address = address.trim().to_owned();
@@ -600,11 +750,29 @@ impl Core {
             tools: kept.as_ref().and_then(|kept| kept.tools),
             error: kept.as_ref().and_then(|kept| kept.error),
             signed_in: false,
+            by_key: by_key.or_else(|| before.as_ref().and_then(|one| one.by_key.clone())),
         };
-        let link = if on {
-            let link = inner.link(&connector, Arc::clone(&held)).await?;
+        // Of a service read by its key, one that is off is checked all the same.
+        let link = match on || connector.by_key.is_some() {
+            true => Some(inner.link(&connector, Arc::clone(&held)).await?),
+            false => None,
+        };
+        let link = if let Some(link) = link.filter(|_| on) {
             // Refusing is an answer, kept to be shown. Silence is not one.
-            if inner.ask(&link).await.map_err(kind) == Err(ConnectorError::Offline) {
+            let silent = match &link.server {
+                Server::Keyed(server) => {
+                    let tried = server.check().await;
+                    let problem = tried.first().and_then(|(_, problem)| *problem);
+                    link.known(
+                        (problem == Some(KeyedProblem::Refused)).then_some(ConnectorError::Refused),
+                    );
+                    matches!(problem, Some(KeyedProblem::Offline | KeyedProblem::Slow))
+                }
+                Server::Mcp(_) => {
+                    inner.ask(&link).await.map_err(kind) == Err(ConnectorError::Offline)
+                }
+            };
+            if silent {
                 return Err(CoreError::Offline);
             }
             let seen = link.seen();
