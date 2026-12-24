@@ -110,23 +110,25 @@ fun Talk(
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { denied = !it }
 
+    // The gesture and the effect keep what they were given the first time.
+    val now by rememberUpdatedState(voice)
+
     /** Listens, unless something has to be answered first. */
     fun begin(how: Talking) {
         denied = false
         when {
-            voice == "off" -> installing = true
+            now == "off" -> installing = true
             activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
                 permission.launch(Manifest.permission.RECORD_AUDIO)
             else -> talking = how
         }
     }
-    val start by rememberUpdatedState(::begin)
     // The shortcut of the icon starts listening at once, never behind the lock.
     val locked = activity.graph.locked
     LaunchedEffect(activity.talking, voice != null, locked) {
         if (!activity.talking || voice == null || locked) return@LaunchedEffect
         activity.talking = false
-        start(Talking.Dictate)
+        begin(Talking.Dictate)
     }
 
     val mic: @Composable () -> Unit = {
@@ -140,7 +142,7 @@ fun Talk(
                 .pointerInput(Unit) {
                     detectTapGestures(onPress = {
                         val pressed = SystemClock.uptimeMillis()
-                        start(Talking.Hold)
+                        begin(Talking.Hold)
                         if (talking != Talking.Hold) return@detectTapGestures
                         val released = tryAwaitRelease()
                         if (talking == Talking.Hold) {
@@ -153,7 +155,7 @@ fun Talk(
                     contentDescription = w.talk
                     // A screen reader has no holding down.
                     onClick {
-                        start(Talking.Dictate)
+                        begin(Talking.Dictate)
                         true
                     }
                 },
