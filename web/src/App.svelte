@@ -6,8 +6,6 @@
   import { narrow, provideApp, type App } from './lib/app.svelte'
   import { refuseStrayFiles } from './lib/files'
   import { arrived, fetchRest, later, lazy } from './lib/lazy'
-  import { OPENING } from './opening/motion'
-  import { leave, openUp } from './opening/play'
   import { panelPart } from './panels/load'
   import { conversationHref } from './lib/route'
   import { remembered } from './lib/storage'
@@ -85,10 +83,14 @@
 
   onMount(fetchRest)
 
+  // Asked for along with the program and not part of it: the first screen does not wait for the way the logo opens it.
+  const opening = import('./opening/play')
+  /** Takes the logo of the opening away at once. */
+  const leave = () => document.getElementById('opening')?.remove()
   /** There is a first screen to draw: the logo of the opening gives way to it once it is there. */
   const ready = $derived(workspace !== undefined || app.link.state === 'signedOut')
   $effect(() => {
-    if (ready) void arrived().then(openUp)
+    if (ready) void Promise.all([opening, arrived()]).then(([{ openUp }]) => openUp(), leave)
     else if (app.link.state === 'offline') leave()
   })
 
@@ -380,7 +382,7 @@
 {:else if app.link.state === 'offline'}
   <!-- Nothing to show yet, and the connection keeps being tried. The logo stays where the opening had it. -->
   <main class="grid h-full grid-rows-[1fr_auto_1fr] justify-items-center p-4 text-center">
-    <div class="row-start-2 flex"><Logo size={narrow.current ? OPENING.side.narrow : OPENING.side.wide} /></div>
+    <div class="opening-logo row-start-2 flex"><Logo /></div>
     <div class="flex w-full max-w-80 flex-col items-center gap-4 self-start pt-6">
       <h1 class="text-18 font-semibold">{t.unreachable}</h1>
       <p class="text-muted">{t.checkProgram}</p>

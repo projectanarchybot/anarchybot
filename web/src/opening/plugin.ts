@@ -41,8 +41,16 @@ function style(): string {
 }`,
   )
   return `
-#opening {
+/* The second is the logo of a screen that takes the place of the opening: where and as big as the opening had it. */
+#opening,
+.opening-logo {
   --unit: calc(${OPENING.side.narrow}px / ${side});
+}
+.opening-logo > svg {
+  width: calc(var(--unit) * ${side});
+  height: calc(var(--unit) * ${side});
+}
+#opening {
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -51,7 +59,8 @@ function style(): string {
   pointer-events: none;
 }
 @media (width >= 820px) {
-  #opening {
+  #opening,
+  .opening-logo {
     --unit: calc(${OPENING.side.wide}px / ${side});
   }
 }

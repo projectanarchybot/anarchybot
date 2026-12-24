@@ -5,12 +5,6 @@ import { OPENING, reach, scene, STEPS, type Circle } from './motion'
 
 let over = false
 
-/** Takes the opening away at once, for a screen that has the logo in the same place. */
-export function leave(): void {
-  over = true
-  document.getElementById('opening')?.remove()
-}
-
 /** Opens the app out of the logo. Only the first call does anything. */
 export function openUp(): void {
   const opening = document.getElementById('opening')
