@@ -124,7 +124,12 @@ private fun LimitSheet(
 
     fun written(amount: Double?) = amount?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
 
-    fun read(typed: String) = typed.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0 }
+    fun read(typed: String) =
+        typed
+            .trim()
+            .replace(',', '.')
+            .toDoubleOrNull()
+            ?.takeIf { it >= 0 }
 
     fun valid(typed: String) = typed.isBlank() || read(typed) != null
 
