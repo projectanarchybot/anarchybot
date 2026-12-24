@@ -19,7 +19,6 @@ use futures_util::{
     SinkExt, StreamExt,
     stream::{SplitSink, SplitStream},
 };
-use serde::Deserialize;
 use tokio::{
     sync::mpsc,
     time::{Instant, interval_at, timeout},
@@ -29,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     App,
     access::Place,
+    figures,
     hub::{Inbox, Out, Tab},
     session::Session,
     wire::{Command, Numbered, Request},
@@ -42,12 +42,6 @@ const START_WITHIN: Duration = Duration::from_secs(10);
 const GOODBYE: Duration = Duration::from_secs(1);
 /// A request of a tab that takes this long goes to the log.
 const SLOW: Duration = Duration::from_millis(500);
-
-#[derive(Deserialize)]
-struct Kind<'a> {
-    #[serde(rename = "type")]
-    kind: &'a str,
-}
 
 pub(crate) async fn serve(
     app: Arc<App>,
@@ -206,9 +200,10 @@ async fn read(
         let began = Instant::now();
         let ((), questions) = counting(session.handle(request, command)).await;
         let took = began.elapsed();
+        session.app.figures.count(&text, took);
         if took >= SLOW {
             // Only what it was, since the rest is what the person wrote.
-            let kind = serde_json::from_str(&text).map_or("", |Kind { kind }| kind);
+            let kind = figures::kind_of(&text);
             tracing::warn!(kind, ?took, questions, "a request of a tab took long");
         }
     }

@@ -6,16 +6,20 @@ use std::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     },
+    time::Duration,
 };
 
-use anarchy_store::Engine;
+use anarchy_store::{Engine, Language, PersonId, PushSubscription};
 use anyhow::{Context, Result};
 use axum::{Router, routing::get};
-use engine_lab::{Serving, Team, sha256_hex};
+use engine_lab::{FakeAway, PUSH_KEYS, Serving, Team, sha256_hex};
+use tokio::time::sleep;
 
 use super::fake;
 
 const NEW: &str = "99.0.0";
+/// Time enough for a second notice to come, if there were one.
+const SETTLED: Duration = Duration::from_millis(500);
 /// What comes as the newer program, which starts nowhere.
 const BROKEN: &[u8] = b"not a program";
 
@@ -49,12 +53,26 @@ async fn makers() -> Result<(Serving, Arc<AtomicUsize>)> {
 }
 
 #[tokio::test]
-async fn a_newer_version_that_does_not_start_is_told_and_not_tried_again() -> Result<()> {
+async fn a_newer_version_that_does_not_start_is_told_once_and_not_tried_again() -> Result<()> {
     let (site, asked_for) = makers().await?;
+    let away = FakeAway::start().await?;
     let team = Team::start_with(fake(), 4, |settings| {
         settings.tool_site = Some(site.origin.clone());
+        settings.push_service = Some(away.origin().to_owned());
     })
     .await?;
+    let browser_id = team
+        .core
+        .add_extension([3; 32], "browser".to_owned(), PersonId::owner())
+        .await?;
+    let subscription = PushSubscription {
+        browser_id,
+        endpoint: away.endpoint("ok"),
+        p256dh: PUSH_KEYS.0.to_owned(),
+        auth: PUSH_KEYS.1.to_owned(),
+        language: Language::Pt,
+    };
+    team.core.subscribe(subscription).await?;
 
     team.core.keep_tools_in_day().await?;
     team.core.keep_tools_in_day().await?;
@@ -69,5 +87,8 @@ async fn a_newer_version_that_does_not_start_is_told_and_not_tried_again() -> Re
     assert_eq!(claude.failed.as_deref(), Some(NEW));
     assert_eq!(claude.changed_at, None);
     assert_eq!(asked_for.load(Ordering::Relaxed), 1);
+    away.first_push("ok").await?;
+    sleep(SETTLED).await;
+    assert_eq!(away.pushed("ok").len(), 1);
     Ok(())
 }

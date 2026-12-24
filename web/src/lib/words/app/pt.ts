@@ -26,6 +26,7 @@ const pt = {
   channelAnswers: 'Respostas e lembretes',
   channelOpen: 'Ligação aberta',
   openNotice: 'Esperando avisos',
+  openAway: 'O servidor não responde há 10 minutos',
   queued: 'Vai quando a conexão voltar',
   noRequests: 'Nenhum pedido espera você.',
   whereRefused: 'O aparelho não deixou ver onde você está.',

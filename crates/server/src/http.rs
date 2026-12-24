@@ -16,7 +16,7 @@ use axum::{
 use crate::{
     App,
     access::{self, Door, Place},
-    apps, attachments, browsing, calls, connection, entry, extension, files,
+    apps, attachments, browsing, calls, connection, entry, extension, figures, files,
     form_page::{self, FORMS},
     moving::{self, EXPORT},
     noting, oauth,
@@ -90,6 +90,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route("/browser/{id}", get(browser_of))
         .route(EXTENSION, get(extension::socket))
         .route(HEALTH, get(entry::health))
+        .route("/figures", get(figures::numbers))
         .route(SESSION, sign_in.get(entry::session))
         // Read as it arrives and held to its own limit.
         .route(FILES, post(attachments::upload))

@@ -12,6 +12,10 @@ tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "sign
 [target.'cfg(unix)'.dependencies]
 nix = { workspace = true, features = ["fs"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# The memory of the machine, which there is no file to read from.
+sysinfo = { workspace = true, features = ["system"] }
+
 [target.'cfg(windows)'.dependencies]
 # Pipes a child inherits, which the standard library only makes for its three streams.
 interprocess = { version = "2", default-features = false }

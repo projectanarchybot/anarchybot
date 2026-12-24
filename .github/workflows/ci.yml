@@ -192,6 +192,11 @@ jobs:
         run: target/release/measure server 5000
       - name: Search among a hundred thousand messages
         run: target/release/measure search 50000
+      - name: What counting a command for the numbers of the server adds
+        run: target/release/measure figures 1000
+      - name: Fifty people and twenty bots at once, for a minute
+        if: runner.os == 'Linux'
+        run: target/release/measure load 100000
       - name: Looking for plans that clash
         run: target/release/measure clashes 5000
       - name: What keeping every change, to go back to a moment, adds to a write

@@ -564,7 +564,7 @@ export class LiveServer implements Connection {
     this.#waiting.delete(reply.request)
     const { frame, asker, sent } = waiting
     if (sent !== undefined) this.#quality.delays = [...this.#quality.delays.slice(1 - DELAYS), performance.now() - sent]
-    const { error, reason = 'server' } = reply
+    const { error, reason = 'server', code } = reply
     if (error !== undefined) console.warn(`the server refused to ${frame.type}: ${error}`)
 
     if (!asker) {
@@ -573,7 +573,7 @@ export class LiveServer implements Connection {
     }
     const field = (ANSWERED_IN as Partial<Record<Command['type'], keyof typeof reply>>)[frame.type]
     const value = field && reply[field]
-    if (error !== undefined) asker.reject(new Refusal(reason, error))
+    if (error !== undefined) asker.reject(new Refusal(reason, error, code))
     else if (field && value === undefined) asker.reject(new Refusal('server', `the reply came without ${field}`))
     else {
       // Only a choice is remembered between visits, not whatever each tab happens to show.

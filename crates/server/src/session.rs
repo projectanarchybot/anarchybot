@@ -22,7 +22,7 @@ use tokio_util::task::AbortOnDropHandle;
 use crate::{
     App,
     access::Place,
-    folders, general, http,
+    errors, folders, general, http,
     hub::{Moment, Tab},
     inside::InsideCommand,
     named::{self, Thing},
@@ -2177,6 +2177,7 @@ pub(crate) fn refused(request: u64, reason: Reason, why: &str) -> Utf8Bytes {
         refusal: Some(Refusal {
             error: why.to_owned(),
             reason,
+            code: matches!(reason, Reason::Server).then(|| errors::note(why.to_owned())),
         }),
         payload: None,
     })
@@ -2205,14 +2206,16 @@ fn refusal(error: &CoreError) -> Refusal {
         CoreError::Store(StoreError::NoRoom(_)) => Reason::NoRoom,
         _ => Reason::Server,
     };
+    let (error, code) = explain(error);
     Refusal {
-        error: explain(error),
+        error,
         reason,
+        code,
     }
 }
 
-/// What the person can correct is told as it is. The rest is only for the log.
-fn explain(error: &CoreError) -> String {
+/// What the person can correct is told as it is. The rest is recorded under a code.
+fn explain(error: &CoreError) -> (String, Option<String>) {
     match error {
         CoreError::Invalid(_)
         | CoreError::Folder
@@ -2228,10 +2231,10 @@ fn explain(error: &CoreError) -> String {
             | StoreError::Changed
             | StoreError::NoRoom(_)
             | StoreError::Refused(_),
-        ) => error.to_string(),
+        ) => (error.to_string(), None),
         _ => {
-            tracing::error!(error = error as &dyn std::error::Error, "a request failed");
-            "the server could not do this".to_owned()
+            let code = errors::note(errors::cause(error));
+            ("the server could not do this".to_owned(), Some(code))
         }
     }
 }

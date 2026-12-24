@@ -574,6 +574,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | CareCommand::SetToolsInDay { .. }
             | CareCommand::Checkup
             | CareCommand::Repair { .. }
+            | CareCommand::SetAwayAddress { .. }
+            | CareCommand::SetFigures { .. }
+            | CareCommand::Report
             | CareCommand::AppKeys
             | CareCommand::RemoveAppKey { .. }
             | CareCommand::AppAsks { .. }

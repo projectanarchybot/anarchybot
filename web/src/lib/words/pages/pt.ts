@@ -3442,6 +3442,27 @@ const pt = {
       repair: 'Consertar',
       note: 'Antes de consertar, mostra o que vai fazer.',
       open: 'Abrir',
+      server: {
+        since: 'Ligado desde',
+        room: 'Espaço livre',
+        memory: 'Memória em uso',
+        working: 'Bots trabalhando',
+        copy: 'Última cópia',
+        fall: 'Última queda',
+        never: 'Nenhuma ainda',
+        none: 'Nenhuma',
+        of: (part: string, all: string) => `${part} de ${all}`,
+        fromTo: (from: string, to: string) => `de ${from} até ${to}`,
+        away: 'Avisar quando ficar fora',
+        change: 'Mudar',
+        changeAway: 'Mudar o aviso de quando ficar fora',
+        off: 'Desligado',
+        unanswered: (address: string) => `Não respondeu: ${address}`,
+        address: 'Endereço que espera um sinal',
+        awayHelp: 'A cada 5 minutos vai um sinal, sem nada seu. Deixe vazio para desligar.',
+        figures: 'Números para programas',
+        figuresHelp: 'Para quem cuida do servidor com um programa',
+      },
       problems: {
         backup: {
           title: (days: number | undefined) =>

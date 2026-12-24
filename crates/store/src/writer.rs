@@ -19,11 +19,13 @@ const BATCH: usize = 256;
 /// Runs inside the transaction, and leaves behind what to do once it is saved.
 type Job = Box<dyn FnOnce(&mut Transaction<'_>) -> Reply + Send>;
 type Reply = Box<dyn FnOnce(Result<(), Arc<rusqlite::Error>>)>;
+/// Runs with no transaction around it, with what is kept of the moments.
+type Lone = Box<dyn FnOnce(&mut Connection, &mut Option<Keeping>) + Send>;
 
 enum Work {
     Change(Job),
-    /// Begins a moment in this folder, from which the database can be put back.
-    Keep(PathBuf, oneshot::Sender<Result<(), StoreError>>),
+    /// What cannot be done inside a transaction. The changes asked meanwhile wait their turn.
+    Alone(Lone),
 }
 
 /// The only one that changes the database: a thread that owns the connection.
@@ -93,10 +95,37 @@ impl Writer {
             .map_err(|_| StoreError::Stopped)
     }
 
+    /// Begins a moment in this folder, from which the database can be put back.
     pub(crate) async fn keep(&self, folder: PathBuf) -> Result<(), StoreError> {
+        self.alone(|connection, keeping| keep(connection, keeping, folder))
+            .await
+    }
+
+    /// Gives back to the system the room that removed rows left in the file.
+    pub(crate) async fn compact(&self) -> Result<(), StoreError> {
+        self.alone(|connection, keeping| {
+            connection.execute_batch("VACUUM")?;
+            // Every page moved: the moment kept until now is of another file.
+            keeping
+                .as_mut()
+                .map_or(Ok(()), |keeping| keeping.begin(connection))
+        })
+        .await
+    }
+
+    async fn alone(
+        &self,
+        work: impl FnOnce(&mut Connection, &mut Option<Keeping>) -> Result<(), StoreError>
+        + Send
+        + 'static,
+    ) -> Result<(), StoreError> {
         let (sender, answer) = oneshot::channel();
+        // Whoever asked may have given up waiting.
+        let work: Lone = Box::new(move |connection, keeping| {
+            drop(sender.send(work(connection, keeping)));
+        });
         self.jobs
-            .send(Work::Keep(folder, sender))
+            .send(Work::Alone(work))
             .map_err(|_| StoreError::Stopped)?;
         answer.await.map_err(|_| StoreError::Stopped)?
     }
@@ -126,10 +155,7 @@ fn write_all(mut connection: Connection, waiting: &mpsc::Receiver<Work>) {
     let mut next = None;
     while let Some(work) = next.take().or_else(|| waiting.recv().ok()) {
         match work {
-            Work::Keep(folder, answer) => {
-                // Whoever asked may have given up waiting.
-                drop(answer.send(keep(&mut connection, &mut keeping, folder)));
-            }
+            Work::Alone(work) => work(&mut connection, &mut keeping),
             Work::Change(first) => {
                 let at = moments::now();
                 // Dropping the jobs tells whoever waits that they were not done.

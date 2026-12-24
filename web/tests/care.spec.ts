@@ -21,6 +21,7 @@ test('what fills the disk is shown, and what can be made again is cleaned', asyn
   const space = card(page, 'Espaço')
   await expect(space).toContainText('38 de 120 GB')
   await expect(space).toContainText('Só sai o que dá para fazer de novo.')
+  await expect(space.getByRole('listitem').filter({ hasText: 'Ivo' })).toContainText('12 GB')
   await space.getByRole('button', { name: 'Limpar 3 GB' }).click()
   await expect(space.getByRole('button', { name: /^Limpar/ })).toHaveCount(0)
   await expect(space).toContainText('35 de 120 GB')
@@ -72,6 +73,25 @@ test('a check says what is in order, and a repair is shown before it is done', a
   await expect(checkup).not.toContainText('O backup não roda')
   await checkup.getByRole('button', { name: 'Verificar' }).click()
   await expect(checkup).toContainText('12 coisas em ordem')
+})
+
+test('how the server is stands with the check, and what tells of it is turned on there', async ({ page }) => {
+  await open(page)
+  const checkup = card(page, 'Tudo certo?')
+  await expect(checkup).toContainText('82 GB de 120 GB')
+  await expect(checkup).toContainText('de hoje, 7:40 até hoje, 8:05')
+  await checkup.getByRole('button', { name: 'Mudar o aviso de quando ficar fora' }).click()
+  const asked = dialog(page, 'Avisar quando ficar fora')
+  await asked.getByRole('textbox', { name: 'Endereço que espera um sinal' }).fill('https://vigia.example.com/casa')
+  await clean(page)
+  await asked.getByRole('button', { name: 'Salvar' }).click()
+  await expect(checkup).toContainText('https://vigia.example.com/casa')
+  await checkup.getByRole('switch', { name: 'Números para programas' }).check()
+  const made = dialog(page, 'Números para programas')
+  await expect(made).toContainText('/figures')
+  await clean(page)
+  await made.getByRole('button', { name: 'Fechar' }).last().click()
+  await expect(checkup.getByRole('switch', { name: 'Números para programas' })).toBeChecked()
 })
 
 test('another program gets a key, is told what it asked and loses the access', async ({ page }) => {

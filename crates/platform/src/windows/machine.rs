@@ -36,6 +36,19 @@ fn disk_of(folder: &Path, told: fn(&sysinfo::Disk) -> u64) -> io::Result<u64> {
         .ok_or_else(|| io::ErrorKind::NotFound.into())
 }
 
+/// The memory in use and all there is. `None` where the system does not say.
+#[must_use]
+pub fn memory_use() -> Option<(u64, u64)> {
+    let all = memory()?;
+    Some((all.saturating_sub(memory_left()?), all))
+}
+
+/// Which program takes what is not told here.
+#[must_use]
+pub fn memory_of_own() -> Vec<(String, u64)> {
+    Vec::new()
+}
+
 /// All the memory of the machine, where it can be told.
 #[must_use]
 pub fn memory() -> Option<u64> {

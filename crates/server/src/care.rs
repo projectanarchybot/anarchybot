@@ -1,18 +1,22 @@
 //! What keeps the server well: what the owner asks about it, and what it looks at by itself.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, atomic::Ordering},
+    time::Duration,
+};
 
 use anarchy_core::{CoreError, ToolState, Who};
 use anarchy_store::{
     AgentId, AppAsk, AppKey, ConnectorId, ConnectorUse, Engine, RestorePoint, StoreError, earliest,
 };
+use anarchy_tools::Address;
 use serde::Serialize;
 use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
-    App, apps, checkup, going_back, now,
+    App, apps, checkup, errors, going_back, now, pulse,
     session::Session,
     space,
     wire::{CareCommand, Payload},
@@ -44,6 +48,15 @@ pub(crate) enum Care {
     },
     ConnectorUses {
         uses: Vec<Used>,
+    },
+    Figures {
+        /// The one time it is shown, when the numbers were just turned on.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
+        address: String,
+    },
+    Report {
+        text: String,
     },
 }
 
@@ -210,10 +223,50 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
             core.set_tools_in_day(on).await?;
             tools(app).await
         }
-        CareCommand::Checkup => Ok(Care::Checkup(checkup::look(app, who, now()).await?)),
+        CareCommand::Checkup => checked(app, who).await,
         CareCommand::Repair { check } => {
             checkup::repair(app, who, check).await?;
-            Ok(Care::Checkup(checkup::look(app, who, now()).await?))
+            checked(app, who).await
+        }
+        CareCommand::SetAwayAddress { address } => {
+            let address = address.map(|written| written.trim().to_owned());
+            let address = address.filter(|written| !written.is_empty());
+            if let Some(written) = &address {
+                let tested = app.tested_origin.as_deref();
+                let may =
+                    Address::parse(written).is_ok_and(|address| pulse::may_call(&address, tested));
+                if !may {
+                    return Err(CoreError::Invalid("give a public address of the web"));
+                }
+            }
+            core.set_away_address(address).await?;
+            app.pulse.unanswered.store(false, Ordering::Relaxed);
+            app.pulse.changed.notify_one();
+            checked(app, who).await
+        }
+        CareCommand::SetFigures { on } => {
+            let made = if on {
+                Some(apps::new_key().map_err(|_| CoreError::Crypto)?)
+            } else {
+                None
+            };
+            let (key, hash) = made.unzip();
+            core.set_figures_key(hash).await?;
+            app.figures.turn(on);
+            Ok(Care::Figures {
+                key,
+                address: format!("{}/figures", app.access.address()),
+            })
+        }
+        CareCommand::Report => {
+            let mut about = vec![format!("started {}", errors::when(app.pulse.started))];
+            about.extend(app.pulse.fall.map(|fall| {
+                let (from, to) = (errors::when(fall.from), errors::when(fall.to));
+                format!("last fall {from} to {to}")
+            }));
+            Ok(Care::Report {
+                text: errors::report(&about),
+            })
         }
         CareCommand::AppKeys => keys(app).await,
         CareCommand::MakeAppKey { name, bots, until } => {
@@ -249,9 +302,14 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
     }
 }
 
+async fn checked(app: &App, who: &Who) -> Result<Care, CoreError> {
+    Ok(Care::Checkup(checkup::look(app, who, now()).await?))
+}
+
 async fn space_of(app: &App) -> Result<Care, CoreError> {
     let (folders, old) = (app.folders.clone(), app.core.old_tool_versions());
-    let measured = tokio::task::spawn_blocking(move || folders.measure(&old)).await;
+    let said = app.core.said_by_bot().await?;
+    let measured = tokio::task::spawn_blocking(move || folders.measure(&old, &said)).await;
     let measured = measured.map_err(|_| StoreError::Stopped)?;
     Ok(Care::Space(measured.map_err(StoreError::from)?))
 }

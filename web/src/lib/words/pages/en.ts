@@ -3428,6 +3428,27 @@ const en: PageWords = {
       repair: 'Repair',
       note: 'Before repairing, it shows what it will do.',
       open: 'Open',
+      server: {
+        since: 'On since',
+        room: 'Free room',
+        memory: 'Memory in use',
+        working: 'Bots working',
+        copy: 'Last copy',
+        fall: 'Last fall',
+        never: 'None yet',
+        none: 'None',
+        of: (part, all) => `${part} of ${all}`,
+        fromTo: (from, to) => `from ${from} to ${to}`,
+        away: 'Tell when it is away',
+        change: 'Change',
+        changeAway: 'Change the notice of when it is away',
+        off: 'Off',
+        unanswered: (address) => `Did not answer: ${address}`,
+        address: 'Address that waits for a sign',
+        awayHelp: 'A sign goes every 5 minutes, with nothing of yours. Leave it empty to turn it off.',
+        figures: 'Numbers for programs',
+        figuresHelp: 'For who keeps the server with a program',
+      },
       problems: {
         backup: {
           title: (days) =>

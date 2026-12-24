@@ -174,6 +174,7 @@ const pt = {
     notListening: 'Nada responde nesta porta.',
     ownPort: 'Essa porta é do próprio anarchy.',
   } as Record<Reason, string>,
+  errorCode: (code: string) => `Código ${code}.`,
   notDelivered: (why: string) => `Não foi enviado. ${why}`,
   changes: 'Mudanças',
   addedRemoved: (added: number, removed: number) => `${added} linhas entraram, ${removed} saíram`,

@@ -30,6 +30,8 @@ mod files;
 mod forms;
 #[path = "server/general.rs"]
 mod general;
+#[path = "server/health.rs"]
+mod health;
 #[path = "server/history.rs"]
 mod history;
 #[path = "server/https.rs"]

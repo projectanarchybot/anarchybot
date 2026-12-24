@@ -13,6 +13,7 @@
   import { more } from '../ui/moreIcons'
   import Spinner from '../ui/Spinner.svelte'
   import Window from '../ui/Window.svelte'
+  import ServerFacts from './ServerFacts.svelte'
 
   /** What only the person can put right, and the screen where. */
   const PUT_RIGHT_AT: Partial<Record<CheckKind, SettingsGroup>> = { claude: 'modelos', codex: 'modelos', signIn: 'modelos', apps: 'conectores' }
@@ -60,6 +61,7 @@
       {/each}
     </ul>
     <p class="text-13 text-muted">{t.care.checkup.note}</p>
+    {#if found.server}<ServerFacts server={found.server} onchange={(next) => (found = next)} oncheck={check} />{/if}
   {/if}
 </SettingsCard>
 

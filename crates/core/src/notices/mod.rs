@@ -115,6 +115,12 @@ pub(crate) enum Happened {
     Spent(f64),
     /// The disk of the server is nearly full.
     DiskFilling,
+    /// The memory of the machine is nearly full.
+    MemoryFilling(Most),
+    /// The server is back from a stop nobody asked for.
+    CameBack { from: i64, to: i64 },
+    /// A newer version of this tool did not pass its trial.
+    ToolKept(&'static str),
     /// Something on the panel of a team left what is usual.
     OutOfUsual {
         name: String,
@@ -122,6 +128,18 @@ pub(crate) enum Happened {
         agent_id: AgentId,
         about: String,
     },
+}
+
+/// What takes most of the memory of the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Most {
+    Bots,
+    Browser,
+    Voice,
+    Program,
+    Others,
+    /// The system did not say what each program takes.
+    Unknown,
 }
 
 /// What there is to tell of a flow.
@@ -153,6 +171,12 @@ enum Kind {
     NearLimit,
     LimitReached,
     DiskFilling,
+    MemoryFilling(Most),
+    CameBack {
+        from: DateTime,
+        to: DateTime,
+    },
+    ToolKept,
     Reminder,
     /// A bot rings for the person, who marked what it is about.
     Calling,
@@ -174,7 +198,12 @@ impl Kind {
             | Self::Flow(_)
             | Self::GaveUp(_)
             | Self::Away => kinds.routines,
-            Self::NearLimit | Self::LimitReached | Self::DiskFilling => kinds.limit,
+            Self::NearLimit
+            | Self::LimitReached
+            | Self::DiskFilling
+            | Self::MemoryFilling(_)
+            | Self::CameBack { .. }
+            | Self::ToolKept => kinds.limit,
             Self::Reminder => kinds.reminders,
             // Each of them was wanted when it was held, and a call by who marked it.
             Self::Held(_) | Self::Calling => true,
@@ -290,6 +319,9 @@ impl Notice {
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
             (None, Kind::Calling) => ("calling".to_owned(), "#/".to_owned()),
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::MemoryFilling(_)) => ("memory".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::CameBack { .. }) => ("away".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::ToolKept) => ("tools".to_owned(), "#/configuracoes".to_owned()),
             // One that fails to start has no conversation.
             (None, _) => ("routines".to_owned(), "#/rotinas".to_owned()),
         }
@@ -570,6 +602,22 @@ impl Inner {
                 Notice::of(kind, PROGRAM)
             }
             Happened::DiskFilling => Notice::of(Kind::DiskFilling, PROGRAM),
+            Happened::MemoryFilling(most) => Notice::of(Kind::MemoryFilling(most), PROGRAM),
+            Happened::CameBack { from, to } => {
+                let zone = self.zone_of(Some(PersonId::owner())).await?.0;
+                let at = |time| {
+                    Timestamp::from_millisecond(time)
+                        .unwrap_or_default()
+                        .to_zoned(zone.clone())
+                        .datetime()
+                };
+                let kind = Kind::CameBack {
+                    from: at(from),
+                    to: at(to),
+                };
+                Notice::of(kind, PROGRAM)
+            }
+            Happened::ToolKept(name) => Notice::of(Kind::ToolKept, name),
         };
         // One that keeps nothing is told of nowhere else: the notice would carry what was said.
         let quiet = notice
@@ -920,6 +968,13 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::NearLimit => words.near_limit,
         Kind::LimitReached => words.limit_reached,
         Kind::DiskFilling => words.disk_filling,
+        Kind::MemoryFilling(most) => words.memory_filling[most as usize],
+        Kind::ToolKept => words.tool_kept,
+        Kind::CameBack { from, to } => {
+            let [out, back] = words.away_from_to;
+            let (from, to) = (from.strftime(words.time), to.strftime(words.time));
+            return format!("{out} {from} {back} {to}.");
+        }
         Kind::Reminder => words.reminder,
         Kind::Calling => words.calling,
         Kind::OutOfUsual => words.out_of_usual,

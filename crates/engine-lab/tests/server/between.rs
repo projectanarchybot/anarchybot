@@ -14,16 +14,25 @@ use super::{
 };
 
 /// The program as a person runs it, over folders of its own. It ends when this is dropped.
-struct Process {
+pub(super) struct Process {
     host: String,
     tab: Tab,
-    _program: Child,
-    _folders: Folders,
+    program: Child,
+    folders: Folders,
 }
 
 impl Process {
     async fn start() -> Result<Self> {
-        let folders = Folders::new()?;
+        Self::over(Folders::new()?).await
+    }
+
+    /// Ends the program with no goodbye, as a fall does.
+    pub(super) async fn kill(mut self) -> Result<Folders> {
+        self.program.kill().await?;
+        Ok(self.folders)
+    }
+
+    pub(super) async fn over(folders: Folders) -> Result<Self> {
         let root = folders.root.path();
         let program = Path::new(env!("CARGO_BIN_EXE_fake-cli"))
             .with_file_name(format!("anarchy-bot{}", std::env::consts::EXE_SUFFIX));
@@ -72,8 +81,8 @@ impl Process {
         Ok(Self {
             host: host.to_owned(),
             tab,
-            _program: program,
-            _folders: folders,
+            program,
+            folders,
         })
     }
 

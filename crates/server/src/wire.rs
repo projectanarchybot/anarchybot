@@ -1404,6 +1404,16 @@ pub(crate) enum CareCommand {
     Repair {
         check: Check,
     },
+    /// Where signs of life go; none stops them.
+    SetAwayAddress {
+        address: Option<String>,
+    },
+    /// Turning them on makes a new key.
+    SetFigures {
+        on: bool,
+    },
+    /// What went wrong, for the person to read before giving it to anybody.
+    Report,
     AppKeys,
     MakeAppKey {
         name: String,
@@ -1560,6 +1570,9 @@ pub(crate) struct Refusal {
     /// In English, for the log. The screen writes its own words from the reason.
     pub(crate) error: String,
     pub(crate) reason: Reason,
+    /// What the person can tell someone who looks at the record of the server.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]

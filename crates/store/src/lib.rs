@@ -89,6 +89,7 @@ mod schema;
 mod search;
 mod secrets;
 mod seen_folders;
+mod server_state;
 mod shares;
 mod sharing;
 mod shelf;
