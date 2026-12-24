@@ -215,7 +215,7 @@ fun AboutScreen(
                                         pages,
                                         fact,
                                         origin(fact),
-                                        { write(PageCommands.pinFact(fact.id, !fact.pinned)) },
+                                        { send(PageCommands.pinFact(fact.id, !fact.pinned)) },
                                     ) { menu = fact }
                                 }
                             }
@@ -332,10 +332,10 @@ fun AboutScreen(
     menu?.let { fact ->
         val choices =
             listOfNotNull(
-                Choice(pages.about_thatsIt, Icons.check) { write(PageCommands.confirmFact(fact.id)) }.takeIf { !fact.confirmed },
+                Choice(pages.about_thatsIt, Icons.check) { send(PageCommands.confirmFact(fact.id)) }.takeIf { !fact.confirmed },
                 Choice(pages.about_correct, Icons.pencil) { correcting = fact },
                 Choice(if (fact.pinned) pages.about_stopRemembering else pages.about_remember, Icons.pin) {
-                    write(PageCommands.pinFact(fact.id, !fact.pinned))
+                    send(PageCommands.pinFact(fact.id, !fact.pinned))
                 },
                 fact.conversation?.let { source ->
                     Choice(pages.about_seeConversation, Icons.messageCircle) { way.go(Place.Chat(source.id)) }

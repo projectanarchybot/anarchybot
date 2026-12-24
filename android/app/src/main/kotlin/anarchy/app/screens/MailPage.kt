@@ -171,7 +171,7 @@ fun MailScreen(
         mail.inbox
             ?.failed
             ?.takeIf { it.isNotEmpty() }
-            ?.let { failed -> item { Failure(pages.mailPage_failed(failed)) } }
+            ?.let { failed -> item { Failure(pages.mailPage_failed(failed.joinToString(", "))) } }
         if (sorted) {
             item {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

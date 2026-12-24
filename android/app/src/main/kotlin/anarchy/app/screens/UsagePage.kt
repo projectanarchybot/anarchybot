@@ -138,7 +138,7 @@ private fun Spent(
             val date = w.shortDay(month.atDay(at + 1))
             val told =
                 if (at + 1 == today) {
-                    pages.usagePage_today(date, amount(usage.days[at]))
+                    pages.usagePage_today(today.toString(), amount(usage.days[at]))
                 } else {
                     pages.usagePage_on(date, amount(usage.days[at]))
                 }

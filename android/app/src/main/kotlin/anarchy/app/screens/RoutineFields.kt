@@ -120,7 +120,7 @@ internal fun BotPick(
 }
 
 @Composable
-private fun Label(text: String) = Say(text, weight = FontWeight.Medium)
+private fun Named(text: String) = Say(text, weight = FontWeight.Medium)
 
 @Composable
 internal fun RoutineBody(
@@ -136,7 +136,7 @@ internal fun RoutineBody(
     val flow = draft.flowId
     // A watch is told by a bot: it runs no flow.
     if (draft.watch == null) {
-        Label(pages.routinesPage_target)
+        Named(pages.routinesPage_target)
         Segmented(
             pages.routinesPage_target,
             listOf("agent" to pages.routinesPage_targets_agent, "flow" to pages.routinesPage_targets_flow),
@@ -156,21 +156,21 @@ internal fun RoutineBody(
         WatchPart(draft, change)
     }
     if (flow != null) {
-        Label(pages.routinesPage_flow)
+        Named(pages.routinesPage_flow)
         val options = flows.map { it.id to it.name }.ifEmpty { listOf("" to pages.routinesPage_noFlows) }
         Pick(pages.routinesPage_flow, options, flow) { change(draft.copy(flowId = it)) }
     } else {
-        Label(pages.routinesPage_who)
+        Named(pages.routinesPage_who)
         BotPick(state, pages.routinesPage_who, draft.agentId) { change(draft.copy(agentId = it)) }
     }
     val asked = if (flow != null) pages.routinesPage_request else pages.routinesPage_task
-    Label(asked)
+    Named(asked)
     Field(draft.task, {
         change(draft.copy(task = it))
     }, pages.routinesPage_taskPlaceholder, Modifier.fillMaxWidth().testTag("routineTask"), lines = 3)
-    Label(pages.routinesPage_when)
+    Named(pages.routinesPage_when)
     WhenPart(draft.`when`) { change(draft.copy(`when` = it)) }
-    Label(pages.routinesPage_where)
+    Named(pages.routinesPage_where)
     Pick(
         pages.routinesPage_where,
         listOf("same" to pages.routinesPage_places_same, "new" to pages.routinesPage_places_new),
@@ -248,14 +248,14 @@ private fun WatchPart(
     val pages = pageWords()
     val watch = draft.watch ?: return
     val check = draft.check ?: return
-    Label(pages.watches_kind)
+    Named(pages.watches_kind)
     Segmented(
         pages.watches_kind,
         listOf("price" to pages.watches_kinds_price, "page" to pages.watches_kinds_page),
         watch.kind,
         { change(draft.copy(watch = watch.copy(kind = it, below = null))) },
     )
-    Label(pages.watches_address)
+    Named(pages.watches_address)
     Field(
         check.of,
         { change(draft.copy(check = check.copy(of = it))) },
@@ -263,7 +263,7 @@ private fun WatchPart(
         Modifier.fillMaxWidth(),
         keyboard = KeyboardType.Uri,
     )
-    Label(pages.watches_lookFor)
+    Named(pages.watches_lookFor)
     Field(
         watch.lookFor.orEmpty(),
         { change(draft.copy(watch = watch.copy(lookFor = it.take(LOOK_FOR_MOST).ifEmpty { null }))) },
@@ -275,7 +275,7 @@ private fun WatchPart(
     var typed by rememberSaveable { mutableStateOf(watch.below?.let { typedAmount(it.cents, w.language) }.orEmpty()) }
     // The currency of who reads, for a limit that has none yet.
     val currency = watch.below?.currency ?: if (w.language.startsWith("pt")) "BRL" else "USD"
-    Label(pages.watches_limit)
+    Named(pages.watches_limit)
     Field(
         typed,
         { written ->
@@ -312,7 +312,7 @@ private fun Rules(
         }
     }
     if (draft.watch == null) CheckPart(activity, state, draft, change)
-    Label(pages.routinesPage_until)
+    Named(pages.routinesPage_until)
     val until = draft.until
     Pick(
         pages.routinesPage_until,
@@ -353,7 +353,7 @@ private fun CheckPart(
             "page_answers" to pages.routinesPage_checks_page_answers,
             "page_changed" to pages.routinesPage_checks_page_changed,
         )
-    Label(pages.routinesPage_check)
+    Named(pages.routinesPage_check)
     Pick(pages.routinesPage_check, checks, check?.`when`.orEmpty()) { chosen ->
         // The same thing watched another way keeps what was said of it.
         val of = check?.takeIf { WATCHED[it.`when`] == WATCHED[chosen] }?.of.orEmpty()
