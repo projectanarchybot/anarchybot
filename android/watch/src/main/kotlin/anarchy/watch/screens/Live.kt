@@ -1,6 +1,7 @@
 // The live call, the meeting of a team, its record and what only the person can decide in it.
 package anarchy.watch.screens
 
+import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Meeting
 import anarchy.shared.contract.Point
 import anarchy.shared.generated.Icons
@@ -109,8 +110,10 @@ fun Here.CallScreen(conversationId: String) {
     }
 
     Screen(gap = if (agents.size > 1) 11.dp else 6.dp, side = 20.dp) {
-        if (agents.size > 1) {
-            meeting?.title?.let { Small(it) }
+        val group = agents.size > 1
+        val since = call?.since
+        if (group) {
+            meeting?.title?.let { title -> Small(since?.let { "$title, ${since(it)}" } ?: title) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 agents.take(4).forEach {
                     val speaking = it == meeting?.speaker
@@ -124,12 +127,18 @@ fun Here.CallScreen(conversationId: String) {
                 Strong(state.agent(it).name)
             }
         }
-        val since = call?.since
-        if (since == null) Small(w.call_states_calling) else Small(since(since), Colors.green, 15f)
+        if (since == null) {
+            Small(w.call_states_calling)
+        } else if (!group || meeting == null) {
+            Small(since(since), Colors.green, 15f)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             val muted = call?.muted == true
             Ball(Icons.micOff, if (muted) w.app_watch_unmute else w.app_watch_mute, if (muted) Colors.blue else Colors.field) {
                 call?.let { it.muted = !it.muted }
+            }
+            meeting?.takeIf { it.state == "going" }?.let { going ->
+                Ball(Icons.hand, w.meetings_pass, Colors.violet) { graph.tell { ask(Commands.passFloor(going.id)) {} } }
             }
             Ball(Icons.phoneOff, w.app_watch_hangUp, Colors.red) { call?.hangUp() }
         }

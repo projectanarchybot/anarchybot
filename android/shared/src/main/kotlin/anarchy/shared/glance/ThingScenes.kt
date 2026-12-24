@@ -15,6 +15,7 @@ import anarchy.shared.things.field
 import anarchy.shared.things.lines
 import anarchy.shared.things.missingFor
 import anarchy.shared.things.next
+import anarchy.shared.things.shoppingList
 import anarchy.shared.things.timesAWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -200,22 +201,13 @@ internal fun bill(
     )
 }
 
-/** The list of shopping among the lists: one named as such, or else the one with most in it. */
-private fun Input.shoppingList(): String {
-    val entries = things("entry")
-    val names = entries.map { it.list }.distinct()
-    return names.firstOrNull { it.lowercase(words.locale) in words.things_shopping }
-        ?: names.maxByOrNull { name -> entries.count { it.list == name } }
-        ?: words.things_shoppingList
-}
-
 private fun Input.entries(list: String): List<Item> = things("entry").filter { it.list == list } + added(list)
 
 internal fun menu(input: Input): Scene {
     val w = input.words
     val meals = input.things("meal").filter { it.doneAt == null }
     val dinner = meals.firstOrNull { it.date == input.today }
-    val list = input.shoppingList()
+    val list = shoppingList(input.things("entry"), w)
     val missing = missingFor(meals, input.entries(list), input.today)
     val lines = missing.joinToString("\n")
     val add = Key(w.app_addToList, Tap.Do(Act(Deed.Add, lines, "entry", title = lines, list = list)), strong = true)
@@ -231,7 +223,7 @@ internal fun menu(input: Input): Scene {
 
 internal fun shopping(input: Input): Scene {
     val w = input.words
-    val list = input.shoppingList()
+    val list = shoppingList(input.things("entry"), w)
     val all = input.entries(list).sortedWith(compareBy<Item> { it.doneAt == null }.thenBy { it.createdAt })
     val rows =
         all.take(MOST_ROWS).map { entry ->

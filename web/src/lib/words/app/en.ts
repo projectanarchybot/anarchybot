@@ -244,6 +244,12 @@ const en: AppWords = {
     run: 'Run',
     done: 'Done',
     notDone: 'To do',
+    goesToShopping: 'Goes to the shopping list',
+    goesToList: (name: string) => `Goes to the list ${name}`,
+    becomesReminder: 'Becomes a reminder',
+    inCategory: (what: string, category: string) => `${what}, in ${category}`,
+    right: 'Right',
+    change: 'Change',
   },
 }
 

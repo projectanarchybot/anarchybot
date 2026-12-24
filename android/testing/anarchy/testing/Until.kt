@@ -12,7 +12,11 @@ internal const val LOOK_MS = 100L
 /** What is written here comes back with the run. */
 fun outputs(): File {
     val given = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
-    return File(given ?: InstrumentationRegistry.getInstrumentation().targetContext.filesDir.path).apply { mkdirs() }
+    return File(
+        given ?: InstrumentationRegistry
+            .getInstrumentation()
+            .targetContext.filesDir.path,
+    ).apply { mkdirs() }
 }
 
 fun keep(

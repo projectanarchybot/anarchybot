@@ -113,6 +113,7 @@ fun Here.More() {
         ) = Line(name, onClick = { open(page) }, leading = { AppIcon(app) })
 
         row(w.call_phone, "conversas", Page.Calls)
+        Entry(w.things_note, Icons.notebookPen, Colors.yellow) { open(Page.Note) }
         if (items.any { it.kind == "task" && it.stage == "todo" }) row(appName("quadro"), "quadro", Page.Board)
         row(appName("rotinas"), "rotinas", Page.Routines)
         row(appName("automacoes"), "automacoes", Page.Automations)

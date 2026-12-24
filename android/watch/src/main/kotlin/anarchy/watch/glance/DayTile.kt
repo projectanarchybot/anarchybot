@@ -89,6 +89,9 @@ class DayTile : TileService() {
         return TileBuilders.Tile
             .Builder()
             .setFreshnessIntervalMillis(tomorrow.toMillis())
+            // Never empty: an older renderer asks for the pictures apart, and the library finds them
+            // only by a version that has one. Its own hash of the pictures is added to it.
+            .setResourcesVersion("1")
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(column.build()))
             .build()
     }

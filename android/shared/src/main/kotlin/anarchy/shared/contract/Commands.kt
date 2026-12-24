@@ -68,6 +68,7 @@ val COMMANDS_SENT =
         "checkup",
         "undoAdjustment",
         "pair",
+        "meetingPass",
     )
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
@@ -439,6 +440,9 @@ object Commands {
     }
 
     fun checkup() = plain("checkup")
+
+    /** The turn of a meeting goes on to the next. */
+    fun passFloor(meetingId: String) = plain("meetingPass") { put("id", meetingId) }
 
     fun undoAdjustment(id: String) = plain("undoAdjustment") { put("id", id) }
 
