@@ -17,7 +17,8 @@
   })
   const step = $derived(run.steps[at])
   const failed = $derived(step?.state === 'failed')
-  const agent = $derived(step?.agentId ? app.agent(step.agentId) : undefined)
+  // Only the step of a bot fails or is late.
+  const agent = $derived(app.agent(step?.agentId ?? ''))
   const heir = $derived(step?.heir ? app.agent(step.heir) : undefined)
 
   // A refusal is already logged by the connection, and the step stays as it was.
@@ -33,8 +34,8 @@
         <h2 class="text-16 font-semibold">{failed || !step.deadline ? t.flows.failedTitle(name) : t.flows.lateTitle(name, step.deadline.minutes)}</h2>
         <p class="text-13 text-muted">
           {#if failed}
-            {[step.why && t.flows.why[step.why], step.tried && agent && t.flows.triedAgain(agent.name)].filter(Boolean).join(' ')}
-          {:else if agent}
+            {[step.why && t.flows.why[step.why], step.tried && t.flows.triedAgain(agent.name)].filter(Boolean).join(' ')}
+          {:else}
             {t.flows.stillAt(agent.name)}
           {/if}
         </p>

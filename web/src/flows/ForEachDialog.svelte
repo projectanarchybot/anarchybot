@@ -27,14 +27,16 @@
   let firstAlone = $state(true)
   let picker = $state<HTMLInputElement>()
 
-  app.ask({ type: 'flowSources', flowId }).then(
-    (latest) => {
-      sources = latest
-      const [table] = latest.tables
-      chosen = table ? `table:${table.id}` : latest.lists.length > 0 ? 'list:0' : ''
-    },
-    () => (sources = { tables: [], lists: [] }),
-  )
+  $effect(() => {
+    app.ask({ type: 'flowSources', flowId }).then(
+      (latest) => {
+        sources = latest
+        const [table] = latest.tables
+        chosen = table ? `table:${table.id}` : latest.lists.length > 0 ? 'list:0' : ''
+      },
+      () => (sources = { tables: [], lists: [] }),
+    )
+  })
 
   const picked = $derived.by((): { source: ItemSource; name: string; about: string; rows: number } | undefined => {
     const [of, key] = chosen.split(':')
