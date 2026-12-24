@@ -113,6 +113,8 @@ test('a skill goes with one message only, and the room of the conversation is to
   await page.getByRole('button', { name: /^Espaço da conversa/ }).click()
   const room = page.getByRole('dialog', { name: '25% usado' })
   await expect(room.getByText('Nina ainda lê tudo daqui')).toBeVisible()
+  // Its text is checked for contrast once it has come in whole.
+  await room.evaluate((dialog) => Promise.all(dialog.getAnimations().map(({ finished }) => finished)))
   await clean(page)
   await room.getByRole('button', { name: 'Resumir agora' }).click()
   await expect(room.getByRole('status')).toHaveText('O resumo sai assim que der.')

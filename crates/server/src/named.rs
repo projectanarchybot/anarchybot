@@ -732,6 +732,8 @@ mod tests {
         "skillVersions",
         "restoreSkillVersion",
         "removeSkill",
+        "joinSkills",
+        "answerSkillFinding",
         "removeGroup",
         "acceptFlow",
         "removeFlow",

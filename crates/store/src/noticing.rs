@@ -28,7 +28,8 @@ const READ_SKILL: &str = "read_skill · ";
 /// Each conversation with something new of a person, and when it may be read. `?1` is the oldest
 /// time of last word looked at, `?2` how long quiet takes and `?3` how many messages are needed.
 /// A routine, an automation or a program that asks with a key is not the person speaking, nor is
-/// the text of a task given to a bot.
+/// the text of a task given to a bot. Grouped by the place of the person in what is selected: by
+/// name it would be the column of the mark, empty before the first reading.
 const DUE: &str = "SELECT c.id AS conversation, ifnull(m.person_id, 'owner') AS person,
         max(m.seq) AS seq,
         max(iif(c.shelved_at >= c.updated_at, c.updated_at, c.updated_at + ?2),
@@ -47,7 +48,7 @@ const DUE: &str = "SELECT c.id AS conversation, ifnull(m.person_id, 'owner') AS 
         AND NOT EXISTS (SELECT 1 FROM items i WHERE i.conversation_id = c.id
             AND i.stage IS NOT NULL
             AND m.text = rtrim(i.title || char(10, 10) || i.text, char(9, 10, 13, 32)))
-    GROUP BY c.id, person HAVING count(*) >= ?3";
+    GROUP BY c.id, 2 HAVING count(*) >= ?3";
 
 /// A conversation that went quiet with something new a person said in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
