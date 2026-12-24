@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToLog
@@ -125,6 +127,14 @@ class FlowsTest {
         button.performClick()
     }
 
+    /**
+     * Pressed as a screen reader does, for a button under a keyboard that changes from one field to
+     * the next: a finger aimed at it can land on what moves into its place.
+     */
+    private fun press(matcher: SemanticsMatcher) {
+        node(matcher and isEnabled()).performSemanticsAction(SemanticsActions.OnClick)
+    }
+
     /** By the arrow on the screen: the back of the system first closes the keyboard, when there is one. */
     private fun goBack() = tap(hasContentDescription(words.back))
 
@@ -193,8 +203,7 @@ class FlowsTest {
         everythingIsNamed()
         node(tag("address")).performTextInput("http://127.0.0.1:$port")
         node(tag("code")).performTextInput(requireNotNull(arguments.getString("code")) { "give the code" })
-        // The keyboard may still be over the button, where a finger would not find it.
-        reach(hasText(words.enter_button))
+        press(hasText(words.enter_button))
         await(hasText(words.noBot_title))
         picture("inicio-sem-bots")
     }
@@ -415,7 +424,7 @@ class FlowsTest {
         node(tag("calendarAddress")).performTextInput(calendar)
         node(hasContentDescription(words.linking_user)).performTextInput("ana")
         node(hasContentDescription(words.linking_password)).performTextInput("senha-do-app")
-        tap(hasText(words.linking_link))
+        press(hasText(words.linking_link))
         await(hasText("Reunião", substring = true))
         tap(tag("addEvent"))
         node(tag("eventName")).performTextInput("Dentista")
