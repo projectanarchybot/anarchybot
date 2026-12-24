@@ -156,8 +156,12 @@ class Door(
             client
                 .newCall(request(server, "/hear").url(url.build()).post(recording.toRequestBody()).build())
                 .execute()
-                .use { reply -> reply.takeIf { it.isSuccessful }?.body?.string() }
-        } catch (_: IOException) {
+                .use { reply ->
+                    android.util.Log.w("probe", "hear ${reply.code} ${recording.size}")
+                    reply.takeIf { it.isSuccessful }?.body?.string()
+                }
+        } catch (never: IOException) {
+            android.util.Log.w("probe", "hear failed ${recording.size}", never)
             null
         }
     }
