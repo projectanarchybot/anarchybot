@@ -2,7 +2,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
-  import type { KeptServer } from '../lib/protocol'
+  import type { KeptServer, Question } from '../lib/protocol'
   import SettingsCard from '../settings/SettingsCard.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -31,7 +31,7 @@
   const others = $derived(kept.filter((one) => one !== here))
   const shown = (address: string) => address.slice(address.indexOf('://') + 3)
 
-  function change(command: Parameters<typeof app.change>[0]) {
+  function change(command: Extract<Question, { type: 'keepServer' | 'forgetServer' }>) {
     void changing.run(async () => {
       await app.ask(command)
       await load()

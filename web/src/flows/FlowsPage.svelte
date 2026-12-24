@@ -90,6 +90,8 @@
     return going && !draft.dirty && going.steps.length === draft.steps.length ? going : undefined
   })
   const changes = $derived(draft !== undefined && !draft.proposed && app.participates)
+  const bots = $derived(choosable(workspace.agents))
+  const main = $derived(bots.find((one) => one.id === app.assistantId) ?? bots[0])
   const examples = $derived(
     bots.length === 0
       ? []
@@ -99,8 +101,6 @@
           return { key, agent: faceOf(SHAPES[key].who[0]!), name, detail: t.flows.steps(steps.length) }
         }),
   )
-  const bots = $derived(choosable(workspace.agents))
-  const main = $derived(bots.find((one) => one.id === app.assistantId) ?? bots[0])
 
   const latest = (list: Flow[]) => (flows = list)
 

@@ -5,10 +5,8 @@
   import { downloadJson } from '../lib/download'
   import { t } from '../lib/page-texts'
   import type { Agent } from '../lib/protocol'
-  import Alert from '../ui/Alert.svelte'
   import Ask from '../ui/Ask.svelte'
   import Bot from '../ui/Bot.svelte'
-  import Button from '../ui/Button.svelte'
   import CheckRow from '../ui/CheckRow.svelte'
   import LockNote from '../ui/LockNote.svelte'
 
@@ -35,7 +33,7 @@
     })
 </script>
 
-<Ask title={t.sharing.teamTitle} {onclose}>
+<Ask title={t.sharing.teamTitle} {onclose} accept={{ label: t.sharing.downloadBots(going.length), asking, run: going.length > 0 ? download : undefined }}>
   <div class="flex flex-col">
     {#each team as agent (agent.id)}
       <CheckRow
@@ -49,9 +47,4 @@
     {/each}
   </div>
   <LockNote text={t.sharing.teamNever} />
-  {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-  {#snippet actions()}
-    <Button look="quiet" onclick={onclose}>{t.cancel}</Button>
-    <Button look="strong" class="h-10 px-4.5" aria-busy={asking.busy} onclick={going.length > 0 ? download : undefined}>{t.sharing.downloadBots(going.length)}</Button>
-  {/snippet}
 </Ask>

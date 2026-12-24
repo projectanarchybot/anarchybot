@@ -14,7 +14,8 @@ test('a yes for this request lets the same pass until it ends', async ({ page, s
   await begin(page, 'use bash make ; bash make')
   const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
   await card.getByRole('button', { name: 'Só neste pedido' }).click()
-  await expect(said(page, 'yes yes')).toBeVisible()
+  // Each use says its own words, apart from the ones before the next.
+  await expect(said(page, 'yes')).toHaveCount(2)
   await settled(page, 2)
 
   await say(page, 'use bash make')

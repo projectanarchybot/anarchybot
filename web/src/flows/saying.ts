@@ -1,6 +1,7 @@
 /** What is under each step of the flow on screen, live while it goes on. */
 import { useApp } from '../lib/app.svelte'
 import { now } from '../lib/clock.svelte'
+import { t } from '../lib/page-texts'
 import type { FlowRun, Workspace } from '../lib/protocol'
 import { saidOf, type Said } from './flow'
 import type { Step } from './path'

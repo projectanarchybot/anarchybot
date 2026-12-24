@@ -58,10 +58,10 @@ const EXAMPLES: readonly { event: AutomationEvent; color: AgentColor; filters?: 
   { event: 'item_made', color: 'blue', filters: { kind: 'bill' } },
 ]
 
-/** None has a bot: the person says which before saving. */
-export function examples(id: string): { plan: AutomationPlan; color: AgentColor; does: string }[] {
+/** An example has no bot by itself: `agentId` is the one the person chose, where one was chosen already. */
+export function examples(id: string, agentId = ''): { plan: AutomationPlan; color: AgentColor; does: string }[] {
   return EXAMPLES.map(({ event, color, filters }, at) => {
     const words = t.automations.examples[at]!
-    return { color, does: words.does, plan: readyPlan(id, '', event, { ...words, task: words.does }, filters) }
+    return { color, does: words.does, plan: readyPlan(id, agentId, event, { ...words, task: words.does }, filters) }
   })
 }
