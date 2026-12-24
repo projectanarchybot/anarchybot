@@ -251,6 +251,19 @@ const opening = (button: string | RegExp) => async (page: Page) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
+/** A service only looked at, as far as `seen` shows: chosen, and with its key when one is given. */
+const looking = (seen: string, service?: RegExp, key?: string) => async (page: Page) => {
+  await press(page, 'Novo conector')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('radio', { name: 'Só consultar' }).check()
+  if (service) await press(page, service)
+  if (key) {
+    await dialog.getByLabel('Chave', { exact: true }).fill(key)
+    await press(page, 'Salvar')
+  }
+  await expect(dialog.getByText(seen)).toBeVisible()
+}
+
 /** The ready things as their drawing has them: one of the bots the person already has. */
 const readyPut = async (page: Page) => {
   await press(page, 'Pôr Estudo')
@@ -1305,6 +1318,15 @@ const screens: Screen[] = [
     { name: 'tablet-config-entrar', size: tablet },
     { name: 'celular-config-entrar', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/conectores', prepare: signingIn })),
+  ...[
+    { name: 'consulta-escolher', size: undefined, prepare: looking('O bot só olha') },
+    { name: 'celular-consulta-escolher', size: phone, prepare: looking('O bot só olha') },
+    { name: 'consulta-chave', size: undefined, prepare: looking('O que o bot pode ver', /^Hostinger/) },
+    { name: 'consulta-recusada', size: undefined, prepare: looking('recusou esta chave', /^Hostinger/, 'chave-errada') },
+    { name: 'consulta-parte', size: undefined, prepare: looking('3 de 4 funcionam', /^Hostinger/, 'chave-parcial') },
+    { name: 'celular-consulta-parte', size: phone, prepare: looking('3 de 4 funcionam', /^Hostinger/, 'chave-parcial') },
+    { name: 'consulta-outro', size: undefined, prepare: looking('O que ler', /^Outro serviço/) },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/conectores' })),
   { name: 'config-conector-conta', path: '/?scene=still#/configuracoes', prepare: opening(/^GitHub/) },
   { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },
   { name: 'config-limite', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
