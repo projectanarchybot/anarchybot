@@ -6,8 +6,11 @@ use std::{
     time::Duration,
 };
 
-use anarchy_store::{MailAccount, MailAccountId, MailAwaited, MailLook, MailNews, SourceError};
+use anarchy_store::{
+    MailAccount, MailAccountId, MailAwaited, MailLook, MailNews, PersonId, SourceError, Tally,
+};
 use anarchy_tools::{Criterion, MailBytes};
+use jiff::Timestamp;
 
 use super::reading::{INBOX, Place, Reference, headers};
 use crate::{
@@ -22,6 +25,8 @@ use crate::{
 const EVERY: Duration = Duration::from_secs(10 * 60);
 /// New messages told of in one look; what came before them is let go.
 const MOST_NEW: usize = 100;
+/// Messages of each inbox passed through a look at what already happened, the newest.
+const MOST_PAST: usize = 500;
 /// Characters of the title of a reminder.
 const TITLE: usize = 200;
 
@@ -41,6 +46,7 @@ fn told(account: &MailAccount, uid_validity: u32, message: &MailBytes) -> (MailN
         ("message", reference.written()),
     ]);
     let news = MailNews {
+        message_id: read.message_id,
         key: reference.written(),
         data,
     };
@@ -48,6 +54,38 @@ fn told(account: &MailAccount, uid_validity: u32, message: &MailBytes) -> (MailN
 }
 
 impl Inner {
+    /// Passes through a tally the messages of a person that arrived since `from`, as they would
+    /// have been told.
+    pub(crate) async fn mail_past(
+        self: &Arc<Self>,
+        person: PersonId,
+        from: i64,
+        tally: &mut Tally,
+    ) -> Result<(), CoreError> {
+        let since = Timestamp::from_millisecond(from).map_err(|_| CoreError::Invalid("no time"))?;
+        let since = since.strftime("%d-%b-%Y").to_string();
+        for account in self.store.mail_accounts(Some(person)).await? {
+            let mut session = self.session(&account).await?;
+            let selected = session.select(INBOX, false).await.map_err(super::refused)?;
+            let uids = session
+                .search(&[Criterion::Since(&since)])
+                .await
+                .map_err(super::refused)?;
+            let newest = &uids[uids.len().saturating_sub(MOST_PAST)..];
+            let found = session.headers(newest).await.map_err(super::refused)?;
+            session.done(self);
+            for message in &found {
+                let (news, _) = told(&account, selected.uid_validity, message);
+                let at = headers(&message.bytes).at;
+                // The server looks by days; the moment is looked at here.
+                if at >= from {
+                    tally.add(at, &news.data);
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// What is new in the inbox since the last look. Nothing is news at the first one, nor when
     /// the server numbers the messages again.
     async fn look(self: &Arc<Self>, account: &MailAccount) -> Result<MailLook, CoreError> {

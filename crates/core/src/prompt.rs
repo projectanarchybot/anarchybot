@@ -31,6 +31,9 @@ const OUTSIDE_DATA: &str = "What comes between <outside-data-…> marks came fro
 const BEFORE_SLOW: &str = "Before your first slow tool, say in one sentence what you will do; \
     give news after a minute, thrice at most. Quick answers need neither.";
 
+/// For whoever uses the simple mode, to whom these are noise.
+const PLAIN_WORDS: &str = "Show no folder paths or tool names.\n";
+
 /// What a session is told it is, as things stand now.
 pub(crate) fn briefing(agent: &Agent, memory: &str) -> Briefing {
     Briefing {
@@ -79,13 +82,17 @@ fn added<'a>(before: &str, now: &'a str) -> Vec<&'a str> {
 /// Who the agent is.
 pub(crate) fn instructions(agent: &Agent) -> String {
     let Agent {
-        profile, persona, ..
+        profile,
+        persona,
+        plain,
+        ..
     } = agent;
     let who = match persona {
         Some(persona) => assistant(profile, persona),
         None => teammate(profile),
     };
-    format!("{}\n{HOW_TO_SUGGEST}", who.trim_end())
+    let plain = if *plain { PLAIN_WORDS } else { "" };
+    format!("{}\n{plain}{HOW_TO_SUGGEST}", who.trim_end())
 }
 
 fn teammate(profile: &Profile) -> String {
@@ -654,6 +661,15 @@ pub(crate) fn from(author: &str, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mention::tests::agent;
+
+    #[test]
+    fn only_the_simple_mode_asks_for_no_paths_nor_tool_names() {
+        let mut bot = agent("Nina", "", "");
+        assert!(!instructions(&bot).contains(PLAIN_WORDS));
+        bot.plain = true;
+        assert!(instructions(&bot).contains(PLAIN_WORDS));
+    }
 
     fn line(author: Option<&str>, text: &str) -> Line {
         Line {

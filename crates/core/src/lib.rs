@@ -113,6 +113,7 @@ mod teams;
 mod tidying;
 mod together;
 mod toolbox;
+mod transcript;
 mod triggers;
 mod trusting;
 mod turn;
@@ -162,7 +163,7 @@ pub use acp_tools::{
 pub use adjusting::{Look, Setting};
 pub use agent_browser::{Browsing, bot_of_profile};
 pub use anarchy_browser::{Ask, Ending, Tab, Wanted};
-pub use anarchy_store::{Looking, Pace};
+pub use anarchy_store::{Looking, MapNote, Pace};
 pub use anarchy_tools::{ByKey, KeyedProblem, KeyedRead, LinkCard, ServiceProblem};
 pub use anarchy_voice::{
     ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,
@@ -227,6 +228,7 @@ pub use sites::{Brought, Kept, PutPassword};
 pub use skill_tidying::{JoinedText, SkillVerdict};
 pub use skills::import::{FoundSkill, ImportProblem};
 pub use teams::{TeamMember, TeamRequest};
+pub use transcript::Transcript;
 pub use uploads::{DEFAULT_LARGEST, Piece, Received, Sending};
 pub use vault::{Secret, Vault};
 pub use warm::Ahead;

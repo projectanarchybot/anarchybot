@@ -137,8 +137,10 @@
 {/snippet}
 
 {#snippet program()}
+  {#if general.now?.program || general.now?.map}
+    <ProgramCard {general} program={general.now.program} map={general.now.map} />
+  {/if}
   {#if general.now?.program}
-    <ProgramCard {general} program={general.now.program} />
     <RunningCard {general} running={general.now.running ?? []} />
   {/if}
 {/snippet}

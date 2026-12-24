@@ -19,7 +19,8 @@ const SELECT_AGENTS: &str = "SELECT id, name, role, instructions, engine, model,
     (SELECT group_concat(skill_id ORDER BY skill_id) FROM skill_agents
         WHERE agent_id = agents.id),
     tool_browser, chosen.calls_me, chosen.manner, chosen.length, chosen.remember, chosen.subjects,
-    tool_calendar, tool_mail, care, retired_at IS NOT NULL, paused_until, voice
+    tool_calendar, tool_mail, care, retired_at IS NOT NULL, paused_until, voice,
+    NOT EXISTS (SELECT 1 FROM preferences WHERE person_id = 'owner' AND advanced)
     FROM agents LEFT JOIN preferences AS chosen ON chosen.assistant_id = agents.id
     WHERE ?1 IS NULL OR id = ?1 ORDER BY created_at, id";
 
@@ -361,6 +362,7 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
         removed: row.get(14)?,
         retired: row.get(30)?,
         paused_until: row.get(31)?,
+        plain: row.get(33)?,
         persona: match row.get::<_, Option<String>>(22)? {
             Some(_) => Some(preferences::read_persona(row, 22)?),
             None => None,

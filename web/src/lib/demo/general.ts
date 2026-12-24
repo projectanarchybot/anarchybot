@@ -28,6 +28,7 @@ export class DemoGeneral {
     this.#now = {
       time: { zone: 'America/Sao_Paulo' },
       program: { version: '1.4', lookedAt: at(6, 0), selfUpdate: true, contained: false },
+      map: { on: true, sentAt: at(9, 12), next: { version: '1.4.1', system: 'linux', first: { day: true, week: false, month: false, ever: false } } },
       pace: { atOnce: null, automatic: 4, planFirst: true, learns: true, outsideOnTouch: true, shortcuts: true },
       defaults: counted(DEFAULTS, drawnBots(second), false),
       atWork: [{ agentId: 'tobias', title: 'conferindo os preços' }],
@@ -58,6 +59,9 @@ export class DemoGeneral {
         break
       case 'setSelfUpdate':
         now.program = { ...now.program!, selfUpdate: question.on }
+        break
+      case 'setUsageMap':
+        now.map = { ...now.map!, on: question.on }
         break
       case 'restart':
         now.program = { ...now.program!, busy: 'restarting' }

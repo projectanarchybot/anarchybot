@@ -92,6 +92,8 @@ fun planOf(automation: Automation): JsonObject =
             putJsonObject("with") { automation.filters.forEach { (field, value) -> put(field, JsonPrimitive(value)) } }
         }
         automation.onlyIf?.let { put("onlyIf", conditionOf(it)) }
+        automation.missing?.let { put("missing", it) }
+        automation.gather?.let { put("gather", it) }
         put("steps", stepsOf(automation.steps))
         put("ask", automation.ask)
         put("on", automation.on)

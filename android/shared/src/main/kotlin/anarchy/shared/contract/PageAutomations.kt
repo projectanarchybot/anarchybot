@@ -3,6 +3,7 @@ package anarchy.shared.contract
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 /**
  * A step of an automation or of a flow. In a flow one without a bot is of the person, and one still
@@ -55,6 +56,10 @@ data class Automation(
     /** What the event must carry. */
     @SerialName("with") val filters: Map<String, String> = emptyMap(),
     val onlyIf: Condition? = null,
+    /** With it, the run is for what did not happen by a day. Kept as it came: the page of the web is where it is chosen. */
+    val missing: JsonObject? = null,
+    /** How long what comes is waited for, kept as it came. */
+    val gather: String? = null,
     val steps: List<PathStep> = emptyList(),
     /** `always`, `outside` or `never`. */
     val ask: String = "outside",

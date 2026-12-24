@@ -28,7 +28,7 @@ const SAID = [
   'language', 'yesterday', 'today', 'back', 'remove', 'you', 'owner', 'ask', 'attach', 'send', 'settings', 'sections',
   'waitingForYou', 'openSearch', 'conversations', 'yourBots', 'createBot', 'groupsTitle', 'olderSubjects', 'mayISend',
   'apps', 'botState', 'agentState', 'askedBy', 'insteadOf', 'fromRoutine', 'fromApp', 'stepsDone', 'stepStatus', 'step',
-  'requestNames', 'pill', 'refusal', 'notDelivered', 'atTime', 'onDay', 'loadingOlder', 'onlyReading',
+  'requestNames', 'pill', 'refusal', 'unsent.said', 'atTime', 'onDay', 'loadingOlder', 'onlyReading',
   'conversationMenu', 'enter', 'homePage', 'requests', 'themes', 'settingsPage.groups', 'people.roles', 'form.name',
   'form.does', 'form.newAgent', 'attachments', 'authorize', 'authorizeAlways', 'authorizeTurn', 'sendingAnswer',
   'refuse', 'answers', 'goOn', 'stopHere', 'wants', 'appsPage.work', 'appsPage.life', 'appsPage.note', 'appsPage.search', 'appsPage.tip',

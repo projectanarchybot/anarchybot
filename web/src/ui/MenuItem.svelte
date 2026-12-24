@@ -24,9 +24,11 @@
     /** A line sets it apart from the one above. */
     ruled?: boolean
     href?: string
+    /** What the `href` leads to is a file to keep. */
+    download?: boolean
     onclick?: () => void
   }
-  let { name, icon, lead, sub, count, after, checked, expanded, news, danger, ruled, href, onclick }: Props = $props()
+  let { name, icon, lead, sub, count, after, checked, expanded, news, danger, ruled, href, download, onclick }: Props = $props()
 
   const look = $derived([
     'flex w-full items-center gap-3 rounded-2xl px-3.5 text-left font-medium hover:bg-field focus-visible:bg-field max-mid:gap-3.5 max-mid:text-16',
@@ -51,7 +53,7 @@
 <li>
   {#if ruled}<hr class="mx-3 my-1.5 border-line" />{/if}
   {#if href}
-    <a class={look} aria-current={checked ? 'true' : undefined} {href} {onclick}>{@render inside()}</a>
+    <a class={look} aria-current={checked ? 'true' : undefined} {href} download={download ? '' : undefined} {onclick}>{@render inside()}</a>
   {:else}
     <button type="button" class={look} aria-current={checked ? 'true' : undefined} aria-expanded={expanded} {onclick}>{@render inside()}</button>
   {/if}

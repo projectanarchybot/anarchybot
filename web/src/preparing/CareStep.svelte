@@ -23,6 +23,7 @@
   const settings = $derived(app.settings)
   const general = new GeneralSettings()
   const program = $derived(general.now?.program)
+  const map = $derived(general.now?.map)
   const asking = new Asking()
   let choosing = $state(false)
 
@@ -72,6 +73,12 @@
       <PlaceRow tall title={words.folder} detail={narrow.current ? upkeep.folder : words.folderHelp(upkeep.folder)}>
         {#snippet start()}<IconTile icon="folder" tone="yellow" />{/snippet}
         {#snippet end()}<Button class="h-11 px-4" onclick={() => (choosing = true)}>{words.change}</Button>{/snippet}
+      </PlaceRow>
+    {/if}
+    {#if map}
+      <PlaceRow tall title={t.usageMap.name} detail={t.usageMap.help}>
+        {#snippet start()}<IconTile icon="globe" tone="pink" />{/snippet}
+        {#snippet end()}<Switch aria-label={t.usageMap.name} bind:checked={() => map.on, (on) => void general.change({ type: 'setUsageMap', on })} />{/snippet}
       </PlaceRow>
     {/if}
   </ul>

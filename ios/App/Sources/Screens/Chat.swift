@@ -129,7 +129,7 @@ struct Chat: View {
                 sending(file)
             }
             if let refused = id.flatMap({ team.refused[$0] }) {
-                Failure(text: words.notDelivered(words.refusal[refused.reason] ?? refused.reason))
+                Failure(text: words.unsent_said(words.refusal[refused.reason] ?? refused.reason))
             }
             ForEach(activities, id: \.agentId) { activity in
                 Pill(agent: team.agent(activity.agentId), activity: activity) {
@@ -160,7 +160,7 @@ struct Chat: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if file.failed != nil {
-                Text(words.notDelivered("")).letters(Letters.s13).foregroundStyle(Tint.redInk)
+                Text(words.unsent_said("")).letters(Letters.s13).foregroundStyle(Tint.redInk)
                 IconButton(art: Icons.x, label: words.close, size: 32, drawn: 14) { graph.tell { $0.forget(file) } }
             }
         }

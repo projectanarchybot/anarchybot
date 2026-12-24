@@ -13,6 +13,7 @@ use crate::{
     NewMessage, News, OffReason, PersonId, Place, ProjectId, RoutineId, RoutineLearned, Sealed,
     Sent, Sight, Store, StoreError, TurnId, TurnState, Watch, WatchState,
     access::{owner_of_new, seen},
+    automations,
     conversations::{insert, receive},
     flows, recipes,
 };
@@ -442,6 +443,8 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn keep_check(&self, id: RoutineId, seen: Option<String>) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
+            // Against what was seen before, so ahead of keeping what was seen now.
+            automations::note_watch(connection, &id, seen.as_deref())?;
             let sql = "UPDATE routines SET check_seen = ?2 WHERE id = ?1";
             connection.execute(sql, params![id, seen])?;
             Ok(())

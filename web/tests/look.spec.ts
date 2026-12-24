@@ -929,6 +929,28 @@ function preparingScreens(): Screen[] {
   ]
 }
 
+/** Where the server telling that it exists is seen: the last step, the settings and what goes. */
+function mapScreens(): Screen[] {
+  const rows = async (page: Page) => {
+    const row = page.getByRole('switch', { name: 'Aparecer no mapa de uso' })
+    await row.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  }
+  const whatGoes = async (page: Page) => {
+    await rows(page)
+    await page.getByRole('button', { name: /^Ver o que vai/ }).click()
+    await appears('dialog', 'O que este servidor avisa')(page)
+  }
+  const settings = '/?scene=still#/configuracoes'
+  return [
+    { name: 'mapa-preparar', path: '/?scene=first', prepare: (page) => toStep(page, 5) },
+    { name: 'mapa-preparar-celular', path: '/?scene=first', size: phone, prepare: (page) => toStep(page, 5) },
+    { name: 'mapa-config', path: settings, prepare: rows },
+    { name: 'mapa-config-celular', path: settings, size: phone, prepare: rows },
+    { name: 'mapa-janela', path: settings, prepare: whatGoes },
+    { name: 'mapa-janela-celular', path: settings, size: phone, prepare: whatGoes },
+  ]
+}
+
 /** Every screen that needs a bot, on a server that has none yet. */
 function botlessScreens(): Screen[] {
   const said = (page: Page) => expect(page.getByText(/Nenhum bot ainda/).first()).toBeVisible()
@@ -1105,7 +1127,7 @@ const screens: Screen[] = [
   ...browsing(''),
   ...browsing('tablet-', tablet),
   ...browsing('celular-', phone),
-  ...preparingScreens(),
+  ...preparingScreens(), ...mapScreens(),
   ...botlessScreens(),
   ...contactScreens(),
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
@@ -1615,6 +1637,28 @@ async function looked(page: Page, name: string, problems: string[], expected?: R
 
   await faultless(page, problems, expected)
 }
+
+/** The automation of the receipts, or the school one, with what is opened over it. */
+const automationOpen = (name: string, ...presses: (string | RegExp)[]) => async (page: Page) => {
+  await page.getByRole('main').getByRole('link', { name: new RegExp(name) }).click()
+  for (const button of presses) await press(page, button)
+}
+screens.push(
+  ...[
+    { name: 'automacao-acontecimentos', prepare: automationOpen('Chega e-mail da escola', 'O que acontece: e-mail') },
+    { name: 'automacao-juntar', prepare: automationOpen('Chega e-mail da escola', 'Mais sobre Quando', 'Juntar vários em um') },
+    { name: 'automacao-nao-acontecer', prepare: automationOpen('Chega e-mail da escola', 'Mais sobre Quando', 'Se não acontecer') },
+    { name: 'automacao-passado', prepare: automationOpen('Chega e-mail da escola', 'Ver com o que já passou') },
+    { name: 'automacao-vezes', prepare: automationOpen('Mando foto de um recibo', /Funcionou 3 vezes/) },
+    {
+      name: 'automacao-desfazer',
+      prepare: async (page: Page) => {
+        await automationOpen('Mando foto de um recibo', /Funcionou 3 vezes/)(page)
+        await page.getByRole('button', { name: 'Desfazer' }).first().click()
+      },
+    },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=day#/automacoes', setup: atDrawingHour })),
+)
 
 const shopChosen = async (page: Page) => page.getByRole('button', { name: /^Loja na internet/ }).click()
 const panelShown = appears('heading', 'Faculdade')

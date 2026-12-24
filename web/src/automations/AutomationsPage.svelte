@@ -29,7 +29,9 @@
   $effect(() => {
     if (asked.value) changed = undefined
   })
-  const automations = $derived((changed ?? asked.value)?.list)
+  const shown = $derived(changed ?? asked.value)
+  const automations = $derived(shown?.list)
+  const own = $derived({ watches: shown?.watches ?? [], places: shown?.places ?? [] })
 
   /** The example being filled in. */
   let example = $state.raw<AutomationPlan>()
@@ -76,6 +78,7 @@
       {workspace}
       automation={selected}
       start={start ?? newPlan('', '')}
+      {own}
       address={told?.id === current ? told?.address : undefined}
       onaddress={(of, address) => (told = { id: of, address })}
       onchange={(next) => (changed = next)}

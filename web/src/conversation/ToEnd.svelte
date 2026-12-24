@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { t } from '../lib/page-texts'
+  import Count from '../ui/Count.svelte'
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
   import { requestCard } from './request'
@@ -22,6 +24,16 @@
   const writer = $derived(conversation.messages.findLast((message) => message.open)?.agentId)
 
   let requestIsBelow = $state(false)
+
+  /** The last message there was when the end was left: what is after it came meanwhile. */
+  const left = $derived.by(() => {
+    const shown = conversation
+    return untrack(() => shown.messages.at(-1)?.id)
+  })
+  const came = $derived.by(() => {
+    const at = conversation.messages.findLastIndex((message) => message.id === left)
+    return at < 0 ? 0 : conversation.messages.length - 1 - at
+  })
 
   $effect(() => {
     requestIsBelow = false
@@ -56,4 +68,8 @@
   {news}
   {#if !request}<span class="sr-only">{t.toEnd}</span>{/if}
   <Icon name={more.arrowDown} />
+  {#if came > 0}
+    <span class="sr-only">{t.cameMeanwhile(came)}</span>
+    <span class="absolute -top-1.5 -right-1.5" aria-hidden="true"><Count value={came} solid /></span>
+  {/if}
 </button>

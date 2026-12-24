@@ -144,7 +144,14 @@ impl Store {
                 WHERE id = ?1 AND conversation_id = ?2 AND agent_id IS NOT NULL";
             let (seq, agent, text): (i64, AgentId, String) =
                 of_message(connection, sql, &message_id, &conversation_id)?;
-            if holds_request(connection, seq, true)? {
+            // Sending an e-mail takes the sign: a thumbs up may have said yes to it, and when in
+            // doubt it is only a sign.
+            let sql = "SELECT EXISTS (SELECT 1 FROM approvals
+                WHERE message = ?1 AND answer IS NULL AND target <> 'mail_send')";
+            if connection
+                .prepare_cached(sql)?
+                .query_row([seq], |row| row.get(0))?
+            {
                 return Err(StoreError::Refused(
                     "a request is answered by its own buttons".to_owned(),
                 ));
@@ -625,12 +632,11 @@ fn of_message<A: FromSql, B: FromSql, C: FromSql>(
         .ok_or(StoreError::NotFound("message"))
 }
 
-fn holds_request(connection: &Connection, seq: i64, waiting: bool) -> rusqlite::Result<bool> {
-    let sql = "SELECT EXISTS (SELECT 1 FROM approvals WHERE message = ?1
-        AND (NOT ?2 OR answer IS NULL))";
+fn holds_request(connection: &Connection, seq: i64) -> rusqlite::Result<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM approvals WHERE message = ?1)";
     connection
         .prepare_cached(sql)?
-        .query_row(params![seq, waiting], |row| row.get(0))
+        .query_row([seq], |row| row.get(0))
 }
 
 /// Whether an answer is a question in words alone that nobody answered: the last thing said,
@@ -644,7 +650,7 @@ fn asks_plainly(
     let ends = plain(text)
         .trim_end_matches(|c: char| !c.is_alphanumeric() && !".!?:;".contains(c))
         .ends_with('?');
-    if !ends || holds_request(connection, seq, false)? {
+    if !ends || holds_request(connection, seq)? {
         return Ok(false);
     }
     let sql = "SELECT NOT EXISTS (SELECT 1 FROM messages WHERE conversation_id = ?1 AND seq > ?2)

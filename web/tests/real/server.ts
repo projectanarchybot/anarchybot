@@ -166,6 +166,14 @@ export async function talkingTo(page: Page, server: RealServer): Promise<void> {
   await turnVoiceOn(page, 'Falar')
 }
 
+/** A conversation with Nina, whose first message is `request`, once its answer is whole. */
+export async function talking(page: Page, server: RealServer, request: string): Promise<void> {
+  await enter(page, server)
+  await createAgent(page, 'Nina')
+  await begin(page, request)
+  await settled(page, 2)
+}
+
 /** A WAV file of 16-bit sound of one channel, recorded at `rate`. */
 export function wavFile(rate: number, sound: Int16Array): Buffer {
   const head = Buffer.alloc(44)

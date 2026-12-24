@@ -2,13 +2,14 @@
 //! events that are new, changed or about to start.
 
 use std::{
+    collections::BTreeMap,
     sync::{Arc, PoisonError},
     time::Duration,
 };
 
 use anarchy_store::{
     BEFORE, CalendarId, CalendarKind, CalendarObject, CalendarSource, CalendarSync, PersonId,
-    SourceError, StoreError,
+    SourceError, StoreError, Tally,
 };
 use anarchy_tools::{Address, FetchError};
 use jiff::tz::TimeZone;
@@ -70,6 +71,15 @@ impl Linked {
 fn window(at: i64) -> Window {
     let today = at - at.rem_euclid(DAY);
     (today - BACK, today + AHEAD)
+}
+
+/// How long before it starts an automation is told of an event.
+fn warned(with: &BTreeMap<String, String>) -> i64 {
+    let before = with.get(BEFORE);
+    let before = before
+        .and_then(|before| before.parse().ok())
+        .unwrap_or(SOON);
+    before.saturating_mul(MINUTE).clamp(0, AHEAD)
 }
 
 /// What an automation is told of an object that changed, read in the zone of its person.
@@ -278,6 +288,28 @@ impl Inner {
         Ok(())
     }
 
+    /// Passes through a tally the events that would have been told of between two moments.
+    pub(crate) async fn soon_past(
+        &self,
+        person: PersonId,
+        with: &BTreeMap<String, String>,
+        (from, to): (i64, i64),
+        tally: &mut Tally,
+    ) -> Result<(), CoreError> {
+        let before = warned(with);
+        let (zone, _) = self.zone_of(Some(person.clone())).await?;
+        let events = self
+            .events_between(person, &zone, from, to + before)
+            .await?;
+        for event in events.iter().filter(|event| event.day.is_none()) {
+            let at = event.start_at - before;
+            if (from..=to).contains(&at) {
+                tally.add(at, &told(event, &zone));
+            }
+        }
+        Ok(())
+    }
+
     /// What each automation that waits for an event is to be told between two instants: the
     /// moment, the event and its zone.
     async fn events_awaited(
@@ -287,11 +319,7 @@ impl Inner {
     ) -> Result<Vec<(i64, anarchy_store::AutomationId, CalendarEvent, TimeZone)>, CoreError> {
         let mut awaited = Vec::new();
         for listening in self.store.awaiting_events().await? {
-            let before = listening.with.get(BEFORE);
-            let before = before
-                .and_then(|before| before.parse().ok())
-                .unwrap_or(SOON);
-            let before = before.saturating_mul(MINUTE).clamp(0, AHEAD);
+            let before = warned(&listening.with);
             let (zone, _) = self.zone_of(Some(listening.person_id.clone())).await?;
             let events = self
                 .events_between(listening.person_id, &zone, after, until + before)

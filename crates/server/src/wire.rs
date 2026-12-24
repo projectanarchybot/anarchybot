@@ -3,6 +3,7 @@
 use anarchy_core::{BotDefaults, Pace, Retiring, Way, now};
 
 use crate::updating::{Busy, Problem};
+use crate::usage_map::MapState;
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
@@ -21,14 +22,15 @@ use anarchy_store::{
     FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group, GroupId,
     Handoff, Home, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Linked,
     ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
-    MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
-    MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
+    MailDraftId, MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend,
+    Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
     NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
-    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, Profile,
-    ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine,
-    RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign,
-    SitePasswordId, Skill, SkillDraft, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare,
-    Stage, Step, StepKind, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
+    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId,
+    Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId,
+    Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, Shape, Share, ShelfChange,
+    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillFinding, SkillId, SkillVersion,
+    SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust,
+    UsesBot, Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1085,6 +1087,34 @@ pub(crate) enum Command {
         automation: AutomationPlan,
         conversation_id: ConversationId,
     },
+    /// What a plan would have done with the events of the last 30 days.
+    AutomationPast {
+        automation: AutomationPlan,
+    },
+    /// The runs of an automation that ended, with what each did.
+    AutomationRuns {
+        id: AutomationId,
+    },
+    /// Takes one run back, once, and answers with what stayed.
+    UndoRun {
+        id: AutomationId,
+        run: i64,
+    },
+    /// Marks a place of the person by name. Answers with the automations.
+    MarkPlace {
+        name: String,
+        latitude: f64,
+        longitude: f64,
+    },
+    RemovePlace {
+        id: PlaceId,
+    },
+    /// Where the phone of the person is, which is compared with their places and not kept.
+    ReportPosition {
+        latitude: f64,
+        longitude: f64,
+        accuracy: f64,
+    },
     /// The memory of the project of the tab: its pages, the notes and what waits.
     Memory,
     MemoryPage {
@@ -1450,6 +1480,10 @@ pub(crate) enum GeneralCommand {
     SetSelfUpdate {
         on: bool,
     },
+    /// Whether the server says once a day that it exists.
+    SetUsageMap {
+        on: bool,
+    },
     /// Once no bot is at work, unless `atOnce`.
     Restart {
         at_once: bool,
@@ -1648,7 +1682,11 @@ pub(crate) enum Payload {
     Found(Vec<Found>),
     Usage(MonthUsage),
     Routines(Listed<Routine>),
-    Automations(Listed<Automation>),
+    Automations(Box<AutomationsShown>),
+    AutomationPast(Box<Tally>),
+    AutomationRuns(Vec<RunBack>),
+    /// What a run that was taken back left as it was.
+    RunLeft(Vec<RunEntry>),
     Calendars(Vec<CalendarSummary>),
     MailAccounts(Vec<MailAccountSummary>),
     Mail(MailList),
@@ -1839,6 +1877,15 @@ pub(crate) struct Listed<T> {
     pub(crate) public: bool,
 }
 
+/// The automations, with what else one of the person's may be set off by.
+#[derive(Debug, Serialize)]
+pub(crate) struct AutomationsShown {
+    #[serde(flatten)]
+    pub(crate) listed: Listed<Automation>,
+    pub(crate) watches: Vec<Watched>,
+    pub(crate) places: Vec<MarkedPlace>,
+}
+
 /// Told once: only the server keeps it, encrypted.
 #[derive(Debug, Serialize)]
 pub(crate) struct CallAddress {
@@ -1905,6 +1952,9 @@ pub(crate) struct General {
     pub(crate) at_work: Vec<AtWork>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) running: Vec<RunningProgram>,
+    /// Absent while there is nowhere to tell that the server exists.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) map: Option<MapState>,
 }
 
 #[derive(Debug, Serialize)]

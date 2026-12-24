@@ -4,6 +4,8 @@
 mod access;
 #[path = "server/assistant.rs"]
 mod assistant;
+#[path = "server/automations.rs"]
+mod automations;
 #[path = "server/backups.rs"]
 mod backups;
 #[path = "server/between.rs"]
@@ -80,6 +82,8 @@ mod team;
 mod terminal;
 #[path = "server/tools.rs"]
 mod tools;
+#[path = "server/usage_map.rs"]
+mod usage_map;
 #[path = "server/versions.rs"]
 mod versions;
 
@@ -95,7 +99,7 @@ use anarchy_platform::{
     files::{canonicalize, symlink},
     program,
 };
-use anarchy_server::{Config, PING_EVERY, Programs, Server, Updates};
+use anarchy_server::{Config, PING_EVERY, Programs, Server, Updates, UsageMapSetting};
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{install_fake, wire_profile as profile};
 use futures_util::{SinkExt, StreamExt};
@@ -199,6 +203,7 @@ impl Folders {
             browser_sandbox: true,
             voice: None,
             updates: Updates::default(),
+            usage_map: UsageMapSetting::default(),
             https: None,
             tailscale: None,
             autostart: None,

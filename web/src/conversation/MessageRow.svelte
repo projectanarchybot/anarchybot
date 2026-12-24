@@ -23,6 +23,9 @@
   const formCard = lazy(() => import('./FormCard.svelte'))
   /** Characters under which no answer is folded, so that nothing is downloaded to say so. */
   const SHORT = 600
+  /** The box of what a person said, which a message that did not go wears too. */
+  export const SAID = 'max-w-[500px] rounded-[22px] rounded-br-lg px-4.5 py-[13px] text-15 [overflow-wrap:anywhere] max-mid:max-w-[84%] max-mid:px-4 max-mid:py-3'
+  export const SAID_PLAIN = 'bg-field max-mid:bg-strong max-mid:text-on-strong'
 </script>
 
 <script lang="ts">
@@ -89,8 +92,10 @@
 
   let row = $state<HTMLElement>()
 
+  // A thumbs up says yes to an e-mail about to be sent, so that request has the menu while it waits.
+  const sends = $derived(app.participates && message.approval?.target === 'mail_send' && !message.approval.answer)
   // Someone who only reads has it for listening, when that button is not already in sight.
-  const menuable = $derived(!message.open && message.blocks.length > 0 && (app.participates || (listens && !spoken)))
+  const menuable = $derived(sends || (!message.open && message.blocks.length > 0 && (app.participates || (listens && !spoken))))
   // The menu is only built once asked for: in every row it would weigh on long conversations.
   let asked = $state<'press' | 'hold'>()
   let menu = $state<{ open: () => void }>()
@@ -265,11 +270,7 @@
         {/if}
         <svelte:element
           this={recording ? 'div' : 'p'}
-          class={[
-            'max-w-[500px] rounded-[22px] rounded-br-lg px-4.5 py-[13px] text-15 [overflow-wrap:anywhere] max-mid:max-w-[84%] max-mid:px-4 max-mid:py-3',
-            !recording && 'whitespace-pre-wrap',
-            message.readBy ? 'bg-blue-soft' : 'bg-field max-mid:bg-strong max-mid:text-on-strong',
-          ]}
+          class={[SAID, !recording && 'whitespace-pre-wrap', message.readBy ? 'bg-blue-soft' : SAID_PLAIN]}
         >
           {#if recording}
             {#await audioMessage() then { default: AudioMessage }}<AudioMessage {recording} />{/await}

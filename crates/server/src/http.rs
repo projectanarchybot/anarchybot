@@ -45,6 +45,7 @@ const SESSION: &str = "/session";
 const FILES: &str = "/files";
 const APPROVALS: &str = "/approvals";
 const DOCUMENTS: &str = "/documents";
+const TRANSCRIPTS: &str = "/transcripts/";
 const UPLOADS: &str = "/uploads";
 const TERMINAL: &str = "/terminal/";
 const HEAR: &str = "/hear";
@@ -99,6 +100,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         // Read as it arrives and held to its own limit.
         .route(FILES, post(attachments::upload))
         .route("/files/{id}", get(attachments::download))
+        .route("/transcripts/{id}", get(attachments::transcript))
         .route("/approvals/{id}/picture", get(attachments::page_of_request))
         .route(DOCUMENTS, post(attachments::keep_document))
         .route("/documents/{id}", get(attachments::document))
@@ -244,6 +246,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || updating
         || path.starts_with(FILES)
         || path.starts_with(DOCUMENTS)
+        || path.starts_with(TRANSCRIPTS)
         || in_pieces
         || path.starts_with(APPROVALS)
         || path == HEAR

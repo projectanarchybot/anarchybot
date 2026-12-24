@@ -6,8 +6,8 @@ use std::sync::Arc;
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{
     Agent, AgentId, AskBefore, AutomationId, AutomationPlan, Condition, ConversationId, Deadline,
-    Flow, FlowId, FlowStep, FormPlan, OnFail, PathStep, PersonId, Question, Role, SendBack, TurnId,
-    Way,
+    Flow, FlowId, FlowStep, FormPlan, MEETING_ENDED, OnFail, PAGE_CHANGED, PLACE_CROSSED,
+    PRICE_UNDER, PathStep, PersonId, Question, Role, SPENT_OVER, SendBack, TurnId, Way,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -25,13 +25,25 @@ const FLOW: &str = "flow_propose";
 const FORM: &str = "form_propose";
 /// Arrivals a day of a form the person did not set.
 const A_DAY: u32 = 20;
+/// Chosen on the screen alone: telling the assistant of them would weigh on each of its turns.
+const ON_SCREEN: [&str; 5] = [
+    PAGE_CHANGED,
+    PRICE_UNDER,
+    SPENT_OVER,
+    MEETING_ENDED,
+    PLACE_CROSSED,
+];
 
 pub(crate) fn proposing_tools() -> [OfferedTool; 3] {
     [automation_tool(), flow_tool(), form_tool()]
 }
 
 pub(crate) fn automation_tool() -> OfferedTool {
-    let events: Vec<_> = TRIGGERS.iter().map(|trigger| trigger.name).collect();
+    let events: Vec<_> = TRIGGERS
+        .iter()
+        .map(|trigger| trigger.name)
+        .filter(|name| !ON_SCREEN.contains(name))
+        .collect();
     let step = json!({"type": "object", "properties": {
         "bot": {"type": "string"},
         "do": {"type": "string"},
@@ -395,6 +407,8 @@ impl Inner {
                 .only_if
                 .filter(|text| !text.trim().is_empty())
                 .map(|text| Condition::Sentence { text }),
+            missing: None,
+            gather: None,
             steps,
             ask: proposal.ask.unwrap_or(AskBefore::Outside),
             on: false,

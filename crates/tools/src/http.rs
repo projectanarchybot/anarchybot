@@ -270,6 +270,26 @@ impl Http {
         response.status().is_success().then(|| response.into_body())
     }
 
+    /// Posts a message of ours and says whether it was taken: any success, within `patience`.
+    /// Nothing of the answer is read, and nothing is followed.
+    pub async fn tell(
+        &self,
+        address: &Address,
+        json: Vec<u8>,
+        agent: &'static str,
+        patience: Duration,
+    ) -> bool {
+        let Ok(request) = Request::post(address.uri())
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::USER_AGENT, agent)
+            .body(Full::new(Bytes::from(json)))
+        else {
+            return false;
+        };
+        let answered = timeout(patience, self.send(request)).await;
+        answered.is_ok_and(|answered| answered.is_ok_and(|response| response.status().is_success()))
+    }
+
     pub(crate) async fn send(
         &self,
         request: Request<Full<Bytes>>,

@@ -4,6 +4,11 @@
 //! listens for it, and fired afterwards as the run of a flow. A run carries the automations that
 //! led to it, so that none ever wakes itself, not even through another.
 
+mod events;
+mod gathering;
+mod past;
+mod run_entries;
+
 use std::collections::BTreeMap;
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -12,8 +17,8 @@ use serde_json::{Map, Value};
 
 use crate::{
     AgentId, AskBefore, Attachment, AutomationId, AutomationState, ConversationId, FailureKind,
-    FlowId, FlowRunId, FlowStep, Guard, Item, NewMessage, OffReason, PersonId, ProjectId,
-    RoutineId, Sealed, Store, StoreError, TurnId, TurnState, attachments,
+    FlowId, FlowRunId, FlowStep, Gather, Guard, Item, NewMessage, OffReason, Period, PersonId,
+    ProjectId, RoutineId, Sealed, Store, StoreError, TurnId, TurnState, attachments,
     conversations::{author, insert, receive},
     flows::{OnFail, Opening, PathStep, open_run},
     items::{json, written},
@@ -21,6 +26,10 @@ use crate::{
     routines::sealed_address,
     unkept,
 };
+pub(crate) use events::{note_meeting, note_spent, note_watch};
+pub use gathering::{Expecting, Gathering};
+pub use past::{PastEntry, PastVerdict, Tally};
+pub use run_entries::{RunBack, RunEntry, RunSpan};
 
 /// The events there are. Their names are kept in the database.
 pub const ITEM_MADE: &str = "item_made";
@@ -39,11 +48,30 @@ pub const MAIL_ARRIVED: &str = "mail_arrived";
 pub const MAIL_FROM: &str = "from";
 pub const MAIL_SUBJECT: &str = "subject";
 pub const EVENT_CHANGED: &str = "event_changed";
+pub const PAGE_CHANGED: &str = "page_changed";
+pub const PRICE_UNDER: &str = "price_under";
+pub const SPENT_OVER: &str = "spent_over";
+pub const MEETING_ENDED: &str = "meeting_ended";
+/// The person arrived at or left a place they marked.
+pub const PLACE_CROSSED: &str = "place";
+
+/// The fields that are compared as numbers, each with what the event carries it in.
+pub const UNDER: &str = "under";
+pub const OVER: &str = "over";
 
 /// The field that says how long after, which no event carries.
 pub const AFTER: &str = "after";
 /// The field that says how long before, which no event carries.
 pub const BEFORE: &str = "before";
+/// Events kept nowhere but in the log, which a look at the past reads.
+const ONLY_LOGGED: [&str; 6] = [
+    CALLED,
+    TELEGRAM,
+    EVENT_CHANGED,
+    PAGE_CHANGED,
+    PRICE_UNDER,
+    PLACE_CROSSED,
+];
 /// Runs of one automation in an hour, after which it turns itself off.
 pub const HOURLY: u32 = 20;
 const HOUR: i64 = 60 * 60 * 1000;
@@ -77,6 +105,19 @@ pub enum Compared {
     Under,
 }
 
+/// The day by which something has to happen, for an automation that tells of what did not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Missing {
+    /// A week or a month.
+    pub every: Period,
+    /// Of a week, 1 is Monday. A day past the end of a month is its last.
+    pub day: u8,
+    /// The end of the day when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hour: Option<u8>,
+}
+
 /// What the person decides about an automation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,6 +130,12 @@ pub struct AutomationPlan {
     pub with: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub only_if: Option<Condition>,
+    /// With this, the run is for what did not happen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing: Option<Missing>,
+    /// What comes is waited for and done once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gather: Option<Gather>,
     pub steps: Vec<FlowStep>,
     pub ask: AskBefore,
     pub on: bool,
@@ -124,6 +171,7 @@ pub struct Automation {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutomationRun {
+    pub seq: i64,
     pub at: i64,
     pub state: AutomationState,
     /// Absent for one that was not so, and once its conversation is removed.
@@ -132,6 +180,9 @@ pub struct AutomationRun {
     /// Why one that failed did.
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "told")]
     pub reason: Option<FailureKind>,
+    /// When the person took it back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undone_at: Option<i64>,
 }
 
 fn told<S: serde::Serializer>(reason: &Option<FailureKind>, to: S) -> Result<S::Ok, S::Error> {
@@ -166,8 +217,10 @@ pub struct Opened {
     pub plan: AutomationPlan,
     pub conversation_id: ConversationId,
     pub message: NewMessage,
-    /// The file the event is about, for the bot to have it.
-    pub attachment: Option<Attachment>,
+    /// The files the events are about, for the bot to have them.
+    pub attachments: Vec<Attachment>,
+    /// The other events this same run is of.
+    pub joined: Vec<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -202,8 +255,11 @@ pub struct Timed {
 struct Listener {
     id: AutomationId,
     person_id: String,
+    event: String,
     with: BTreeMap<String, String>,
     only_if: Option<Condition>,
+    /// It is told of what did not happen, never of what did.
+    awaits: bool,
 }
 
 /// What an event about a thing carries: its texts and numbers, never what is sealed.
@@ -469,6 +525,14 @@ impl Store {
                     conversation: conversation.as_ref(),
                     key: key.as_deref(),
                 };
+                if listener.event == CALLED {
+                    let called = Happening {
+                        event: CALLED,
+                        owner: Some(&listener.person_id),
+                        ..happening
+                    };
+                    events::log(connection, &called, Some(&listener.id), &data, at)?;
+                }
                 offer(connection, &listener, &happening, &data, at)?;
             }
             Ok(())
@@ -615,12 +679,15 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn automation_clock(&self) -> Result<(bool, bool), StoreError> {
         self.read(|connection| {
-            let sql = "SELECT EXISTS (SELECT 1 FROM automation_runs WHERE state = 'pending')
+            let sql = "SELECT EXISTS (SELECT 1 FROM automation_runs r JOIN automations a
+                        ON a.id = r.automation WHERE r.state = 'pending' AND a.gather IS NULL)
                     OR EXISTS (SELECT 1 FROM automation_runs
                         WHERE state = 'skipped' AND conversation_id IS NOT NULL),
                 EXISTS (SELECT 1 FROM automations
                     WHERE enabled
-                        AND event IN ('item_due', 'item_late', 'bot_waits', 'event_soon'))";
+                        AND (event IN ('item_due', 'item_late', 'bot_waits', 'event_soon')
+                            OR missing IS NOT NULL OR gather IS NOT NULL))
+                    OR EXISTS (SELECT 1 FROM places WHERE crossing_since IS NOT NULL)";
             Ok(connection
                 .prepare_cached(sql)?
                 .query_row([], |row| Ok((row.get(0)?, row.get(1)?)))?)
@@ -628,29 +695,17 @@ impl Store {
         .await
     }
 
-    /// The events noted and not yet fired, the oldest first.
+    /// The events noted and not yet fired, the oldest first, but those that wait to be gathered.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
     pub async fn pending_events(&self) -> Result<Vec<Pending>, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT seq, automation, data FROM automation_runs
-                WHERE state = 'pending' ORDER BY seq LIMIT 100";
-            let found = connection
-                .prepare_cached(sql)?
-                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, json(row, 2)?)))?
-                .collect::<rusqlite::Result<Vec<(i64, AutomationId, Option<_>)>>>()?;
-            found
-                .into_iter()
-                .map(|(seq, id, data)| {
-                    Ok(Pending {
-                        seq,
-                        automation: one(connection, &id)?,
-                        data: data.unwrap_or_default(),
-                    })
-                })
-                .collect()
+            let sql = "SELECT r.seq, r.automation, r.data FROM automation_runs r
+                JOIN automations a ON a.id = r.automation
+                WHERE r.state = 'pending' AND a.gather IS NULL ORDER BY r.seq LIMIT 100";
+            pending(connection, sql, [])
         })
         .await
     }
@@ -691,7 +746,7 @@ impl Store {
             let id = &opened.plan.id;
             let at = opened.message.at;
             let sql = "SELECT count(*) FROM automation_runs
-                WHERE automation = ?1 AND state <> 'pending' AND at > ?2";
+                WHERE automation = ?1 AND state NOT IN ('pending', 'joined') AND at > ?2";
             let ran: u32 = connection.query_row(sql, params![id, at - HOUR], |row| row.get(0))?;
             if ran >= HOURLY {
                 turn_off(connection, id, OffReason::Often)?;
@@ -709,6 +764,7 @@ impl Store {
                 sql,
                 params![seq, at, opened.conversation_id, opened.message.id, run_id],
             )?;
+            gathering::join(connection, seq, &opened.joined)?;
             let sql = "UPDATE automations SET times = times + 1, last_at = ?2 WHERE id = ?1";
             connection.execute(sql, params![id, at])?;
             let sql = "DELETE FROM automation_runs WHERE at < ?1 AND state <> 'pending'";
@@ -793,6 +849,9 @@ pub(crate) fn note(
     let Some(data) = data(connection)? else {
         return Ok(());
     };
+    if ONLY_LOGGED.contains(&happening.event) {
+        events::log(connection, happening, None, &data, at)?;
+    }
     for listener in listening {
         offer(connection, &listener, happening, &data, at)?;
     }
@@ -866,7 +925,10 @@ fn listeners(
     filter: &str,
     values: impl rusqlite::Params,
 ) -> rusqlite::Result<Vec<Listener>> {
-    let sql = format!("SELECT id, person_id, fields, only_if FROM automations WHERE {filter}");
+    let sql = format!(
+        "SELECT id, person_id, fields, only_if, event, missing IS NOT NULL
+        FROM automations WHERE {filter}"
+    );
     connection
         .prepare_cached(&sql)?
         .query_map(values, |row| {
@@ -875,6 +937,8 @@ fn listeners(
                 person_id: row.get(1)?,
                 with: json(row, 2)?.unwrap_or_default(),
                 only_if: json(row, 3)?,
+                event: row.get(4)?,
+                awaits: row.get(5)?,
             })
         })?
         .collect()
@@ -891,7 +955,11 @@ fn offer(
     let others = happening
         .owner
         .is_some_and(|owner| owner != listener.person_id);
-    if others || !carries(data, &listener.with) || !holds(data, listener.only_if.as_ref()) {
+    if listener.awaits
+        || others
+        || !carries(data, &listener.with)
+        || !holds(data, listener.only_if.as_ref())
+    {
         return Ok(());
     }
     // Nothing of a conversation that keeps nothing leaves it.
@@ -943,10 +1011,11 @@ fn chain_of(
 fn carries(data: &Map<String, Value>, with: &BTreeMap<String, String>) -> bool {
     with.iter()
         .filter(|(name, _)| *name != AFTER && *name != BEFORE)
-        .all(|(name, wanted)| {
-            let part = [MAIL_FROM, MAIL_SUBJECT].contains(&name.as_str());
-            let op = if part { Compared::Has } else { Compared::Is };
-            compare(data, name, op, wanted)
+        .all(|(name, wanted)| match name.as_str() {
+            UNDER => compare(data, "price", Compared::Under, wanted),
+            OVER => compare(data, "amount", Compared::Over, wanted),
+            MAIL_FROM | MAIL_SUBJECT => compare(data, name, Compared::Has, wanted),
+            _ => compare(data, name, Compared::Is, wanted),
         })
 }
 
@@ -985,7 +1054,8 @@ fn open(
         plan,
         conversation_id,
         message,
-        attachment,
+        attachments: files,
+        joined: _,
     } = opened;
     insert(
         connection,
@@ -1000,8 +1070,8 @@ fn open(
     let sql = "UPDATE messages SET automation = ?2, person_id = ?3 WHERE id = ?1";
     let person = (!person_id.is_owner()).then_some(person_id);
     connection.execute(sql, params![message.id, plan.name, person])?;
-    if let Some(attachment) = attachment {
-        attachments::insert(connection, conversation_id, attachment, message.at)?;
+    for file in files {
+        attachments::insert(connection, conversation_id, file, message.at)?;
     }
     let run_id = FlowRunId::random();
     let flow_id: FlowId = plan
@@ -1038,6 +1108,28 @@ fn open(
     Ok((run_id, first.into_iter().collect()))
 }
 
+/// The events of `sql`, which asks for their number, automation and data.
+fn pending(
+    connection: &Connection,
+    sql: &str,
+    values: impl rusqlite::Params,
+) -> Result<Vec<Pending>, StoreError> {
+    let found = connection
+        .prepare_cached(sql)?
+        .query_map(values, |row| Ok((row.get(0)?, row.get(1)?, json(row, 2)?)))?
+        .collect::<rusqlite::Result<Vec<(i64, AutomationId, Option<_>)>>>()?;
+    found
+        .into_iter()
+        .map(|(seq, id, data)| {
+            Ok(Pending {
+                seq,
+                automation: one(connection, &id)?,
+                data: data.unwrap_or_default(),
+            })
+        })
+        .collect()
+}
+
 fn owned(changed: usize) -> Result<(), StoreError> {
     match changed {
         0 => Err(StoreError::NotFound("automation")),
@@ -1071,7 +1163,7 @@ fn select(
     let sql = format!(
         "SELECT id, name, event, fields, only_if, steps, ask, enabled, project_id, person_id,
             proposed, off_reason, conversation_id, times, last_at,
-            (SELECT name FROM routines WHERE id = replaces AND enabled)
+            (SELECT name FROM routines WHERE id = replaces AND enabled), missing, gather
         FROM automations WHERE {filter}"
     );
     connection
@@ -1086,6 +1178,8 @@ fn select(
                     event: row.get(2)?,
                     with: json(row, 3)?.unwrap_or_default(),
                     only_if: json(row, 4)?,
+                    missing: json(row, 16)?,
+                    gather: row.get(17)?,
                     steps: json(row, 5)?.unwrap_or_default(),
                     ask: row.get(6)?,
                     on: row.get(7)?,
@@ -1109,8 +1203,10 @@ fn runs(connection: &Connection, id: &AutomationId) -> rusqlite::Result<Vec<Auto
                 ON p.turn = t.id WHERE t.run = r.run AND p.answer IS NULL), 'waiting', r.state),
             r.conversation_id,
             iif(r.state = 'failed', (SELECT t.failure FROM turns t WHERE t.run = r.run
-                AND t.failure IS NOT NULL ORDER BY t.id DESC LIMIT 1), NULL)
-        FROM automation_runs r WHERE r.automation = ?1 AND r.state <> 'pending'
+                AND t.failure IS NOT NULL ORDER BY t.id DESC LIMIT 1), NULL),
+            r.seq, r.undone_at
+        FROM automation_runs r WHERE r.automation = ?1
+            AND r.state NOT IN ('pending', 'joined')
         ORDER BY r.seq DESC LIMIT ?2";
     connection
         .prepare_cached(sql)?
@@ -1124,6 +1220,8 @@ fn read_run(row: &Row<'_>) -> rusqlite::Result<AutomationRun> {
         state: row.get(1)?,
         conversation_id: row.get(2)?,
         reason: row.get(3)?,
+        seq: row.get(4)?,
+        undone_at: row.get(5)?,
     })
 }
 
@@ -1142,11 +1240,12 @@ pub(crate) fn write_automation(
         return Err(StoreError::NoRoom("proposals"));
     }
     let sql = "INSERT INTO automations (id, person_id, project_id, name, event, fields,
-            only_if, steps, ask, enabled, proposed, conversation_id, created_at, since)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)
+            only_if, steps, ask, enabled, proposed, conversation_id, created_at, since,
+            missing, gather)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?14, ?15)
         ON CONFLICT (id) DO UPDATE SET name = ?4, event = ?5, fields = ?6, only_if = ?7,
             steps = ?8, ask = ?9, since = iif(?10 AND NOT enabled, ?13, since),
-            enabled = ?10, proposed = ?11, off_reason = NULL
+            enabled = ?10, proposed = ?11, off_reason = NULL, missing = ?14, gather = ?15
         WHERE person_id = ?2 AND NOT ?11";
     let changed = connection.execute(
         sql,
@@ -1163,8 +1262,15 @@ pub(crate) fn write_automation(
             plan.on && !proposed,
             proposed,
             proposed_in,
-            at
+            at,
+            plan.missing.as_ref().map(written),
+            plan.gather
         ],
     )?;
-    owned(changed)
+    owned(changed)?;
+    // One that now tells of what did not happen lets go of what had happened.
+    if plan.missing.is_some() {
+        forget_pending(connection, &plan.id)?;
+    }
+    Ok(())
 }

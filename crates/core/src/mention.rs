@@ -86,6 +86,7 @@ pub(crate) mod tests {
             retired: false,
             paused_until: None,
             persona: None,
+            plain: false,
         }
     }
 
