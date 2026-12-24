@@ -198,7 +198,7 @@ pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
-pub use recipes::{KeptRecipe, Learned, LearnedCheck, LearnedState};
+pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;
 pub use routines::{
@@ -232,13 +232,14 @@ pub use types::{
     ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine,
     Errand, Every, Exact, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind,
     FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId,
-    Language, Learned, Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId,
-    MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often,
-    Page, PageId, PersonId, Persona, Place, PointKind, Profile, ProfileId, Project, ProjectId,
-    ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState,
-    SecretId, Shape, Site, SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage,
-    StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork,
-    Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
+    Language, Learned, LearnedState, Line, LivePageId, MadeFile, MailAccountId, MailDraftId,
+    Manner, MeetingId, MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId,
+    NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona, Place, PointKind, Profile,
+    ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role,
+    RoleId, RoutineId, RunState, SecretId, Shape, Site, SitePasswordId, SkillIcon, SkillId,
+    SourceError, SourceKind, Stage, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy,
+    Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
+    Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

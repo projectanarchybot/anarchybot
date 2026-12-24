@@ -6,8 +6,8 @@ use std::{collections::HashMap, path::Path, sync::Arc};
 
 use anarchy_engine::{Action, Deed, Needs};
 use anarchy_store::{
-    AgentId, Fired, KeptRecipe, Learned, LearnedCheck, LearnedState, Message, MessageId, PersonId,
-    Routine, RoutineId, TurnId,
+    AgentId, Fired, KeptRecipe, LearnedCheck, LearnedState, Message, MessageId, PersonId, Routine,
+    RoutineId, RoutineLearned, TurnId,
 };
 use anarchy_tools::unseen::{brought, in_page};
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
@@ -54,7 +54,7 @@ struct Held {
     routine: Routine,
     id: String,
     kept: Kept,
-    learned: Learned,
+    learned: RoutineLearned,
 }
 
 impl Inner {
@@ -98,12 +98,12 @@ impl Inner {
                 crate::prompt::marked(&seen)
             ));
         };
-        let learned = Learned {
+        let learned = RoutineLearned {
             page: recipe
                 .reads
                 .iter()
                 .any(|(_, source)| matches!(source, Source::Page(_))),
-            ..Learned::default()
+            ..RoutineLearned::default()
         };
         let kept = Kept {
             recipe,
@@ -136,7 +136,7 @@ impl Inner {
         next: Option<Option<i64>>,
         runner: Option<PersonId>,
     ) -> Result<Option<Fired>, CoreError> {
-        let active = |learned: &Learned| learned.state == LearnedState::Active;
+        let active = |learned: &RoutineLearned| learned.state == LearnedState::Active;
         if !routine.learned.as_ref().is_some_and(active) {
             return Ok(None);
         }
@@ -471,7 +471,7 @@ impl Inner {
     }
 }
 
-fn written(id: String, kept: &Kept, learned: Learned) -> KeptRecipe {
+fn written(id: String, kept: &Kept, learned: RoutineLearned) -> KeptRecipe {
     KeptRecipe {
         id,
         // Only strings and numbers, which always become JSON.

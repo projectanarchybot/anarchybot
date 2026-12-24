@@ -9,8 +9,8 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ConversationId, FailureKind, FlowId, FlowRunId, Learned, MadeFile, MessageId,
-    NewMessage, News, OffReason, PersonId, Place, ProjectId, RoutineId, Sealed, Sent, Sight, Store,
+    AgentId, ConversationId, FailureKind, FlowId, FlowRunId, MadeFile, MessageId, NewMessage, News,
+    OffReason, PersonId, Place, ProjectId, RoutineId, RoutineLearned, Sealed, Sent, Sight, Store,
     StoreError, TurnId, TurnState, Watch, WatchState,
     access::{owner_of_new, seen},
     conversations::{insert, receive},
@@ -134,7 +134,7 @@ pub struct Routine {
     pub state: Option<WatchState>,
     /// What it learned to do without its bot.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub learned: Option<Learned>,
+    pub learned: Option<RoutineLearned>,
     /// The latest first.
     pub runs: Vec<RoutineRun>,
 }

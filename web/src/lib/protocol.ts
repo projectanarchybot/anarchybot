@@ -982,7 +982,7 @@ export type LivePageQuestion =
   | { type: 'linkPage'; id: string; password?: string; days: number }
 
 /** What a routine learned to do without its bot. */
-export type Learned = {
+export type RoutineLearned = {
   state: 'trial' | 'active' | 'left' | 'undone'
   /** The latest comparisons of the trial, the oldest first. */
   checks: { at: number; same: boolean }[]
@@ -1082,7 +1082,7 @@ export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 
 export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string; quiet?: true }
 
 export type Routine = RoutinePlan & {
-  learned?: Learned
+  learned?: RoutineLearned
   projectId: string
   conversationId?: string
   next?: number

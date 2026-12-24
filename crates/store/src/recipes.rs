@@ -1,53 +1,10 @@
 //! The routines that learned to run without their bot: what each does, as the core keeps it, and
 //! what the page of the routine says of it.
 
-use rusqlite::{
-    Connection, OptionalExtension, Row, params,
-    types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef},
-};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{AgentId, RoutineId, Store, StoreError, TurnId};
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum LearnedState {
-    /// Runs beside the bot, which still answers.
-    #[default]
-    Trial,
-    /// Takes the place of the bot.
-    Active,
-    /// Gave the routine back to the bot, which may learn it again.
-    Left,
-    /// The person wants the bot to do it.
-    Undone,
-}
-
-impl LearnedState {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Trial => "trial",
-            Self::Active => "active",
-            Self::Left => "left",
-            Self::Undone => "undone",
-        }
-    }
-}
-
-impl ToSql for LearnedState {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(self.name().into())
-    }
-}
-
-impl FromSql for LearnedState {
-    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        [Self::Trial, Self::Active, Self::Left, Self::Undone]
-            .into_iter()
-            .find(|state| value.as_str().is_ok_and(|name| name == state.name()))
-            .ok_or(FromSqlError::InvalidType)
-    }
-}
+use crate::{AgentId, LearnedState, RoutineId, Store, StoreError, TurnId};
 
 /// One run of the bot that was compared with the recipe.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,7 +16,7 @@ pub struct LearnedCheck {
 /// What the page of a routine says of what it learned.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-pub struct Learned {
+pub struct RoutineLearned {
     pub state: LearnedState,
     /// The latest comparisons of the trial, the oldest first.
     pub checks: Vec<LearnedCheck>,
@@ -87,7 +44,7 @@ pub struct KeptRecipe {
     pub id: String,
     /// JSON the core alone reads.
     pub kept: String,
-    pub learned: Learned,
+    pub learned: RoutineLearned,
 }
 
 impl Store {
@@ -195,9 +152,9 @@ fn write(
 }
 
 /// Reads the state and, after it, what is shown.
-fn shown(row: &Row<'_>, at: usize) -> rusqlite::Result<Learned> {
+fn shown(row: &Row<'_>, at: usize) -> rusqlite::Result<RoutineLearned> {
     let written: String = row.get(at + 1)?;
-    let mut learned: Learned = serde_json::from_str(&written).unwrap_or_default();
+    let mut learned: RoutineLearned = serde_json::from_str(&written).unwrap_or_default();
     learned.state = row.get(at)?;
     Ok(learned)
 }
@@ -216,7 +173,7 @@ pub(crate) fn in_use(
 pub(crate) fn learned(
     connection: &Connection,
     routine: &RoutineId,
-) -> rusqlite::Result<Option<Learned>> {
+) -> rusqlite::Result<Option<RoutineLearned>> {
     let sql = "SELECT state, shown FROM routine_recipes WHERE routine_id = ?1";
     connection
         .prepare_cached(sql)?
