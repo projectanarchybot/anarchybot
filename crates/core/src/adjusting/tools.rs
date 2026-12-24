@@ -551,7 +551,7 @@ impl Adjuster {
                 one_of(&["on", "off"])
             }
             Setting::Silence | Setting::RoutineSkip => {
-                wanted_until(asked, self.inner.today_of(person).await?)
+                wanted_until(asked, self.inner.zone_and_today(person).await?.1)
             }
             Setting::NewBot | Setting::BotName => Ok(asked.to_owned()),
             Setting::BotModel => self.inner.model_asked(asked).await,
@@ -587,7 +587,7 @@ impl Adjuster {
             // The one to be made has no name yet to be found by.
             Setting::NewBot => return Ok(Some(AgentId::random().to_string())),
             Setting::BotName | Setting::BotModel | Setting::BotEffort | Setting::BotTools => {
-                let id = self.inner.own_bot(&of.person, which).await?;
+                let id = self.inner.bot_to_change(&of.person, which).await?;
                 return Ok(Some(id.to_string()));
             }
             Setting::Service => return Ok(Some(self.inner.service_target(which).await?.0)),

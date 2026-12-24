@@ -42,14 +42,21 @@ fn shown_as(zone: &TimeZone, until: Option<i64>) -> String {
     let day = until
         .filter(|until| *until > now())
         .and_then(|until| jiff::Timestamp::from_millisecond(until - 1).ok())
-        .map(|last| last.to_zoned(zone.clone()).date());
+        .map(|last| last.to_zoned_datetime(zone.clone()).date());
     day.map_or_else(|| OFF.to_owned(), |day| format!("{UNTIL}{day}"))
 }
 
 impl Inner {
-    pub(super) async fn today_of(&self, person: &PersonId) -> Result<Date, CoreError> {
+    /// The zone of a person, and the day it is there.
+    pub(crate) async fn zone_and_today(
+        &self,
+        person: &PersonId,
+    ) -> Result<(TimeZone, Date), CoreError> {
         let zone = self.zone_of(Some(person.clone())).await?.0;
-        Ok(jiff::Timestamp::now().to_zoned(zone).date())
+        let today = jiff::Timestamp::now()
+            .to_zoned_datetime(zone.clone())
+            .date();
+        Ok((zone, today))
     }
 
     pub(super) async fn quiet_now(

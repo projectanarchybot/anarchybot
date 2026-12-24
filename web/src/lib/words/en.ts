@@ -221,6 +221,7 @@ const en: Words = {
       serverStopped: () => 'The server stopped midway',
       silent: () => 'It stopped answering',
       unasked: () => 'It acted without asking, and was stopped',
+      off: (_engine, message) => `${message} is off`,
       other: (_engine, message) => message,
     },
     connect: 'Connect',

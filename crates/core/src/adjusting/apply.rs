@@ -446,7 +446,7 @@ impl Inner {
             | Setting::BotName
             | Setting::BotModel
             | Setting::BotEffort
-            | Setting::BotTools => self.set_bot(setting, of, target, value, kept).await?,
+            | Setting::BotTools => self.set_bot(of, setting, target, value, kept).await?,
             Setting::Service => self.set_service(target, value, kept).await?,
             Setting::AccountInUse => {
                 let (id, _) = self.account_named(target, value).await?;

@@ -639,7 +639,7 @@ export type Switched = { account: string; why: 'limit' | 'changed' | 'spare' | '
 
 export type Chosen = { agentId: string; why: 'last' | 'role' | 'only' }
 
-export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'unasked' | 'other'
+export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'unasked' | 'off' | 'other'
 
 /** What one agent is doing in a conversation. An agent with nothing to show has no activity. */
 export type Activity = { agentId: string } & (
@@ -1910,7 +1910,14 @@ export type Look = {
 export type Adjustment = { id: string; setting: string; name?: string; before?: string; after?: string; undone: boolean }
 
 /** A change that waits for a yes. */
-export type Proposed = { setting: string; name?: string; before: string; after: string }
+export type Proposed = {
+  setting: string
+  name?: string
+  before: string
+  after: string
+  /** The other lines of a card that changes more than one thing. */
+  also?: Proposed[]
+}
 
 /** What can be put in order. */
 export type Arrangeable = 'bot' | 'group' | 'app' | 'made' | 'unread'
@@ -2447,6 +2454,8 @@ export type Pace = {
   planFirst: boolean
   learns: boolean
   outsideOnTouch: boolean
+  /** The simplest requests are done without any bot. */
+  shortcuts: boolean
 }
 
 export type FileUse = 'none' | 'read' | 'careful' | 'ask' | 'act'

@@ -57,7 +57,11 @@ fn capitalized(title: &str) -> String {
 fn clock(zone: &TimeZone, at: i64) -> String {
     Timestamp::from_millisecond(at).map_or_else(
         |_| String::new(),
-        |at| at.to_zoned(zone.clone()).strftime("%H:%M").to_string(),
+        |at| {
+            at.to_zoned_datetime(zone.clone())
+                .strftime("%H:%M")
+                .to_string()
+        },
     )
 }
 
@@ -298,8 +302,7 @@ impl Inner {
         tomorrow: bool,
         english: bool,
     ) -> Result<Option<Done>, CoreError> {
-        let zone = self.zone_of(Some(person.clone())).await?.0;
-        let today = Timestamp::now().to_zoned(zone.clone()).date();
+        let (zone, today) = self.zone_and_today(person).await?;
         let day = if tomorrow {
             today.tomorrow().ok()
         } else {
@@ -368,7 +371,7 @@ impl Inner {
             found.extend(events.into_iter().filter_map(|event| {
                 let day = event.day.clone().or_else(|| {
                     let at = Timestamp::from_millisecond(event.start_at).ok()?;
-                    Some(at.to_zoned(zone.clone()).date().to_string())
+                    Some(at.to_zoned_datetime(zone.clone()).date().to_string())
                 })?;
                 let at = event.day.is_none().then_some(event.start_at);
                 Some((event.title, day, at))
@@ -379,8 +382,7 @@ impl Inner {
     }
 
     async fn told_today(&self, person: &PersonId, english: bool) -> Result<Done, CoreError> {
-        let zone = self.zone_of(Some(person.clone())).await?.0;
-        let today = Timestamp::now().to_zoned(zone.clone()).date();
+        let (zone, today) = self.zone_and_today(person).await?;
         let found = self.on_calendar(person, &zone, today, today).await?;
         let lines: Vec<_> = found
             .into_iter()
@@ -405,8 +407,7 @@ impl Inner {
         what: &str,
         english: bool,
     ) -> Result<Option<Done>, CoreError> {
-        let zone = self.zone_of(Some(person.clone())).await?.0;
-        let today = Timestamp::now().to_zoned(zone.clone()).date();
+        let (zone, today) = self.zone_and_today(person).await?;
         let last = today
             .checked_add(AHEAD_DAYS.days())
             .map_err(|_| CoreError::Invalid("there is no such day"))?;

@@ -62,11 +62,12 @@ impl Inner {
     /// The model a value asked for is of, as `engine:model`.
     pub(super) async fn model_asked(&self, asked: &str) -> Result<String, CoreError> {
         let lower = asked.to_lowercase();
-        if let Ok((engine, model)) = read_model(&lower) {
+        let lower = lower.as_str();
+        if let Ok((engine, model)) = read_model(lower) {
             return Ok(written(engine, &model));
         }
-        if CLAUDE_MODELS.contains(&lower.as_str()) {
-            return Ok(written(Engine::Claude, &lower));
+        if CLAUDE_MODELS.contains(&lower) {
+            return Ok(written(Engine::Claude, lower));
         }
         let known = self.accounts.codex_models.get();
         if let Some(model) = known.and_then(|known| known.iter().find(|one| **one == lower)) {
@@ -85,7 +86,7 @@ impl Inner {
                     let model = model.to_lowercase();
                     after.is_some_and(|after| after == model) || model == lower
                 })
-                .map(|model| format!("@{}:{model}", provider.id))
+                .map(move |model| format!("@{}:{model}", provider.id))
         });
         match (found.next(), found.next()) {
             (Some(model), None) => Ok(written(Engine::Codex, &model)),
@@ -139,8 +140,8 @@ impl Inner {
     /// Makes or changes a bot. For a new one, `value` is its name, and empty takes it away again.
     pub(super) async fn set_bot(
         self: &Arc<Self>,
-        setting: Setting,
         of: &Of,
+        setting: Setting,
         target: Option<&str>,
         value: &str,
         kept: Option<&Value>,
@@ -188,7 +189,7 @@ impl Inner {
     }
 
     /// The bot named, which `person` may change.
-    pub(super) async fn own_bot(
+    pub(super) async fn bot_to_change(
         &self,
         person: &PersonId,
         which: Option<&str>,
