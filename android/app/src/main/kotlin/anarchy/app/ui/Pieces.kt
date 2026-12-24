@@ -58,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -72,6 +73,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+
+private val LEAST_FITTED = 10.dp
 
 @Composable
 fun Say(
@@ -91,7 +94,14 @@ fun Say(
     style = size.style(color, weight, family).copy(textAlign = align),
     maxLines = lines,
     overflow = TextOverflow.Ellipsis,
-    autoSize = if (fitted) TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = size.font.sp) else null,
+    // The least is a length on the screen: in letters it would grow with them, and nothing would fit.
+    autoSize =
+        if (fitted) {
+            val least = with(LocalDensity.current) { LEAST_FITTED.toSp() }
+            TextAutoSize.StepBased(minFontSize = least, maxFontSize = size.font.sp)
+        } else {
+            null
+        },
 )
 
 /** The title of a screen or of a part of it, which TalkBack jumps between. */
