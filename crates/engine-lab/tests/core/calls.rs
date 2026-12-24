@@ -790,6 +790,27 @@ async fn a_bot_calls_two_people_of_the_house_each_on_their_own() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_ring_taken_that_cannot_be_made_stops_ringing_everywhere() -> Result<()> {
+    let team = reachable(CallTimes::default()).await?;
+    let owner = PersonId::owner();
+    reminded(&team, &owner).await?;
+    let ringing = team.core.phone(&owner).ringing.context("does not ring")?;
+    team.core.pause(vec![ringing.agent_id], None).await?;
+    let mut events = team.core.watch();
+    let taken = team
+        .core
+        .answer_ring(&ringing.id, caller(&BrowserId::random()));
+    assert!(taken.await.is_err());
+    // The other screens of the person are told.
+    events_until(
+        &mut events,
+        |event| matches!(event, Event::Phone { phone, .. } if phone.ringing.is_none()),
+    )
+    .await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn who_is_on_a_call_is_not_rung() -> Result<()> {
     let call = called(CallTimes::default()).await?;
     let owner = PersonId::owner();
