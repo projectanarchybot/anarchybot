@@ -16,6 +16,7 @@ internal val PAGE_COMMANDS =
         listOf("mailAccounts", "addMailAccount", "removeMailAccount", "refreshMail", "mailList", "mailMessage", "mailDrafts") +
         listOf("putMailDraft", "removeMailDraft", "sendMailDraft", "sortMail", "undoMailSort", "unsubscribeMail", "mailAwaited") +
         listOf("routines", "putRoutine", "runRoutine", "removeRoutine", "newCallAddress", "waits", "cancelWait", "writeFrom")
+            .plus(listOf("persona", "setPersona", "skills", "botFile", "duplicateBot"))
             .plus(listOf("automations", "putAutomation", "setAutomation", "removeAutomation", "testAutomation"))
             .plus(listOf("flows", "putFlow", "acceptFlow", "removeFlow", "runFlow", "stopFlow"))
             .plus(listOf("usage", "accountLimits", "useAccount", "settings", "setLimit", "setDayLimit", "endSession", "newCode"))

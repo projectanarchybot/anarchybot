@@ -127,6 +127,8 @@ fun Button(
     look: Look = Look.Outline,
     height: Dp = 48.dp,
     enabled: Boolean = true,
+    /** Drawn before the word. */
+    icon: Art? = null,
 ) {
     val colors = LocalColors.current
     val ink =
@@ -153,7 +155,12 @@ fun Button(
             ).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 8.dp),
         Alignment.Center,
-    ) { Say(text, color = ink, weight = FontWeight.Medium, align = TextAlign.Center) }
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) Icon(icon, ink, size = 16.dp)
+            Say(text, color = ink, weight = FontWeight.Medium, align = TextAlign.Center)
+        }
+    }
 }
 
 /** A button that is only its drawing: the label is what TalkBack says. */
@@ -453,7 +460,7 @@ fun Tag(
     }
 }
 
-/** A few choices drawn as one control, as web/src/ui/Segmented.svelte: they share the width. */
+/** A few choices drawn as one control, as web/src/ui/Segmented.svelte: they share the width, in rows of `columns`. */
 @Composable
 fun <T> Segmented(
     label: String,
@@ -461,29 +468,67 @@ fun <T> Segmented(
     chosen: T,
     choose: (T) -> Unit,
     modifier: Modifier = Modifier,
+    columns: Int = options.size,
 ) {
     val colors = LocalColors.current
-    Row(
+    Column(
         modifier
             .fillMaxWidth()
-            .background(colors.field, CircleShape)
+            .background(colors.field, RoundedCornerShape(26.dp))
             .padding(4.dp)
             .selectableGroup()
             .semantics { contentDescription = label },
         Arrangement.spacedBy(2.dp),
     ) {
-        options.forEach { (value, name) ->
-            val on = value == chosen
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .clip(CircleShape)
-                    .background(if (on) colors.thumb else Color.Transparent)
-                    .selectable(on, role = Role.RadioButton) { choose(value) }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                Alignment.Center,
-            ) { Say(name, color = if (on) colors.ink else colors.muted, weight = FontWeight.Medium, align = TextAlign.Center) }
+        options.chunked(columns).forEach { line ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp)) {
+                line.forEach { (value, name) ->
+                    val on = value == chosen
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .clip(CircleShape)
+                            .background(if (on) colors.thumb else Color.Transparent)
+                            .selectable(on, role = Role.RadioButton) { choose(value) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        Alignment.Center,
+                    ) {
+                        Say(name, color = if (on) colors.ink else colors.muted, weight = FontWeight.Medium, align = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A line with a box that is marked or not, the whole of it to touch. */
+@Composable
+fun Check(
+    label: String,
+    on: Boolean,
+    note: String = "",
+    enabled: Boolean = true,
+    change: (Boolean) -> Unit = {},
+) {
+    val colors = LocalColors.current
+    val box = RoundedCornerShape(6.dp)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, enabled, Role.Checkbox, onValueChange = change),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .alpha(if (enabled) 1f else 0.6f)
+                .size(22.dp)
+                .background(if (on) colors.blue else Color.Transparent, box)
+                .border(2.dp, if (on) colors.blue else colors.outline, box),
+            Alignment.Center,
+        ) { if (on) Icon(Icons.check, Color.White, size = 14.dp) }
+        Column(Modifier.weight(1f)) {
+            Say(label)
+            if (note.isNotEmpty()) Say(note, size = LetterSizes.s13, color = colors.muted)
         }
     }
 }

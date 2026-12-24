@@ -4,7 +4,9 @@ package anarchy.shared.contract
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 @Serializable
 data class AgentUsage(
@@ -197,7 +199,55 @@ object BotCommands {
     }
 
     fun unretire(agentId: String) = plain("unretire") { put("agentId", agentId) }
+
+    /** How the assistant talks with the person who asks. */
+    fun persona() = plain("persona")
+
+    fun setPersona(persona: JsonObject) = plain("setPersona") { put("persona", persona) }
+
+    fun skills() = plain("skills")
+
+    /** Asked only for what it says would go along with a copy. */
+    fun botFile(agentId: String) =
+        plain("botFile") {
+            putJsonArray("agentIds") { add(agentId) }
+            put("skills", true)
+            put("tasks", true)
+        }
+
+    fun duplicateBot(
+        agentId: String,
+        newId: String,
+        skills: Boolean,
+        tasks: Boolean,
+    ) = plain("duplicateBot") {
+        put("agentId", agentId)
+        put("newId", newId)
+        put("skills", skills)
+        put("tasks", tasks)
+    }
 }
+
+@Serializable
+data class SkillLine(
+    val id: String,
+    val name: String = "",
+    val about: String = "",
+    val icon: String = "sparkle",
+    val color: String = "blue",
+)
+
+@Serializable
+data class SkillsOverview(
+    val skills: List<SkillLine> = emptyList(),
+)
+
+/** What would go along with a copy of a bot. */
+@Serializable
+data class BotDownload(
+    val skills: Int = 0,
+    val tasks: Int = 0,
+)
 
 @Serializable
 data class Heir(

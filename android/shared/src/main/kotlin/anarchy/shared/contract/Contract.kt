@@ -57,6 +57,29 @@ data class Agent(
     val pausedUntil: Long? = null,
     /** Kept with its conversations, and out of work until brought back. */
     val retired: Boolean = false,
+    /** What it spent this month. */
+    val spentUsd: Double = 0.0,
+    /** Part of `spentUsd` was worked out from tokens. */
+    val spentEstimated: Boolean = false,
+    /** Lent only to be used: its page is not changed. */
+    val useOnly: Boolean = false,
+)
+
+/** The models of a service of models, or of another tool. */
+@Serializable
+data class ProviderModels(
+    val id: String,
+    val name: String = "",
+    val models: List<String> = emptyList(),
+)
+
+/** Every model a bot may be given: by program, by service of models and by other tool. */
+@Serializable
+data class Models(
+    val claude: List<String> = emptyList(),
+    val codex: List<String> = emptyList(),
+    val providers: List<ProviderModels> = emptyList(),
+    val tools: List<ProviderModels> = emptyList(),
 )
 
 @Serializable
@@ -173,6 +196,7 @@ data class Workspace(
     val flowsRev: Long = 0,
     /** `off` or `on`, and nothing where the server cannot hear and speak. */
     val voice: String? = null,
+    val models: Models = Models(),
     /** What a call needs is on the server. */
     val calls: Boolean = false,
 )

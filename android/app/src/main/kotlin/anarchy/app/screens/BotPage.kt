@@ -1,17 +1,18 @@
-// The bots and the page of one (web/src/agents): its look, its name, what it does, what it may do on
-// its own, what it may use and who it may ask. The model, the skills, the voice and the way of
-// talking are chosen on the web.
+// The bots and the page of one (web/src/agents): its look, its name, what it does, how it talks,
+// what it may do on its own, what it may use, its model and who it may ask.
 package anarchy.app.screens
 
 import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
+import anarchy.app.ui.Choice
 import anarchy.app.ui.Confirm
 import anarchy.app.ui.Field
-import anarchy.app.ui.Option
+import anarchy.app.ui.Look
 import anarchy.app.ui.Pick
 import anarchy.app.ui.Say
+import anarchy.app.ui.Segmented
 import anarchy.app.ui.Switch
 import anarchy.app.ui.Title
 import anarchy.shared.contract.Agent
@@ -26,16 +27,23 @@ import anarchy.shared.look.named
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
+import anarchy.shared.state.stateOf
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -120,9 +128,18 @@ private fun BotForm(
     val draft = rememberDraft(JsonObject.serializer(), told)
     val profile = draft.value
     var removing by rememberSaveable { mutableStateOf(false) }
+    var copying by rememberSaveable { mutableStateOf(false) }
     var saved by rememberSaveable { mutableStateOf(false) }
     val bot = state.agent(id)
-    val mayChange = state.participates
+    // A bot lent only to be used is not changed, as who only reads changes none.
+    val mayChange = state.participates && !bot.useOnly
+    // How the assistant talks is of the person and not of the bot.
+    val assistant = id == state.assistantId
+    LaunchedEffect(assistant) { if (assistant) activity.graph.tell { read(PageQuestions.persona) } }
+    val persona = state.readAs("persona", JsonObject.serializer()).takeIf { assistant }
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val talk = picked ?: talkOf(persona?.text("length").orEmpty())
+    val talked = persona != null && talk != talkOf(persona.text("length"))
 
     fun change(changed: JsonObject) {
         saved = false
@@ -139,10 +156,17 @@ private fun BotForm(
         activity.change(BotCommands.updateAgent(id, sent), { draft.failure = it }) {
             draft.keep(sent)
             saved = true
+            if (talked) {
+                val (manner, length) = TALKS.getValue(talk)
+                val next = persona.orEmpty().let { JsonObject(it).with("manner", manner).with("length", length) }
+                activity.change(BotCommands.setPersona(next), { draft.failure = it }) {
+                    activity.graph.tell { read(PageQuestions.persona) }
+                }
+            }
         }
     }
 
-    val dirty = draft.dirty
+    val dirty = draft.dirty || talked
     SideForm(
         "botForm",
         w.form_name,
@@ -151,31 +175,85 @@ private fun BotForm(
         save = ::save,
         leave = way::back,
         run = null,
-        more = { if (mayChange) BotCare(activity, state, bot, { draft.failure = it }) { way.back() } },
-        removal =
+        removal = null,
+        top = {
+            if (state.participates) {
+                Button(
+                    pages.form_talkToIt,
+                    {
+                        val latest = state.workspace?.conversations?.find { it.agentIds == listOf(id) }
+                        way.go(if (latest == null) Place.Chat(null, listOf(id)) else Place.Chat(latest.id))
+                    },
+                    look = Look.Strong,
+                    height = 44.dp,
+                    icon = Icons.messageCircle,
+                )
+            }
             if (mayChange) {
-                Removal(bot.name, pages.form_removeText) { removing = true }
-            } else {
-                null
-            },
+                val copy = Choice(pages.sharing_duplicate) { copying = true }
+                BotCare(activity, state, bot, { draft.failure = it }, listOf(copy)) { way.back() }
+            }
+        },
     ) {
-        Card {
-            BotFace(profile.text("shape"), colors.named(profile.text("color")), size = 88.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            val doing = state.stateOf(id, System.currentTimeMillis())
+            BotFace(profile.text("shape"), colors.named(profile.text("color")), size = 64.dp, state = doing)
+            Column {
+                Title(profile.text("name").ifEmpty { pages.form_newAgent })
+                if (profile.text("role").isNotEmpty()) Say(profile.text("role"), color = colors.muted, lines = 2)
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().background(colors.field, RoundedCornerShape(28.dp)).padding(16.dp),
+            Arrangement.spacedBy(16.dp),
+            Alignment.CenterHorizontally,
+        ) {
+            BotFace(profile.text("shape"), colors.named(profile.text("color")), size = 148.dp, state = "listening")
             LookPicker(profile.text("shape"), profile.text("color"), { set("shape", it) }) { set("color", it) }
         }
+        Say(w.form_name, weight = FontWeight.Medium)
+        Field(profile.text("name"), { set("name", it) }, w.form_name, Modifier.testTag("formName"))
         if (state.advanced) {
-            Heading(pages.form_role)
-            Field(profile.text("role"), { set("role", it) }, pages.form_role)
+            Say(pages.form_role, weight = FontWeight.Medium)
+            Field(profile.text("role"), { set("role", it) }, pages.form_rolePlaceholder)
         }
-        Heading(if (state.advanced) pages.form_instructions else w.form_does)
-        Field(profile.text("instructions"), { set("instructions", it) }, w.form_does, Modifier.testTag("botDoes"), lines = 6)
+        Say(if (state.advanced) pages.form_instructions else w.form_does, weight = FontWeight.Medium)
+        Field(
+            profile.text("instructions"),
+            { set("instructions", it) },
+            pages.form_instructionsPlaceholder,
+            Modifier.testTag("botDoes"),
+            lines = 6,
+        )
         Say(pages.form_doesHelp, size = LetterSizes.s13, color = colors.muted)
+        if (persona != null) Talk(pages, talk) { picked = it }
+        if (state.workspace?.voice == "on") {
+            Voice(activity, profile.text("voice").ifEmpty { "eve" }) { set("voice", it) }
+        }
         Autonomy(pages, state.advanced, profile.text("autonomy")) { set("autonomy", it) }
-        Tools(pages, state.advanced, profile.part("tools")) { change(JsonObject(profile + ("tools" to it))) }
+        val tools = profile.part("tools")
+        Tools(pages, state.advanced, tools) { change(JsonObject(profile + ("tools" to it))) }
         if (state.advanced) {
+            Model(state, bot, profile.text("engine"), profile.text("model")) { engine, model ->
+                change(profile.with("engine", engine).with("model", model))
+            }
+            if (state.owns) {
+                Limit(bot, profile["limitUsd"]?.jsonPrimitive?.doubleOrNull, profile.text("model")) {
+                    change(JsonObject(if (it == null) profile - "limitUsd" else profile + ("limitUsd" to JsonPrimitive(it))))
+                }
+            }
+            val known = tools["skills"]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
+            Skills(activity, state, known) { next ->
+                val kept = JsonObject(tools + ("skills" to JsonArray(next.map(::JsonPrimitive))))
+                change(JsonObject(profile + ("tools" to kept)))
+            }
             Team(pages, state.bots.filter { it.id != id }, profile.part("team")) { change(JsonObject(profile + ("team" to it))) }
         }
         if (saved && !dirty) Say(pages.form_saved, size = LetterSizes.s13, color = colors.muted)
+        if (mayChange) Button(w.form_removeConfirm(bot.name), { removing = true }, look = Look.Quiet, height = 44.dp)
+    }
+    if (copying) {
+        BotDuplicate(activity, bot, { copying = false }, { draft.failure = it }) { way.go(Place.Page("agentes", it)) }
     }
     if (removing) {
         Confirm(Icons.trash, w.form_removeTitle(bot.name), pages.form_removeText, w.form_removeConfirm(bot.name), {
@@ -212,9 +290,7 @@ private fun Autonomy(
     val title = if (advanced) pages.form_autonomy else pages.form_before
     Card {
         Title(title, size = LetterSizes.s16)
-        Column(Modifier.selectableGroup()) {
-            names.forEach { (value, name) -> Option(name, value == chosen, { choose(value) }) }
-        }
+        Segmented(title, names.map { it.first to it.second }, chosen, choose, columns = 2)
         Say(names.find { it.first == chosen }?.third.orEmpty(), size = LetterSizes.s13, color = LocalColors.current.muted)
     }
 }

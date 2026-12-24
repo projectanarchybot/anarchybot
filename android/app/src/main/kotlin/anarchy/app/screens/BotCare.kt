@@ -53,6 +53,8 @@ internal fun BotCare(
     state: TeamState,
     bot: Agent,
     failed: (String) -> Unit,
+    /** What the page puts on top of the menu. */
+    first: List<Choice>,
     retired: () -> Unit,
 ) {
     val pages = pageWords()
@@ -80,7 +82,7 @@ internal fun BotCare(
                     Choice(pages.teamCare_retireMenu) { retiring = true }.takeIf { bot.id != state.assistantId },
                 )
             }
-        Menu(pages.teamCare_more, choices, { open = false })
+        Menu(pages.teamCare_more, first + choices, { open = false })
     }
     if (retiring) Retire(activity, state, bot, failed, { retiring = false }, retired)
 }

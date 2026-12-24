@@ -9,6 +9,7 @@ import anarchy.app.ui.Header
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.BotBody
 import anarchy.shared.look.BotFace
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
@@ -37,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -98,35 +100,42 @@ internal fun LookPicker(
     val w = LocalWords.current
     val colors = LocalColors.current
     Say(w.form_shape, size = LetterSizes.s13, color = colors.muted)
-    FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.selectableGroup(), Arrangement.Center) {
         w.form_shapes.forEach { (key, label) ->
-            val box = RoundedCornerShape(14.dp)
-            Box(
-                Modifier
-                    .size(56.dp)
-                    .clip(box)
-                    .background(colors.panel)
-                    .border(2.dp, if (shape == key) colors.blue else colors.line, box)
-                    .selectable(shape == key, role = Role.RadioButton) { pickShape(key) }
-                    .testTag("shape-$key")
-                    .semantics { contentDescription = label },
-                Alignment.Center,
-            ) { BotFace(key, if (color.isEmpty()) colors.muted else colors.named(color), size = 40.dp) }
-        }
-    }
-    Say(w.form_color, size = LetterSizes.s13, color = colors.muted)
-    FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-        w.form_colors.forEach { (key, label) ->
+            val box = RoundedCornerShape(16.dp)
+            val on = shape == key
             Box(
                 Modifier
                     .size(48.dp)
+                    .clip(box)
+                    .background(if (on) colors.card else Color.Transparent)
+                    .border(2.dp, if (on) colors.ink else Color.Transparent, box)
+                    .selectable(on, role = Role.RadioButton) { pickShape(key) }
+                    .testTag("shape-$key")
+                    .semantics { contentDescription = label },
+                Alignment.Center,
+            ) {
+                if (on && color.isNotEmpty()) {
+                    BotFace(key, colors.named(color), size = 30.dp)
+                } else {
+                    BotBody(key, colors.outline, size = 30.dp)
+                }
+            }
+        }
+    }
+    Say(w.form_color, size = LetterSizes.s13, color = colors.muted)
+    FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+        w.form_colors.forEach { (key, label) ->
+            Box(
+                Modifier
+                    .size(44.dp)
                     .clip(CircleShape)
-                    .border(2.dp, if (color == key) colors.ink else colors.window, CircleShape)
+                    .border(2.dp, if (color == key) colors.ink else Color.Transparent, CircleShape)
                     .selectable(color == key, role = Role.RadioButton) { pickColor(key) }
                     .testTag("color-$key")
                     .semantics { contentDescription = label },
                 Alignment.Center,
-            ) { Box(Modifier.size(36.dp).background(colors.named(key), CircleShape)) }
+            ) { Box(Modifier.size(32.dp).background(colors.named(key), CircleShape)) }
         }
     }
 }
