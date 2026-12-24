@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -195,12 +194,7 @@ fun ListScreen(
         Header(title, way::back, subtitle, section = true) {
             IconButton(Icons.ellipsis, pages.things_listMenu, { listing = true }, Modifier.testTag("listMenu"))
         }
-        LazyColumn(
-            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp).testTag("list"),
-            verticalArrangement = Arrangement.spacedBy(if (ready != null) 10.dp else 4.dp),
-        ) {
-            item { Line(state) { activity.graph.tell { retryNow() } } }
-            item { Failure(state.denied?.let { w.refusal[it] ?: it }.orEmpty()) }
+        Listing(activity, state, "list", if (ready != null) 10 else 4) {
             if (cleared.isNotEmpty()) {
                 item {
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

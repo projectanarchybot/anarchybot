@@ -18,6 +18,20 @@ object PageQuestions {
         list: String,
     ) = Question("changes:$kind:$list", "itemChanges", PageCommands.itemChanges(kind, list))
 
+    fun money(month: String) = Question("money:$month", "money", PageCommands.money(month))
+
+    /** What of a kind still waits. */
+    fun waiting(kind: String) = Question("open:$kind", "items", paged = true) { Commands.items(it, kind = kind, done = false) }
+
     /** The things whose words have `text`. */
     fun found(text: String) = Question("found", "items", paged = true) { Commands.items(it, text = text) }
+
+    fun facts(archived: Boolean) = Question("facts:$archived", "facts", paged = true) { PageCommands.facts(it, archived) }
+
+    val memory = Question("memory", "memory", PageCommands.memory())
+    val findings = Question("findings", "findings", PageCommands.memoryFindings())
+    val documentFiles = Question("documentFiles", "documentFiles", PageCommands.documentFiles())
+
+    /** The latest pages of the diary. */
+    fun diary(from: String) = Question("diary", "items", paged = true) { Commands.items(it, kind = "diary", from = from) }
 }

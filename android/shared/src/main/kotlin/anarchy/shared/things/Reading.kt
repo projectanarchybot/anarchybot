@@ -133,3 +133,6 @@ fun Agenda.next(
     now: LocalTime,
     zone: ZoneId,
 ): Line? = lines(today, zone).firstOrNull { line -> line.day != today || line.time?.isBefore(now) != true }
+
+/** The last characters of the number of a document, which is all a list is told of it. */
+fun endingOf(item: Item): String? = (item.data["number"] as? JsonObject)?.words("ends")?.ifEmpty { null }

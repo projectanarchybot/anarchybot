@@ -39,6 +39,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import okhttp3.Call
 import okhttp3.RequestBody
+import java.io.File
 import java.util.UUID
 
 /** Writing what streams at every word would cost more than the words. */
@@ -385,7 +386,7 @@ class Session(
             mutable.update { it.copy(sending = it.sending + one) }
             scope.launch {
                 val status = withContext(Dispatchers.IO) { door.upload(server, conversationId, name, body) }
-                val failed = if (status == SENT || status == KEPT_ALREADY) null else status?.toString() ?: "offline"
+                val failed = why(status)
                 mutable.update { state ->
                     val others = state.sending - one
                     state.copy(sending = if (failed == null) others else others + one.copy(failed = failed))
@@ -394,6 +395,21 @@ class Session(
             }
         }
     }
+
+    /** Keeps a file as a document of the person. Nothing when it is kept, else why not. */
+    suspend fun keepDocument(
+        name: String,
+        body: RequestBody,
+    ): String? = why(withContext(Dispatchers.IO) { door.keepDocument(server, name, body) })
+
+    /** Brings what a path of the server serves into a file of the phone. */
+    suspend fun download(
+        path: String,
+        into: File,
+    ): Boolean = withContext(Dispatchers.IO) { door.download(server, path, into) }
+
+    /** What a status of an upload says went wrong. */
+    private fun why(status: Int?): String? = if (status == SENT || status == KEPT_ALREADY) null else status?.toString() ?: "offline"
 
     fun forgetSending(sending: Sending) = mutable.update { it.copy(sending = it.sending - sending) }
 
@@ -514,6 +530,10 @@ class Session(
         val ORDER_WRITES = setOf("arrange", "mute", "shelve", "hide", "startMenu")
         val THING_WRITES = setOf("saveItem", "moveItem", "startItem", "removeItem", "putEvent", "finishItem", "undoItem", "changeList")
 
+        val MEMORY_WRITES =
+            setOf("removeMemoryNote", "confirmFact", "pinFact", "correctFact", "restoreFact", "answerProposal", "answerImports") +
+                "answerFinding"
+
         /** The writes each kind of answer shows. */
         val SHOWS =
             mapOf(
@@ -523,6 +543,9 @@ class Session(
                 "money" to THING_WRITES,
                 "agenda" to THING_WRITES,
                 "boardLine" to setOf("lineUp"),
+                "facts" to MEMORY_WRITES,
+                "memory" to MEMORY_WRITES,
+                "findings" to MEMORY_WRITES,
             )
     }
 }

@@ -2,6 +2,7 @@
 package anarchy.shared.contract
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 
 @Serializable
 data class KindCount(
@@ -22,4 +23,28 @@ data class ListChange(
     val at: Long = 0,
     val by: String = "",
     val latest: Boolean = false,
+)
+
+/** What a month spent in one currency. */
+@Serializable
+data class MoneyMonth(
+    val currency: String,
+    /** In cents, as every amount here. */
+    val total: Long = 0,
+    val before: Long = 0,
+    /** `[category, amount]`, the largest first; `""` is the ones without. */
+    val categories: List<JsonArray> = emptyList(),
+)
+
+@Serializable
+data class Subscriptions(
+    val currency: String,
+    val monthly: Long = 0,
+)
+
+@Serializable
+data class MoneyOfMonth(
+    val months: List<MoneyMonth> = emptyList(),
+    val last: List<Item> = emptyList(),
+    val subscriptions: List<Subscriptions> = emptyList(),
 )

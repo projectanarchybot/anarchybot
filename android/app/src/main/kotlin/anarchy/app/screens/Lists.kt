@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -162,25 +161,9 @@ fun ListsScreen(
                 searching = !searching
                 words = ""
             }, size = 44.dp)
-            if (state.participates) {
-                IconButton(
-                    Icons.plus,
-                    pages.things_note,
-                    { noting = true },
-                    Modifier.testTag("note"),
-                    size = 44.dp,
-                    fill = colors.strong,
-                    ink = colors.onStrong,
-                )
-            }
+            if (state.participates) AddButton(pages.things_note, "note") { noting = true }
         }
-    Section(w.apps["listas"].orEmpty(), way, state, actions) {
-        LazyColumn(
-            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp).testTag("lists"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item { Line(state) { activity.graph.tell { retryNow() } } }
-            item { Failure(state.denied?.let { w.refusal[it] ?: it }.orEmpty()) }
+    PageList(activity, state, way, "listas", "lists", actions) {
             if (searching) {
                 item { Field(words, { words = it }, pages.things_searchAll, leading = Icons.search) }
             }
@@ -198,7 +181,7 @@ fun ListsScreen(
                     }
                 }
                 items(own, key = { "own-${it.address}" }) { one -> Entrance(one) { way.go(Place.Page("listas", one.address)) } }
-                item { Say(pages.things_readyLists, size = LetterSizes.s13, color = colors.muted, weight = FontWeight.Medium) }
+                item { Heading(pages.things_readyLists) }
                 items(ready, key = { it.address }) { one -> Entrance(one) { way.go(Place.Page("listas", one.address)) } }
                 val nothing = counts != null && own.isEmpty() && ready.all { it.count == 0 }
                 if (nothing && state.participates) {
@@ -212,7 +195,6 @@ fun ListsScreen(
                 }
             }
         }
-    }
     if (creating) NameSheet(pages.things_createList, "", { creating = false }) { create(it, false) }
     if (noting) NoteSheet(activity, state, way) { noting = false }
 }
@@ -275,7 +257,7 @@ internal fun Examples(
     val colors = LocalColors.current
     val helper = state.bots.firstOrNull() ?: return
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Say(label, size = LetterSizes.s13, color = colors.muted, weight = FontWeight.Medium)
+        Heading(label)
         examples.forEach { (name, detail) ->
             Card(Modifier.clickable(role = Role.Button) { use(name) }) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

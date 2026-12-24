@@ -71,7 +71,10 @@ private val OPENS: Map<String, (Way) -> Unit> =
         "conversas" to { way -> way.tab(Place.Chats) },
         "quadro" to { way -> way.tab(Place.Board) },
         "agenda" to { way -> way.go(Place.Agenda) },
+        "dinheiro" to { way -> way.go(Place.Page("dinheiro")) },
         "listas" to { way -> way.go(Place.Page("listas")) },
+        "saude" to { way -> way.go(Place.Page("saude")) },
+        "sobre" to { way -> way.go(Place.Page("sobre")) },
     )
 
 @Composable

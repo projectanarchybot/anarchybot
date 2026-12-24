@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the picture just taken, which the camera of the system writes. -->
+<!-- The picture just taken, which the camera of the system writes, and the file of the server being opened. -->
 <paths>
     <cache-path
         name="taken"
         path="taken/" />
+    <cache-path
+        name="opened"
+        path="opened/" />
 </paths>

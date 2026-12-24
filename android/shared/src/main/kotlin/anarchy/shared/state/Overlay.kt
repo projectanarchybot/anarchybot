@@ -28,9 +28,9 @@ data class Write(
 
 private const val HOUR_MS = 3_600_000L
 
-private fun JsonObject.words(name: String): String? = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
+internal fun JsonObject.words(name: String): String? = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-private fun JsonObject.yes(name: String): Boolean = (get(name) as? JsonPrimitive)?.booleanOrNull == true
+internal fun JsonObject.yes(name: String): Boolean = (get(name) as? JsonPrimitive)?.booleanOrNull == true
 
 private fun JsonObject.part(name: String): JsonObject = get(name) as? JsonObject ?: JsonObject(emptyMap())
 

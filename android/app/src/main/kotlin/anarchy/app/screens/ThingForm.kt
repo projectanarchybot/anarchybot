@@ -67,6 +67,13 @@ data class Begun(
     val everybody: Boolean? = null,
 )
 
+/** What the person has open in the form: a new thing of these kinds, or one that is there. */
+class Writing(
+    val kinds: List<String>,
+    val item: Item? = null,
+    val start: Begun = Begun(),
+)
+
 private fun textOf(value: JsonElement?): String =
     when (value) {
         is JsonArray -> value.joinToString(", ") { textOf(it) }
