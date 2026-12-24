@@ -28,17 +28,17 @@
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
   <div role="status">
     {#if pairing}
-      <dl class="flex flex-col gap-2">
-        <div class="flex items-center gap-2 rounded-[18px] bg-field py-1.5 pr-1.5 pl-3.5">
-          <dt class="text-13 text-muted">{t.extension.address}</dt>
-          <dd class="min-w-0 flex-1 truncate font-semibold">{pairing.url}</dd>
-          <CopyButton text={pairing.url ?? ''} />
-        </div>
-        <div class="flex items-baseline gap-2 px-3.5">
-          <dt class="text-13 text-muted">{t.extension.code}</dt>
-          <dd class="text-28 font-semibold tracking-widest tabular-nums">{pairing.code}</dd>
-        </div>
-      </dl>
+      <div class="flex min-h-13 items-center gap-2 rounded-[18px] bg-field py-1.5 pr-1.5 pl-3.5">
+        <p class="flex min-w-0 flex-1 items-baseline gap-2">
+          <span class="text-13 text-muted">{t.extension.address}</span>
+          <span class="truncate font-semibold">{pairing.url}</span>
+        </p>
+        <CopyButton text={pairing.url ?? ''} />
+      </div>
+      <p class="flex items-baseline gap-2 px-3.5">
+        <span class="text-13 text-muted">{t.extension.code}</span>
+        <span class="text-28 font-semibold tracking-widest tabular-nums">{pairing.code}</span>
+      </p>
       <p class="text-13 text-muted">{t.extension.once}</p>
     {/if}
   </div>
