@@ -461,3 +461,82 @@ describe('attached files', () => {
     ])
   })
 })
+
+describe('a message waiting for a file when the page is loaded again', () => {
+  const stores = new Map<string, Map<string, Response>>()
+  const locks = new Set<string>()
+  const store = (name: string) => {
+    const kept = stores.get(name) ?? new Map<string, Response>()
+    stores.set(name, kept)
+    return {
+      put: async (key: string, value: Response) => void kept.set(key, value),
+      delete: async (key: string) => kept.delete(key),
+      keys: async () => [...kept.keys()].map((key) => ({ url: `http://here${key}` })),
+      match: async (request: { url: string }) => kept.get(new URL(request.url).pathname)?.clone(),
+    }
+  }
+
+  beforeEach(() => {
+    stores.clear()
+    locks.clear()
+    FakeRequest.made = []
+    vi.stubGlobal('XMLHttpRequest', FakeRequest)
+    const caches = { open: async (name: string) => store(name), has: async (name: string) => stores.has(name) }
+    vi.stubGlobal('caches', caches)
+    vi.stubGlobal('window', Object.assign(browser, { caches }))
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (name: string, hold: () => Promise<void>) => {
+          locks.add(name)
+          return hold().then(() => void locks.delete(name))
+        },
+        query: async () => ({ held: [...locks].map((name) => ({ name })) }),
+      },
+    })
+  })
+
+  const entered = (id: string): LiveServer => {
+    const server = started()
+    socket().accept()
+    socket().receive({ type: 'welcome', run: 'a', me: { id } } as unknown as ServerFrame)
+    socket().receive({ type: 'workspace', workspace: {} } as unknown as ServerFrame)
+    return server
+  }
+  const sent = () => socket().sent.filter((frame) => frame.type === 'send')
+  const waitingKept = () => stores.get('waiting')?.size ?? 0
+
+  it('goes after the file, which is sent again', async () => {
+    const before = entered('ana')
+    before.attach('c1', [new File(['abc'], 'a.txt')])
+    before.send('c1', message)
+    await vi.waitFor(() => expect(waitingKept()).toBe(1))
+    expect(sent()).toEqual([])
+
+    // The page goes, and what it held with it.
+    locks.clear()
+    FakeRequest.made = []
+    entered('ana')
+    await vi.waitFor(() => expect(FakeRequest.made).toHaveLength(1))
+    expect(FakeRequest.made[0]!.url).toBe('/files?conversation=c1&name=a.txt')
+    expect(sent()).toEqual([])
+    FakeRequest.made[0]!.end(201)
+    expect(sent()).toMatchObject([{ conversationId: 'c1', message: { id: 'm1' } }])
+    await vi.waitFor(() => expect(waitingKept()).toBe(0))
+  })
+
+  it('is left alone while its tab is open, and by another person', async () => {
+    const before = entered('ana')
+    before.attach('c1', [new File(['abc'], 'a.txt')])
+    before.send('c1', message)
+    await vi.waitFor(() => expect(waitingKept()).toBe(1))
+
+    FakeRequest.made = []
+    entered('ana')
+    await vi.advanceTimersByTimeAsync(100)
+    locks.clear()
+    entered('bia')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(FakeRequest.made).toHaveLength(0)
+    expect(waitingKept()).toBe(1)
+  })
+})
