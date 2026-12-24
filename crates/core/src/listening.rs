@@ -125,6 +125,11 @@ impl Core {
         Ok(file)
     }
 
+    /// Takes away what was spoken for a person who goes.
+    pub(crate) async fn forget_heard(&self, person: &PersonId) -> Result<(), CoreError> {
+        forget_others(&self.folder_of(person), &HashSet::new()).await
+    }
+
     fn folder_of(&self, person: &PersonId) -> PathBuf {
         let name = hex(&Sha256::digest(person.to_string()));
         self.inner.heard_folder().join(name)

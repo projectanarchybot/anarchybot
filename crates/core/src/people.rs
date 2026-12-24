@@ -264,6 +264,7 @@ impl Core {
         self.inner.stop_barred().await?;
         // What they signed in to goes with them.
         self.inner.forget_browsers(|pair| pair.person == id).await?;
+        self.forget_heard(&id).await?;
         Ok(ended)
     }
 
