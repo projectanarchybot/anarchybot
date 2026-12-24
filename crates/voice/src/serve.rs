@@ -2,7 +2,12 @@
 //! for a while: then the program ends, and no model stays in memory.
 
 use std::{
-    collections::HashMap, env, io, path::PathBuf, process::ExitCode, sync::Arc, time::Duration,
+    collections::HashMap,
+    env, io,
+    path::PathBuf,
+    process::{self, ExitCode},
+    sync::Arc,
+    time::Duration,
 };
 
 use tokio::{
@@ -42,13 +47,13 @@ pub async fn program<E: Engine>(name: &str, engine: impl FnOnce(PathBuf) -> E) -
         return ExitCode::FAILURE;
     };
     let engine = Arc::new(engine(PathBuf::from(data)));
-    match serve(engine, tokio::io::stdin(), tokio::io::stdout(), IDLE).await {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{name}: {error}");
-            ExitCode::FAILURE
-        }
+    let served = serve(engine, tokio::io::stdin(), tokio::io::stdout(), IDLE).await;
+    if let Err(error) = &served {
+        eprintln!("{name}: {error}");
     }
+    // The read that waits for the next request cannot be cut short: the program would stay only to
+    // take that request and lose it. Ended here, the server finds it gone and starts another.
+    process::exit(i32::from(served.is_err()))
 }
 
 /// # Errors
