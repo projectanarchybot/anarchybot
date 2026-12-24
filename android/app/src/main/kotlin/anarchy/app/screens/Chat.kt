@@ -10,6 +10,7 @@ import anarchy.app.ui.Header
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
+import anarchy.shared.contract.Message
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -123,8 +125,7 @@ fun ChatScreen(
         LaunchedEffect(nearOldest, messages.firstOrNull()?.id) {
             if (nearOldest && id != null && conversation?.hasOlder == true) graph.tell { loadOlder(id) }
         }
-        // One's own message is followed to the end, wherever the reading was.
-        LaunchedEffect(messages.lastOrNull()?.takeIf { it.agentId == null }?.id) { list.scrollToItem(0) }
+        FollowTheEnd(list, messages)
 
         // Laid from the end, so that an answer that grows pushes what is above it.
         LazyColumn(
@@ -162,5 +163,25 @@ fun ChatScreen(
             }
             AskBox(draft, { draft = it }, attach = id?.let { { attaching = !attaching } }, onSend = ::send)
         }
+    }
+}
+
+/**
+ * Who reads the end stays there as more is said, and one's own message is followed wherever the
+ * reading was, even when it comes together with its answer.
+ */
+@Composable
+private fun FollowTheEnd(
+    list: LazyListState,
+    messages: List<Message>,
+) {
+    val newest = messages.lastOrNull()?.id
+    var last by remember(list) { mutableStateOf<String?>(null) }
+    // Before the list is laid out again, when it still says where the reading was.
+    DisposableEffect(newest) {
+        val said = messages.takeLastWhile { it.id != last }.any { it.agentId == null }
+        if (said || !list.canScrollBackward) list.requestScrollToItem(0)
+        last = newest
+        onDispose {}
     }
 }

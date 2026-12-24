@@ -2,8 +2,8 @@ package anarchy.shared.state
 
 import anarchy.shared.contract.Workspace
 
-/** A bot in a conversation. */
-data class Place(
+/** A bot done with its answer in a conversation. */
+data class Finished(
     val conversationId: String,
     val agentId: String,
 )
@@ -11,7 +11,7 @@ data class Place(
 private fun Workspace.working() =
     live
         .filter { it.activity.state == "working" }
-        .map { Place(it.conversationId, it.activity.agentId) }
+        .map { Finished(it.conversationId, it.activity.agentId) }
         .toSet()
 
 /**
@@ -22,7 +22,7 @@ private fun Workspace.working() =
 fun finished(
     before: Workspace,
     now: Workspace,
-): Set<Place> {
+): Set<Finished> {
     val freed = before.agents.associate { it.id to it.freeSince }
     val agents = now.agents.associateBy { it.id }
     val quick =
@@ -31,7 +31,7 @@ fun finished(
                 .filter { id ->
                     val since = agents[id]?.freeSince
                     since != null && since == conversation.updatedAt && since != freed[id]
-                }.map { Place(conversation.id, it) }
+                }.map { Finished(conversation.id, it) }
         }
     return before.working() + quick - now.working()
 }
