@@ -21,7 +21,7 @@ const LETTERS_KEY = 'letters'
 /** Told how this browser looks whenever that changes. */
 const watchers = new Set<(look: Look) => void>()
 
-const readLetters = (): Letters => {
+export const readLetters = (): Letters => {
   const kept = remembered.read(LETTERS_KEY)
   return kept === 'large' || kept === 'larger' ? kept : 'normal'
 }

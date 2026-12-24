@@ -5,7 +5,7 @@
 use std::fmt::Write;
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::{Adjusting, Adjustment, ApprovalId, Record};
+use anarchy_store::{Adjusting, Adjustment, ApprovalId, Record, Under};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -83,7 +83,7 @@ impl OneTurn {
             undone: false,
         };
         let new = Adjusting {
-            turn,
+            under: Under::Turn(turn),
             person,
             shown: shown.clone(),
             target: None,

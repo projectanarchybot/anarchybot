@@ -421,7 +421,67 @@ const ajustes: Conversation = {
   attachments: [],
 }
 
-export const conversations: Conversation[] = [pix, whatsapp, agenda, dependencias, vitrine, ajustes]
+const moved = (name: string) => ({ setting: 'moves', name, before: 'Codex', after: 'Claude' })
+
+/** What is shown before being done when it is more than one thing, and what needs no bot. In no
+ * list: it is only opened by its address. */
+const mudar: Conversation = {
+  id: 'mudar',
+  title: 'Mudar pela conversa, mais',
+  agentIds: ['nina'],
+  hasOlder: false,
+  messages: [
+    { id: 'mu-1', at: at(9, 0), text: 'põe leite na lista' },
+    {
+      id: 'mu-2',
+      agentId: 'nina',
+      at: at(9, 0),
+      text: 'Anotado: leite está na lista Compras.',
+      adjustments: [{ id: 'mu-leite', setting: 'listed', name: 'leite', before: '', after: '1', undone: false }],
+    },
+    { id: 'mu-3', at: at(9, 1), text: 'desliga o Codex' },
+    {
+      id: 'mu-4',
+      agentId: 'nina',
+      at: at(9, 1),
+      text: 'Dois bots usam o Codex. Eles passam para o Claude.',
+      approval: {
+        id: 'mu-codex',
+        kind: 'adjust',
+        target: 'settings_change',
+        change: { setting: 'service', name: 'Codex', before: 'on', after: 'off', also: [moved('Tobias'), moved('Rui')] },
+        expiresAt: inMinutes(60),
+      },
+    },
+    { id: 'mu-5', at: at(9, 2), text: 'modo férias: pausa as rotinas e silencia tudo até dia 5' },
+    {
+      id: 'mu-6',
+      agentId: 'nina',
+      at: at(9, 2),
+      text: 'Fica assim até o dia 5:',
+      approval: {
+        id: 'mu-ferias',
+        kind: 'adjust',
+        target: 'settings_change',
+        change: {
+          setting: 'many',
+          name: 'Modo férias',
+          before: '',
+          after: '',
+          also: [
+            { setting: 'silence', before: 'off', after: 'until:2027-01-05' },
+            { setting: 'routine_skip', name: 'Resumo da manhã', before: 'off', after: 'until:2027-01-05' },
+          ],
+        },
+        expiresAt: inMinutes(60),
+      },
+    },
+  ],
+  activities: [],
+  attachments: [],
+}
+
+export const conversations: Conversation[] = [pix, whatsapp, agenda, dependencias, vitrine, ajustes, mudar]
 
 export function olderThan(messageId: string, until?: string): { messages: Message[]; hasOlder: boolean } {
   const end = history.findIndex((message) => message.id === messageId)

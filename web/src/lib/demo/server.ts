@@ -1095,13 +1095,22 @@ export class DemoServer implements Connection {
 
   /** A change shown before being made, which is listed with no other request. */
   #answerChange(approvalId: string, answer: Answer): void {
-    for (const { id: conversationId, messages } of this.#conversations.values()) {
+    for (const conversation of this.#conversations.values()) {
+      const { id: conversationId, messages } = conversation
       const message = messages.find((one) => one.approval?.id === approvalId)
       if (!message?.approval) continue
       this.#emit({ type: 'approval', conversationId, messageId: message.id, approval: { ...message.approval, answer } })
       const { change } = message.approval
-      if (change && answer !== 'refuse')
-        this.#emit({ type: 'adjusted', conversationId, messageId: message.id, adjustment: { ...change, id: approvalId, undone: false } })
+      if (change && answer !== 'refuse') {
+        const { also, ...one } = change
+        // The row that stands for several says how many they were.
+        const after = change.setting === 'many' ? String(also?.length ?? 0) : one.after
+        const adjustment = { ...one, after, id: approvalId, undone: false }
+        // Kept in the conversation too, for it to be undone.
+        const kept = messages.map((each) => (each === message ? { ...each, adjustments: [adjustment] } : each))
+        this.#conversations.set(conversationId, { ...conversation, messages: kept })
+        this.#emit({ type: 'adjusted', conversationId, messageId: message.id, adjustment })
+      }
     }
   }
 

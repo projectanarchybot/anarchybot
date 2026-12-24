@@ -326,6 +326,42 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// Until when the runs of a routine are skipped, when that was asked.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such routine.
+    pub async fn routine_skip(&self, id: RoutineId) -> Result<Option<i64>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT skip_until FROM routines WHERE id = ?1";
+            connection
+                .query_row(sql, [id], |row| row.get(0))
+                .optional()?
+                .ok_or(StoreError::NotFound("routine"))
+        })
+        .await
+    }
+
+    /// Notes until when the runs of a routine are skipped, and when it runs next instead.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn skip_routine(
+        &self,
+        id: RoutineId,
+        until: Option<i64>,
+        next: Option<i64>,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE routines SET skip_until = ?2, next_at = iif(enabled, ?3, NULL)
+                WHERE id = ?1";
+            connection.execute(sql, params![id, until, next])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
     /// Has a routine wait at least until then, when it has a time of its own.
     ///
     /// # Errors

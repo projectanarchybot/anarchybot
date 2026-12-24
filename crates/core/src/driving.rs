@@ -22,6 +22,11 @@ impl Driving {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether what is about to be said here comes from a car.
+    pub(crate) fn waits(&self, conversation_id: &ConversationId) -> bool {
+        self.lock().contains(conversation_id)
+    }
+
     /// What the turn that answers is told besides, or nothing.
     pub(crate) fn note(&self, conversation_id: &ConversationId) -> &'static str {
         if self.lock().remove(conversation_id) {

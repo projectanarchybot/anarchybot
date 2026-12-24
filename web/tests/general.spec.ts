@@ -59,6 +59,18 @@ test('the pace of the bots and the time zone are picked', async ({ page }) => {
   await expect(zone).toHaveValue('Asia/Tokyo')
 })
 
+test('doing the simplest requests without a bot is turned off and on', async ({ page }) => {
+  await openSettings(page)
+  const simple = card(page, 'Ritmo dos bots').getByRole('switch', { name: 'Pedidos simples na hora' })
+  await expect(simple).toBeChecked()
+
+  await simple.uncheck()
+  await expect(simple).not.toBeChecked()
+
+  await simple.check()
+  await expect(simple).toBeChecked()
+})
+
 test('a default is changed for the followers, who has its own way is matched, and it is undone', async ({ page }) => {
   await openSettings(page)
   await page.getByRole('switch', { name: 'Modo avançado' }).check()

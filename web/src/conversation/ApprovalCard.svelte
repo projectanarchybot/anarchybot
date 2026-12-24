@@ -6,7 +6,7 @@
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
   import { titleOfForm } from '../sites/title'
-  import { labelOf, lookOf, sideOf, verbOf } from './adjusted'
+  import { linesOf, lookOf, titleOf, verbOf } from './adjusted'
   import AnswerButtons from './AnswerButtons.svelte'
 
   type Props = {
@@ -23,7 +23,7 @@
   const title = $derived(
     whereabouts
       ? t.location.title
-      : (form ?? (change ? `${verbOf(change)} ${labelOf(change.setting, change.name)}` : t.wants(agent.name, t.requestNames[approval.kind]))),
+      : (form ?? (change ? titleOf(change) : t.wants(agent.name, t.requestNames[approval.kind]))),
   )
 </script>
 
@@ -40,14 +40,18 @@
     </div>
 
     <dl>
-      <div class="flex min-h-7 items-center gap-2 text-13 leading-[18px]">
-        <dt class="min-w-0 flex-1 text-muted">{t.adjust.names[change.setting] ?? change.setting}</dt>
-        <dd class="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]">
-          <span class="text-muted">{sideOf(change.setting, change.before)}</span>
-          <Icon name={more.arrowRight} size={14} class="text-muted" />
-          <span class="font-semibold">{sideOf(change.setting, change.after)}</span>
-        </dd>
-      </div>
+      {#each linesOf(change) as line, at (at)}
+        <div class="flex min-h-7 items-center gap-2 text-13 leading-[18px]">
+          <dt class="min-w-0 flex-1 text-muted">{line.label}</dt>
+          <dd class="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]">
+            {#if line.before !== undefined}
+              <span class="text-muted">{line.before}</span>
+              <Icon name={more.arrowRight} size={14} class="text-muted" />
+            {/if}
+            <span class="font-semibold">{line.after}</span>
+          </dd>
+        </div>
+      {/each}
     </dl>
 
     <AnswerButtons {approval} pair={{ allow: verbOf(change), refuse: t.adjust.notNow }} />

@@ -330,6 +330,13 @@ const signingIn = async (page: Page) => {
 
 const adjustmentsLoaded = async (page: Page) => expect(page.getByRole('button', { name: 'Abrir: Conta de e-mail' })).toBeVisible()
 
+const changingLoaded = async (page: Page) => expect(page.getByRole('region', { name: 'Modo férias' })).toBeVisible()
+const seekingSetting = async (page: Page) => {
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('letra')
+  await expect(page.getByRole('button', { name: 'Mudar: Letras: grandes' })).toBeVisible()
+}
+
 const callInDialog = async (page: Page) => {
   await page.getByRole('textbox', { name: 'O que você precisa' }).fill('Avisar o cliente um dia antes da consulta, @')
 }
@@ -996,6 +1003,11 @@ const screens: Screen[] = [
   { name: 'ajustes', path: '/?scene=still#/conversa/ajustes', size: { width: 1440, height: 1700 }, prepare: adjustmentsLoaded },
   { name: 'celular-ajustes', path: '/?scene=still#/conversa/ajustes', size: { width: 390, height: 1900 }, prepare: adjustmentsLoaded },
   { name: 'celular-ajustes-fim', path: '/?scene=still#/conversa/ajustes', size: phone, prepare: adjustmentsLoaded },
+  { name: 'mudar', path: '/?scene=still#/conversa/mudar', size: { width: 1440, height: 1200 }, prepare: changingLoaded },
+  { name: 'tablet-mudar', path: '/?scene=still#/conversa/mudar', size: tablet, prepare: changingLoaded },
+  { name: 'celular-mudar', path: '/?scene=still#/conversa/mudar', size: { width: 390, height: 1500 }, prepare: changingLoaded },
+  { name: 'busca-mudar', path: '/?scene=still#/conversas', prepare: seekingSetting },
+  { name: 'celular-busca-mudar', path: '/?scene=still#/conversas', size: phone, prepare: seekingSetting },
   // The main pages with the letters at their two larger sizes.
   ...['large', 'larger'].flatMap((letters) =>
     [

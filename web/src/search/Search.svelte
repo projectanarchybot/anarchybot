@@ -16,6 +16,7 @@
   import Segmented from '../ui/Segmented.svelte'
   import { more } from '../ui/moreIcons'
   import { botLines, keptLines, type Line } from './lines'
+  import Offers from './Offers.svelte'
 
   /** Long enough not to ask at every letter of a word being typed. */
   const PAUSE_MS = 80
@@ -165,6 +166,7 @@
     {/if}
 
     {#if search.failure}<Alert>{search.failure}</Alert>{/if}
+    {#if show === 'all' && !calling}<Offers {typed} />{/if}
     {#if choosable(app.workspace?.agents ?? []).length === 0}<NoBot onfollow={close} />{/if}
     <p class={['text-muted', count > 0 ? 'sr-only' : 'px-3 pb-2']} role="status">
       {nothing ?? (lines.length > 0 ? t.contacts.found(count) : search.value ? t.search.results(found.length) : '')}

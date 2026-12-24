@@ -18,6 +18,13 @@ pub struct Pace {
     pub learns: bool,
     /// Pictures and links from outside are opened only by a touch.
     pub outside_on_touch: bool,
+    /// A sure form of asking is done by the program, without a bot.
+    #[serde(default = "on")]
+    pub shortcuts: bool,
+}
+
+fn on() -> bool {
+    true
 }
 
 /// What is kept about looking for a new version of the program.
@@ -64,13 +71,15 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn pace(&self) -> Result<Pace, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT at_once, plan_first, learns, outside_on_touch FROM settings";
+            let sql =
+                "SELECT at_once, plan_first, learns, outside_on_touch, sure_forms FROM settings";
             let pace = connection.prepare_cached(sql)?.query_row([], |row| {
                 Ok(Pace {
                     at_once: row.get(0)?,
                     plan_first: row.get(1)?,
                     learns: row.get(2)?,
                     outside_on_touch: row.get(3)?,
+                    shortcuts: row.get(4)?,
                 })
             })?;
             Ok(pace)
@@ -85,12 +94,13 @@ impl Store {
         self.writer
             .write(move |connection| {
                 let sql = "UPDATE settings SET at_once = ?1, plan_first = ?2, learns = ?3,
-                    outside_on_touch = ?4";
+                    outside_on_touch = ?4, sure_forms = ?5";
                 let values = params![
                     pace.at_once,
                     pace.plan_first,
                     pace.learns,
-                    pace.outside_on_touch
+                    pace.outside_on_touch,
+                    pace.shortcuts
                 ];
                 connection.execute(sql, values)?;
                 Ok(())

@@ -1340,6 +1340,8 @@ const pt = {
     planFirstHelp: 'Você aprova antes de começar',
     learns: 'Aprender sozinho',
     learnsHelp: 'Só propõe, você decide',
+    shortcuts: 'Pedidos simples na hora',
+    shortcutsHelp: 'Listas e lembretes, sem gastar',
     outside: 'Fotos e links de fora',
     outsideHelp: 'Abrem só quando você toca',
     zone: 'Fuso',
@@ -1982,6 +1984,9 @@ const pt = {
       time_zone: 'Fuso', bots_at_once: 'Quantos ao mesmo tempo', plan_first: 'Plano antes do trabalho longo', learns: 'Aprender sozinho',
       outside_content: 'Fotos e links de fora', program: 'O programa', restart: 'Reiniciar', running: 'Rodando por trás', bot_defaults: 'Padrão dos bots',
       pause: 'Pausa', hide: 'Escondido da lista',
+      silence: 'Silêncio', routine_skip: 'Rotina parada', new_bot: 'Novo bot', bot_does: 'O que faz', bot_name: 'Nome', bot_model: 'Qual IA', bot_effort: 'Quanto pensa',
+      bot_tools: 'Ferramenta', limit_month: 'Limite do mês', limit_day: 'Limite do dia', kept_part: 'Guardado para você',
+      reserve_bot: 'Reserva', shortcuts: 'Pedidos simples na hora', many: 'Várias mudanças',
     } as Record<string, string>,
     /** Each value that is a word, by setting when it is not the same everywhere. */
     values: {
@@ -1989,6 +1994,24 @@ const pt = {
       larger: 'maiores', simple: 'simples', complete: 'completo', direct: 'direto', close: 'próximo', formal: 'formal', short: 'curtas', medium: 'médias',
       pt: 'português', en: 'inglês', kept: 'guardado', last: 'por último', auto: 'automático',
     } as Record<string, string>,
+    /** What is done once, said under what it was done to. */
+    done: { new_bot: 'Criado', listed: 'Na lista', ticked: 'Riscado', reminded: 'Lembrete marcado', many: 'Feito' } as Record<string, string>,
+    changed: 'Já mudou',
+    changes: (n: number) => `${n} mudanças`,
+    until: (day: string) => `até ${day}`,
+    stopped: 'Parado',
+    /** Turning a service on or off. */
+    switched: { on: (name: string) => `Ligar o ${name}`, off: (name: string) => `Desligar o ${name}` },
+    /** What the search offers to change, and the words that call for each, without accents. */
+    isNow: (value: string) => `Agora: ${value}`,
+    sought: {
+      dark: ['escuro', 'tema escuro', 'modo escuro'],
+      light: ['claro', 'tema claro', 'modo claro'],
+      theme: ['tema', 'cores'],
+      letters: ['letra', 'letras', 'tamanho da letra', 'fonte', 'texto maior'],
+      simple: ['modo simples'],
+      complete: ['modo completo', 'modo avancado'],
+    } as Record<string, string[]>,
     ofRoutine: { on: 'ligada', off: 'pausada', removed: 'apagada' } as Record<string, string>,
     completeAnswers: 'completas',
     ways: { push: 'no celular', telegram: 'no Telegram' } as Record<string, string>,
@@ -2009,7 +2032,7 @@ const pt = {
     inPage: (page: string) => `Em ${page}`,
     mail: 'E-mail',
     bots: 'Bots',
-    verbs: { on: 'Ligar', off: 'Pausar', removed: 'Apagar', change: 'Mudar' },
+    verbs: { on: 'Ligar', off: 'Pausar', removed: 'Apagar', change: 'Mudar', create: 'Criar', switchOff: 'Desligar' },
     notNow: 'Agora não',
     examples: ['Deixe as letras maiores', 'Pause a rotina das 8h', 'Limite de R$ 100 por mês'],
     examplesLabel: 'O que pedir',

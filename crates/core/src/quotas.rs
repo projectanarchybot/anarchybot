@@ -321,6 +321,7 @@ impl Inner {
     /// Asks the tool of each signed-in account that was not asked lately.
     async fn ask_limits(self: &Arc<Self>, statuses: &[AccountStatus]) {
         let _asking = self.quotas.asking.lock().await;
+        let off = self.store.turned_off().await.unwrap_or_default();
         let due: Vec<_> = {
             let seen = self.quotas.seen();
             let lately = |id| {
@@ -330,6 +331,7 @@ impl Inner {
             statuses
                 .iter()
                 .filter(|status| status.signed_in && status.account.key.is_none())
+                .filter(|status| !off.contains(status.account.id.as_str()))
                 .filter(|status| !lately(&status.account.id))
                 .map(|status| status.account.clone())
                 .collect()
