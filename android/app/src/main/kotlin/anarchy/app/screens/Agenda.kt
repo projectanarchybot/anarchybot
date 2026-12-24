@@ -6,7 +6,6 @@ import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
 import anarchy.app.ui.Confirm
-import anarchy.app.ui.Header
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
@@ -208,8 +207,8 @@ private fun Week(
     var writing by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxWidth()) {
-        Header(w.apps["agenda"].orEmpty(), way::back) {
+    val add =
+        @Composable {
             if (participates) {
                 IconButton(
                     Icons.plus,
@@ -222,6 +221,7 @@ private fun Week(
                 )
             }
         }
+    Section(w.apps["agenda"].orEmpty(), way, state, add) {
         LazyColumn(
             Modifier
                 .fillMaxWidth()

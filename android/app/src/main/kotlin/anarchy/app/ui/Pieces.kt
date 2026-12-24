@@ -272,12 +272,13 @@ fun Field(
     }
 }
 
-/** The bar on top of a screen that was opened from another. */
+/** The bar on top of a screen that was opened from another. `section`: one with the tabs under it. */
 @Composable
 fun Header(
     title: String,
     onBack: () -> Unit,
     under: String = "",
+    section: Boolean = false,
     actions: @Composable () -> Unit = {},
 ) {
     Row(
@@ -287,7 +288,8 @@ fun Header(
     ) {
         IconButton(Icons.chevronLeft, LocalWords.current.back, onBack, size = 44.dp, drawn = 22.dp)
         Column(Modifier.weight(1f)) {
-            Say(title, Modifier.semantics { heading() }, LetterSizes.s16, weight = FontWeight.SemiBold, lines = 2)
+            val size = if (section) LetterSizes.s22 else LetterSizes.s16
+            Say(title, Modifier.semantics { heading() }, size, weight = FontWeight.SemiBold, lines = 2)
             if (under.isNotEmpty()) Say(under, size = LetterSizes.s13, color = LocalColors.current.muted, lines = 1)
         }
         actions()
