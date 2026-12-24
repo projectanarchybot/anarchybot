@@ -7,7 +7,6 @@ import anarchy.app.EXTRA_PLACE
 import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.wear.Watch
-import anarchy.shared.R as Shared
 import anarchy.shared.contract.Agent
 import anarchy.shared.contract.Request
 import anarchy.shared.generated.DarkPalette
@@ -29,6 +28,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
 import androidx.core.graphics.drawable.IconCompat
+import anarchy.shared.R as Shared
 
 private const val REQUESTS = "requests"
 private const val ANSWERS = "answers"

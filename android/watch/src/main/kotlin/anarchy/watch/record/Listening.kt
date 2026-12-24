@@ -2,7 +2,6 @@
 // nobody is heard without it being seen.
 package anarchy.watch.record
 
-import anarchy.shared.R as Shared
 import anarchy.watch.EXTRA_PAGE
 import anarchy.watch.MainActivity
 import anarchy.watch.graph
@@ -17,6 +16,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.wear.ongoing.OngoingActivity
+import anarchy.shared.R as Shared
 
 private const val CHANNEL = "listening"
 private const val NOTICE = 1

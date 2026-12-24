@@ -2,7 +2,6 @@
 // system, and answered from the wrist when a yes or a no is enough.
 package anarchy.watch.notify
 
-import anarchy.shared.R as Shared
 import anarchy.shared.generated.Words
 import anarchy.shared.link.Paired
 import anarchy.shared.link.Told
@@ -19,6 +18,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import anarchy.shared.R as Shared
 
 private const val REQUESTS = "requests"
 private const val ANSWERS = "answers"

@@ -54,7 +54,7 @@ abstract class Joined(
     }
 
     /** Does something with the session, in its own thread. */
-    fun tell(action: Session.() -> Unit) {
+    fun tell(action: suspend Session.() -> Unit) {
         val now = session ?: return
         scope.launch { now.action() }
     }
