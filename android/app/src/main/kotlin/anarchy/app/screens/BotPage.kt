@@ -209,13 +209,13 @@ private fun BotForm(
             Alignment.CenterHorizontally,
         ) {
             BotFace(profile.text("shape"), colors.named(profile.text("color")), size = 148.dp, state = "listening")
-            LookPicker(profile.text("shape"), profile.text("color"), { set("shape", it) }) { set("color", it) }
+            LookPicker(profile.text("shape"), profile.text("color"), { set("shape", it) }, labelled = false) { set("color", it) }
         }
         Say(w.form_name, weight = FontWeight.Medium)
-        Field(profile.text("name"), { set("name", it) }, w.form_name, Modifier.testTag("formName"))
+        Field(profile.text("name"), { set("name", it) }, w.form_name, Modifier.testTag("formName"), boxed = true)
         if (state.advanced) {
             Say(pages.form_role, weight = FontWeight.Medium)
-            Field(profile.text("role"), { set("role", it) }, pages.form_rolePlaceholder)
+            Field(profile.text("role"), { set("role", it) }, pages.form_rolePlaceholder, boxed = true)
         }
         Say(if (state.advanced) pages.form_instructions else w.form_does, weight = FontWeight.Medium)
         Field(
@@ -224,6 +224,7 @@ private fun BotForm(
             pages.form_instructionsPlaceholder,
             Modifier.testTag("botDoes"),
             lines = 6,
+            boxed = true,
         )
         Say(pages.form_doesHelp, size = LetterSizes.s13, color = colors.muted)
         if (persona != null) Talk(pages, talk) { picked = it }

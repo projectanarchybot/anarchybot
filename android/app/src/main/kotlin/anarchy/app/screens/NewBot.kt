@@ -89,17 +89,22 @@ fun NewBotScreen(
     }
 }
 
+/** The order the web shows the colours in (web/src/lib/agents.ts). */
+private val COLOR_ORDER = listOf("violet", "orange", "blue", "green", "pink", "yellow")
+
 /** The shape and the colour that tell a bot apart at a glance. Empty: none chosen yet. */
 @Composable
 internal fun LookPicker(
     shape: String,
     color: String,
     pickShape: (String) -> Unit,
+    /** Whether each row has its name over it: the page of a bot shows them bare, as the web. */
+    labelled: Boolean = true,
     pickColor: (String) -> Unit,
 ) {
     val w = LocalWords.current
     val colors = LocalColors.current
-    Say(w.form_shape, size = LetterSizes.s13, color = colors.muted)
+    if (labelled) Say(w.form_shape, size = LetterSizes.s13, color = colors.muted)
     FlowRow(Modifier.selectableGroup(), Arrangement.Center) {
         w.form_shapes.forEach { (key, label) ->
             val box = RoundedCornerShape(16.dp)
@@ -123,9 +128,9 @@ internal fun LookPicker(
             }
         }
     }
-    Say(w.form_color, size = LetterSizes.s13, color = colors.muted)
+    if (labelled) Say(w.form_color, size = LetterSizes.s13, color = colors.muted)
     FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-        w.form_colors.forEach { (key, label) ->
+        w.form_colors.entries.sortedBy { COLOR_ORDER.indexOf(it.key) }.forEach { (key, label) ->
             Box(
                 Modifier
                     .size(44.dp)

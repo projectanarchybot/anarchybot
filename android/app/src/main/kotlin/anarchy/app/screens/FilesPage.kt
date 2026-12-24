@@ -228,7 +228,7 @@ fun FilesScreen(
             }
         }
     PageList(activity, state, way, "arquivos", "files", actions, 2) {
-        item { Field(words, { words = it }, pages.shelf_search, leading = Icons.search) }
+        item { Field(words, { words = it }, pages.shelf_search, leading = Icons.search, ring = colors.line) }
         item { Failure(adding.failure.let { if (it == "offline") w.pill_offline else w.refusal[it] ?: it }) }
         item {
             Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {

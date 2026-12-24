@@ -17,12 +17,14 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,12 +104,17 @@ class PagesTest : Walking("pages") {
                 thing("health", "Dor de cabeça leve", today.minusDays(1)),
             ) +
                 listOf(12.0, 13.0, 12.0).mapIndexed { back, value ->
-                    thing("health", "Pressão", today.minusDays(back.toLong())) {
+                    thing("health", "12 por 8", today.minusDays(back.toLong())) {
                         put("measure", "pressão")
                         put("value", value)
                     }
                 }
         elsewhere { tell(Commands.addBot(newId(), "Rui", "Faz as contas", "leaf", "blue"), *things.toTypedArray()) }
+        val session = requireNotNull(graph.session)
+        runBlocking {
+            session.keepDocument("Roteiro de três dias.txt", "Dia 1: centro.".toRequestBody())
+            session.keepDocument("Pousadas em Recife.csv", "Nome,Diária".toRequestBody())
+        }
     }
 
     private fun thing(
@@ -261,6 +268,8 @@ class PagesTest : Walking("pages") {
         tap(hasText(words.form_save))
         goBack()
         await(hasText("Resumo"))
+        // With it still on, its bot stands on the line of the day.
+        picture("rotinas-dia")
         tap(hasContentDescription(pages.routinesPage_turn("Resumo")))
         await(hasText(pages.routinesPage_paused))
         picture("rotinas")
@@ -328,6 +337,7 @@ class PagesTest : Walking("pages") {
             runCatching { compose.onNode(tag("peoplePage")).performScrollToNode(hasText("Bia")) }.isSuccess
         }
         everythingIsNamed()
+        compose.onNode(tag("peoplePage")).performScrollToNode(hasText(pages.people_invite))
         picture("pessoas")
         goBack()
         goBack()

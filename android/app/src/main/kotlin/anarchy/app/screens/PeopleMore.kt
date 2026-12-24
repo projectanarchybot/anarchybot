@@ -167,7 +167,7 @@ internal fun SeveralInvite(
     var before by remember { mutableStateOf(emptySet<String>()) }
     val count = places.toIntOrNull()?.takeIf { it in FEWEST_PLACES..MOST_PLACES }
     Say(pages.people_places, weight = FontWeight.Medium)
-    Field(places, { places = it }, pages.people_places, keyboard = KeyboardType.Number)
+    Field(places, { places = it }, pages.people_places, keyboard = KeyboardType.Number, boxed = true)
     Say(pages.people_until, weight = FontWeight.Medium)
     Button(w.shortDay(LocalDate.parse(day)), dayPicker(day) { day = it }, Modifier.fillMaxWidth())
     Say(pages.people_enterAs, weight = FontWeight.Medium)
@@ -293,7 +293,7 @@ private fun RoleSheet(
             return@Sheet
         }
         Say(pages.namedRoles_name, weight = FontWeight.Medium)
-        Field(name, { name = it.take(ROLE_NAME_MOST) }, pages.namedRoles_name)
+        Field(name, { name = it.take(ROLE_NAME_MOST) }, pages.namedRoles_name, boxed = true)
         Say(pages.namedRoles_level, weight = FontWeight.Medium)
         val given = listOf("viewer", "member", "admin").map { it to w.people_roles[it].orEmpty() }
         Segmented(pages.namedRoles_level, given, level, { level = it })

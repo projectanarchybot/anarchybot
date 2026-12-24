@@ -94,7 +94,8 @@ fun Say(
     modifier,
     style = size.style(color, weight, family).copy(textAlign = align),
     maxLines = lines,
-    overflow = TextOverflow.Ellipsis,
+    // A text cut with dots is taken by the sizing as one that fits, and it would stop too early.
+    overflow = if (fitted) TextOverflow.Clip else TextOverflow.Ellipsis,
     // A word broken into lines is taken by the sizing as one that fits.
     softWrap = !fitted,
     // The least is a length on the screen: in letters it would grow with them, and nothing would fit.
@@ -287,19 +288,21 @@ fun Field(
     leading: Art? = null,
     ring: Color = LocalColors.current.outline,
     hidden: Boolean = false,
+    /** A field of a form, as `control` of the web: round corners, and room for more than one line. */
+    boxed: Boolean = false,
 ) {
     val colors = LocalColors.current
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(if (boxed) 14.dp else 24.dp)
     val named = modifier.fillMaxWidth().semantics { contentDescription = hint }
     Input(value, onChange, named, lines, keyboard, onDone, hidden = hidden) { field ->
         Row(
             Modifier
-                .background(colors.panel, shape)
+                .background(if (boxed) colors.field else colors.panel, shape)
                 .border(1.dp, ring, shape)
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .heightIn(min = if (boxed && lines > 1) 88.dp else 48.dp)
+                .padding(horizontal = 16.dp, vertical = if (boxed) 12.dp else 10.dp),
             Arrangement.spacedBy(10.dp),
-            Alignment.CenterVertically,
+            if (boxed && lines > 1) Alignment.Top else Alignment.CenterVertically,
         ) {
             if (leading != null) Icon(leading, colors.muted, size = 16.dp)
             Box(Modifier.weight(1f)) {
@@ -494,7 +497,14 @@ fun <T> Segmented(
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         Alignment.Center,
                     ) {
-                        Say(name, color = if (on) colors.ink else colors.muted, weight = FontWeight.Medium, align = TextAlign.Center)
+                        Say(
+                            name,
+                            color = if (on) colors.ink else colors.muted,
+                            weight = FontWeight.Medium,
+                            align = TextAlign.Center,
+                            // One word has nowhere to break: large letters shrink it instead.
+                            fitted = ' ' !in name,
+                        )
                     }
                 }
             }
