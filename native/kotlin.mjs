@@ -147,7 +147,7 @@ ${turning.map((one) => `    ${one.at}f to ${color(one.color)},`).join('\n')}
 
 const art = (one) => (one.sign === undefined ? `Art(parts = ${text(one.parts)}, body = ${text(one.body)}, piece = ${text(one.piece)}, mark = ${text(one.mark)})` : `Art(sign = ${text(one.sign)})`)
 
-function drawings({ icons, bodies, eyes, logo, apps, kinds, ready, categories }) {
+function drawings({ icons, bodies, eyes, logo, opening, apps, kinds, ready, categories }) {
   const eye = ([state, one]) =>
     `    ${text(state)} to Eyes(${text(one.d)}, ${color(one.color.length === 4 ? `#${[...one.color.slice(1)].map((c) => c + c).join('')}` : one.color)}, ${one.width ?? 0}f, ${one.least === true})`
   return `${HEADER}import androidx.compose.ui.graphics.Color
@@ -178,6 +178,25 @@ class Dot(val x: Float, val y: Float, val radius: Float, val stroke: Float, val 
 val MarkDots = listOf(
 ${logo.map((one) => `    Dot(${one.x}f, ${one.y}f, ${one.r}f, ${one.stroke}f, ${text(one.color === 'none' ? 'ink' : one.color)}),`).join('\n')}
 )
+
+/** What the opening of the app is made of, as web/src/opening/motion.ts has it. */
+object OpeningValues {
+    /** The side of the logo on a phone, in dp. */
+    const val SIDE = ${opening.side.narrow}f
+    const val DURATION = ${opening.duration}
+    const val FADE = ${opening.fade}
+    const val PATIENCE = ${opening.patience}
+    const val BEAT = ${opening.beat}
+    const val NEXT = ${opening.next}
+    const val GROWTH = ${opening.growth}f
+    const val KEPT = ${opening.kept}f
+    const val TURNED = ${opening.turned}f
+    const val THINNING = ${opening.thinning}f
+    const val THINNEST = ${opening.thinnest}f
+    const val BEYOND = ${opening.beyond}f
+    val curve = floatArrayOf(${opening.curve.map((one) => `${one}f`).join(', ')})
+    val aims = floatArrayOf(${opening.aims.map((one) => `${one}f`).join(', ')})
+}
 
 class AppLook(val icon: Art, val color: String, val group: String, val starts: Boolean, val advanced: Boolean)
 
@@ -221,21 +240,32 @@ ${categories.map((one) => `    CategoryLook(${text(one.key)}, Icons.${id(one.ico
 
 const ring = ({ x, y, r }) => `M${x - r},${y}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0z`
 
-/** The circles of the mark as a vector, with a size of `of` dp and the drawing filling `filled` of it. */
-function mark(circles, of, filled, paint) {
-  const left = Math.min(...circles.map((one) => one.x - one.r - one.stroke / 2))
-  const right = Math.max(...circles.map((one) => one.x + one.r + one.stroke / 2))
-  const top = Math.min(...circles.map((one) => one.y - one.r - one.stroke / 2))
-  const bottom = Math.max(...circles.map((one) => one.y + one.r + one.stroke / 2))
-  const scale = filled / Math.max(right - left, bottom - top)
+/** How far the circles of the mark reach, side to side or top to bottom, whichever is more. */
+function span(circles) {
+  const reach = (at) => circles.map((one) => [at(one) - one.r - one.stroke / 2, at(one) + one.r + one.stroke / 2])
+  const sides = [reach((one) => one.x), reach((one) => one.y)].map((ends) => ({
+    from: Math.min(...ends.map(([from]) => from)),
+    to: Math.max(...ends.map(([, to]) => to)),
+  }))
+  return { x: sides[0], y: sides[1], most: Math.max(...sides.map(({ from, to }) => to - from)) }
+}
+
+/**
+ * The circles of the mark as a vector, with a size of `of` dp and the drawing filling `filled` of it. `shared` is for
+ * one that not both apps draw, each being linted with them all.
+ */
+function mark(circles, of, filled, paint, shared = false) {
+  const { x, y, most } = span(circles)
+  const scale = filled / most
   const moved = (side, from, to) => (side - (to - from) * scale) / 2 - from * scale
   const paths = circles.map((one) =>
     one.stroke
       ? `        <path android:pathData="${ring(one)}" android:strokeWidth="${one.stroke}" android:strokeColor="${paint(one.strokeColor)}" />`
       : `        <path android:pathData="${ring(one)}" android:fillColor="${paint(one.color)}" />`,
   )
-  return `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="${of}dp" android:height="${of}dp" android:viewportWidth="${of}" android:viewportHeight="${of}">
-    <group android:scaleX="${scale}" android:scaleY="${scale}" android:translateX="${moved(of, left, right)}" android:translateY="${moved(of, top, bottom)}">
+  const ignored = shared ? ' xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources"' : ''
+  return `<vector xmlns:android="http://schemas.android.com/apk/res/android"${ignored} android:width="${of}dp" android:height="${of}dp" android:viewportWidth="${of}" android:viewportHeight="${of}">
+    <group android:scaleX="${scale}" android:scaleY="${scale}" android:translateX="${moved(of, x.from, x.to)}" android:translateY="${moved(of, y.from, y.to)}">
 ${paths.join('\n')}
     </group>
 </vector>
@@ -268,8 +298,14 @@ const watchNames = (said) => strings(inside(said, 'watch_label'))
 const shortcutNames = (said) =>
   strings([['shortcut_new', said.newConversation], ['shortcut_talk', said.talk], ['shortcut_waits', said.app_waits]])
 
-function resources({ launcher: { circles, background } }, { pt, en }) {
+/** The canvas of the icon of the opening of the system, which it shows at this size. */
+const SPLASH = 288
+
+function resources({ launcher: { circles, background }, logo, logoSide, opening, light, dark }, { pt, en }) {
   const white = () => '#ffffff'
+  // The logo at the very size the screen of the app goes on showing it, in the middle.
+  const splash = (colors) =>
+    mark(logo, SPLASH, (span(logo).most * opening.side.narrow) / logoSide, (name) => colors[name === 'currentColor' ? 'ink' : name], true)
   return {
     'values/widget_names.xml': widgetNames(en),
     'values-pt/widget_names.xml': widgetNames(pt),
@@ -278,6 +314,8 @@ function resources({ launcher: { circles, background } }, { pt, en }) {
     'values/watch_names.xml': watchNames(en),
     'values-pt/watch_names.xml': watchNames(pt),
     'values/launcher.xml': `<resources>\n    <color name="launcher_background">${background}</color>\n</resources>\n`,
+    'drawable/opening_mark.xml': splash(light),
+    'drawable-night/opening_mark.xml': splash(dark),
     'drawable/launcher_front.xml': mark(circles, 108, 56, (held) => held),
     'drawable/launcher_one_color.xml': mark(circles, 108, 56, white),
     'drawable/notice_mark.xml': mark(circles, 24, 22, white),

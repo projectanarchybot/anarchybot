@@ -1,14 +1,21 @@
-// Cold start and the scrolling of a long conversation, and the profile that makes both faster.
+// Cold start, its opening and the scrolling of a long conversation, and the profile that makes them faster.
 package anarchy.benchmark
 
+import android.os.SystemClock
 import androidx.benchmark.macro.CompilationMode
+import androidx.benchmark.macro.ExperimentalMetricApi
 import androidx.benchmark.macro.FrameTimingMetric
+import androidx.benchmark.macro.MacrobenchmarkScope
+import androidx.benchmark.macro.Metric
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
+import androidx.benchmark.macro.TraceSectionMetric
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiDevice
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,6 +23,39 @@ import org.junit.runner.RunWith
 private const val TIMES = 7
 private const val FLINGS = 4
 private const val MARGIN = 5
+private const val SETTLE_MS = 1_000L
+private const val ANIMATORS = "settings put global animator_duration_scale"
+
+/**
+ * Starts out of nothing of an app already entered. `before` runs ahead of each, `after` once it is on screen.
+ */
+private fun MacrobenchmarkRule.coldStarts(
+    metrics: List<Metric>,
+    before: MacrobenchmarkScope.() -> Unit = {},
+    after: MacrobenchmarkScope.() -> Unit = {},
+) {
+    var ready = false
+    measureRepeated(
+        packageName = APP,
+        metrics = metrics,
+        compilationMode = CompilationMode.Partial(),
+        startupMode = StartupMode.COLD,
+        iterations = TIMES,
+        setupBlock = {
+            if (!ready) {
+                startActivityAndWait()
+                device.comeIn()
+                ready = true
+                killProcess()
+            }
+            before()
+            pressHome()
+        },
+    ) {
+        startActivityAndWait()
+        after()
+    }
+}
 
 @RunWith(AndroidJUnit4::class)
 class Startup {
@@ -23,25 +63,7 @@ class Startup {
     val rule = MacrobenchmarkRule()
 
     @Test
-    fun cold() {
-        var ready = false
-        rule.measureRepeated(
-            packageName = APP,
-            metrics = listOf(StartupTimingMetric()),
-            compilationMode = CompilationMode.Partial(),
-            startupMode = StartupMode.COLD,
-            iterations = TIMES,
-            setupBlock = {
-                if (!ready) {
-                    startActivityAndWait()
-                    device.comeIn()
-                    ready = true
-                    killProcess()
-                }
-                pressHome()
-            },
-        ) { startActivityAndWait() }
-    }
+    fun cold() = rule.coldStarts(listOf(StartupTimingMetric()))
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -73,6 +95,28 @@ class Scroll {
             repeat(FLINGS) { messages.fling(Direction.DOWN) }
         }
     }
+}
+
+/** From the first screen being ready to the whole of it seen, out of the logo, and the frames of the start. */
+@OptIn(ExperimentalMetricApi::class)
+@RunWith(AndroidJUnit4::class)
+class Opening {
+    @get:Rule
+    val rule = MacrobenchmarkRule()
+
+    @Test
+    fun cold() =
+        try {
+            rule.coldStarts(
+                listOf(TraceSectionMetric("opening"), FrameTimingMetric()),
+                // The emulator of the run plays no animation, which would leave no way to measure.
+                before = { device.executeShellCommand("$ANIMATORS 1") },
+                // The way of the ring is nothing to wait for on the screen: it is given its time, and more.
+                after = { SystemClock.sleep(SETTLE_MS) },
+            )
+        } finally {
+            UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).executeShellCommand("$ANIMATORS 0")
+        }
 }
 
 /** The classes and methods the start and a conversation use, compiled before the first opening. */

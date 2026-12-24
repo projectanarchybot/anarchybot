@@ -5,6 +5,7 @@ import anarchy.app.notify.Working
 import anarchy.app.screens.Root
 import anarchy.app.widgets.redraw
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -44,9 +45,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // What the system shows first is what the app draws first: it goes at once, or the logo would leave twice.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { it.remove() }
         if (savedInstanceState == null) take(intent)
         guard()
-        setContent { Root(this) }
+        // Only out of nothing: not coming back, nor when this screen is made again. A lock covers it all.
+        val opening = graph.cold && savedInstanceState == null && !graph.locked
+        graph.cold = false
+        setContent { Root(this, opening) }
     }
 
     override fun onNewIntent(intent: Intent) {

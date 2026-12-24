@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { circles } from '../ui/circles'
-import { reach, scene, type Circle } from './motion'
-import { LOGO } from './size'
+import { OPENING, reach, scene, type Circle } from './motion'
 
 const drawn = circles(readFileSync(new URL('../ui/Logo.svelte', import.meta.url), 'utf8'))
 const STEPS = 24
@@ -30,11 +29,11 @@ function shown(at: ReturnType<typeof logo>, time: number) {
 }
 
 const SCREENS = [
-  { width: 320, height: 568, side: LOGO.narrow },
-  { width: 390, height: 844, side: LOGO.narrow },
-  { width: 844, height: 390, side: LOGO.wide },
-  { width: 1440, height: 900, side: LOGO.wide },
-  { width: 3840, height: 2160, side: LOGO.wide },
+  { width: 320, height: 568, side: OPENING.side.narrow },
+  { width: 390, height: 844, side: OPENING.side.narrow },
+  { width: 844, height: 390, side: OPENING.side.wide },
+  { width: 1440, height: 900, side: OPENING.side.wide },
+  { width: 3840, height: 2160, side: OPENING.side.wide },
 ]
 
 describe.each(SCREENS)('the opening on a screen of $width by $height', ({ width, height, side }) => {

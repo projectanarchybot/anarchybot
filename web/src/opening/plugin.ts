@@ -4,13 +4,7 @@
 import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
 import { circles } from '../ui/circles'
-import { LOGO } from './size'
-
-/** The longest a part of the program takes before the logo shows that something is going on, in milliseconds. */
-const PATIENCE = 400
-/** How long one ball takes to grow and come back, and how long after the one at its left it does. */
-const BEAT = 1000
-const NEXT = 110
+import { OPENING } from './motion'
 
 const STYLE = 'virtual:opening.css'
 
@@ -43,12 +37,12 @@ function style(): string {
     (one, index) => `
 #opening > .ball:nth-of-type(${index + 4}) {${at(one.x, one.y, one.r)}
   background: var(--${one.color});
-  animation-delay: ${PATIENCE + turns.indexOf(one.x) * NEXT}ms;
+  animation-delay: ${OPENING.patience + turns.indexOf(one.x) * OPENING.next}ms;
 }`,
   )
   return `
 #opening {
-  --unit: calc(${LOGO.narrow}px / ${side});
+  --unit: calc(${OPENING.side.narrow}px / ${side});
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -58,7 +52,7 @@ function style(): string {
 }
 @media (width >= 820px) {
   #opening {
-    --unit: calc(${LOGO.wide}px / ${side});
+    --unit: calc(${OPENING.side.wide}px / ${side});
   }
 }
 /* A page loaded again in the same tab just appears. */
@@ -87,12 +81,12 @@ function style(): string {
 ${each.join('')}
 @media (prefers-reduced-motion: no-preference) {
   #opening > .ball {
-    animation: opening-beat ${BEAT}ms ease-in-out infinite;
+    animation: opening-beat ${OPENING.beat}ms ease-in-out infinite;
   }
 }
 @keyframes opening-beat {
   18% {
-    transform: scale(1.14);
+    transform: scale(${OPENING.growth});
   }
   36%,
   100% {

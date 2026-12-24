@@ -6,8 +6,8 @@
   import { narrow, provideApp, type App } from './lib/app.svelte'
   import { refuseStrayFiles } from './lib/files'
   import { arrived, fetchRest, later, lazy } from './lib/lazy'
+  import { OPENING } from './opening/motion'
   import { leave, openUp } from './opening/play'
-  import { LOGO } from './opening/size'
   import { panelPart } from './panels/load'
   import { conversationHref } from './lib/route'
   import { remembered } from './lib/storage'
@@ -380,7 +380,7 @@
 {:else if app.link.state === 'offline'}
   <!-- Nothing to show yet, and the connection keeps being tried. The logo stays where the opening had it. -->
   <main class="grid h-full grid-rows-[1fr_auto_1fr] justify-items-center p-4 text-center">
-    <div class="row-start-2 flex"><Logo size={narrow.current ? LOGO.narrow : LOGO.wide} /></div>
+    <div class="row-start-2 flex"><Logo size={narrow.current ? OPENING.side.narrow : OPENING.side.wide} /></div>
     <div class="flex w-full max-w-80 flex-col items-center gap-4 self-start pt-6">
       <h1 class="text-18 font-semibold">{t.unreachable}</h1>
       <p class="text-muted">{t.checkProgram}</p>

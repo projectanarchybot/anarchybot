@@ -283,6 +283,8 @@ export async function readWeb() {
   const { BODIES, EYES } = fromComponent('src/ui/Bot.svelte', ['BODIES', 'EYES'])
   const { apps } = await load('src/lib/apps.ts')
   const { circles } = await load('src/ui/circles.ts')
+  const { OPENING } = await load('src/opening/motion.ts')
+  const drawing = read('src/ui/Logo.svelte')
   const launcher = read('public/icon.svg')
   const tokens = {
     ...readColors(),
@@ -290,7 +292,10 @@ export async function readWeb() {
     turning: readTurning(),
     bodies: BODIES,
     eyes: EYES,
-    logo: circles(read('src/ui/Logo.svelte')),
+    logo: circles(drawing),
+    /** The side of the square the logo is drawn in. */
+    logoSide: Number(/viewBox="[\d.]+ [\d.]+ ([\d.]+)/.exec(drawing)[1]),
+    opening: OPENING,
     launcher: { circles: circles(launcher), background: /<rect[^>]*fill="(#[0-9a-f]+)"/.exec(launcher)[1] },
     apps: apps.map(({ key, icon, color, group, starts, advanced }) => ({ key, icon, color, group, starts: starts === true, advanced: advanced === true })),
     ...(await readKinds(pt.things.categories)),

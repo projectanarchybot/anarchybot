@@ -1,12 +1,10 @@
 // The end of the opening: the empty ring of the logo grows out of the screen, with the app inside it at its real size
 // and place. Nothing waits for it, and nothing depends on its end.
 
-import { DURATION, reach, scene, type Circle } from './motion'
+import { OPENING, reach, scene, type Circle } from './motion'
 
 /** As many as the frames of the whole of it, so that what is between two is never seen apart from the curve. */
 const STEPS = 24
-/** With less motion asked for, the logo only gives place to the app. */
-const FADE = 150
 
 let over = false
 
@@ -34,7 +32,7 @@ function circle(element: HTMLElement): Circle {
 
 function play(opening: HTMLElement): Animation {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    return opening.animate({ opacity: 0 }, { duration: FADE, fill: 'forwards' })
+    return opening.animate({ opacity: 0 }, { duration: OPENING.fade, fill: 'forwards' })
   }
   const [ink, cover, ring, ...balls] = opening.children as HTMLCollectionOf<HTMLElement>
   const from = circle(ring!)
@@ -43,7 +41,7 @@ function play(opening: HTMLElement): Animation {
   const far = reach(from, width, height)
   const line = parseFloat(getComputedStyle(ring!).borderTopWidth)
   const scenes = Array.from({ length: STEPS + 1 }, (_, step) => scene(from, line, spots, far, step / STEPS))
-  const run = (element: HTMLElement, frames: Keyframe[]) => element.animate(frames, { duration: DURATION, fill: 'forwards' })
+  const run = (element: HTMLElement, frames: Keyframe[]) => element.animate(frames, { duration: OPENING.duration, fill: 'forwards' })
   /** The whole screen but a circle around the ring. */
   const around = (radius: number) =>
     `path(evenodd, "M0 0H${width}V${height}H0ZM${from.x - radius} ${from.y}a${radius} ${radius} 0 1 0 ${2 * radius} 0a${radius} ${radius} 0 1 0 ${-2 * radius} 0Z")`

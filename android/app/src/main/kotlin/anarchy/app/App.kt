@@ -20,6 +20,7 @@ import anarchy.shared.voice.Ear
 import anarchy.shared.voice.Player
 import anarchy.shared.voice.microphone
 import android.app.Application
+import android.app.UiModeManager
 import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
@@ -69,7 +70,7 @@ val Context.graph: Graph get() = (applicationContext as App).graph
 
 /** What the person chose on this device, apart from the entry. */
 class Choices(
-    context: Context,
+    private val context: Context,
 ) {
     private val kept = context.getSharedPreferences("choices", Context.MODE_PRIVATE)
 
@@ -89,10 +90,27 @@ class Choices(
     /** Told when the theme or the language changes. */
     var onLook: () -> Unit = {}
 
+    init {
+        if (theme != "system") night()
+    }
+
     fun theme(value: String) {
         theme = value
         kept.edit { putString("theme", value) }
+        night()
         onLook()
+    }
+
+    /** The system draws its opening before the app runs, so it is told beforehand which of the two to draw. */
+    private fun night() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val mode =
+            when (theme) {
+                "light" -> UiModeManager.MODE_NIGHT_NO
+                "dark" -> UiModeManager.MODE_NIGHT_YES
+                else -> UiModeManager.MODE_NIGHT_AUTO
+            }
+        context.getSystemService(UiModeManager::class.java).setApplicationNightMode(mode)
     }
 
     fun language(value: String) {
@@ -152,6 +170,9 @@ class Graph(
     val choices = Choices(context)
     val shelf = Shelf(context)
     private var following: Job? = null
+
+    /** Whether no screen of the app was shown since it started: only then does it open out of the logo. */
+    var cold = true
 
     /** What sounds, whichever screen asked for it. */
     val player = Player()
