@@ -1,14 +1,13 @@
 //! A routine that learned to run without its bot. It reads a table of the bot, which the test
 //! changes under it.
 
-use std::{collections::BTreeMap, time::Duration};
+use std::collections::BTreeMap;
 
 use anarchy_store::{
     BotTableId, Column, ColumnKind, LearnedState, PersonId, Routine, RoutinePlan, RowChange, When,
 };
 use anyhow::{Context, ensure};
 use serde_json::{Value, json};
-use tokio::time::timeout;
 
 use super::{
     items::tool,
@@ -86,22 +85,10 @@ impl Flight {
     /// Runs the routine by hand and waits until it is as expected.
     async fn run_until(&self, wanted: impl Fn(&Routine) -> bool) -> Result<Routine> {
         let mut events = self.team.core.watch();
-        let id = self.plan.id.clone();
         // The run before may still be ending.
-        timeout(Duration::from_secs(30), async {
-            loop {
-                match self
-                    .team
-                    .core
-                    .run_routine(id.clone(), PersonId::owner())
-                    .await
-                {
-                    Err(CoreError::Busy) => tokio::task::yield_now().await,
-                    done => return done,
-                }
-            }
-        })
-        .await??;
+        until_routine(&self.team, &mut events, |routine| !routine.is_busy()).await?;
+        let id = self.plan.id.clone();
+        self.team.core.run_routine(id, PersonId::owner()).await?;
         until_routine(&self.team, &mut events, wanted).await
     }
 

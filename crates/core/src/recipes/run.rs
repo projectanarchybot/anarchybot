@@ -137,7 +137,8 @@ impl Inner {
         runner: Option<PersonId>,
     ) -> Result<Option<Fired>, CoreError> {
         let active = |learned: &RoutineLearned| learned.state == LearnedState::Active;
-        if !routine.learned.as_ref().is_some_and(active) {
+        // One still at work is not run again, and a try that comes to nothing teaches nothing.
+        if routine.is_busy() || !routine.learned.as_ref().is_some_and(active) {
             return Ok(None);
         }
         let Some(mut held) = self.recipe_held(routine.plan.id.clone()).await? else {
