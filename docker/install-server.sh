@@ -8,13 +8,14 @@
 #   sh install-server.sh status | link
 #   sh install-server.sh uninstall [--delete-data] [--yes]
 #
+# `ANARCHY_NO_MAP=1` before it keeps the server from ever saying that it exists.
 # `--version 1.2.0` takes that version instead of the last, and `--from <archive>` one already here,
 # with its `SHA256SUMS` and `SHA256SUMS.sig` beside it. Nothing is compiled on the server: the image
 # is made from the program already packed, checked by its sum, and the sums by who signed them
 # where the system has OpenSSL 3. This script itself is taken on trust of HTTPS the first time.
 set -eu
 
-[ "$(id -u)" = 0 ] || exec sudo -- sh "$0" "$@"
+[ "$(id -u)" = 0 ] || exec sudo --preserve-env=ANARCHY_NO_MAP -- sh "$0" "$@"
 
 releases=https://github.com/projectanarchybot/anarchybot/releases
 # The public keys that sign the sums, written here by the packaging from release-keys.txt. With
@@ -280,6 +281,7 @@ docker-compose-plugin and docker-buildx-plugin (on Ubuntu's own, docker-compose-
     fi
     systemctl enable --quiet --now docker
     if ! installed; then
+        fresh=1
         fetch
         rm -rf "$home/current"
         mv "$home/new" "$home/current"
@@ -293,9 +295,13 @@ docker-compose-plugin and docker-buildx-plugin (on Ubuntu's own, docker-compose-
     [ "$cpus" -lt 2 ] || cpus=2
     grep -q '^CPUS=' "$settings" || put CPUS "$cpus"
     put SIGN_IN_WITH "sudo docker compose -p anarchy exec --user node team"
+    [ -z "${ANARCHY_NO_MAP:-}" ] || put ANARCHY_NO_MAP "$ANARCHY_NO_MAP"
     guard
     start || stop "it did not get well: see docker compose -p anarchy logs"
     link
+    # What this server says by itself, and how to stop it, told once.
+    [ -z "${fresh:-}" ] ||
+        compose exec -T --user anarchy team anarchy-bot map --data /data/private
 }
 
 # Back to the one before, with the data as it was if the new one changed its form.

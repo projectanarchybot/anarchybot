@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { connectAccount, heading, press, toFirstBot, turnOnHouse } from './preparing'
+import { connectAccount, heading, press, toFirstBot, toStep, turnOnHouse } from './preparing'
 
 const main = (page: Page) => page.getByRole('main')
 
@@ -159,4 +159,17 @@ test('a phone prepares the server too', async ({ page }) => {
   await press(page, 'Criar bot')
   // A phone lands on the home, which lists what the bot can do.
   await expect(page.getByRole('link', { name: /Bia/ }).first()).toBeVisible()
+})
+
+test('the last step of the preparing tells of the usage map, and turns it off there', async ({ page }) => {
+  await page.goto('/?scene=first')
+  await toStep(page, 5)
+  await expect(main(page)).toContainText('Avisa uma vez por dia que este servidor existe, sem dizer de quem é')
+  const map = page.getByRole('switch', { name: 'Aparecer no mapa de uso' })
+  await expect(map).toBeChecked()
+
+  await map.focus()
+  await page.keyboard.press('Space')
+
+  await expect(map).not.toBeChecked()
 })

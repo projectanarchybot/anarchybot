@@ -3,6 +3,7 @@
 use anarchy_core::{BotDefaults, Pace, Retiring, Way, now};
 
 use crate::updating::{Busy, Problem};
+use crate::usage_map::MapState;
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
@@ -1479,6 +1480,10 @@ pub(crate) enum GeneralCommand {
     SetSelfUpdate {
         on: bool,
     },
+    /// Whether the server says once a day that it exists.
+    SetUsageMap {
+        on: bool,
+    },
     /// Once no bot is at work, unless `atOnce`.
     Restart {
         at_once: bool,
@@ -1947,6 +1952,9 @@ pub(crate) struct General {
     pub(crate) at_work: Vec<AtWork>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) running: Vec<RunningProgram>,
+    /// Absent while there is nowhere to tell that the server exists.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) map: Option<MapState>,
 }
 
 #[derive(Debug, Serialize)]
