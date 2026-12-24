@@ -282,18 +282,14 @@ impl Page {
         }
     }
 
-    /// Lays the page out as it is to be, and takes its pictures, stopping them first when
-    /// `anew`.
-    async fn apply(&self, session: &str, anew: bool) -> Result<(), BrowserError> {
+    /// Lays the page out as it is to be, and takes its pictures anew when somebody looks.
+    async fn apply(&self, session: &str) -> Result<(), BrowserError> {
         let _one = self.casts.lock().await;
         let (size, casting, light) = {
             let state = self.state();
             (state.size, state.casting, state.light)
         };
         let at = Some(session);
-        if anew && casting {
-            self.cdp.call(at, "Page.stopScreencast", json!({})).await?;
-        }
         let metrics = json!({
             "width": size.width, "height": size.height,
             "deviceScaleFactor": size.scale, "mobile": false,
@@ -312,6 +308,8 @@ impl Page {
                 "format": "jpeg", "quality": quality,
                 "maxWidth": pixels(size.width), "maxHeight": pixels(size.height),
             });
+            // Stopped first: the browser refuses to start the ones that go on.
+            self.cdp.call(at, "Page.stopScreencast", json!({})).await?;
             self.cdp.call(at, "Page.startScreencast", options).await?;
         }
         Ok(())
@@ -319,7 +317,7 @@ impl Page {
 
     /// Takes the pictures anew, as the page now is.
     async fn recast(&self) -> Result<(), BrowserError> {
-        self.apply(&self.session()?, true).await
+        self.apply(&self.session()?).await
     }
 
     /// Keeps the page itself to these sites: neither a link nor a redirect loads another. With
@@ -617,7 +615,7 @@ impl Page {
         }
         let session = self.session()?;
         if on {
-            self.apply(&session, false).await
+            self.apply(&session).await
         } else {
             let _one = self.casts.lock().await;
             self.cdp
