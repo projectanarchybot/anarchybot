@@ -56,7 +56,8 @@ private func team(_ agentIds: [String]) -> TeamState {
 
 @Test func onlyWhoIsNotLookingIsNamedAboveAMessage() {
     var state = TeamState()
-    state.workspace = Workspace(me: Me(id: "p"), people: [Person(id: "owner", name: "Ana"), Person(id: "p", name: "Bia")])
+    state.workspace = Workspace(
+        me: Me(id: "p"), people: [Person(id: "owner", name: "Ana"), Person(id: "p", name: "Bia")])
 
     #expect(state.otherPerson(nil) == "Ana")
     #expect(state.otherPerson("p") == nil)
