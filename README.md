@@ -187,6 +187,8 @@ docker exec -it -u node time codex login --device-auth
 
 Com `--keys-only`, os agentes trabalham só com chaves de API, e a tela não oferece o login do Claude nem do Codex.
 
+Quem roda o servidor para outras pessoas pode dar a ele uma conta de IA própria, com `--included-ai <endereço>` e `--included-ai-token <arquivo com o token>`. O endereço (`https`, ou `http` numa rede privada) responde como as APIs dos dois programas, em `/v1/messages` e `/v1/responses`, e diz o que resta em `/limits` (`{"windows":[{"minutes":300,"usedPercent":40,"resetsAt":1800000000}]}`). A conta aparece como “IA inclusa”, a tela não muda nem mostra o token, e as contas da própria pessoa vêm antes dela.
+
 A segunda porta é a da prévia, e tem que ter o mesmo número dos dois lados. O terminal roda como o usuário dos agentes, e a prévia mostra os apps que rodam dentro do contêiner.
 
 O servidor e os agentes usam usuários diferentes dentro do contêiner: um agente não consegue ler as conversas, os backups nem o cofre, só os anexos.

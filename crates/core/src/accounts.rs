@@ -65,6 +65,14 @@ pub(crate) struct Probe {
     pub(crate) signed_in: bool,
 }
 
+impl Probe {
+    /// The included account needs no sign-in of the tool: it came with its token.
+    fn of(mut self, id: &AccountId) -> Self {
+        self.signed_in |= id.is_included();
+        self
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Accounts {
     pub(crate) vault: Option<Vault>,
@@ -191,6 +199,7 @@ impl Inner {
     /// What the tool says of an account, asked again.
     pub(crate) async fn probe_account(&self, account: &Account) -> Probe {
         let asked = probe(account.engine, self.probe_launch(account)).await;
+        let asked = asked.of(&account.id);
         let mut kept = self.accounts.probes.lock().await;
         kept.insert(account.id.clone(), (Instant::now(), asked.clone()));
         asked
@@ -231,7 +240,7 @@ impl Inner {
         let said = |account: &Account| kept.get(&account.id).map(|(_, probe)| probe.clone());
         accounts
             .iter()
-            .map(|account| said(account).unwrap_or_default())
+            .map(|account| said(account).unwrap_or_default().of(&account.id))
             .collect()
     }
 
@@ -317,7 +326,9 @@ impl Core {
         key: Option<Secret>,
     ) -> Result<(), CoreError> {
         slot(engine)?;
+        of_the_person(&id)?;
         let inner = &self.inner;
+        let given = key.as_ref().map(|key| !key.expose().is_empty());
         let sealed = inner
             .accounts
             .seal_typed(&key_id(&id), key.as_ref(), LONGEST_KEY)?;
@@ -328,6 +339,11 @@ impl Core {
         if key.is_some() {
             inner.engines.discard(engine, id.as_str()).await;
             inner.quotas.forget(&id);
+        }
+        match given {
+            Some(true) => inner.own_first(engine, &id).await?,
+            Some(false) => inner.fall_back(engine).await?,
+            None => {}
         }
         inner.tell(Event::Workspace);
         Ok(())
@@ -348,6 +364,7 @@ impl Core {
     ///
     /// Fails when there is no such account, or it is the first of its engine.
     pub async fn remove_account(&self, id: AccountId) -> Result<(), CoreError> {
+        of_the_person(&id)?;
         let inner = &self.inner;
         let engine = inner.store.remove_account(id.clone()).await?;
         inner.engines.discard(engine, id.as_str()).await;
@@ -366,6 +383,7 @@ impl Core {
         inner
             .engines
             .remove_folder(&inner.engines.folder_of(id.as_str()))?;
+        inner.fall_back(engine).await?;
         inner.tell(Event::Workspace);
         Ok(())
     }
@@ -381,7 +399,8 @@ impl Core {
         let accounts = inner.store.accounts().await?;
         let probes = inner.probes(&accounts, ask_again).await;
         let statuses = accounts.into_iter().zip(probes).map(|(account, probe)| {
-            let command = (!inner.accounts.keys_only).then(|| inner.sign_in_command(&account));
+            let signs_in = !inner.accounts.keys_only && !account.id.is_included();
+            let command = signs_in.then(|| inner.sign_in_command(&account));
             AccountStatus {
                 account,
                 installed: probe.installed,
@@ -425,7 +444,7 @@ impl Core {
         // The next turn starts over, with the account there is now.
         self.inner.engines.discard(engine, first.as_str()).await;
         match ended {
-            Ok(output) if output.success => Ok(()),
+            Ok(output) if output.success => self.inner.own_first(engine, &first).await,
             Err(EngineError::Spawn { .. }) => Err(CoreError::NotInstalled),
             _ => Err(CoreError::NotSignedIn),
         }
@@ -494,6 +513,14 @@ async fn probe(engine: Engine, launch: Launch) -> Probe {
         version: version(&stdout),
         signed_in,
     }
+}
+
+/// The included account came with the server: it is neither changed nor taken away.
+fn of_the_person(id: &AccountId) -> Result<(), CoreError> {
+    if id.is_included() {
+        return Err(CoreError::Invalid("this account comes with the server"));
+    }
+    Ok(())
 }
 
 /// Which of the two programs with accounts an engine is. The other tools have none.

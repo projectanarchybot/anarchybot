@@ -13,8 +13,8 @@ use std::{
 use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
-    Autostart, Config, Https, INTERNET, PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server,
-    Updates, back_up, check, export, link, restore, try_out,
+    Autostart, Config, Https, INTERNET, IncludedAi, PING_EVERY, Plan, Programs, SCHEMA_VERSION,
+    Server, Updates, back_up, check, export, link, restore, try_out,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -26,6 +26,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--shell <program>] [--find <program>]
                    [--assistant <folder>]
                    [--accounts <folder>] [--sign-in-with <command>] [--keys-only] [--search-tools]
+                   [--included-ai <address> --included-ai-token <file>]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
                    [--voice <program>] [--tailscale <program>]
                    [--tools <folder>] [--run-tools-with <program>]
@@ -258,6 +259,8 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut accounts = None;
     let mut sign_in_with = None;
     let mut keys_only = false;
+    let mut included_address = None;
+    let mut included_token = None;
     let mut search_tools = false;
     let mut browser = None;
     let mut browser_data = None;
@@ -320,6 +323,8 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             Some("--codex") => codex = named(value)?,
             Some("--accounts") => accounts = Some(path::absolute(value)?),
             Some("--sign-in-with") => sign_in_with = Some(text("--sign-in-with", value)?),
+            Some("--included-ai") => included_address = Some(text("--included-ai", value)?),
+            Some("--included-ai-token") => included_token = Some(path::absolute(value)?),
             _ => bail!("{USAGE}"),
         }
     }
@@ -332,6 +337,14 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         Some(domain) => Some(Https::new(&domain, files)?),
         None if files.is_some() => bail!("--certificate goes with --domain"),
         None => None,
+    };
+    let included_ai = match (included_address, included_token) {
+        (Some(address), Some(token_file)) => Some(IncludedAi {
+            address,
+            token_file,
+        }),
+        (None, None) => None,
+        _ => bail!("--included-ai and --included-ai-token go together"),
     };
     let found = anarchy_browser::find(browser.as_deref());
     if browser.is_some() && found.is_none() {
@@ -369,6 +382,7 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         accounts,
         sign_in_with,
         keys_only,
+        included_ai,
         tools,
         tool_runner,
         tool_bridge: env::current_exe().ok(),

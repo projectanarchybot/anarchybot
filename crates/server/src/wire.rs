@@ -1920,6 +1920,8 @@ pub(crate) struct EngineInfo {
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Account {
+    /// The one the server was started with.
+    Included,
     Login,
     Key,
 }

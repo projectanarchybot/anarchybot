@@ -493,6 +493,8 @@ export type AccountLimit = {
   name: string
   plan?: string
   inUse: boolean
+  /** It came with the server. */
+  included?: true
   windows: LimitWindow[]
   /** The last question was not answered: what is shown was seen before it. */
   stale?: true
@@ -1516,7 +1518,7 @@ export type EngineInfo = {
   engine: CliEngine
   installed: boolean
   version?: string
-  account?: 'login' | 'key'
+  account?: AccountInfo['account']
   /** The last characters of the key in use. */
   keyEnd?: string
 }
@@ -1528,7 +1530,8 @@ export type AccountInfo = {
   /** Empty while the person has given it none. */
   name: string
   chosen?: true
-  account?: 'login' | 'key'
+  /** `included` came with the server, and is neither changed nor taken away. */
+  account?: 'login' | 'key' | 'included'
   keyEnd?: string
   /** What the person types in a terminal to sign it in. Absent where only API keys are taken. */
   command?: string

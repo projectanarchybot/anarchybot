@@ -1066,7 +1066,11 @@ fn claude_turn(
                 .to_string(),
         );
     };
-    let key = std::env::var("ANTHROPIC_API_KEY").ok();
+    // A token goes with another address than the tool's own, which then counts instead.
+    let key = std::env::var("ANTHROPIC_AUTH_TOKEN")
+        .or_else(|_| std::env::var("ANTHROPIC_API_KEY"))
+        .ok();
+    let service = std::env::var("ANTHROPIC_BASE_URL").unwrap_or_else(|_| "own".to_owned());
     let end = Turn {
         prompt,
         day,
@@ -1076,7 +1080,7 @@ fn claude_turn(
         key: key.as_deref(),
         read_also: given.read_also,
         told: given.told,
-        service: "own",
+        service: &service,
         model: given.model,
         effort: given.effort,
         say: &say,

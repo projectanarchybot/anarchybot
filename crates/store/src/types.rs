@@ -151,7 +151,21 @@ impl AccountId {
     pub fn first(engine: Engine) -> Self {
         Self(engine.name().into())
     }
+
+    /// The account of a tool that the server was started with. Its name is reserved.
+    #[must_use]
+    pub fn included(engine: Engine) -> Self {
+        Self(format!("{INCLUDED}{}", engine.name()).into())
+    }
+
+    #[must_use]
+    pub fn is_included(&self) -> bool {
+        self.0.starts_with(INCLUDED)
+    }
 }
+
+/// How the id of an included account begins.
+const INCLUDED: &str = "included-";
 
 /// Enums kept as readable text.
 macro_rules! text_enums {

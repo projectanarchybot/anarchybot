@@ -43,6 +43,7 @@ mod groups;
 mod history;
 mod import;
 mod in_day;
+mod included;
 mod items;
 mod kept_servers;
 mod learning;
@@ -173,6 +174,7 @@ pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use in_day::ToolState;
+pub use included::Included;
 pub use items::{ItemInput, forget_sealed};
 pub use learning::LearnedSkill;
 pub use limit::Limit;
@@ -251,6 +253,8 @@ pub struct Settings {
     pub sign_in_with: Option<String>,
     /// The tools work with API keys alone, and signing in to them is not offered.
     pub keys_only: bool,
+    /// The AI account the server was started with.
+    pub included: Option<Included>,
     /// Claude Code is told of the tools seldom used only when it looks for them.
     pub search_tools: bool,
     /// When a tool is started before anyone asked for it.
@@ -322,6 +326,7 @@ impl Settings {
             },
             sign_in_with: None,
             keys_only: false,
+            included: None,
             search_tools: false,
             ahead: Ahead::default(),
             files: files_in(&data),
@@ -548,6 +553,7 @@ impl Core {
                     bridge: settings.tool_bridge,
                 },
                 settings.search_tools,
+                settings.included,
             ),
             acp: AcpTools::new(std::path::absolute(&settings.tools)?, settings.tool_site),
             accounts: Accounts::new(vault, settings.sign_in_with, settings.keys_only),
@@ -594,6 +600,8 @@ impl Core {
             summaries: settings.summaries,
             summarizing: AtomicBool::new(false),
         });
+        // Before the first turn, which may answer with it.
+        inner.place_included().await?;
         inner.sweep_files().await?;
         // No sound of a meeting stays, not even that of a server that fell.
         inner.clear_notings().await?;

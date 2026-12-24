@@ -60,7 +60,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::{AccountFolders, Core, Limit, Settings, Vault, files_in, now};
+use anarchy_core::{AccountFolders, Core, Included, Limit, Settings, Vault, files_in, now};
 use anarchy_platform::{files::create_private_folder, program};
 use anarchy_store::Store;
 use anyhow::{Context, Result, ensure};
@@ -145,6 +145,8 @@ pub struct Config {
     pub sign_in_with: Option<String>,
     /// The tools work with API keys alone, and signing in to them is not offered.
     pub keys_only: bool,
+    /// The AI account the server is started with.
+    pub included_ai: Option<IncludedAi>,
     /// Where the other tools are installed, instead of inside the data folder.
     pub tools: Option<PathBuf>,
     /// Starts the other tools as the user of the agents.
@@ -178,6 +180,13 @@ pub struct Config {
     pub autostart: Option<Autostart>,
     /// What is reached to tell whether there is internet.
     pub internet: Vec<String>,
+}
+
+/// Where the AI account that comes with the server answers, and the file with its token.
+#[derive(Debug, Clone)]
+pub struct IncludedAi {
+    pub address: String,
+    pub token_file: PathBuf,
 }
 
 /// How the program changes itself.
@@ -336,6 +345,11 @@ impl Server {
         settings.tool_runner = config.tool_runner;
         settings.tool_bridge = config.tool_bridge;
         settings.keys_only = config.keys_only;
+        settings.included = config
+            .included_ai
+            .map(|ai| Included::read(&ai.address, &ai.token_file))
+            .transpose()
+            .context("the included AI cannot be used")?;
         settings.search_tools = config.search_tools;
         settings.public_only = access.is_public();
         if let Some(profiles) = config.browser_data {

@@ -101,6 +101,9 @@ pub struct AccountLimit {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
     pub in_use: bool,
+    /// It came with the server.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub included: bool,
     #[serde(flatten)]
     pub state: LimitState,
     pub windows: Vec<WindowLimit>,
@@ -290,6 +293,10 @@ impl Inner {
     }
 
     async fn ask_tool(&self, account: &Account) -> Result<AccountLimits, EngineError> {
+        if let Some(included) = self.engines.included().filter(|_| account.id.is_included()) {
+            let told = included.limits(&self.connectors.http).await;
+            return told.ok_or(EngineError::TimedOut { method: "limits" });
+        }
         let access = self.account_access(account);
         self.engines
             .prepare(&access)
@@ -391,6 +398,7 @@ impl Core {
                 name: account.name.clone(),
                 plan: seen.and_then(|seen| seen.plan.clone()),
                 in_use: account.chosen,
+                included: account.id.is_included(),
                 state: state_of(status, &windows, now),
                 windows,
                 stale: seen.is_some_and(|seen| seen.failed),
@@ -411,6 +419,7 @@ impl Core {
                 in_use: agents
                     .iter()
                     .any(|agent| !agent.removed && agent.profile.model.starts_with(&model)),
+                included: false,
                 state: LimitState::Fine,
                 windows: Vec::new(),
                 stale: false,
