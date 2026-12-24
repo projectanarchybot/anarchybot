@@ -594,6 +594,22 @@ async fn pictures_are_taken_only_while_somebody_looks() -> Result<()> {
     assert!(frame.jpeg.starts_with(&[0xff, 0xd8]));
     viewer.received(&frame);
 
+    // The browser holds back after a few it was not told of: ones replaced before anybody
+    // took them are told of, or what is taken late would be old.
+    let tick = "setInterval(() => document.querySelector('h1').textContent = Date.now(), 50)";
+    page.evaluate(tick.to_owned()).await?;
+    let mut frames = page.frames.subscribe();
+    let mut came = 0;
+    let until = std::time::Instant::now() + Duration::from_secs(2);
+    while came < 10 && std::time::Instant::now() < until {
+        came += u32::from(
+            timeout(Duration::from_millis(200), frames.changed())
+                .await
+                .is_ok(),
+        );
+    }
+    ensure!(came >= 10, "only {came} came while none was taken");
+
     drop(viewer);
     sleep(Duration::from_millis(500)).await;
     let down = Request::Scroll {
@@ -710,122 +726,4 @@ async fn killing_the_server_ends_its_browsers() -> Result<()> {
     assert!(running_in(folder.path())? > 0);
     server.kill().await?;
     gone(folder.path()).await
-}
-
-/// Temporary: how many pictures the browser sends without being told of them.
-#[tokio::test(flavor = "multi_thread")]
-async fn probe_pictures_not_told_of() -> Result<()> {
-    let ground = Ground::new().await?;
-    ground.open("nina", "/").await?;
-    let page = ground
-        .browsers
-        .window("with-nina")
-        .shown()
-        .context("no page")?
-        .page;
-    let tick = "setInterval(() => document.querySelector('h1').textContent = Date.now(), 50)";
-    page.evaluate(tick.to_owned()).await?;
-    let mut frames = page.frames.subscribe();
-    page.cast(true).await?;
-    let mut said = Vec::new();
-    let mut held: Vec<Arc<crate::page::Frame>> = Vec::new();
-    for round in [
-        "none told",
-        "newest told once",
-        "newest told again",
-        "oldest told",
-    ] {
-        match round {
-            "newest told once" | "newest told again" => {
-                page.taken(held.last().context("nothing held")?);
-            }
-            "oldest told" => page.taken(held.first().context("nothing held")?),
-            _ => {}
-        }
-        let mut came = Vec::new();
-        let until = std::time::Instant::now() + Duration::from_secs(2);
-        while std::time::Instant::now() < until {
-            if timeout(Duration::from_millis(100), frames.changed())
-                .await
-                .is_err()
-            {
-                continue;
-            }
-            let newest = frames.borrow_and_update();
-            let Some(frame) = &*newest else { continue };
-            frame.seen.store(true, Ordering::Relaxed);
-            came.push(frame.ack);
-            held.push(Arc::clone(frame));
-        }
-        came.truncate(12);
-        said.push(format!("{round}: {came:?}"));
-    }
-    ground.browsers.shutdown().await;
-    bail!("{}", said.join("; "))
-}
-
-/// Temporary: whether pictures go on after a clear one is taken of a page that moves.
-#[tokio::test(flavor = "multi_thread")]
-async fn probe_pictures_after_a_clear_one() -> Result<()> {
-    const DETAILED: &str = "<title>Detailed</title><style>@keyframes go{to{translate:0 -300px}}\
-        body{font:13px sans-serif;overflow:hidden}p{animation:go 1s linear infinite alternate}\
-        </style><p></p><script>document.querySelector('p').textContent = \
-        Array.from({length: 2000}, (_, at) => 'word ' + at).join(' ')</script>";
-    let port = serve(Router::new().route("/", get(|| async { Html(DETAILED) }))).await?;
-    let ground = Ground::on(port).await?;
-    ground.open("nina", "/").await?;
-    let page = ground
-        .browsers
-        .window("with-nina")
-        .shown()
-        .context("no page")?
-        .page;
-    let mut frames = page.frames.subscribe();
-    page.cast(true).await?;
-    let size = serde_json::json!({"width": 800, "height": 600, "scale": 2});
-    page.resize(serde_json::from_value(size)?).await?;
-    let mut said = Vec::new();
-    for round in [
-        "large",
-        "light",
-        "after clear",
-        "after clear again",
-        "clear at once",
-    ] {
-        match round {
-            "light" => page.lighter(true).await?,
-            "after clear" | "after clear again" => {
-                let from = std::time::Instant::now();
-                let taken = timeout(Duration::from_secs(10), page.sharp()).await;
-                let length = taken.ok().and_then(Result::ok).map(|jpeg| jpeg.len());
-                said.push(format!("clear {length:?} in {:?}", from.elapsed()));
-            }
-            "clear at once" => {
-                page.lighter(false).await?;
-                page.lighter(true).await?;
-                let length = page.sharp().await?.len();
-                said.push(format!("clear {length}"));
-            }
-            _ => {}
-        }
-        let (mut came, mut largest) = (0, 0);
-        let until = std::time::Instant::now() + Duration::from_secs(2);
-        while std::time::Instant::now() < until {
-            if timeout(Duration::from_millis(100), frames.changed())
-                .await
-                .is_err()
-            {
-                continue;
-            }
-            let newest = frames.borrow_and_update().clone();
-            let Some(frame) = newest else { continue };
-            frame.seen.store(true, Ordering::Relaxed);
-            page.taken(&frame);
-            came += 1;
-            largest = largest.max(frame.jpeg.len());
-        }
-        said.push(format!("{round}: {came} of {largest}"));
-    }
-    ground.browsers.shutdown().await;
-    bail!("{}", said.join("; "))
 }

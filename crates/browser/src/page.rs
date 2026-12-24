@@ -439,7 +439,7 @@ impl Page {
                     .as_str()
                     .and_then(|data| STANDARD.decode(data).ok());
                 if let Some(jpeg) = jpeg {
-                    if jpeg.len() > 30_000 {
+                    {
                         eprintln!(
                             "PROBE {} frame {} {}",
                             std::time::SystemTime::now()
@@ -620,6 +620,13 @@ impl Page {
             if state.casting == on {
                 return Ok(());
             }
+            eprintln!(
+                "PROBE {} cast {on}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|at| at.as_millis() % 1_000_000)
+                    .unwrap_or_default()
+            );
             state.casting = on;
             // Who looks next may be on a near line.
             state.light = false;
@@ -638,6 +645,14 @@ impl Page {
 
     /// Somebody took a picture, and the next may come.
     pub(crate) fn taken(&self, frame: &Frame) {
+        eprintln!(
+            "PROBE {} ack {}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|at| at.as_millis() % 1_000_000)
+                .unwrap_or_default(),
+            frame.ack
+        );
         let ack = json!({"sessionId": frame.ack});
         self.cdp
             .tell(Some(&frame.session), "Page.screencastFrameAck", ack);
