@@ -34,6 +34,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -247,7 +249,8 @@ private fun Week(
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                // With large letters each goes to a line of its own.
+                FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     fun turn(by: Int) {
                         weeks += by
                         from = null
@@ -405,7 +408,9 @@ private fun EntryRow(
         }
     Card(Modifier.clip(shape).clickable(role = Role.Button, onClick = open), radius = 20.dp, padding = 14.dp) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Say(if (entry.allDay) "" else timeOf(entry.startAt), Modifier.width(44.dp), weight = FontWeight.SemiBold)
+            // As wide as the letters ask, the same on every line.
+            val hour = Modifier.width(44.dp * LocalDensity.current.fontScale)
+            Say(if (entry.allDay) "" else timeOf(entry.startAt), hour, weight = FontWeight.SemiBold)
             Box(Modifier.size(width = 4.dp, height = 36.dp).background(colors.named(entry.tone), CircleShape))
             Column(Modifier.weight(1f)) {
                 Say(entry.title, weight = FontWeight.SemiBold, lines = 1)
