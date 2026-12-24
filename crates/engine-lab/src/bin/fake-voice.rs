@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 const HEARD: &str = "Lembra de pagar a conta de luz sexta.";
 /// A tenth of a second of 24 kHz samples.
 const PIECE: usize = 4_800;
+const SLOW: Duration = Duration::from_secs(3);
 /// A sample beyond this is speech.
 const LOUD: i16 = 1_000;
 /// Loud for this long and the person is speaking; quiet for this long and they ended.
@@ -37,6 +38,8 @@ struct Fake {
     says: PathBuf,
     /// Where a test reads which voice each sentence was spoken with.
     spoke: PathBuf,
+    /// While a test keeps this file, hearing takes long.
+    slow: PathBuf,
     installing: AtomicBool,
 }
 
@@ -87,6 +90,9 @@ impl Engine for Fake {
     }
 
     async fn hear(&self, files: Vec<PathBuf>, _: Vec<String>) -> Result<Vec<String>, Failure> {
+        if self.slow.exists() {
+            sleep(SLOW).await;
+        }
         Ok(files.iter().map(|_| HEARD.to_owned()).collect())
     }
 
@@ -163,6 +169,7 @@ async fn main() -> ExitCode {
         mark: data.join("fake-voice-on"),
         says: data.join("fake-voice-says"),
         spoke: data.join("fake-voice-spoke"),
+        slow: data.join("fake-voice-slow"),
         installing: AtomicBool::new(false),
     })
     .await

@@ -86,6 +86,8 @@ mod teams;
 mod together;
 #[path = "core/trust.rs"]
 mod trust;
+#[path = "core/video.rs"]
+mod video;
 #[path = "core/waits.rs"]
 mod waits;
 #[path = "core/watches.rs"]

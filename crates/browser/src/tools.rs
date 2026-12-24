@@ -52,6 +52,13 @@ pub enum Request {
     Fill {
         fields: Vec<Field>,
     },
+    Video {
+        #[serde(default)]
+        from: u64,
+        /// The language of the person, which is not asked of the agent.
+        #[serde(skip)]
+        language: String,
+    },
 }
 
 /// One field of a form, with what goes in it: a text, an option of a list, or whether a box is
@@ -101,6 +108,7 @@ impl Request {
             Self::Download { .. } => "browser_download",
             Self::HandOver { .. } => "browser_hand_over",
             Self::Fill { .. } => "browser_fill",
+            Self::Video { .. } => "browser_video",
         }
     }
 
@@ -108,7 +116,7 @@ impl Request {
     pub fn deed(&self) -> Deed {
         match self {
             Self::Open { .. } => Deed::Open,
-            Self::Read { .. } => Deed::Look,
+            Self::Read { .. } | Self::Video { .. } => Deed::Look,
             Self::Click { .. } => Deed::Click,
             Self::Type { .. } | Self::Fill { .. } => Deed::Type,
             Self::Choose { .. } => Deed::Choose,
@@ -183,6 +191,18 @@ pub fn browser_tools(changes: bool) -> Vec<OfferedTool> {
             &[],
             &[],
         ),
+        // Only a page with a video says it is there, so its words are looked for only then.
+        tool(
+            "video",
+            "What is said in the video of the page, each part with its time: from its captions, \
+             or else written from its sound, which takes long. Nothing is played.",
+            &[(
+                "from",
+                json!({"type": "integer", "description": "Seconds: where to go on writing from"}),
+            )],
+            &[],
+        )
+        .rare(),
         tool(
             "hand_over",
             "Hands the browser to the person, waits until they give it back and reads the page. \

@@ -37,6 +37,7 @@ dependencies = [
  "anarchy-engine",
  "anarchy-platform",
  "anarchy-tools",
+ "anarchy-voice",
  "anyhow",
  "axum",
  "base64 0.22.1",

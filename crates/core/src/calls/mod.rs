@@ -250,6 +250,11 @@ fn lock<T>(mutex: &sync::Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Calls {
+    /// Whether any call is going on or ringing.
+    pub(crate) fn going(&self) -> bool {
+        !lock(&self.live).is_empty() || !lock(&self.ringing).is_empty()
+    }
+
     /// Whether this bot is alone on a call in this conversation, so that what it asks for does
     /// not hold the talk.
     pub(crate) fn talks(&self, conversation_id: &ConversationId, agent_id: &AgentId) -> bool {

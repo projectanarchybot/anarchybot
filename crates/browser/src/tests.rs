@@ -35,6 +35,7 @@ use crate::{
 mod booking;
 mod filling;
 mod person;
+mod video;
 
 const FORM: &str = r#"<title>Orders</title><h1>Orders</h1>
 <a href="/next">Next page</a>

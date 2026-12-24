@@ -66,6 +66,10 @@ pub enum Wanted {
     Open {
         url: String,
     },
+    /// The script that reads the video of the page, told what of it is wanted.
+    Video {
+        spec: Value,
+    },
     /// What pressing this button would send.
     Last {
         node: i64,
@@ -553,12 +557,22 @@ mod tests {
             while let Some(ask) = asked.recv().await {
                 let answer = match ask.wanted {
                     Wanted::Snapshot { .. } => page.clone(),
+                    // Its video is in a frame the extension cannot look into.
+                    Wanted::Video { .. } => json!({"state": "none", "framed": true}),
                     _ => json!({"done": true}),
                 };
                 // One who gave up no longer waits.
                 let _ = ask.reply.send(answer);
             }
         });
+    }
+
+    /// The tab of the page, given to a bot.
+    fn given_the_page() -> Result<(Arc<Browsers>, Arc<Tab>)> {
+        let browsers = browsers();
+        let (tab, asked) = browsers.give(gift("a", SITE)).context("not given")?;
+        imitated(asked, page(SITE));
+        Ok((browsers, tab))
     }
 
     async fn run(browsers: &Browsers, request: Request) -> (Needs, crate::Done) {
@@ -570,9 +584,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_given_tab_is_read_and_pressed_but_its_passwords_are_the_persons() -> Result<()> {
-        let browsers = browsers();
-        let (_tab, asked) = browsers.give(gift("a", SITE)).context("not given")?;
-        imitated(asked, page(SITE));
+        let (browsers, _tab) = given_the_page()?;
 
         let (needs, read) = run(&browsers, Request::Read { part: 1 }).await;
         let shown = read.page.context("nothing read")?;
@@ -598,6 +610,25 @@ mod tests {
             written.text.contains("in their own tab"),
             "{}",
             written.text
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_video_in_a_frame_of_another_address_is_said_to_be_out_of_reach() -> Result<()> {
+        let (browsers, _tab) = given_the_page()?;
+        let video = Request::Video {
+            from: 0,
+            language: "pt".to_owned(),
+        };
+
+        let (needs, done) = run(&browsers, video).await;
+
+        ensure!(needs == Needs::Nothing && !done.ok, "{}", done.text);
+        ensure!(
+            done.text.contains("frame of another address"),
+            "{}",
+            done.text
         );
         Ok(())
     }

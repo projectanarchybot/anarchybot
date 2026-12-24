@@ -1,6 +1,6 @@
 /** Does in the tab the person gave what the server asks of it, through the script injected there. */
 import type { FromPage, ToPage } from '../../../extension/page'
-import type { LastPressed, TabDone, TabPage, TabShot, TabWanted } from '../lib/protocol'
+import type { LastPressed, TabDone, TabPage, TabShot, TabVideo, TabWanted } from '../lib/protocol'
 
 /** How long a page is waited for after something was done in it. */
 const SETTLES_WITHIN = 10_000
@@ -47,7 +47,7 @@ async function picture(tabId: number, hide: number[]): Promise<TabShot> {
   return { data }
 }
 
-async function perform(tabId: number, wanted: TabWanted): Promise<TabPage | TabDone | TabShot | LastPressed> {
+async function perform(tabId: number, wanted: TabWanted): Promise<TabPage | TabDone | TabShot | TabVideo | LastPressed> {
   if (wanted.kind === 'snapshot' || wanted.kind === 'last') {
     await settled(tabId)
     await hold(tabId)
@@ -55,13 +55,15 @@ async function perform(tabId: number, wanted: TabWanted): Promise<TabPage | TabD
   }
   await hold(tabId)
   if (wanted.kind === 'picture') return picture(tabId, wanted.hide)
+  // Nothing is done to the page, so nothing is waited for.
+  if (wanted.kind === 'video') return (await tell(tabId, wanted)) as TabVideo
   const done = (await tell(tabId, wanted)) as TabDone
   await settled(tabId)
   return done
 }
 
 /** The answer to what was asked. What could not be done says so, never ends the tab. */
-export function answerTo(tabId: number, wanted: TabWanted): Promise<TabPage | TabDone | TabShot | LastPressed | null> {
+export function answerTo(tabId: number, wanted: TabWanted): Promise<TabPage | TabDone | TabShot | TabVideo | LastPressed | null> {
   return perform(tabId, wanted).catch((error: unknown) => {
     console.warn(error)
     // A page that could not be read is told as nothing, which the server says it could not read.

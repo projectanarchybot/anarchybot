@@ -1,7 +1,10 @@
 //! What a last button would send, read from the page at this moment: asked of the person before
 //! it is pressed, and read again right before pressing.
 
-use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::{
+    hash::{DefaultHasher, Hash as _, Hasher as _},
+    sync::Arc,
+};
 
 use anarchy_engine::LastPress;
 use serde::Deserialize;
@@ -59,7 +62,7 @@ pub(crate) async fn read(page: &Page, button: Element<'_>) -> Result<LastPress, 
 }
 
 /// The same, asked of the extension that holds the tab, which runs the same script.
-pub(crate) async fn of_tab(tab: &Tab, button: Element<'_>) -> Result<LastPress, BrowserError> {
+pub(crate) async fn of_tab(tab: &Arc<Tab>, button: Element<'_>) -> Result<LastPress, BrowserError> {
     let node = button.backend();
     let found = tab.ask(Wanted::Last { node }).await?;
     let picture = picture(Surface::Given(tab)).await?.picture;

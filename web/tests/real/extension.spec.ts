@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, expect, type BrowserContext, type Page } from '@playwright/test'
-import { createAgent, enter, go, press, said, test as base, type RealServer } from './server'
+import { begin, createAgent, enter, go, press, RealServer, said, test as base, turnVoiceOn, wavFile } from './server'
 
 /** Where `npm run extension` leaves it. */
 const EXTENSION = resolve('dist-extension')
@@ -19,7 +19,15 @@ const shop = (other: string) => `<!doctype html><meta charset="utf-8"><title>Loj
 <form onsubmit="event.preventDefault()"><label>Senha <input type="password" name="senha"></label></form>
 <iframe title="outro" src="${other}/frame"></iframe>`
 
-type Fixtures = { granted: boolean; sites: { shop: string; other: string; plain: string }; browser2: { context: BrowserContext; id: string; trigger(tab: Page): Promise<void> } }
+/** A lesson in video, with captions and without them. */
+const LESSONS: Record<string, [type: string, body: string | Buffer]> = {
+  '/aula': ['text/html', '<meta charset="utf-8"><title>Aula</title><video src="/aula.wav"><track kind="captions" srclang="pt" src="/aula.vtt"></video>'],
+  '/aula-muda': ['text/html', '<meta charset="utf-8"><title>Aula sem legenda</title><video src="/aula.wav"></video>'],
+  '/aula.vtt': ['text/vtt', 'WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nBom dia a todos\n'],
+  '/aula.wav': ['audio/wav', wavFile(16_000, new Int16Array(16_000 * 20))],
+}
+
+type Fixtures = { granted: boolean; sites: { shop: string; other: string; plain: string; lesson: string; mute: string }; browser2: { context: BrowserContext; id: string; trigger(tab: Page): Promise<void> } }
 
 const test = base.extend<Fixtures>({
   // Whether the extension already has the leave a person gives to learn from a site of 127.0.0.1:
@@ -29,15 +37,16 @@ const test = base.extend<Fixtures>({
     // Two hosts of this computer are two sites to the browser.
     let other = ''
     const server: Server = createServer((request, response) => {
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      const [type, body] = LESSONS[request.url ?? ''] ?? ['text/html']
+      response.writeHead(200, { 'Content-Type': `${type}; charset=utf-8` })
       const pages: Record<string, string> = { '/loja': shop(other), '/frame': 'SEGREDO DO QUADRO', '/horarios': '<meta charset="utf-8"><title>Horários da praça</title>' }
-      response.end(pages[request.url ?? ''] ?? '<title>Fora</title><h1>Outro site</h1>')
+      response.end(body ?? pages[request.url ?? ''] ?? '<title>Fora</title><h1>Outro site</h1>')
     })
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const { port } = server.address() as AddressInfo
     other = `http://localhost:${port}`
-    await use({ shop: `http://127.0.0.1:${port}/loja`, other: `${other}/fora`, plain: `http://127.0.0.1:${port}/horarios` })
+    await use({ shop: `http://127.0.0.1:${port}/loja`, other: `${other}/fora`, plain: `http://127.0.0.1:${port}/horarios`, lesson: `http://127.0.0.1:${port}/aula`, mute: `http://127.0.0.1:${port}/aula-muda` })
     server.close()
     server.closeAllConnections()
   },
@@ -216,4 +225,27 @@ test.describe('learning from what the person browses', () => {
     await expect(said(page, 'Loja da Dora')).toHaveCount(0)
     await expect(said(page, 'Fora')).toHaveCount(0)
   })
+})
+
+test('the words of a video in the tab given come from its captions, or from its sound, and it is never played', async ({ page, browser2, sites }) => {
+  const server = await RealServer.start(undefined, { voice: true })
+  try {
+    const { tab, panel } = await giveTab(page, server, browser2, sites.lesson)
+    await begin(page, 'echo oi')
+    await turnVoiceOn(page, 'Ligar')
+    await ask(panel, 'tool browser_video {}')
+    await answered(panel, page, 'Bom dia a todos')
+
+    const link = panel.getByRole('link', { name: 'Ver a conversa' })
+    const first = (await link.getAttribute('href'))!
+    await tab.goto(sites.mute)
+    await browser2.trigger(tab)
+    await ask(panel, 'tool browser_video {}')
+    // Until the server says which conversation this is, the link still leads to the one before.
+    await expect(link).not.toHaveAttribute('href', first)
+    await answered(panel, page, 'Lembra de pagar a conta de luz sexta.')
+    expect(await tab.locator('video').evaluate((video: HTMLVideoElement) => video.played.length)).toBe(0)
+  } finally {
+    await server.remove()
+  }
 })

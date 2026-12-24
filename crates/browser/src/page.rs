@@ -27,7 +27,7 @@ use crate::{
     pool::Running,
     read,
     sites::allows_site,
-    unseen,
+    unseen, video,
 };
 
 mod tabs;
@@ -191,7 +191,7 @@ pub(crate) struct Page {
     casts: tokio::sync::Mutex<()>,
     loading: watch::Sender<bool>,
     hushed: Arc<Hush>,
-    running: Arc<Running>,
+    pub(crate) running: Arc<Running>,
 }
 
 impl Page {
@@ -261,7 +261,7 @@ impl Page {
         self.state().secrets.insert(backend);
     }
 
-    fn session(&self) -> Result<String, BrowserError> {
+    pub(crate) fn session(&self) -> Result<String, BrowserError> {
         let state = self.state();
         let shown = state.shown_tab().map(|tab| tab.session.clone());
         shown.ok_or(BrowserError::Gone)
@@ -734,38 +734,64 @@ impl Page {
 
     /// The accessible tree of the page and its frames, as text.
     pub(crate) async fn outline(&self) -> Result<String, BrowserError> {
-        let (_, secrets) = self.dom().await?;
+        Ok(self.shown().await?.0)
+    }
+
+    /// The outline, and whether the page has a video.
+    pub(crate) async fn shown(&self) -> Result<(String, bool), BrowserError> {
+        let (dom, secrets) = self.dom().await?;
         let painted = self.call("DOMSnapshot.captureSnapshot", unseen::asked());
         let (trees, painted) = tokio::try_join!(self.trees(), painted)?;
         let unseen = unseen::unseen(&painted);
-        Ok(read::outline(&trees, &secrets, &unseen, &self.known()))
+        let outline = read::outline(&trees, &secrets, &unseen, &self.known());
+        Ok((outline, video::has_video(&dom)))
     }
 
     /// The accessible trees of the page and its frames, the main one first.
     pub(crate) async fn trees(&self) -> Result<Vec<Value>, BrowserError> {
-        let tree = self.call("Page.getFrameTree", json!({})).await?;
         let mut trees = Vec::new();
-        let mut frames = vec![&tree["frameTree"]];
-        while let Some(frame) = frames.pop() {
-            let id = &frame["frame"]["id"];
+        for id in self.frames().await? {
             // One of another site is apart from this page, and is not read.
             let read = self.call("Accessibility.getFullAXTree", json!({"frameId": id}));
             if let Ok(found) = read.await {
                 trees.push(found);
             }
-            frames.extend(frame["childFrames"].as_array().into_iter().flatten().rev());
         }
         Ok(trees)
     }
 
+    /// The frames of the page as the browser lists them, the main one first.
+    pub(crate) async fn frames(&self) -> Result<Vec<Value>, BrowserError> {
+        let mut tree = self.call("Page.getFrameTree", json!({})).await?;
+        let mut ids = Vec::new();
+        let mut frames = vec![tree["frameTree"].take()];
+        while let Some(mut frame) = frames.pop() {
+            ids.push(frame["frame"]["id"].take());
+            if let Value::Array(children) = frame["childFrames"].take() {
+                frames.extend(children.into_iter().rev());
+            }
+        }
+        Ok(ids)
+    }
+
     /// A world of our own in the page, where its scripts change nothing of what ours see.
     pub(crate) async fn world(&self, name: &str) -> Result<Value, BrowserError> {
-        let tree = self.call("Page.getFrameTree", json!({})).await?;
+        let frames = self.frames().await?;
+        let main = frames.first().ok_or(BrowserError::Gone)?;
+        self.world_in(&self.session()?, main, name).await
+    }
+
+    /// The same, in one frame of one session.
+    pub(crate) async fn world_in(
+        &self,
+        session: &str,
+        frame: &Value,
+        name: &str,
+    ) -> Result<Value, BrowserError> {
+        let asked = json!({"frameId": frame, "worldName": name});
         let mut world = self
-            .call(
-                "Page.createIsolatedWorld",
-                json!({"frameId": tree["frameTree"]["frame"]["id"], "worldName": name}),
-            )
+            .cdp
+            .call(Some(session), "Page.createIsolatedWorld", asked)
             .await?;
         Ok(world["executionContextId"].take())
     }

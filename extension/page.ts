@@ -3,12 +3,13 @@
  * what was asked and says when the person uses it. Nothing the page holds is run, only read.
  */
 import fill from '../crates/browser/src/fill.js?function'
-import type { LastPressed, TabDone, TabNode, TabPage, TabWanted } from '../web/src/lib/protocol'
+import video from '../crates/browser/src/video.js?function'
+import type { LastPressed, TabDone, TabNode, TabPage, TabVideo, TabWanted } from '../web/src/lib/protocol'
 import { forbidden, secretWords } from './forbidden'
 
 /** What the panel says to this script. `hold` begins the watch for the person, `show` ends a picture. */
 export type ToPage = { kind: 'hold' } | { kind: 'release' } | { kind: 'show' } | TabWanted
-export type FromPage = TabPage | TabDone | LastPressed | { still: boolean }
+export type FromPage = TabPage | TabDone | LastPressed | TabVideo | { still: boolean }
 
 /** The most of a page that is told. */
 const MOST_NODES = 20_000
@@ -17,7 +18,7 @@ const NOT_TYPED = new Set(['submit', 'button', 'reset', 'checkbox', 'radio', 'im
 const DONE: TabDone = { done: true }
 const refused = (why: NonNullable<Extract<TabDone, { done: false }>['why']>): TabDone => ({ done: false, why })
 
-function tab(): (message: ToPage) => FromPage {
+function tab(): (message: ToPage) => FromPage | Promise<TabVideo> {
   const ids = new WeakMap<Node, number>()
   const nodes = new Map<number, WeakRef<Node>>()
   /** Fields of the person, which stay so even shown as text. */
@@ -334,6 +335,8 @@ function tab(): (message: ToPage) => FromPage {
         const button = elementOf(message.node)
         return button ? (fill({ want: 'last' }, button) as LastPressed) : { fields: [], totals: [], state: '' }
       }
+      case 'video':
+        return video(message.spec) as Promise<TabVideo>
       case 'picture':
         hide(message.hide)
         return DONE
@@ -349,6 +352,11 @@ if (!world.anarchyTab) {
   world.anarchyTab = true
   const handle = tab()
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (sender.id === chrome.runtime.id) respond(handle(message as ToPage))
+    if (sender.id !== chrome.runtime.id) return
+    const answer = handle(message as ToPage)
+    if (!(answer instanceof Promise)) return void respond(answer)
+    void answer.then(respond)
+    // The channel is kept open for the answer that comes later.
+    return true
   })
 }

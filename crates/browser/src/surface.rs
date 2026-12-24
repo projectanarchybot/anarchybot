@@ -1,7 +1,7 @@
 //! Where the tools act: a page of the bot's browser, or the tab the person gave. What a use takes
 //! is judged the same on both, from the same tree.
 
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
 use anarchy_engine::LastPress;
 use serde_json::Value;
@@ -14,13 +14,13 @@ use crate::{
     hush::Known,
     last,
     page::Page,
-    read, unseen,
+    read, unseen, video,
 };
 
 #[derive(Clone, Copy)]
 pub(crate) enum Surface<'a> {
     Own(&'a Page),
-    Given(&'a Tab),
+    Given(&'a Arc<Tab>),
 }
 
 /// Where one is, and when asked what is shown there.
@@ -30,6 +30,8 @@ pub(crate) struct Reading {
     /// What the dialogs said.
     pub(crate) said: Vec<String>,
     pub(crate) outline: Option<String>,
+    /// Whether what is shown has a video.
+    pub(crate) video: bool,
 }
 
 impl Surface<'_> {
@@ -90,15 +92,19 @@ impl Surface<'_> {
             Self::Own(page) => {
                 let place = page.place().await?;
                 let said = page.take_said();
-                let outline = match shows {
-                    true => Some(page.outline().await?),
-                    false => None,
+                let (outline, video) = match shows {
+                    true => {
+                        let (outline, video) = page.shown().await?;
+                        (Some(outline), video)
+                    }
+                    false => (None, false),
                 };
                 Ok(Reading {
                     url: place.url,
                     title: place.title,
                     said,
                     outline,
+                    video,
                 })
             }
             Self::Given(tab) => {
@@ -113,6 +119,7 @@ impl Surface<'_> {
                     title: now.title,
                     url: now.url,
                     said: Vec::new(),
+                    video: shows && video::has_video(&now.dom),
                     outline,
                 })
             }

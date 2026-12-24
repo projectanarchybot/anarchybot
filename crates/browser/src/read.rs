@@ -343,7 +343,7 @@ fn short(text: &str) -> String {
 }
 
 /// Takes out what reads as the number of a card, wherever it is written.
-fn without_card_numbers(text: &str) -> String {
+pub(crate) fn without_card_numbers(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut kept = String::with_capacity(text.len());
     let mut copied = 0;
