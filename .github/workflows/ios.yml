@@ -170,6 +170,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # Said in one place: a run on the Mac is hard to get, and each has to tell all it saw.
+      - name: What failed
+        if: ${{ failure() }}
+        run: |
+          [ -d "$RUNNER_TEMP/result.xcresult" ] || exit 0
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/result.xcresult" |
+            jq -r '.testFailures[] | "- \(.testName): \(.failureText)"' | tee -a "$GITHUB_STEP_SUMMARY"
+
       # For a telephone, as it would go out, without the signature that asks for an account.
       - name: The size of the app
         if: ${{ !cancelled() }}
