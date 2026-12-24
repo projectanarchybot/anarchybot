@@ -6,6 +6,7 @@ use anarchy_store::{
     AgentId, Fact, FactSubject, Former, MemoryOverview, MemoryPage, Note, NoteId, Origin,
     PageDraft, PageFound, PageId, PageVersion, PersonId, ProjectId, ProposalAnswer, Sight,
 };
+use jiff::civil::Date;
 
 use crate::{Core, CoreError, Event, now};
 
@@ -210,6 +211,7 @@ impl Core {
         id: NoteId,
         text: &str,
         subject: Option<FactSubject>,
+        until: Option<&str>,
     ) -> Result<(), CoreError> {
         let text = text.trim();
         if text.is_empty() {
@@ -217,9 +219,14 @@ impl Core {
         }
         fits(text, LONGEST_NOTE)?;
         let text = text.to_owned();
+        // Empty takes the last day away, which the store is told as empty too.
+        let until = match until {
+            Some(until) => Some(last_day(until)?.unwrap_or_default()),
+            None => None,
+        };
         self.inner
             .store
-            .correct_fact(sight, id, text, subject, now())
+            .correct_fact(sight, id, text, subject, until, now())
             .await?;
         self.inner.tell(Event::Memory);
         Ok(())
@@ -271,6 +278,18 @@ fn checked(mut draft: PageDraft) -> Result<PageDraft, CoreError> {
 }
 
 /// A title that a `[[link]]` can hold.
+/// The last day a note holds, as it was written; `None` when nothing was.
+fn last_day(written: &str) -> Result<Option<String>, CoreError> {
+    let written = written.trim();
+    if written.is_empty() {
+        return Ok(None);
+    }
+    let day: Date = written
+        .parse()
+        .map_err(|_| CoreError::Invalid("the last day is not a date, YYYY-MM-DD"))?;
+    Ok(Some(day.to_string()))
+}
+
 fn named(title: &str) -> Result<String, CoreError> {
     let title = title.trim();
     let is_title = (1..=LONGEST_PAGE_TITLE).contains(&title.chars().count())

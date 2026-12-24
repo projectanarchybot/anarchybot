@@ -24,7 +24,12 @@ async fn answering(
 }
 
 /// Says something to the agent, and returns the id it goes by.
-async fn tell(team: &Team, id: &ConversationId, agent: &AgentId, text: &str) -> Result<MessageId> {
+pub(super) async fn tell(
+    team: &Team,
+    id: &ConversationId,
+    agent: &AgentId,
+    text: &str,
+) -> Result<MessageId> {
     let said = request(text);
     let message_id = said.id.clone();
     team.core.steer(id.clone(), said, agent.clone()).await?;

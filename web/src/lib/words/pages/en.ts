@@ -2853,6 +2853,7 @@ const en: PageWords = {
     forgotten: 'Forgotten',
     subjects: { family: 'Family', way: 'Your way', home: 'Home', work: 'Work', health: 'Health', money: 'Money', other: 'Other' },
     subject: 'Subject',
+    until: 'Holds until',
     nothingKnown: 'Nobody knows anything yet. Tell it in a conversation, or bring it from somewhere else.',
     nothingFound: 'Nothing with those words.',
     told: (when: string) => `You told it in ${when}`,

@@ -82,6 +82,7 @@ mod providers;
 mod quotas;
 mod ready_bots;
 mod ready_teams;
+pub mod recall;
 mod recipes;
 mod repeating;
 mod reports;

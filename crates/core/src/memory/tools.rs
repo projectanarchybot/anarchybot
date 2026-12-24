@@ -19,7 +19,7 @@ use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{LONGEST_NOTE, LONGEST_PAGE, fits, foldered, named};
+use super::{LONGEST_NOTE, LONGEST_PAGE, fits, foldered, last_day, named};
 use crate::{
     CoreError, Event, Inner,
     items::{schedule, tools as things},
@@ -113,6 +113,10 @@ pub(crate) fn memory_tools() -> Vec<OfferedTool> {
                     ["family", "way", "home", "work", "health", "money", "other"]}),
                 ),
                 (
+                    "until",
+                    json!({"type": "string", "description": "A note's last day, YYYY-MM-DD."}),
+                ),
+                (
                     "from",
                     json!({"type": "string", "description":
                     "guess: deduced. correction: propose it.",
@@ -145,6 +149,7 @@ pub(crate) enum MemoryRequest {
         version: u32,
         about: Option<FactSubject>,
         from: Option<Learned>,
+        until: Option<String>,
     },
 }
 
@@ -201,6 +206,7 @@ struct Noted {
     text: String,
     about: Option<FactSubject>,
     from: Option<Learned>,
+    until: Option<String>,
 }
 
 impl Desk {
@@ -252,8 +258,11 @@ impl Desk {
     pub(crate) async fn brief(&self, sight: Sight) -> String {
         let kept = async {
             let project = self.project().await?;
+            let (zone, _) = self.inner.zone_of(sight.clone()).await?;
+            let today = day(&zone, now());
             let store = &self.inner.store;
-            store.kept(project, self.agent_id.clone(), sight).await
+            let kept = store.kept(project, self.agent_id.clone(), sight, today);
+            Ok::<_, CoreError>(kept.await?)
         };
         match kept.await {
             Ok(kept) => brief_of(&kept),
@@ -277,8 +286,20 @@ impl Desk {
                 ..
             } => self.write(title, folder, text, version).await,
             MemoryRequest::Propose {
-                text, about, from, ..
-            } => self.note(Noted { text, about, from }).await,
+                text,
+                about,
+                from,
+                until,
+                ..
+            } => {
+                let noted = Noted {
+                    text,
+                    about,
+                    from,
+                    until,
+                };
+                self.note(noted).await
+            }
         };
         match done {
             Err(CoreError::Store(StoreError::Changed)) => ToolReply::failed(CHANGED),
@@ -611,6 +632,7 @@ impl Desk {
             text,
             subject: noted.about.unwrap_or(FactSubject::Other),
             origin: noted.from.unwrap_or(Learned::Guess),
+            until: last_day(noted.until.as_deref().unwrap_or_default())?,
         };
         let project = self.project().await?;
         let conversation = self.conversation_id.clone();

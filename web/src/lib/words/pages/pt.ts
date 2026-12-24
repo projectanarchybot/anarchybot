@@ -2862,6 +2862,7 @@ const pt = {
     forgotten: 'Esquecidas',
     subjects: { family: 'Família', way: 'Seu jeito', home: 'Casa', work: 'Trabalho', health: 'Saúde', money: 'Dinheiro', other: 'Outros' },
     subject: 'Assunto',
+    until: 'Vale até',
     nothingKnown: 'Ninguém sabe nada ainda. Conte numa conversa, ou traga de outro lugar.',
     nothingFound: 'Nada com essas palavras.',
     told: (when: string) => `Você contou em ${when}`,

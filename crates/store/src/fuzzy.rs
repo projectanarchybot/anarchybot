@@ -83,7 +83,7 @@ pub(crate) fn close_query(
         let close = if known(connection, table, word, last)? {
             Vec::new()
         } else {
-            close_words(connection, table, word)?
+            close_words(connection, table, &[word], true)?.concat()
         };
         changed |= !close.is_empty();
         let choices = if close.is_empty() {
@@ -118,30 +118,86 @@ fn known(
         .query_row(params![word, end], |row| row.get(0))
 }
 
-fn close_words(connection: &Connection, table: &str, word: &str) -> rusqlite::Result<Vec<String>> {
-    let letters: Vec<char> = word.chars().collect();
-    if letters.len() < GUESSED_FROM {
-        return Ok(Vec::new());
+/// The close words of each of these, all found in one reading of the index, and none for one the
+/// index has or too short to be guessed at.
+pub(crate) fn unknown_close(
+    connection: &Connection,
+    vocabulary: Vocabulary,
+    words: &[String],
+) -> rusqlite::Result<Vec<Vec<String>>> {
+    let table = vocabulary.table();
+    let mut unknown = Vec::with_capacity(words.len());
+    for word in words {
+        let has = known(connection, table, word, false)?;
+        unknown.push(if has { "" } else { word.as_str() });
     }
-    let allowed = if letters.len() < TWO_FROM { 1 } else { 2 };
-    let sql =
-        format!("SELECT term FROM {table} WHERE length(term) BETWEEN ?1 AND ?2 ORDER BY doc DESC");
+    close_words(connection, table, &unknown, false)
+}
+
+/// Those of the index close to each word, at most [`CLOSE`] of them: the most used first when
+/// asked, which costs a sort of all that is read.
+fn close_words(
+    connection: &Connection,
+    table: &str,
+    words: &[impl AsRef<str>],
+    most_used_first: bool,
+) -> rusqlite::Result<Vec<Vec<String>>> {
+    let mut close = vec![Vec::new(); words.len()];
+    let guessed: Vec<(usize, Vec<char>, usize)> = words
+        .iter()
+        .enumerate()
+        .filter_map(|(at, word)| {
+            let letters: Vec<char> = word.as_ref().chars().collect();
+            (letters.len() >= GUESSED_FROM).then(|| {
+                let allowed = allowed(letters.len());
+                (at, letters, allowed)
+            })
+        })
+        .collect();
+    let shortest = guessed
+        .iter()
+        .map(|(_, word, allowed)| word.len() - allowed);
+    let longest = guessed
+        .iter()
+        .map(|(_, word, allowed)| word.len() + allowed);
+    let (Some(shortest), Some(longest)) = (shortest.min(), longest.max()) else {
+        return Ok(close);
+    };
+    let order = if most_used_first {
+        " ORDER BY doc DESC"
+    } else {
+        ""
+    };
+    let sql = format!("SELECT term FROM {table} WHERE length(term) BETWEEN ?1 AND ?2{order}");
     let mut statement = connection.prepare_cached(&sql)?;
-    let mut rows = statement.query(params![
-        (letters.len() - allowed) as u32,
-        (letters.len() + allowed) as u32
-    ])?;
-    let mut close = Vec::new();
+    let mut rows = statement.query(params![shortest as u32, longest as u32])?;
     while let Some(row) = rows.next()? {
         let term: &str = row.get_ref(0)?.as_str()?;
-        if close_enough(&letters, term, allowed) {
-            close.push(term.to_owned());
-            if close.len() == CLOSE {
-                break;
+        let mut full = 0;
+        for (at, word, allowed) in &guessed {
+            let found: &mut Vec<String> = &mut close[*at];
+            if found.len() < CLOSE && close_enough(word, term, *allowed) {
+                found.push(term.to_owned());
             }
+            full += usize::from(found.len() == CLOSE);
+        }
+        if full == guessed.len() {
+            break;
         }
     }
     Ok(close)
+}
+
+/// Whether `term` may be the word with a mistake of typing.
+#[must_use]
+pub fn mistyped(word: &str, term: &str) -> bool {
+    let letters: Vec<char> = word.chars().collect();
+    letters.len() >= GUESSED_FROM && close_enough(&letters, term, allowed(letters.len()))
+}
+
+/// The mistakes a word of so many letters may have.
+fn allowed(letters: usize) -> usize {
+    if letters < TWO_FROM { 1 } else { 2 }
 }
 
 /// Whether `term` is at most `allowed` mistakes from the word: a letter wrong, missing, extra, or

@@ -590,8 +590,14 @@ impl Session {
                 let facts = core.facts(sight, archived, page).await?;
                 return Ok(Some(Payload::Facts(facts)));
             }
-            Command::CorrectFact { id, text, subject } => {
-                core.correct_fact(sight, id, &text, subject).await?;
+            Command::CorrectFact {
+                id,
+                text,
+                subject,
+                until,
+            } => {
+                core.correct_fact(sight, id, &text, subject, until.as_deref())
+                    .await?;
             }
             Command::RestoreFact { id } => core.restore_fact(sight, id).await?,
             Command::PinFact { id, pinned } => core.pin_fact(sight, id, pinned).await?,

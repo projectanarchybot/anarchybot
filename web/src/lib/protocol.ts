@@ -1350,6 +1350,8 @@ export type Fact = {
   shared: boolean
   archived: boolean
   at: number
+  /** The last day it holds, `YYYY-MM-DD`, for one that ends. */
+  until?: string
   /** When it was last found, confirmed or changed. */
   usedAt: number
   conversation?: { id: string; title: string }
@@ -2813,7 +2815,7 @@ export type KnownQuestion =
   | { type: 'privateConversations' }
   /** A page of 100 sentences, or of the archive. */
   | { type: 'facts'; archived?: boolean; page?: number }
-  | { type: 'correctFact'; id: string; text: string; subject?: FactSubject }
+  | { type: 'correctFact'; id: string; text: string; subject?: FactSubject; until?: string }
   | { type: 'restoreFact'; id: string }
   | { type: 'pinFact'; id: string; pinned: boolean }
   | { type: 'confirmFact'; id: string }

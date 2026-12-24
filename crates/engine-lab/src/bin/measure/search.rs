@@ -31,7 +31,7 @@ const PER_PAGE: u64 = 200;
 pub(super) struct Dice(pub(super) u64);
 
 impl Dice {
-    fn under(&mut self, limit: u64) -> u64 {
+    pub(super) fn under(&mut self, limit: u64) -> u64 {
         self.0 = self
             .0
             .wrapping_mul(6_364_136_223_846_793_005)
@@ -45,7 +45,7 @@ impl Dice {
         spelled(self.under(among))
     }
 
-    fn words(&mut self, many: u64) -> String {
+    pub(super) fn words(&mut self, many: u64) -> String {
         (0..many).map(|_| self.word()).collect::<Vec<_>>().join(" ")
     }
 }

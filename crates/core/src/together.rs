@@ -34,8 +34,8 @@ pub(crate) struct Together {
 }
 
 impl Together {
-    /// What is told of the requests, in the place of one.
-    pub(crate) fn prompt(&self, turn: &StartedTurn) -> String {
+    /// What is told of the requests, in the place of one, each with what was `found` for it.
+    pub(crate) fn prompt(&self, turn: &StartedTurn, found: &[String]) -> String {
         let mut told = format!(
             "{} requests came due at the same time, none about the others. Answer each by itself, \
              as if it were the only one. Before each answer write, alone on its line, the line \
@@ -44,10 +44,13 @@ impl Together {
              or ask the person anything now.",
             self.marks.len()
         );
-        for (mark, one) in self.marks.iter().zip(once(turn).chain(&turn.joined)) {
+        let all = self.marks.iter().zip(once(turn).chain(&turn.joined));
+        for (at, (mark, one)) in all.enumerate() {
             let news_only = if one.only_news { " (news only)" } else { "" };
+            let found = found.get(at).map_or("", String::as_str);
+            let asked = prompt::prompt(&one.news);
             // Writing to a string never fails.
-            let _ = write!(told, "\n\n{mark}{news_only}\n{}", prompt::prompt(&one.news));
+            let _ = write!(told, "\n\n{mark}{news_only}\n{asked}{found}");
         }
         told
     }

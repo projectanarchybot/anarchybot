@@ -11,7 +11,8 @@ use std::{
 
 use anarchy_core::{Core, Event, Programs, Request, Settings, Vault};
 use anarchy_store::{
-    AgentId, Color, ConversationId, Engine, MessageId, Profile, ProjectId, Shape, Store,
+    AgentId, Color, ConversationId, Engine, FactSubject, Learned, MessageId, NewNote, PersonId,
+    Profile, ProjectId, Shape, Store,
 };
 use anyhow::{Context, Result};
 use tempfile::TempDir;
@@ -81,6 +82,36 @@ impl Team {
             .ahead
             .to_spare
             .store(to_spare, Ordering::Relaxed);
+    }
+
+    /// Keeps what a person told a bot, straight into `store`, the database of the team opened
+    /// by who seeds it. `at` orders it among the others.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database does not take it.
+    pub async fn keep_note(
+        &self,
+        store: &Store,
+        agent: &AgentId,
+        from: &ConversationId,
+        person: &PersonId,
+        text: &str,
+        at: i64,
+    ) -> Result<()> {
+        let note = NewNote {
+            agent_id: agent.clone(),
+            owner: Some(person.clone()),
+            text: text.to_owned(),
+            subject: FactSubject::Other,
+            origin: Learned::Told,
+            until: None,
+        };
+        let project = self.project_id.clone();
+        store
+            .propose_note(project, from.clone(), note, true, at)
+            .await?;
+        Ok(())
     }
 
     /// The database of the team.

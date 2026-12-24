@@ -68,6 +68,7 @@ impl Fixture {
             text: text.to_owned(),
             subject: FactSubject::Other,
             origin: Learned::Guess,
+            until: None,
         };
         self.store
             .propose_note(self.project(), conversation, note, now, 20)

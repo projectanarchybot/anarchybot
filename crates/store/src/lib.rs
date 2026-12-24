@@ -76,6 +76,7 @@ mod preferences;
 mod preparing;
 mod proposals;
 mod readers;
+mod recall;
 mod recipes;
 mod resting;
 mod results;
@@ -165,7 +166,7 @@ pub use flows::{
     leading_to, next_in_line,
 };
 pub use folders::ConversationFolder;
-pub use fuzzy::plain;
+pub use fuzzy::{mistyped, plain};
 pub use general::{KeptDefaults, Looking, Pace};
 pub use going_back::{RestorePoint, earliest, go_back};
 pub use groups::Group;
@@ -203,6 +204,7 @@ pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
+pub use recall::{Having, KeptRow, Looked, Reach};
 pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;

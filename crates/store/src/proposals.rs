@@ -100,6 +100,8 @@ pub struct NewNote {
     pub text: String,
     pub subject: FactSubject,
     pub origin: Learned,
+    /// The last day it holds, `YYYY-MM-DD`, for one that ends.
+    pub until: Option<String>,
 }
 
 /// A page an agent wants to write.
@@ -357,6 +359,7 @@ impl Store {
                             text: row.get(1)?,
                             subject: row.get(2)?,
                             origin: Learned::Imported,
+                            until: None,
                         })
                     })?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -400,7 +403,7 @@ impl Store {
                 everyone,
             } = answer;
             let sql = format!(
-                "SELECT conversation_id, base_version, title_key, {PROPOSAL}, owner
+                "SELECT conversation_id, base_version, title_key, {PROPOSAL}, owner, until
                 FROM memory_proposals r WHERE id = ?2 AND project_id = ?3 AND {SEEN}"
             );
             let found = connection
@@ -409,10 +412,11 @@ impl Store {
                     let base: u32 = row.get(1)?;
                     let key: Option<String> = row.get(2)?;
                     let owner: Option<PersonId> = row.get(13)?;
-                    Ok((conversation, base, key, owner, read_proposal(row)?))
+                    let until: Option<String> = row.get(14)?;
+                    Ok((conversation, base, key, owner, until, read_proposal(row)?))
                 })
                 .optional()?;
-            let Some((conversation_id, base, key, owner, proposal)) = found else {
+            let Some((conversation_id, base, key, owner, until, proposal)) = found else {
                 return Ok(());
             };
             if keep {
@@ -450,6 +454,7 @@ impl Store {
                             text,
                             subject: proposal.subject,
                             origin: proposal.origin,
+                            until,
                         };
                         let kept = NoteRow {
                             note: &note,
@@ -557,6 +562,7 @@ impl Store {
         project_id: ProjectId,
         agent_id: AgentId,
         sight: Sight,
+        today: String,
     ) -> Result<Kept, StoreError> {
         self.read(move |connection| {
             let seen = seen("p", 3);
@@ -571,11 +577,12 @@ impl Store {
             let sql = format!(
                 "SELECT text, pinned, confirmed FROM memory_notes
                 WHERE {SEEN} AND archived_at IS NULL AND (agent_id = ?2 OR everyone OR pinned)
+                    AND (until IS NULL OR until >= ?4)
                 ORDER BY pinned DESC, at DESC, seq DESC LIMIT ?3"
             );
             let notes = connection
                 .prepare_cached(&sql)?
-                .query_map(params![sight, agent_id, BRIEF_NOTES], |row| {
+                .query_map(params![sight, agent_id, BRIEF_NOTES, today], |row| {
                     Ok(KeptNote {
                         text: row.get(0)?,
                         pinned: row.get(1)?,
@@ -690,8 +697,8 @@ pub(crate) fn insert_proposed(
     at: i64,
 ) -> rusqlite::Result<()> {
     let sql = "INSERT INTO memory_proposals (id, project_id, agent_id, conversation_id, at,
-            base_version, folder, text, owner, subject, origin)
-        VALUES (?1, ?2, ?3, ?4, ?5, 0, '', ?6, ?7, ?8, ?9)";
+            base_version, folder, text, owner, subject, origin, until)
+        VALUES (?1, ?2, ?3, ?4, ?5, 0, '', ?6, ?7, ?8, ?9, ?10)";
     connection.prepare_cached(sql)?.execute(params![
         ProposalId::random(),
         project_id,
@@ -701,7 +708,8 @@ pub(crate) fn insert_proposed(
         note.text,
         note.owner,
         note.subject,
-        note.origin
+        note.origin,
+        note.until
     ])?;
     Ok(())
 }
@@ -722,8 +730,8 @@ fn keep_note(connection: &Connection, row: &NoteRow<'_>, at: i64) -> Result<(), 
         return Err(StoreError::NoRoom("notes"));
     }
     let sql = "INSERT INTO memory_notes (id, agent_id, conversation_id, text, at, owner, subject,
-            origin, confirmed, everyone, used_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?5)";
+            origin, confirmed, everyone, used_at, until)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?5, ?11)";
     connection.execute(
         sql,
         params![
@@ -736,7 +744,8 @@ fn keep_note(connection: &Connection, row: &NoteRow<'_>, at: i64) -> Result<(), 
             note.subject,
             note.origin,
             row.confirmed,
-            row.everyone
+            row.everyone,
+            note.until
         ],
     )?;
     Ok(())
