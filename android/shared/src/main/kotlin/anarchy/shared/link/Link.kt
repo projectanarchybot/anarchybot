@@ -6,6 +6,7 @@ package anarchy.shared.link
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Event
 import anarchy.shared.contract.Frame
+import anarchy.shared.contract.Me
 import anarchy.shared.contract.frameOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +90,9 @@ class Link(
     private var failures = 0
     private var requests = 0L
     private var run: String? = null
+
+    /** Who is in, when not the owner: said on each connection, and part of every workspace of it. */
+    private var me: Me? = null
     private var watched: String? = null
     private var project: String? = null
 
@@ -252,6 +256,7 @@ class Link(
                 // Another run of the server counts from the start again.
                 if (frame.run != run) shown.keys.toList().forEach { shown[it] = null }
                 run = frame.run
+                me = frame.me
                 welcomed = now()
                 listener.link(LinkState.Online)
             }
@@ -265,7 +270,11 @@ class Link(
                 }
             is Frame.Look, is Frame.Order -> Unit
         }
-        if (frame !is Frame.Reply) listener.frame(frame)
+        when (frame) {
+            is Frame.Reply -> Unit
+            is Frame.Teams -> listener.frame(Frame.Teams(frame.workspace.copy(me = me)))
+            else -> listener.frame(frame)
+        }
     }
 
     private fun settle(reply: Frame.Reply) {

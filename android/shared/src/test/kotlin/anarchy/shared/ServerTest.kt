@@ -113,7 +113,6 @@ class ServerTest {
             val server = (door.enter(address, code) as Entry.In).server
             val session = joined(server)
             try {
-
                 var refused: String? = "unanswered"
                 session.run { addBot("Nina", "Ajuda no dia", "arch", "orange") { refused = it } }
                 val bot = session.until("with a bot") { state -> state.bots.any { it.name == "Nina" } }.bots.first()

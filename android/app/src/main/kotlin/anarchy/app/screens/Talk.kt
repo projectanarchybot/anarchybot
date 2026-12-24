@@ -110,19 +110,15 @@ fun Talk(
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { denied = !it }
 
-    /** False when something has to be answered before it can listen. */
-    fun begin(how: Talking): Boolean {
+    /** Listens, unless something has to be answered first. */
+    fun begin(how: Talking) {
         denied = false
         when {
             voice == "off" -> installing = true
             activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
                 permission.launch(Manifest.permission.RECORD_AUDIO)
-            else -> {
-                talking = how
-                return true
-            }
+            else -> talking = how
         }
-        return false
     }
     val start by rememberUpdatedState(::begin)
     // The shortcut of the icon starts listening at once, never behind the lock.
@@ -144,7 +140,8 @@ fun Talk(
                 .pointerInput(Unit) {
                     detectTapGestures(onPress = {
                         val pressed = SystemClock.uptimeMillis()
-                        if (!start(Talking.Hold)) return@detectTapGestures
+                        start(Talking.Hold)
+                        if (talking != Talking.Hold) return@detectTapGestures
                         val released = tryAwaitRelease()
                         if (talking == Talking.Hold) {
                             val tapped = !released || SystemClock.uptimeMillis() - pressed < TAP_MS

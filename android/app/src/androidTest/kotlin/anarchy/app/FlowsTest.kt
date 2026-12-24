@@ -500,7 +500,7 @@ class FlowsTest {
         arrive {}
         val pin = By.pkg("com.android.systemui").clazz("android.widget.EditText")
         // Asked at once. Leaving the prompt leaves the app closed.
-        requireNotNull(device.wait(Until.findObject(pin), SHOWN_MS)) { "the system did not ask who it is" }
+        assertTrue("the system did not ask who it is", device.wait(Until.hasObject(pin), SHOWN_MS))
         // The first back may only put the keyboard away.
         device.pressBack()
         if (!device.wait(Until.gone(pin), SHOWN_MS)) device.pressBack()

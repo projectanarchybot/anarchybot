@@ -121,7 +121,7 @@ fun HomeScreen(
     // The main bot waits too while its question about the routines has no answer.
     val asksAway = away != null && state.stateOf(main!!.id, now) != "waiting"
     val waiting = busy.count { state.stateOf(it.id, now) == "waiting" } + if (asksAway) 1 else 0
-    val working = busy.count { state.stateOf(it.id, now) != "waiting" && !(asksAway && it.id == main?.id) }
+    val working = busy.count { state.stateOf(it.id, now) != "waiting" && !(asksAway && it.id == main.id) }
     val going = workspace?.runs.orEmpty().filter { it.state == "running" }
     // Who works on a flow shown whole does not get a card of its own as well.
     val inFlows = going.mapNotNull { it.steps.getOrNull(it.step)?.agentId }.toSet()
@@ -397,7 +397,8 @@ private fun about(item: Item): String {
             val cents = (amount["cents"] as? JsonPrimitive)?.longOrNull ?: return@let null
             val currency = amount.word("currency") ?: return@let null
             val format = NumberFormat.getCurrencyInstance()
-            runCatching { format.currency = Currency.getInstance(currency) }
+            // A currency nobody knows leaves the one of the device.
+            Currency.getAvailableCurrencies().find { it.currencyCode == currency }?.let { format.currency = it }
             format.format(cents / 100.0)
         }
     return listOfNotNull(amount, item.data.word("where"), item.text.lineSequence().first())

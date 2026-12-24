@@ -399,7 +399,7 @@ private fun EntryRow(
     val detail =
         when {
             entry.item != null -> if (entry.item.kind == "task") w.agendaPage_task else w.agendaPage_reminder
-            !entry.event?.place.isNullOrEmpty() -> entry.event?.place.orEmpty()
+            !entry.event?.place.isNullOrEmpty() -> entry.event.place
             entry.allDay -> w.agendaPage_allDay
             else -> w.agendaPage_until(timeOf(entry.endAt))
         }
