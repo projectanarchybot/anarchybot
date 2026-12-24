@@ -161,6 +161,7 @@ version = "0.0.0"
 dependencies = [
  "anarchy-platform",
  "anyhow",
+ "crc32fast",
  "rusqlite",
  "same-file",
  "serde",
