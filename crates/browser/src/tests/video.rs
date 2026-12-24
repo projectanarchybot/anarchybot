@@ -1,6 +1,10 @@
 //! The words of the video of pages of our own, with a sound made here.
 
-use std::{fmt::Write, time::Instant};
+use std::{
+    fmt::Write,
+    io::{Write as _, stderr},
+    time::Instant,
+};
 
 use anarchy_voice::wav_file;
 use axum::http::header::CONTENT_TYPE;
@@ -260,7 +264,9 @@ async fn captions_of_two_hours_are_read_at_once() -> Result<()> {
     let took = began.elapsed();
 
     let words = done.page.context("no words")?;
-    println!("captions of two hours: {} bytes in {took:?}", words.len());
+    let measure = format!("captions of two hours: {} bytes in {took:?}\n", words.len());
+    // Past what the runner of tests keeps to itself: the measure is read in its log.
+    stderr().write_all(measure.as_bytes())?;
     assert!(words.contains("What is where:"), "{words}");
     assert!(words.contains("sentence number 2399"), "not to the end");
     assert!(took < Duration::from_secs(20), "{took:?}");
