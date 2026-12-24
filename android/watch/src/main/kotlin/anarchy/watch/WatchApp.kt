@@ -63,9 +63,6 @@ class Graph(
     /** The conversation whose call the server refused, until it is said. */
     var refused by mutableStateOf<String?>(null)
 
-    /** Whether a screen of the app is in front of the person. */
-    @Volatile var visible = false
-
     init {
         restore()
         ownNotices()

@@ -168,10 +168,6 @@ class Graph(
     /** The conversation whose call could not be made and why, until the person has seen it. */
     var callProblem by mutableStateOf<Pair<String, String>?>(null)
 
-    /** Whether a screen of the app is in front of the person. */
-    @Volatile var visible = false
-        private set
-
     private var watching: Job? = null
 
     /** The requests that waited when the app came to be seen, as the server then told. */

@@ -6,6 +6,8 @@ import anarchy.app.call.DialActivity
 import anarchy.shared.contract.Command
 import anarchy.shared.link.LinkState
 import anarchy.shared.link.Server
+import anarchy.testing.RINGS_MS
+import anarchy.testing.dueSoon
 import anarchy.testing.shell
 import anarchy.testing.until
 import android.Manifest
@@ -33,16 +35,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 /** Longer than a line may stay fallen. */
 private const val FALLEN_MS = 150_000L
 
-/** A thing of the agenda is due at a whole minute, and then the bot calls. */
-private const val RINGS_MS = 150_000L
 private const val MEETING_MS = 90_000L
 
 @RunWith(AndroidJUnit4::class)
@@ -303,12 +300,7 @@ class CallFlowsTest : Walking() {
 
     /** A reminder that the person marked for the bot to call about. */
     private fun markedToRing(title: String) {
-        val at =
-            LocalDateTime
-                .now()
-                .plusSeconds(70)
-                .truncatedTo(ChronoUnit.MINUTES)
-                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"))
+        val at = dueSoon()
         val item =
             buildJsonObject {
                 putJsonObject("item") {

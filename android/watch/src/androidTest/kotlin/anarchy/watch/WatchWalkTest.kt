@@ -15,8 +15,10 @@ import anarchy.shared.link.Told
 import anarchy.shared.link.addressOf
 import anarchy.shared.state.newId
 import anarchy.testing.OtherDevice
+import anarchy.testing.RINGS_MS
 import anarchy.testing.Walk
 import anarchy.testing.argument
+import anarchy.testing.dueSoon
 import anarchy.testing.keep
 import anarchy.testing.shell
 import anarchy.testing.tellServer
@@ -63,9 +65,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /** What the fake voice hears in any recording. */
@@ -75,14 +74,10 @@ private const val HEARD = "Lembra de pagar a conta de luz sexta."
 private const val SOUND_MS = 1_500L
 private const val TILE_MS = 4_000L
 
-/** A thing of the agenda is due at a whole minute, and then the bot calls. */
-private const val RINGS_MS = 150_000L
-
 /** What the imitated engine does in a meeting, told as the name of the topic. */
 private const val NOTES_A_TASK = """tool meeting_note {"kind":"task","text":"Fechar o contrato"}"""
 private const val ASKS_THE_PERSON =
     """tool meeting_note {"kind":"open","text":"Qual fornecedor?","options":["O mais barato","O mais rápido"]}"""
-private val DUE = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
 
 /** For what was on its way to end, and then longer than the link takes between two signs of life. */
 private const val SETTLE_MS = 5_000L
@@ -348,7 +343,8 @@ class WatchWalkTest : Walk() {
     /** One thing of each kind that had no picture. */
     private fun things() {
         val day = today()
-        val soon = LocalDateTime.now().plusMinutes(30).format(DUE)
+        // Half an hour from now.
+        val soon = dueSoon(29)
         tell(
             thing("upkeep", "Troca de óleo", LocalDate.now().minusDays(1).toString()),
             thing("contact", "Marina", day),
@@ -557,10 +553,15 @@ class WatchWalkTest : Walk() {
         fromMore(words.app_watch_howAreYou, "como-esta", hasText(words.app_watch_well))
     }
 
-    private fun calling() {
+    private fun makeGroup(): String {
         val group = newId()
         tell(Commands.create(group, listOf(nina, bento), newId(), "echo oi"))
         waitOnScreen("the group did not show") { workspace()?.conversations?.any { it.id == group } == true }
+        return group
+    }
+
+    private fun calling() {
+        val group = makeGroup()
         open(Page.Calls)
         await(hasText(words.app_watch_meeting))
         seen("ligar")
@@ -596,9 +597,7 @@ class WatchWalkTest : Walk() {
 
     /** "Ligar" of a group with no meeting on the way marks one and calls. */
     private fun unplanned() {
-        val group = newId()
-        tell(Commands.create(group, listOf(nina, bento), newId(), "echo oi"))
-        waitOnScreen("the group did not show") { workspace()?.conversations?.any { it.id == group } == true }
+        val group = makeGroup()
         open(Page.Team(group))
         press(hasText(words.call_phone))
         await(hasContentDescription(words.app_watch_hangUp))
@@ -702,10 +701,9 @@ class WatchWalkTest : Walk() {
 
     /** Things the server calls about, one a minute, so that one walk waits once for them all. */
     private fun markedToRing(vararg bots: String) {
-        val first = LocalDateTime.now().plusSeconds(70).truncatedTo(ChronoUnit.MINUTES)
         val commands =
             bots.mapIndexed { index, bot ->
-                val at = first.plusMinutes(index.toLong()).format(DUE)
+                val at = dueSoon(index.toLong())
                 Commands.saveItem(
                     buildJsonObject {
                         put("kind", "task")
