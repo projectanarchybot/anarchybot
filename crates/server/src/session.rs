@@ -1546,6 +1546,7 @@ impl Session {
             | Command::WholeFile { .. }
             | Command::Assemble { .. }
             | Command::LearnFrom { .. }
+            | Command::JoinSkills { .. }
             | Command::SetLimit { .. }
             | Command::SetDayLimit { .. }
             | Command::SetKeptPercent { .. }
