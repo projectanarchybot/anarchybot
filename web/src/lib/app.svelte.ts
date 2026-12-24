@@ -112,7 +112,7 @@ export class App {
   /** The call of this tab, while there is one. */
   call = $state.raw<CallSession | undefined>()
   /** The meeting this tab takes notes of, while there is one. */
-  noting = $state.raw<NotingSession | undefined>()
+  notetaking = $state.raw<NotingSession | undefined>()
   /** The call that rings for the person, and the one they have on whichever device. */
   phone = $state.raw<Phone>({})
 

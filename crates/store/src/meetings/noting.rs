@@ -11,7 +11,7 @@ use crate::{ConversationId, MeetingId, PersonId, PointKind, Store, StoreError};
 pub struct Noting {
     pub conversation_id: ConversationId,
     /// How much of it was heard, in milliseconds.
-    pub heard_ms: u64,
+    pub heard_ms: u32,
 }
 
 /// One thing that came of the meeting.
@@ -97,7 +97,7 @@ impl Store {
         id: MeetingId,
         number: u32,
         text: String,
-        ms: u64,
+        ms: u32,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "INSERT OR IGNORE INTO noting_pieces (noting_id, number, text)

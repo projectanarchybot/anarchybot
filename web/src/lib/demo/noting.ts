@@ -1,6 +1,6 @@
 /** Plays the part of the server for the notes of a meeting: what is heard always makes the same record. */
 import type { Meeting, MeetingQuestion, NotingQuestion } from '../protocol'
-import { planned, point } from './meetings'
+import { decided, planned, point } from './meetings'
 
 export class DemoNoting {
   #record: Meeting | undefined
@@ -38,18 +38,7 @@ export class DemoNoting {
         summary: 'Combinamos o passeio de sábado e quem leva o quê.',
         points: [point('saida', 'decided', 'Sair às 8 da manhã', ''), point('lanche', 'task', 'Marina: levar o lanche', '')],
       }
-    } else if (question.type === 'meetingKeep' || question.type === 'meetingConfirm') {
-      this.#record = {
-        ...record,
-        points: record.points.map((one) =>
-          question.type === 'meetingKeep'
-            ? one.id === question.point
-              ? { ...one, kept: question.kept }
-              : one
-            : { ...one, confirmed: one.confirmed || (one.kind === 'task' && one.kept) },
-        ),
-      }
-    }
+    } else this.#record = decided(record, question as MeetingQuestion)
     return this.#record!
   }
 }

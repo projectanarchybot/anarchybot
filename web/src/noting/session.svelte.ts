@@ -82,8 +82,8 @@ export class NotingSession {
 
   /** Called by the touch that asked for it, which the browser wants for the sound of the screen. */
   static async start(app: App, conversationId: string): Promise<void> {
-    if (app.noting) return
-    const session = (app.noting = new NotingSession(app, conversationId))
+    if (app.notetaking) return
+    const session = (app.notetaking = new NotingSession(app, conversationId))
     if (!(await session.#capture())) return
     try {
       session.#id = await app.ask({ type: 'notingStart', conversationId, title: t.noting.title })
@@ -95,7 +95,7 @@ export class NotingSession {
       return
     }
     // The person may have closed it while the server was asked.
-    if (app.noting !== session) return session.#release()
+    if (app.notetaking !== session) return session.#release()
     session.#remember()
     session.#listen()
   }
@@ -103,7 +103,7 @@ export class NotingSession {
   /** The notes left when the page was closed, paused until the person says to go on. */
   static async restore(app: App): Promise<void> {
     const left = remembered.read(KEY)
-    if (!left || app.noting) return
+    if (!left || app.notetaking) return
     const { id, conversationId, by, listened, number } = JSON.parse(left) as Remembered
     const kept = await onDevice()
     // Another person signed in on this device: what was recorded is not theirs.
@@ -111,7 +111,7 @@ export class NotingSession {
       remembered.write(KEY)
       return void kept.clear()
     }
-    const session = (app.noting = new NotingSession(app, conversationId))
+    const session = (app.notetaking = new NotingSession(app, conversationId))
     session.#id = id
     session.#number = number
     session.time = listened
@@ -174,7 +174,7 @@ export class NotingSession {
     this.#sender?.stop()
     void this.#kept?.clear()
     remembered.write(KEY)
-    if (this.#app.noting === this) this.#app.noting = undefined
+    if (this.#app.notetaking === this) this.#app.notetaking = undefined
   }
 
   #back(notice: string): void {

@@ -55,6 +55,20 @@ const seats = [
   seat('rui', 'Vê os preços dos fornecedores'),
 ]
 
+/** A record after the switch of a task was turned, or its tasks confirmed. */
+export function decided(meeting: Meeting, question: MeetingQuestion): Meeting {
+  return {
+    ...meeting,
+    points: meeting.points.map((one) =>
+      question.type === 'meetingKeep'
+        ? one.id === question.point
+          ? { ...one, kept: question.kept }
+          : one
+        : { ...one, confirmed: one.confirmed || (one.kind === 'task' && one.kept) },
+    ),
+  }
+}
+
 export const planned: Meeting = {
   id: 'segunda',
   conversationId: GROUP,
@@ -196,16 +210,7 @@ export class DemoMeetings {
         break
       case 'meetingKeep':
       case 'meetingConfirm':
-        this.#meeting = {
-          ...meeting,
-          points: meeting.points.map((one) =>
-            question.type === 'meetingKeep'
-              ? one.id === question.point
-                ? { ...one, kept: question.kept }
-                : one
-              : { ...one, confirmed: one.confirmed || (one.kind === 'task' && one.kept) },
-          ),
-        }
+        this.#meeting = decided(meeting, question)
     }
     return { meetings: [this.#meeting] }
   }

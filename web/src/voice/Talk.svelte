@@ -39,7 +39,7 @@
   let asking = $state(false)
   let pressedAt = 0
   /** A meeting being noted holds the microphone. */
-  const taken = $derived(app.noting?.listening === true)
+  const taken = $derived(app.notetaking?.listening === true)
 
   // Asked by the shortcut of the installed program. The address goes back to home, so it is asked once.
   $effect(() => {

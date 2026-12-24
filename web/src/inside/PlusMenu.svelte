@@ -40,7 +40,7 @@
   let turningOn = $state(false)
   // Never where nothing is kept, nor beside a call or another meeting being noted.
   const notable = $derived(
-    app.voice !== undefined && app.participates && conversation.title !== '' && !unsent(conversation) && !app.noting && !app.call && !app.phone.ongoing,
+    app.voice !== undefined && app.participates && conversation.title !== '' && !unsent(conversation) && !app.notetaking && !app.call && !app.phone.ongoing,
   )
 
   /** The menu goes first, so that the focus is back on its button before anything else opens. */

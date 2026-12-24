@@ -1,14 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { notingCard as card, takeNotes } from '../talking'
-import { begin, createAgent, enter, RealServer, turnVoiceOn } from './server'
+import { RealServer, talkingTo } from './server'
 
 test('a meeting is noted over a network that falls, with the page closed and opened again', async ({ page }) => {
   const server = await RealServer.start(undefined, { voice: true })
   try {
-    await enter(page, server)
-    await createAgent(page, 'Nina')
-    await begin(page, 'echo oi')
-    await turnVoiceOn(page, 'Falar')
+    await talkingTo(page, server)
 
     let down = true
     await page.route('**/noting/**', (route) => (down ? route.abort() : route.continue()))

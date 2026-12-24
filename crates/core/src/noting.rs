@@ -15,9 +15,9 @@ use tokio::fs;
 use crate::{Core, CoreError, Inner, assemble::Taker, now, prompt};
 
 /// The longest piece the device sends, with room to spare.
-const LONGEST_PIECE_MS: u64 = 60_000;
+const LONGEST_PIECE_MS: u32 = 60_000;
 /// As long as one meeting is listened to, the limit of the page and a little more.
-const LONGEST_MEETING_MS: u64 = 4 * 60 * 60 * 1000 + LONGEST_PIECE_MS;
+const LONGEST_MEETING_MS: u32 = 4 * 60 * 60 * 1000 + LONGEST_PIECE_MS;
 /// Notes begun this long ago and never finished are forgotten.
 const FORGOTTEN_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const WAV_HEADER: usize = 44;
@@ -117,10 +117,10 @@ impl Drop for Sound {
 }
 
 /// How long the sound of a piece is, or none when it is not a recording of the page.
-fn length_of(piece: &[u8]) -> Option<u64> {
+fn length_of(piece: &[u8]) -> Option<u32> {
     Wav::open(piece).ok()?;
     let samples = piece.len().checked_sub(WAV_HEADER)? / 2;
-    Some(u64::try_from(samples).ok()? * 1000 / u64::from(HEARD_RATE))
+    u32::try_from(samples / usize::try_from(HEARD_RATE / 1000).ok()?).ok()
 }
 
 impl Inner {
