@@ -12,10 +12,12 @@ use crate::{
     cdp::Cdp,
     cookies,
     dom::{Dom, Element},
-    last,
+    forbidden::forbidden,
+    given::Wanted,
     page::Page,
     read,
     sites::after_scheme,
+    surface::Surface,
     tools::{Direction, Field, Request},
 };
 
@@ -35,6 +37,31 @@ const LAST: &str = "Nothing was done: this form ends by a button the person says
     without `submit`, then press that button with browser_click, or Enter with browser_press.";
 const NOT_A_LINK: &str = "Nothing was pressed: this is a button that sends or buys, not a link \
     to a file. Press it with browser_click.";
+const NOT_SHOWN: &str = "It is not on the screen. Read the page again.";
+const NO_BEFORE: &str = "There is no page before this one.";
+const PICTURED: &str = "The picture of the page.";
+const NO_PICTURE: &str = "No picture was taken: the person is looking at another tab. Read the \
+    page instead.";
+const NO_FILES: &str = "Files are not downloaded from the person's tab. Open the address in your \
+    own browser.";
+const ONLY_THIS_SITE: &str = "In the person's tab only pages of the site it is on are opened. \
+    Another site would take the tab from you.";
+
+/// Why the given tab did not do what was asked, when it did not.
+fn refused_by(answer: Value) -> Option<Done> {
+    if answer["done"] == true {
+        return None;
+    }
+    Some(Done::failed(match answer["why"].as_str() {
+        Some("covered") => COVERED,
+        Some("hidden") => NOT_SHOWN,
+        Some("secret") => PERSONS,
+        Some("field") => NOT_A_FIELD,
+        Some("back") => NO_BEFORE,
+        Some("gone") => NO_MARK,
+        _ => "It was not done in the person's tab.",
+    }))
+}
 
 /// The focused element, through shadows and frames.
 pub(crate) const FOCUSED: &str = "(() => { let e = document.activeElement; for (;;) { \
@@ -186,8 +213,8 @@ fn keying(focused: Option<Element<'_>>, key: &str) -> Needs {
     }
 }
 
-async fn focused<'a>(page: &Page, dom: &'a Dom) -> Result<Option<Element<'a>>, BrowserError> {
-    let node = page.node_of(FOCUSED.to_owned()).await?;
+async fn focused<'a>(page: Surface<'_>, dom: &'a Dom) -> Result<Option<Element<'a>>, BrowserError> {
+    let node = page.focused().await?;
     Ok(node.and_then(|node| dom.element(node)))
 }
 
@@ -212,7 +239,7 @@ pub(crate) async fn target(page: &Page, request: &Request) -> Result<Option<Area
 
 /// What a use would do. `here` is the address of the page, empty when there is none.
 pub(crate) async fn intend(
-    page: Option<&Page>,
+    page: Option<Surface<'_>>,
     here: &str,
     request: &Request,
 ) -> Result<Intent, BrowserError> {
@@ -279,7 +306,7 @@ pub(crate) async fn intend(
                     if intent.needs == Needs::Confirm {
                         let button = element.control();
                         intent.on = button.asked_as(&page.known());
-                        intent.last = Some(Box::new(last::read(page, button).await?));
+                        intent.last = Some(Box::new(page.last(button).await?));
                     }
                 }
             }
@@ -315,7 +342,7 @@ pub(crate) async fn intend(
                     && let Some(button) = now.and_then(|now| keyed(now, key))
                 {
                     intent.on = button.asked_as(&page.known());
-                    intent.last = Some(Box::new(last::read(page, button).await?));
+                    intent.last = Some(Box::new(page.last(button).await?));
                 }
             }
         }
@@ -332,7 +359,7 @@ pub(crate) async fn intend(
 
 /// What is done on a page, and where on it.
 pub(crate) async fn perform(
-    page: &Page,
+    on: Surface<'_>,
     request: &Request,
     folder: &Path,
 ) -> Result<(Done, Option<Area>), BrowserError> {
@@ -345,104 +372,150 @@ pub(crate) async fn perform(
                     None,
                 ));
             }
-            match page.go(url).await? {
-                Some(why) => Done::failed(format!("The page did not open: {why}.")),
-                None => {
-                    cookies::refuse(page).await?;
-                    at_now(page, "Opened.", Some(1)).await?
-                }
-            }
+            open(on, url).await?
         }
-        Request::Read { part } => at_now(page, "The page now:", Some(*part)).await?,
+        Request::Read { part } => at_now(on, "The page now:", Some(*part)).await?,
+        // Of the bot's own browser: a tab that was given is never handed over.
         Request::HandOver { .. } => {
             at_now(
-                page,
+                on,
                 "The person gave the browser back. The page now:",
                 Some(1),
             )
             .await?
         }
-        Request::Back {} => {
-            if let Some(entry) = page.entry(-1).await? {
-                page.call("Page.navigateToHistoryEntry", json!({"entryId": entry}))
-                    .await?;
-                page.settle().await;
-                at_now(page, "Went back.", None).await?
-            } else {
-                Done::failed("There is no page before this one.")
+        Request::Back {} => back(on).await?,
+        Request::Scroll { direction } => scroll(on, *direction).await?,
+        Request::Wait { text, seconds } => wait(on, text.as_deref(), *seconds).await?,
+        Request::Picture {} => picture(on).await?,
+        Request::Click { r#ref } => {
+            let (done, at) = click(on, r#ref, false).await?;
+            area = at;
+            match done {
+                None => {
+                    if let Surface::Own(page) = on {
+                        cookies::refuse(page).await?;
+                    }
+                    at_now(on, "Pressed.", None).await?
+                }
+                Some(refusal) => refusal,
             }
         }
-        Request::Scroll { direction } => {
+        Request::Download { r#ref } => match on {
+            Surface::Own(page) => {
+                let (done, at) = download(page, r#ref, folder).await?;
+                area = at;
+                done
+            }
+            Surface::Given(_) => Done::failed(NO_FILES),
+        },
+        Request::Type {
+            r#ref,
+            text,
+            submit,
+        } => {
+            let (done, at) = type_in(on, r#ref, text, *submit).await?;
+            area = at;
+            done
+        }
+        Request::Choose { r#ref, option } => {
+            let (done, at) = choose(on, r#ref, option).await?;
+            area = at;
+            done
+        }
+        Request::Fill { fields } => {
+            let (done, at) = fill(on, fields).await?;
+            area = at;
+            done
+        }
+        Request::Press { key } => press(on, key).await?,
+    };
+    Ok((done, area))
+}
+
+async fn open(on: Surface<'_>, url: &str) -> Result<Done, BrowserError> {
+    match on {
+        Surface::Own(page) => {
+            if let Some(why) = page.go(url).await? {
+                return Ok(Done::failed(format!("The page did not open: {why}.")));
+            }
+            cookies::refuse(page).await?;
+        }
+        // Another site would end what the person gave.
+        Surface::Given(tab) => {
+            if site_of(url).as_deref() != Some(tab.site()) || forbidden(url) {
+                return Ok(Done::failed(ONLY_THIS_SITE));
+            }
+            let opened = Wanted::Open {
+                url: url.to_owned(),
+            };
+            if let Some(refusal) = refused_by(tab.ask(opened).await?) {
+                return Ok(refusal);
+            }
+        }
+    }
+    at_now(on, "Opened.", Some(1)).await
+}
+
+async fn back(on: Surface<'_>) -> Result<Done, BrowserError> {
+    match on {
+        Surface::Own(page) => {
+            let Some(entry) = page.entry(-1).await? else {
+                return Ok(Done::failed(NO_BEFORE));
+            };
+            page.call("Page.navigateToHistoryEntry", json!({"entryId": entry}))
+                .await?;
+            page.settle().await;
+        }
+        Surface::Given(tab) => {
+            if let Some(refusal) = refused_by(tab.ask(Wanted::Back).await?) {
+                return Ok(refusal);
+            }
+        }
+    }
+    at_now(on, "Went back.", None).await
+}
+
+async fn scroll(on: Surface<'_>, direction: Direction) -> Result<Done, BrowserError> {
+    match on {
+        Surface::Own(page) => {
             let size = page.size();
             let by = f64::from(size.height) * 0.8;
-            let by = if *direction == Direction::Up { -by } else { by };
+            let by = if direction == Direction::Up { -by } else { by };
             let wheel = json!({
                 "type": "mouseWheel", "x": size.width / 2, "y": size.height / 2,
                 "deltaX": 0, "deltaY": by,
             });
             page.call("Input.dispatchMouseEvent", wheel).await?;
             page.settle().await;
-            Done::said("Scrolled.")
         }
-        Request::Wait { text, seconds } => wait(page, text.as_deref(), *seconds).await?,
-        Request::Picture {} => picture(page).await?,
-        Request::Click { r#ref } => {
-            let (done, at) = click(page, r#ref, false).await?;
-            area = at;
-            match done {
-                None => {
-                    cookies::refuse(page).await?;
-                    at_now(page, "Pressed.", None).await?
-                }
-                Some(refusal) => refusal,
+        Surface::Given(tab) => {
+            let down = direction == Direction::Down;
+            if let Some(refusal) = refused_by(tab.ask(Wanted::Scroll { down }).await?) {
+                return Ok(refusal);
             }
         }
-        Request::Download { r#ref } => {
-            let (done, at) = download(page, r#ref, folder).await?;
-            area = at;
-            done
-        }
-        Request::Type {
-            r#ref,
-            text,
-            submit,
-        } => {
-            let (done, at) = type_in(page, r#ref, text, *submit).await?;
-            area = at;
-            done
-        }
-        Request::Choose { r#ref, option } => {
-            let (done, at) = choose(page, r#ref, option).await?;
-            area = at;
-            done
-        }
-        Request::Fill { fields } => {
-            let (done, at) = fill(page, fields).await?;
-            area = at;
-            done
-        }
-        Request::Press { key } => press(page, key).await?,
-    };
-    Ok((done, area))
+    }
+    Ok(Done::said("Scrolled."))
 }
 
 /// Where the page is, with its reading when asked.
-async fn at_now(page: &Page, ours: &str, part: Option<usize>) -> Result<Done, BrowserError> {
-    let place = page.place().await?;
+async fn at_now(on: Surface<'_>, ours: &str, part: Option<usize>) -> Result<Done, BrowserError> {
+    let seen = on.reading(part.is_some()).await?;
     let mut outside = format!(
         "Address: {}\nTitle: {}",
-        without_secrets(&place.url),
-        place.title
+        without_secrets(&seen.url),
+        seen.title
     );
-    for said in page.take_said() {
+    for said in seen.said {
         outside.push_str("\nThe page showed a dialog: ");
         outside.push_str(&said);
     }
     // Dialogs and titles are words of the page too.
-    let mut outside = page.known().scrub(&outside).into_owned();
-    if let Some(part) = part {
+    let mut outside = on.known().scrub(&outside).into_owned();
+    if let (Some(part), Some(outline)) = (part, seen.outline) {
         outside.push('\n');
-        outside.push_str(&read::part(&page.outline().await?, part));
+        outside.push_str(&read::part(&outline, part));
     }
     Ok(Done {
         page: Some(outside),
@@ -452,12 +525,14 @@ async fn at_now(page: &Page, ours: &str, part: Option<usize>) -> Result<Done, Br
 
 /// Where the page is and what it shows, as a tool reads it.
 pub(crate) async fn reading(page: &Page) -> Result<String, BrowserError> {
-    Ok(at_now(page, "", Some(1)).await?.page.unwrap_or_default())
+    let done = at_now(Surface::Own(page), "", Some(1)).await?;
+    Ok(done.page.unwrap_or_default())
 }
 
 /// An address with the values of what reads as a password or a code taken out: a form may send
 /// them in the address.
-pub(crate) fn without_secrets(url: &str) -> String {
+#[must_use]
+pub fn without_secrets(url: &str) -> String {
     let Some((start, query)) = url.split_once('?') else {
         return url.to_owned();
     };
@@ -511,24 +586,27 @@ pub(crate) async fn area_of(page: &Page, backend: i64) -> Result<Option<Area>, B
 
 /// Presses on what has this mark. `None` when it did.
 async fn click(
-    page: &Page,
+    on: Surface<'_>,
     mark: &str,
     sends_allowed: bool,
 ) -> Result<(Option<Done>, Option<Area>), BrowserError> {
-    let (dom, _) = page.dom().await?;
+    let (dom, _) = on.dom().await?;
     let Some(element) = backend_of(mark).and_then(|at| dom.element(at)) else {
         return Ok((Some(Done::failed(NO_MARK)), None));
     };
     if !sends_allowed && pressing(element) == Needs::Person {
         return Ok((Some(Done::failed(PERSONS)), None));
     }
+    let page = match on {
+        Surface::Own(page) => page,
+        // The extension looks at what is over it, and presses.
+        Surface::Given(tab) => {
+            let node = element.backend();
+            return Ok((refused_by(tab.ask(Wanted::Click { node }).await?), None));
+        }
+    };
     let Some(area) = area_of(page, element.backend()).await? else {
-        return Ok((
-            Some(Done::failed(
-                "It is not on the screen. Read the page again.",
-            )),
-            None,
-        ));
+        return Ok((Some(Done::failed(NOT_SHOWN)), None));
     };
     let (x, y) = (area.x + area.width / 2.0, area.y + area.height / 2.0);
     let hit = page.node_of(format!("{AT_POINT}({x}, {y})")).await?;
@@ -552,11 +630,11 @@ async fn click(
 }
 
 async fn choose(
-    page: &Page,
+    on: Surface<'_>,
     mark: &str,
     option: &str,
 ) -> Result<(Done, Option<Area>), BrowserError> {
-    let (dom, secrets) = page.dom().await?;
+    let (dom, secrets) = on.dom().await?;
     let found = backend_of(mark).and_then(|at| dom.element(at));
     let (backend, refusal) = match found {
         None => (0, Some(NO_MARK)),
@@ -567,15 +645,35 @@ async fn choose(
     if let Some(why) = refusal {
         return Ok((Done::failed(why), None));
     }
-    let area = area_of(page, backend).await?;
-    let chosen = page.on_node(backend, CHOOSE, json!(option)).await?;
-    let done = match chosen {
-        Value::Bool(true) => {
-            page.settle().await;
-            at_now(page, "Chosen.", None).await?
+    let (area, chosen) = match on {
+        Surface::Own(page) => {
+            let area = area_of(page, backend).await?;
+            let chosen = page.on_node(backend, CHOOSE, json!(option)).await?;
+            if chosen == true {
+                page.settle().await;
+            }
+            (area, chosen)
         }
+        Surface::Given(tab) => {
+            let chosen = Wanted::Choose {
+                node: backend,
+                option: option.to_owned(),
+            };
+            let mut answer = tab.ask(chosen).await?;
+            let options = answer["options"].take();
+            if options.is_array() {
+                (None, options)
+            } else if let Some(refusal) = refused_by(answer) {
+                return Ok((refusal, None));
+            } else {
+                (None, Value::Bool(true))
+            }
+        }
+    };
+    let done = match chosen {
+        Value::Bool(true) => at_now(on, "Chosen.", None).await?,
         options => Done {
-            page: Some(page.known().scrub(&options.to_string()).into_owned()),
+            page: Some(on.known().scrub(&options.to_string()).into_owned()),
             ..Done::failed("There is no such option. These there are:")
         },
     };
@@ -583,13 +681,13 @@ async fn choose(
 }
 
 /// Fills the fields one after the other, up to the first that fails.
-async fn fill(page: &Page, fields: &[Field]) -> Result<(Done, Option<Area>), BrowserError> {
+async fn fill(on: Surface<'_>, fields: &[Field]) -> Result<(Done, Option<Area>), BrowserError> {
     if fields.len() > MOST_FIELDS {
         return Ok((Done::failed("Too many fields at once."), None));
     }
     let mut area = None;
     for (filled, field) in fields.iter().enumerate() {
-        let (done, at) = fill_one(page, field).await?;
+        let (done, at) = fill_one(on, field).await?;
         area = at.or(area);
         if !done.ok {
             let why = format!(
@@ -604,37 +702,48 @@ async fn fill(page: &Page, fields: &[Field]) -> Result<(Done, Option<Area>), Bro
             return Ok((failed, area));
         }
     }
-    Ok((at_now(page, "Filled.", None).await?, area))
+    Ok((at_now(on, "Filled.", None).await?, area))
 }
 
-async fn fill_one(page: &Page, field: &Field) -> Result<(Done, Option<Area>), BrowserError> {
+async fn fill_one(on: Surface<'_>, field: &Field) -> Result<(Done, Option<Area>), BrowserError> {
     if let Some(text) = &field.text {
-        return type_in(page, &field.r#ref, text, false).await;
+        return type_in(on, &field.r#ref, text, false).await;
     }
     if let Some(option) = &field.option {
-        return choose(page, &field.r#ref, option).await;
+        return choose(on, &field.r#ref, option).await;
     }
     let (Some(wanted), Some(backend)) = (field.check, backend_of(&field.r#ref)) else {
         return Ok((Done::failed(NO_MARK), None));
     };
-    let Ok(Value::Bool(checked)) = page.on_node(backend, IS_BOX, Value::Null).await else {
+    let checked = match on {
+        Surface::Own(page) => page.on_node(backend, IS_BOX, Value::Null).await.ok(),
+        Surface::Given(_) => on.dom().await?.0.element(backend).and_then(is_checked),
+    };
+    let Some(Value::Bool(checked)) = checked else {
         let not = "This is not a box to check.";
         return Ok((Done::failed(not), None));
     };
     if checked == wanted {
         return Ok((Done::said("Checked."), None));
     }
-    let (refused, area) = click(page, &field.r#ref, false).await?;
+    let (refused, area) = click(on, &field.r#ref, false).await?;
     Ok((refused.unwrap_or_else(|| Done::said("Checked.")), area))
 }
 
+/// Whether a box is checked, of the given tab, whose nodes say so among their attributes.
+fn is_checked(element: Element<'_>) -> Option<Value> {
+    let kind = element.attribute("type")?;
+    let is_box = kind.eq_ignore_ascii_case("checkbox") || kind.eq_ignore_ascii_case("radio");
+    is_box.then(|| element.attribute("checked").is_some().into())
+}
+
 async fn type_in(
-    page: &Page,
+    on: Surface<'_>,
     mark: &str,
     text: &str,
     submit: bool,
 ) -> Result<(Done, Option<Area>), BrowserError> {
-    let (dom, secrets) = page.dom().await?;
+    let (dom, secrets) = on.dom().await?;
     let Some(element) = backend_of(mark).and_then(|at| dom.element(at)) else {
         return Ok((Done::failed(NO_MARK), None));
     };
@@ -645,6 +754,22 @@ async fn type_in(
     if submit && element.last_by_enter().is_some() {
         return Ok((Done::failed(LAST), None));
     }
+    let page = match on {
+        Surface::Own(page) => page,
+        // The extension looks at the field again before writing in it.
+        Surface::Given(tab) => {
+            let written = Wanted::Type {
+                node: backend,
+                text: text.to_owned(),
+                submit,
+            };
+            let done = match refused_by(tab.ask(written).await?) {
+                Some(refusal) => refusal,
+                None => at_now(on, "Written.", None).await?,
+            };
+            return Ok((done, None));
+        }
+    };
     let area = area_of(page, backend).await?;
     if page
         .call("DOM.focus", json!({"backendNodeId": backend}))
@@ -656,7 +781,7 @@ async fn type_in(
     page.on_node(backend, SELECT_ALL, Value::Null).await?;
     // Looked at again: what a page does on focus may move it, or change the field.
     let (dom, secrets) = page.dom().await?;
-    let Some(now) = focused(page, &dom).await? else {
+    let Some(now) = focused(on, &dom).await? else {
         return Ok((Done::failed(NOT_A_FIELD), area));
     };
     if secrets.contains(&now.backend()) {
@@ -670,7 +795,7 @@ async fn type_in(
         key(page, "Enter").await?;
     }
     page.settle().await;
-    Ok((at_now(page, "Written.", None).await?, area))
+    Ok((at_now(on, "Written.", None).await?, area))
 }
 
 /// The code Windows gives a key, which pages still ask for.
@@ -701,48 +826,48 @@ async fn key(page: &Page, name: &str) -> Result<(), BrowserError> {
     page.key(false, written, name, code, 0).await
 }
 
-async fn press(page: &Page, name: &str) -> Result<Done, BrowserError> {
+async fn press(on: Surface<'_>, name: &str) -> Result<Done, BrowserError> {
     if key_code(name).is_none() {
         return Ok(Done::failed(
             "There is no such key. Write text with browser_type.",
         ));
     }
-    let (dom, secrets) = page.dom().await?;
-    let now = focused(page, &dom).await?;
+    let (dom, secrets) = on.dom().await?;
+    let now = focused(on, &dom).await?;
     let secret = now.is_some_and(|now| secrets.contains(&now.backend()));
     if keying(now, name) == Needs::Person || (secret && !matches!(name, "Tab" | "Escape")) {
         return Ok(Done::failed(PERSONS));
     }
-    key(page, name).await?;
-    page.settle().await;
-    at_now(page, "Pressed.", None).await
+    match on {
+        Surface::Own(page) => {
+            key(page, name).await?;
+            page.settle().await;
+        }
+        Surface::Given(tab) => {
+            let pressed = Wanted::Press {
+                key: name.to_owned(),
+            };
+            if let Some(refusal) = refused_by(tab.ask(pressed).await?) {
+                return Ok(refusal);
+            }
+        }
+    }
+    at_now(on, "Pressed.", None).await
 }
 
-async fn wait(page: &Page, text: Option<&str>, seconds: Option<u64>) -> Result<Done, BrowserError> {
+async fn wait(
+    on: Surface<'_>,
+    text: Option<&str>,
+    seconds: Option<u64>,
+) -> Result<Done, BrowserError> {
     let patience = Duration::from_secs(seconds.unwrap_or(USUAL_WAIT).min(LONGEST_WAIT));
     let Some(text) = text else {
         sleep(patience).await;
         return Ok(Done::said("Waited."));
     };
-    // Where something was written for the person, the text is looked for after it is taken out:
-    // otherwise waiting for a guess would tell whether it is right.
-    let kept_out = !page.known().is_empty();
-    let shows = if kept_out {
-        "document.body?.innerText".to_owned()
-    } else {
-        format!("document.body?.innerText.includes({})", json!(text))
-    };
     let until = Instant::now() + patience;
     loop {
-        let value = &page.evaluate(shows.clone()).await?["value"];
-        let found = if kept_out {
-            value
-                .as_str()
-                .is_some_and(|shown| page.known().scrub(shown).contains(text))
-        } else {
-            *value == true
-        };
-        if found {
+        if on.shows(text).await? {
             return Ok(Done::said("It is on the page."));
         }
         if Instant::now() >= until {
@@ -755,16 +880,16 @@ async fn wait(page: &Page, text: Option<&str>, seconds: Option<u64>) -> Result<D
 /// With every field of the person hidden, every frame of another site, which may hold one, and
 /// every place that says a kept value. Done through the protocol, which no script of the page
 /// stands in the way of, and checked after: a picture that could show one is not given.
-pub(crate) async fn picture(page: &Page) -> Result<Done, BrowserError> {
-    let (dom, secrets) = page.dom().await?;
+pub(crate) async fn picture(on: Surface<'_>) -> Result<Done, BrowserError> {
+    let (dom, secrets, trees) = on.with_trees().await?;
     let frames = dom
         .elements()
         .filter(|one| one.name() == "IFRAME" && !one.has_document())
         .map(Element::backend);
     let mut hide: Vec<_> = secrets.iter().copied().chain(frames).collect();
-    let known = page.known();
+    let known = on.known();
     if !known.is_empty() {
-        let Some(holders) = read::holders(&page.trees().await?, &secrets, &known) else {
+        let Some(holders) = read::holders(&trees, &secrets, &known) else {
             return Ok(Done::failed(WITHHELD));
         };
         for holder in holders {
@@ -779,6 +904,19 @@ pub(crate) async fn picture(page: &Page) -> Result<Done, BrowserError> {
             hide.push(element.backend());
         }
     }
+    let page = match on {
+        Surface::Own(page) => page,
+        Surface::Given(tab) => {
+            let mut answer = tab.ask(Wanted::Picture { hide }).await?;
+            let Value::String(data) = answer["data"].take() else {
+                return Ok(Done::failed(NO_PICTURE));
+            };
+            return Ok(Done {
+                picture: Some(data),
+                ..Done::said(PICTURED)
+            });
+        }
+    };
     let mut hidden = Vec::new();
     let mut shown = false;
     // One that left the page is not in the picture either.
@@ -798,7 +936,7 @@ pub(crate) async fn picture(page: &Page) -> Result<Done, BrowserError> {
     }
     Ok(Done {
         picture: Some(taken?),
-        ..Done::said("The picture of the page.")
+        ..Done::said(PICTURED)
     })
 }
 
@@ -920,7 +1058,7 @@ async fn download(
     page.cdp
         .call(None, "Browser.setDownloadBehavior", kept)
         .await?;
-    let (refusal, area) = click(page, mark, true).await?;
+    let (refusal, area) = click(Surface::Own(page), mark, true).await?;
     let done = match refusal {
         Some(refusal) => refusal,
         None => timeout(DOWNLOAD_WITHIN, async {

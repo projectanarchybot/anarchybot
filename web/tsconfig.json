@@ -12,8 +12,9 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "skipLibCheck": true,
+    "resolveJsonModule": true,
     "noEmit": true
   },
   "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
-  "include": ["src", "tests", "*.ts"]
+  "include": ["src", "tests", "*.ts", "../extension"]
 }

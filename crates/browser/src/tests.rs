@@ -207,6 +207,8 @@ impl Ground {
         Use {
             conversation: format!("with-{agent}"),
             agent: agent.to_owned(),
+            bot: agent.to_owned(),
+            person: None,
             folder: self.folder.path().to_owned(),
             request,
             sites: None,

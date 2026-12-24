@@ -35,7 +35,7 @@ const STILL: Duration = Duration::from_millis(200);
 pub(crate) struct Viewers(Mutex<HashMap<BrowserId, CancellationToken>>);
 
 impl Viewers {
-    fn of(&self, browser: &BrowserId) -> CancellationToken {
+    pub(crate) fn of(&self, browser: &BrowserId) -> CancellationToken {
         // Nothing done under this lock can panic halfway.
         let mut watching = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         watching.entry(browser.clone()).or_default().clone()

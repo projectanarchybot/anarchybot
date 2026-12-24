@@ -15,7 +15,7 @@ use crate::hush::Known;
 /// Characters of one part of a page.
 pub(crate) const PART: usize = 12_000;
 const LONGEST_TEXT: usize = 300;
-const MARKED: &[&str] = &[
+pub(crate) const MARKED: &[&str] = &[
     "button",
     "link",
     "textbox",

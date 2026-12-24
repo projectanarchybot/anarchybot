@@ -177,6 +177,7 @@ impl Core {
             name: browser_name,
             seen_at: now(),
             person_id: PersonId::random(),
+            extension: false,
         };
         let accepted = self
             .inner

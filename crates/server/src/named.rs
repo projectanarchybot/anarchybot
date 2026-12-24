@@ -405,6 +405,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::OpenPreview { .. }
         | Command::OpenTerminal { .. }
         | Command::Pair
+        | Command::LinkExtension
         | Command::People
         | Command::Persona
         | Command::PinFact { .. }
@@ -639,6 +640,8 @@ mod tests {
 
     /// Commands whose ids this place does not ask about, each for one of these reasons.
     const ELSEWHERE: &[&str] = &[
+        // Of whoever asks, and of nothing anyone else has.
+        "linkExtension",
         // Calls of whoever asks: the core looks for them among that person's.
         "callAnswer",
         "callDecline",

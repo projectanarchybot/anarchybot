@@ -5,43 +5,8 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::hush::Known;
+use crate::{forbidden::RULES, hush::Known};
 
-/// What a field is called when the person has to type in it themselves.
-const SECRET_WORDS: &[&str] = &[
-    "password",
-    "passwd",
-    "senha",
-    "contraseña",
-    "one-time",
-    "onetime",
-    "one time code",
-    "2fa",
-    "mfa",
-    "verification code",
-    "verification_code",
-    "verificationcode",
-    "código de verificação",
-    "codigo de verificacao",
-    "security code",
-    "securitycode",
-    "código de segurança",
-    "codigo de seguranca",
-];
-const PAYMENT_WORDS: &[&str] = &[
-    "cvv",
-    "cvc",
-    "card number",
-    "cardnumber",
-    "card_number",
-    "card-number",
-    "ccnumber",
-    "número do cartão",
-    "numero do cartao",
-    "número de tarjeta",
-];
-/// Whole words only: they are part of many others.
-const SECRET_ALONE: &[&str] = &["pin", "otp"];
 /// A button that says one of these sends something, whether or not it is in a form.
 const SENDING_WORDS: &[&str] = &[
     "send",
@@ -197,6 +162,7 @@ impl Dom {
         while let Some((node, parent)) = waiting.pop() {
             let index = dom.nodes.len();
             let backend = node["backendNodeId"].as_i64().unwrap_or_default();
+            let text = |key: &str| node[key].as_str().unwrap_or_default();
             let attributes = node["attributes"]
                 .as_array()
                 .map_or_else(HashMap::new, |all| {
@@ -207,21 +173,8 @@ impl Dom {
                         })
                         .collect()
                 });
-            dom.nodes.push(Node {
-                backend,
-                name: node["nodeName"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_ascii_uppercase(),
-                attributes,
-                text: node["nodeValue"].as_str().unwrap_or_default().to_owned(),
-                parent,
-                children: Vec::new(),
-            });
-            dom.at.insert(backend, index);
-            if let Some(parent) = parent {
-                dom.nodes[parent].children.push(index);
-            }
+            let said = text("nodeValue").to_owned();
+            dom.add(backend, text("nodeName"), attributes, said, parent);
             let inner = ["children", "shadowRoots"]
                 .into_iter()
                 .filter_map(|key| node[key].as_array())
@@ -233,6 +186,32 @@ impl Dom {
             waiting.extend(inner);
         }
         dom
+    }
+
+    /// Adds one node of a tree told as a list, each after the one that holds it. One that names a
+    /// holder not yet there hangs from nothing.
+    pub(crate) fn add(
+        &mut self,
+        backend: i64,
+        name: &str,
+        attributes: HashMap<String, String>,
+        text: String,
+        parent: Option<usize>,
+    ) {
+        let index = self.nodes.len();
+        let parent = parent.filter(|parent| *parent < index);
+        self.nodes.push(Node {
+            backend,
+            name: name.to_ascii_uppercase(),
+            attributes,
+            text,
+            parent,
+            children: Vec::new(),
+        });
+        self.at.insert(backend, index);
+        if let Some(parent) = parent {
+            self.nodes[parent].children.push(index);
+        }
     }
 
     pub(crate) fn element(&self, backend: i64) -> Option<Element<'_>> {
@@ -332,6 +311,12 @@ impl<'a> Element<'a> {
     }
 
     fn whole_label(self) -> String {
+        self.said()
+            .unwrap_or_else(|| self.name().to_ascii_lowercase())
+    }
+
+    /// What it says of itself, when it says anything.
+    pub(crate) fn said(self) -> Option<String> {
         let attribute = |name| self.attribute(name).map(str::to_owned);
         let is_field = matches!(self.name(), "INPUT" | "TEXTAREA" | "SELECT");
         let text = || (!is_field).then(|| self.text());
@@ -353,7 +338,6 @@ impl<'a> Element<'a> {
         .into_iter()
         .flatten()
         .find(|label| !label.trim().is_empty())
-        .unwrap_or_else(|| self.name().to_ascii_lowercase())
     }
 
     pub(crate) fn is_typed_in(self) -> bool {
@@ -401,10 +385,10 @@ impl<'a> Element<'a> {
         }
         described.push_str(&self.labelled().unwrap_or_default());
         let described = described.to_lowercase();
-        let has = |words: &[&str]| words.iter().any(|word| described.contains(word));
-        if has(PAYMENT_WORDS) {
+        let has = |words: &[String]| words.iter().any(|word| described.contains(word));
+        if has(&RULES.payment) {
             Some(Secret::Payment)
-        } else if has(SECRET_WORDS) || has_word(&described, SECRET_ALONE) {
+        } else if has(&RULES.secret) || has_word(&described, &RULES.alone) {
             Some(Secret::Private)
         } else {
             None
@@ -623,9 +607,9 @@ fn cut(label: &str) -> String {
     label.chars().take(LONGEST_LABEL).collect()
 }
 
-fn has_word(text: &str, words: &[&str]) -> bool {
+fn has_word(text: &str, words: &[impl AsRef<str>]) -> bool {
     text.split(|c: char| !c.is_alphanumeric())
-        .any(|word| words.contains(&word))
+        .any(|word| words.iter().any(|one| one.as_ref() == word))
 }
 
 #[cfg(test)]

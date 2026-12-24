@@ -5,6 +5,7 @@ import { botList, contacts, groupList, itemOf, lineOf, moreOf, openMore } from '
 import { pictureFillsRoom } from './browserPicture'
 import { askApart, nameButton, openModels, openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
+import { givenAsDrawn, imitatedPanel } from './extensionPanel'
 import { atCareHour, atDrawingHour, atMeetingDay } from './drawingDay'
 import { Server, showCart, workspace } from './imitated'
 import { jumpList, showTrip, trip } from './longScene'
@@ -1644,5 +1645,38 @@ for (const theme of ['light', 'dark'] as const) {
         await looked(page, `${name}-${theme}`, problems)
       })
     }
+  }
+}
+
+// The panel of the extension beside "No seu Chrome" of the drawing, at the width of the drawing
+// and as wide as a tablet and a phone, then the code of it in Configurações.
+for (const theme of ['light', 'dark'] as const) {
+  for (const [prefix, size] of [['', { width: 420, height: 480 }], ['tablet-', tablet], ['celular-', phone]] as const) {
+    for (const linked of [true, false]) {
+      const name = `${prefix}extensao${linked ? '' : '-ligar'}`
+      test(`${name}, ${theme}`, async ({ page }) => {
+        const problems = problemsOf(page)
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await page.setViewportSize(size)
+        await imitatedPanel(page, { linked })
+        if (linked) await givenAsDrawn(page)
+        else await expect(page.getByRole('heading', { name: 'Ligar ao anarchy' })).toBeVisible()
+        await looked(page, `${name}-${theme}`, problems)
+      })
+    }
+  }
+  for (const [prefix, size] of [['', undefined], ['tablet-', tablet], ['celular-', phone]] as const) {
+    const name = `${prefix}extensao-codigo`
+    test(`${name}, ${theme}`, async ({ page }) => {
+      const problems = problemsOf(page)
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      if (size) await page.setViewportSize(size)
+      await page.goto('/?scene=still#/configuracoes/acesso')
+      const card = page.getByRole('region', { name: 'No seu Chrome' })
+      await card.getByRole('button', { name: 'Pedir um código' }).click()
+      await expect(card.getByText('482913')).toBeVisible()
+      await card.scrollIntoViewIfNeeded()
+      await looked(page, `${name}-${theme}`, problems)
+    })
   }
 }
