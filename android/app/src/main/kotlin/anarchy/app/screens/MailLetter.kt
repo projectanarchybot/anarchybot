@@ -79,7 +79,15 @@ fun LetterScreen(
     val colors = LocalColors.current
     val mail = mailOf(activity, state)
     val draft = mail.drafts.find { it.id == id || it.answers == id }
-    val messageId = if (draft != null) draft.answers else mail.inbox?.messages?.find { it.id == id }?.id
+    val messageId =
+        if (draft != null) {
+            draft.answers
+        } else {
+            mail.inbox
+                ?.messages
+                ?.find { it.id == id }
+                ?.id
+        }
     val head = mail.inbox?.messages?.find { it.id == messageId }
     val asked = messageId?.let(PageQuestions::mailMessage)
     LaunchedEffect(messageId, state.workspace?.mailRev) {

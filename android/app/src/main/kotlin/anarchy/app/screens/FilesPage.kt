@@ -111,7 +111,10 @@ private fun authorName(
 ): String {
     if (agent != null) return state.agent(agent).name.ifEmpty { pages.shelf_someone }
     if (person == null || person == state.me) return pages.shelf_you
-    return state.workspace?.people?.find { it.id == person }?.name ?: pages.shelf_someone
+    return state.workspace
+        ?.people
+        ?.find { it.id == person }
+        ?.name ?: pages.shelf_someone
 }
 
 private fun dayAt(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -159,8 +162,7 @@ private fun treeOf(
     folders: List<FileFolder>,
     parent: String? = null,
     depth: Int = 0,
-): List<Pair<FileFolder, Int>> =
-    folders.filter { it.parent == parent }.flatMap { listOf(it to depth) + treeOf(folders, it.id, depth + 1) }
+): List<Pair<FileFolder, Int>> = folders.filter { it.parent == parent }.flatMap { listOf(it to depth) + treeOf(folders, it.id, depth + 1) }
 
 @Composable
 fun FilesScreen(

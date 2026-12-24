@@ -14,7 +14,12 @@ private val MAILBOX = Regex("^\\s*(.*?)\\s*<([^<>]*)>\\s*$")
 fun addressOf(written: String): String = MAILBOX.find(written)?.groupValues?.get(2) ?: written.trim()
 
 /** The name in "Name <address>", or what was written when there is none. */
-fun nameOf(written: String): String = MAILBOX.find(written)?.groupValues?.get(1)?.ifEmpty { null } ?: addressOf(written)
+fun nameOf(written: String): String =
+    MAILBOX
+        .find(written)
+        ?.groupValues
+        ?.get(1)
+        ?.ifEmpty { null } ?: addressOf(written)
 
 /** A draft with the message it answers, when that is among the arrived. */
 class Ready(

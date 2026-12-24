@@ -168,7 +168,10 @@ fun MailScreen(
             }
         }
         search?.let { typed -> item { Field(typed, { search = it }, pages.mailPage_searchLabel, leading = Icons.search) } }
-        mail.inbox?.failed?.takeIf { it.isNotEmpty() }?.let { failed -> item { Failure(pages.mailPage_failed(failed)) } }
+        mail.inbox
+            ?.failed
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { failed -> item { Failure(pages.mailPage_failed(failed)) } }
         if (sorted) {
             item {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -249,7 +252,12 @@ private fun ReadyRow(
 ) {
     val colors = LocalColors.current
     val head = ready.answered
-    val name = head?.from?.let { it.name.ifEmpty { it.address } } ?: nameOf(ready.draft.to.firstOrNull().orEmpty())
+    val name =
+        head?.from?.let { it.name.ifEmpty { it.address } } ?: nameOf(
+            ready.draft.to
+                .firstOrNull()
+                .orEmpty(),
+        )
     MailRow(name, head?.subject ?: ready.draft.subject, whenOf(head?.at ?: ready.draft.changedAt), open) {
         ready.draft.agentId?.let { id ->
             val bot = state.agent(id)
