@@ -1583,7 +1583,15 @@ impl Session {
     }
 
     async fn flows(&self) -> Result<Option<Payload>, CoreError> {
-        let flows = self.app.core.flows(self.project()?).await?;
+        let mut flows = self.app.core.flows(self.project()?).await?;
+        // A flow says what its bots are asked: who does not use one of them is not shown it.
+        let unused = self.app.core.bot_limits(&self.who.person).await?.unused;
+        flows.retain(|flow| {
+            !flow
+                .steps
+                .iter()
+                .any(|step| unused.contains(&step.agent_id))
+        });
         Ok(Some(Payload::Flows(flows)))
     }
 

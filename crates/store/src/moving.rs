@@ -350,7 +350,11 @@ mod tests {
         "whatsapp.nonce",
     ];
     /// Named like them, and nothing to hide.
-    const GOES: [&str; 1] = ["secret_agents.secret_id"];
+    const GOES: [&str; 2] = [
+        // A hash of the pairs the tidying last compared.
+        "memory_tidying.compared",
+        "secret_agents.secret_id",
+    ];
 
     #[test]
     fn no_column_that_may_hold_a_secret_is_forgotten() -> Result<()> {

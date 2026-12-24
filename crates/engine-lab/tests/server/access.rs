@@ -76,7 +76,9 @@ async fn no_list_names_a_bot_or_a_conversation_out_of_sight() -> Result<()> {
                 .is_some_and(|kind| READ_BY_MEMBERS.contains(&kind))
         }));
     let hidden = [bot.as_str(), "zulmira", conversation.as_str(), "segredoqwx"];
-    let mut seen = vec![caio.workspace.to_string()];
+    let mut seen = 0;
+    // Every leak at once, not the first alone.
+    let mut told = Vec::new();
     for command in reads.filter(|one| one["type"] != NOT_A_READ) {
         let mut command = command.clone();
         // A search that would find it, saying only a part of the word it looks for.
@@ -87,11 +89,14 @@ async fn no_list_names_a_bot_or_a_conversation_out_of_sight() -> Result<()> {
         for frame in caio.answered(command).await? {
             let frame = frame.to_string().to_lowercase();
             let found = hidden.iter().find(|one| frame.contains(*one));
-            ensure!(found.is_none(), "{kind} told {found:?}: {frame}");
+            if let Some(found) = found {
+                told.push(format!("{kind} told {found}: {frame}"));
+            }
         }
-        seen.push(kind.to_string());
+        seen += 1;
     }
-    ensure!(seen.len() > 60, "only {} reads were asked", seen.len());
+    ensure!(told.is_empty(), "{told:#?}");
+    ensure!(seen > 60, "only {seen} reads were asked");
     running.server.shutdown().await;
     Ok(())
 }
@@ -168,6 +173,8 @@ async fn let_browse_the_new_one(tab: &mut Tab, done: &mut Vec<String>) -> Result
 async fn what_runs_by_itself_browses_as_its_maker_and_goes_with_who_is_removed() -> Result<()> {
     let (running, _site, url) = with_site("<title>Orders</title>").await?;
     let mut owner = running.tab().await?;
+    // The first bot is the assistant of the owner, which cannot be removed.
+    owner.new_agent("Dora").await?;
     let mut wanted = profile("Nina", "claude");
     wanted["tools"]["browser"] = true.into();
     let nina = new_id();
