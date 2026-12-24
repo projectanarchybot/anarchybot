@@ -34,7 +34,7 @@ pub struct SkillFinding {
 
 /// What a look found, about to be kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FoundSkill {
+pub struct NewFinding {
     pub kind: SkillFindingKind,
     pub one: SkillId,
     pub other: Option<SkillId>,
@@ -101,7 +101,7 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn put_skill_findings(
         &self,
-        found: Vec<FoundSkill>,
+        found: Vec<NewFinding>,
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {

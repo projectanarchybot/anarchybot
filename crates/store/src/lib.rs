@@ -195,7 +195,7 @@ pub use moments::moments_folder;
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use named_roles::NamedRole;
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
-pub use noticing::{Lesson, QUIET_AFTER, Quieted, READINGS_A_DAY, Said, Unread};
+pub use noticing::{Lesson, QUIET_AFTER, Quieted, READINGS_A_DAY, Typed, Unread};
 pub use offers::{HelpKept, HelpOffer, NewHelpOffer, Offering, Stopped, StoppedApp, WeekNumber};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
@@ -222,7 +222,7 @@ pub use shelf::{
     ShelfFolder,
 };
 pub use sites::{CardKept, PersonalData, SitePassword, SiteSecret};
-pub use skill_tidying::{FoundSkill, JoinedSkill, LookedSkill, SkillFinding};
+pub use skill_tidying::{JoinedSkill, LookedSkill, NewFinding, SkillFinding};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
     SkillsOverview,

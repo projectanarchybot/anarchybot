@@ -358,7 +358,7 @@ impl Desk<'_> {
     }
 
     /// The message of the person with this number, counted from 1.
-    fn line(&self, number: usize) -> Option<&anarchy_store::Said> {
+    fn line(&self, number: usize) -> Option<&anarchy_store::Typed> {
         self.unread.said.get(number.checked_sub(1)?)
     }
 

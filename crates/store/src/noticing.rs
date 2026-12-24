@@ -60,7 +60,7 @@ pub struct Quieted {
 
 /// One message of the person, as a reading sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Said {
+pub struct Typed {
     pub id: MessageId,
     pub text: String,
     /// The skill the work before it was done with.
@@ -74,7 +74,7 @@ pub struct Unread {
     /// The bot that answered last, when one did.
     pub agent_id: Option<AgentId>,
     /// Oldest first.
-    pub said: Vec<Said>,
+    pub said: Vec<Typed>,
 }
 
 /// A lesson already proposed to a person, so that it is not proposed again.
@@ -182,7 +182,7 @@ impl Store {
                         READ_SKILL
                     ],
                     |row| {
-                        Ok(Said {
+                        Ok(Typed {
                             id: row.get(0)?,
                             text: row.get(1)?,
                             skill: row.get(2)?,
