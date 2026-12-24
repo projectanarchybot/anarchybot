@@ -44,6 +44,7 @@ const SESSION: &str = "/session";
 const FILES: &str = "/files";
 const APPROVALS: &str = "/approvals";
 const DOCUMENTS: &str = "/documents";
+const UPLOADS: &str = "/uploads";
 const TERMINAL: &str = "/terminal/";
 const HEAR: &str = "/hear";
 const SPEAK: &str = "/speak/";
@@ -89,6 +90,15 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route("/approvals/{id}/picture", get(attachments::page_of_request))
         .route(DOCUMENTS, post(attachments::keep_document))
         .route("/documents/{id}", get(attachments::document))
+        // In pieces, for what is big or the network may drop.
+        .route(UPLOADS, post(attachments::begin))
+        .route(
+            "/uploads/{id}",
+            get(attachments::sending)
+                .put(attachments::piece)
+                .delete(attachments::cancel),
+        )
+        .route("/uploads/{id}/done", post(attachments::done))
         .route(HEAR, post(voice::hear))
         .route("/speak/{id}", get(voice::speak))
         .route("/call/{id}", post(calls::call))
@@ -171,7 +181,12 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     let path = request.uri().path();
     let posting = *request.method() == Method::POST;
     let entering = path == SESSION && posting;
-    let uploading = [FILES, DOCUMENTS, HEAR].contains(&path) && posting;
+    let in_pieces = path
+        .strip_prefix(UPLOADS)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    let changing = posting || matches!(*request.method(), Method::PUT | Method::DELETE);
+    let uploading =
+        ([FILES, DOCUMENTS, HEAR].contains(&path) && posting) || (in_pieces && changing);
     let reading = matches!(*request.method(), Method::GET | Method::HEAD);
     // A call and what WhatsApp sends come from an outside service, and a subscription from a
     // calendar of a phone, with no cookie and by whatever name they know the server. Each proves
@@ -200,6 +215,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     let private = socket
         || path.starts_with(FILES)
         || path.starts_with(DOCUMENTS)
+        || in_pieces
         || path.starts_with(APPROVALS)
         || path == HEAR
         || path.starts_with(SPEAK)

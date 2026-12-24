@@ -1,5 +1,6 @@
 /** What the server and the screen say to each other. The Rust side follows the same contract: change both together. */
 
+import type { Following } from './pieces'
 import type { Language } from './preferences'
 
 export type AgentShape = 'petals' | 'arch' | 'clover' | 'leaf' | 'shield' | 'burst'
@@ -336,8 +337,12 @@ export type Workspace = {
   requests: Request[]
   /** Another one means the pages are to be asked for again. */
   pagesRev?: number
+  /** What one file may weigh. */
+  largestFile?: number
   /** Another one means the things are to be asked for again. */
   itemsRev?: number
+  /** The same for the files. */
+  filesRev?: number
   /** Another one means the events are to be asked for again. */
   calendarRev?: number
   /** Another one means the mail, the drafts and what waits are to be asked for again. */
@@ -642,11 +647,11 @@ export type Attachment = {
   made?: { message: string; detail: string; sources: { url: string; title: string }[] }
 }
 
-/** What one file may weigh. The server holds to the same. */
+/** What every server lets in; the one in front may let in more, which it says in the workspace. */
 export const LARGEST_FILE = 25 * 1024 * 1024
 
 /** A file on its way to the server, as this tab sees it. */
-export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: Reason; done?: true }
+export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: Reason; done?: true; stoppable?: true }
 
 /** Where the person stopped, told when they come back after days. */
 export type Recap = { text: string; at: number; /** The last message it covers: what follows is new. */ after: string }
@@ -1158,6 +1163,72 @@ export const PIN_ROOM = 600
 /** The file of a document the person keeps, served at `/documents/{itemId}`. */
 export type KeptFile = { itemId: string; name: string; extension: string; kind: Attachment['kind']; bytes: number }
 
+/** A file as the app of the files lists it: one of a conversation, or a document. */
+export type FileEntry = {
+  id: string
+  /** As it was given, with its ending. */
+  name: string
+  extension: string
+  kind: Attachment['kind']
+  bytes: number
+  /** When it was last changed, or given. */
+  at: number
+  pages?: number
+  /** Absent for a document. */
+  conversationId?: string
+  /** The bot that made or changed it, or the one of its conversation. */
+  agentId?: string
+  made: boolean
+  changedBy?: { person?: string; agent?: string }
+  folder?: string
+}
+
+export type FileFolder = { id: string; name: string; parent?: string; count: number }
+
+/** `total` counts every file the person sees, whatever was asked. */
+export type FileList = { folders: FileFolder[]; total: number; files: FileEntry[] }
+
+export type ShelfChange = { seq: number; at: number; person?: string; agent?: string; tab: number; cell?: string; before: string; after: string }
+
+export type SheetCell = { shown: string; typed?: string; number?: boolean }
+
+/** The rows of a tab that were asked for, and what surrounds them. */
+export type SheetView = {
+  id: string
+  name: string
+  tabs: string[]
+  tab: number
+  total: number
+  from: number
+  /** In pixels, one for each column. */
+  widths: number[]
+  merges: { row: number; column: number; rows: number; columns: number }[]
+  rows: SheetCell[][]
+  changed?: ShelfChange
+  /** The next change is saved as a copy. */
+  copies: boolean
+}
+
+/** `id` is another file when the change went to a copy, and `over` what someone else had written there. */
+export type CellSaved = { id: string; copy: boolean; over?: string }
+
+/** A text as it is now. `version` is what a save is made over. */
+export type TextFile = { id: string; name: string; text: string; version: number; merged: boolean; history: ShelfChange[] }
+
+export type FilesQuestion =
+  | { type: 'files'; folder?: string; search?: string }
+  | { type: 'putFileFolder'; id: string; name: string; parent?: string }
+  | { type: 'removeFileFolder'; id: string }
+  | { type: 'moveFile'; fileId: string; folderId?: string }
+  | { type: 'sheet'; fileId: string; tab: number; from: number; count: number; comma: boolean }
+  /** `seen` is what the cell showed when the person began. */
+  | { type: 'setCell'; fileId: string; tab: number; row: number; column: number; value: string; seen?: string; comma: boolean }
+  | { type: 'undoCell'; fileId: string; comma: boolean }
+  | { type: 'fileText'; fileId: string }
+  | { type: 'saveText'; fileId: string; text: string; base: number }
+  | { type: 'restoreText'; fileId: string; seq: number }
+  | { type: 'fileChanges'; fileId: string }
+
 /** What a sentence was, and between when. */
 export type Former = { text: string; since: number; until: number }
 
@@ -1330,7 +1401,7 @@ export type CallAddress = { url: string; secret: string }
 export type Link = { state: 'online' } | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -1917,6 +1988,7 @@ export type Question =
   | { type: 'export'; code?: string }
   | PeopleQuestion
   | DeskQuestion
+  | FilesQuestion
 
 /** The owner's alone. Each is answered with how the people stand after it, or with a link. */
 /** About the other tools. All but `tryTool` are answered with how they stand. */
@@ -2381,6 +2453,7 @@ export type SettingsQuestion =
   | { type: 'settings' }
   /** Whether links are looked at for their cards. */
   | { type: 'setLinkCards'; on: boolean }
+  | { type: 'setLargestFile'; bytes: number }
   | { type: 'setDailyBackup'; on: boolean }
   /** Without a key, removes the one there is. */
   | { type: 'setKey'; engine: CliEngine; key?: string }
@@ -2517,6 +2590,11 @@ type ReplyData = {
   facts: Fact[]
   former: Former[]
   documentFiles: KeptFile[]
+  fileList: FileList
+  sheet: SheetView
+  cellSaved: CellSaved
+  textFile: TextFile
+  fileChanges: ShelfChange[]
   imported: number
   findings: Findings
   skills: Skills
@@ -2708,6 +2786,7 @@ export const ANSWERED_IN = {
   removeCard: 'kept',
   putPersonalData: 'kept',
   setLinkCards: 'settings',
+  setLargestFile: 'settings',
   linkCard: 'linkCard',
   terminals: 'terminals',
   openTerminal: 'terminals',
@@ -2728,6 +2807,13 @@ export const ANSWERED_IN = {
   memoryFindings: 'findings',
   keepDocument: 'item',
   documentFiles: 'documentFiles',
+  files: 'fileList',
+  sheet: 'sheet',
+  setCell: 'cellSaved',
+  fileText: 'textFile',
+  saveText: 'textFile',
+  restoreText: 'textFile',
+  fileChanges: 'fileChanges',
   skills: 'skills',
   skill: 'skill',
   putSkill: 'skill',
@@ -2777,7 +2863,10 @@ export interface Connection {
   /** The files go along: the agents find them when they answer. */
   create(conversationId: string, agentIds: string[], message: Message, files?: File[], folderId?: string, keepsNothing?: boolean): void
   /** Keeps a file as a document of the person, outside any conversation. */
-  keepFile(file: File): Promise<Item>
+  /** `following` tells how far a big one is and gives it up. */
+  keepFile(file: File, following?: Following): Promise<Item>
+  /** Gives up a file on its way. */
+  cancelUpload?(id: number): void
   send(conversationId: string, message: Message): void
   steer(conversationId: string, message: Message, agentId: string): void
   reassign(conversationId: string, messageId: string, agentId: string): void

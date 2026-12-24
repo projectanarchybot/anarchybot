@@ -92,6 +92,8 @@ pub(crate) struct Told<'a> {
     /// What the session is told it is, above the prompt.
     pub(crate) briefing: &'a Briefing,
     pub(crate) prompt: &'a str,
+    /// The pictures of the files told in it, for a tool that takes them with the turn.
+    pub(crate) pictures: Vec<PathBuf>,
     /// Said in a call: the answer is heard, so it is not thought about for long.
     pub(crate) in_call: bool,
 }
@@ -193,6 +195,7 @@ impl Engines {
             session,
             briefing,
             prompt,
+            pictures,
             in_call,
         } = told;
         if stop.is_cancelled() {
@@ -283,6 +286,7 @@ impl Engines {
                 let mut limits = server.quota();
                 limits.mark_unchanged();
                 let mut conversation = server.open(turn.folder.as_ref(), &options).await?;
+                conversation.show(pictures);
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
                 if draft.quota.is_empty() {
                     draft.quota.clone_from(&limits.borrow());

@@ -74,6 +74,7 @@ mod routines;
 mod second_look;
 mod secrets;
 mod sharing;
+mod shelf;
 mod signin;
 mod sites;
 mod skills;
@@ -89,6 +90,7 @@ mod triggers;
 mod trusting;
 mod turn;
 mod unkept;
+mod uploads;
 mod vault;
 mod voice;
 mod waiting;
@@ -169,11 +171,16 @@ pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
 pub use routines::Proof;
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
+pub use shelf::{
+    CellSaved, CellView, Content, Hand, Merge, SheetView, TextView,
+    cloud::{CloudFile, CloudFiles, PictureMaker},
+};
 pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
 };
 pub use sites::{Brought, Kept};
 pub use skills::import::{FoundSkill, ImportProblem};
+pub use uploads::{DEFAULT_LARGEST, Piece, Received, Sending};
 pub use vault::{Secret, Vault};
 pub use warm::Ahead;
 pub use writing::{FilledForm, Make};
@@ -417,6 +424,10 @@ struct Inner {
     assistant_folder: PathBuf,
     /// Where the files of the documents are.
     documents: PathBuf,
+    /// The sheet open at the side, and the order of the saves of files.
+    shelf: Arc<shelf::Lock>,
+    /// The uploads a piece is being written to right now.
+    sending: uploads::Busy,
     /// Where the program keeps what is its own, which no bot changes.
     data: PathBuf,
     changes: Tracking,
@@ -531,6 +542,8 @@ impl Core {
             files: Files::new(std::path::absolute(&settings.files)?),
             assistant_folder: std::path::absolute(settings.assistant)?,
             documents: std::path::absolute(settings.data.join("documents"))?,
+            shelf: shelf::lock(),
+            sending: uploads::Busy::default(),
             changes: Tracking::new(&settings.data)?,
             assembly_folder: std::path::absolute(settings.data.join("assembly"))?,
             data: std::path::absolute(&settings.data)?,

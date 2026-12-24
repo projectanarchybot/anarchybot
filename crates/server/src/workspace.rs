@@ -45,6 +45,7 @@ struct Common {
     calendar_of: Vec<PersonId>,
     mail_of: Vec<PersonId>,
     preparing: Option<u8>,
+    largest_file: u64,
 }
 
 async fn common(app: &App) -> Result<Common, CoreError> {
@@ -62,6 +63,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         tools,
         new_bot,
         preparing,
+        largest_file,
     ) = tokio::try_join!(
         // Every project is there, whoever's the conversations are.
         app.core.project_uses(None),
@@ -77,6 +79,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.ready_tools(),
         app.core.new_bot(),
         app.core.preparing(),
+        app.core.largest_file(),
     )?;
     Ok(Common {
         projects,
@@ -85,6 +88,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         calendar_of,
         mail_of,
         preparing,
+        largest_file,
         free_since,
         models: app.core.models(),
         new_bot: new_bot.map(|(engine, model)| ModelPick { engine, model }),
@@ -238,6 +242,7 @@ async fn read(
         calls: app.core.calls_on(),
         loads_outside: app.loads_outside.load(Ordering::Relaxed),
         preparing: common.preparing,
+        largest_file: common.largest_file,
         project: listing(shown).project,
         projects: uses.iter().map(listing).collect(),
         agents: common
@@ -272,6 +277,7 @@ async fn read(
         // What was written, and what an agent's work moved.
         items_rev: app.hub.items_rev().wrapping_add(common.board_rev),
         pages_rev: app.hub.pages_rev(),
+        files_rev: app.hub.files_rev(),
         calendar_rev: app.hub.calendar_rev(),
         mail_rev: app.hub.mail_rev(),
         routines_rev: app.hub.routines_rev(),

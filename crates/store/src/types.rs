@@ -111,6 +111,7 @@ text_ids!(
     MailAccountId,
     MailDraftId,
     WaitId,
+    FileId,
     MeetingId
 );
 

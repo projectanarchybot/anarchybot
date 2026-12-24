@@ -5,16 +5,20 @@
   import { oneDecimal } from '../lib/format'
   import { fileSize } from '../lib/page-format'
   import { t } from '../lib/page-texts'
-  import type { Space } from '../lib/protocol'
+  import { LARGEST_FILE, type Space } from '../lib/protocol'
   import SettingsCard from '../settings/SettingsCard.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Meter from '../ui/Meter.svelte'
+  import Select from '../ui/Select.svelte'
   import Spinner from '../ui/Spinner.svelte'
 
   const app = useApp()
   const asking = new Asking()
   let space = $state.raw<Space>()
+
+  /** What the owner may let one file weigh. */
+  const CHOICES = [100e6, 500e6, 2e9, 10e9, 50e9]
 
   onMount(() => void asking.run(async () => (space = await app.ask({ type: 'space' }))))
 
@@ -59,5 +63,15 @@
       </Button>
     {/if}
     <p class="text-13 text-muted">{t.care.space.note}</p>
+    <label class="flex items-center gap-3">
+      <span class="flex-1">{t.care.space.largest}</span>
+      <Select
+        look="chip"
+        value={String(app.workspace?.largestFile ?? LARGEST_FILE)}
+        onchoose={(chosen) => void asking.run(() => app.ask({ type: 'setLargestFile', bytes: Number(chosen) }))}
+      >
+        {#each CHOICES as bytes (bytes)}<option value={String(bytes)}>{fileSize(bytes)}</option>{/each}
+      </Select>
+    </label>
   {/if}
 </SettingsCard>

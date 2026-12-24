@@ -70,6 +70,7 @@ dependencies = [
  "hmac",
  "jiff",
  "mail-parser",
+ "quick-xml",
  "ring",
  "serde",
  "serde_json",

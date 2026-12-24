@@ -24,7 +24,9 @@ use crate::{
     folders, general, http,
     hub::{Moment, Tab},
     named::{self, Thing},
-    oauth, roles, settings, talking, team_care, tools,
+    oauth, roles, settings,
+    shelf::{self, FilesCommand},
+    talking, team_care, tools,
     wire::{
         CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings,
         GeneralCommand, Listed, Notice, Older, Payload, Reason, Recap, Refusal, Shown, Stamped,
@@ -192,6 +194,7 @@ impl Session {
             Command::Settings => return self.settings_later(request, true, ready(Ok(()))),
             Command::General(command) => return self.general_later(request, command),
             Command::Care(command) => return self.care(request, command),
+            Command::Files(command) => return self.files_app(request, command),
             Command::SetKey { engine, key } => {
                 let done = core.set_api_key(engine, key).await;
                 return self.settings_later(request, false, ready(done));
@@ -396,6 +399,10 @@ impl Session {
             }
             Command::SetKeptPercent { percent } => {
                 let done = core.set_kept_percent(percent).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::SetLargestFile { bytes } => {
+                let done = core.set_largest_file(bytes).await;
                 return self.settings_later(request, false, ready(done));
             }
             Command::SetSpare { spare } => {
@@ -1332,6 +1339,7 @@ impl Session {
             | Command::Tools { .. }
             | Command::InstallTool { .. }
             | Command::General(_)
+            | Command::Files(_)
             | Command::Care(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
@@ -1363,6 +1371,7 @@ impl Session {
             | Command::SetLimit { .. }
             | Command::SetDayLimit { .. }
             | Command::SetKeptPercent { .. }
+            | Command::SetLargestFile { .. }
             | Command::SetSpare { .. }
             | Command::SetDailyBackup { .. }
             | Command::Computer
@@ -1623,6 +1632,16 @@ impl Session {
         self.later(request, |app, who| async move {
             let done = general::change(&app, &who, command).await;
             done.map(Payload::General)
+        });
+    }
+
+    /// Reading a long sheet may take a while, and the tab goes on meanwhile.
+    fn files_app(&self, request: u64, command: FilesCommand) {
+        let (app, who) = (Arc::clone(&self.app), self.who.clone());
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
+            let done = shelf::run(&app.core, &who, command).await;
+            sender.send(reply(request, done.map(Option::<Payload>::from)));
         });
     }
 

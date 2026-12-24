@@ -2,6 +2,7 @@ import { createContext, untrack } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
 import type { CallSession } from '../calls/session.svelte'
 import { outside } from './outside.svelte'
+import type { Following } from './pieces'
 import { choosable } from './agents'
 import { begin } from './begin'
 import { roughNow } from './clock.svelte'
@@ -469,8 +470,12 @@ export class App {
   }
 
   /** Keeps a file as a document of the person. */
-  keepFile(file: File): Promise<Item> {
-    return this.#connection.keepFile(file)
+  keepFile(file: File, following?: Following): Promise<Item> {
+    return this.#connection.keepFile(file, following)
+  }
+
+  cancelUpload(id: number): void {
+    this.#connection.cancelUpload?.(id)
   }
 
   #written(text: string, id = newId(), quotes?: Quote[]): Message {

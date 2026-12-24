@@ -11,7 +11,7 @@ use anarchy_store::{
     make_folder,
 };
 
-use crate::{Core, CoreError, Inner, Upload, items::ItemInput, log, now};
+use crate::{Core, CoreError, Event, Inner, Upload, items::ItemInput, log, now};
 
 /// Bytes of the text of a document that are searched.
 const LONGEST_TEXT: u64 = 200_000;
@@ -30,7 +30,7 @@ impl Core {
         title: Option<String>,
     ) -> Result<Item, CoreError> {
         let inner = &self.inner;
-        let (conversation_id, attachment) = inner.store.attachment(attachment_id).await?;
+        let (conversation_id, attachment) = inner.store.attachment(attachment_id.clone()).await?;
         if inner.unkept.has(&conversation_id) {
             return Err(CoreError::Invalid("nothing is kept of this conversation"));
         }
@@ -39,7 +39,12 @@ impl Core {
             .of(&conversation_id)
             .join(attachment.file_name());
         let title = title.unwrap_or_else(|| attachment.name.clone());
-        self.file_away(by, title, attachment, &source).await
+        let item = self.file_away(by, title, attachment, &source).await?;
+        // The list of files shows the one of the conversation, not the two.
+        inner
+            .store
+            .record_copy(item.id.to_string(), attachment_id.to_string());
+        Ok(item)
     }
 
     /// Keeps a file that arrived whole as a document of the person, called as the file is.
@@ -92,6 +97,7 @@ impl Core {
             bytes: file.bytes,
         };
         inner.store.keep_document(document, text, now()).await?;
+        inner.tell(Event::Files);
         Ok(item)
     }
 

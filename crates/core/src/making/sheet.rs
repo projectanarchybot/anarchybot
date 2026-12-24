@@ -6,7 +6,7 @@ use super::{
     Block, Cell,
     office::{escaped, zipped},
 };
-use crate::CoreError;
+use crate::{CoreError, shelf::column_name};
 
 /// The widest a column is made, in characters.
 const WIDEST: usize = 60;
@@ -50,20 +50,6 @@ pub(super) fn csv(blocks: &[Block]) -> String {
     text
 }
 
-/// The letters of a column, from 0.
-fn column(mut at: usize) -> String {
-    let mut letters = Vec::new();
-    loop {
-        // Under 26, so it is a letter.
-        letters.push(char::from(b'A' + u8::try_from(at % 26).unwrap_or_default()));
-        match (at / 26).checked_sub(1) {
-            Some(next) => at = next,
-            None => break,
-        }
-    }
-    letters.iter().rev().collect()
-}
-
 pub(super) fn xlsx(blocks: &[Block]) -> Result<Vec<u8>, CoreError> {
     let mut rows = String::new();
     let mut widths: Vec<usize> = Vec::new();
@@ -77,7 +63,10 @@ pub(super) fn xlsx(blocks: &[Block]) -> Result<Vec<u8>, CoreError> {
             let bold = matches!(block, Block::Heading(_)) || table && row == 0;
             let style = if bold { " s=\"1\"" } else { "" };
             for (number, cell) in cells.iter().enumerate() {
-                let place = format!("{}{at}", column(number));
+                let place = format!(
+                    "{}{at}",
+                    column_name(u32::try_from(number).unwrap_or_default())
+                );
                 match cell {
                     Cell::Number(value) => {
                         let _ = write!(rows, "<c r=\"{place}\"{style}><v>{value}</v></c>");
@@ -167,7 +156,7 @@ mod tests {
     #[test]
     fn columns_are_named_as_a_sheet_names_them() {
         assert_eq!(
-            [0, 25, 26, 51, 52, 701, 702].map(column),
+            [0, 25, 26, 51, 52, 701, 702].map(column_name),
             ["A", "Z", "AA", "AZ", "BA", "ZZ", "AAA"]
         );
     }

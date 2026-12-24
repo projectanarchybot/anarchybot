@@ -21,6 +21,8 @@ pub enum Event {
     Memory,
     /// A thing of the assistant was made, changed or removed.
     Items,
+    /// The files of the app of files, their folders or the content of one changed.
+    Files,
     /// A page was made, changed, shared or removed.
     Pages,
     /// A calendar was linked or removed, or what it holds changed.

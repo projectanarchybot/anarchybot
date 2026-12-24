@@ -2,7 +2,7 @@
 
 use std::{fmt::Write as _, io, sync::Arc};
 
-use anarchy_core::{CoreError, LARGEST_FILE, Upload, Who};
+use anarchy_core::{CoreError, LARGEST_FILE, Sending, Upload, Who};
 use anarchy_store::{
     ApprovalId, AttachmentId, AttachmentKind, ConversationId, ItemId, PersonId, StoreError,
 };
@@ -15,9 +15,12 @@ use axum::{
 };
 use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
-use tokio::{fs::File, io::AsyncReadExt};
+use tokio::{
+    fs::File,
+    io::{AsyncReadExt, AsyncSeekExt},
+};
 
-use crate::App;
+use crate::{App, space};
 
 /// How much of a file is read at a time.
 const PIECE: usize = 64 * 1024;
@@ -37,8 +40,8 @@ pub(crate) async fn upload(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    if too_big(&headers) {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    if let Some(refusal) = refused(&app, declared(&headers)).await {
+        return refusal;
     }
     answer(receive(&app, sent, who.person, body).await)
 }
@@ -56,8 +59,8 @@ pub(crate) async fn keep_document(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    if too_big(&headers) {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    if let Some(refusal) = refused(&app, declared(&headers)).await {
+        return refusal;
     }
     let kept = async {
         let mut upload = app.core.upload_document(&name, who.person).await?;
@@ -95,12 +98,125 @@ pub(crate) async fn take(upload: &mut Upload, body: Body) -> Result<bool, CoreEr
     Ok(true)
 }
 
-/// Whether what is announced is more than one file may weigh.
+/// Whether what is announced is more than a recording or a small file may weigh.
 pub(crate) fn too_big(headers: &HeaderMap) -> bool {
+    declared(headers) > LARGEST_FILE
+}
+
+/// What is announced to weigh.
+fn declared(headers: &HeaderMap) -> u64 {
     headers
         .get(header::CONTENT_LENGTH)
         .and_then(|length| length.to_str().ok()?.parse::<u64>().ok())
-        .is_some_and(|length| length > LARGEST_FILE)
+        .unwrap_or(0)
+}
+
+/// Why a file of this weight is not taken, before a byte of it: it is more than one may weigh, or
+/// a big one that would take the room the disk keeps free.
+async fn refused(app: &App, bytes: u64) -> Option<Response> {
+    let largest = match app.core.largest_file().await {
+        Ok(largest) => largest,
+        Err(error) => return Some(refuse(&error)),
+    };
+    if bytes > largest {
+        return Some(StatusCode::PAYLOAD_TOO_LARGE.into_response());
+    }
+    if bytes <= LARGEST_FILE {
+        return None;
+    }
+    let data = app.folders.data.clone();
+    let disk = tokio::task::spawn_blocking(move || space::disk(&data)).await;
+    let full =
+        matches!(disk, Ok(Ok((used, total))) if space::is_full(used.saturating_add(bytes), total));
+    full.then(|| StatusCode::INSUFFICIENT_STORAGE.into_response())
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Announced {
+    /// Absent: a document.
+    conversation: Option<ConversationId>,
+    name: String,
+    bytes: u64,
+}
+
+pub(crate) async fn begin(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Query(sent): Query<Announced>,
+) -> Response {
+    if let Some(refusal) = refused(&app, sent.bytes).await {
+        return refusal;
+    }
+    let begun = app
+        .core
+        .begin_upload(who.person, sent.conversation, sent.name, sent.bytes);
+    told(begun.await)
+}
+
+pub(crate) async fn sending(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<String>,
+) -> Response {
+    told(app.core.sending(who.person, id).await)
+}
+
+/// How far an upload is, as JSON.
+fn told(sending: Result<Sending, CoreError>) -> Response {
+    answer(sending.and_then(|sending| json(&sending).map(Some)))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct At {
+    /// Where in the file the piece begins.
+    at: u64,
+}
+
+pub(crate) async fn piece(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<String>,
+    Query(At { at }): Query<At>,
+    body: Body,
+) -> Response {
+    let taken = async {
+        let mut piece = app.core.open_piece(who.person, id).await?;
+        // One that does not go on from what arrived is left, and told where to begin.
+        if piece.received != at {
+            return Ok(false);
+        }
+        let mut bytes = body.into_data_stream();
+        while let Some(Ok(some)) = bytes.next().await {
+            piece.write(&some).await?;
+        }
+        piece.close().await?;
+        Ok::<_, CoreError>(true)
+    };
+    match taken.await {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => StatusCode::CONFLICT.into_response(),
+        Err(error) => refuse(&error),
+    }
+}
+
+pub(crate) async fn done(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<String>,
+) -> Response {
+    let kept = app.core.finish_upload(who.person, id).await;
+    answer(kept.and_then(|sent| json(&sent).map(Some)))
+}
+
+pub(crate) async fn cancel(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<String>,
+) -> Response {
+    match app.core.cancel_upload(who.person, id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => refuse(&error),
+    }
 }
 
 fn json(made: &impl Serialize) -> Result<String, CoreError> {
@@ -133,6 +249,7 @@ pub(crate) async fn download(
     Extension(who): Extension<Who>,
     Path(id): Path<AttachmentId>,
     Query(Asked { read }): Query<Asked>,
+    headers: HeaderMap,
 ) -> Response {
     let opened = async {
         let read = read.is_some();
@@ -141,11 +258,15 @@ pub(crate) async fn download(
         Ok::<_, CoreError>((attachment, file))
     };
     match opened.await {
-        Ok((attachment, file)) => serve(
-            (&attachment.name, &attachment.extension),
-            (attachment.kind, attachment.bytes),
-            file,
-        ),
+        Ok((attachment, file)) => {
+            serve(
+                (&attachment.name, &attachment.extension),
+                (attachment.kind, attachment.bytes),
+                file,
+                headers.get(header::RANGE),
+            )
+            .await
+        }
         Err(error) => refuse(&error),
     }
 }
@@ -174,6 +295,7 @@ pub(crate) async fn document(
     State(app): State<Arc<App>>,
     Extension(who): Extension<Who>,
     Path(id): Path<ItemId>,
+    headers: HeaderMap,
 ) -> Response {
     let opened = async {
         let (document, path) = app.core.document(who.sight(), id).await?;
@@ -181,43 +303,72 @@ pub(crate) async fn document(
         Ok::<_, CoreError>((document, file))
     };
     match opened.await {
-        Ok((document, file)) => serve(
-            (&document.name, &document.extension),
-            (document.kind, document.bytes),
-            file,
-        ),
+        Ok((document, file)) => {
+            serve(
+                (&document.name, &document.extension),
+                (document.kind, document.bytes),
+                file,
+                headers.get(header::RANGE),
+            )
+            .await
+        }
         Err(error) => refuse(&error),
     }
 }
 
-fn serve(
+async fn serve(
     (name, extension): (&str, &str),
     (kind, bytes): (AttachmentKind, i64),
-    file: File,
+    mut file: File,
+    range: Option<&HeaderValue>,
 ) -> Response {
     // Only what cannot carry a script is shown in place.
-    let (kind, disposition) = match kind {
-        AttachmentKind::Image => (image_type(extension), "inline"),
-        AttachmentKind::Text | AttachmentKind::Other => ("application/octet-stream", "attachment"),
+    let video = video_type(extension);
+    let (content, disposition) = match (kind, video) {
+        (AttachmentKind::Image, _) => (image_type(extension), "inline"),
+        (_, Some(video)) => (video, "inline"),
+        (AttachmentKind::Text | AttachmentKind::Other, None) => {
+            ("application/octet-stream", "attachment")
+        }
     };
     let disposition = format!("{disposition}; filename*=UTF-8''{}", encoded(name));
     // Only letters, digits and `%` can be in the name, so the value is always valid.
     let disposition = HeaderValue::from_str(&disposition)
         .unwrap_or_else(|_| HeaderValue::from_static("attachment"));
-    let headers = [
-        (header::CONTENT_TYPE, HeaderValue::from_static(kind)),
-        (header::CONTENT_DISPOSITION, disposition),
-        (header::CONTENT_LENGTH, HeaderValue::from(bytes)),
-        (
-            header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_static(NOTHING_RUNS),
-        ),
-        (
-            header::HeaderName::from_static("cross-origin-resource-policy"),
-            HeaderValue::from_static("same-origin"),
-        ),
-    ];
-    let pieces = stream::unfold(Some(file), |file| async {
+    let whole = u64::try_from(bytes).unwrap_or(0);
+    // A video is played from wherever it is asked.
+    let part = video
+        .and(range)
+        .and_then(|range| ranged(range.to_str().ok()?, whole));
+    let (status, first, length) = match part {
+        Some((first, last)) => (StatusCode::PARTIAL_CONTENT, first, last - first + 1),
+        None => (StatusCode::OK, 0, whole),
+    };
+    if first > 0 && file.seek(io::SeekFrom::Start(first)).await.is_err() {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content));
+    headers.insert(header::CONTENT_DISPOSITION, disposition);
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(NOTHING_RUNS),
+    );
+    headers.insert(
+        header::HeaderName::from_static("cross-origin-resource-policy"),
+        HeaderValue::from_static("same-origin"),
+    );
+    if video.is_some() {
+        headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    }
+    if part.is_some() {
+        let told = format!("bytes {first}-{}/{whole}", first + length - 1);
+        if let Ok(told) = HeaderValue::from_str(&told) {
+            headers.insert(header::CONTENT_RANGE, told);
+        }
+    }
+    let pieces = stream::unfold(Some(file.take(length)), |file| async {
         let mut file = file?;
         let mut piece = vec![0; PIECE];
         match file.read(&mut piece).await {
@@ -229,7 +380,29 @@ fn serve(
             Err(error) => Some((Err(error), None)),
         }
     });
-    (headers, Body::from_stream(pieces)).into_response()
+    (status, headers, Body::from_stream(pieces)).into_response()
+}
+
+/// The first and last byte of the one range asked, inside a file of `whole` bytes.
+fn ranged(range: &str, whole: u64) -> Option<(u64, u64)> {
+    let (from, to) = range.strip_prefix("bytes=")?.split_once('-')?;
+    let end = whole.checked_sub(1)?;
+    let (first, last) = match from.parse::<u64>() {
+        Ok(first) => (first, to.parse().map_or(end, |last: u64| last.min(end))),
+        // The last so many bytes.
+        Err(_) if from.is_empty() => (whole.saturating_sub(to.parse().ok()?), end),
+        Err(_) => return None,
+    };
+    (first <= last).then_some((first, last))
+}
+
+fn video_type(extension: &str) -> Option<&'static str> {
+    match extension {
+        "mp4" => Some("video/mp4"),
+        "mov" => Some("video/quicktime"),
+        "webm" => Some("video/webm"),
+        _ => None,
+    }
 }
 
 /// The kind of refusal the screen has words for is told by the status.
@@ -277,6 +450,16 @@ fn encoded(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_range_stays_inside_the_file() {
+        assert_eq!(ranged("bytes=0-", 10), Some((0, 9)));
+        assert_eq!(ranged("bytes=4-99", 10), Some((4, 9)));
+        assert_eq!(ranged("bytes=-3", 10), Some((7, 9)));
+        assert_eq!(ranged("bytes=12-", 10), None);
+        assert_eq!(ranged("bytes=0-", 0), None);
+        assert_eq!(ranged("items=0-", 10), None);
+    }
 
     #[test]
     fn a_name_cannot_end_the_header_nor_add_to_it() {

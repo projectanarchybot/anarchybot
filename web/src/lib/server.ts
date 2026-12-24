@@ -31,6 +31,7 @@ import {
   type Look,
   type LinkQuality,
 } from './protocol'
+import type { Destination, Following } from './pieces'
 import { remembered } from './storage'
 
 const FIRST_WAIT_MS = 300
@@ -58,13 +59,18 @@ type Waiting = {
   asker?: { resolve: (value: unknown) => void; reject: (reason: Error) => void }
 }
 
-const REFUSED_WITH: Partial<Record<number, Reason>> = {
-  401: 'noSession',
-  404: 'missing',
-  409: 'full',
-  413: 'tooBig',
-  507: 'noSpace',
-}
+const REFUSED_WITH: Partial<Record<number, Reason>> = { 401: 'noSession', 404: 'missing', 409: 'full', 413: 'tooBig', 507: 'noSpace' }
+export const refusalOf = (status: number): Reason => REFUSED_WITH[status] ?? 'server'
+
+/** What goes in one request of a big file. One no larger goes whole. */
+export const PIECE = 8 * 1024 * 1024
+/** Where the files still on their way in pieces are kept, to go on after the page is loaded again. */
+export const KEPT = 'sending'
+/** What the browser makes pictures of before it goes. */
+const VIDEO = /\.(mp4|mov|webm)$/i
+const HEIC = /\.hei[cf]$/i
+/** Loaded only for a big file. */
+const pieces = () => import('./pieces')
 
 export const liveAddress = (page: { protocol: string; host: string }): string =>
   `${page.protocol === 'https:' ? 'wss' : 'ws'}://${page.host}/live`
@@ -80,6 +86,10 @@ export class LiveServer implements Connection {
   #waiting = new Map<number, Waiting>()
   #requests = 0
   #uploads = 0
+  /** How to give up each file going in pieces. */
+  #stopping = new Map<number, AbortController>()
+  /** What one file may weigh, as the server said. Until it does, what every server lets in. */
+  #largest = LARGEST_FILE
   /** Conversations with files on the way, and what waits so that the agents find them there. */
   #held = new Map<string, { files: number; commands: Order[] }>()
   #run: string | undefined
@@ -110,6 +120,14 @@ export class LiveServer implements Connection {
       if (document.visibilityState === 'visible') this.#retryNow()
     })
     this.#connect()
+    // What was on its way when the page was left goes on.
+    void this.#resume()
+  }
+
+  async #resume(): Promise<void> {
+    if (!('caches' in window) || !(await caches.has(KEPT))) return
+    const { keptSendings } = await pieces()
+    for (const { id, file, to } of await keptSendings()) void this.#sendPieces(to, file, id)
   }
 
   open(conversationId: string): void {
@@ -128,9 +146,49 @@ export class LiveServer implements Connection {
     this.#command({ type: 'create', conversationId, agentIds, message: written(message), folderId, keepsNothing })
   }
 
-  async keepFile(file: File): Promise<Item> {
-    if (file.size > LARGEST_FILE) throw new Refusal('tooBig')
+  async keepFile(file: File, following?: Following): Promise<Item> {
+    if (file.size > this.#largest) throw new Refusal('tooBig')
+    if (file.size > PIECE) return (await pieces()).sendInPieces(file, { name: file.name }, following ?? { signal: new AbortController().signal })
     return this.#posted(`/documents?${new URLSearchParams({ name: file.name })}`, file)
+  }
+
+  cancelUpload(id: number): void {
+    this.#stopping.get(id)?.abort()
+  }
+
+  async #sendPieces(to: Destination, file: Blob, begun?: string): Promise<void> {
+    const { conversation } = to
+    // What is said meanwhile waits for the file.
+    const release = conversation === undefined ? undefined : this.#hold(conversation)
+    const { sendInPieces, keepSending, forgetSending, giveUp } = await pieces()
+    const upload: Upload = { id: ++this.#uploads, name: to.name, bytes: file.size, sent: 0, stoppable: true }
+    const tell = (change: Partial<Upload>) => conversation && this.#emit({ type: 'upload', conversationId: conversation, upload: { ...upload, ...change } })
+    const stop = new AbortController()
+    this.#stopping.set(upload.id, stop)
+    let id = begun
+    tell({})
+    try {
+      await sendInPieces(file, to, {
+        id,
+        signal: stop.signal,
+        begun: (made) => {
+          id = made
+          void keepSending({ id: made, file, to })
+        },
+        progress: (sent) => tell({ sent }),
+      })
+      tell({ done: true })
+    } catch (error) {
+      if (!stop.signal.aborted) tell({ refusal: error instanceof Refusal ? error.reason : 'server' })
+      else {
+        tell({ done: true })
+        if (id) void giveUp(id)
+      }
+    } finally {
+      if (id) void forgetSending(id)
+      this.#stopping.delete(upload.id)
+      release?.()
+    }
   }
 
   attach(conversationId: string, files: File[]): void {
@@ -153,7 +211,7 @@ export class LiveServer implements Connection {
   /** What is made of a file sent whole, answered at once. */
   async #posted<T>(address: string, file: File): Promise<T> {
     const response = await fetch(address, { method: 'POST', body: file })
-    if (!response.ok) throw new Refusal(REFUSED_WITH[response.status] ?? 'server', 'not kept')
+    if (!response.ok) throw new Refusal(refusalOf(response.status), 'not kept')
     return (await response.json()) as T
   }
 
@@ -315,7 +373,36 @@ export class LiveServer implements Connection {
   /** The bytes are the one thing that does not go through the socket. */
   #upload(conversationId: string, file: File): void {
     if (this.#hearsAttached && file.type.startsWith('audio/')) return void this.#uploadHeard(conversationId, file)
+    this.#asItIs(conversationId, file)
+    if (VIDEO.test(file.name) || HEIC.test(file.name)) void this.#uploadPictured(conversationId, file)
+  }
+
+  #asItIs(conversationId: string, file: File): void {
     this.#post(conversationId, file, `/files?${new URLSearchParams({ conversation: conversationId, name: file.name })}`)
+  }
+
+  /** After a photo or a video, the pictures of it that a bot can see, and what is heard in it. */
+  async #uploadPictured(conversationId: string, file: File): Promise<void> {
+    const video = VIDEO.test(file.name)
+    const release = this.#hold(conversationId)
+    try {
+      const { picturesOf } = await import('./media')
+      const pictures = await picturesOf(file, video)
+      for (const picture of pictures ?? []) this.#asItIs(conversationId, picture)
+      let unread = pictures === undefined
+      if (video && this.#hearsAttached) {
+        const { wavPieces } = await import('../voice/sound')
+        const sounds = await wavPieces(file, file.name.replace(VIDEO, '')).catch(() => undefined)
+        for (const sound of sounds ?? []) this.#post(conversationId, sound, hearAddress(sound.name, { conversationId }))
+        unread ||= sounds === undefined
+      }
+      if (unread) {
+        const upload: Upload = { id: ++this.#uploads, name: file.name, bytes: file.size, sent: 0, refusal: 'unread' }
+        this.#emit({ type: 'upload', conversationId, upload })
+      }
+    } finally {
+      release()
+    }
   }
 
   /** As the recordings of the screen go, so that what was said is written down beside it. */
@@ -328,7 +415,7 @@ export class LiveServer implements Connection {
       }
     } catch {
       // A sound this browser cannot read goes as any other file.
-      this.#post(conversationId, file, `/files?${new URLSearchParams({ conversation: conversationId, name: file.name })}`)
+      this.#asItIs(conversationId, file)
     } finally {
       release()
     }
@@ -347,9 +434,10 @@ export class LiveServer implements Connection {
   }
 
   #post(conversationId: string, file: File, address: string): void {
+    if (file.size <= this.#largest && file.size > PIECE) return void this.#sendPieces({ name: file.name, conversation: conversationId }, file)
     const upload: Upload = { id: ++this.#uploads, name: file.name, bytes: file.size, sent: 0 }
     const tell = (change: Partial<Upload>) => this.#emit({ type: 'upload', conversationId, upload: { ...upload, ...change } })
-    if (file.size > LARGEST_FILE) return tell({ refusal: 'tooBig' })
+    if (file.size > this.#largest) return tell({ refusal: 'tooBig' })
     tell({})
     const release = this.#hold(conversationId)
 
@@ -359,7 +447,7 @@ export class LiveServer implements Connection {
     // Comes however it ends.
     request.onloadend = () => {
       if (request.status === 201 || request.status === 200) tell({ sent: file.size, done: true })
-      else tell({ refusal: REFUSED_WITH[request.status] ?? 'server' })
+      else tell({ refusal: refusalOf(request.status) })
       release()
     }
     request.send(file)
@@ -402,6 +490,7 @@ export class LiveServer implements Connection {
       else if (frame.type === 'workspace') {
         this.#projectId = frame.workspace.project?.id
         this.#hearsAttached = frame.workspace.voice === 'on'
+        this.#largest = frame.workspace.largestFile ?? LARGEST_FILE
       }
       else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
       else if (frame.type !== 'appearance' && frame.type !== 'arranged') this.#shown.set(frame.conversationId, frame.seq)

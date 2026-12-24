@@ -5,26 +5,27 @@ use anarchy_core::{BotDefaults, Pace, Retiring, Way, now};
 use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
-    CalendarSummary, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm, FoundSkill,
-    ItemInput, Kept, LearnedSkill, LinkCard, Look, MailAccountSummary, MailList, MailMessage, Make,
-    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret,
-    ServiceProblem, SpokenLanguage, VoiceStatus,
+    CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm,
+    FoundSkill, ItemInput, Kept, LearnedSkill, LinkCard, Look, MailAccountSummary, MailList,
+    MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem,
+    ReadyBot, Secret, ServiceProblem, SheetView, SpokenLanguage, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
     ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation,
     AutomationId, AutomationPlan, BotLimits, BotUsers, BrowserId, CalendarId, Call, CallId, Chosen,
     Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine,
-    Fact, FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former,
-    Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount,
-    Language, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited,
-    MailDraft, MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Message,
-    MessageId, Mode, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
-    NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId,
-    PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote,
-    Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
-    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview,
-    Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
+    Fact, FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId,
+    Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId,
+    KindCount, Language, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
+    MailAwaited, MailDraft, MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview,
+    MemoryPage, Message, MessageId, Mode, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
+    PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet,
+    Quote, Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
+    ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
+    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait,
+    WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -35,6 +36,7 @@ use crate::{
     checkup::Check,
     places::{Pairing, Places},
     setup::{Computer, Upkeep},
+    shelf::FilesCommand,
     team_care::TeamCareCommand,
 };
 
@@ -234,6 +236,10 @@ pub(crate) enum Command {
     /// The part of every usage limit kept for the conversations of the person.
     SetKeptPercent {
         percent: u8,
+    },
+    /// What one file may weigh.
+    SetLargestFile {
+        bytes: u64,
     },
     /// What answers when the provider of the first one fails.
     SetSpare {
@@ -1110,6 +1116,9 @@ pub(crate) enum Command {
     TeamCare(TeamCareCommand),
     #[serde(untagged)]
     Meeting(MeetingCommand),
+    /// The app of files.
+    #[serde(untagged)]
+    Files(FilesCommand),
 }
 
 /// What a tab asks of the meetings of a group. Each change is told to whoever follows the
@@ -1419,6 +1428,11 @@ pub(crate) enum Payload {
     Facts(Vec<Fact>),
     Former(Vec<Former>),
     DocumentFiles(Vec<Document>),
+    FileList(FileList),
+    Sheet(SheetView),
+    CellSaved(CellSaved),
+    TextFile(TextView),
+    FileChanges(Vec<ShelfChange>),
     Imported(u32),
     Findings(Findings),
     Private(Vec<Summary>),
@@ -1890,6 +1904,9 @@ pub(crate) struct Workspace<'a> {
     /// The step the preparing of the server is at, while it is not over.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) preparing: Option<u8>,
+    /// What one file may weigh.
+    #[serde(rename = "largestFile")]
+    pub(crate) largest_file: u64,
     pub(crate) conversations: Vec<Summary>,
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
@@ -1919,6 +1936,9 @@ pub(crate) struct Workspace<'a> {
     /// Another one means the pages are to be asked for again.
     #[serde(rename = "pagesRev", skip_serializing_if = "is_zero")]
     pub(crate) pages_rev: u32,
+    /// Another one means the files are to be asked for again.
+    #[serde(rename = "filesRev", skip_serializing_if = "is_zero")]
+    pub(crate) files_rev: u32,
     /// Another one means the events are to be asked for again.
     #[serde(rename = "calendarRev", skip_serializing_if = "is_zero")]
     pub(crate) calendar_rev: u32,
@@ -2447,6 +2467,7 @@ impl Change {
             Event::Workspace
             | Event::Routines
             | Event::Items
+            | Event::Files
             | Event::Pages
             | Event::Calendar
             | Event::Mail

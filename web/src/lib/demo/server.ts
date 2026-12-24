@@ -91,6 +91,7 @@ import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routin
 import { searchIn } from './search'
 import { DemoLife, lifeThings, lifeWorkspace } from './life'
 import { DemoKept, sitesConversations, sitesWorkspace } from './sites'
+import { DemoFiles } from './files'
 import { DemoThings, thingsWorkspace } from './things'
 import { DemoTools } from './tools'
 import { demoCards, talkConversations, talkWorkspace } from './talk'
@@ -174,6 +175,7 @@ export class DemoServer implements Connection {
   #life: DemoLife
   #pages: DemoPages
   #things: DemoThings
+  #files: DemoFiles
   #forPages: DemoKept
   #board: DemoBoard
   #browser = new DemoBrowser()
@@ -243,6 +245,7 @@ export class DemoServer implements Connection {
     this.#life = new DemoLife(scene === 'life')
     this.#pages = new DemoPages(scene === 'pages')
     this.#things = new DemoThings(scene === 'things')
+    this.#files = new DemoFiles(scene === 'things')
     this.#forPages = new DemoKept(isNew)
     // The drawing names Rui, who is not in every demonstration.
     this.#general = new DemoGeneral(scene === 'day' ? 'rui' : 'nina')
@@ -678,6 +681,25 @@ export class DemoServer implements Connection {
         this.#automations = changeAutomations(this.#automations, question)
         if (question.type !== 'automations') this.#setWorkspace({ automationsRev: (this.#workspace.automationsRev ?? 0) + 1 })
         return { list: this.#automations, public: false }
+      case 'files':
+      case 'sheet':
+      case 'fileText':
+      case 'fileChanges':
+        return this.#files.answer(question)
+      case 'putFileFolder':
+      case 'removeFileFolder':
+      case 'moveFile':
+      case 'setCell':
+      case 'undoCell':
+      case 'saveText':
+      case 'restoreText': {
+        const answer = this.#files.answer(question)
+        this.#filesChanged()
+        return answer
+      }
+      case 'setLargestFile':
+        this.#setWorkspace({ largestFile: question.bytes })
+        return this.#settings
       case 'facts':
       case 'factHistory':
       case 'memoryFindings':
@@ -879,6 +901,10 @@ export class DemoServer implements Connection {
           : question.item.kind !== 'task'
         : this.#things.has(question.id)
     return ofThings ? this.#things.answer(question) : this.#board.change(question)
+  }
+
+  #filesChanged(): void {
+    this.#setWorkspace({ filesRev: (this.#workspace.filesRev ?? 0) + 1 })
   }
 
   #itemsChanged(): void {
@@ -1206,6 +1232,7 @@ export class DemoServer implements Connection {
 
   async keepFile(file: File): Promise<Item> {
     const item = this.#memory.known.keep(file)
+    this.#files.add(item.id, file)
     this.#itemsChanged()
     return item
   }

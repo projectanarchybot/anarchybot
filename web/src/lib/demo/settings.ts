@@ -161,6 +161,8 @@ const untiedNumber = {
 export function changeSettings(settings: Settings, question: SettingsQuestion): Settings {
   switch (question.type) {
     case 'settings':
+    // What the workspace says, not the settings.
+    case 'setLargestFile':
       return settings
     case 'setKey':
       return signedIn(settings, question.engine, {

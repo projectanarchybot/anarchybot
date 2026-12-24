@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { t } from '../lib/page-texts'
   import Icon from '../ui/Icon.svelte'
@@ -6,6 +7,8 @@
 
   type Props = { conversation: ConversationView }
   let { conversation }: Props = $props()
+
+  const app = useApp()
 </script>
 
 {#if conversation.uploads.length > 0}
@@ -19,7 +22,11 @@
           <IconButton icon="x" label={t.takeOut(upload.name)} size={28} iconSize={14} onclick={() => conversation.dropUpload(upload.id)} />
         {:else}
           <progress class="h-1.5 w-24 accent-blue" max={upload.bytes || 1} value={upload.sent} aria-label={upload.name}></progress>
-          <span class="w-2"></span>
+          {#if upload.stoppable}
+            <IconButton icon="x" label={t.shelf.stopSending(upload.name)} size={28} iconSize={14} onclick={() => app.cancelUpload(upload.id)} />
+          {:else}
+            <span class="w-2"></span>
+          {/if}
         {/if}
       </li>
     {/each}

@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OpenFlags, params};
+use rusqlite::{Connection, OpenFlags, params, types::FromSql};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -286,7 +286,7 @@ fn move_folders(
     relocate: &impl Fn(&str) -> Option<String>,
 ) -> rusqlite::Result<()> {
     for [list, movement, unmark] in FOLDERS {
-        for folder in column(connection, list)? {
+        for folder in column::<String>(connection, list)? {
             if let Some(new) = relocate(&folder) {
                 connection.execute(movement, params![folder, format!("{MOVED}{new}")])?;
             }
@@ -296,7 +296,7 @@ fn move_folders(
     Ok(())
 }
 
-fn column(connection: &Connection, sql: &str) -> rusqlite::Result<Vec<String>> {
+pub(crate) fn column<T: FromSql>(connection: &Connection, sql: &str) -> rusqlite::Result<Vec<T>> {
     let mut query = connection.prepare(sql)?;
     let found = query.query_map([], |row| row.get(0))?;
     found.collect()
@@ -354,7 +354,7 @@ mod tests {
         let mut connection = Connection::open_in_memory()?;
         migrate(&mut connection)?;
 
-        let found = column(
+        let found = column::<String>(
             &connection,
             "SELECT m.name || '.' || c.name FROM pragma_table_list AS m,
                  pragma_table_info(m.name) AS c
@@ -412,7 +412,7 @@ mod tests {
 
         connection.execute_batch(LEFT_HERE)?;
 
-        let seen = column(
+        let seen = column::<String>(
             &connection,
             "SELECT ifnull(seen, '-') FROM waits ORDER BY watch",
         )?;

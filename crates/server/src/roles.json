@@ -1,5 +1,12 @@
 {
   "viewer": [
+    {"type": "files"},
+    {"type": "putFileFolder", "id": "a", "name": "a"},
+    {"type": "removeFileFolder", "id": "a"},
+    {"type": "moveFile", "fileId": "a"},
+    {"type": "sheet", "fileId": "a", "tab": 0, "from": 0, "count": 10, "comma": true},
+    {"type": "fileText", "fileId": "a"},
+    {"type": "fileChanges", "fileId": "a"},
     {"type": "mute", "kind": "bot", "id": "a", "lasting": "hour"},
     {"type": "shelve", "agentId": "a", "folderId": null},
     {"type": "hide", "agentIds": ["a"], "hidden": true},
@@ -67,6 +74,10 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "setCell", "fileId": "a", "tab": 0, "row": 0, "column": 0, "value": "1", "comma": true},
+    {"type": "undoCell", "fileId": "a", "comma": true},
+    {"type": "saveText", "fileId": "a", "text": "a", "base": 0},
+    {"type": "restoreText", "fileId": "a", "seq": 0},
     {"type": "setBotPeople", "agentId": "a", "audience": "chosen", "people": [{"id": "a", "changes": true}]},
     {"type": "setShare", "share": "shopping", "on": true},
     {"type": "pause", "agentIds": ["a"], "until": 1},
@@ -250,6 +261,7 @@
     {"type": "setLimit", "limitUsd": null},
     {"type": "setDayLimit", "limitUsd": null},
     {"type": "setKeptPercent", "percent": 0},
+    {"type": "setLargestFile", "bytes": 26214400},
     {"type": "setSpare", "spare": null},
     {"type": "setLinkCards", "on": false},
     {"type": "accountLimits"},

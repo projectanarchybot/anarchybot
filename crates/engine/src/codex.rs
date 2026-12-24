@@ -257,6 +257,7 @@ impl CodexServer {
         self.shared
             .with_links(|links| links.conversations.insert(thread_id.clone(), sender))?;
         Ok(CodexConversation {
+            shown: Vec::new(),
             shared: Arc::clone(&self.shared),
             thread_id,
             notes,
@@ -579,9 +580,16 @@ pub struct CodexConversation {
     effort: Option<&'static str>,
     /// The requests still waiting, by the name they were told by.
     asked: HashMap<String, Waiting>,
+    /// The pictures the next turn is given.
+    shown: Vec<PathBuf>,
 }
 
 impl CodexConversation {
+    /// Gives these pictures with what the next turn is asked.
+    pub fn show(&mut self, pictures: Vec<PathBuf>) {
+        self.shown = pictures;
+    }
+
     /// The id that [`CodexOptions::resume`] takes to continue this conversation later.
     #[must_use]
     pub fn thread_id(&self) -> &str {
@@ -702,12 +710,12 @@ impl Conversation for CodexConversation {
         if lock(&self.turn_id).is_some() {
             return Err(EngineError::TurnInProgress);
         }
+        let shown = std::mem::take(&mut self.shown);
         let params = TurnParams {
             thread_id: &self.thread_id,
-            input: [TextInput {
-                kind: "text",
-                text: prompt,
-            }],
+            input: std::iter::once(Input::Text { text: prompt })
+                .chain(shown.iter().map(|path| Input::LocalImage { path }))
+                .collect(),
             effort: self.effort,
         };
         let started: TurnStarted = self.shared.call("turn/start", &params).await?;
@@ -725,7 +733,7 @@ impl Conversation for CodexConversation {
             thread_id: &self.thread_id,
             expected_turn_id: &turn_id,
             client_user_message_id: id,
-            input: [TextInput { kind: "text", text }],
+            input: [Input::Text { text }],
         };
         let line = encode(&Request {
             jsonrpc: None,
@@ -931,7 +939,7 @@ struct DynamicTool<'a> {
 #[serde(rename_all = "camelCase")]
 struct TurnParams<'a> {
     thread_id: &'a str,
-    input: [TextInput<'a>; 1],
+    input: Vec<Input<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     effort: Option<&'a str>,
 }
@@ -944,14 +952,20 @@ struct SteerParams<'a> {
     expected_turn_id: &'a str,
     /// Comes back in the item of the message, when the turn takes it.
     client_user_message_id: &'a str,
-    input: [TextInput<'a>; 1],
+    input: [Input<'a>; 1],
 }
 
+/// One thing of what a turn is given.
 #[derive(Serialize)]
-struct TextInput<'a> {
-    #[serde(rename = "type")]
-    kind: &'static str,
-    text: &'a str,
+#[serde(tag = "type", rename_all = "camelCase")]
+enum Input<'a> {
+    Text {
+        text: &'a str,
+    },
+    /// A picture of the disk, which the model sees without a tool that reads files.
+    LocalImage {
+        path: &'a Path,
+    },
 }
 
 #[derive(Serialize)]

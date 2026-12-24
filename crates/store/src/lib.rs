@@ -74,6 +74,7 @@ mod search;
 mod secrets;
 mod shares;
 mod sharing;
+mod shelf;
 mod sites;
 mod skills;
 mod spending;
@@ -86,6 +87,7 @@ mod trust;
 mod turns;
 mod types;
 mod unkept;
+mod uploads;
 mod usage;
 mod waits;
 mod watches;
@@ -183,6 +185,10 @@ pub use search::{Found, Transcript, Within};
 pub use secrets::{Sealed, SecretSummary};
 pub use shares::Share;
 pub use sharing::{Arrival, Arriving, free as free_name};
+pub use shelf::{
+    ChangedBy, FileList, FilesAsked, Kept as KeptFile, NewChange, ShelfChange, ShelfFile,
+    ShelfFolder,
+};
 pub use sites::{CardKept, PersonalData, SitePassword, SiteSecret};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
@@ -199,16 +205,17 @@ pub use types::{
     Audience, AutomationId, AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind,
     CallId, Care, Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId,
     Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every,
-    Exact, FactSubject, Failure, FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId,
-    GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId, Language, Learned, Line,
-    LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId, MeetingPart, MeetingState,
-    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona,
-    Place, PointKind, Profile, Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyToStart,
-    Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site, SitePasswordId, SkillIcon,
-    SkillId, SourceError, SourceKind, Stage, StartedTurn, Step, StepKind, StepStatus, Subject,
-    SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
-    WaitId, Why,
+    Exact, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind, FlowId, FlowRunId,
+    FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId, Language, Learned,
+    Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId, MeetingPart,
+    MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId,
+    PersonId, Persona, Place, PointKind, Profile, Project, ProjectId, ProposalId, Proposed,
+    ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
+    SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, StartedTurn, Step,
+    StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId,
+    TurnResult, TurnState, Usage, WaitId, Why,
 };
+pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};
 pub use watches::{News, Price, Trouble, Watch, WatchKind, WatchState};

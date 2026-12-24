@@ -57,6 +57,7 @@
   // Only for who opens them: their apps are off the bar until put there.
   const ofLife = {
     money: lazy(() => import('./things/MoneyPage.svelte')),
+    files: lazy(() => import('./files/FilesPage.svelte')),
     lists: lazy(() => import('./things/ListsPage.svelte')),
     health: lazy(() => import('./things/HealthPage.svelte')),
     paginas: lazy(() => import('./live-pages/PagesPage.svelte')),
@@ -225,7 +226,7 @@
       {:else if app.route.page === 'memory' || app.route.page === 'about'}
         <!-- Who only reads is not told what is known of anybody, and reads the pages. -->
         {@render memory(workspace)}
-      {:else if app.route.page === 'money' || app.route.page === 'lists' || app.route.page === 'health' || app.route.page === 'paginas'}
+      {:else if app.route.page === 'money' || app.route.page === 'lists' || app.route.page === 'health' || app.route.page === 'paginas' || app.route.page === 'files'}
         {#await ofLife[app.route.page]() then { default: Page }}<Page {workspace} />{/await}
       {:else if app.route.page === 'prontos'}
         {#await readyPage() then { default: ReadyPage }}<ReadyPage {workspace} />{/await}

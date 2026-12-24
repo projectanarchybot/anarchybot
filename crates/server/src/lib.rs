@@ -37,6 +37,7 @@ mod roles;
 mod session;
 mod settings;
 mod setup;
+mod shelf;
 mod space;
 mod tailnet;
 mod talking;

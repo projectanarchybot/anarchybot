@@ -1339,6 +1339,17 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
     };
     let text = params["input"][0]["text"].as_str();
     let (prompt, day) = without_the_day(text.unwrap_or_default());
+    // `seen` answers with the names of the pictures the turn was given.
+    let seen = params["input"].as_array().map(|input| {
+        let pictures = input.iter().filter(|one| one["type"] == "localImage");
+        let names =
+            pictures.filter_map(|one| Path::new(one["path"].as_str()?).extension()?.to_str());
+        format!("echo seen: {}", names.collect::<Vec<_>>().join(" "))
+    });
+    let prompt = match &seen {
+        Some(seen) if prompt.lines().any(|line| line == "seen") => seen,
+        _ => prompt,
+    };
     let end = Turn {
         prompt,
         day,

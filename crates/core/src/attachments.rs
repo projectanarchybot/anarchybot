@@ -13,19 +13,32 @@ use anarchy_store::{
     Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, MessageId, PersonId,
     StoreError, make_folder, open_to_agents,
 };
-use tokio::{fs::File, io::AsyncWriteExt};
+use tokio::{
+    fs::File,
+    io::{AsyncReadExt, AsyncWriteExt},
+};
 
 use crate::{Core, CoreError, Event, Inner, now, prompt::marked};
 
 /// What one file may weigh.
 pub const LARGEST_FILE: u64 = 25 * 1024 * 1024;
 /// Where files are while they arrive. No conversation id has a dot.
-const INCOMING: &str = ".incoming";
+pub(crate) const INCOMING: &str = ".incoming";
 /// How long a file waits for the conversation it was sent ahead of.
 const ORPHANS_WAIT_MS: i64 = 24 * 60 * 60 * 1000;
 /// Enough of a file to tell what it is.
 const HEAD: usize = 8 * 1024;
+const ONLY_BY_A_COPY: &str = "  (A HEIC photo your file tool may not open: look at the .jpg of \
+    the same name. Without one, say you cannot see it.)\n";
+const ONLY_BY_FRAMES: &str = "  (A video you cannot play: look at the still frames named after it \
+    and at what was heard in it. Without them, say you cannot see or hear it.)\n";
+/// What a turn is shown of pictures, so that it does not grow without end.
+const MOST_PICTURES: usize = 10;
+const LARGEST_PICTURE: i64 = 20 * 1024 * 1024;
+/// Past this a PDF is kept without its pages being counted, which takes it whole into memory.
+const COUNTED: u64 = 64 * 1024 * 1024;
 const LONGEST_NAME: usize = 200;
+const LONGEST_ENDING: usize = 10;
 /// Two minutes of the recordings of the page, which are 32,000 bytes a second.
 const LONG_RECORDING: i64 = 2 * 60 * 32_000;
 /// What comes with the words of a long one.
@@ -35,6 +48,34 @@ const LONG_RECORDING_ASKS: &str = "This is a long recording. Its words follow. A
 #[derive(Debug)]
 pub(crate) struct Files {
     folder: PathBuf,
+}
+
+impl Upload {
+    /// A file whose pieces all arrived, to be kept as one sent whole.
+    pub(crate) async fn whole(
+        conversation_id: Option<ConversationId>,
+        by: PersonId,
+        name: &str,
+        path: PathBuf,
+        limit: u64,
+    ) -> Result<Self, CoreError> {
+        let mut file = File::open(&path).await?;
+        let mut head = Vec::new();
+        (&mut file).take(HEAD as u64).read_to_end(&mut head).await?;
+        let bytes = file.metadata().await?.len();
+        Ok(Self {
+            conversation_id,
+            by,
+            name: shown(name),
+            file,
+            temporary: Temporary(path),
+            bytes,
+            limit,
+            head,
+            heard: None,
+            said_in: None,
+        })
+    }
 }
 
 /// A file being received. Dropped before it is kept, it leaves nothing behind.
@@ -47,6 +88,8 @@ pub struct Upload {
     file: File,
     temporary: Temporary,
     bytes: u64,
+    /// What it may weigh.
+    limit: u64,
     head: Vec<u8>,
     /// Set for a recording that was heard before being kept.
     pub(crate) heard: Option<String>,
@@ -68,7 +111,7 @@ impl Upload {
     pub(crate) async fn arrived(&mut self) -> Result<Attachment, CoreError> {
         self.file.flush().await?;
         let (kind, extension) = detect(&self.head);
-        let pages = if extension == "pdf" {
+        let pages = if extension == "pdf" && self.bytes <= COUNTED {
             pages_of(&tokio::fs::read(&self.temporary.0).await?)
         } else {
             None
@@ -95,10 +138,10 @@ impl Upload {
 
     /// # Errors
     ///
-    /// Fails when the file grows past [`LARGEST_FILE`] or cannot be written.
+    /// Fails when the file grows past what the server lets in or cannot be written.
     pub async fn write(&mut self, piece: &[u8]) -> Result<(), CoreError> {
         self.bytes += piece.len() as u64;
-        if self.bytes > LARGEST_FILE {
+        if self.bytes > self.limit {
             return Err(CoreError::TooBig);
         }
         let wanted = HEAD.saturating_sub(self.head.len()).min(piece.len());
@@ -213,6 +256,11 @@ impl Files {
             let path = self.path(conversation_id, attachment);
             // Writing to a string never fails.
             let _ = writeln!(told, "- \"{name}\" ({kind}): {}", path.display());
+            match attachment.extension.as_str() {
+                "heic" => told.push_str(ONLY_BY_A_COPY),
+                "mp4" | "mov" | "webm" => told.push_str(ONLY_BY_FRAMES),
+                _ => {}
+            }
             if let Some(heard) = &attachment.heard {
                 if attachment.bytes > LONG_RECORDING {
                     told.push_str(LONG_RECORDING_ASKS);
@@ -224,13 +272,41 @@ impl Files {
         told
     }
 
+    /// The pictures among the files [`Files::told`] tells of, the latest ones of those a model sees.
+    pub(crate) fn pictures(
+        &self,
+        conversation_id: &ConversationId,
+        files: &[Attached],
+        all: bool,
+    ) -> Vec<PathBuf> {
+        let mut pictures: Vec<_> = files
+            .iter()
+            .rev()
+            .filter(|file| all || file.is_new)
+            .map(|file| &file.attachment)
+            .filter(|file| {
+                file.kind == AttachmentKind::Image
+                    && file.made.is_none()
+                    && file.bytes <= LARGEST_PICTURE
+            })
+            .take(MOST_PICTURES)
+            .map(|file| self.path(conversation_id, file))
+            .collect();
+        pictures.reverse();
+        pictures
+    }
+
     /// Removes what no attachment accounts for: cut uploads and what was forgotten.
-    fn sweep(&self, kept: &HashSet<String>) -> io::Result<()> {
-        match fs::remove_dir_all(self.folder.join(INCOMING)) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            _ => {}
+    fn sweep(&self, kept: &HashSet<String>, sending: &HashSet<String>) -> io::Result<()> {
+        let incoming = self.folder.join(INCOMING);
+        fs::create_dir_all(&incoming)?;
+        for file in fs::read_dir(&incoming)? {
+            let file = file?.path();
+            let name = file.file_name().and_then(|name| name.to_str());
+            if !name.is_some_and(|name| sending.contains(name)) {
+                fs::remove_file(&file)?;
+            }
         }
-        fs::create_dir_all(self.folder.join(INCOMING))?;
         for conversation in fs::read_dir(&self.folder)? {
             let conversation = conversation?.path();
             if conversation.ends_with(INCOMING) {
@@ -258,8 +334,10 @@ impl Inner {
             .sweep_attachments(now() - ORPHANS_WAIT_MS)
             .await?;
         let kept: HashSet<_> = kept.iter().map(AttachmentId::to_string).collect();
+        let sending = self.store.sweep_uploads(now() - ORPHANS_WAIT_MS).await?;
+        let sending: HashSet<_> = sending.into_iter().collect();
         let files = Files::new(self.files.folder.clone());
-        tokio::task::spawn_blocking(move || files.sweep(&kept))
+        tokio::task::spawn_blocking(move || files.sweep(&kept, &sending))
             .await
             .map_err(|_| StoreError::Stopped)??;
         self.changes
@@ -314,6 +392,12 @@ impl Inner {
             self.files.remove(&conversation_id, &attachment).await?;
             return Err(error);
         }
+        if let Some((read, _)) = &read {
+            self.index_text(&attachment.id, read.clone()).await?;
+        } else if attachment.kind == AttachmentKind::Text {
+            self.index_text(&attachment.id, path).await?;
+        }
+        self.tell(Event::Files);
         self.tell_attachments(conversation_id).await
     }
 }
@@ -364,6 +448,7 @@ impl Core {
             file,
             temporary: Temporary(path),
             bytes: 0,
+            limit: self.largest_file().await?,
             head: Vec::new(),
             heard: None,
             said_in: None,
@@ -399,7 +484,11 @@ impl Core {
             tokio::fs::remove_file(&path).await?;
             return Err(error.into());
         }
+        if attachment.kind == AttachmentKind::Text {
+            self.inner.index_text(&attachment.id, path).await?;
+        }
         self.inner.rescheduled.notify_one();
+        self.inner.tell(Event::Files);
         self.inner.tell_attachments(conversation_id).await?;
         Ok(attachment)
     }
@@ -451,6 +540,7 @@ impl Core {
         if let Some(removed) = removed {
             let path = self.inner.files.path(&conversation_id, &removed);
             remove_if_there(&path).await?;
+            self.inner.tell(Event::Files);
             self.inner.tell_attachments(conversation_id).await?;
         }
         Ok(())
@@ -464,13 +554,19 @@ async fn remove_if_there(path: &Path) -> io::Result<()> {
     }
 }
 
-/// A name as it is shown: what the person typed, without what cannot be seen.
+/// A name as it is shown: what the person typed, without what cannot be seen. A long one is cut
+/// before its ending, which says what the file is.
 fn shown(name: &str) -> String {
-    let name: String = name
-        .chars()
-        .filter(|one| !one.is_control())
-        .take(LONGEST_NAME)
-        .collect();
+    let mut name: Vec<char> = name.chars().filter(|one| !one.is_control()).collect();
+    if name.len() > LONGEST_NAME {
+        let ending = name.iter().rposition(|one| *one == '.');
+        let kept = ending
+            .map(|at| name.len() - at)
+            .filter(|length| *length <= LONGEST_ENDING)
+            .unwrap_or(0);
+        name.drain(LONGEST_NAME - kept..name.len() - kept);
+    }
+    let name: String = name.into_iter().collect();
     if name.trim().is_empty() {
         "file".to_owned()
     } else {
@@ -501,6 +597,18 @@ fn detect(head: &[u8]) -> (AttachmentKind, &'static str) {
             ..,
         ] => (Image, "webp"),
         [b'%', b'P', b'D', b'F', b'-', ..] => (Other, "pdf"),
+        // A container of ISO tells what it is by its brand.
+        [_, _, _, _, b'f', b't', b'y', b'p', a, b, c, d, ..] => match &[*a, *b, *c, *d] {
+            b"heic" | b"heix" | b"heif" | b"hevc" | b"mif1" | b"msf1" => (Other, "heic"),
+            b"qt  " => (Other, "mov"),
+            b"isom" | b"iso2" | b"iso5" | b"mp41" | b"mp42" | b"avc1" | b"M4V " | b"dash" => {
+                (Other, "mp4")
+            }
+            _ => (Other, "bin"),
+        },
+        [0x1a, 0x45, 0xdf, 0xa3, ..] if head.windows(4).any(|four| four == b"webm") => {
+            (Other, "webm")
+        }
         _ if is_text(head) => (Text, "txt"),
         _ => (Other, "bin"),
     }
@@ -563,6 +671,19 @@ mod tests {
             (b"\xff\xfe\xfd", AttachmentKind::Other),
         ] {
             assert_eq!(detect(head).0, kind, "{:?}", &head[..head.len().min(12)]);
+        }
+    }
+
+    #[test]
+    fn photos_and_videos_of_containers_are_told_by_their_brand() {
+        for (head, extension) in [
+            (&b"\0\0\0\x18ftypheic"[..], "heic"),
+            (b"\0\0\0\x20ftypisom", "mp4"),
+            (b"\0\0\0\x14ftypqt  ", "mov"),
+            (b"\0\0\0\x18ftypzzzz", "bin"),
+            (b"\x1a\x45\xdf\xa3\x42\x82\x84webm", "webm"),
+        ] {
+            assert_eq!(detect(head), (AttachmentKind::Other, extension));
         }
     }
 
