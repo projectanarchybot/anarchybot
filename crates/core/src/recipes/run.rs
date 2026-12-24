@@ -40,7 +40,7 @@ struct Kept {
     recipe: Recipe,
     agent: AgentId,
     /// The turn that proposed it, which is not compared with it.
-    made: i64,
+    made: TurnId,
     /// The values of the last run.
     last: Option<Vec<String>>,
     failures: u8,
@@ -108,7 +108,7 @@ impl Inner {
         let kept = Kept {
             recipe,
             agent: routine.plan.agent_id.clone(),
-            made: turn.0,
+            made: turn,
             last: Some(now),
             failures: 0,
             checks_done: 0,
@@ -140,7 +140,7 @@ impl Inner {
         if !routine.learned.as_ref().is_some_and(active) {
             return Ok(None);
         }
-        let Some(mut held) = self.held(routine.plan.id.clone()).await? else {
+        let Some(mut held) = self.recipe_held(routine.plan.id.clone()).await? else {
             return Ok(None);
         };
         let at = now();
@@ -151,7 +151,7 @@ impl Inner {
             return Ok(None);
         };
         if !self.permitted(routine, &held.kept.recipe, today).await {
-            self.leave(held).await?;
+            self.leave_recipe(held).await?;
             return Ok(None);
         }
         let run = self.run_recipe(&held, today).await;
@@ -164,7 +164,7 @@ impl Inner {
             held.learned.called += 1;
             held.kept.last = Some(values);
             held.kept.failures = 0;
-            self.keep(held).await?;
+            self.keep_held_recipe(held).await?;
             return Ok(None);
         }
         let answer = match outcome {
@@ -214,7 +214,7 @@ impl Inner {
         held.learned.free += 1;
         held.kept.last = Some(values);
         held.kept.failures = 0;
-        self.keep(held).await?;
+        self.keep_held_recipe(held).await?;
         self.tell(Event::Workspace);
         if let Some((_, text)) = answer {
             let happened = Happened::Ended {
@@ -244,7 +244,7 @@ impl Inner {
         answer: String,
         cost: f64,
     ) -> Result<(), CoreError> {
-        let Some(mut held) = self.held(routine).await? else {
+        let Some(mut held) = self.recipe_held(routine).await? else {
             return Ok(());
         };
         let due = match held.learned.state {
@@ -252,7 +252,7 @@ impl Inner {
             LearnedState::Active => held.learned.check_at.is_some_and(|check| check <= began),
             LearnedState::Left | LearnedState::Undone => false,
         };
-        if !due || held.kept.made == turn.0 {
+        if !due || held.kept.made == turn {
             return Ok(());
         }
         let Some(today) = today(&held.routine) else {
@@ -262,7 +262,7 @@ impl Inner {
             .permitted(&held.routine, &held.kept.recipe, today)
             .await
         {
-            return self.leave(held).await;
+            return self.leave_recipe(held).await;
         }
         let Some((outcome, values)) = self.run_recipe(&held, today).await else {
             return self.failed(held).await;
@@ -271,7 +271,7 @@ impl Inner {
         let at = now();
         match outcome.agrees(quiet, &answer) {
             None => {}
-            Some(false) => return self.leave(held).await,
+            Some(false) => return self.leave_recipe(held).await,
             Some(true) => {
                 held.kept.failures = 0;
                 if cost > 0.0 {
@@ -295,10 +295,10 @@ impl Inner {
                 }
             }
         }
-        self.keep(held).await
+        self.keep_held_recipe(held).await
     }
 
-    async fn held(&self, routine: RoutineId) -> Result<Option<Held>, CoreError> {
+    async fn recipe_held(&self, routine: RoutineId) -> Result<Option<Held>, CoreError> {
         let Some(recipe) = self.store.recipe(routine.clone()).await? else {
             return Ok(None);
         };
@@ -316,7 +316,7 @@ impl Inner {
         }))
     }
 
-    async fn keep(&self, held: Held) -> Result<(), CoreError> {
+    async fn keep_held_recipe(&self, held: Held) -> Result<(), CoreError> {
         let recipe = written(held.id, &held.kept, held.learned);
         if self.store.keep_recipe(held.routine.plan.id, recipe).await? {
             self.tell(Event::Routines);
@@ -324,19 +324,19 @@ impl Inner {
         Ok(())
     }
 
-    async fn leave(&self, mut held: Held) -> Result<(), CoreError> {
+    async fn leave_recipe(&self, mut held: Held) -> Result<(), CoreError> {
         held.learned.state = LearnedState::Left;
         held.learned.notice = false;
-        self.keep(held).await
+        self.keep_held_recipe(held).await
     }
 
     async fn failed(&self, mut held: Held) -> Result<(), CoreError> {
         held.kept.failures += 1;
         held.learned.checks.clear();
         if held.kept.failures >= FAILURES {
-            return self.leave(held).await;
+            return self.leave_recipe(held).await;
         }
-        self.keep(held).await
+        self.keep_held_recipe(held).await
     }
 
     /// Whether the bot could still make each of these readings by itself at this very moment.
