@@ -456,7 +456,7 @@ impl Inner {
         arguments: &Value,
     ) -> ToolReply {
         let (mut reply, problem) = server.call(tool, arguments).await;
-        if reply.ok || problem == Some(KeyedProblem::Refused) {
+        if reply.ok || problem.is_some_and(KeyedProblem::is_of_the_key) {
             let error = (!reply.ok).then_some(ConnectorError::Refused);
             let changed = std::mem::replace(&mut link.seen().error, error) != error;
             if changed {
@@ -763,9 +763,8 @@ impl Core {
                 Server::Keyed(server) => {
                     let tried = server.check().await;
                     let problem = tried.first().and_then(|(_, problem)| *problem);
-                    link.known(
-                        (problem == Some(KeyedProblem::Refused)).then_some(ConnectorError::Refused),
-                    );
+                    let refused = problem.is_some_and(KeyedProblem::is_of_the_key);
+                    link.known(refused.then_some(ConnectorError::Refused));
                     matches!(problem, Some(KeyedProblem::Offline | KeyedProblem::Slow))
                 }
                 Server::Mcp(_) => {

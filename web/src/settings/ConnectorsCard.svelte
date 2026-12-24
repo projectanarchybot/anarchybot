@@ -25,8 +25,14 @@
 
   const waits = ({ error }: Connector): boolean => error === 'signIn' || error === 'signInAgain'
 
-  function detail({ error, tools }: Connector): string {
+  /** A key that stopped is put right by typing another. */
+  const swaps = ({ byKey, error }: Connector): boolean => byKey !== undefined && error === 'refused'
+
+  function detail(connector: Connector): string {
+    const { error, tools, byKey } = connector
+    if (swaps(connector)) return t.connectors.keyed.keyRefused
     if (error) return t.connectors.errors[error]
+    if (byKey) return t.connectors.keyed.only(byKey.reads.length)
     return tools === undefined ? '' : t.connectors.tools(tools)
   }
 
@@ -46,6 +52,8 @@
         {#snippet end()}
           {#if waits(connector)}
             <Button class="h-9 px-3.5 max-mid:h-11" aria-label={`${t.connectors.signIn}: ${connector.name}`} onclick={() => (signingIn = connector.id)}>{t.connectors.signIn}</Button>
+          {:else if swaps(connector)}
+            <Button class="h-9 px-3.5 max-mid:h-11" aria-label={`${t.connectors.keyed.swap}: ${connector.name}`} onclick={() => (editing = connector)}>{t.connectors.keyed.swap}</Button>
           {:else}
             <Switch aria-label={t.connectors.turn(connector.name)} bind:checked={() => connector.on, (on) => turn(connector, on)} />
           {/if}

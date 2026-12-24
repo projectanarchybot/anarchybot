@@ -1,6 +1,7 @@
 /** The settings of the made-up computer, changed as the server would change them. */
 import { Refusal, type AccountInfo, type CliEngine, type MovePlan, type Notices, type ServiceReport, type Settings, type SettingsQuestion } from '../protocol'
 import { offersSignIn } from '../../engines/signIn'
+import { ENDING_KEY } from './keyed'
 
 const DAY = 86_400_000
 
@@ -210,9 +211,12 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
       const { id, name, address, on } = question
       if (address === SILENT_ADDRESS) throw new Refusal('offline')
       const before = settings.connectors.find((one) => one.id === id)
-      const error = address === REFUSED_ADDRESS ? ('refused' as const) : address === TYPED_CLIENT_ADDRESS ? ('signIn' as const) : before?.error
+      const refused = address === REFUSED_ADDRESS || question.key === ENDING_KEY
+      // Another key is tried again, so what the old one was told is forgotten.
+      const error = refused ? ('refused' as const) : address === TYPED_CLIENT_ADDRESS ? ('signIn' as const) : question.key && question.byKey ? undefined : before?.error
       const tools = error ? undefined : (before?.tools ?? 2)
-      return { ...settings, connectors: replaced(settings.connectors, { id, name, address, on, tools, error, signedIn: before?.signedIn }) }
+      const byKey = question.byKey ?? before?.byKey
+      return { ...settings, connectors: replaced(settings.connectors, { id, name, address, on, tools, error, signedIn: before?.signedIn, byKey }) }
     }
     // The demo server knows which one is being signed in.
     case 'finishSignIn':

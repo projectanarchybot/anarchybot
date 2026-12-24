@@ -12,6 +12,9 @@ pub struct ReadyService {
     /// The header its key goes in. Without one, `Authorization: Bearer`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub header: Option<&'static str>,
+    /// The page of the service where keys are made, as its documentation gives it.
+    #[serde(rename = "keysAt", skip_serializing_if = "Option::is_none")]
+    pub keys_at: Option<&'static str>,
     pub reads: &'static [ReadyRead],
 }
 
@@ -33,6 +36,7 @@ pub const READY_SERVICES: [ReadyService; 4] = [
         name: "Hostinger",
         address: "https://developers.hostinger.com",
         header: None,
+        keys_at: Some("https://hpanel.hostinger.com/profile/api"),
         reads: &[
             read(
                 "subscriptions",
@@ -62,6 +66,7 @@ pub const READY_SERVICES: [ReadyService; 4] = [
         name: "Cloudflare",
         address: "https://api.cloudflare.com/client/v4",
         header: None,
+        keys_at: Some("https://dash.cloudflare.com/?to=/:account/settings/profile/api-tokens"),
         reads: &[
             read("accounts", "/accounts", "Accounts, with their ids."),
             read("sites", "/zones", "Sites and the state of each."),
@@ -82,6 +87,7 @@ pub const READY_SERVICES: [ReadyService; 4] = [
         name: "DigitalOcean",
         address: "https://api.digitalocean.com",
         header: None,
+        keys_at: None,
         reads: &[
             read(
                 "balance",
@@ -101,6 +107,7 @@ pub const READY_SERVICES: [ReadyService; 4] = [
         name: "Asaas",
         address: "https://api.asaas.com",
         header: Some("access_token"),
+        keys_at: Some("https://www.asaas.com/customerApiAccessToken/index"),
         reads: &[
             read("balance", "/v3/finance/balance", "Money in the account."),
             read(
@@ -144,6 +151,11 @@ mod tests {
             let address = Address::parse(service.address);
             assert!(
                 address.is_ok_and(|at| at.is_encrypted() && at.is_of_the_web()),
+                "{}",
+                service.key
+            );
+            assert!(
+                service.keys_at.is_none_or(|at| at.starts_with("https://")),
                 "{}",
                 service.key
             );

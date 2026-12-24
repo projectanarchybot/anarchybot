@@ -4,22 +4,37 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import Icon from './Icon.svelte'
+  import { more } from './moreIcons'
 
   type Props = {
     label: string
     /** What was refused, said under the control. */
     error?: string
+    /** Read before typing: under the label, over the control. */
+    help?: string
+    /** The refusal has a sign before it. */
+    marked?: boolean
     /** Takes the attributes that tie the control to its label and error. */
     children: Snippet<[FieldAttributes]>
   }
-  let { label, error, children }: Props = $props()
+  let { label, error, help, marked = false, children }: Props = $props()
 
   const id = $props.id()
   const errorId = `${id}-error`
+  const helpId = `${id}-help`
+  const describedBy = $derived([help !== undefined && helpId, error !== undefined && errorId].filter(Boolean).join(' ') || undefined)
 </script>
 
 <div class="flex flex-col gap-2">
-  <label class="font-medium" for={id}>{label}</label>
-  {@render children({ id, 'aria-invalid': error !== undefined, 'aria-describedby': error === undefined ? undefined : errorId })}
-  {#if error !== undefined}<p class="text-13 text-red-ink" id={errorId} role="alert">{error}</p>{/if}
+  <div class="flex flex-col">
+    <label class="font-medium" for={id}>{label}</label>
+    {#if help !== undefined}<p class="text-13 text-muted" id={helpId}>{help}</p>{/if}
+  </div>
+  {@render children({ id, 'aria-invalid': error !== undefined, 'aria-describedby': describedBy })}
+  {#if error !== undefined}
+    <p class={['text-13 text-red-ink', marked && 'flex items-start gap-2']} id={errorId} role="alert">
+      {#if marked}<Icon name={more.triangleAlert} size={16} />{/if}<span class="min-w-0">{error}</span>
+    </p>
+  {/if}
 </div>

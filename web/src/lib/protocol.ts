@@ -1662,6 +1662,8 @@ export type Connector = {
   error?: 'offline' | 'refused' | 'signIn' | 'signInAgain'
   /** It signed in, and can leave. */
   signedIn?: true
+  /** Of a service that is only looked at, by its key, which is never sent. */
+  byKey?: ByKey
 }
 
 /** How a service is read by its key: in `header`, or as `Authorization: Bearer` without one. */
@@ -1671,12 +1673,12 @@ export type ByKey = { header?: string; reads: KeyedRead[] }
 export type KeyedRead = { name: string; path: string; brings: string }
 
 /** A service offered ready, with everything but its key. */
-export type ReadyService = ByKey & { key: string; name: string; address: string }
+export type ReadyService = ByKey & { key: string; name: string; address: string; keysAt?: string }
 
 /** What one read gave when it was tried: nothing wrong without `problem`. */
 export type TriedRead = {
   name: string
-  problem?: 'offline' | 'slow' | 'refused' | 'busy' | 'moved' | 'missing' | 'failing' | 'shape'
+  problem?: 'offline' | 'slow' | 'refused' | 'forbidden' | 'busy' | 'moved' | 'missing' | 'failing' | 'shape'
 }
 
 /** What the person does next to sign in to a connector: follows `path` to `host`, or types a client registered to come back to `redirect`. */

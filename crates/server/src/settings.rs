@@ -235,6 +235,9 @@ fn connector(connector: Connector) -> ConnectorInfo {
         tools: connector.tools,
         error: connector.error,
         signed_in: connector.signed_in,
+        by_key: connector
+            .by_key
+            .and_then(|by_key| serde_json::from_str(&by_key).ok()),
     }
 }
 
