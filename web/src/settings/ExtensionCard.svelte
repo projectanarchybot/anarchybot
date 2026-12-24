@@ -29,9 +29,10 @@
   <div role="status">
     {#if pairing}
       <div class="flex min-h-13 items-center gap-2 rounded-[18px] bg-field py-1.5 pr-1.5 pl-3.5">
-        <p class="flex min-w-0 flex-1 items-baseline gap-2">
+        <!-- Read and typed as it is: all of it is shown. -->
+        <p class="flex min-w-0 flex-1 flex-col">
           <span class="text-13 text-muted">{t.extension.address}</span>
-          <span class="truncate font-semibold">{pairing.url}</span>
+          <span class="font-semibold break-all">{pairing.url}</span>
         </p>
         <CopyButton text={pairing.url ?? ''} />
       </div>
