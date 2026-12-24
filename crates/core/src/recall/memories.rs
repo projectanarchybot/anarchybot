@@ -6,7 +6,7 @@ use std::{
     collections::{HashMap, HashSet},
 };
 
-use anarchy_store::{Having, KeptRow, Looked, Reach, Store, StoreError};
+use anarchy_store::{Having, KeptRow, Looked, Searcher, Store, StoreError};
 use jiff::civil::Date;
 
 use super::{names, rarity, words};
@@ -138,7 +138,7 @@ fn join(into: &mut Vec<i64>, more: Vec<i64>) {
 /// Looks again for words that gained ways of being written, adding where those are.
 async fn widen(
     store: &Store,
-    reach: &Reach,
+    searcher: &Searcher,
     looked: &mut Looked,
     more: Vec<(usize, Vec<String>)>,
 ) -> Result<(), StoreError> {
@@ -146,7 +146,7 @@ async fn widen(
         return Ok(());
     }
     let (at, forms): (Vec<_>, Vec<_>) = more.into_iter().unzip();
-    let found = store.look_for(reach.clone(), forms).await?;
+    let found = store.look_for(searcher.clone(), forms).await?;
     for (at, found) in at.into_iter().zip(found.words) {
         let had = &mut looked.words[at];
         join(&mut had.notes, found.notes);
@@ -180,7 +180,7 @@ async fn mistaken(
 /// What the person's own notes tie to the words: the name of a kind, or the kind of a name.
 async fn tied(
     store: &Store,
-    reach: &Reach,
+    searcher: &Searcher,
     terms: &[Term],
     looked: &Looked,
 ) -> Result<Vec<(usize, Vec<String>)>, StoreError> {
@@ -194,7 +194,7 @@ async fn tied(
         return Ok(Vec::new());
     }
     let rows = rows.into_iter().collect();
-    let (notes, _) = store.kept_rows(reach.clone(), rows, Vec::new()).await?;
+    let (notes, _) = store.kept_rows(searcher.clone(), rows, Vec::new()).await?;
     let pairs: HashSet<(usize, String)> = notes
         .iter()
         .flat_map(|note| names::given_in(&note.text))
@@ -314,7 +314,7 @@ fn has(known: Known<'_>, page: bool, row: &KeptRow, one: &Brought) -> bool {
 /// Fails when the database cannot be read.
 pub async fn memories(
     store: &Store,
-    reach: Reach,
+    searcher: Searcher,
     look: Look<'_>,
     known: Known<'_>,
 ) -> Result<Vec<Brought>, StoreError> {
@@ -323,15 +323,15 @@ pub async fn memories(
         return Ok(Vec::new());
     }
     let forms = terms.iter().map(|term| term.word.forms.clone()).collect();
-    let mut looked = store.look_for(reach.clone(), forms).await?;
+    let mut looked = store.look_for(searcher.clone(), forms).await?;
     let close = mistaken(store, &terms, &looked).await?;
     for (at, close) in &close {
         terms[*at].word.forms.extend(close.iter().cloned());
     }
-    widen(store, &reach, &mut looked, close).await?;
+    widen(store, &searcher, &mut looked, close).await?;
     let typed = spread(&looked);
-    let also = tied(store, &reach, &terms, &looked).await?;
-    widen(store, &reach, &mut looked, also).await?;
+    let also = tied(store, &searcher, &terms, &looked).await?;
+    widen(store, &searcher, &mut looked, also).await?;
 
     let ranked = ranked(&terms, &looked, &typed);
     if ranked.is_empty() {
@@ -341,7 +341,7 @@ pub async fn memories(
         let rows = ranked.iter().filter(|(page, ..)| *page == wanted);
         rows.map(|(_, row, _)| *row).collect::<Vec<_>>()
     };
-    let (notes, pages) = store.kept_rows(reach, of(false), of(true)).await?;
+    let (notes, pages) = store.kept_rows(searcher, of(false), of(true)).await?;
     let mut found = Vec::new();
     for (page, row, score) in ranked {
         let rows = if page { &pages } else { &notes };

@@ -21,7 +21,7 @@ const MOST_COMMON: u32 = 200;
 
 /// Whose memory is looked in, and for which bot.
 #[derive(Debug, Clone)]
-pub struct Reach {
+pub struct Searcher {
     pub project_id: ProjectId,
     pub agent_id: AgentId,
     pub sight: Sight,
@@ -97,16 +97,16 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn look_for(
         &self,
-        reach: Reach,
+        searcher: Searcher,
         words: Vec<Vec<String>>,
     ) -> Result<Looked, StoreError> {
         self.read(move |connection| {
-            let Reach {
+            let Searcher {
                 project_id,
                 agent_id,
                 sight,
                 today,
-            } = &reach;
+            } = &searcher;
             let reached = reached();
             let theirs = seen("p", 1);
             let sql = format!(
@@ -162,7 +162,7 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn kept_rows(
         &self,
-        reach: Reach,
+        searcher: Searcher,
         notes: Vec<i64>,
         pages: Vec<i64>,
     ) -> Result<(Vec<KeptRow>, Vec<KeptRow>), StoreError> {
@@ -172,7 +172,12 @@ impl Store {
                 "SELECT n.seq, n.id, '', n.text, n.confirmed, n.until, n.at FROM memory_notes n
                 WHERE n.seq IN (SELECT value FROM json_each(?4)) AND {reached}"
             );
-            let asked = params![reach.sight, reach.agent_id, reach.today, numbers(&notes)];
+            let asked = params![
+                searcher.sight,
+                searcher.agent_id,
+                searcher.today,
+                numbers(&notes)
+            ];
             let notes = kept(connection, &sql, asked)?;
             let theirs = seen("p", 1);
             let sql = format!(
@@ -180,7 +185,7 @@ impl Store {
                 WHERE p.seq IN (SELECT value FROM json_each(?3)) AND p.project_id = ?2
                     AND {theirs}"
             );
-            let asked = params![reach.sight, reach.project_id, numbers(&pages)];
+            let asked = params![searcher.sight, searcher.project_id, numbers(&pages)];
             Ok((notes, kept(connection, &sql, asked)?))
         })
         .await

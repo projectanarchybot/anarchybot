@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use anarchy_store::{NoteId, Reach, Sight, StartedTurn};
+use anarchy_store::{NoteId, Searcher, Sight, StartedTurn};
 use jiff::civil::Date;
 
 use super::{Brought, Fitting, Known, Look, fitting_skill, memories, told_with};
@@ -125,7 +125,7 @@ impl Inner {
             }
             None => None,
         };
-        let reach = Reach {
+        let searcher = Searcher {
             project_id: store.conversation(conversation).await?.project_id,
             agent_id: turn.agent.id.clone(),
             sight,
@@ -136,7 +136,7 @@ impl Inner {
             before: before.as_deref(),
             today,
         };
-        Ok(memories(store, reach, look, known).await?)
+        Ok(memories(store, searcher, look, known).await?)
     }
 
     /// What goes with a message was used, as what a bot searches for or reads.

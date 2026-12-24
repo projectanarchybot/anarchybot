@@ -204,7 +204,7 @@ pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
-pub use recall::{Having, KeptRow, Looked, Reach};
+pub use recall::{Having, KeptRow, Looked, Searcher};
 pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;

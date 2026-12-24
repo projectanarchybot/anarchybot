@@ -13,7 +13,7 @@ use anarchy_core::{
     recall::{Known, Look, fitting_skill, memories, told_with},
 };
 use anarchy_store::{
-    AgentId, Color, ConversationId, Engine, NoteId, Origin, PageDraft, PageId, PersonId, Reach,
+    AgentId, Color, ConversationId, Engine, NoteId, Origin, PageDraft, PageId, PersonId, Searcher,
     SkillDraft, SkillIcon, SkillId, Store,
 };
 use anyhow::{Context, Result, ensure};
@@ -203,7 +203,7 @@ impl Home {
             given: &given,
             told,
         };
-        let reach = Reach {
+        let searcher = Searcher {
             project_id: self.team.project_id.clone(),
             agent_id: self.nina.clone(),
             sight: Some(PersonId::owner()),
@@ -214,7 +214,7 @@ impl Home {
             before: case.before.as_deref(),
             today: TODAY,
         };
-        let memories = memories(&self.store, reach, look, known).await?;
+        let memories = memories(&self.store, searcher, look, known).await?;
         let skill = fitting_skill(&self.store, self.nina.clone(), &case.text, TODAY, known).await?;
         let names = skill.iter().map(|one| one.name.as_str());
         let names = names.chain(memories.iter().map(|one| one.name.as_str()));
