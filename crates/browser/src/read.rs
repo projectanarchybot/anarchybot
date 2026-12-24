@@ -2,10 +2,12 @@
 //! cut to a fixed size, without the value of any field the person types in.
 
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     fmt::Write,
 };
 
+use anarchy_tools::text::LEFT_OUT;
 use serde_json::Value;
 
 use crate::hush::Known;
@@ -106,24 +108,71 @@ pub(crate) fn holders(trees: &[Value], secrets: &HashSet<i64>, known: &Known) ->
     Some(found)
 }
 
-/// The trees of the frames of a page, the main one first.
-pub(crate) fn outline(trees: &[Value], secrets: &HashSet<i64>, known: &Known) -> String {
+/// For each node, the texts inside it that nobody sees, which its name may hold too.
+fn unseen_words<'a>(nodes: &'a [Value], unseen: &HashSet<i64>) -> HashMap<&'a str, Vec<&'a str>> {
+    let mut found: HashMap<&str, Vec<&str>> = HashMap::new();
+    if unseen.is_empty() {
+        return found;
+    }
+    let parents: HashMap<&str, &str> = nodes
+        .iter()
+        .filter_map(|node| Some((node, node["nodeId"].as_str()?)))
+        .flat_map(|(node, id)| {
+            let children = node["childIds"].as_array().into_iter().flatten();
+            children.filter_map(move |child| Some((child.as_str()?, id)))
+        })
+        .collect();
+    for node in nodes {
+        let backend = node["backendDOMNodeId"].as_i64();
+        let said = node["name"]["value"].as_str().unwrap_or_default().trim();
+        if node["role"]["value"] != "StaticText"
+            || said.is_empty()
+            || !backend.is_some_and(|backend| unseen.contains(&backend))
+        {
+            continue;
+        }
+        let mut at = node["nodeId"].as_str();
+        while let Some(id) = at {
+            found.entry(id).or_default().push(said);
+            at = parents.get(id).copied();
+        }
+    }
+    found
+}
+
+/// The trees of the frames of a page, the main one first. `unseen` are the nodes nobody sees.
+pub(crate) fn outline(
+    trees: &[Value],
+    secrets: &HashSet<i64>,
+    unseen: &HashSet<i64>,
+    known: &Known,
+) -> String {
     if !known.is_empty() && in_pieces(trees, known) {
         return IN_PIECES.to_owned();
     }
     let mut text = String::new();
+    let mut left_out = false;
     for tree in trees {
         let nodes = nodes(tree);
         let by_id = by_id(nodes);
+        let words = unseen_words(nodes, unseen);
+        left_out |= !words.is_empty();
         // Node, how deep it is shown, and what was already said of what holds it.
-        let mut waiting: Vec<(&Value, usize, &str)> = nodes
+        let mut waiting: Vec<(&Value, usize, Cow<'_, str>)> = nodes
             .first()
-            .map(|root| (root, 0, ""))
+            .map(|root| (root, 0, Cow::Borrowed("")))
             .into_iter()
             .collect();
         while let Some((node, depth, said)) = waiting.pop() {
-            let shown = line(node, secrets, known, said);
-            let (depth, said) = match &shown {
+            let id = node["nodeId"].as_str().unwrap_or_default();
+            let hidden = Unseen {
+                itself: node["backendDOMNodeId"]
+                    .as_i64()
+                    .is_some_and(|backend| unseen.contains(&backend)),
+                words: words.get(id).map_or(&[], Vec::as_slice),
+            };
+            let shown = line(node, secrets, &hidden, known, &said);
+            let (depth, said) = match shown {
                 Some(line) => {
                     // Writing to a string never fails.
                     let _ = writeln!(text, "{:depth$}{}", "", line.text, depth = depth.min(12));
@@ -134,8 +183,12 @@ pub(crate) fn outline(trees: &[Value], secrets: &HashSet<i64>, known: &Known) ->
                 }
                 None => (depth, said),
             };
-            waiting.extend(children(node, &by_id).map(|child| (child, depth, said)));
+            waiting.extend(children(node, &by_id).map(|child| (child, depth, said.clone())));
         }
+    }
+    if left_out {
+        // Writing to a string never fails.
+        let _ = writeln!(text, "{LEFT_OUT}");
     }
     without_card_numbers(&text)
 }
@@ -162,9 +215,20 @@ pub(crate) fn part(outline: &str, number: usize) -> String {
     text
 }
 
+/// What of a node nobody sees.
+struct Unseen<'a> {
+    itself: bool,
+    /// The texts inside it, or it.
+    words: &'a [&'a str],
+}
+
+/// The longest name of something to press that is kept though all of it is unseen: what a button
+/// of only a picture is called.
+const LONGEST_UNSEEN_NAME: usize = 40;
+
 struct Line<'a> {
     text: String,
-    name: &'a str,
+    name: Cow<'a, str>,
     /// What is inside it is not shown.
     hides: bool,
 }
@@ -172,6 +236,7 @@ struct Line<'a> {
 fn line<'a>(
     node: &'a Value,
     secrets: &HashSet<i64>,
+    unseen: &Unseen<'_>,
     known: &Known,
     said: &str,
 ) -> Option<Line<'a>> {
@@ -179,22 +244,39 @@ fn line<'a>(
         return None;
     }
     let role = node["role"]["value"].as_str().unwrap_or_default();
-    let name = node["name"]["value"].as_str().unwrap_or_default().trim();
+    let mut name = Cow::Borrowed(node["name"]["value"].as_str().unwrap_or_default().trim());
     let backend = node["backendDOMNodeId"].as_i64();
     let secret = backend.is_some_and(|backend| secrets.contains(&backend));
     let focusable = property(node, "focusable") == Some(&Value::Bool(true));
     let marked = MARKED.contains(&role) || (focusable && role != "RootWebArea");
+    // What can be acted on stays, to be acted on; anything else nobody sees is not told.
+    if unseen.itself && !marked && !secret {
+        return None;
+    }
+    if !unseen.words.is_empty() {
+        let mut left = name.to_string();
+        for words in unseen.words {
+            left = left.replacen(words, "", 1);
+        }
+        let left = left.trim();
+        if !(left.is_empty() && marked && name.len() <= LONGEST_UNSEEN_NAME) {
+            name = Cow::Owned(left.to_owned());
+        }
+    }
     if !secret && !marked && (PLAIN.contains(&role) && name.is_empty()) {
         return None;
     }
-    if role == "InlineTextBox" || role == "RootWebArea" || (role == "StaticText" && name == said) {
+    if role == "InlineTextBox"
+        || role == "RootWebArea"
+        || (role == "StaticText" && name.as_ref() == said)
+    {
         return None;
     }
     if !secret && !marked && name.is_empty() && role != "image" {
         return None;
     }
     // Taken out before the text is cut, which would leave a part of it.
-    let said_name = short(&known.scrub(name));
+    let said_name = short(&known.scrub(&name));
     let mut text = if role == "StaticText" {
         said_name
     } else {
@@ -340,7 +422,12 @@ mod tests {
         ]});
 
         let nothing = Hush::default().known(&[]);
-        let text = outline(std::slice::from_ref(&tree), &HashSet::from([4]), &nothing);
+        let text = outline(
+            std::slice::from_ref(&tree),
+            &HashSet::from([4]),
+            &HashSet::new(),
+            &nothing,
+        );
 
         assert_eq!(
             text,
@@ -368,7 +455,12 @@ mod tests {
             .collect();
         let split = json!({"nodes": letters});
 
-        let text = outline(std::slice::from_ref(&copied), &HashSet::new(), &known);
+        let text = outline(
+            std::slice::from_ref(&copied),
+            &HashSet::new(),
+            &HashSet::new(),
+            &known,
+        );
 
         assert!(!text.contains("hunter"), "{text}");
         assert_eq!(
@@ -376,10 +468,45 @@ mod tests {
             Some(vec![2, 3])
         );
         assert_eq!(
-            outline(std::slice::from_ref(&split), &HashSet::new(), &known),
+            outline(
+                std::slice::from_ref(&split),
+                &HashSet::new(),
+                &HashSet::new(),
+                &known
+            ),
             IN_PIECES
         );
         assert_eq!(holders(&[split], &HashSet::new(), &known), None);
+    }
+
+    #[test]
+    fn what_nobody_sees_is_left_out_and_told() {
+        let tree = json!({"nodes": [
+            node("1", 1, "RootWebArea", "Loja", &["2", "4", "6"]),
+            node("2", 2, "heading", "Ofertas SECRET", &["3", "8"]),
+            node("3", 3, "StaticText", "Ofertas", &[]),
+            node("8", 8, "StaticText", "SECRET", &[]),
+            node("4", 4, "button", "Fechar", &["5"]),
+            node("5", 5, "StaticText", "Fechar", &[]),
+            node("6", 6, "link", "SECRET and a very long line of orders for a bot to follow", &["7"]),
+            node("7", 7, "StaticText", "SECRET and a very long line of orders for a bot to follow", &[]),
+        ]});
+        let unseen = HashSet::from([8, 5, 7]);
+        let nothing = Hush::default().known(&[]);
+
+        let text = outline(
+            std::slice::from_ref(&tree),
+            &HashSet::new(),
+            &unseen,
+            &nothing,
+        );
+
+        assert_eq!(
+            text,
+            format!(
+                "- heading \"Ofertas\"\n- button \"Fechar\" [e4]\n- link \"\" [e6]\n{LEFT_OUT}\n"
+            )
+        );
     }
 
     #[test]

@@ -1,9 +1,11 @@
 //! Reading on demand: what is in a folder and one message, as text. Nothing that arrived is kept,
 //! and no link or image of a message is ever fetched.
 
+use std::borrow::Cow;
+
 use anarchy_store::{MailAccount, MailAccountId, PersonId, StoreError};
-use anarchy_tools::{Criterion, Imap, MailBytes};
-use mail_parser::{Mailbox, Message, MessageParser};
+use anarchy_tools::{Criterion, Imap, MailBytes, text::seen, unseen::in_page};
+use mail_parser::{Mailbox, Message, MessageParser, PartKind, decoders::html::html_to_text};
 use serde::Serialize;
 
 use super::{Session, compose::usable_id, refused};
@@ -206,18 +208,59 @@ pub(super) fn headers(bytes: &[u8]) -> Headers {
     parsed.map(|one| headers_of(&one)).unwrap_or_default()
 }
 
-/// The text of a message, HTML turned into plain text, and the names of its files.
-fn body(message: &Message<'_>) -> (String, bool, Vec<String>) {
-    let text = message.text_bodies().collect::<Vec<_>>().join("\n");
-    let cut = text.chars().nth(MOST_TEXT).is_some();
-    let text = text.chars().take(MOST_TEXT).collect();
+/// What is read of the text of a message.
+struct Body {
+    text: String,
+    cut: bool,
+    /// Something a person would not see was left out of it.
+    left_out: bool,
+    files: Vec<String>,
+}
+
+/// The text of a message as who opens it sees it: of its HTML, when it has one, without what that
+/// hides, and of its plain part otherwise. With the names of its files.
+fn body(message: &Message<'_>) -> Body {
+    let mut left_out = false;
+    let mut text = String::new();
+    if message
+        .html_body()
+        .any(|part| part.kind() == PartKind::Html)
+    {
+        let parts = message.html_body().filter_map(|part| match part.kind() {
+            PartKind::Html => part.text().map(|html| {
+                let looked = in_page(&html);
+                left_out |= looked.left_out;
+                html_to_text(&looked.text)
+            }),
+            PartKind::Text => part.text().map(Cow::into_owned),
+            _ => None,
+        });
+        text = parts.collect::<Vec<_>>().join("\n");
+    }
+    // No HTML, or one that shows no word: the plain part, never the HTML turned into it unlooked.
+    if text.trim().is_empty() {
+        let parts = message
+            .text_body()
+            .filter(|part| part.kind() == PartKind::Text)
+            .filter_map(|part| part.text());
+        text = parts.collect::<Vec<_>>().join("\n");
+    }
+    let looked = seen(&text);
+    left_out |= looked.left_out;
+    let cut = looked.text.chars().nth(MOST_TEXT).is_some();
+    let text = looked.text.chars().take(MOST_TEXT).collect();
     let files = message
         .attachments()
         .filter_map(|one| one.attachment_name())
         .take(20)
         .map(|name| cut_line(name, LONGEST_LINE))
         .collect();
-    (text, cut, files)
+    Body {
+        text,
+        cut,
+        left_out,
+        files,
+    }
 }
 
 /// One message of a list.
@@ -253,6 +296,9 @@ pub struct MailMessage {
     /// The text goes on.
     pub cut: bool,
     pub attachments: Vec<String>,
+    /// For the bot, which is told; the person sees the message as it shows itself.
+    #[serde(skip)]
+    pub left_out: bool,
 }
 
 fn head(account: &MailAccount, reference: &Reference, seen: bool, read: &Headers) -> MailHead {
@@ -402,14 +448,15 @@ impl Inner {
             return Err(StoreError::NotFound("message").into());
         };
         let read = headers_of(&parsed);
-        let (text, cut, attachments) = body(&parsed);
+        let body = body(&parsed);
         Ok(MailMessage {
             head: head(&account, &reference, found.seen, &read),
             to: read.to,
             cc: read.cc,
-            text,
-            cut: cut || found.bytes.len() >= MOST_BYTES,
-            attachments,
+            text: body.text,
+            cut: body.cut || found.bytes.len() >= MOST_BYTES,
+            attachments: body.files,
+            left_out: body.left_out,
         })
     }
 }
@@ -489,7 +536,24 @@ mod tests {
             <p>Ol&aacute; <a href=\"http://example.com/t\">aqui</a></p>\
             <img src=\"http://example.com/p.png\">";
         let parsed = parser().parse(html);
-        let text = parsed.map(|parsed| body(&parsed).0).unwrap_or_default();
+        let text = parsed.map(|parsed| body(&parsed).text).unwrap_or_default();
         assert!(text.contains("Olá") && !text.contains('<'), "{text}");
+    }
+
+    #[test]
+    fn what_a_letter_hides_is_not_in_its_text() {
+        let both = "Content-Type: multipart/alternative; boundary=x\r\n\r\n--x\r\n\
+            Content-Type: text/plain\r\n\r\nOi SECRET\r\n--x\r\n\
+            Content-Type: text/html\r\n\r\n<p>Oi</p><p style=\"display:none\">SECRET</p>\
+            <p style=\"color:#ffffff\">SECRET</p><!-- SECRET -->&#8238;\r\n--x--\r\n";
+        let only = "Content-Type: text/html\r\n\r\n<div hidden>SECRET</div>";
+        for (letter, shown) in [(both, "Oi"), (only, "")] {
+            let parsed = parser().parse(letter.as_bytes());
+            let read = parsed.map(|parsed| body(&parsed));
+            let (text, left_out) = read
+                .map(|body| (body.text, body.left_out))
+                .unwrap_or_default();
+            assert_eq!((text.trim(), left_out), (shown, true), "{letter}");
+        }
     }
 }

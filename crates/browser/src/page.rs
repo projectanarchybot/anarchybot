@@ -27,6 +27,7 @@ use crate::{
     pool::Running,
     read,
     sites::allows_site,
+    unseen,
 };
 
 mod tabs;
@@ -733,8 +734,10 @@ impl Page {
     /// The accessible tree of the page and its frames, as text.
     pub(crate) async fn outline(&self) -> Result<String, BrowserError> {
         let (_, secrets) = self.dom().await?;
-        let trees = self.trees().await?;
-        Ok(read::outline(&trees, &secrets, &self.known()))
+        let painted = self.call("DOMSnapshot.captureSnapshot", unseen::asked());
+        let (trees, painted) = tokio::try_join!(self.trees(), painted)?;
+        let unseen = unseen::unseen(&painted);
+        Ok(read::outline(&trees, &secrets, &unseen, &self.known()))
     }
 
     /// The accessible trees of the page and its frames, the main one first.

@@ -25,6 +25,7 @@ use crate::{
     http::{Unanswered, read_body},
     sse,
     text::{clean, clean_value, cut},
+    unseen::brought,
 };
 
 const PROTOCOL: &str = "2025-06-18";
@@ -386,7 +387,7 @@ fn reply_of(result: &Value) -> ToolReply {
     }
     ToolReply {
         ok,
-        ..ToolReply::done(clean(&parts.join("\n")))
+        ..ToolReply::done(brought(&parts.join("\n")).noted())
     }
 }
 
@@ -439,6 +440,21 @@ impl Listed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_connected_app_brings_is_read_as_a_person_would_see_it() {
+        for brought in [
+            "ok<!-- SECRET -->",
+            "ok\u{E0053}\u{E0045}",
+            "<p>ok</p><p style=\"display:none\">SECRET</p>",
+            "{\"body\": \"ok<div hidden>SECRET</div>\"}",
+        ] {
+            let result = json!({"content": [{"type": "text", "text": brought}]});
+            let text = reply_of(&result).text;
+            assert!(text.contains("ok") && !text.contains("SECRET"), "{text}");
+            assert!(text.ends_with("\n[Hidden text was left out.]"), "{text}");
+        }
+    }
 
     #[test]
     fn hears_only_the_answer_to_its_own_request() {

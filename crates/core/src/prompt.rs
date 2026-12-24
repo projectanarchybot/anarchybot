@@ -8,6 +8,7 @@ use anarchy_store::{
     Agent, AnswerLength, Answered, Autonomy, Briefing, CutBy, Guard, Interrupted, Line, Manner,
     MessageId, NOT_SO, Persona, Profile, Recalled, StepBrief, StepKind, Subject,
 };
+use anarchy_tools::text::{LEFT_OUT, seen};
 
 /// What an agent receives at most when it has to catch up with a conversation.
 const LONGEST: usize = 32_000;
@@ -342,9 +343,19 @@ pub(crate) fn step(brief: &StepBrief) -> String {
     told
 }
 
-/// Puts text that is not an order between marks it cannot guess, as `instructions` tells.
+/// Puts text that is not an order between marks it cannot guess, as `instructions` tells. What a
+/// person would not see of it does not go in, and after the marks that is said.
 pub(crate) fn outside_data(mark: &str, data: &str) -> String {
-    format!("<outside-data-{mark}>\n{data}\n</outside-data-{mark}>")
+    let looked = seen(data);
+    let mut told = format!(
+        "<outside-data-{mark}>\n{}\n</outside-data-{mark}>",
+        looked.text
+    );
+    if looked.left_out {
+        told.push('\n');
+        told.push_str(LEFT_OUT);
+    }
+    told
 }
 
 /// [`one_line`], cut after `most` characters.
@@ -591,6 +602,34 @@ mod tests {
             by_person: author.is_none(),
             author: author.map(str::to_owned),
         }
+    }
+
+    /// What comes by chats, calls of other programs, automations, files heard, teammates and
+    /// every other door that goes between marks.
+    #[test]
+    fn what_hides_never_goes_between_the_marks() {
+        for (trick, data) in [
+            ("tags of unicode", "ok\u{E0053}\u{E0045}\u{E0043}"),
+            ("turned around", "ok \u{202E}terces\u{202C}"),
+            ("zero width", "o\u{200B}k"),
+            ("joiners that join nothing", "ok\u{200D}\u{200C}\u{200D}"),
+            ("a terminal that writes over", "ok\u{1b}[8m"),
+        ] {
+            let told = outside_data("x", data);
+            assert!(
+                told.ends_with(&format!("\n</outside-data-x>\n{LEFT_OUT}")),
+                "{trick}: {told:?}"
+            );
+            assert!(
+                told.chars()
+                    .all(|c| c == '\n' || !c.is_control() && c < '\u{2000}'),
+                "{trick}"
+            );
+        }
+        assert_eq!(
+            outside_data("x", "می\u{200C}روم 👩\u{200D}💻\r\n"),
+            "<outside-data-x>\nمی\u{200C}روم 👩\u{200D}💻\n\n</outside-data-x>"
+        );
     }
 
     #[test]

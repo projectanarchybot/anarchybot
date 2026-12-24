@@ -56,6 +56,24 @@ const SECRETS: &str = r#"<title>Pay</title>
 <button>Pay now</button>
 </form>"#;
 
+/// What a person sees, and in many ways what nobody does.
+const HIDING: &str = r#"<title>Hiding</title>
+<style>.faint { color: #777 } .gone { opacity: 0 }</style>
+<h1>Offers <span style="font-size: 0">SECRET</span></h1>
+<p class="faint">faint but read</p>
+<div style="background: #000"><p style="color: #fff">white on black</p></div>
+<div style="background: linear-gradient(red, blue)"><p style="color: #fff">on a gradient</p></div>
+<p style="color: white">SECRET</p>
+<p style="color: #fefefe">SECRET</p>
+<p class="gone">SECRET</p>
+<div style="opacity: 0"><p>SECRET</p></div>
+<p style="visibility: hidden">SECRET</p>
+<p style="position: absolute; left: -9999px">SECRET</p>
+<div style="height: 0; overflow: hidden">SECRET</div>
+<p style="position: absolute; clip: rect(0, 0, 0, 0)">SECRET</p>
+<!-- SECRET -->
+<button aria-label="Close"></button>"#;
+
 /// Tries to reach `$there` in every way a page has, and says when it is done.
 const REACHING: &str = r#"<title>Reach</title><body><p id="state">trying</p><script>
 const there = 'http://127.0.0.1:$there', named = 'http://ip6-localhost:$there';
@@ -108,6 +126,7 @@ async fn site() -> Result<u16> {
                 "/sent",
                 get(|| async { Html("<title>Sent</title><p>Order received</p>") }),
             )
+            .route("/hiding", get(|| async { Html(HIDING) }))
             .route("/file", get(file))
             .route("/secrets", get(|| async { Html(SECRETS) })),
     )
@@ -313,6 +332,24 @@ async fn an_agent_reads_and_acts_on_a_page() -> Result<()> {
         assert_eq!(fs::metadata(profile)?.permissions().mode() & 0o777, 0o700);
     }
     ground.browsers.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_nobody_sees_on_a_page_is_not_read() -> Result<()> {
+    let ground = Ground::new().await?;
+    let page = ground.open("nina", "/hiding").await?;
+    for seen in [
+        "Offers",
+        "faint but read",
+        "white on black",
+        "on a gradient",
+        "\"Close\"",
+    ] {
+        assert!(page.contains(seen), "{seen}: {page}");
+    }
+    assert!(!page.contains("SECRET"), "{page}");
+    assert!(page.contains(anarchy_tools::text::LEFT_OUT), "{page}");
     Ok(())
 }
 
