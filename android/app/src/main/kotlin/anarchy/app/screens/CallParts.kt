@@ -184,9 +184,9 @@ fun LitPill(
 /** The island of the controls of a call. */
 @Composable
 fun Island(
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
     controls: @Composable RowScope.() -> Unit,
-) = LitPill(modifier, radius = 42.dp) {
+) = LitPill(modifier.fillMaxWidth(), radius = 42.dp) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 18.dp), content = controls)
 }
 

@@ -9,6 +9,7 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
+import android.os.Build
 import java.util.concurrent.ConcurrentLinkedDeque
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -95,12 +96,20 @@ class Speaker : AutoCloseable {
     private val marks = ConcurrentLinkedDeque<Pair<Int, Float>>()
 
     init {
+        // Left to itself, the system waits for its buffer to be full, and a short sentence never sounds.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) track.setStartThresholdInFrames(1)
         track.play()
     }
 
     fun write(samples: ByteArray) {
         written += maxOf(track.write(samples, 0, samples.size), 0) / 2
         marks.add(written to loudness(samples))
+    }
+
+    /** Nothing more is coming for now: before Android 12, only silence can fill the buffer and start it. */
+    fun push() {
+        val missing = track.bufferSizeInFrames - written
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && written > 0 && missing > 0) write(ByteArray(missing * 2))
     }
 
     /** All that was written has been played. */

@@ -12,6 +12,7 @@ import anarchy.app.ui.Header
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
+import anarchy.app.ui.Segmented
 import anarchy.app.ui.Switch
 import anarchy.app.ui.Title
 import anarchy.shared.contract.Agent
@@ -336,7 +337,7 @@ private fun When(
     val context = LocalContext.current
     Card(radius = 20.dp, padding = 18.dp) {
         Title(w.meetings_when, size = LetterSizes.s16)
-        Choice(EVERY.map { it to w.meetings_every[it].orEmpty() }, edit.every) { every ->
+        Segmented(EVERY.map { it to w.meetings_every[it].orEmpty() }, edit.every) { every ->
             val at = edit.at.ifEmpty { if (every == "once") "" else USUAL_HOUR }
             if (participates) change(edit.copy(every = every, at = at))
         }

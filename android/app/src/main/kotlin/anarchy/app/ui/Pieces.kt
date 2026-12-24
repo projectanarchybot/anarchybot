@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -290,6 +292,34 @@ fun Count(
         Alignment.Center,
     ) {
         Say(number.toString(), size = LetterSizes.s12, color = Color.White, weight = FontWeight.SemiBold)
+    }
+}
+
+/** As web/src/ui/Segmented.svelte: one soft pill, the chosen one raised. */
+@Composable
+fun Segmented(
+    options: List<Pair<String, String>>,
+    chosen: String,
+    choose: (String) -> Unit,
+) {
+    val colors = LocalColors.current
+    Row(Modifier.fillMaxWidth().background(colors.field, CircleShape).padding(4.dp).selectableGroup(), Arrangement.spacedBy(2.dp)) {
+        options.forEach { (value, label) ->
+            val on = value == chosen
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .then(if (on) Modifier.shadow(1.dp, CircleShape).background(colors.thumb, CircleShape) else Modifier)
+                    .clip(CircleShape)
+                    .selectable(on, role = Role.RadioButton) { choose(value) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                Alignment.Center,
+            ) {
+                val ink = if (on) colors.ink else colors.muted
+                Say(label, size = LetterSizes.s13, color = ink, weight = FontWeight.Medium, align = TextAlign.Center)
+            }
+        }
     }
 }
 

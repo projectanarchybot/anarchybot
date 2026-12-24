@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -206,29 +207,32 @@ class LiveCall private constructor(
     }
 
     /** What the system says of the call: the button that mutes, and where it sounds. */
-    private suspend fun CallControlScope.follow() {
-        launch { isMuted.distinctUntilChanged().collect { if (it != view.value.talk.muted) mute() } }
-        launch {
-            currentCallEndpoint.collect { at ->
-                mutable.update { it.copy(earpiece = at.type == CallEndpointCompat.TYPE_EARPIECE) }
-            }
-        }
-        // Who shows something is looking at the phone, not holding it to the ear.
-        var before: CallEndpointCompat? = null
-        view.map { it.showing }.distinctUntilChanged().collect { showing ->
-            if (showing) {
-                val now = currentCallEndpoint.first()
-                val loud = availableEndpoints.first().find { it.type == CallEndpointCompat.TYPE_SPEAKER }
-                if (now.type == CallEndpointCompat.TYPE_EARPIECE && loud != null) {
-                    before = now
-                    requestEndpointChange(loud)
+    private suspend fun CallControlScope.follow() =
+        // A scope of its own: what is launched in that of the call would not stop with the rest, and
+        // the system waits for all of it to let the call go.
+        coroutineScope {
+            launch { isMuted.distinctUntilChanged().collect { if (it != view.value.talk.muted) mute() } }
+            launch {
+                currentCallEndpoint.collect { at ->
+                    mutable.update { it.copy(earpiece = at.type == CallEndpointCompat.TYPE_EARPIECE) }
                 }
-            } else {
-                before?.let { requestEndpointChange(it) }
-                before = null
+            }
+            // Who shows something is looking at the phone, not holding it to the ear.
+            var before: CallEndpointCompat? = null
+            view.map { it.showing }.distinctUntilChanged().collect { showing ->
+                if (showing) {
+                    val now = currentCallEndpoint.first()
+                    val loud = availableEndpoints.first().find { it.type == CallEndpointCompat.TYPE_SPEAKER }
+                    if (now.type == CallEndpointCompat.TYPE_EARPIECE && loud != null) {
+                        before = now
+                        requestEndpointChange(loud)
+                    }
+                } else {
+                    before?.let { requestEndpointChange(it) }
+                    before = null
+                }
             }
         }
-    }
 
     private fun ask() =
         graph.tell {
@@ -354,6 +358,7 @@ class LiveCall private constructor(
                     }
                 }
                 next = speech.tryReceive().getOrNull() ?: run {
+                    out.push()
                     while (!out.drained) delay(TICK_MS)
                     if (sentence != 0) played(sentence, true)
                     speech.receive()

@@ -72,7 +72,7 @@ class OtherDevice(
             }
         }
         assertTrue("the server did not answer the other device", done.await(ANSWER_SECONDS, TimeUnit.SECONDS))
-        assertEquals(emptyList<String>(), answers.filter { it.error != null }.map { it.reason })
+        assertEquals(emptyList<String>(), answers.filter { it.error != null }.map { "${it.reason}: ${it.error}" })
         return answers.map { it.body }
     }
 
