@@ -479,6 +479,24 @@ pub(crate) fn with_answers(mut prompt: String, answered: &[Answered]) -> String 
     prompt
 }
 
+/// Adds what the bot asked in other conversations and the person has not answered.
+pub(crate) fn waiting(waiting: &[String]) -> String {
+    if waiting.is_empty() {
+        return String::new();
+    }
+    let asked = waiting
+        .iter()
+        .map(|one| format!("- {}", cut_line(one, TOLD_WAITING)));
+    format!(
+        "\n\nAlready waiting for the person, asked in other conversations. Do not ask for these \
+         again:\n{}",
+        marked(&lines(asked))
+    )
+}
+
+/// Characters of one request that waits.
+const TOLD_WAITING: usize = 100;
+
 /// Adds that the last answer was cut, with what it had done, and what the person allowed that may
 /// not have finished.
 pub(crate) fn with_interruption(

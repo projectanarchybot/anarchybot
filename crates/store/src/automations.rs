@@ -1105,6 +1105,29 @@ pub(crate) fn write_automation(
     at: i64,
 ) -> Result<(), StoreError> {
     let proposed = proposed_in.is_some();
+    // The very proposal that already waits for them is not put to them twice.
+    let sql = "SELECT EXISTS (SELECT 1 FROM automations WHERE person_id = ?1 AND proposed
+        AND project_id = ?2 AND name = ?3 AND event = ?4 AND fields = ?5 AND only_if IS ?6
+        AND steps = ?7 AND ask = ?8)";
+    let waits = |row: &Row<'_>| row.get::<_, bool>(0);
+    if proposed
+        && connection.query_row(
+            sql,
+            params![
+                person,
+                project_id,
+                plan.name,
+                plan.event,
+                written(&plan.with),
+                plan.only_if.as_ref().map(written),
+                written(&plan.steps),
+                plan.ask
+            ],
+            waits,
+        )?
+    {
+        return Ok(());
+    }
     let sql = "SELECT count(*) >= ?2 FROM automations WHERE person_id = ?1 AND proposed";
     if proposed && connection.query_row(sql, params![person, MOST_WAITING], |row| row.get(0))? {
         return Err(StoreError::NoRoom("proposals"));

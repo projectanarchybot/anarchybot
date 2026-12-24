@@ -277,6 +277,13 @@ impl Store {
                 };
                 return keep_note(connection, &kept, at);
             }
+            // The very note that already waits for them is not put to them twice.
+            let sql = "SELECT EXISTS (SELECT 1 FROM memory_proposals WHERE project_id = ?1
+                AND agent_id = ?2 AND owner IS ?3 AND title IS NULL AND text = ?4)";
+            let waiting = params![project_id, note.agent_id, note.owner, note.text];
+            if connection.query_row(sql, waiting, |row| row.get(0))? {
+                return Ok(());
+            }
             make_room(connection, "memory_proposals", Some(&note.agent_id))?;
             insert_proposed(connection, &project_id, Some(&conversation_id), &note, at)?;
             Ok(())

@@ -1117,6 +1117,8 @@ pub struct StartedTurn {
     pub interrupted: Option<Interrupted>,
     /// What the person allowed and may not have finished, as `tool target`.
     pub unfinished: Vec<String>,
+    /// What it asked in other conversations that still waits for the person, as `tool target`.
+    pub waiting: Vec<String>,
     /// The wait for a service that this turn comes back from, or goes on with.
     pub down: Option<Down>,
     /// It answers what a routine wrote.

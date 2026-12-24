@@ -1002,7 +1002,8 @@ impl Inner {
         let last = self.driving.note(&turn.conversation_id).to_owned()
             + &day
             + &call
-            + &prompt::beside(&turn.beside);
+            + &prompt::beside(&turn.beside)
+            + &prompt::waiting(&turn.waiting);
         // A turn of a meeting is told its part whole, with or without a session.
         let news = match anew && turn.meeting.is_none() {
             true => self.story(turn, &last).await,
