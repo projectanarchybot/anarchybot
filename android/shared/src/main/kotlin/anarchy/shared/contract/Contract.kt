@@ -42,6 +42,8 @@ data class Agent(
     val shape: String = "petals",
     val color: String = "blue",
     val removed: Boolean = false,
+    /** `claude`, `codex` or `acp`. */
+    val engine: String = "",
     val freeSince: Long? = null,
     /** Until when it starts nothing. */
     val pausedUntil: Long? = null,
@@ -148,6 +150,8 @@ data class Workspace(
     val memoryRev: Long = 0,
     /** Another one means the files are to be asked for again. */
     val filesRev: Long = 0,
+    val automationsRev: Long = 0,
+    val flowsRev: Long = 0,
     /** Whether the bots can call. */
     val calls: Boolean = false,
     /** `off` or `on`, and nothing where the server cannot hear and speak. */

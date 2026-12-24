@@ -546,6 +546,10 @@ class Session(
 
         val ROUTINE_WRITES = setOf("putRoutine", "runRoutine", "removeRoutine")
 
+        val AUTOMATION_WRITES = setOf("putAutomation", "setAutomation", "removeAutomation")
+
+        val FLOW_WRITES = setOf("putFlow", "acceptFlow", "removeFlow")
+
         /** The writes each kind of answer shows. */
         val SHOWS =
             mapOf(
@@ -560,6 +564,8 @@ class Session(
                 "findings" to MEMORY_WRITES,
                 "routines" to ROUTINE_WRITES,
                 "waits" to setOf("cancelWait"),
+                "automations" to AUTOMATION_WRITES,
+                "flows" to FLOW_WRITES,
                 "fileList" to FILE_WRITES,
                 "fileChanges" to setOf("undoCell", "restoreText"),
             )

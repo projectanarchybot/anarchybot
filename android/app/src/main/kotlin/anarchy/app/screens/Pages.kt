@@ -46,6 +46,8 @@ fun PageScreen(
         "arquivos" -> FilesScreen(activity, state, way)
         "email" -> if (place.arg.isEmpty()) MailScreen(activity, state, way) else LetterScreen(activity, state, way, place.arg)
         "rotinas" -> if (place.arg.isEmpty()) RoutinesScreen(activity, state, way) else RoutineScreen(activity, state, way, place.arg)
+        "automacoes" ->
+            if (place.arg.isEmpty()) AutomationsScreen(activity, state, way) else AutomationScreen(activity, state, way, place.arg)
         else -> way.back()
     }
 }

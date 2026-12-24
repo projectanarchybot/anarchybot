@@ -13,6 +13,7 @@ import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Item
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
+import anarchy.shared.glance.locale
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords

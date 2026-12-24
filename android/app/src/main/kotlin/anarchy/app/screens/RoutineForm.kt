@@ -5,9 +5,9 @@ import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.Confirm
 import anarchy.app.ui.Say
+import anarchy.shared.contract.Listed
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.Routine
-import anarchy.shared.contract.Routines
 import anarchy.shared.contract.Watch
 import anarchy.shared.contract.When
 import anarchy.shared.contract.Wire
@@ -29,14 +29,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.ZoneId
 import java.util.UUID
-
-private fun packed(routine: Routine) = Wire.encodeToString(Routine.serializer(), routine)
 
 /** What a new one begins with: nothing, a watch, or a ready one taken by its key. */
 @Composable
@@ -78,44 +74,28 @@ private fun RoutineFields(
     activity: MainActivity,
     state: TeamState,
     way: Way,
-    routines: Routines,
+    routines: Listed<Routine>,
     opened: Routine,
 ) {
     val w = LocalWords.current
     val pages = pageWords()
-    var kept by rememberSaveable { mutableStateOf(packed(opened)) }
-    var saved by rememberSaveable { mutableStateOf(kept) }
-    var failure by remember { mutableStateOf<String?>(null) }
-    // Told once by the server: kept only while this form is open.
-    var address by remember { mutableStateOf<JsonObject?>(null) }
+    val editing = rememberDraft(Routine.serializer(), opened)
     var replacing by rememberSaveable { mutableStateOf(false) }
-    val draft = remember(kept) { Wire.decodeFromString(Routine.serializer(), kept) }
+    val draft = editing.value
+    val change = editing::change
     val routine = routines.list.find { it.id == draft.id }
-
-    fun change(how: Routine) {
-        kept = packed(how)
-    }
 
     fun makeAddress() {
         replacing = false
-        activity.graph.tell {
-            ask(PageCommands.newCallAddress(draft.id)) { reply ->
-                address = reply.body["callAddress"]?.jsonObject
-                failure = w.refusal[reply.reason] ?: reply.error
-                read(PageQuestions.routines)
-            }
-        }
+        editing.makeAddress(activity, draft.id)
     }
 
     /** Saves it and, when asked, runs it at once. */
     fun save(andRun: Boolean = false) {
         // The switch of the list may have changed it meanwhile.
         val plan = draft.copy(name = draft.name.trim(), on = routine?.on ?: true)
-        val before = Wire.decodeFromString(Routine.serializer(), saved)
-        val needsAddress = plan.`when`.kind == "call" && (routine == null || before.`when`.kind != "call")
-        kept = packed(plan)
-        saved = kept
-        failure = null
+        val needsAddress = plan.`when`.kind == "call" && (routine == null || editing.before.`when`.kind != "call")
+        editing.keep(plan)
         activity.graph.tell {
             write(PageCommands.putRoutine(planOf(plan)))
             if (andRun) write(PageCommands.runRoutine(plan.id))
@@ -124,7 +104,7 @@ private fun RoutineFields(
         if (needsAddress) makeAddress()
     }
 
-    val dirty = kept != saved
+    val dirty = editing.dirty
     val complete = draft.name.isNotBlank() && draft.task.isNotBlank() && (draft.flowId?.isNotEmpty() ?: draft.agentId.isNotEmpty())
 
     fun runNow() {
@@ -137,7 +117,7 @@ private fun RoutineFields(
     SideForm(
         "routineForm",
         pages.routinesPage_name,
-        FormState(draft.name, dirty, !complete, failure ?: state.denied?.let { w.refusal[it] ?: it }, state.participates),
+        FormState(draft.name, dirty, !complete, editing.told(state), state.participates),
         { change(draft.copy(name = it)) },
         { save() },
         way::back,
@@ -162,9 +142,9 @@ private fun RoutineFields(
                 )
             }
         }
-        RoutineBody(activity, state, draft, ::change)
+        RoutineBody(activity, state, draft, change)
         if (draft.`when`.kind == "call") {
-            CallAddressPart(activity, address, routine != null && !dirty, routines.public) { replacing = true }
+            CallAddressPart(activity, editing.address, routine != null && !dirty, routines.public) { replacing = true }
         }
         routine?.runs?.takeIf { it.isNotEmpty() }?.let { runs ->
             Say(pages.routinesPage_latest, size = LetterSizes.s13, color = LocalColors.current.muted)

@@ -78,6 +78,7 @@ private val OPENS: Map<String, (Way) -> Unit> =
         "arquivos" to { way -> way.go(Place.Page("arquivos")) },
         "email" to { way -> way.go(Place.Page("email")) },
         "rotinas" to { way -> way.go(Place.Page("rotinas")) },
+        "automacoes" to { way -> way.go(Place.Page("automacoes")) },
     )
 
 @Composable
@@ -119,12 +120,12 @@ fun AppsScreen(
         into: Boolean,
     ) = activity.graph.tell {
         // The menu is moved on the server, which has to hold it first.
-        if (state.value.arranged.apps
+        if (this.state.value.arranged.apps
                 .isEmpty()
         ) {
             write(PageCommands.startMenu(menuOf(emptyList())))
         }
-        write(Commands.arrange("app", key, into, placeInMenu(key, state.value.arranged.apps)))
+        write(Commands.arrange("app", key, into, placeInMenu(key, this.state.value.arranged.apps)))
     }
 
     Column(Modifier.fillMaxWidth()) {

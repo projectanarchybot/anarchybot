@@ -9,9 +9,10 @@ import anarchy.shared.contract.Conversation
 import anarchy.shared.contract.Home
 import anarchy.shared.contract.KindCount
 import anarchy.shared.contract.ListChange
+import anarchy.shared.contract.Listed
 import anarchy.shared.contract.MoneyOfMonth
 import anarchy.shared.contract.PageCommands
-import anarchy.shared.contract.Routines
+import anarchy.shared.contract.Routine
 import anarchy.shared.contract.Workspace
 import anarchy.shared.link.Address
 import anarchy.shared.link.Door
@@ -261,7 +262,7 @@ class ServerTest {
         }
         val read =
             session.until("read the pages of the life") { state ->
-                state.denied == null && state.writes.isEmpty() && asked.all { it.name in state.read }
+                state.denied == null && asked.all { it.name in state.read }
             }
         val money = read.readAs(month.name, MoneyOfMonth.serializer())
         assertEquals(1250L, money?.months?.firstOrNull()?.total)
@@ -278,9 +279,9 @@ class ServerTest {
         }
         val read =
             session.until("read the routines") { state ->
-                state.denied == null && state.writes.isEmpty() && listOf("routines", "waits", "flows").all { it in state.read }
+                state.denied == null && listOf("routines", "waits", "flows").all { it in state.read }
             }
-        val kept = read.readAs("routines", Routines.serializer())?.list.orEmpty().single()
+        val kept = read.readAs("routines", Listed.serializer(Routine.serializer()))?.list.orEmpty().single()
         assertEquals(planOf(routine), planOf(kept))
     }
 

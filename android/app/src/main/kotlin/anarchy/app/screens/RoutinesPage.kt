@@ -10,9 +10,9 @@ import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.Tag
 import anarchy.app.ui.Toggle
+import anarchy.shared.contract.Listed
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.Routine
-import anarchy.shared.contract.Routines
 import anarchy.shared.contract.Wait
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
@@ -57,11 +57,11 @@ internal const val NEW_WATCH = "watch"
 internal fun routinesOf(
     activity: MainActivity,
     state: TeamState,
-): Routines? {
+): Listed<Routine>? {
     // Anything that happens may have changed them: a run that ended, another device.
     LaunchedEffect(state.workspace) { activity.graph.tell { read(PageQuestions.routines) } }
     return remember(state.read["routines"], state.writes) {
-        state.readAs("routines", Routines.serializer())?.let { it.copy(list = it.list.after(state.writes)) }
+        state.readAs("routines", Listed.serializer(Routine.serializer()))?.let { it.copy(list = it.list.after(state.writes)) }
     }
 }
 

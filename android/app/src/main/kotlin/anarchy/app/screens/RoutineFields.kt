@@ -107,6 +107,18 @@ internal fun toldOf(
     return Told(agent, describeWhen(w, pages, at), form["name"]?.jsonPrimitive?.content.orEmpty())
 }
 
+/** Who does it, of the bots of the team. One already chosen stays in the list after it retired. */
+@Composable
+internal fun BotPick(
+    state: TeamState,
+    name: String,
+    chosen: String,
+    choose: (String) -> Unit,
+) {
+    val gone = state.agent(chosen).takeIf { one -> chosen.isNotEmpty() && state.bots.none { it.id == one.id } }
+    Pick(name, (state.bots + listOfNotNull(gone)).map { it.id to it.name }, chosen, choose = choose)
+}
+
 @Composable
 private fun Label(text: String) = Say(text, weight = FontWeight.Medium)
 
@@ -149,10 +161,7 @@ internal fun RoutineBody(
         Pick(pages.routinesPage_flow, options, flow) { change(draft.copy(flowId = it)) }
     } else {
         Label(pages.routinesPage_who)
-        val chosen = draft.agentId
-        // One already chosen stays in the list after it retired.
-        val bots = state.bots + listOfNotNull(state.agent(chosen).takeIf { one -> chosen.isNotEmpty() && state.bots.none { it.id == one.id } })
-        Pick(pages.routinesPage_who, bots.map { it.id to it.name }, chosen) { change(draft.copy(agentId = it)) }
+        BotPick(state, pages.routinesPage_who, draft.agentId) { change(draft.copy(agentId = it)) }
     }
     val asked = if (flow != null) pages.routinesPage_request else pages.routinesPage_task
     Label(asked)

@@ -14,7 +14,9 @@ internal val PAGE_COMMANDS =
         listOf("files", "putFileFolder", "removeFileFolder", "moveFile", "fileChanges", "undoCell", "restoreText") +
         listOf("mailAccounts", "addMailAccount", "removeMailAccount", "refreshMail", "mailList", "mailMessage", "mailDrafts") +
         listOf("putMailDraft", "removeMailDraft", "sendMailDraft", "sortMail", "undoMailSort", "unsubscribeMail", "mailAwaited") +
-        listOf("routines", "putRoutine", "runRoutine", "removeRoutine", "newCallAddress", "waits", "cancelWait", "writeFrom", "flows")
+        listOf("routines", "putRoutine", "runRoutine", "removeRoutine", "newCallAddress", "waits", "cancelWait", "writeFrom")
+            .plus(listOf("automations", "putAutomation", "setAutomation", "removeAutomation", "testAutomation"))
+            .plus(listOf("flows", "putFlow", "acceptFlow", "removeFlow", "runFlow", "stopFlow"))
 
 object PageCommands {
     /** The menu the person already had, kept by the server before it is moved. */
@@ -223,6 +225,55 @@ object PageCommands {
     fun waits() = plain("waits")
 
     fun flows() = plain("flows")
+
+    fun putFlow(
+        id: String,
+        name: String,
+        steps: JsonArray,
+    ) = plain("putFlow") {
+        put("id", id)
+        put("name", name)
+        put("steps", steps)
+    }
+
+    fun acceptFlow(id: String) = plain("acceptFlow") { put("id", id) }
+
+    fun removeFlow(id: String) = plain("removeFlow") { put("id", id) }
+
+    /** Runs it with what is asked, in a conversation made for it. */
+    fun runFlow(
+        id: String,
+        conversationId: String,
+        messageId: String,
+        text: String,
+    ) = plain("runFlow") {
+        put("id", id)
+        put("conversationId", conversationId)
+        put("message", written(messageId, text, false))
+    }
+
+    fun automations() = plain("automations")
+
+    fun putAutomation(automation: JsonObject) = plain("putAutomation") { put("automation", automation) }
+
+    fun setAutomation(
+        id: String,
+        on: Boolean,
+    ) = plain("setAutomation") {
+        put("id", id)
+        put("on", on)
+    }
+
+    fun removeAutomation(id: String) = plain("removeAutomation") { put("id", id) }
+
+    /** Says in a conversation made for it what it would do, changing nothing. */
+    fun testAutomation(
+        automation: JsonObject,
+        conversationId: String,
+    ) = plain("testAutomation") {
+        put("automation", automation)
+        put("conversationId", conversationId)
+    }
 
     fun cancelWait(id: String) = plain("cancelWait") { put("id", id) }
 

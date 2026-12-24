@@ -337,8 +337,8 @@ private fun FileSheet(
         if (history.isEmpty()) Say(pages.shelf_noVersions, color = colors.muted)
         history.forEachIndexed { at, change ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                val cell = change.cell
                 Column(Modifier.weight(1f)) {
-                    val cell = change.cell
                     Say(if (cell != null) "$cell: ${pages.shelf_was(change.before, change.after)}" else who(change), lines = 2)
                     val by = if (cell != null) "${who(change)}, " else ""
                     Say("$by${dayWord(w, pages, change.at)}, ${timeOf(change.at)}", size = LetterSizes.s13, color = colors.muted)

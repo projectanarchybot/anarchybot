@@ -51,4 +51,5 @@ object PageQuestions {
     val routines = Question("routines", "routines", PageCommands.routines())
     val waits = Question("waits", "waits", PageCommands.waits())
     val flows = Question("flows", "flows", PageCommands.flows())
+    val automations = Question("automations", "automations", PageCommands.automations())
 }

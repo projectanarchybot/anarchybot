@@ -79,10 +79,10 @@ data class Routine(
     val runs: List<Run> = emptyList(),
 )
 
-/** `public` says whether what is called reaches this server from outside. */
+/** The routines or the automations; `public` says whether what is called reaches this server from outside. */
 @Serializable
-data class Routines(
-    val list: List<Routine> = emptyList(),
+data class Listed<T>(
+    val list: List<T> = emptyList(),
     val public: Boolean = false,
 )
 
@@ -96,12 +96,4 @@ data class Wait(
     val of: String = "",
     val note: String = "",
     val until: Long = 0,
-)
-
-/** A flow, as far as a routine needs it. What a bot proposed does not run until it is accepted. */
-@Serializable
-data class Flow(
-    val id: String,
-    val name: String = "",
-    val proposed: Boolean = false,
 )

@@ -162,10 +162,10 @@ fun AboutScreen(
     val adding = rememberAdding(activity) { name, body -> keepDocument(name, body) }
     val revealed = remember { mutableStateMapOf<String, String>() }
 
-    fun write(command: Command) = activity.graph.tell { write(command) }
+    fun send(command: Command) = activity.graph.tell { write(command) }
 
     fun forget(id: String) {
-        write(PageCommands.removeMemoryNote(id))
+        send(PageCommands.removeMemoryNote(id))
         gone = id
     }
 
@@ -190,7 +190,7 @@ fun AboutScreen(
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Say(pages.about_forgot, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
                     Button(pages.things_undo, {
-                        write(PageCommands.restoreFact(id))
+                        send(PageCommands.restoreFact(id))
                         gone = null
                     }, look = Look.Quiet, height = 44.dp)
                 }
@@ -294,7 +294,7 @@ fun AboutScreen(
                         Say(pages.about_unusedSince(w.monthSaid(fact.usedAt, today)), size = LetterSizes.s13, color = colors.muted)
                         Button(
                             pages.about_bringBack,
-                            { write(PageCommands.restoreFact(fact.id)) },
+                            { send(PageCommands.restoreFact(fact.id)) },
                             Modifier.semantics { contentDescription = "${pages.about_bringBack}: ${fact.text}" },
                             height = 44.dp,
                         )
@@ -440,7 +440,8 @@ private fun FindingAsked(
         if (side.noteId == null) return pages.about_rules(state.agent(side.agentId).name)
         val origin = side.origin ?: return null
         val at = side.at ?: return null
-        return originOf(Fact(id = side.noteId, text = side.text, origin = origin, at = at, agentId = side.agentId), w, pages, state, today)
+        val noteId = side.noteId ?: return null
+        return originOf(Fact(id = noteId, text = side.text, origin = origin, at = at, agentId = side.agentId), w, pages, state, today)
     }
 
     Card {

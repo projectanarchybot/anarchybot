@@ -77,7 +77,7 @@ class Command(
         JsonObject(fields + ("type" to JsonPrimitive(type)) + ("request" to JsonPrimitive(request))).toString()
 }
 
-private fun written(
+internal fun written(
     id: String,
     text: String,
     driving: Boolean = false,
