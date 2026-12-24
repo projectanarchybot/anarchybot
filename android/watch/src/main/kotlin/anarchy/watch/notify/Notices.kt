@@ -76,9 +76,7 @@ object Notices {
             PendingIntent.getActivity(
                 context,
                 told.place.hashCode(),
-                Intent(context, MainActivity::class.java)
-                    .putExtra(EXTRA_PLACE, told.place)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                Intent(context, MainActivity::class.java).putExtra(EXTRA_PLACE, told.place),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         val builder =

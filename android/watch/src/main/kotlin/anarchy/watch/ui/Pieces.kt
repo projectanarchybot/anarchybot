@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,11 +44,12 @@ fun Say(
     line: Float = 20f,
     color: Color = Colors.ink,
     weight: FontWeight = FontWeight.Normal,
-    modifier: Modifier = Modifier,
     lines: Int = Int.MAX_VALUE,
+    /** What TalkBack is told of them besides the words. */
+    told: SemanticsPropertyReceiver.() -> Unit = {},
 ) {
     val style = LetterSize(size, line).style(color, weight).copy(textAlign = TextAlign.Center)
-    BasicText(text, modifier, style, maxLines = lines, overflow = TextOverflow.Ellipsis)
+    BasicText(text, Modifier.semantics(properties = told), style, maxLines = lines, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -56,8 +58,7 @@ fun Strong(
     size: Float = 18f,
     line: Float = 24f,
     color: Color = Colors.ink,
-    modifier: Modifier = Modifier,
-) = Say(text, size, line, color, FontWeight.SemiBold, modifier.semantics { heading() })
+) = Say(text, size, line, color, FontWeight.SemiBold) { heading() }
 
 @Composable
 fun Small(

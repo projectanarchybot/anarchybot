@@ -45,9 +45,7 @@ private fun Context.opens(page: String): PendingIntent =
     PendingIntent.getActivity(
         this,
         page.hashCode(),
-        Intent(this, MainActivity::class.java)
-            .putExtra(EXTRA_PAGE, page)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        Intent(this, MainActivity::class.java).putExtra(EXTRA_PAGE, page),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

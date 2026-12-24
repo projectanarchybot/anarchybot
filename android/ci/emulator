@@ -38,6 +38,11 @@ case $1 in
     # A watch turns its screen off by itself, and a screen that is off is not walked through.
     adb shell settings put system screen_off_timeout 1800000
     adb shell svc power stayon true
+    # And keeps a layer of its own over the screen while it gets ready, which takes the keys.
+    for _ in $(seq 60); do
+      adb logcat -d -s SysUI:D | grep "Completed init for MODE_TRAY_INIT" >/dev/null && break
+      sleep 2
+    done
     try 22 :watch:connectedDebugAndroidTest "$runner.port=4131" "$runner.behind=9111" \
       "$runner.code=$WATCH_CODE" "$runner.timeout_msec=900000"
     ;;

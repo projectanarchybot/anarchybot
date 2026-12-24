@@ -154,6 +154,8 @@ jobs:
           arch: x86
           profile: wearos_large_round
           disable-animations: true
+          # In the language of the drawings, beside which its screens are looked at.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -change-locale pt-BR
           script: android/ci/emulator watch
       # The system without Google's services, which work by themselves just after it starts and would
       # be measured together with the app.

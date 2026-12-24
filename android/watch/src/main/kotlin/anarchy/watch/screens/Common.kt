@@ -11,7 +11,6 @@ import anarchy.watch.ui.Colors
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -23,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.Dp
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.wear.input.RemoteInputIntentHelper
 import androidx.wear.remote.interactions.RemoteActivityHelper
 import kotlinx.coroutines.delay
@@ -65,7 +65,7 @@ fun openOnPhone(
     val intent =
         Intent(Intent.ACTION_VIEW)
             .addCategory(Intent.CATEGORY_BROWSABLE)
-            .setData(Uri.parse("anarchybot://open${place.removePrefix("#")}"))
+            .setData("anarchybot://open${place.removePrefix("#")}".toUri())
     val asked = RemoteActivityHelper(context).startRemoteActivity(intent)
     asked.addListener({ runCatching { asked.get() }.onFailure { failed() } }, ContextCompat.getMainExecutor(context))
 }
