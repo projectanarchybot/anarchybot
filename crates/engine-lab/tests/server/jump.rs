@@ -93,7 +93,10 @@ impl Machine {
         // Two of the same moment would have one name.
         tokio::time::sleep(Duration::from_secs(1)).await;
         self.run(program, &["backup".as_ref()]).await?;
-        let made = backups().into_iter().find(|one| !before.contains(one));
+        // Beside it is the folder of the files of that moment.
+        let made = backups()
+            .into_iter()
+            .find(|one| !before.contains(one) && one.extension() == Some("db".as_ref()));
         made.context("no backup was made")
     }
 
