@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { useApp, wide } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
   import { stopwatch } from '../lib/format'
@@ -59,17 +59,17 @@
   </span>
 {/snippet}
 
-<!-- Beside the board; on a phone it is the whole screen. -->
+<!-- Beside the board where both fit; elsewhere it is the whole screen. -->
 <svelte:element
-  this={narrow.current ? 'main' : 'aside'}
+  this={wide.current ? 'aside' : 'main'}
   aria-label={t.board.chosenTask}
-  class="flex h-full min-w-0 flex-col gap-3.5 overflow-y-auto p-5 max-mid:w-full max-mid:p-3 mid:w-85 mid:flex-none mid:rounded-[24px] mid:surface"
+  class="flex h-full min-w-0 flex-col gap-3.5 overflow-y-auto p-5 max-mid:p-3 mid:rounded-[24px] mid:surface wide:w-85 wide:flex-none max-wide:flex-1"
 >
   <header class="flex flex-none items-center gap-2">
-    {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={BOARD} />{/if}
-    <!-- On a phone this is the whole screen, and its title is the screen's. -->
-    <svelte:element this={narrow.current ? 'h1' : 'h2'} class="min-w-0 flex-1 text-18 font-semibold">{item.title}</svelte:element>
-    {#if !narrow.current}<IconButton icon="x" label={t.close} href={BOARD} />{/if}
+    {#if !wide.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={BOARD} />{/if}
+    <!-- Where this is the whole screen, its title is the screen's. -->
+    <svelte:element this={wide.current ? 'h2' : 'h1'} class="min-w-0 flex-1 text-18 font-semibold">{item.title}</svelte:element>
+    {#if wide.current}<IconButton icon="x" label={t.close} href={BOARD} />{/if}
   </header>
   {#if doing.failure}<Alert>{doing.failure}</Alert>{/if}
 

@@ -46,8 +46,11 @@
     stage === 'waiting' ? workspace.requests.find((one) => one.conversationId === item.conversationId) : undefined,
   )
   const done = $derived(parts.filter((part) => part.stage === 'done').length)
-  /** Who does the parts, each once. */
-  const doers = $derived(app.agentsOf([...new Set(parts.flatMap((part) => part.agentId ?? []))]))
+  /** Who does the parts still to be done, or did them all, each once. */
+  const doers = $derived.by(() => {
+    const open = parts.filter((part) => part.stage !== 'done')
+    return app.agentsOf([...new Set((open.length > 0 ? open : parts).flatMap((part) => part.agentId ?? []))])
+  })
   const waits = $derived(stage === 'todo' && place >= 0 ? (place === 1 ? t.teamCare.next : t.teamCare.inLine(place + 1)) : undefined)
   const sub = $derived.by(() => {
     if (waits) return waits
@@ -198,7 +201,7 @@
           {sends(request.approval) ? t.board.see : t.board.reply}
         </Button>
       {:else if time}
-        <span class={['flex-none text-13 tabular-nums', stage === 'doing' ? 'font-medium text-green-ink' : 'text-muted']}>{time}</span>
+        <span class={['flex-none text-13 tabular-nums', stage === 'doing' && parts.length === 0 ? 'font-medium text-green-ink' : 'text-muted']}>{time}</span>
       {/if}
     </div>
     {#if answering && request}

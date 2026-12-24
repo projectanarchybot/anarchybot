@@ -1,6 +1,6 @@
 <script lang="ts">
   import { choosable } from '../lib/agents'
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { narrow, useApp, wide } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { latest } from '../lib/latest.svelte'
   import type { Agent, Item, Stage, Workspace } from '../lib/protocol'
@@ -177,8 +177,8 @@
   {/if}
 {/snippet}
 
-<!-- On a phone what is beside the board is the whole screen. -->
-{#if !narrow.current || !beside}
+<!-- Where both do not fit, what is beside the board takes its place. -->
+{#if wide.current || !beside}
 <SectionPage app="quadro" aside={add} close>
   <div class="flex h-full min-h-0 flex-col gap-3.5 mid:-mx-2 mid:-mb-2 mid:h-[calc(100%+8px)] mid:gap-4.5">
     <p class="sr-only" aria-live="polite">{told}</p>
