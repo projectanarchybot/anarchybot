@@ -241,6 +241,9 @@ class PagesTest : Walking("pages") {
         node(tag("nameText")).performTextInput("Contas")
         press(tag("nameSave"))
         await(hasText("Contas"))
+        // The folder just made is empty: the picture is of every file.
+        tap(hasText(pages.shelf_all))
+        await(hasText("Roteiro de três dias"))
         picture("arquivos")
         everythingIsNamed()
         goBack()
