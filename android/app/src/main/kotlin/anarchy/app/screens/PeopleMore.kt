@@ -21,7 +21,6 @@ import anarchy.app.ui.shortDay
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.MailAccount
 import anarchy.shared.contract.NamedRole
-import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.People
 import anarchy.shared.contract.SettingsCommands
 import anarchy.shared.generated.Icons
