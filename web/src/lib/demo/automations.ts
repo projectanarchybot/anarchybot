@@ -115,7 +115,9 @@ export function changeAutomations(list: Automation[], question: AutomationQuesti
   switch (question.type) {
     case 'putAutomation': {
       const known = list.find((one) => one.id === question.automation.id)
-      return replaced(list, { projectId: 'agenda', times: 0, runs: [], ...known, ...question.automation })
+      // As the server does, what the plan no longer says goes away.
+      const unsaid = { with: undefined, onlyIf: undefined, missing: undefined, gather: undefined }
+      return replaced(list, { projectId: 'agenda', times: 0, runs: [], ...known, ...unsaid, ...question.automation })
     }
     case 'setAutomation':
       return list.map((one) => (one.id === question.id ? { ...one, on: question.on, proposed: undefined, replaces: undefined, off: undefined } : one))

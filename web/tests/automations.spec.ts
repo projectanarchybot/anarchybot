@@ -76,6 +76,13 @@ test('what sets it off is chosen among many, and one run can stand for many', as
   await inList(page, 'Mando foto de um recibo').click()
   await inList(page, 'Chega e-mail da escola').click()
   await expect(page.getByRole('combobox', { name: 'Esperar' })).toHaveValue('day')
+  await press(page, 'Mais sobre Juntar')
+  await press(page, 'Não juntar')
+  await press(page, 'Salvar')
+  await inList(page, 'Mando foto de um recibo').click()
+  await inList(page, 'Chega e-mail da escola').click()
+  await expect(page.getByRole('combobox', { name: 'O que é vigiado' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Esperar' })).toHaveCount(0)
 })
 
 test('what did not happen is waited for by a day', async ({ page }) => {
