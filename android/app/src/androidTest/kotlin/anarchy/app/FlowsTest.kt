@@ -4,6 +4,7 @@
 package anarchy.app
 
 import anarchy.app.notify.Alive
+import anarchy.app.ui.dayFor
 import anarchy.shared.contract.Command
 import android.app.ActivityManager
 import android.content.ContentValues
@@ -13,6 +14,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -23,12 +25,13 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
-import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.LocalDate
+import kotlinx.serialization.json.JsonObject
 
 private const val PATIENCE_MS = 30_000L
 private const val SHOWN_MS = 10_000L
@@ -263,6 +266,12 @@ class FlowsTest : Walking() {
         device.setOrientationLeft()
         await(hasText("Comprar o presente"))
         device.setOrientationNatural()
+        // A day chosen on a screen that turned under the calendar of the system stays chosen.
+        reach(tag("taskDay"))
+        device.setOrientationLeft()
+        device.wait(Until.findObject(By.res("android", "button1")), SHOWN_MS)!!.click()
+        device.setOrientationNatural()
+        await(tag("taskDay") and hasText(words.dayFor(LocalDate.now().toString())))
         reach(tag("saveTask"))
         await(hasText("Comprar o presente"))
         picture("quadro")
