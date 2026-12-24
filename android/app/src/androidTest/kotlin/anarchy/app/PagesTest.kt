@@ -3,10 +3,12 @@
 package anarchy.app
 
 import anarchy.shared.things.dollars
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -128,7 +130,8 @@ class PagesTest : Walking("pages") {
 
         openApp("saude")
         press(tag("addHealth"))
-        tap(hasText(pages.things_kinds_name["appointment"]!!))
+        // The choice of the form, not the card of the same name on the page under it.
+        tap(hasText(pages.things_kinds_name["appointment"]!!) and hasAnyAncestor(isDialog()))
         node(tag("thingName")).performTextInput("Dentista")
         reach(tag("saveThing"))
         await(hasText("Dentista"))
