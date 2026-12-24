@@ -87,7 +87,8 @@ private struct RequestCard: View {
             Failure(text: answer.failed)
             HStack(spacing: 8) {
                 PillButton(text: words.requests_read, wide: true, action: open)
-                if !byHand.contains(approval.kind) {
+                // Who only looks reads it in its conversation.
+                if !byHand.contains(approval.kind) && !graph.team.watches {
                     let allow =
                         approval.kind == "press" ? words.send : approval.kind == "step" ? words.goOn : words.authorize
                     PillButton(text: allow, fill: .strong, wide: true) {
@@ -127,20 +128,22 @@ struct ApprovalCard: View {
                 if written.contains(approval.kind) {
                     Text(words.app_fillInBrowser).letters(Letters.s13).foregroundStyle(Tint.muted)
                 }
-                HStack(spacing: 8) {
-                    choice(step ? words.stopHere : words.refuse, "refuse", .outline)
-                        .accessibilityIdentifier("refuse")
-                    if !byHand.contains(approval.kind) {
-                        choice(step ? words.goOn : words.authorize, "once", .strong)
-                            .accessibilityIdentifier("allow")
+                if !graph.team.watches {
+                    HStack(spacing: 8) {
+                        choice(step ? words.stopHere : words.refuse, "refuse", .outline)
+                            .accessibilityIdentifier("refuse")
+                        if !byHand.contains(approval.kind) {
+                            choice(step ? words.goOn : words.authorize, "once", .strong)
+                                .accessibilityIdentifier("allow")
+                        }
                     }
-                }
-                if !once {
-                    Flow {
-                        choice(words.authorizeTurn, "turn", .quiet, wide: false)
-                        choice(words.authorizeAlways, "always", .quiet, wide: false)
+                    if !once {
+                        Flow {
+                            choice(words.authorizeTurn, "turn", .quiet, wide: false)
+                            choice(words.authorizeAlways, "always", .quiet, wide: false)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: .infinity)
                 }
             }
         }

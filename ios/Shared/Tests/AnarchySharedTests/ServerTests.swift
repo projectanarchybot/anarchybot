@@ -3,6 +3,10 @@
 import Foundation
 import Testing
 
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+
 @testable import AnarchyShared
 
 private let patience = Duration.seconds(30)
@@ -38,24 +42,35 @@ extension TeamState {
     }
 }
 
-@Test func theAppTalksWithTheRealServer() async throws {
+private let door = Door(device: "anarchy-ios (iPhone; test)")
+
+/// Where the server is, and the code to come in with.
+private func given() throws -> (place: Place, code: String) {
     let environment = ProcessInfo.processInfo.environment
     let origin = try #require(environment["ANARCHY_ORIGIN"], "set ANARCHY_ORIGIN")
     let code = try #require(environment["ANARCHY_CODE"], "set ANARCHY_CODE")
-    guard case .good(let place) = address(of: origin) else {
-        Issue.record("bad address \(origin)")
-        return
-    }
-    let door = Door(device: "anarchy-ios (iPhone; test)")
-    #expect(await door.enter(place, code: code == "000000" ? "000001" : "000000") == .wrong)
+    guard case .good(let place) = address(of: origin) else { throw Unmet(what: "a good address, not \(origin)") }
+    return (place, code)
+}
+
+private func owner() async throws -> Server {
+    let (place, code) = try given()
     let entry = await door.enter(place, code: code)
-    guard case .entered(let server) = entry else {
-        Issue.record("did not enter: \(entry)")
-        return
-    }
+    guard case .entered(let server) = entry else { throw Unmet(what: "coming in: \(entry)") }
+    return server
+}
+
+private func joined(_ server: Server) async throws -> Session {
     let session = await Session(door: door, server: server, store: Memory(), zone: "America/Sao_Paulo")
     await session.start()
     _ = try await until(session, "online") { $0.link == .online && $0.workspace != nil }
+    return session
+}
+
+@Test func theAppTalksWithTheRealServer() async throws {
+    let (place, code) = try given()
+    #expect(await door.enter(place, code: code == "000000" ? "000001" : "000000") == .wrong)
+    let session = try await joined(owner())
 
     #expect(await session.addBot(name: "Nina", does: "Ajuda no dia", shape: "arch", color: "orange") == nil)
     let withBot = try await until(session, "with a bot") { $0.bots.contains { $0.name == "Nina" } }
@@ -93,4 +108,29 @@ extension TeamState {
         $0.conversations[talk]?.attachments.contains { $0.name == "nota.txt" } == true && $0.sending.isEmpty
     }
     await session.stop()
+}
+
+@Test func whoOnlyReadsIsToldNoAndTheAppKnowsIt() async throws {
+    let owning = try await joined(owner())
+    // The app invites nobody: the invitation is made as the web makes it.
+    let invite = Command(type: "invite", fields: ["label": .text("Bia"), "role": .text("viewer")])
+    let link = try #require(await owning.ask(invite).read(String.self, at: "link"))
+    let token = try #require(link.components(separatedBy: "#invite=").last)
+    let origin = try given().place.origin
+
+    var knock = URLRequest(url: try #require(URL(string: "\(origin)/session")))
+    knock.httpMethod = "POST"
+    knock.setValue(origin, forHTTPHeaderField: "Origin")
+    knock.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    knock.httpBody = Data(json(["invite": .text(token), "name": .text("Bia")]).utf8)
+    let (_, response) = try await URLSession(configuration: .ephemeral).data(for: knock)
+    let set = try #require((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"))
+    let cookie = String(set.prefix { $0 != ";" })
+
+    let reading = try await joined(Server(origin: origin, cookie: cookie))
+    _ = try await until(reading, "known as one who reads") { $0.watches }
+    #expect(await reading.addBot(name: "Outro", does: "Ajuda", shape: "arch", color: "orange") == "role")
+
+    await reading.stop()
+    await owning.stop()
 }

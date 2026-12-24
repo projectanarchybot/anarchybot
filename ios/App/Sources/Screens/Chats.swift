@@ -39,7 +39,9 @@ struct Chats: View {
                     PillField(hint: words.openSearch, text: $search, leading: Icons.search, ring: Tint.line)
                     Offline(graph: graph, retry: false)
                     heading(words.yourBots) {
-                        IconButton(art: Icons.plus, label: words.createBot, drawn: 16) { way.go(.newBot) }
+                        if !team.watches {
+                            IconButton(art: Icons.plus, label: words.createBot, drawn: 16) { way.go(.newBot) }
+                        }
                     }
                     if team.workspace != nil && team.bots.isEmpty {
                         Text(words.app_noBots).letters().foregroundStyle(Tint.muted).padding(8)

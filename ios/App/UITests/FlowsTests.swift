@@ -206,7 +206,20 @@ final class FlowsTests: XCTestCase {
         seen(element("allow"))
         picture("conversa-pedido")
         try everythingIsNamed()
+        // The same request on the first screen and in the list of what waits.
+        back()
+        tap(tab("inicio"))
+        seen(element("allow"))
+        picture("inicio-pedido")
+        tap(button(said.homePage_summary(0, 1)))
+        seen(text(said.app_channelRequests))
+        picture("pedidos")
+        try everythingIsNamed()
         tap(element("allow"))
+        XCTAssertTrue(element("allow").waitForNonExistence(timeout: patience))
+        back()
+        tap(tab("conversas"))
+        tap(contact("Nina"))
         seen(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'yes'")).firstMatch)
     }
 

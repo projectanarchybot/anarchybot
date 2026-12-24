@@ -137,16 +137,22 @@ public final class Session: Listener {
 
     /// Says yes or no. The result is why it was not taken, or nothing when it was.
     public func answer(_ approvalId: String, _ answer: String) async -> String? {
-        await asked(Commands.answer(approvalId, answer))
+        await refusal(Commands.answer(approvalId, answer))
     }
 
     public func addBot(name: String, does: String, shape: String, color: String) async -> String? {
-        await asked(Commands.addBot(newId(), name: name, does: does, shape: shape, color: color))
+        await refusal(Commands.addBot(newId(), name: name, does: does, shape: shape, color: color))
     }
 
-    private func asked(_ command: Command) async -> String? {
+    private func refusal(_ command: Command) async -> String? {
+        let reply = await ask(command)
+        return reply.error == nil ? nil : reply.reason
+    }
+
+    /// Says a command and waits for what the server answers to it.
+    func ask(_ command: Command) async -> Reply {
         await withCheckedContinuation { done in
-            link.tell(command) { done.resume(returning: $0.error == nil ? nil : $0.reason) }
+            link.tell(command) { done.resume(returning: $0) }
         }
     }
 

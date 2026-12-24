@@ -21,17 +21,18 @@ struct Home: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     header(team, bots: bots, requests: requests.count)
                     Offline(graph: graph)
-                    if team.workspace != nil && bots.isEmpty { noBots }
+                    if team.workspace != nil && bots.isEmpty { noBots(team) }
                     if bots.count > 1 { row(of: Array(bots.dropFirst()), team) }
                     RequestCards(graph: graph, way: way)
                     lists(team)
-                    if !bots.isEmpty && requests.isEmpty && team.home?.ready.isEmpty != false { suggestions }
+                    let quiet = requests.isEmpty && team.home?.ready.isEmpty != false
+                    if !bots.isEmpty && quiet && !team.watches { suggestions }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
             }
             .scrollDismissesKeyboard(.interactively)
-            if let main = bots.first {
+            if let main = bots.first, !team.watches {
                 AskBox(text: $draft) {
                     let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                     draft = ""
@@ -75,11 +76,13 @@ struct Home: View {
         .padding(.top, 12)
     }
 
-    private var noBots: some View {
+    private func noBots(_ team: TeamState) -> some View {
         Card {
             Text(words.app_noBots).letters()
-            PillButton(text: words.createBot, fill: .strong, wide: true) { way.go(.newBot) }
-                .accessibilityIdentifier("newBot")
+            if !team.watches {
+                PillButton(text: words.createBot, fill: .strong, wide: true) { way.go(.newBot) }
+                    .accessibilityIdentifier("newBot")
+            }
         }
     }
 
