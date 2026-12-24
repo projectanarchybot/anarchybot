@@ -287,11 +287,12 @@ fun Count(
     }
 }
 
-/** A line that is on or off, the whole of it to touch. */
+/** A line that is on or off, the whole of it to touch. `note` says what it means, under it. */
 @Composable
 fun Switch(
     label: String,
     on: Boolean,
+    note: String = "",
     change: (Boolean) -> Unit,
 ) {
     val colors = LocalColors.current
@@ -300,7 +301,10 @@ fun Switch(
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        Say(label, Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Say(label)
+            if (note.isNotEmpty()) Say(note, size = LetterSizes.s13, color = colors.muted)
+        }
         Box(
             Modifier.size(width = 48.dp, height = 28.dp).background(if (on) colors.strong else colors.line, CircleShape).padding(3.dp),
             if (on) Alignment.CenterEnd else Alignment.CenterStart,

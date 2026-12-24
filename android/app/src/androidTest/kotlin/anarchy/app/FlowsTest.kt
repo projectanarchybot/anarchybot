@@ -159,6 +159,8 @@ class FlowsTest {
             turning()
             largeLetters()
             answeringFromANotice()
+            picturesOfWidgets(context, outputs())
+            pressingAWidget(context, wall)
             leaving()
         }
     }
@@ -333,6 +335,12 @@ class FlowsTest {
         node(tag("leave")).performScrollTo().performClick()
         node(tag("leaveNow")).performScrollTo().performClick()
         await(hasText(words.enter_title))
+        // Nothing of the server stays for the widgets.
+        assertTrue(
+            graph.shelf.pending.isEmpty() &&
+                graph.shelf.fetched.items
+                    .isEmpty(),
+        )
         // Nothing of the app keeps running by itself.
         @Suppress("DEPRECATION")
         val running = context.getSystemService(ActivityManager::class.java).getRunningServices(Int.MAX_VALUE)

@@ -3,7 +3,7 @@ name: Android
 on:
   push:
     # It takes long, so only where the app is changed, where work is joined and in what is out.
-    branches: ['android*', 'juntar-*', main]
+    branches: ['android*', 'juntar-*', widgets-android, main]
     paths:
       - 'android/**'
       - 'native/**'

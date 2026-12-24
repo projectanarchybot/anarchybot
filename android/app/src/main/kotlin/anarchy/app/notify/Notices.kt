@@ -6,6 +6,7 @@ import anarchy.app.EXTRA_PLACE
 import anarchy.app.MainActivity
 import anarchy.shared.contract.Request
 import anarchy.shared.generated.Words
+import anarchy.shared.glance.ANSWERED_FROM_OUTSIDE
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -21,9 +22,6 @@ private const val REQUESTS = "requests"
 private const val ANSWERS = "answers"
 const val OPEN_CHANNEL = "open"
 
-/** Those answered by a yes or a no from where one is. The others are read or done in the app. */
-private val FROM_A_NOTICE = setOf("read", "search", "edit", "command", "web", "tool", "ask", "press", "fill")
-
 class Notice(
     /** Two notices with the same tag take each other's place. */
     val tag: String,
@@ -32,6 +30,8 @@ class Notice(
     val place: String = "#/",
     /** The request its buttons answer. */
     val approvalId: String? = null,
+    /** What a locked device that hides the words says in their place. */
+    val locked: String? = null,
 )
 
 fun noticeOf(
@@ -43,7 +43,8 @@ fun noticeOf(
     title = words.wants(name, words.requestNames[request.approval.kind] ?: request.approval.kind),
     body = request.approval.command ?: request.approval.target,
     place = "#/conversa/${request.conversationId}",
-    approvalId = request.approval.id.takeIf { request.approval.kind in FROM_A_NOTICE },
+    approvalId = request.approval.id.takeIf { request.approval.kind in ANSWERED_FROM_OUTSIDE },
+    locked = words.app_waitsForYou(name),
 )
 
 object Notices {
@@ -57,6 +58,7 @@ object Notices {
                 NotificationChannel(REQUESTS, words.app_channelRequests, NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(ANSWERS, words.app_channelAnswers, NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(OPEN_CHANNEL, words.app_channelOpen, NotificationManager.IMPORTANCE_MIN),
+                NotificationChannel(WORKING_CHANNEL, words.app_channelWorking, NotificationManager.IMPORTANCE_LOW),
             ),
         )
     }
@@ -81,6 +83,15 @@ object Notices {
                 .setContentIntent(open(context, notice.place))
                 .setAutoCancel(true)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
+        notice.locked?.let {
+            val hidden =
+                Notification
+                    .Builder(context, REQUESTS)
+                    .setSmallIcon(Shared.drawable.notice_mark)
+                    .setContentTitle(it)
+                    .setContentText(words.app_unlockToRead)
+            builder.setPublicVersion(hidden.build())
+        }
         notice.approvalId?.let {
             builder.addAction(answer(context, notice, it, "refuse", words.refuse))
             builder.addAction(answer(context, notice, it, "once", words.authorize))

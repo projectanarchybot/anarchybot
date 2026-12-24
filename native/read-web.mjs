@@ -33,10 +33,10 @@ const SAID = [
   'form.does', 'form.newAgent', 'attachments', 'authorize', 'authorizeAlways', 'authorizeTurn', 'sendingAnswer',
   'refuse', 'answers', 'goOn', 'stopHere', 'wants', 'appsPage.work', 'appsPage.note', 'appsPage.search', 'appsPage.tip',
   'appNotes', 'form.shape', 'form.color', 'form.shapes', 'form.colors', 'unreachable', 'sayNow', 'sayAfter',
-  'newConversation', 'askMe', 'readBy', 'cancel', 'close', 'copy', 'copied', 'toEnd', 'emptyTitle', 'notStarted', 'tomorrow', 'app',
+  'newConversation', 'askMe', 'readBy', 'cancel', 'close', 'copy', 'copied', 'toEnd', 'emptyTitle', 'notStarted', 'tomorrow', 'app', 'talk', 'board.short', 'things.shopping', 'things.shoppingList',
 ]
 /** Looked up by a name that comes from the server, so they stay tables. */
-const TABLES = ['requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes', 'form.colors', 'apps', 'settingsPage.groups']
+const TABLES = ['requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes', 'form.colors', 'apps', 'settingsPage.groups', 'board.short']
 
 async function readWords(language) {
   const first = (await load(`src/lib/words/${language}.ts`)).default

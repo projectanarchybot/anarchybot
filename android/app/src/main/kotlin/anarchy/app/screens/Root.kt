@@ -45,6 +45,8 @@ sealed interface Place {
     data class Chat(
         val id: String?,
         val agentIds: List<String> = emptyList(),
+        /** What a widget asked to begin with: `foto`, `gasto`, `tarefa` or `lista`. */
+        val start: String = "",
     ) : Place
 }
 
@@ -105,6 +107,17 @@ fun Root(activity: MainActivity) {
     }
 }
 
+/** The screen an address leads to, over the first one. */
+private fun placeOf(address: String): Place? {
+    val parts = address.removePrefix("#/").split('/')
+    return when (parts.first()) {
+        "conversa" -> Place.Chat(parts[1])
+        "nova" -> Place.Chat(null, listOf(parts[1]), parts.getOrElse(2) { "" })
+        "novo-bot" -> Place.NewBot
+        else -> null
+    }
+}
+
 @Composable
 fun Inside(
     activity: MainActivity,
@@ -115,11 +128,7 @@ fun Inside(
     LaunchedEffect(asked) {
         if (asked == null) return@LaunchedEffect
         way.tab(Place.Home)
-        asked
-            .removePrefix("#/")
-            .removePrefix("conversa/")
-            .takeIf { it.isNotEmpty() }
-            ?.let { way.go(Place.Chat(it)) }
+        placeOf(asked)?.let(way::go)
         activity.asked = null
     }
     BackHandler(way.canGoBack) { way.back() }

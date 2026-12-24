@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Asked of nobody: it lets the work that goes on be shown as a live update, where allowed. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <uses-feature
         android:name="android.hardware.camera.any"
@@ -43,6 +45,16 @@
 
         <receiver
             android:name=".notify.AnswerReceiver"
+            android:exported="false" />
+
+        <!-- Widgets: the system alone reaches them, and what their buttons send stays in the app.
+             Each widget is declared by the build (build.gradle.kts). -->
+        <activity
+            android:name=".widgets.ConfigureActivity"
+            android:exported="false" />
+
+        <receiver
+            android:name=".widgets.ActionReceiver"
             android:exported="false" />
 
         <service

@@ -55,9 +55,20 @@ fun ChatScreen(
     val agents = agentIds.map(state::agent)
     val activities = conversation?.activities.orEmpty()
     val working = activities.firstOrNull { it.state == "working" }
-    var draft by rememberSaveable(id) { mutableStateOf("") }
+    // One still to be begun has its id at once, for a picture taken before the first message.
+    val early = rememberSaveable(place) { newId() }
+    val target = id ?: early
+    val photo = id == null && place.start == "foto"
+    val begun =
+        when (place.start) {
+            "gasto" -> w.app_draftExpense
+            "tarefa" -> w.app_draftTask
+            "lista" -> w.app_draftList
+            else -> ""
+        }
+    var draft by rememberSaveable(id) { mutableStateOf(if (id == null) begun else "") }
     var after by rememberSaveable(id) { mutableStateOf(false) }
-    var attaching by rememberSaveable(id) { mutableStateOf(false) }
+    var attaching by rememberSaveable(id) { mutableStateOf(photo) }
     var listing by rememberSaveable(id) { mutableStateOf(false) }
 
     // What the server does not give without being asked, and who is looking.
@@ -82,9 +93,8 @@ fun ChatScreen(
         if (text.isEmpty()) return
         draft = ""
         if (id == null) {
-            val made = newId()
-            graph.tell { create(agentIds, text, made) }
-            way.replace(Place.Chat(made))
+            graph.tell { create(agentIds, text, early) }
+            way.replace(Place.Chat(early))
         } else {
             val steer = working?.agentId?.takeUnless { after }
             graph.tell { send(id, text, steer) }
@@ -140,7 +150,7 @@ fun ChatScreen(
         }
 
         Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
-            state.sending.filter { it.conversationId == id }.forEach { file ->
+            state.sending.filter { it.conversationId == target }.forEach { file ->
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     Say(file.name, Modifier.weight(1f), LetterSizes.s13, LocalColors.current.muted, lines = 1)
                     if (file.failed != null) {
@@ -157,10 +167,12 @@ fun ChatScreen(
                     Button(w.sayAfter, { after = true }, look = if (after) Look.Strong else Look.Outline, height = 40.dp)
                 }
             }
-            if (attaching && id != null) {
-                AttachMenu(activity, id) { attaching = false }
+            val attaches = id != null || photo
+            if (attaching && attaches) {
+                AttachMenu(activity, target) { attaching = false }
             }
-            AskBox(draft, { draft = it }, attach = id?.let { { attaching = !attaching } }, onSend = ::send)
+            val attach = { attaching = !attaching }.takeIf { attaches }
+            AskBox(draft, { draft = it }, attach = attach, onSend = ::send)
         }
     }
 }
