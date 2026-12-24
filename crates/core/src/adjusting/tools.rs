@@ -975,6 +975,12 @@ fn time(text: &str) -> Option<String> {
     Some(format!("{hour:02}:{minute:02}"))
 }
 
+/// A count of minutes from one up to `most`.
+fn wanted_minutes(asked: &str, most: u32) -> Option<String> {
+    let minutes = asked.parse::<u32>().ok()?;
+    (1..=most).contains(&minutes).then(|| minutes.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -1113,10 +1119,4 @@ mod tests {
         assert_eq!(time("25h"), None);
         assert_eq!(time("noon"), None);
     }
-}
-
-/// A count of minutes from one up to `most`.
-fn wanted_minutes(asked: &str, most: u32) -> Option<String> {
-    let minutes = asked.parse::<u32>().ok()?;
-    (1..=most).contains(&minutes).then(|| minutes.to_string())
 }

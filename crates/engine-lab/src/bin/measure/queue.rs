@@ -15,7 +15,6 @@ use super::{
 };
 
 const WAITING: u64 = 1_000;
-const PEOPLE: i64 = 20;
 const TIMES: usize = 100;
 
 pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
@@ -41,15 +40,13 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     }
     let database = Connection::open(&path)?;
     database.busy_timeout(Duration::from_secs(5))?;
-    // Asked by several people, so that the places of a class turn among them.
-    database.execute("UPDATE turns SET asker = 'p' || (id % ?1)", [PEOPLE])?;
 
     let now = WAITING as i64;
     let next = async || -> Result<Duration> {
         let started = Instant::now();
         let next = store.next_turn(MessageId::random(), now, 1, None).await?;
         let time = started.elapsed();
-        ensure!(matches!(next, Some(Next::Started(_))), "nothing started");
+        ensure!(matches!(next, Some(Next::Started(_))), "got {next:?}");
         // Back in line, so that there are always as many.
         database.execute(
             "UPDATE turns SET state = 'queued' WHERE state = 'running'",

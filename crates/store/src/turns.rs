@@ -901,8 +901,9 @@ fn began(connection: &Connection, id: TurnId) -> rusqlite::Result<Began> {
             -- A run of a routine, by itself or through its flow, has a time it may take.
             (SELECT ifnull(o.max_minutes, ?2) FROM routines o WHERE o.id = coalesce(
                 (SELECT routine_id FROM flow_runs WHERE id = turns.run),
-                (SELECT m.routine FROM messages m WHERE m.conversation_id = turns.conversation_id
-                    AND m.agent_id IS NULL ORDER BY m.seq DESC LIMIT 1)))
+                (SELECT r.routine_id FROM routine_runs r WHERE r.message =
+                    (SELECT max(m.seq) FROM messages m
+                        WHERE m.conversation_id = turns.conversation_id AND m.agent_id IS NULL))))
         FROM turns WHERE id = ?1";
     let params = params![id.0, routines::MOST_MINUTES];
     connection.prepare_cached(sql)?.query_row(params, |row| {

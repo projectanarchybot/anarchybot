@@ -655,7 +655,8 @@ impl Parser {
                 id: tool_use_id,
                 ok,
                 changes: changes.filter(|_| ok),
-                result: Some(fingerprint(&content.to_string())),
+                // Nothing told is not the same thing told.
+                result: (!content.is_null()).then(|| fingerprint(&content.to_string())),
             });
         }
     }
