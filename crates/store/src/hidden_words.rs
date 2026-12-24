@@ -282,10 +282,12 @@ impl Store {
         let hidden = self.hidden.clone();
         let change = move |connection: &Connection| {
             if hide {
-                let sql = "SELECT count(*) FROM hidden_words WHERE owner = ?1 AND word <> ?2";
-                let kept: usize =
-                    connection.query_row(sql, params![owner, word], |row| row.get(0))?;
-                if kept >= MOST_HIDDEN {
+                let sql = "SELECT count(*) >= ?3 FROM hidden_words
+                    WHERE owner = ?1 AND word <> ?2";
+                let most = i64::try_from(MOST_HIDDEN).unwrap_or(i64::MAX);
+                let full: bool =
+                    connection.query_row(sql, params![owner, word, most], |row| row.get(0))?;
+                if full {
                     return Err(StoreError::NoRoom("hidden words"));
                 }
                 let sql = "INSERT OR IGNORE INTO hidden_words (owner, word, added_at)
