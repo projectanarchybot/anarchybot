@@ -146,8 +146,9 @@ async fn widen(
         return Ok(());
     }
     let (at, forms): (Vec<_>, Vec<_>) = more.into_iter().unzip();
-    let found = store.look_for(searcher.clone(), forms).await?;
-    for (at, found) in at.into_iter().zip(found.words) {
+    let common = looked.common;
+    let found = store.look_again(searcher.clone(), forms, common).await?;
+    for (at, found) in at.into_iter().zip(found) {
         let had = &mut looked.words[at];
         join(&mut had.notes, found.notes);
         join(&mut had.pages, found.pages);

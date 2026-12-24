@@ -83,7 +83,7 @@ pub(crate) fn close_query(
         let close = if known(connection, table, word, last)? {
             Vec::new()
         } else {
-            close_words(connection, table, &[word], true)?.concat()
+            close_words(connection, table, &[word], "", true)?.concat()
         };
         changed |= !close.is_empty();
         let choices = if close.is_empty() {
@@ -118,28 +118,38 @@ fn known(
         .query_row(params![word, end], |row| row.get(0))
 }
 
-/// The close words of each of these, all found in one reading of the index, and none for one the
-/// index has or too short to be guessed at.
+/// The close words of each of these, and none for one the index has or too short to be guessed
+/// at. Only those that begin with the same letter are read: the whole index takes too long for
+/// every message, and the first letter is seldom the mistaken one.
 pub(crate) fn unknown_close(
     connection: &Connection,
     vocabulary: Vocabulary,
     words: &[String],
 ) -> rusqlite::Result<Vec<Vec<String>>> {
     let table = vocabulary.table();
-    let mut unknown = Vec::with_capacity(words.len());
+    let mut close = Vec::with_capacity(words.len());
     for word in words {
-        let has = known(connection, table, word, false)?;
-        unknown.push(if has { "" } else { word.as_str() });
+        let initial = word.chars().next().filter(|_| word.len() >= GUESSED_FROM);
+        let found = match initial {
+            Some(initial) if !known(connection, table, word, false)? => {
+                let mut among = [0; 4];
+                let among = initial.encode_utf8(&mut among);
+                close_words(connection, table, &[word], among, false)?.concat()
+            }
+            _ => Vec::new(),
+        };
+        close.push(found);
     }
-    close_words(connection, table, &unknown, false)
+    Ok(close)
 }
 
-/// Those of the index close to each word, at most [`CLOSE`] of them: the most used first when
-/// asked, which costs a sort of all that is read.
+/// Those of the index that begin as `begins` and are close to each word, at most [`CLOSE`] of
+/// them: the most used first when asked, which costs a sort of all that is read.
 fn close_words(
     connection: &Connection,
     table: &str,
     words: &[impl AsRef<str>],
+    begins: &str,
     most_used_first: bool,
 ) -> rusqlite::Result<Vec<Vec<String>>> {
     let mut close = vec![Vec::new(); words.len()];
@@ -168,9 +178,13 @@ fn close_words(
     } else {
         ""
     };
-    let sql = format!("SELECT term FROM {table} WHERE length(term) BETWEEN ?1 AND ?2{order}");
+    let sql = format!(
+        "SELECT term FROM {table}
+        WHERE term >= ?3 AND term <= ?4 AND length(term) BETWEEN ?1 AND ?2{order}"
+    );
     let mut statement = connection.prepare_cached(&sql)?;
-    let mut rows = statement.query(params![shortest as u32, longest as u32])?;
+    let end = format!("{begins}\u{10ffff}");
+    let mut rows = statement.query(params![shortest as u32, longest as u32, begins, end])?;
     while let Some(row) = rows.next()? {
         let term: &str = row.get_ref(0)?.as_str()?;
         let mut full = 0;

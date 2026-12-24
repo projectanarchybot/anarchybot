@@ -18,6 +18,8 @@ const FEWEST_COMMON: u32 = 8;
 /// However much is kept, a word in this many of it is common, so that reading where it is never
 /// takes long.
 const MOST_COMMON: u32 = 200;
+/// How much kept is counted: past it, what is common does not change.
+const MOST_COUNTED: u32 = MOST_COMMON * COMMON_ONE_IN;
 
 /// Whose memory is looked in, and for which bot.
 #[derive(Debug, Clone)]
@@ -89,8 +91,63 @@ fn rows(connection: &Connection, sql: &str, asked: impl Params) -> rusqlite::Res
     found.collect()
 }
 
+/// The rows each word is in, a word being the ways it may be written.
+fn found(
+    connection: &Connection,
+    searcher: &Searcher,
+    words: &[Vec<String>],
+    common: u32,
+) -> rusqlite::Result<Vec<Having>> {
+    let Searcher {
+        project_id,
+        agent_id,
+        sight,
+        today,
+    } = searcher;
+    let reached = reached();
+    let notes = format!(
+        "SELECT n.seq FROM memory_note_words
+        CROSS JOIN memory_notes n ON n.seq = memory_note_words.rowid
+        WHERE memory_note_words MATCH ?4 AND {reached}
+        ORDER BY memory_note_words.rowid DESC LIMIT ?5"
+    );
+    let theirs = seen("p", 2);
+    let pages = format!(
+        "SELECT p.seq FROM memory_page_words
+        CROSS JOIN memory_pages p ON p.seq = memory_page_words.rowid
+        WHERE memory_page_words MATCH ?1 AND {theirs} AND p.project_id = ?3 LIMIT ?4"
+    );
+    let most = common + 1;
+    let mut found = Vec::with_capacity(words.len());
+    for forms in words {
+        let any = any_of(forms);
+        let notes = rows(
+            connection,
+            &notes,
+            params![sight, agent_id, today, any, most],
+        )?;
+        let in_pages = |wanted: &str| {
+            let asked = params![wanted, sight, project_id, most];
+            rows(connection, &pages, asked)
+        };
+        let pages = in_pages(&any)?;
+        // Asked only when some page has it at all.
+        let titled = if pages.is_empty() {
+            Vec::new()
+        } else {
+            in_pages(&format!("title : ({any})"))?
+        };
+        found.push(Having {
+            notes,
+            pages,
+            titled,
+        });
+    }
+    Ok(found)
+}
+
 impl Store {
-    /// Where each word is, a word being the ways it may be written.
+    /// Where each word is, and how much there is for it to be told apart from.
     ///
     /// # Errors
     ///
@@ -101,58 +158,46 @@ impl Store {
         words: Vec<Vec<String>>,
     ) -> Result<Looked, StoreError> {
         self.read(move |connection| {
-            let Searcher {
-                project_id,
-                agent_id,
-                sight,
-                today,
-            } = &searcher;
             let reached = reached();
             let theirs = seen("p", 1);
             let sql = format!(
-                "SELECT (SELECT count(*) FROM memory_notes n WHERE {reached})
+                "SELECT (SELECT count(*) FROM (
+                        SELECT 1 FROM memory_notes n WHERE {reached} LIMIT ?5))
                     + (SELECT count(*) FROM memory_pages p WHERE project_id = ?4 AND {theirs})"
             );
+            let asked = params![
+                searcher.sight,
+                searcher.agent_id,
+                searcher.today,
+                searcher.project_id,
+                MOST_COUNTED
+            ];
             let kept: u32 = connection
                 .prepare_cached(&sql)?
-                .query_row(params![sight, agent_id, today, project_id], |row| {
-                    row.get(0)
-                })?;
+                .query_row(asked, |row| row.get(0))?;
             let common = (kept / COMMON_ONE_IN).clamp(FEWEST_COMMON, MOST_COMMON);
-            let notes = format!(
-                "SELECT n.seq FROM memory_note_words
-                CROSS JOIN memory_notes n ON n.seq = memory_note_words.rowid
-                WHERE memory_note_words MATCH ?4 AND {reached}
-                ORDER BY memory_note_words.rowid DESC LIMIT ?5"
-            );
-            let theirs = seen("p", 2);
-            let pages = format!(
-                "SELECT p.seq FROM memory_page_words
-                CROSS JOIN memory_pages p ON p.seq = memory_page_words.rowid
-                WHERE memory_page_words MATCH ?1 AND {theirs} AND p.project_id = ?3 LIMIT ?4"
-            );
-            let most = common + 1;
-            let mut found = Vec::with_capacity(words.len());
-            for forms in &words {
-                let any = any_of(forms);
-                let titles = format!("title : ({any})");
-                found.push(Having {
-                    notes: rows(
-                        connection,
-                        &notes,
-                        params![sight, agent_id, today, any, most],
-                    )?,
-                    pages: rows(connection, &pages, params![any, sight, project_id, most])?,
-                    titled: rows(connection, &pages, params![titles, sight, project_id, most])?,
-                });
-            }
             Ok(Looked {
                 kept,
                 common,
-                words: found,
+                words: found(connection, &searcher, &words, common)?,
             })
         })
         .await
+    }
+
+    /// Where more ways of writing words are, when the rest is known already.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn look_again(
+        &self,
+        searcher: Searcher,
+        words: Vec<Vec<String>>,
+        common: u32,
+    ) -> Result<Vec<Having>, StoreError> {
+        self.read(move |connection| Ok(found(connection, &searcher, &words, common)?))
+            .await
     }
 
     /// The notes and the pages of these rows that the person sees, each list in no order.

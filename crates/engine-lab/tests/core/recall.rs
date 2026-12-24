@@ -13,6 +13,7 @@ use super::{
     routines::{plan, run_and_wait, save},
     skills::draft,
     steering::tell,
+    team::{asking, pair},
     *,
 };
 
@@ -123,12 +124,11 @@ async fn a_routine_and_what_is_said_during_an_answer_are_given_it_too() -> Resul
 
 #[tokio::test]
 async fn a_bot_asked_by_another_is_given_nothing() -> Result<()> {
-    let (team, nina, ivo) = team_of_two(4).await?;
+    let (team, nina, ivo) = pair(Engine::Claude, 4).await?;
     let id = converse_and_wait(&team, &nina, "echo oi").await?;
     let team = seed(team, &ivo, &id, &PersonId::owner(), DENTIST).await?;
 
-    let asked = json!({"name": "Ivo", "task": "day o dentista"});
-    let answer = ask(&team, &id, &nina, &format!("tool ask_teammate {asked}")).await?;
+    let answer = ask(&team, &id, &nina, &asking("Ivo", "day o dentista")).await?;
 
     assert!(answer.starts_with("ok: "), "{answer}");
     assert!(!answer.contains(BLOCK), "{answer}");
