@@ -1,6 +1,6 @@
 # Skills do projeto
 
-42 skills instaladas em `.claude/skills/` (40 em 2026-12-22, as duas últimas em 2026-12-24), copiadas de commits fixos. Não se atualizam sozinhas.
+96 skills instaladas (40 em 2026-12-22, as outras em 2026-12-24), copiadas de commits fixos. Não se atualizam sozinhas.
 
 ## Backend em Rust
 
@@ -86,10 +86,100 @@ Conferidas com o original.
 | 41 | `animate` | Movimento na interface: se vale a pena, curva, duração, movimento reduzido | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/animate) | MIT |
 | 42 | `choreograph` | Várias peças que se movem juntas: ordem, sobreposição e o que fica parado | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/choreograph) | MIT |
 
+## Android, carro e relógio (em `android/.claude/skills/`)
+
+| # | Skill | Para que serve | Origem | Licença |
+|---|---|---|---|---|
+| 43 | `jetpack-compose-performance` | Travadas e redesenhos à toa no Compose | [android/skills@c3391a1](https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/jetpack-compose/jetpack-compose-performance) | Apache-2.0 |
+| 44 | `android-profiler` | Gravar e ler medidas de desempenho | [android/skills@c3391a1](https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/profilers/android-profiler) | Apache-2.0 |
+| 45 | `anr-audit-and-fix` | App que para de responder | [android/skills@c3391a1](https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/performance/anr-audit-and-fix) | Apache-2.0 |
+| 46 | `r8-analyzer` | App menor: regras de redução do código | [android/skills@c3391a1](https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/performance/r8-analyzer) | Apache-2.0 |
+| 47 | `bitmap-memory-analyzer` | Memória gasta com imagens | [android/skills@c3391a1](https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/performance/bitmap-memory-analyzer) | Apache-2.0 |
+| 48 | `wear-compose-m3` | Telas do relógio com Material 3 | [android/skills@c3391a1](https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/wear/wear-compose-m3) | Apache-2.0 |
+| 49 | `glance-appwidget-updates-and-memory` | Widgets: atualização e memória | [android/skills@c3391a1](https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/system/glance-appwidget-updates-and-memory) | Apache-2.0 |
+| 50 | `edge-to-edge` | Conteúdo até as bordas, sem ficar sob as barras | [android/skills@c3391a1](https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/system/edge-to-edge) | Apache-2.0 |
+| 51 | `adaptive` | Telas de celular, tablet, dobrável e carro | [android/skills@c3391a1](https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/jetpack-compose/adaptive) | Apache-2.0 |
+| 52 | `android-intent-security` | Segurança do que o app abre e recebe | [android/skills@c3391a1](https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/security/android-intent-security) | Apache-2.0 |
+| 53 | `android-permissions-security` | Permissões e partes expostas do app | [android/skills@c3391a1](https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/security/android-permissions-security) | Apache-2.0 |
+| 54 | `play-policy-insights` | Regras da Play Store antes de enviar | [android/skills@c3391a1](https://github.com/android/skills/tree/c3391a1fd07434c7d4e4b34838cbca26e5f569d0/play/play-policy-insights) | Apache-2.0 |
+| 55 | `compose-state-and-effects` | Estado e efeitos no Compose | [chrisbanes/skills@1336ee6](https://github.com/chrisbanes/skills/tree/1336ee6655aa9d93397e324c778c0eba3b6c9cf0/skills/compose-state-and-effects) | Apache-2.0 |
+| 56 | `kotlin-concurrency-and-flow` | Corrotinas e fluxos em Kotlin | [chrisbanes/skills@1336ee6](https://github.com/chrisbanes/skills/tree/1336ee6655aa9d93397e324c778c0eba3b6c9cf0/skills/kotlin-concurrency-and-flow) | Apache-2.0 |
+
+## iPhone (em `ios/.claude/skills/`)
+
+| # | Skill | Para que serve | Origem | Licença |
+|---|---|---|---|---|
+| 57 | `swiftui-expert-skill` | Telas em SwiftUI | [AvdLee/SwiftUI-Agent-Skill@5d05fea](https://github.com/AvdLee/SwiftUI-Agent-Skill/tree/5d05fea14f6a570b347ff20326a874ed8e4e5c0b/swiftui-expert-skill) | MIT |
+| 58 | `swift-concurrency` | Tarefas e atores no Swift 6 | [AvdLee/Swift-Concurrency-Agent-Skill@73194a0](https://github.com/AvdLee/Swift-Concurrency-Agent-Skill/tree/73194a07a3f1ae43bcd0a2c985a9c49c0a8d371f/swift-concurrency) | MIT |
+| 59 | `swift-testing-pro` | Testes com Swift Testing | [twostraws/Swift-Testing-Agent-Skill@2d6bba1](https://github.com/twostraws/Swift-Testing-Agent-Skill/tree/2d6bba14a3c8bf3694f218b92fffe617c41ae43e/swift-testing-pro) | MIT |
+| 60 | `ios-hig-design` | Regras de desenho da Apple | [wondelai/skills@55956ed](https://github.com/wondelai/skills/tree/55956ed581988154a0c870f61d29b5bd9ffe81b2/ios-hig-design) | MIT |
+| 61 | `axiom-integration` | Siri, widgets, chamadas e avisos no iPhone | [CharlesWiltgen/Axiom@03db103](https://github.com/CharlesWiltgen/Axiom/tree/03db10319167698f3f662df8dd481c71d2001797/axiom-codex/skills/axiom-integration) | MIT |
+| 62 | `axiom-audit-energy` | Gasto de bateria | [CharlesWiltgen/Axiom@03db103](https://github.com/CharlesWiltgen/Axiom/tree/03db10319167698f3f662df8dd481c71d2001797/axiom-codex/skills/axiom-audit-energy) | MIT |
+| 63 | `axiom-shipping` | Envio e recusas da App Store | [CharlesWiltgen/Axiom@03db103](https://github.com/CharlesWiltgen/Axiom/tree/03db10319167698f3f662df8dd481c71d2001797/axiom-codex/skills/axiom-shipping) | MIT |
+
+## Velocidade
+
+| # | Skill | Para que serve | Origem | Licença |
+|---|---|---|---|---|
+| 64 | `high-perf-browser` | Rede e carregamento rápidos no navegador | [wondelai/skills@55956ed](https://github.com/wondelai/skills/tree/55956ed581988154a0c870f61d29b5bd9ffe81b2/high-perf-browser) | MIT |
+| 65 | `core-web-vitals` | Abrir, responder e não pular | [addyosmani/web-quality-skills@afa8da9](https://github.com/addyosmani/web-quality-skills/tree/afa8da942115f2961fdbfa80807ea0b232ff6c00/skills/core-web-vitals) | MIT |
+| 66 | `performance-optimization` | Desempenho da tela ao banco | [addyosmani/agent-skills@702dac3](https://github.com/addyosmani/agent-skills/tree/702dac3bb2282d8c88c003acb15070e21331cd08/skills/performance-optimization) | MIT |
+| 67 | `memory-leak-debugging` | Memória que só cresce na página | [ChromeDevTools/chrome-devtools-mcp@264c4c8](https://github.com/ChromeDevTools/chrome-devtools-mcp/tree/264c4c889c22aea63ea6f0b068f6f547ca756e43/skills/memory-leak-debugging) | BSD-3-Clause |
+| 68 | `fix-layout-shift` | Conteúdo que pula de lugar | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/fix-layout-shift) | MIT |
+| 69 | `animation-performance` | Animação sem perder quadros | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/animation-performance) | MIT |
+
+## Uso e acabamento
+
+| # | Skill | Para que serve | Origem | Licença |
+|---|---|---|---|---|
+| 70 | `break-ui` | Quebrar a tela com os piores dados | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/break-ui) | MIT |
+| 71 | `happy-path-audit` | Quantos toques cada tarefa custa | [Trystan-SA/product-engineer-skills@5e0534c](https://github.com/Trystan-SA/product-engineer-skills/tree/5e0534c97f29b82a5e2077000eb1cb8732f03296/skills/happy-path-audit) | MIT |
+| 72 | `unhappy-paths` | Erro, vazio, lento e sessão vencida | [Trystan-SA/product-engineer-skills@5e0534c](https://github.com/Trystan-SA/product-engineer-skills/tree/5e0534c97f29b82a5e2077000eb1cb8732f03296/skills/unhappy-paths) | MIT |
+| 73 | `microinteractions` | Resposta de botões, chaves e campos | [wondelai/skills@55956ed](https://github.com/wondelai/skills/tree/55956ed581988154a0c870f61d29b5bd9ffe81b2/microinteractions) | MIT |
+| 74 | `mobile-native` | Página que parece app no celular | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/mobile-native) | MIT |
+| 75 | `gestures` | Arrastar, deslizar e folhas | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/gestures) | MIT |
+| 76 | `interrupt-ui` | Animação que se pode interromper | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/interrupt-ui) | MIT |
+| 77 | `review-animations` | Revisão rigorosa de movimento | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/review-animations) | MIT |
+| 78 | `screen-reader-testing` | Testes com leitor de tela | [wshobson/agents@491104c](https://github.com/wshobson/agents/tree/491104c4a9f1c7c54957b24fc042ec977465feb6/plugins/accessibility-compliance/skills/screen-reader-testing) | MIT |
+
+## Cérebro dos bots
+
+| # | Skill | Para que serve | Origem | Licença |
+|---|---|---|---|---|
+| 79 | `context-optimization` | Gastar menos com a IA | [muratcankoylan/Agent-Skills-for-Context-Engineering@0129d83](https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering/tree/0129d834c3f03effb7567ab54560ab67c5aa4048/skills/context-optimization) | MIT |
+| 80 | `memory-systems` | Memória dos bots entre conversas | [muratcankoylan/Agent-Skills-for-Context-Engineering@0129d83](https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering/tree/0129d834c3f03effb7567ab54560ab67c5aa4048/skills/memory-systems) | MIT |
+| 81 | `tool-design` | Ferramentas que o bot usa sem errar | [muratcankoylan/Agent-Skills-for-Context-Engineering@0129d83](https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering/tree/0129d834c3f03effb7567ab54560ab67c5aa4048/skills/tool-design) | MIT |
+| 82 | `evaluation` | Medir se os bots acertam | [muratcankoylan/Agent-Skills-for-Context-Engineering@0129d83](https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering/tree/0129d834c3f03effb7567ab54560ab67c5aa4048/skills/evaluation) | MIT |
+| 83 | `retrieval-diagnostics` | Por que a busca não trouxe o certo | [muratcankoylan/Agent-Skills-for-Context-Engineering@0129d83](https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering/tree/0129d834c3f03effb7567ab54560ab67c5aa4048/skills/retrieval-diagnostics) | MIT |
+| 84 | `instruction-surface-security` | O que consegue dar ordens a um bot | [muratcankoylan/Agent-Skills-for-Context-Engineering@0129d83](https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering/tree/0129d834c3f03effb7567ab54560ab67c5aa4048/skills/instruction-surface-security) | MIT |
+
+## Segurança e servidor firme
+
+| # | Skill | Para que serve | Origem | Licença |
+|---|---|---|---|---|
+| 85 | `security-audit` | Auditoria de segurança em fases | [cloudflare/security-audit-skill@ff8913c](https://github.com/cloudflare/security-audit-skill/tree/ff8913ca900023b4b50b7d0db54fb9c321d7d29f/skills/security-audit) | MIT |
+| 86 | `gha-security-review` | Segurança do GitHub Actions | [getsentry/skills@6bc9c0e](https://github.com/getsentry/skills/tree/6bc9c0e69772c3511c424a063e78f396566927dd/skills/gha-security-review) | Apache-2.0 |
+| 87 | `differential-review` | Revisão de segurança de uma mudança | [trailofbits/skills@c8b8821](https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/differential-review/skills/differential-review) | CC-BY-SA-4.0 |
+| 88 | `variant-analysis` | Achar o mesmo defeito em outros lugares | [trailofbits/skills@c8b8821](https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/variant-analysis/skills/variant-analysis) | CC-BY-SA-4.0 |
+| 89 | `gdpr-data-handling` | Dados pessoais e direitos da pessoa | [wshobson/agents@491104c](https://github.com/wshobson/agents/tree/491104c4a9f1c7c54957b24fc042ec977465feb6/plugins/hr-legal-compliance/skills/gdpr-data-handling) | MIT |
+| 90 | `release-it` | Servidor que aguenta falhas | [wondelai/skills@55956ed](https://github.com/wondelai/skills/tree/55956ed581988154a0c870f61d29b5bd9ffe81b2/release-it) | MIT |
+| 91 | `skill-inspector` | Conferir uma skill antes de instalar (usa o SkillSpector) | [NVIDIA/SkillSpector@c41a67a](https://github.com/NVIDIA/SkillSpector/tree/c41a67a6e4a1832d0af964e4880f3f930863f602/skills/skill-inspector) | Apache-2.0 |
+
+## Lançamento e venda
+
+| # | Skill | Para que serve | Origem | Licença |
+|---|---|---|---|---|
+| 92 | `open-sourcing` | Preparar o repositório para o público | [trailofbits/skills@c8b8821](https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/open-sourcing/skills/open-sourcing) | CC-BY-SA-4.0 |
+| 93 | `aso` | Página do app nas lojas | [coreyhaines31/marketingskills@52e78c7](https://github.com/coreyhaines31/marketingskills/tree/52e78c716af775e50b80f72025413872aa0b09b5/skills/aso) | MIT |
+| 94 | `launch` | Plano de lançamento | [coreyhaines31/marketingskills@52e78c7](https://github.com/coreyhaines31/marketingskills/tree/52e78c716af775e50b80f72025413872aa0b09b5/skills/launch) | MIT |
+| 95 | `pricing` | Preço e planos | [coreyhaines31/marketingskills@52e78c7](https://github.com/coreyhaines31/marketingskills/tree/52e78c716af775e50b80f72025413872aa0b09b5/skills/pricing) | MIT |
+| 96 | `onboarding` | Primeiros passos de quem chega | [coreyhaines31/marketingskills@52e78c7](https://github.com/coreyhaines31/marketingskills/tree/52e78c716af775e50b80f72025413872aa0b09b5/skills/onboarding) | MIT |
+
 ## Observações
 
 - **Frontend decidido:** Svelte 5 (2026-12-22). As 4 skills de React que estavam aqui foram trocadas pelas de Svelte.
 - **Depende da escolha de Postgres:** `supabase-postgres-best-practices`.
+- **Android e iPhone:** ficam dentro da pasta de cada app, para só aparecerem a quem mexe ali.
 - **Licenças:** CC-BY-SA vale para os arquivos da skill. `web-design-guidelines` e `typescript-best-practices` não declaram licença, por isso ficam só na máquina local e fora deste repositório.
 - **Revisão feita:** busca por comandos perigosos, instruções escondidas, caracteres ocultos, execução automática e links simbólicos, e comparação de cada arquivo com o original. Não foi leitura linha a linha de tudo.
 

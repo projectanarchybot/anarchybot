@@ -1,7 +1,7 @@
 {
   "path": ["crates", "web/src", "web/tests", "extension", "android", "native"],
   "threshold": 0,
-  "ignore": ["android/gradlew*", "android/gradle/verification-metadata.xml", "android/**/generated/**"],
+  "ignore": ["android/.claude/**", "android/gradlew*", "android/gradle/verification-metadata.xml", "android/**/generated/**"],
   "ignorePattern": ["import [\\w.]+( as \\w+)?"],
   "minTokens": 50,
   "minLines": 5,
