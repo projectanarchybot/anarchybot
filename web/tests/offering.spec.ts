@@ -33,7 +33,7 @@ test('the numbers of the week are read, and changed by asking', async ({ page })
 })
 
 test('how often the main bot comes, and the quiet hours, are chosen in the notices', async ({ page }) => {
-  await page.goto('/?scene=still#/configuracoes')
+  await page.goto('/?scene=day#/configuracoes')
   const card = page.getByRole('region', { name: 'Oferecer ajuda' })
   const on = card.getByRole('switch', { name: 'Oferecer ajuda' })
   await expect(on).not.toBeChecked()

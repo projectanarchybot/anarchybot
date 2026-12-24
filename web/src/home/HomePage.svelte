@@ -126,7 +126,10 @@
       <RequestCard {request} first={index === 0} />
     {/each}
     {#if main && (home?.stopped || home?.help)}
-      {#await helpCard() then { default: HelpCard }}<HelpCard help={home.help} stopped={home.stopped} main={main.id} onanswered={() => answered++} />{/await}
+      {#await helpCard() then { default: HelpCard }}
+        {#if home.help}<HelpCard help={home.help} main={main.id} onanswered={() => answered++} />{/if}
+        {#if home.stopped}<HelpCard stopped={home.stopped} main={main.id} onanswered={() => answered++} />{/if}
+      {/await}
     {/if}
   </div>
 {/snippet}

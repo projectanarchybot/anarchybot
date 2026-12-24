@@ -811,7 +811,7 @@ const screens: Screen[] = [
   // What is offered, with the numbers of a week, and how often the bot comes.
   ...[
     { name: 'oferecer-inicio', path: '/?scene=offers', prepare: showing('Uma boa semana é') },
-    { name: 'oferecer-config', path: '/?scene=offers#/configuracoes', prepare: showing('Oferecer ajuda') },
+    { name: 'oferecer-config', path: '/?scene=offers#/configuracoes/avisos', prepare: showing('Oferecer ajuda') },
   ].flatMap(atEverySize),
   // The day of the drawings, to be compared with them.
   ...[
