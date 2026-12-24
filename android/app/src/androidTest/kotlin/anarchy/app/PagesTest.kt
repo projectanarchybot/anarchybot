@@ -31,6 +31,7 @@ class PagesTest : Walking("pages") {
             goBack()
             keepingMoneyAndHealth()
             knowingAndKeeping()
+            leavingTheBotsAtWork()
             leaving()
         }
     }
@@ -157,6 +158,30 @@ class PagesTest : Walking("pages") {
         await(tag("mailAddress"))
         picture("email-ligar")
         everythingIsNamed()
+        goBack()
+    }
+
+    private fun leavingTheBotsAtWork() {
+        openApp("rotinas")
+        await(hasText(pages.routinesPage_none))
+        picture("rotinas-vazia")
+        everythingIsNamed()
+        press(tag("addRoutine"))
+        node(tag("formName")).performTextInput("Resumo")
+        node(tag("routineTask")).performScrollTo().performTextInput("echo resumo")
+        // Nobody is chosen for the person.
+        reach(hasContentDescription("${pages.routinesPage_who}: "))
+        tap(hasText("Nina"))
+        picture("rotina")
+        everythingIsNamed()
+        tap(hasText(words.form_save))
+        goBack()
+        await(hasText("Resumo"))
+        tap(hasContentDescription(pages.routinesPage_turn("Resumo")))
+        await(hasText(pages.routinesPage_paused))
+        picture("rotinas")
+        everythingIsNamed()
+        largeAndBack("rotinas")
         goBack()
     }
 

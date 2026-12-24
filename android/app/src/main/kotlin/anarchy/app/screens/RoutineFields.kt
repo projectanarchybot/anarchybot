@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -155,7 +156,7 @@ internal fun RoutineBody(
     }
     val asked = if (flow != null) pages.routinesPage_request else pages.routinesPage_task
     Label(asked)
-    Field(draft.task, { change(draft.copy(task = it)) }, pages.routinesPage_taskPlaceholder, Modifier.fillMaxWidth(), lines = 3)
+    Field(draft.task, { change(draft.copy(task = it)) }, pages.routinesPage_taskPlaceholder, Modifier.fillMaxWidth().testTag("routineTask"), lines = 3)
     Label(pages.routinesPage_when)
     WhenPart(draft.`when`) { change(draft.copy(`when` = it)) }
     Label(pages.routinesPage_where)

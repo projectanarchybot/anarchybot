@@ -11,6 +11,7 @@ import anarchy.shared.contract.KindCount
 import anarchy.shared.contract.ListChange
 import anarchy.shared.contract.MoneyOfMonth
 import anarchy.shared.contract.PageCommands
+import anarchy.shared.contract.Routines
 import anarchy.shared.contract.Workspace
 import anarchy.shared.link.Address
 import anarchy.shared.link.Door
@@ -24,6 +25,8 @@ import anarchy.shared.state.Session
 import anarchy.shared.state.Store
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
+import anarchy.shared.things.newRoutine
+import anarchy.shared.things.planOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -216,6 +219,7 @@ class ServerTest {
                 .what,
         )
         thePagesOfTheLifeAreAnswered(session)
+        theRoutinesAreAnswered(session)
     }
 
     private suspend fun thePagesOfTheLifeAreAnswered(session: Session) {
@@ -261,6 +265,23 @@ class ServerTest {
             }
         val money = read.readAs(month.name, MoneyOfMonth.serializer())
         assertEquals(1250L, money?.months?.firstOrNull()?.total)
+    }
+
+    private suspend fun theRoutinesAreAnswered(session: Session) {
+        val bot = session.state.value.bots.first()
+        val routine = newRoutine(newId(), "America/Sao_Paulo").copy(name = "Resumo", agentId = bot.id, task = "echo resumo")
+        session.run {
+            write(PageCommands.putRoutine(planOf(routine)))
+            read(PageQuestions.routines)
+            read(PageQuestions.waits)
+            read(PageQuestions.flows)
+        }
+        val read =
+            session.until("read the routines") { state ->
+                state.denied == null && state.writes.isEmpty() && listOf("routines", "waits", "flows").all { it in state.read }
+            }
+        val kept = read.readAs("routines", Routines.serializer())?.list.orEmpty().single()
+        assertEquals(planOf(routine), planOf(kept))
     }
 
     @Test
