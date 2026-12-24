@@ -205,6 +205,10 @@ impl Inner {
             });
         }
         drop(order);
+        // With nothing told, its conversation may have nothing else.
+        if answer.is_none() {
+            self.take_away(conversation_id, Vec::new()).await;
+        }
         let month = month(today);
         if held.learned.month != month {
             held.learned.month = month;

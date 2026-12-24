@@ -105,12 +105,24 @@ impl Flight {
         until_routine(&self.team, &mut events, wanted).await
     }
 
+    /// Runs it with its bot, which has nothing to tell, and only looks once the conversation of
+    /// the run is gone: a run begun before that would go with it.
+    async fn bot_runs_until(&self, wanted: impl Fn(&Routine) -> bool) -> Result<Routine> {
+        let mut events = self.team.core.watch();
+        self.run_until(|_| true).await?;
+        events_until(&mut events, |event| matches!(event, Event::Gone { .. })).await?;
+        events_until(&mut events, |event| matches!(event, Event::Workspace)).await?;
+        until_routine(&self.team, &mut events, wanted).await
+    }
+
     /// Runs it until the recipe took the place of the bot: the run that proposes and three that
     /// come to the same.
     async fn learn(&self) -> Result<()> {
-        self.run_until(|routine| routine.learned.is_some()).await?;
+        self.bot_runs_until(|routine| routine.learned.is_some())
+            .await?;
         for equal in 1..=3 {
-            self.run_until(|routine| checks(routine) == equal).await?;
+            self.bot_runs_until(|routine| checks(routine) == equal)
+                .await?;
         }
         let state = kept(&self.team).await?.learned.map(|one| one.state);
         ensure!(state == Some(LearnedState::Active), "{state:?}");
@@ -141,6 +153,12 @@ async fn three_equal_runs_take_the_place_of_the_bot() -> Result<()> {
     let routine = flight.run_until(|routine| free(routine) == 1).await?;
     assert!(routine.runs.first().is_some_and(|run| run.quiet));
     assert!(routine.learned.is_some_and(|learned| learned.notice));
+    let team = &flight.team;
+    let listed = team
+        .core
+        .conversations(team.project_id.clone(), Some(PersonId::owner()))
+        .await?;
+    assert!(listed.is_empty(), "{listed:?}");
 
     flight.change_price("20").await?;
     flight.run_until(|routine| free(routine) == 2).await?;
@@ -171,17 +189,19 @@ fn free(routine: &Routine) -> u32 {
 async fn equal_equal_different_gives_it_back() -> Result<()> {
     let flight = Flight::start("tables_find").await?;
     flight
-        .run_until(|routine| routine.learned.is_some())
+        .bot_runs_until(|routine| routine.learned.is_some())
         .await?;
     for equal in 1..=2 {
-        flight.run_until(|routine| checks(routine) == equal).await?;
+        flight
+            .bot_runs_until(|routine| checks(routine) == equal)
+            .await?;
     }
 
     // The steps would tell the new price, and the bot says nothing.
     flight.change_price("30").await?;
 
     flight
-        .run_until(|routine| is(routine, LearnedState::Left))
+        .bot_runs_until(|routine| is(routine, LearnedState::Left))
         .await?;
     Ok(())
 }
@@ -193,7 +213,7 @@ async fn three_failures_a_pause_or_a_change_give_it_back() -> Result<()> {
     flight.team.core.remove_table(flight.table.clone()).await?;
     for called in 1..3 {
         flight
-            .run_until(|routine| {
+            .bot_runs_until(|routine| {
                 routine
                     .learned
                     .as_ref()
@@ -202,7 +222,7 @@ async fn three_failures_a_pause_or_a_change_give_it_back() -> Result<()> {
             .await?;
     }
     flight
-        .run_until(|routine| is(routine, LearnedState::Left))
+        .bot_runs_until(|routine| is(routine, LearnedState::Left))
         .await?;
 
     let flight = Flight::start("tables_find").await?;
@@ -226,14 +246,18 @@ async fn three_failures_a_pause_or_a_change_give_it_back() -> Result<()> {
 async fn what_was_tried_is_kept_across_a_restart() -> Result<()> {
     let mut flight = Flight::start("tables_find").await?;
     flight
-        .run_until(|routine| routine.learned.is_some())
+        .bot_runs_until(|routine| routine.learned.is_some())
         .await?;
-    flight.run_until(|routine| checks(routine) == 1).await?;
+    flight
+        .bot_runs_until(|routine| checks(routine) == 1)
+        .await?;
 
     flight.team = flight.team.restart().await?;
 
     assert_eq!(checks(&kept(&flight.team).await?), 1);
-    flight.run_until(|routine| checks(routine) == 2).await?;
+    flight
+        .bot_runs_until(|routine| checks(routine) == 2)
+        .await?;
     Ok(())
 }
 
