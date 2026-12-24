@@ -83,8 +83,9 @@ async fn the_second_look_only_makes_it_stricter() -> Result<()> {
 
 #[tokio::test]
 async fn a_rule_is_told_and_never_opens_what_is_asked() -> Result<()> {
-    // The rules are there before the session that is asked about opens: one opening while they are
-    // written may be told only some.
+    // The rules are written while no session is opening, and the request is of a new conversation:
+    // one that opened before them is told of them beside the message, and one opening meanwhile may
+    // get only some.
     let mut asking = Asking::start(Engine::Claude, "echo ok", short_wait, |_| {}).await?;
     asking.done().await?;
     let core = &asking.team.core;
@@ -93,7 +94,10 @@ async fn a_rule_is_told_and_never_opens_what_is_asked() -> Result<()> {
         .await?;
     core.add_rule(owner.clone(), "pergunte antes de falar com o meu chefe")
         .await?;
-    asking.team.send(&asking.id, "use bash make").await?;
+    asking.id = asking
+        .team
+        .converse(&[&asking.nina], "use bash make")
+        .await?;
     let request = asking.request().await?;
     assert_eq!(request.command.as_deref(), Some("make"));
     asking.gave_up().await?;

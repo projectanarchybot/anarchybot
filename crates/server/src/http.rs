@@ -21,7 +21,7 @@ use crate::{
     oauth,
     preview::Preview,
     public::{self, PUBLIC},
-    roles, terminal, voice,
+    terminal, voice,
     wire::{Me, Notice, frame},
 };
 
