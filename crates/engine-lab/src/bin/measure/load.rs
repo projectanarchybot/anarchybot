@@ -8,7 +8,7 @@ use anarchy_server::Server;
 use anyhow::{Context, Result, ensure};
 use engine_lab::{Browser, percentile, wire_profile};
 use rusqlite::Connection;
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::{
     task::JoinSet,
     time::{sleep, timeout, timeout_at},
@@ -68,7 +68,8 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
     let mut messages = 0;
     for (conversation, asked) in &answered {
         let sql = "SELECT count(*) FROM messages WHERE conversation_id = ?1";
-        let kept: usize = database.query_row(sql, [conversation], |row| row.get(0))?;
+        let kept: i64 = database.query_row(sql, [conversation], |row| row.get(0))?;
+        let kept = usize::try_from(kept)?;
         ensure!(
             kept == asked * 2,
             "{conversation}: {kept} messages kept of {asked} asked"
