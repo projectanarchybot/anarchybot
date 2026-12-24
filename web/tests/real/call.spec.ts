@@ -4,25 +4,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { TALK } from '../talking'
-import { begin, composer, createAgent, enter, RealServer, turnVoiceOn, writeRoutine } from './server'
+import { begin, composer, createAgent, enter, RealServer, turnVoiceOn, wavFile, writeRoutine } from './server'
 
 const HEARD = 'Lembra de pagar a conta de luz sexta.'
 const RATE = 48_000
 
 /** What the microphone of the browser takes, over and over: a second of sound among silence. */
 function microphoneFile(): string {
-  const samples = 5 * RATE
-  const file = Buffer.alloc(44 + 2 * samples)
-  file.write('RIFF', 0)
-  file.writeUInt32LE(36 + 2 * samples, 4)
-  file.write('WAVEfmt ', 8)
-  for (const [at, value] of [[16, 16], [24, RATE], [28, 2 * RATE]] as const) file.writeUInt32LE(value, at)
-  for (const [at, value] of [[20, 1], [22, 1], [32, 2], [34, 16]] as const) file.writeUInt16LE(value, at)
-  file.write('data', 36)
-  file.writeUInt32LE(2 * samples, 40)
-  for (let at = RATE; at < 2 * RATE; at++) file.writeInt16LE(Math.round(12_000 * Math.sin(at / 12)), 44 + 2 * at)
+  const sound = new Int16Array(5 * RATE)
+  for (let at = RATE; at < 2 * RATE; at++) sound[at] = Math.round(12_000 * Math.sin(at / 12))
   const path = join(tmpdir(), `anarchy-call-${process.pid}.wav`)
-  writeFileSync(path, file)
+  writeFileSync(path, wavFile(RATE, sound))
   return path
 }
 

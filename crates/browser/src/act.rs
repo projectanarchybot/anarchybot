@@ -19,6 +19,7 @@ use crate::{
     sites::after_scheme,
     surface::Surface,
     tools::{Direction, Field, Request},
+    video,
 };
 
 const LONGEST_WAIT: u64 = 30;
@@ -39,6 +40,7 @@ const NOT_A_LINK: &str = "Nothing was pressed: this is a button that sends or bu
     to a file. Press it with browser_click.";
 const NOT_SHOWN: &str = "It is not on the screen. Read the page again.";
 const NO_BEFORE: &str = "There is no page before this one.";
+const HAS_VIDEO: &str = " This page has a video: browser_video gives what is said in it.";
 const PICTURED: &str = "The picture of the page.";
 const NO_PICTURE: &str = "No picture was taken: the person is looking at another tab. Read the \
     page instead.";
@@ -109,6 +111,8 @@ pub struct Done {
     pub text: String,
     pub page: Option<String>,
     pub picture: Option<String>,
+    /// Of a video without captions, whose words are still to be written.
+    pub sound: Option<Box<video::Sound>>,
     pub ok: bool,
 }
 
@@ -264,7 +268,9 @@ pub(crate) async fn intend(
                 intent.needs = Needs::Person;
             }
         }
-        Request::Read { .. } | Request::Picture {} | Request::Back {} => intent.on = shown(here),
+        Request::Read { .. } | Request::Picture {} | Request::Back {} | Request::Video { .. } => {
+            intent.on = shown(here)
+        }
         Request::Scroll { direction } => {
             intent.on = match direction {
                 Direction::Up => "↑",
@@ -429,6 +435,7 @@ pub(crate) async fn perform(
             done
         }
         Request::Press { key } => press(on, key).await?,
+        Request::Video { from, language } => video::words(on, *from, language).await?,
     };
     Ok((done, area))
 }
@@ -500,7 +507,11 @@ async fn scroll(on: Surface<'_>, direction: Direction) -> Result<Done, BrowserEr
 }
 
 /// Where the page is, with its reading when asked.
-async fn at_now(on: Surface<'_>, ours: &str, part: Option<usize>) -> Result<Done, BrowserError> {
+pub(crate) async fn at_now(
+    on: Surface<'_>,
+    ours: &str,
+    part: Option<usize>,
+) -> Result<Done, BrowserError> {
     let seen = on.reading(part.is_some()).await?;
     let mut outside = format!(
         "Address: {}\nTitle: {}",
@@ -516,6 +527,10 @@ async fn at_now(on: Surface<'_>, ours: &str, part: Option<usize>) -> Result<Done
     if let (Some(part), Some(outline)) = (part, seen.outline) {
         outside.push('\n');
         outside.push_str(&read::part(&outline, part));
+    }
+    let mut ours = ours.to_owned();
+    if seen.video {
+        ours.push_str(HAS_VIDEO);
     }
     Ok(Done {
         page: Some(outside),

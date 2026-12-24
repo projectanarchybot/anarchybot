@@ -3400,7 +3400,7 @@ export type ExtensionSaid =
   | { type: 'learn'; list: string; url: string; title: string }
   /** `person`: "Take over", or the tab was closed. `touched`: the person used the page. `left`: it went elsewhere. */
   | { type: 'take'; why: 'person' | 'touched' | 'left' }
-  | { type: 'answer'; id: number; value: TabPage | TabDone | TabShot | LastPressed | null }
+  | { type: 'answer'; id: number; value: TabPage | TabDone | TabShot | TabVideo | LastPressed | null }
 
 export type ExtensionBot = { name: string; shape: AgentShape; color: AgentColor }
 
@@ -3428,6 +3428,8 @@ export type TabWanted =
   | { kind: 'open'; url: string }
   | { kind: 'last'; node: number }
   | { kind: 'picture'; hide: number[] }
+  /** The script of the server that reads the video of the page, told what of it is wanted. */
+  | { kind: 'video'; spec: object }
 
 /** A node of the page, after the one that holds it, which `parent` places in the list. */
 export type TabNode = {
@@ -3446,6 +3448,8 @@ export type TabNode = {
 }
 export type TabPage = { url: string; title: string; nodes: TabNode[]; focused?: number }
 export type TabDone = { done: true } | { done: false; why?: 'covered' | 'hidden' | 'secret' | 'field' | 'back' | 'gone'; options?: string[] }
+/** What that script found, or the part of the sound asked for: see `crates/browser/src/video.rs`. */
+export type TabVideo = { state: string }
 /** A JPEG in base64, or nothing when the tab could not be pictured. */
 export type TabShot = { data?: string }
 /** What pressing a button would send, read by the same script the browser of a bot runs. */

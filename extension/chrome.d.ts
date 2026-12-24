@@ -57,6 +57,6 @@ declare namespace chrome {
 
 /** A script of the server that is one function, taken as it is written. */
 declare module '*?function' {
-  const run: (spec: { want: 'last' }, ...held: Element[]) => unknown
+  const run: (spec: object, ...held: Element[]) => unknown
   export default run
 }

@@ -66,6 +66,10 @@ pub enum Wanted {
     Open {
         url: String,
     },
+    /// The script that reads the video of the page, told what of it is wanted.
+    Video {
+        spec: Value,
+    },
     /// What pressing this button would send.
     Last {
         node: i64,

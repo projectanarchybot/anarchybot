@@ -263,7 +263,7 @@ fn refused(now: &Intent, allowed: &Allowed<'_>, using: &Use) -> Option<&'static 
 }
 
 /// Does it in the tab the person gave. What is under way is given up when they take it back.
-async fn on_tab(tab: &Tab, using: &Use, allowed: Allowed<'_>) -> Done {
+async fn on_tab(tab: &Arc<Tab>, using: &Use, allowed: Allowed<'_>) -> Done {
     let on = Surface::Given(tab);
     let performed = async {
         // The person's own page is never taken elsewhere to keep to the sites.

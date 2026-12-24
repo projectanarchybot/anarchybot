@@ -134,7 +134,7 @@ impl Inner {
         Ok(())
     }
 
-    async fn hear_piece(
+    pub(crate) async fn hear_piece(
         &self,
         folder: &Path,
         piece: &[u8],
@@ -203,6 +203,7 @@ impl Core {
         }
         let names = self.names(&by).await?;
         let folder = self.inner.noting_folder().to_owned();
+        let _awaited = self.inner.person_awaits();
         let text = self.inner.hear_piece(&folder, piece, names).await?;
         self.inner.store.keep_noted(id, number, text, ms).await?;
         Ok(())

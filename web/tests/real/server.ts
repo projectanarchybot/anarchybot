@@ -150,6 +150,19 @@ export async function talkingTo(page: Page, server: RealServer): Promise<void> {
   await turnVoiceOn(page, 'Falar')
 }
 
+/** A WAV file of 16-bit sound of one channel, recorded at `rate`. */
+export function wavFile(rate: number, sound: Int16Array): Buffer {
+  const head = Buffer.alloc(44)
+  head.write('RIFF', 0)
+  head.writeUInt32LE(36 + sound.byteLength, 4)
+  head.write('WAVEfmt ', 8)
+  for (const [at, value] of [[16, 16], [24, rate], [28, 2 * rate]] as const) head.writeUInt32LE(value, at)
+  for (const [at, value] of [[20, 1], [22, 1], [32, 2], [34, 16]] as const) head.writeUInt16LE(value, at)
+  head.write('data', 36)
+  head.writeUInt32LE(sound.byteLength, 40)
+  return Buffer.concat([head, Buffer.from(sound.buffer)])
+}
+
 /** Turns the voice on from the button that first asks for it. */
 export async function turnVoiceOn(page: Page, button: string): Promise<void> {
   await page.getByRole('button', { name: button }).click()

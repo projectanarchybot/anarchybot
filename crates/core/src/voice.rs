@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
@@ -26,6 +26,19 @@ pub(crate) struct Voice {
     on: AtomicBool,
     /// The same, of what a call needs.
     live: AtomicBool,
+    /// What people wait to have written down, which comes before what is done in the background.
+    awaited: AtomicUsize,
+    /// Held by the one video being written.
+    video: tokio::sync::Mutex<()>,
+}
+
+/// Held while a person waits for what they said to be written down.
+pub(crate) struct Awaited<'a>(&'a AtomicUsize);
+
+impl Drop for Awaited<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 impl Voice {
@@ -36,6 +49,8 @@ impl Voice {
             client: program.map(|program| Client::new(program, data)),
             on: AtomicBool::new(false),
             live: AtomicBool::new(false),
+            awaited: AtomicUsize::new(0),
+            video: tokio::sync::Mutex::default(),
         }
     }
 }
@@ -52,6 +67,21 @@ impl Inner {
 
     pub(crate) fn noting_folder(&self) -> &Path {
         &self.voice.noting
+    }
+
+    pub(crate) fn person_awaits(&self) -> Awaited<'_> {
+        self.voice.awaited.fetch_add(1, Ordering::Relaxed);
+        Awaited(&self.voice.awaited)
+    }
+
+    /// Whether a call or a person needs the model now.
+    pub(crate) fn voice_is_wanted(&self) -> bool {
+        self.calls.going() || self.voice.awaited.load(Ordering::Relaxed) > 0
+    }
+
+    /// The turn to write a video, when no other has it.
+    pub(crate) fn one_video(&self) -> Option<tokio::sync::MutexGuard<'_, ()>> {
+        self.voice.video.try_lock().ok()
     }
 
     /// Whether it was last seen on.
@@ -185,6 +215,7 @@ impl Core {
         keep: bool,
         said_in: Option<MessageId>,
     ) -> Result<(String, Option<Attachment>), CoreError> {
+        let _awaited = self.inner.person_awaits();
         let client = self.inner.voice_client()?;
         let file = upload.path().await?;
         let names = self.names(&upload.by).await?;

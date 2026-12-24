@@ -3,7 +3,7 @@
 
 use std::{fs, time::Duration};
 
-use anarchy_core::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller};
+use anarchy_core::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Settings};
 use anarchy_store::{Audience, BrowserId, CallId, MeetingState, Voice};
 use anarchy_voice::Language;
 use engine_lab::Team;
@@ -34,7 +34,7 @@ struct Call {
 /// The tab the calls of these tests are in.
 const TAB: u64 = 1;
 
-fn caller(holder: &BrowserId) -> Caller {
+pub(super) fn caller(holder: &BrowserId) -> Caller {
     Caller {
         person: PersonId::owner(),
         holder: holder.clone(),
@@ -47,9 +47,14 @@ fn caller(holder: &BrowserId) -> Caller {
 
 /// A team whose voice is installed and ready.
 async fn voiced(times: CallTimes) -> Result<Team> {
+    voiced_with(|settings| settings.call_times = times).await
+}
+
+/// A team whose voice is on, with other settings.
+pub(super) async fn voiced_with(adjust: impl FnOnce(&mut Settings)) -> Result<Team> {
     let team = Team::start_with(fake(), 4, |settings| {
         settings.voice = Some(env!("CARGO_BIN_EXE_fake-voice").into());
-        settings.call_times = times;
+        adjust(settings);
     })
     .await?;
     team.core.voice_install(false).await?;
