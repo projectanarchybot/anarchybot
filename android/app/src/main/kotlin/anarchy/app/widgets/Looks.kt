@@ -87,11 +87,19 @@ object Looks {
                             session.state.first { it.link == LinkState.Online || it.link == LinkState.SignedOut }
                         }
                     when (state?.link) {
-                        LinkState.SignedOut -> graph.shelf.forget()
-                        LinkState.Online -> Unit
-                        else -> return@withLock false
+                        LinkState.Online -> {
+                            look(context, session)
+                        }
+
+                        LinkState.SignedOut -> {
+                            graph.shelf.forget()
+                            redraw(context)
+                        }
+
+                        else -> {
+                            return@withLock false
+                        }
                     }
-                    if (state?.link == LinkState.Online) look(context, session) else redraw(context)
                     true
                 } finally {
                     letGo()

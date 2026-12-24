@@ -58,9 +58,12 @@ fun Item.doneOn(today: LocalDate): Boolean = today.toString() in marks
 
 val Item.timesAWeek: Int get() = data.number("per_week")?.toInt() ?: 1
 
+private const val UNITS =
+    "pacotes?|packs?|litros?|l|kg|g|un|unidades?|caixas?|boxes?|latas?|cans?|garrafas?|bottles?|dúzias?|dozen"
+
 private val QUANTITY =
     Regex(
-        "^(\\d+(?:[.,]\\d+)?\\s*(?:pacotes?|packs?|litros?|l|kg|g|un|unidades?|caixas?|boxes?|latas?|cans?|garrafas?|bottles?|dúzias?|dozen)?)" +
+        "^(\\d+(?:[.,]\\d+)?\\s*(?:$UNITS)?)" +
             "\\s+(?:de |of )?(.+)$",
         RegexOption.IGNORE_CASE,
     )
