@@ -194,7 +194,8 @@ struct Dots: View {
                 ForEach(0..<3, id: \.self) { at in
                     let part = (time.date.timeIntervalSinceReferenceDate / wave + 1 - lag[at]).truncatingRemainder(
                         dividingBy: 1)
-                    let now = still ? (light: [1, 0.7, 0.4][at], rise: at == 0 ? -0.57 : 0) : wavePoint(part)
+                    let now: (light: Double, rise: Double) =
+                        still ? ([1, 0.7, 0.4][at], at == 0 ? -0.57 : 0) : wavePoint(part)
                     Circle()
                         .frame(width: size, height: size)
                         .opacity(now.light)

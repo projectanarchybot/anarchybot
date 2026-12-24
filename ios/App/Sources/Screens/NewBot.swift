@@ -93,9 +93,9 @@ struct NewBot: View {
         sending = true
         failed = ""
         let trimmed = { (text: String) in text.trimmingCharacters(in: .whitespacesAndNewlines) }
-        let (name, does, shape, color) = (trimmed(name), trimmed(does), shape, color)
+        let (named, told) = (trimmed(name), trimmed(does))
         Task {
-            let reason = await session.addBot(name: name, does: does, shape: shape, color: color)
+            let reason = await session.addBot(name: named, does: told, shape: shape, color: color)
             sending = false
             if let reason {
                 failed = words.refusal[reason] ?? reason
