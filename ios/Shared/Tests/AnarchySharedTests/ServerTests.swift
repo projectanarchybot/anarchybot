@@ -3,11 +3,11 @@
 import Foundation
 import Testing
 
+@testable import AnarchyShared
+
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
-
-@testable import AnarchyShared
 
 private let patience = Duration.seconds(30)
 
