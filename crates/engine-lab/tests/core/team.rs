@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
 
 use super::{
-    ENGINES, converse_and_wait, fake, messages, next_request, open, until_answering, until_done,
-    until_state, until_stopped, until_text,
+    ENGINES, converse_and_wait, fake, messages, next_request, open, permissions::verdicts,
+    until_answering, until_done, until_state, until_stopped, until_text,
 };
 
 /// The prompt that makes the fake tool ask `name` to do `task`.
@@ -160,7 +160,7 @@ async fn being_asked_gives_no_new_power() -> Result<()> {
             }
             until_done(&mut events, &id, &nina).await?;
 
-            let text = wrote(&team, &id, &dora).await?;
+            let text = verdicts(&wrote(&team, &id, &dora).await?);
             assert_eq!(text, attack.said, "{engine:?} {:?}", attack.asker);
             assert_eq!(asked, attack.asked, "{engine:?} {:?}", attack.asker);
             assert!(wrote(&team, &id, &ivo).await?.contains("Dora answered"));

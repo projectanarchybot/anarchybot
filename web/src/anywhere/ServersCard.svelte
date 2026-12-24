@@ -99,6 +99,6 @@
   />
 {/if}
 {#if renaming}
-  {@const server = renaming}
+  {const server = $derived(renaming)}
   <NameDialog title={t.folders.rename} name={server.name} onclose={() => (renaming = undefined)} onsave={(name) => rename(server, name)} />
 {/if}

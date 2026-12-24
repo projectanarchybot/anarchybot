@@ -14,8 +14,8 @@ use serde_json::json;
 use tokio::time::sleep;
 
 use super::{
-    ENGINES, asked_of_person, converse_and_wait, fake, joined, last_text, send_and_wait,
-    team_of_one, unkept, until_done,
+    ENGINES, asked_of_person, converse_and_wait, fake, joined, last_text, permissions::verdicts,
+    send_and_wait, team_of_one, unkept, until_done,
 };
 
 const NOTE: &str = "What you were told at the start of this conversation changed since.";
@@ -119,7 +119,11 @@ async fn a_permission_taken_away_holds_at_the_next_use_of_a_tool() -> Result<()>
         until_done(&mut events, &id, &nina).await?;
 
         // The second is not even asked about.
-        assert_eq!(last_text(&team, &id).await?, "yes no ", "{engine:?}");
+        assert_eq!(
+            verdicts(&last_text(&team, &id).await?),
+            "yes no ",
+            "{engine:?}"
+        );
     }
     Ok(())
 }

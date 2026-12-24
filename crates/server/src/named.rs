@@ -664,6 +664,7 @@ mod tests {
         "limitConnector",
         // What each person keeps is looked up as theirs.
         "removeSitePassword",
+        "forgetServer",
     ];
 
     fn carries_an_id(written: &Value) -> bool {

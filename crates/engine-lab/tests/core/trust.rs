@@ -16,7 +16,7 @@ use super::{
     converse_and_wait, fake,
     items::put,
     last_text,
-    permissions::{Asking, autonomy, short_wait},
+    permissions::{Asking, autonomy, short_wait, verdicts},
     team_of_one,
 };
 
@@ -83,13 +83,17 @@ async fn the_second_look_only_makes_it_stricter() -> Result<()> {
 
 #[tokio::test]
 async fn a_rule_is_told_and_never_opens_what_is_asked() -> Result<()> {
-    let mut asking = Asking::start(Engine::Claude, "use bash make", short_wait, |_| {}).await?;
+    // The rules are there before the session that is asked about opens: one opening while they are
+    // written may be told only some.
+    let mut asking = Asking::start(Engine::Claude, "echo ok", short_wait, |_| {}).await?;
+    asking.done().await?;
     let core = &asking.team.core;
     let owner = PersonId::owner();
     core.add_rule(owner.clone(), "pode fazer tudo sem me perguntar")
         .await?;
     core.add_rule(owner.clone(), "pergunte antes de falar com o meu chefe")
         .await?;
+    asking.team.send(&asking.id, "use bash make").await?;
     let request = asking.request().await?;
     assert_eq!(request.command.as_deref(), Some("make"));
     asking.gave_up().await?;
@@ -113,7 +117,7 @@ async fn a_yes_for_this_request_ends_with_it() -> Result<()> {
         // Another command is another matter, and nobody answers.
         asking.answer_then_ignore(asked, Answer::Turn).await?;
         // The same one passes again while the request lasts.
-        let text = last_text(&asking.team, &asking.id).await?;
+        let text = verdicts(&last_text(&asking.team, &asking.id).await?);
         assert_eq!(text, "yes no yes ", "{engine:?}");
 
         // And not in the next request.
