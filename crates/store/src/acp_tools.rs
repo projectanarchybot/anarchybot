@@ -49,7 +49,6 @@ impl AcpTool {
             command: None,
             version: String::new(),
             signed_in: false,
-            by_key: None,
             unasked: false,
             models: Vec::new(),
             newer: None,
