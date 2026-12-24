@@ -35,9 +35,9 @@ test('a call put off stops ringing, and Escape alone does not put it off', async
 test('a call on another device is brought to this one', async ({ page }) => {
   const problems = problemsOf(page)
   await page.goto(at('elsewhere'))
-  await expect(page.getByText('No computador')).toBeVisible()
-  // It began 3:12 ago, and goes on counting.
-  await expect(page.getByText(/^3:[1-5]\d$/)).toBeVisible()
+  const call = page.getByText('No computador').locator('..')
+  // It began 3:12 ago, and goes on counting. A bot of the list may have written at that hour.
+  await expect(call.getByText(/^3:[1-5]\d$/)).toBeVisible()
   await press(page, 'Trazer para cá')
   await expect(page).toHaveURL(/#\/ligacao\/presente$/)
   await expect(hangUp(page)).toBeVisible()
