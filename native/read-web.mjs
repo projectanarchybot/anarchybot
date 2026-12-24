@@ -51,7 +51,7 @@ const SAID = [
   'linking.unlink', 'linking.remove', 'linking.errors', 'linking.retry',
   'form.save', 'adjust.pinned', 'adjust.unpinned', 'request', 'emptyPlaceholder', 'agents',
   'whoJoins', 'takeOut', 'addAgent', 'folder', 'use', 'useNamed', 'form.removeTitle', 'form.removeConfirm',
-  'things.shopping', 'things.shoppingList',
+  'things.shopping', 'things.shoppingList', 'newFolder',
 ]
 /** Looked up by a name that comes from the server, so they stay tables. */
 const TABLES = [
@@ -67,7 +67,7 @@ const TURNED = new Set(['things.kinds'])
  * does not pay for it.
  */
 const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'mailPage', 'routinesPage', 'watches', 'write', 'automations', 'flows', 'form', 'usagePage', 'limits',
-  'estimated', 'outOf', 'settingsPage', 'accounts', 'access', 'people', 'services', 'team', 'location']
+  'estimated', 'outOf', 'settingsPage', 'accounts', 'access', 'people', 'services', 'team', 'location', 'teamCare']
 /** Drawn only where a flow is laid out in space, which the apps do not do: what it takes cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads'])
 

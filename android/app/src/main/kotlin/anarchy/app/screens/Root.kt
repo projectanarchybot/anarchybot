@@ -171,7 +171,7 @@ fun Inside(
         Place.Settings -> SettingsScreen(activity, way)
         Place.NewBot -> NewBotScreen(activity, state, way)
         Place.Search -> SearchScreen(activity, state, way)
-        is Place.Folder -> FolderScreen(state, way, place.id)
+        is Place.Folder -> FolderScreen(activity, state, way, place.id)
         is Place.New -> NewTalkScreen(activity, state, way, place)
         Place.Board -> BoardScreen(activity, state, way)
         Place.Agenda -> AgendaScreen(activity, state, way)

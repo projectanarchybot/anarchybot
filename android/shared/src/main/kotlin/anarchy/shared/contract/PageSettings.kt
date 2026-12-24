@@ -163,6 +163,8 @@ object SettingsCommands {
 
     fun removePerson(id: String) = plain("removePerson") { put("id", id) }
 
+    fun removeVoice() = plain("voiceRemove")
+
     /** The name of who asks. */
     fun rename(name: String) = plain("rename") { put("name", name) }
 }
@@ -183,4 +185,62 @@ object BotCommands {
     }
 
     fun removeAgent(agentId: String) = plain("removeAgent") { put("agentId", agentId) }
+
+    /** Until when they start nothing; without it, they go back to work. */
+    fun pause(
+        agentId: String,
+        until: Long? = null,
+    ) = plain("pause") {
+        put("agentIds", texts(listOf(agentId)))
+        until?.let { put("until", it) }
+    }
+
+    /** What retiring a bot would leave to another. */
+    fun retiring(agentId: String) = plain("retiring") { put("agentId", agentId) }
+
+    /** Without an heir its routines are turned off. */
+    fun retire(
+        agentId: String,
+        heir: String?,
+    ) = plain("retire") {
+        put("agentId", agentId)
+        heir?.let { put("heir", it) }
+    }
+
+    fun unretire(agentId: String) = plain("unretire") { put("agentId", agentId) }
+}
+
+@Serializable
+data class Heir(
+    val agentId: String,
+)
+
+@Serializable
+data class Retiring(
+    val heirs: List<Heir> = emptyList(),
+    val routines: Int = 0,
+)
+
+/** The folders that keep conversations. */
+object FolderCommands {
+    fun put(
+        projectId: String,
+        id: String,
+        name: String,
+    ) = plain("putFolder") {
+        put("projectId", projectId)
+        put("id", id)
+        put("name", name)
+    }
+
+    fun remove(id: String) = plain("removeFolder") { put("id", id) }
+
+    /** Without a folder the conversation is out of every one. */
+    fun move(
+        conversationId: String,
+        folderId: String?,
+    ) = plain("moveConversation") {
+        put("conversationId", conversationId)
+        folderId?.let { put("folderId", it) }
+    }
 }

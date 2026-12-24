@@ -65,4 +65,6 @@ object PageQuestions {
     val people = Question("people", "people", SettingsCommands.people())
 
     fun profile(agentId: String) = Question("profile:$agentId", "profile", BotCommands.profile(agentId))
+
+    fun retiring(agentId: String) = Question("retiring:$agentId", "retiring", BotCommands.retiring(agentId))
 }

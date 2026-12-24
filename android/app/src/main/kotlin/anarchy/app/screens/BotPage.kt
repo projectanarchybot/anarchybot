@@ -151,6 +151,7 @@ private fun BotForm(
         save = ::save,
         leave = way::back,
         run = null,
+        more = { if (mayChange) BotCare(activity, state, bot, { draft.failure = it }) { way.back() } },
         removal =
             if (mayChange) {
                 Removal(bot.name, pages.form_removeText) { removing = true }

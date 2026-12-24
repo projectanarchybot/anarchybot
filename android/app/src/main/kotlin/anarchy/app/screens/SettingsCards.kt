@@ -82,6 +82,7 @@ internal fun ServerCards(
         if (state.owns) LimitCard(activity, state, settings)
         DevicesCard(activity, state, settings.sessions)
     }
+    if (state.owns && state.workspace?.voice == "on") VoiceCard(activity)
     if (state.manages) {
         Button(pages.settingsPage_groups["pessoas"].orEmpty(), { way.go(Place.Page("pessoas")) }, Modifier.fillMaxWidth().testTag("people"))
     }
@@ -210,5 +211,18 @@ private fun DevicesCard(
             replacing = false
             activity.change(SettingsCommands.newCode(), { failure = it }) { code = it }
         }, { replacing = false })
+    }
+}
+
+/** Takes the voice off the server; it is put there where the person first speaks. */
+@Composable
+private fun VoiceCard(activity: MainActivity) {
+    val w = LocalWords.current
+    var failure by rememberSaveable { mutableStateOf("") }
+    Card {
+        Title(pageWords().settingsPage_groups["voz"].orEmpty(), size = LetterSizes.s16)
+        Say(w.voice_on, color = LocalColors.current.muted)
+        Failure(failure)
+        Button(w.voice_remove, { activity.change(SettingsCommands.removeVoice(), { failure = it }) }, Modifier.fillMaxWidth())
     }
 }

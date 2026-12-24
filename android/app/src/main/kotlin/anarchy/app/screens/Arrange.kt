@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 
 /** One line that can be moved. `rows` are those it moves among, in the order they are in. */
@@ -147,21 +148,30 @@ private fun FolderSheet(
     line: Movable,
     onClose: () -> Unit,
 ) {
+    val current =
+        state.arranged.shelved
+            .find { it.id == line.id }
+            ?.folder
+    KeepIn(state, current, onClose) { activity.write(Commands.shelve(line.id, it)) }
+}
+
+/** Where a bot or a conversation is kept: `move` is told the folder chosen, or nothing for none. */
+@Composable
+internal fun KeepIn(
+    state: TeamState,
+    current: String?,
+    onClose: () -> Unit,
+    move: (String?) -> Unit,
+) {
     val w = LocalWords.current
-    var chosen by remember {
-        mutableStateOf(
-            state.arranged.shelved
-                .find { it.id == line.id }
-                ?.folder,
-        )
-    }
+    var chosen by rememberSaveable { mutableStateOf(current) }
     Sheet(w.folders_keepIn, onClose) {
         Option(w.folders_none, chosen == null, { chosen = null })
         state.workspace?.folders.orEmpty().forEach { folder ->
             Option(folder.name, chosen == folder.id, { chosen = folder.id })
         }
         Submit(w.form_save, {
-            activity.write(Commands.shelve(line.id, chosen))
+            move(chosen)
             onClose()
         })
     }

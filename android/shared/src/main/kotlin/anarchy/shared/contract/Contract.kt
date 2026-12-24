@@ -54,6 +54,8 @@ data class Agent(
     val freeSince: Long? = null,
     /** Until when it starts nothing. */
     val pausedUntil: Long? = null,
+    /** Kept with its conversations, and out of work until brought back. */
+    val retired: Boolean = false,
 )
 
 @Serializable
@@ -185,6 +187,7 @@ data class Group(
 @Serializable
 data class Folder(
     val id: String,
+    val projectId: String = "",
     val name: String = "",
 )
 

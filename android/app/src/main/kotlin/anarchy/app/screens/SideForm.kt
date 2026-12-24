@@ -61,6 +61,8 @@ fun SideForm(
     leave: () -> Unit,
     run: Pair<String, () -> Unit>?,
     removal: Removal?,
+    /** What else is done with it, beside its name. */
+    more: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val w = LocalWords.current
@@ -80,6 +82,7 @@ fun SideForm(
         ) {
             IconButton(Icons.chevronLeft, w.back, ::close, size = 44.dp, drawn = 22.dp)
             Field(form.name, rename, nameLabel, Modifier.weight(1f).testTag("formName"))
+            more()
         }
         Column(
             Modifier
