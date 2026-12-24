@@ -186,6 +186,8 @@ pub(crate) struct Page {
     /// Told when where it is, or what it is doing, changes.
     pub(crate) changed: watch::Sender<()>,
     pub(crate) frames: watch::Sender<Option<Arc<Frame>>>,
+    /// Pictures are started and stopped one at a time, as last asked.
+    casts: tokio::sync::Mutex<()>,
     loading: watch::Sender<bool>,
     hushed: Arc<Hush>,
     running: Arc<Running>,
@@ -220,6 +222,7 @@ impl Page {
             hushed,
             changed: watch::Sender::new(()),
             frames: watch::Sender::new(None),
+            casts: tokio::sync::Mutex::default(),
             loading: watch::Sender::new(false),
             running,
         });
@@ -279,7 +282,10 @@ impl Page {
         }
     }
 
-    async fn apply(&self, session: &str) -> Result<(), BrowserError> {
+    /// Lays the page out as it is to be, and takes its pictures, stopping them first when
+    /// `anew`.
+    async fn apply(&self, session: &str, anew: bool) -> Result<(), BrowserError> {
+        let _one = self.casts.lock().await;
         let (size, casting, light) = {
             let state = self.state();
             (state.size, state.casting, state.light)
@@ -295,6 +301,9 @@ impl Page {
             size.height,
             size.scale
         );
+        if anew && casting {
+            self.cdp.call(at, "Page.stopScreencast", json!({})).await?;
+        }
         let metrics = json!({
             "width": size.width, "height": size.height,
             "deviceScaleFactor": size.scale, "mobile": false,
@@ -320,13 +329,7 @@ impl Page {
 
     /// Takes the pictures anew, as the page now is.
     async fn recast(&self) -> Result<(), BrowserError> {
-        let session = self.session()?;
-        if self.state().casting {
-            self.cdp
-                .call(Some(&session), "Page.stopScreencast", json!({}))
-                .await?;
-        }
-        self.apply(&session).await
+        self.apply(&self.session()?, true).await
     }
 
     /// Keeps the page itself to these sites: neither a link nor a redirect loads another. With
@@ -480,6 +483,15 @@ impl Page {
                     let loading = event.method == "Page.frameStartedLoading";
                     self.state().loading = loading;
                     self.loading.send_replace(loading);
+                    // Asked for while a page loads, pictures sometimes never come: they are
+                    // asked for again once it has.
+                    let casting = self.state().casting;
+                    if !loading
+                        && casting
+                        && let Err(error) = self.recast().await
+                    {
+                        tracing::debug!(%error, "could not take the pictures again");
+                    }
                     self.changed.send_replace(());
                 }
             }
@@ -633,8 +645,9 @@ impl Page {
         }
         let session = self.session()?;
         if on {
-            self.apply(&session).await
+            self.apply(&session, false).await
         } else {
+            let _one = self.casts.lock().await;
             self.cdp
                 .call(Some(&session), "Page.stopScreencast", json!({}))
                 .await?;

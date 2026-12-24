@@ -130,7 +130,7 @@ impl Page {
             .call(at, "Page.setInterceptFileChooserDialog", files)
             .await?;
         self.settle_tabs();
-        self.apply(&session).await
+        self.apply(&session, false).await
     }
 
     /// Stops those nothing is waited for in, and lets the others go on.
@@ -214,7 +214,7 @@ impl Page {
                 self.cdp
                     .tell(Some(&before), "Page.stopScreencast", json!({}));
             }
-            self.apply(&next).await?;
+            self.apply(&next, false).await?;
             self.changed.send_replace(());
         }
         Ok(())
