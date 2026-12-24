@@ -252,22 +252,28 @@ private fun Found(
     })
 }
 
+private const val EXAMPLE_SHAPE = "clover"
+
 /** Ready things to begin with: a touch makes it, with nobody chosen for the person. */
 @Composable
 internal fun Examples(
     label: String,
     state: TeamState,
     examples: List<Pair<String, String>>,
+    /** The colour of the face of each, of no bot of the team, where the web draws them so. */
+    faces: List<String> = emptyList(),
+    heading: Boolean = true,
     use: (String) -> Unit,
 ) {
     val colors = LocalColors.current
     val helper = state.bots.firstOrNull() ?: return
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Heading(label)
-        examples.forEach { (name, detail) ->
+        if (heading) Heading(label)
+        examples.forEachIndexed { at, (name, detail) ->
             Card(Modifier.clickable(role = Role.Button) { use(name) }) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    BotFace(helper.shape, colors.named(helper.color), size = 36.dp)
+                    val color = faces.getOrNull(at)
+                    BotFace(if (color == null) helper.shape else EXAMPLE_SHAPE, colors.named(color ?: helper.color), size = 36.dp)
                     Column(Modifier.weight(1f)) {
                         Say(name, weight = FontWeight.SemiBold)
                         Say(detail, size = LetterSizes.s13, color = colors.muted)

@@ -59,7 +59,7 @@ fun RoutineScreen(
     arg: String,
 ) {
     val routines = routinesOf(activity, state) ?: return
-    val isNew = arg == NEW_WATCH || arg.substringBefore(':') == NEW_ROUTINE
+    val isNew = arg == NEW_WATCH || arg.substringBefore(':') == NEW_ONE
     val opened = if (isNew) beginning(arg) else routines.list.find { it.id == arg }
     if (opened == null) {
         // Removed here or elsewhere.

@@ -75,7 +75,7 @@ fun AutomationScreen(
     arg: String,
 ) {
     val automations = automationsOf(activity, state) ?: return
-    val isNew = arg.substringBefore(':') == NEW_AUTOMATION
+    val isNew = arg.substringBefore(':') == NEW_ONE
     val opened = if (isNew) beginning(arg) else automations.list.find { it.id == arg }
     if (opened == null) {
         // Removed here or elsewhere.

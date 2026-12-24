@@ -48,8 +48,6 @@ import kotlinx.serialization.builtins.ListSerializer
 /** How many ready ones are shown before all are asked for. */
 private const val SHOWN_EXAMPLES = 3
 
-/** What the address of a form begins with that is for a new one, with the key of a ready one after it. */
-internal const val NEW_ROUTINE = "new"
 internal const val NEW_WATCH = "watch"
 
 /** The routines as the server has them, with what still waits to be sent. */
@@ -95,7 +93,7 @@ fun RoutinesScreen(
 
     val actions =
         @Composable {
-            if (state.participates && !botless) AddButton(pages.routinesPage_add, "addRoutine") { open(NEW_ROUTINE) }
+            if (state.participates && !botless) AddButton(pages.routinesPage_add, "addRoutine") { open(NEW_ONE) }
         }
     PageList(activity, state, way, "rotinas", "routines", actions, 12) {
         if (routines == null) return@PageList
@@ -137,9 +135,10 @@ fun RoutinesScreen(
                     pages.routinesPage_examplesTitle,
                     state,
                     shown.map { exampleWords(pages, it.key).first to briefWhen(w, pages, it.at) },
+                    shown.map { it.color },
                     heading = false,
                 ) { name ->
-                    open("$NEW_ROUTINE:${shown.first { exampleWords(pages, it.key).first == name }.key}")
+                    open("$NEW_ONE:${shown.first { exampleWords(pages, it.key).first == name }.key}")
                 }
             }
         }

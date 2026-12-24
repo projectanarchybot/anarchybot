@@ -3,15 +3,18 @@
 package anarchy.shared
 
 import anarchy.shared.contract.Arrangement
+import anarchy.shared.contract.Automation
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Conversation
+import anarchy.shared.contract.Flow
 import anarchy.shared.contract.Home
 import anarchy.shared.contract.KindCount
 import anarchy.shared.contract.ListChange
 import anarchy.shared.contract.Listed
 import anarchy.shared.contract.MoneyOfMonth
 import anarchy.shared.contract.PageCommands
+import anarchy.shared.contract.PathStep
 import anarchy.shared.contract.Routine
 import anarchy.shared.contract.Workspace
 import anarchy.shared.link.Address
@@ -26,8 +29,10 @@ import anarchy.shared.state.Session
 import anarchy.shared.state.Store
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
+import anarchy.shared.things.newAutomation
 import anarchy.shared.things.newRoutine
 import anarchy.shared.things.planOf
+import anarchy.shared.things.stepsOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -283,6 +288,32 @@ class ServerTest {
             }
         val kept = read.readAs("routines", Listed.serializer(Routine.serializer()))?.list.orEmpty().single()
         assertEquals(planOf(routine), planOf(kept))
+        theAutomationsAreAnswered(session, bot.id)
+    }
+
+    private suspend fun theAutomationsAreAnswered(
+        session: Session,
+        bot: String,
+    ) {
+        val automation =
+            newAutomation(newId()).copy(name = "Avisar", steps = listOf(PathStep(agentId = bot, task = "echo chegou")))
+        val steps = listOf(PathStep(agentId = bot, task = "echo um"), PathStep(task = "conferir"))
+        val flow = newId()
+        session.run {
+            write(PageCommands.putAutomation(planOf(automation)))
+            write(PageCommands.putFlow(flow, "Viagem", stepsOf(steps)))
+            read(PageQuestions.automations)
+            read(PageQuestions.flows)
+        }
+        val read =
+            session.until("read the automations and the flows") { state ->
+                state.denied == null &&
+                    "automations" in state.read &&
+                    state.readAs("flows", ListSerializer(Flow.serializer())).orEmpty().isNotEmpty()
+            }
+        val kept = read.readAs("automations", Listed.serializer(Automation.serializer()))?.list.orEmpty().single()
+        assertEquals(planOf(automation), planOf(kept))
+        assertEquals(steps, read.readAs("flows", ListSerializer(Flow.serializer())).orEmpty().single().steps)
     }
 
     @Test

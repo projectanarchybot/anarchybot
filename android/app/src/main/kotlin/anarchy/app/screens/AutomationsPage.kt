@@ -27,13 +27,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-
-/** What the address of a new one begins with, with the place of a ready one after it. */
-internal const val NEW_AUTOMATION = "new"
 
 /** The automations as the server has them, with what still waits to be sent. */
 @Composable
@@ -69,7 +64,7 @@ fun AutomationsScreen(
 
     val actions =
         @Composable {
-            if (state.participates && !botless) AddButton(pages.automations_add, "addAutomation") { open(NEW_AUTOMATION) }
+            if (state.participates && !botless) AddButton(pages.automations_add, "addAutomation") { open(NEW_ONE) }
         }
     PageList(activity, state, way, "automacoes", "automations", actions, 12) {
         if (automations == null) return@PageList
@@ -99,22 +94,11 @@ fun AutomationsScreen(
             }
         }
         if (state.participates && !botless) {
-            item { Heading(pages.automations_examplesTitle) }
-            items(AUTOMATION_EXAMPLES.indices.toList(), key = { "example-$it" }) { at ->
-                val name = pages.automations_examples_name[at]
-                Card {
-                    Say(name, weight = FontWeight.SemiBold)
-                    Say(
-                        pages.automations_sentence(pages.automations_aBot, pages.automations_examples_does[at]),
-                        size = LetterSizes.s13,
-                        color = colors.muted,
-                    )
-                    Button(
-                        w.use,
-                        { open("$NEW_AUTOMATION:$at") },
-                        Modifier.semantics { contentDescription = w.useNamed(name) },
-                        height = 44.dp,
-                    )
+            item {
+                val names = pages.automations_examples_name
+                val told = pages.automations_examples_does.map { pages.automations_sentence(pages.automations_aBot, it) }
+                Examples(pages.automations_examplesTitle, state, names.zip(told), AUTOMATION_EXAMPLES.map { it.second }) {
+                    open("$NEW_ONE:${names.indexOf(it)}")
                 }
             }
         }

@@ -31,6 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/** What the address of a form begins with that is for a new one, with which ready one after it. */
+internal const val NEW_ONE = "new"
+
 @Composable
 fun PageScreen(
     activity: MainActivity,
@@ -48,6 +51,7 @@ fun PageScreen(
         "rotinas" -> if (place.arg.isEmpty()) RoutinesScreen(activity, state, way) else RoutineScreen(activity, state, way, place.arg)
         "automacoes" ->
             if (place.arg.isEmpty()) AutomationsScreen(activity, state, way) else AutomationScreen(activity, state, way, place.arg)
+        "fluxos" -> if (place.arg.isEmpty()) FlowsScreen(activity, state, way) else FlowScreen(activity, state, way, place.arg)
         else -> way.back()
     }
 }

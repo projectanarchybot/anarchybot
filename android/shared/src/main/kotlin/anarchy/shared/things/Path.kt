@@ -2,6 +2,7 @@
 // position, so everything here reads the steps once, from the first (web/src/flows/path.ts).
 package anarchy.shared.things
 
+import anarchy.shared.contract.FlowRun
 import anarchy.shared.contract.PathStep
 import anarchy.shared.contract.Way
 
@@ -118,4 +119,14 @@ fun removeWay(
         val lost = next.indices.firstOrNull { it !in reached } ?: return next
         next = removeStep(next, lost)
     }
+}
+
+/** The column the run is at, and how many there are, both counted from 1. A column is how far a step
+ * is from the start by the longest way there. */
+fun progressOf(run: FlowRun): Pair<Int, Int> {
+    val columns = IntArray(run.steps.size)
+    run.steps.forEachIndexed { at, step ->
+        step.ways.filter { it.to < columns.size }.forEach { columns[it.to] = maxOf(columns[it.to], columns[at] + 1) }
+    }
+    return (columns.getOrElse(run.step) { 0 } + 1) to ((columns.maxOrNull() ?: 0) + 1)
 }

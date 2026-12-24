@@ -194,6 +194,7 @@ data class Way(
 @Serializable
 data class FlowRun(
     val id: String,
+    val flowId: String = "",
     val conversationId: String,
     val name: String = "",
     val state: String = "running",

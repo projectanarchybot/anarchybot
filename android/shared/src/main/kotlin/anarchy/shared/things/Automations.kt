@@ -96,3 +96,34 @@ fun planOf(automation: Automation): JsonObject =
         put("ask", automation.ask)
         put("on", automation.on)
     }
+
+/** A ready flow: who does each step, a bot the person is asked for or `null` for the person, and the
+ * ways of those that do not just go on to the next. */
+class FlowExample(
+    val color: String,
+    val who: List<Boolean>,
+    val ways: Map<Int, List<Int>> = emptyMap(),
+)
+
+val FLOW_EXAMPLES =
+    listOf(
+        FlowExample("yellow", listOf(true, true, false, true, true), mapOf(1 to listOf(2, 3), 2 to listOf(4))),
+        FlowExample("pink", listOf(true, false, true)),
+        FlowExample("blue", listOf(true, true)),
+    )
+
+fun sampleSteps(
+    example: FlowExample,
+    titles: List<String>,
+    tasks: List<String>,
+    ifs: List<String>,
+): List<PathStep> =
+    example.who.mapIndexed { at, bot ->
+        val to = example.ways[at]
+        PathStep(
+            agentId = "".takeIf { bot },
+            title = titles.getOrNull(at),
+            task = tasks.getOrNull(at).orEmpty(),
+            ways = to?.mapIndexed { way, next -> Way(next, ifs.getOrNull(way).takeIf { to.size > 1 }) },
+        )
+    }
