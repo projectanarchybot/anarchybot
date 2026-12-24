@@ -3,7 +3,7 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    future::pending,
+    future::{pending, ready},
     mem::take,
     pin::pin,
     sync::{Arc, MutexGuard, OnceLock, PoisonError, atomic::Ordering},
@@ -32,7 +32,9 @@ use crate::{
         self, Doing, Ground, NEVER, TOOL_OFF, Verdict, is_never, judge, kept_to, trusted_by_all,
         within_seen,
     },
+    prompt,
     reports::CEILING,
+    rounds::Round,
     sites::entering::PersonCall,
     steps::{command_of, cut, kind_of, target_of},
     together::APART,
@@ -56,6 +58,7 @@ const LATER: &str = "The person has not answered yet. Do not try to do this anot
 const COULD_NOT_ASK: &str = "The person could not be asked, so this may not be done.";
 const SILENT: &str = "This took too long with nothing said, so it was stopped.";
 const UNASKED: &str = "You acted without asking first, so you were stopped.";
+const REPEATED: &str = "You kept doing the same thing, so you were stopped.";
 
 /// What a bot may do right now.
 struct May {
@@ -273,6 +276,7 @@ impl Quiet {
 }
 
 enum Next {
+    Looped,
     Silent,
     Stop,
     Said,
@@ -342,6 +346,7 @@ pub(crate) async fn converse(
         let next = tokio::select! {
             // In the order written: a stop is heard before what a use it stopped had to say.
             biased;
+            () = ready(()), if deadline.is_none() && draft.looped.is_some() => Next::Looped,
             () = stop.cancelled(), if deadline.is_none() => Next::Stop,
             () = said.notified(), if deadline.is_none() => Next::Said,
             () = sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {
@@ -373,6 +378,7 @@ pub(crate) async fn converse(
                 }
             }
             Next::Stop => Some(STOPPED),
+            Next::Looped => Some(REPEATED),
             Next::Event(Ok(EngineEvent::Unasked(call)))
                 if deadline.is_none() && draft.had_to_ask(call) =>
             {
@@ -407,7 +413,7 @@ pub(crate) async fn converse(
                     let _ = timeout_at(limit, running.settle(conversation, wanted, deny)).await;
                 }
             }
-            Next::Silent | Next::Stop => {}
+            Next::Looped | Next::Silent | Next::Stop => {}
             // What is written to one of those answered together waits for its own turn.
             Next::Said if draft.together.is_none() => draft.hand_over(conversation).await?,
             Next::Said => {}
@@ -497,13 +503,33 @@ pub(crate) async fn converse(
                 draft.turn_the_page().await;
                 draft.toolbox.describe(&mut call).await;
                 draft.begin_step(&call).await;
+                draft.rounds.began(&call);
             }
-            Next::Event(Ok(EngineEvent::StepEnded { id, ok, changes })) => {
+            Next::Event(Ok(EngineEvent::StepEnded {
+                id,
+                ok,
+                changes,
+                result,
+            })) => {
                 quiet.heard();
                 if let Some(approved) = running.allowed.remove(&id) {
                     inner.store.action_ended(approved);
                 }
                 draft.end_step(&id, ok, changes).await;
+                let steps = &draft.steps;
+                let target = || {
+                    let step = steps.get(&id).map(|(step, ..)| step.target.clone());
+                    step.unwrap_or_default()
+                };
+                let long = inner.patience.long_use;
+                match draft.rounds.ended(&id, result, long, target) {
+                    Some(Round::Warn(what)) => {
+                        let told = prompt::repeating(&what);
+                        conversation.steer("repeating", &told).await?;
+                    }
+                    Some(Round::Stop(what)) => draft.looped = Some(what),
+                    None => {}
+                }
             }
             Next::Event(Ok(EngineEvent::Permission { request, call })) => {
                 quiet.heard();

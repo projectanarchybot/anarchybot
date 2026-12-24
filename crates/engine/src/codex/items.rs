@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{Action, LineChanges, ToolCall};
+use crate::{Action, LineChanges, ToolCall, event::fingerprint};
 
 /// The shells Codex wraps a command in. Anything else is shown and judged whole.
 const SHELLS: [&str; 6] = [
@@ -28,6 +28,10 @@ pub(super) enum Item {
         command: String,
         cwd: String,
         status: String,
+        #[serde(default, rename = "aggregatedOutput")]
+        output: Option<String>,
+        #[serde(default)]
+        exit_code: Option<i32>,
     },
     FileChange {
         id: String,
@@ -43,6 +47,12 @@ pub(super) enum Item {
         id: String,
         tool: String,
         status: String,
+        #[serde(default)]
+        arguments: Value,
+        #[serde(default)]
+        result: Value,
+        #[serde(default)]
+        error: Value,
     },
     DynamicToolCall {
         id: String,
@@ -50,6 +60,8 @@ pub(super) enum Item {
         status: String,
         #[serde(default)]
         arguments: Value,
+        #[serde(default, rename = "contentItems")]
+        content: Value,
     },
     /// A message of ours that became part of the turn. Only the ones said during it carry our
     /// id.
@@ -105,6 +117,27 @@ impl Item {
             } => Some(other_call(id.clone(), tool, arguments.clone(), None)),
             Self::UserMessage { .. } | Self::ContextCompaction {} | Self::Other => None,
         }
+    }
+
+    /// The mark of what came back. A call of ours comes with nothing of what it was asked until
+    /// it ends, so that is part of it.
+    pub(super) fn result(&self) -> Option<u64> {
+        let came = match self {
+            Self::CommandExecution {
+                output, exit_code, ..
+            } => format!("{exit_code:?} {output:?}"),
+            Self::McpToolCall {
+                arguments,
+                result,
+                error,
+                ..
+            } => format!("{arguments} {result} {error}"),
+            Self::DynamicToolCall { content, .. } => content.to_string(),
+            Self::FileChange { changes, .. } => format!("{changes:?}"),
+            // Codex does not tell what a search found.
+            _ => return None,
+        };
+        Some(fingerprint(&came))
     }
 
     /// Its id, whether it worked and the lines it changed.

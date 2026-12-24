@@ -249,6 +249,7 @@ pub(super) struct CallFields {
     pub(super) content: Option<Vec<Content>>,
     pub(super) locations: Option<Vec<Location>>,
     pub(super) raw_input: Option<Value>,
+    pub(super) raw_output: Option<Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

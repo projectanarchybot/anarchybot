@@ -17,6 +17,9 @@ pub struct Patience {
     pub command: Duration,
     /// A minute of the time a run of a routine may take.
     pub run_minute: Duration,
+    /// A use of a tool that took this long waited for something: doing it again is not going
+    /// round.
+    pub long_use: Duration,
 }
 
 impl Default for Patience {
@@ -30,6 +33,7 @@ impl Default for Patience {
             command_margin: minutes(3),
             command: minutes(10),
             run_minute: minutes(1),
+            long_use: Duration::from_secs(30),
         }
     }
 }

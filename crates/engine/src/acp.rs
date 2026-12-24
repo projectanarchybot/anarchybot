@@ -640,11 +640,16 @@ impl AcpConversation {
         };
         let ours = tracked.call.ours(&self.options.offered).is_some();
         let changes = tracked.call.line_changes().filter(|_| ok);
+        let result = tracked.call.result();
         if ok && !tracked.asked && !through_us && !ours {
             self.events.push_back(EngineEvent::Unasked(call));
         }
-        self.events
-            .push_back(EngineEvent::StepEnded { id, ok, changes });
+        self.events.push_back(EngineEvent::StepEnded {
+            id,
+            ok,
+            changes,
+            result,
+        });
     }
 
     /// A request of the tool.
@@ -1002,6 +1007,7 @@ impl Conversation for AcpConversation {
                     id: request.to_owned(),
                     ok,
                     changes: None,
+                    result: None,
                 });
             }
             // The protocol has no room for the reason of a refusal.

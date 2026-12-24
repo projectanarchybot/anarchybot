@@ -497,7 +497,7 @@ mod tests {
     use super::*;
     use crate::{
         Request,
-        pool::{IDLE, Setup},
+        pool::{IDLE, Room, Setup},
         profile::Profile,
     };
 
@@ -512,6 +512,7 @@ mod tests {
             closed: Vec::new(),
             ports: Arc::new(|_| Box::pin(async { Vec::new() })),
             idle: IDLE,
+            room: Room::of(|| None),
         })
     }
 

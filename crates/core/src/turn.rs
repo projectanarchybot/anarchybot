@@ -35,6 +35,7 @@ use crate::{
     now, prices,
     prompt::{self, with_answers, with_interruption},
     recall::turns::Holds,
+    rounds::Rounds,
     spent::{Clock, Phase},
     team,
     together::Together,
@@ -89,8 +90,8 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
             }
             _ = tidy.tick() => {
                 inner.engines.tidy();
-                let browsers = Arc::clone(&inner.browsers);
-                inner.spawn(async move { browsers.tidy().await });
+                let of_browsers = Arc::clone(&inner);
+                inner.spawn(async move { of_browsers.tidy_browsers().await });
             }
         }
     }
@@ -126,6 +127,10 @@ pub(crate) struct Draft<'a> {
     pub(crate) silent: Option<String>,
     /// Another tool did without asking what it had to ask for, so it was stopped.
     pub(crate) unasked: bool,
+    /// Its latest uses of tools, to notice one going round.
+    pub(crate) rounds: Rounds,
+    /// What it went on repeating after being told, so it was stopped.
+    pub(crate) looped: Option<String>,
     /// Our own tools this turn offers.
     pub(crate) toolbox: Arc<Toolbox>,
     /// What the session is told it is, kept with it.
@@ -478,6 +483,8 @@ impl Inner {
             gave_up: false,
             silent: None,
             unasked: false,
+            rounds: Rounds::default(),
+            looped: None,
             briefing: None,
             toolbox: self
                 .toolbox(&turn.agent, &turn.conversation_id, true, Some(&turn), None)
@@ -553,6 +560,7 @@ impl Inner {
         let context = answer.as_ref().map_or(0, |answer| answer.outcome.context);
         let silent = draft.silent.filter(|_| !stop.is_cancelled());
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
+        let looped = draft.looped;
         let briefing = draft.briefing;
         let made = draft.made;
 
@@ -616,6 +624,13 @@ impl Inner {
         } else if let TurnResult::Failed(_) = end.result {
             // The request may not have entered the session, so it goes again next time.
             end.session = None;
+        }
+        if let Some(message) = looped.filter(|_| !asked.is_cancelled()) {
+            end.result = TurnResult::Failed(Failure {
+                kind: FailureKind::Repeating,
+                message,
+                resets_at: None,
+            });
         }
         if gave_up && end.result == TurnResult::Done {
             end.result = TurnResult::Waiting;

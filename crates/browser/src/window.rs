@@ -93,6 +93,15 @@ struct State {
     unattended: Option<Instant>,
     /// What is being repeated, with what stops it.
     replay: Option<(Replay, CancellationToken)>,
+    /// Where the page was when its browser was closed to make room.
+    left: Option<Left>,
+}
+
+/// A page to be opened again, in the profile it was of and for who may see it.
+struct Left {
+    key: String,
+    only: Option<String>,
+    url: String,
 }
 
 pub(crate) struct Window {
@@ -175,6 +184,7 @@ impl Window {
             state.agent = Some(agent.to_owned());
         }
         state.mark = None;
+        state.left = None;
         // What was done in a private profile is told to nobody else.
         let private = state.shown.as_ref().map(|before| &before.running.only);
         if private.is_some_and(|private| *private != shown.running.only) {
@@ -184,6 +194,40 @@ impl Window {
         drop(state);
         self.tell();
         before
+    }
+
+    /// Whether the page of this conversation is in that browser.
+    pub(crate) fn shows(&self, running: &Arc<Running>) -> bool {
+        self.shown()
+            .is_some_and(|shown| Arc::ptr_eq(&shown.running, running))
+    }
+
+    /// Keeps where the page is, when it is in a browser that is about to be closed.
+    pub(crate) async fn keep_place(&self, running: &Arc<Running>) {
+        let Some(shown) = self.shown().filter(|_| self.shows(running)) else {
+            return;
+        };
+        if let Ok(place) = shown.page.place().await
+            && !place.url.is_empty()
+        {
+            let left = Left {
+                key: running.key.clone(),
+                only: running.only.clone(),
+                url: place.url,
+            };
+            self.state().left = Some(left);
+        }
+    }
+
+    /// Where this use had its page when it was closed to make room.
+    pub(crate) fn place_left(&self, using: &Use) -> Option<String> {
+        let state = self.state();
+        let key = key_of(&using.agent, &using.profile);
+        let left = state.left.as_ref()?;
+        let theirs = state.agent.as_deref() == Some(using.agent.as_str())
+            && left.key == key
+            && left.only == using.profile.only;
+        theirs.then(|| left.url.clone())
     }
 
     /// The page of a browser that is being closed.

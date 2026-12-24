@@ -4,7 +4,7 @@
 use serde_json::{Map, Value, json};
 
 use super::wire::{CallFields, Content, Location};
-use crate::{Action, LineChanges, OfferedTool, ToolCall, mcp::SERVER};
+use crate::{Action, LineChanges, OfferedTool, ToolCall, event::fingerprint, mcp::SERVER};
 
 /// The kinds that change files.
 const CHANGING: [&str; 3] = ["edit", "delete", "move"];
@@ -41,6 +41,7 @@ pub(super) struct Call {
     content: Vec<Content>,
     locations: Vec<Location>,
     raw: Value,
+    output: Value,
 }
 
 impl Call {
@@ -53,6 +54,7 @@ impl Call {
             content,
             locations,
             raw_input,
+            raw_output,
             ..
         } = fields;
         self.title = title.unwrap_or_else(|| std::mem::take(&mut self.title));
@@ -64,6 +66,16 @@ impl Call {
         if let Some(raw) = raw_input.filter(|raw| !raw.is_null()) {
             self.raw = raw;
         }
+        if let Some(output) = raw_output.filter(|output| !output.is_null()) {
+            self.output = output;
+        }
+    }
+
+    /// The mark of what came back.
+    pub(super) fn result(&self) -> Option<u64> {
+        let came = format!("{:?} {}", self.content, self.output);
+        // A tool may tell nothing of it.
+        (!self.content.is_empty() || !self.output.is_null()).then(|| fingerprint(&came))
     }
 
     pub(super) fn terminals(&self) -> impl Iterator<Item = &str> {
