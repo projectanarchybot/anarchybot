@@ -52,7 +52,14 @@ fun SettingsScreen(
     var denied by remember { mutableStateOf(false) }
 
     Section(w.settings, way, state) {
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            Arrangement.spacedBy(14.dp),
+        ) {
             Card {
                 Title(w.you, size = LetterSizes.s16)
                 Say(state.myName.ifEmpty { w.owner })
