@@ -27,7 +27,7 @@ Abra o link que ele mostra. Só este computador consegue acessar. Para usar de o
 |---|---|---|
 | `--port` | Porta | `4317` |
 | `--preview-port` | Porta da prévia do app | a seguinte à de `--port` |
-| `--project` | Primeira pasta em que os agentes trabalham | a pasta atual |
+| `--project` | Primeira pasta em que os bots trabalham | a pasta atual |
 | `--data` | Onde ficam as conversas, os backups e a chave do cofre | `~/.local/share/anarchy-bot`; no Windows, `%LOCALAPPDATA%\anarchy-bot` |
 | `--files` | Onde ficam os anexos; quem alcança a pasta consegue lê-los | `files`, dentro de `--data` |
 | `--address` | Endereço público, como `https://time.exemplo.com` | só este computador |
@@ -38,8 +38,8 @@ Abra o link que ele mostra. Só este computador consegue acessar. Para usar de o
 | `--tailscale` | Programa do Tailscale | o instalado no computador |
 | `--shell` | Programa do terminal | `$SHELL`, ou `/bin/sh`; no Windows, o PowerShell |
 | `--find` | GNU `find`, para listar as portas do projeto (só no Linux) | `find` |
-| `--browser` | Chrome, Chromium ou Edge que os agentes usam | o primeiro que achar |
-| `--browser-data` | Onde ficam os perfis do navegador dos agentes | `browser`, dentro de `--data` |
+| `--browser` | Chrome, Chromium ou Edge que os bots usam | o primeiro que achar |
+| `--browser-data` | Onde ficam os perfis do navegador dos bots | `browser`, dentro de `--data` |
 
 `anarchy-bot health` diz se o servidor está bem. `anarchy-bot backup` faz um backup na hora, com o servidor ligado, na pasta dos backups diários. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
 
@@ -93,7 +93,7 @@ Ele atende na porta 443, pede o certificado ao Let's Encrypt (o que também acei
 
 Para Windows x64 há um instalador, `anarchy-bot-setup-x64.exe`, e o mesmo programa num `.zip`. O instalador vale só para a sua conta, não pede administrador e põe o **anarchy-bot** no menu Iniciar: abrir por ali liga o programa sem janela e abre o navegador. **Parar o anarchy-bot** o desliga, e tudo o que ele abriu. **Ver o código do anarchy-bot** mostra o código que a tela pede antes do que é sensível, já que não há janela. **Iniciar com o Windows** vem desmarcado; marque se quiser, e desligue quando quiser em Configurações do Windows › Aplicativos › Inicialização. Rodar um instalador mais novo atualiza e mantém os dados. Desinstalar também os mantém, a não ser que você diga que não.
 
-Instale antes o Claude Code ou o Codex, e o [Git para Windows](https://git-scm.com/download/win) para ver as mudanças. O navegador dos agentes usa o Chrome ou o Edge instalados. Sem `--project`, os agentes trabalham na pasta `anarchy-bot` dentro da sua pasta de usuário.
+Instale antes o Claude Code ou o Codex, e o [Git para Windows](https://git-scm.com/download/win) para ver as mudanças. O navegador dos bots usa o Chrome ou o Edge instalados. Sem `--project`, os bots trabalham na pasta `anarchy-bot` dentro da sua pasta de usuário.
 
 O programa **não é assinado**, então o SmartScreen avisa na primeira vez: confira de onde veio o arquivo antes de escolher **Mais informações › Executar assim mesmo**.
 
@@ -108,9 +108,9 @@ http://NOME-DO-COMPUTADOR:4317
 
 Na primeira vez, o próprio Windows pergunta se o programa pode receber conexões; a regra vale só para ele e continua depois de desinstalar (apague em Firewall do Windows Defender). Assim é HTTP: quem está na mesma rede pode ler o que passa, e o microfone e os avisos do navegador só funcionam neste computador. Para HTTPS, veja [De onde usar](#de-onde-usar).
 
-Os agentes rodam como você, como no Linux fora do Docker. Se `--data` apontar para uma pasta que outras contas do computador leem, o programa avisa ao iniciar.
+Os bots rodam como você, como no Linux fora do Docker. Se `--data` apontar para uma pasta que outras contas do computador leem, o programa avisa ao iniciar.
 
-O **Codex** tem limites no Windows: o login é feito separado para o anarchy, com o comando que a tela mostra; e o sandbox dele não consegue restringir a leitura à pasta, então ele só trabalha com agentes que podem rodar comandos e mudar arquivos (que perguntam antes). Nos outros níveis, inclusive o de só ler, o Codex recusa e o agente não roda.
+O **Codex** tem limites no Windows: o login é feito separado para o anarchy, com o comando que a tela mostra; e o sandbox dele não consegue restringir a leitura à pasta, então ele só trabalha com bots que podem rodar comandos e mudar arquivos (que perguntam antes). Nos outros níveis, inclusive o de só ler, o Codex recusa e o bot não roda.
 
 Os testes rodam no Windows com ferramentas de mentira. **Ainda não verificado:** uma conversa com o Claude ou o Codex de verdade, com conta; um computador de verdade, fora das máquinas de teste; Windows em ARM.
 
@@ -129,7 +129,7 @@ Nos dois, cada pessoa da casa liga a própria conversa, com o próprio código, 
 
 No menu de uma conversa há um **terminal** (um shell na pasta do projeto) e a **prévia do app** que está sendo feito.
 
-Quem usa o terminal pode fazer no computador tudo o que você pode. Ele vem ligado quando o anarchy só é alcançado deste computador; com `--address` vem desligado, e ligá-lo, em Configurações, pede o código da janela do programa. No máximo 8 ao mesmo tempo; terminam junto com o programa. Só a pessoa digita neles: os agentes não os alcançam.
+Quem usa o terminal pode fazer no computador tudo o que você pode. Ele vem ligado quando o anarchy só é alcançado deste computador; com `--address` vem desligado, e ligá-lo, em Configurações, pede o código da janela do programa. No máximo 8 ao mesmo tempo; terminam junto com o programa. Só a pessoa digita neles: os bots não os alcançam.
 
 A prévia mostra um app que está ouvindo neste computador, por uma porta própria, para que as páginas dele não possam agir como você no anarchy. Ela nunca alcança outra máquina nem as portas do próprio anarchy. Com `--address`, precisa de um endereço só dela em `--preview-address`, apontado para `--preview-port`. A lista de portas do projeto aparece no Linux (`/proc` e GNU `find`) e no Windows (`netstat`); a porta sempre pode ser digitada.
 
@@ -137,7 +137,7 @@ A prévia mostra um app que está ouvindo neste computador, por uma porta própr
 
 Em Configurações, cada ferramenta pode ter **várias contas** suas, com um nome para cada uma, e uma em uso por vez. A que já existia continua como está. Cada conta nova entra de um jeito próprio: com o login da própria ferramenta, numa pasta só dela (`CLAUDE_CONFIG_DIR` ou `CODEX_HOME`), ou com uma chave guardada no cofre. O login é você que faz, num terminal, com o comando que a tela mostra; o anarchy só confere se deu certo e nunca lê, copia nem mostra senha ou token. Uma sessão da ferramenta é da conta que a criou: trocando de conta, a conversa começa uma sessão nova com o histórico guardado aqui.
 
-Quando um limite de uso acaba, o agente para. Em cada caso você pode pedir que ele **continue quando o limite voltar**; ele continua na mesma sessão, avisado de que foi interrompido. Esperar sozinho e trocar de conta sozinho vêm desligados. Use só contas suas, e veja nos termos de cada provedor se a troca automática é permitida.
+Quando um limite de uso acaba, o bot para. Em cada caso você pode pedir que ele **continue quando o limite voltar**; ele continua na mesma sessão, avisado de que foi interrompido. Esperar sozinho e trocar de conta sozinho vêm desligados. Use só contas suas, e veja nos termos de cada provedor se a troca automática é permitida.
 
 **Outros modelos**, de um serviço compatível com a OpenAI ou do seu computador, rodam pelo Codex. A versão atual dele só fala a API **Responses** da OpenAI; para um serviço que só tem Chat Completions, o anarchy traduz entre as duas no próprio computador. O endereço precisa ser `https`, ou `http` neste computador ou numa rede privada. A chave fica cifrada no cofre e chega à ferramenta só pelo ambiente do processo. O custo desses modelos não é conhecido, então o limite de gasto não os conta.
 
@@ -145,30 +145,30 @@ Quando um limite de uso acaba, o agente para. Em cada caso você pode pedir que 
 
 ## Skills
 
-Skills são os jeitos de trabalhar que os agentes sabem, em **Agentes › Skills**: nome, uma linha que diz para que servem, texto em Markdown e quem usa. O agente recebe só o nome e a linha das suas skills e lê o texto quando precisa. Cada mudança aceita vira uma versão, e voltar para uma antiga cria outra igual a ela.
+Skills são os jeitos de trabalhar que os bots sabem, em **Bots › Skills**: nome, uma linha que diz para que servem, texto em Markdown e quem usa. O bot recebe só o nome e a linha das suas skills e lê o texto quando precisa. Cada mudança aceita vira uma versão, e voltar para uma antiga cria outra igual a ela.
 
-Um agente pode sugerir uma skill nova ou uma mudança, e a sugestão sempre espera você, mesmo com a autonomia em agir sozinho.
+Um bot pode sugerir uma skill nova ou uma mudança, e a sugestão sempre espera você, mesmo com a autonomia em agir sozinho.
 
 **Importar** traz skills de uma pasta deste computador com `SKILL.md` (nome e descrição no cabeçalho, depois o texto), ou com várias. Só o texto entra: scripts e outros arquivos ficam de fora e nada é executado. Uma skill importada não é de ninguém até você dizer quem usa.
 
 ## Conectores
 
-Um conector é um servidor MCP por HTTP que dá ferramentas aos agentes, em **Configurações › Conectores**: nome, endereço e, se ele pedir, uma chave, guardada no cofre.
+Um conector é um servidor MCP por HTTP que dá ferramentas aos bots, em **Configurações › Conectores**: nome, endereço e, se ele pedir, uma chave, guardada no cofre.
 
 Quando o servidor pede que se entre numa conta (OAuth), o conector mostra **Entrar**. A tela diz para onde você vai, abre em outra aba a página do próprio serviço e ele devolve a resposta ao anarchy. Se o programa está em outra máquina, sem `--address`, a volta não chega: cole na tela o endereço em que o navegador parou. Se o serviço não registra aplicativos sozinho, registre um lá com o endereço de volta que a tela mostra e informe o identificador e o segredo.
 
-Os tokens ficam no cofre, são renovados sozinhos e só são enviados ao endereço para o qual foram dados; mudar o endereço do conector pede uma nova entrada. Os agentes nunca os veem. Quando a renovação é recusada, o conector diz **Entrar de novo** e os agentes ficam sabendo que as ferramentas dele não estão disponíveis. **Sair**, no próprio conector, esquece os tokens aqui e os cancela no serviço, quando ele permite.
+Os tokens ficam no cofre, são renovados sozinhos e só são enviados ao endereço para o qual foram dados; mudar o endereço do conector pede uma nova entrada. Os bots nunca os veem. Quando a renovação é recusada, o conector diz **Entrar de novo** e os bots ficam sabendo que as ferramentas dele não estão disponíveis. **Sair**, no próprio conector, esquece os tokens aqui e os cancela no serviço, quando ele permite.
 
-## Navegador dos agentes
+## Navegador dos bots
 
-Com o Chrome, o Chromium ou o Edge instalado no computador do servidor, um agente pode ter um navegador próprio: ligue **Navegador próprio** nas ferramentas dele (vem desligado). Ele abre sites, lê, clica e escreve; você acompanha ao vivo pelo menu da conversa, em **Navegador**, e pode **Assumir** a qualquer momento. Nada é baixado pelo anarchy.
+Com o Chrome, o Chromium ou o Edge instalado no computador do servidor, um bot pode ter um navegador próprio: ligue **Navegador próprio** nas ferramentas dele (vem desligado). Ele abre sites, lê, clica e escreve; você acompanha ao vivo pelo menu da conversa, em **Navegador**, e pode **Assumir** a qualquer momento. Nada é baixado pelo anarchy.
 
-- Senhas, códigos por mensagem e cartões são sempre seus, em qualquer nível de autonomia: o agente não escreve nesses campos nem lê o que há neles. Ele pede que você assuma; ao devolver, ele só fica sabendo que você mexeu e em que endereço a página está.
-- O primeiro acesso a cada site numa conversa, e o que envia alguma coisa, pedem a sua autorização, a não ser que o agente tenha autonomia para agir sozinho.
-- Cada agente tem o próprio perfil, separado do seu navegador; o que ele entrou fica lá até o agente ser apagado.
+- Senhas, códigos por mensagem e cartões são sempre seus, em qualquer nível de autonomia: o bot não escreve nesses campos nem lê o que há neles. Ele pede que você assuma; ao devolver, ele só fica sabendo que você mexeu e em que endereço a página está.
+- O primeiro acesso a cada site numa conversa, e o que envia alguma coisa, pedem a sua autorização, a não ser que o bot tenha autonomia para agir sozinho.
+- Cada bot tem o próprio perfil, separado do seu navegador; o que ele entrou fica lá até o bot ser apagado.
 - As páginas passam por um filtro do anarchy: não alcançam o próprio anarchy, outras portas do computador (só as dos apps do projeto, no Linux), a rede local nem os endereços de metadados da nuvem.
 - No máximo 2 navegadores ao mesmo tempo; cada um usa algumas centenas de MB e fecha depois de 5 minutos sem uso.
-- Conteúdo de outro site dentro de um quadro da página não é lido pelo agente. O envio de arquivos para sites não existe; o que ele baixa vai para `downloads`, na pasta dele.
+- Conteúdo de outro site dentro de um quadro da página não é lido pelo bot. O envio de arquivos para sites não existe; o que ele baixa vai para `downloads`, na pasta dele.
 
 ## Docker
 
@@ -185,23 +185,23 @@ docker exec -it -u node time codex login --device-auth
 
 `docker exec -u anarchy time anarchy-bot link --data /data/private` faz outro link, que entra uma vez e vale por dois minutos. Num endereço seu, junte `--address https://time.exemplo.com`.
 
-Com `--keys-only`, os agentes trabalham só com chaves de API, e a tela não oferece o login do Claude nem do Codex.
+Com `--keys-only`, os bots trabalham só com chaves de API, e a tela não oferece o login do Claude nem do Codex.
 
 Quem roda o servidor para outras pessoas pode dar a ele uma conta de IA própria, com `--included-ai <endereço>` e `--included-ai-token <arquivo com o token>`. O endereço (`https`, ou `http` numa rede privada) responde como as APIs dos dois programas, em `/v1/messages` e `/v1/responses`, e diz o que resta em `/limits` (`{"windows":[{"minutes":300,"usedPercent":40,"resetsAt":1800000000}]}`). A conta aparece como “IA inclusa”, a tela não muda nem mostra o token, e as contas da própria pessoa vêm antes dela.
 
-A segunda porta é a da prévia, e tem que ter o mesmo número dos dois lados. O terminal roda como o usuário dos agentes, e a prévia mostra os apps que rodam dentro do contêiner.
+A segunda porta é a da prévia, e tem que ter o mesmo número dos dois lados. O terminal roda como o usuário dos bots, e a prévia mostra os apps que rodam dentro do contêiner.
 
-O servidor e os agentes usam usuários diferentes dentro do contêiner: um agente não consegue ler as conversas, os backups nem o cofre, só os anexos.
+O servidor e os bots usam usuários diferentes dentro do contêiner: um bot não consegue ler as conversas, os backups nem o cofre, só os anexos.
 
 Para outra conta, a tela mostra o comando dela, já com o nome do contêiner usado acima (`time`); com outro nome, passe `--sign-in-with 'docker exec -it -u node <nome>'` depois de `anarchy-bot` no `docker run`.
 
-A imagem comum não tem navegador. Para dar um aos agentes, construa a variante, que ocupa cerca de 1,8 GB em vez de 1,1 GB:
+A imagem comum não tem navegador. Para dar um aos bots, construa a variante, que ocupa cerca de 1,8 GB em vez de 1,1 GB:
 
 ```sh
 docker build -t anarchy-bot --build-arg BROWSER="chromium fonts-liberation" .
 ```
 
-No contêiner o Chromium roda sem o isolamento (sandbox) dele, que o Docker não permite criar: quem o contém é o próprio contêiner, e ele roda como o usuário dos agentes, sem acesso aos dados do servidor.
+No contêiner o Chromium roda sem o isolamento (sandbox) dele, que o Docker não permite criar: quem o contém é o próprio contêiner, e ele roda como o usuário dos bots, sem acesso aos dados do servidor.
 
 Para voltar um backup, pare o contêiner e rode o mesmo comando sobre os mesmos volumes:
 
@@ -221,7 +221,7 @@ sudo docker/guard-network
 docker compose -f docker/compose.yaml logs team   # o link para entrar
 ```
 
-O primeiro comando traz o certificado e os limites de processador, memória e processos (`CPUS`, `MEMORY`). O segundo deixa os agentes alcançarem a internet, mas não o próprio servidor nem a rede em que ele está; repita depois de reiniciar a máquina. Nunca abra a porta 4317 direto para a internet. Ali a prévia fica desligada até ganhar um endereço próprio (`--preview-address`) e um proxy para a porta 4318.
+O primeiro comando traz o certificado e os limites de processador, memória e processos (`CPUS`, `MEMORY`). O segundo deixa os bots alcançarem a internet, mas não o próprio servidor nem a rede em que ele está; repita depois de reiniciar a máquina. Nunca abra a porta 4317 direto para a internet. Ali a prévia fica desligada até ganhar um endereço próprio (`--preview-address`) e um proxy para a porta 4318.
 
 ## Construir
 
