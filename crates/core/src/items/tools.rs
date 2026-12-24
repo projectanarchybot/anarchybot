@@ -208,6 +208,10 @@ impl Counter {
                 Ok(told)
             }
             ThingsRequest::Put { mut items } => {
+                // Only the person marks what they are to be called for.
+                for item in &mut items {
+                    item.ring = None;
+                }
                 self.say_whence(&mut items).await?;
                 let writing = self.writing(sight).await?;
                 let kept = self.inner.put_items(writing, items).await?;

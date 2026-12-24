@@ -8,7 +8,8 @@ use std::{
 };
 
 use anarchy_core::{
-    Accepted, Along, CoreError, NewAssistant, OpenConversation, READY_BOTS, Request, Secret, Who,
+    Accepted, Along, CoreError, NewAssistant, OpenConversation, Phone, READY_BOTS, Request, Secret,
+    Who,
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView, May,
@@ -112,6 +113,12 @@ impl Session {
         if let Err(error) = self.switch(project_id.as_ref()).await {
             explain(&error);
             return false;
+        }
+        // After the workspace, which has the bot that calls. A tab starts with no call to show,
+        // and forgets the ones it had when its line falls.
+        let phone = self.app.core.phone(&self.who.person);
+        if phone != Phone::default() {
+            self.tab.send(frame(&Notice::Phone { phone: &phone }));
         }
         // Numbers of another run mean nothing here.
         let same_run = run.is_some_and(|run| run == self.app.run);
@@ -419,11 +426,7 @@ impl Session {
             | Command::SetAutostart { .. }
             | Command::SetBotsFolder { .. }) => return self.setup(request, command).await,
             Command::AccountLimits => return self.account_limits(request),
-            command @ (Command::CallStart { .. }
-            | Command::CallBack { .. }
-            | Command::CallHangUp { .. }
-            | Command::CallPlayed { .. }
-            | Command::CallCardShown { .. }) => self.in_call(command).await,
+            Command::Call(command) => self.in_call(command).await,
             Command::Meeting(command) => self.meetings(command).await,
             command @ (Command::Voice
             | Command::VoiceInstall { .. }
@@ -865,7 +868,8 @@ impl Session {
             | Command::ReadBots { .. }
             | Command::AcceptBots { .. }) => return self.sharing(command).await,
             Command::SetDevice { look } => {
-                core.device(self.who.browser.clone(), self.tab.id(), look);
+                let person = self.who.person.clone();
+                core.device(person, self.who.browser.clone(), self.tab.id(), look);
             }
             Command::Arrange {
                 kind,
@@ -1407,11 +1411,7 @@ impl Session {
             | Command::SetAutostart { .. }
             | Command::SetBotsFolder { .. }
             | Command::AccountLimits
-            | Command::CallStart { .. }
-            | Command::CallBack { .. }
-            | Command::CallHangUp { .. }
-            | Command::CallPlayed { .. }
-            | Command::CallCardShown { .. }
+            | Command::Call(_)
             | Command::Meeting(_)
             | Command::Voice
             | Command::VoiceInstall { .. }

@@ -12,31 +12,32 @@ import type {
   Agent,
   Arrangeable,
   Arrangement,
+  BrowserEvents,
+  BrowserLine,
+  CallListener,
   Connection,
   ConversationSummary,
   DiffLine,
   Found,
   Item,
   Link,
+  LinkQuality,
   Message,
   Move,
+  OpenBrowser,
+  Phone,
   Question,
   Reason,
   Refused,
   ReplyTo,
-  LinkQuality,
   ServerEvent,
   Settings,
   SettingsQuestion,
   Sign,
-  BrowserEvents,
-  BrowserLine,
-  OpenBrowser,
+  Sound,
   TerminalEvents,
   TerminalLine,
   Workspace,
-  Sound,
-  CallListener,
 } from './protocol'
 import { apps, menuOf, type AppKey } from './apps'
 import { Newest } from './newest'
@@ -109,6 +110,8 @@ export class App {
   readonly canAttach: boolean
   /** The call of this tab, while there is one. */
   call = $state.raw<CallSession | undefined>()
+  /** The call that rings for the person, and the one they have on whichever device. */
+  phone = $state.raw<Phone>({})
 
   #connection: Connection
   #newestSettings = new Newest()
@@ -361,6 +364,11 @@ export class App {
 
   callSound(samples: ArrayBuffer): void {
     this.#connection.callSound?.(samples)
+  }
+
+  /** A JPEG of what the person shows in the call; an empty one ends the showing. */
+  callPicture(jpeg: Uint8Array): void {
+    this.#connection.callPicture?.(jpeg)
   }
 
   /** After the person entered. */
@@ -622,6 +630,10 @@ export class App {
     }
     if (event.type === 'appearance') return wear(event)
     if (event.type === 'arranged') return this.#arranged(event.order)
+    if (event.type === 'phone') {
+      this.phone = event.phone
+      return
+    }
     if (event.type === 'link') {
       const back = event.link.state === 'online' && this.link.state === 'offline'
       this.link = event.link
@@ -629,7 +641,11 @@ export class App {
       if (back) {
         setTimeout(() => (this.justBack = false), BACK_STAYS_MS)
         void this.call?.back()
-      } else if (event.link.state === 'offline') this.call?.fell()
+      } else if (event.link.state === 'offline') {
+        // What rings or goes on elsewhere is told again by the server, if it still does.
+        this.phone = {}
+        this.call?.fell()
+      }
       return
     }
     if (event.type === 'refused') {

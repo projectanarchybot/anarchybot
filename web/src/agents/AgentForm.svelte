@@ -41,6 +41,7 @@
   import TrustCards from './TrustCards.svelte'
   import { TALKS, talkOf, type Talk } from './talk'
   import TalkPicker from './TalkPicker.svelte'
+  import VoicePicker from './VoicePicker.svelte'
   import BotMore from '../care/BotMore.svelte'
 
   /** The page shows one form per agent, made again for another one. */
@@ -246,6 +247,12 @@
               <div class="flex flex-col gap-2">
                 <h3 class="font-medium">{t.form.talk}</h3>
                 <TalkPicker bind:talk />
+              </div>
+            {/if}
+            {#if workspace.voice === 'on'}
+              <div class="flex flex-col gap-2">
+                <h3 class="font-medium">{t.form.voice}</h3>
+                <VoicePicker voice={draft.voice ?? 'eve'} onchoose={(voice) => (draft!.voice = voice)} />
               </div>
             {/if}
           </div>

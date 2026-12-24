@@ -165,6 +165,7 @@ object Commands {
         buildJsonObject {
             put("conversationId", conversationId)
             put("language", language)
+            put("phone", true)
         },
     )
 

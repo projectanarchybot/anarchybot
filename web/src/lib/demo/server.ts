@@ -372,8 +372,10 @@ export class DemoServer implements Connection {
     this.#call?.listen(listener)
   }
 
-  /** What is said to the demo is not heard. */
+  /** What is said or shown to the demo is not heard or seen. */
   callSound(): void {}
+
+  callPicture(): void {}
 
   start(onEvent: (event: ServerEvent) => void): void {
     this.#emit = onEvent
@@ -384,12 +386,15 @@ export class DemoServer implements Connection {
     }
     // The group of a meeting is called by itself, with no other conversation beside it.
     if (this.#call && this.#scene !== 'meet') {
-      this.#conversations.set(callConversation.id, callConversation)
+      // The other bot began a moment ago, as the drawing has it.
+      const activities = callConversation.activities.map((one) => ({ ...one, since: Date.now() - 6000 }))
+      this.#conversations.set(callConversation.id, { ...callConversation, activities })
       const { id, title, agentIds } = callConversation
       this.#workspace = { ...this.#workspace, conversations: [{ id, title, agentIds, latest: title }, ...this.#workspace.conversations] }
     }
     onEvent({ type: 'arranged', order: this.#order })
     onEvent({ type: 'workspace', workspace: this.#workspace })
+    if (this.#call) onEvent({ type: 'phone', phone: this.#call.phone() })
     if (this.#scene === 'offline') onEvent({ type: 'link', link: { state: 'offline', retryAt: Date.now() + 3000 } })
   }
 
@@ -458,6 +463,13 @@ export class DemoServer implements Connection {
         // The call of a group is its meeting, which begins with it.
         if (this.#scene === 'meet') this.#meet({ type: 'meetingStart', id: 'segunda' })
         return this.#call?.ask(question.type)
+      case 'callAnswer':
+      case 'callTake':
+        // It is here now, neither ringing nor elsewhere.
+        this.#emit({ type: 'phone', phone: {} })
+        return this.#call?.ask(question.type)
+      case 'callDecline':
+        return this.#emit({ type: 'phone', phone: {} })
       case 'callBack':
       case 'callHangUp':
       case 'callPlayed':

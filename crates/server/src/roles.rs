@@ -6,7 +6,7 @@ use anarchy_store::Role;
 use crate::{
     browsing,
     inside::InsideCommand,
-    wire::{Command, GeneralCommand},
+    wire::{CallCommand, Command, GeneralCommand},
 };
 
 /// The least that may ask this. Without a wildcard, so that a new command does not build until
@@ -193,11 +193,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::KeepHere { .. }
         | Command::Separate { .. }
         | Command::Meeting(_)
-        | Command::CallStart { .. }
-        | Command::CallBack { .. }
-        | Command::CallHangUp { .. }
-        | Command::CallPlayed { .. }
-        | Command::CallCardShown { .. }
+        | Command::Call(_)
         | Command::StartItem { .. }
         | Command::Steer { .. }
         | Command::Stop { .. }
@@ -312,7 +308,7 @@ pub(crate) fn is_answer(command: &Command) -> bool {
     matches!(
         command,
         Command::Answer { .. }
-            | Command::CallCardShown { .. }
+            | Command::Call(CallCommand::CardShown { .. })
             | Command::WriteSignIn { .. }
             | Command::WritePayment { .. }
     )
@@ -387,7 +383,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 336);
+        assert_eq!(kinds.len(), 339);
         Ok(())
     }
 }

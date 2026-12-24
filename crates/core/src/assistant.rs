@@ -2,7 +2,7 @@
 
 use anarchy_store::{
     AgentId, Autonomy, Care, Color, Conversation, ConversationId, DEEPEST, Engine, Home, MessageId,
-    Mode, PersonId, Persona, Profile, ProjectId, Shape, Teamwork, Tools, Via,
+    Mode, PersonId, Persona, Profile, ProjectId, Shape, Teamwork, Tools, Via, Voice,
 };
 use anarchy_tools::text::is_hidden;
 use serde::Deserialize;
@@ -230,6 +230,7 @@ impl Core {
                 ..Teamwork::default()
             },
             care: Care::default(),
+            voice: Voice::default(),
         })
         .await
     }

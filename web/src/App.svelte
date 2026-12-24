@@ -72,6 +72,8 @@
   const meetingPage = lazy(() => import('./meetings/PlanPage.svelte'))
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
   const callBar = lazy(() => import('./calls/CallBar.svelte'))
+  const elsewhere = lazy(() => import('./calls/Elsewhere.svelte'))
+  const ringing = lazy(() => import('./calls/Ringing.svelte'))
 
   onMount(fetchRest)
 
@@ -288,11 +290,20 @@
   {/if}
 
   <!-- Pages with no field of their own still say a call is on. -->
-  {#if app.call && !['call', 'conversation'].includes(app.route.page)}
-    {const call = $derived(app.call!)}
+  {#if (app.call || app.phone.ongoing) && !['call', 'conversation'].includes(app.route.page)}
     <div class="fixed inset-x-3 bottom-3 z-10 mx-auto max-w-105">
-      {#await callBar() then { default: CallBar }}<CallBar {call} />{/await}
+      {#if app.call}
+        {const call = $derived(app.call!)}
+        {#await callBar() then { default: CallBar }}<CallBar {call} />{/await}
+      {:else}
+        {const ongoing = $derived(app.phone.ongoing!)}
+        {#await elsewhere() then { default: Elsewhere }}<Elsewhere {ongoing} />{/await}
+      {/if}
     </div>
+  {/if}
+  {#if app.phone.ringing && !app.call}
+    {const ring = $derived(app.phone.ringing!)}
+    {#await ringing() then { default: Ringing }}<Ringing ringing={ring} />{/await}
   {/if}
   {#if app.route.page === 'share' && app.participates}
     {#await shareSheet() then { default: ShareSheet }}<ShareSheet {workspace} />{/await}

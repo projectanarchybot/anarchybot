@@ -3,7 +3,7 @@
 
 use rusqlite::{Row, params};
 
-use crate::{AgentId, ConversationId, MessageId, PersonId, Store, StoreError, access::seen};
+use crate::{AgentId, ConversationId, MessageId, PersonId, Store, StoreError, Voice, access::seen};
 
 /// One answer to be spoken.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,6 +11,7 @@ pub struct Hearable {
     pub message_id: MessageId,
     pub conversation_id: ConversationId,
     pub agent_id: AgentId,
+    pub voice: Voice,
     /// The name of the routine, or the title of the meeting.
     pub title: String,
     pub at: i64,
@@ -25,6 +26,7 @@ fn hearable(row: &Row<'_>) -> rusqlite::Result<Hearable> {
         title: row.get(3)?,
         at: row.get(4)?,
         text: row.get(5)?,
+        voice: row.get(6)?,
     })
 }
 
@@ -49,12 +51,13 @@ impl Store {
                 "r.watch IS NULL"
             };
             let sql = format!(
-                "SELECT m.id, m.conversation_id, m.agent_id, r.name, m.at, m.text
+                "SELECT m.id, m.conversation_id, m.agent_id, r.name, m.at, m.text, a.voice
                 FROM routines r JOIN routine_runs u ON u.rowid = (
                     SELECT max(v.rowid) FROM routine_runs v JOIN turns x ON x.id = v.turn
                     WHERE v.routine_id = r.id AND x.state = 'done' AND x.answer IS NOT NULL)
                 JOIN turns t ON t.id = u.turn
                 JOIN messages m ON m.seq = t.answer
+                JOIN agents a ON a.id = m.agent_id
                 JOIN conversations c ON c.id = m.conversation_id AND c.removed_at IS NULL
                 WHERE {seen} AND m.at >= ?2 AND m.text <> '' AND {kind}
                 ORDER BY m.at DESC"
@@ -78,11 +81,12 @@ impl Store {
     ) -> Result<Vec<Hearable>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT msg.id, msg.conversation_id, msg.agent_id, m.title, m.ended_at,
-                    msg.text
+                    msg.text, a.voice
                 FROM meetings m JOIN turns t ON t.id = (
                     SELECT max(x.id) FROM turns x WHERE x.meeting = m.id
                         AND x.meeting_part = 'close' AND x.state = 'done')
                 JOIN messages msg ON msg.seq = t.answer
+                JOIN agents a ON a.id = msg.agent_id
                 JOIN conversations c ON c.id = m.conversation_id AND c.removed_at IS NULL
                 WHERE m.person_id = ?1 AND m.ended_at >= ?2 AND msg.text <> ''
                 ORDER BY m.ended_at DESC";

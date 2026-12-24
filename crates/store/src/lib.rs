@@ -224,7 +224,7 @@ pub use types::{
     ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
     SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, StartedTurn, Step,
     StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId,
-    TurnResult, TurnState, Usage, WaitId, Why,
+    TurnResult, TurnState, Usage, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

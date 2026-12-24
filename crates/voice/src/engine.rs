@@ -34,6 +34,7 @@ pub trait Engine: Send + Sync + 'static {
         &self,
         sentence: String,
         language: Language,
+        voice: String,
         sound: Sender<Vec<u8>>,
     ) -> impl Future<Output = Result<(), Failure>> + Send;
 

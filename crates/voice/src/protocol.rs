@@ -43,6 +43,8 @@ pub(crate) enum Ask {
         text: String,
         /// Of who asks, for a text that does not show its own.
         language: Language,
+        /// One of the closed list of the program. Any other is read by the one it comes with.
+        voice: String,
     },
     /// Hears as the person speaks: the sound follows in `frames`, until `stop`.
     Listen {

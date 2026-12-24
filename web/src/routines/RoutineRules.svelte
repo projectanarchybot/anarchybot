@@ -53,6 +53,15 @@
     get={() => draft.onlyNews === true}
     set={(on) => (draft.onlyNews = on || undefined)}
   />
+  {#if workspace.calls}
+    <SwitchLine
+      name={t.routinesPage.ringMe}
+      help={t.routinesPage.ringMeHelp}
+      largerHelp
+      get={() => draft.ring === true}
+      set={(on) => (draft.ring = on || undefined)}
+    />
+  {/if}
 {/if}
 
 {#if !draft.watch}

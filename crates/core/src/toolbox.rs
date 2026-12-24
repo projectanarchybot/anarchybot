@@ -1231,6 +1231,13 @@ impl Inner {
             },
             false => Mates::default(),
         };
+        let talking = turn.is_none_or(|turn| {
+            turn.errand.is_none() && turn.step.is_none() && turn.meeting.is_none()
+        });
+        let mates = match talking && self.calls.talks(conversation_id, &agent.id) {
+            true => mates.beside_a_call(agent),
+            false => mates,
+        };
         let envoy = match (mates.tool(), turn) {
             (Some(tool), turn) => {
                 offered.push(tool);

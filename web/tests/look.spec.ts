@@ -614,9 +614,51 @@ function callScreens(): Screen[] {
       },
     },
     { name: 'call-kept', path: call('listening'), prepare: (page) => expect(page.getByText('Ligação de 3 min')).toBeVisible() },
+    { name: 'call-ringing', path: call('ringing'), prepare: (page) => expect(page.getByRole('button', { name: 'Atender' })).toBeVisible() },
+    { name: 'call-elsewhere', path: call('elsewhere'), prepare: (page) => expect(page.getByRole('button', { name: 'Trazer para cá' })).toBeVisible() },
+    {
+      name: 'call-showing',
+      path: call('listening'),
+      setup: (page) => page.addInitScript(TALK.screen),
+      prepare: async (page) => {
+        await answered(page)
+        await press(page, 'Mostrar a tela')
+        await expect(page.getByText('Você está mostrando a tela')).toBeVisible()
+        // With motion reduced a colour takes a few frames to reach what is inside the lit button.
+        await expect(page.getByRole('button', { name: 'Mostrar a tela' }).locator('svg')).toHaveCSS('color', 'rgb(16, 18, 20)')
+      },
+    },
     { name: 'call-part', path: '/?scene=still&voice=old&call=listening#/conversa/presente', prepare: opening('Ligar') },
   ]
-  return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
+  const onPhones: Screen[] = states.map((one) => ({ ...one, name: `${one.name}-phone`, size: phone }))
+  // A phone is held in the hand, where the camera takes the place of the screen.
+  const camera: Screen = {
+    name: 'call-camera-phone',
+    path: call('listening'),
+    size: phone,
+    setup: async (page) => {
+      const session = await page.context().newCDPSession(page)
+      await session.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    },
+    prepare: async (page) => {
+      await answered(page)
+      await press(page, 'Câmera')
+      await expect(page.getByText('Você está mostrando a câmera')).toBeVisible()
+    },
+  }
+  const voice: Screen = {
+    name: 'bot-voz',
+    path: '/?scene=still&voice=on#/agentes/dora',
+    prepare: (page) => page.getByRole('combobox', { name: 'Voz' }).scrollIntoViewIfNeeded(),
+  }
+  return [
+    ...states,
+    ...onPhones.filter((one) => one.name !== 'call-showing-phone'),
+    camera,
+    { name: 'tablet-call-speaking', path: call('speaking'), size: tablet, prepare: answered },
+    voice,
+    { ...voice, name: 'celular-bot-voz', size: phone },
+  ]
 }
 
 const menuOfTobias = (page: Page): Promise<void> => openMore(page, botList(page), 'Tobias')

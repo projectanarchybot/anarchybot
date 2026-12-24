@@ -90,7 +90,7 @@ impl Core {
         else {
             return Ok(());
         };
-        let (_, who) = inner.answerers(&id, &message).await?;
+        let (_, who) = inner.answerers(&id, &message, None).await?;
         let answered = who.1.clone();
         let order = inner.order.lock().await;
         let kept = store
@@ -132,7 +132,7 @@ impl Core {
         else {
             return Ok(());
         };
-        let (old, who) = inner.answerers(&from, &message).await?;
+        let (old, who) = inner.answerers(&from, &message, None).await?;
         // In place before anyone is put to answer.
         for file in &files {
             inner.files.copy((&from, file), (&to, file)).await?;

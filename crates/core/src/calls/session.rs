@@ -5,7 +5,7 @@ use std::{collections::VecDeque, sync::Arc, time::Duration};
 
 use anarchy_store::{
     AgentId, Answer, ApprovalId, CallId, ConversationId, Meeting, MeetingState, MessageId,
-    NewMessage,
+    NewMessage, Voice,
 };
 use anarchy_voice::{HEARD_RATE, Heard, Language, Listening, spoken};
 use tokio::{
@@ -14,7 +14,7 @@ use tokio::{
 };
 
 use super::{
-    CallControl, CallEnd, CallNews, CallState, Caller, Order, consent,
+    Aside, CallControl, CallEnd, CallNews, CallState, Caller, Order, consent,
     speaker::{Speaker, Voiced},
     split::Splitter,
 };
@@ -31,6 +31,36 @@ struct Lines {
     ending_soon: &'static str,
     needs_a_touch: &'static str,
     may_it: &'static str,
+}
+
+/// The sentence of what was left to be done beside the talk, once it ended.
+fn aside_line(language: Language, name: Option<&str>, failed: bool) -> String {
+    match (language, name, failed) {
+        (Language::Pt, None, false) => {
+            "Terminei o que ficou ao lado. O resultado está na conversa.".to_owned()
+        }
+        (Language::Pt, None, true) => {
+            "Não consegui terminar o que ficou ao lado. Veja na conversa.".to_owned()
+        }
+        (Language::Pt, Some(name), false) => {
+            format!("{name} terminou. O resultado está na conversa.")
+        }
+        (Language::Pt, Some(name), true) => {
+            format!("{name} não conseguiu terminar. Veja na conversa.")
+        }
+        (Language::En, None, false) => {
+            "I finished what I set aside. The result is in the conversation.".to_owned()
+        }
+        (Language::En, None, true) => {
+            "I could not finish what I set aside. Have a look at the conversation.".to_owned()
+        }
+        (Language::En, Some(name), false) => {
+            format!("{name} is done. The result is in the conversation.")
+        }
+        (Language::En, Some(name), true) => {
+            format!("{name} could not finish. Have a look at the conversation.")
+        }
+    }
 }
 
 fn lines(language: Language) -> Lines {
@@ -66,8 +96,6 @@ struct Sitting {
     meeting: Meeting,
     /// What was last asked of the next speaker: to wait.
     held: bool,
-    /// Since when something of what the person is saying was heard.
-    talking: Option<Instant>,
     /// The meeting ended: the call ends once what closes it is heard.
     over: bool,
 }
@@ -94,6 +122,8 @@ pub(super) struct Session {
     news: Option<mpsc::Sender<CallNews>>,
     told: Option<CallState>,
     speaker: Speaker,
+    /// That of the bot speaking.
+    voice: Voice,
     /// Sentences given to be said and not yet made into sound.
     queued: usize,
     /// The browser still has sound to play.
@@ -109,6 +139,11 @@ pub(super) struct Session {
     /// The person said something that nothing answers yet.
     awaiting: bool,
     working: bool,
+    /// Since when something of what the person is saying was heard.
+    talking: Option<Instant>,
+    /// What goes on beside the talk, and what is to be said of what ended.
+    beside: usize,
+    to_say: VecDeque<String>,
     asked: Option<Asked>,
     quiet_since: Instant,
     /// Since when the bot asks whether anybody is there.
@@ -138,13 +173,13 @@ impl Session {
             sitting: meeting.map(|meeting| Sitting {
                 meeting,
                 held: false,
-                talking: None,
                 over: false,
             }),
             caller,
             news: Some(news),
             told: None,
             speaker,
+            voice: Voice::default(),
             queued: 0,
             sounding: false,
             number: 0,
@@ -155,6 +190,9 @@ impl Session {
             hushed: false,
             awaiting: false,
             working: false,
+            talking: None,
+            beside: 0,
+            to_say: VecDeque::new(),
             asked: None,
             quiet_since: Instant::now(),
             asking: None,
@@ -166,6 +204,7 @@ impl Session {
 
     pub(super) async fn run(mut self, mut orders: mpsc::Receiver<Order>, mut listening: Listening) {
         self.tell(CallNews::State(CallState::Calling)).await;
+        self.take_voice().await;
         // After the events are followed, so that the first word of it is not missed.
         self.join_meeting(true).await;
         let end = loop {
@@ -210,6 +249,7 @@ impl Session {
                 self.quiet_since = Instant::now();
             }
             self.pace().await;
+            self.say_at_silence();
             if self.sitting.as_ref().is_some_and(|sitting| sitting.over) && !self.busy() {
                 break CallEnd::HungUp;
             }
@@ -234,7 +274,7 @@ impl Session {
         let Some(sitting) = &mut self.sitting else {
             return;
         };
-        let held = sounding || down || sitting.talking.is_some();
+        let held = sounding || down || self.talking.is_some();
         if held == sitting.held {
             return;
         }
@@ -246,6 +286,19 @@ impl Session {
 
     fn busy(&self) -> bool {
         self.working || self.awaiting || self.sounding || self.queued > 0
+    }
+
+    /// Says one thing that waited for a silence: nobody speaking, nothing being answered and no
+    /// question open.
+    fn say_at_silence(&mut self) {
+        if self.busy() || self.talking.is_some() || self.asked.is_some() || self.asking.is_some() {
+            return;
+        }
+        if self.news.is_some()
+            && let Some(sentence) = self.to_say.pop_front()
+        {
+            self.say(sentence);
+        }
     }
 
     fn state(&self) -> CallState {
@@ -273,24 +326,21 @@ impl Session {
             fallen + times.wait_for_line
         } else if let Some(asking) = self.asking {
             asking + times.end_after.saturating_sub(times.ask_after)
-        } else if self.busy() {
+        } else if self.busy() || self.beside > 0 {
             longest
         } else {
             self.quiet_since + times.ask_after
         };
-        let talking = self.sitting.as_ref().and_then(|sitting| sitting.talking);
         other
             .min(longest)
-            .min(talking.map_or(longest, |since| since + TALKING))
+            .min(self.talking.map_or(longest, |since| since + TALKING))
     }
 
     fn time_passed(&mut self) -> Option<CallEnd> {
         let times = self.inner.call_times;
         let passed = |since: Instant, long: Duration| since.elapsed() >= long;
-        if let Some(sitting) = &mut self.sitting
-            && sitting.talking.is_some_and(|since| passed(since, TALKING))
-        {
-            sitting.talking = None;
+        if self.talking.is_some_and(|since| passed(since, TALKING)) {
+            self.talking = None;
         }
         if passed(self.began, times.longest) {
             return Some(CallEnd::TooLong);
@@ -303,7 +353,7 @@ impl Session {
             if passed(asking, times.end_after.saturating_sub(times.ask_after)) {
                 return Some(CallEnd::Silence);
             }
-        } else if !self.busy() && passed(self.quiet_since, times.ask_after) {
+        } else if !self.busy() && self.beside == 0 && passed(self.quiet_since, times.ask_after) {
             self.asking = Some(Instant::now());
             self.say(lines(self.caller.language).anybody_there.to_owned());
         }
@@ -330,8 +380,17 @@ impl Session {
         }
     }
 
+    /// Takes the voice of the bot that is to speak, as it is chosen now.
+    async fn take_voice(&mut self) {
+        match self.inner.store.agent(self.agent_id.clone()).await {
+            Ok(agent) => self.voice = agent.profile.voice,
+            Err(error) => log("could not read the voice of a bot", &error),
+        }
+    }
+
     fn say(&mut self, sentence: String) {
-        if self.news.is_some() && self.speaker.sentences.try_send(sentence).is_ok() {
+        let said = (sentence, self.voice);
+        if self.news.is_some() && self.speaker.sentences.try_send(said).is_ok() {
             self.queued += 1;
         }
     }
@@ -374,10 +433,13 @@ impl Session {
             .map(|(_, text)| text.clone());
         self.inner.calls.interrupted(&self.id, heard);
         if self.working {
-            let stopped = self
-                .inner
-                .stop_agent(self.conversation_id.clone(), self.agent_id.clone());
-            if let Err(error) = stopped.await {
+            let (conversation, agent) = (self.conversation_id.clone(), self.agent_id.clone());
+            // Speaking over it stops what it says, not what it left to be done beside.
+            let stopped = match self.sitting {
+                Some(_) => self.inner.stop_agent(conversation, agent).await,
+                None => self.inner.stop_talk(conversation, agent).await,
+            };
+            if let Err(error) = stopped {
                 log("could not stop an answer spoken over", &error);
             }
         }
@@ -386,9 +448,7 @@ impl Session {
     async fn hear(&mut self, heard: Heard) {
         self.asking = None;
         self.quiet_since = Instant::now();
-        if let Some(sitting) = &mut self.sitting {
-            sitting.talking = (!matches!(heard, Heard::Said(_))).then(Instant::now);
-        }
+        self.talking = (!matches!(heard, Heard::Said(_))).then(Instant::now);
         match heard {
             Heard::Speech => {
                 if self.sounding || self.queued > 0 {
@@ -452,11 +512,15 @@ impl Session {
         };
         self.awaiting = true;
         self.hushed = false;
+        self.inner.calls.spoke(&self.id);
         // What is said lets the meeting go on.
         if let Some(sitting) = &mut self.sitting {
             sitting.held = false;
         }
-        if let Err(error) = self.inner.send(self.conversation_id.clone(), message).await {
+        // In a call with one bot it answers, whoever else it brought into the conversation.
+        let only = self.sitting.is_none().then(|| self.agent_id.clone());
+        let conversation = self.conversation_id.clone();
+        if let Err(error) = self.inner.send_to(conversation, message, only).await {
             log("could not send what was said in a call", &error);
             self.awaiting = false;
         }
@@ -479,15 +543,38 @@ impl Session {
                     asked.shown = true;
                 }
             }
-            Order::Back(news) => {
-                self.news = Some(news);
-                self.told = None;
-                self.fallen = None;
+            Order::Back(news) => self.back(news).await,
+            Order::Take(news) => {
+                // Who does not take it in time loses it, and nothing waits for them.
+                if let Some(old) = &self.news {
+                    let _ = old.try_send(CallNews::Moved);
+                }
+                self.sounding = false;
+                self.back(news).await;
+            }
+            Order::Say(sentences) => self.to_say.extend(sentences),
+            Order::Beside(Aside::Began) => self.beside += 1,
+            Order::Beside(aside) => {
+                self.beside = self.beside.saturating_sub(1);
                 self.quiet_since = Instant::now();
-                self.inner.calls.hold(&self.id, false);
+                if let Aside::Ended { name, failed } = aside {
+                    let line = aside_line(self.caller.language, name.as_deref(), failed);
+                    self.to_say.push_back(line);
+                }
             }
         }
         None
+    }
+
+    /// Goes on in this line.
+    async fn back(&mut self, news: mpsc::Sender<CallNews>) {
+        self.news = Some(news);
+        self.told = None;
+        self.fallen = None;
+        self.quiet_since = Instant::now();
+        self.inner.calls.hold(&self.id, false);
+        // What there is to read, which this line may not have.
+        self.show(0).await;
     }
 
     /// The line fell: the call waits for it for a while, and what was being said to it ends.
@@ -498,7 +585,7 @@ impl Session {
         self.hush();
         self.inner.calls.hold(&self.id, true);
         for _ in 0..SILENT_FRAMES {
-            self.inner.calls.feed(&self.id, silence());
+            self.inner.calls.feed(&self.id, None, silence());
         }
     }
 
@@ -513,7 +600,8 @@ impl Session {
                     .agent_id
                     .as_ref()
                     .is_some_and(|one| self.speaks(one))
-                && self.answer.as_ref() != Some(&message.id) =>
+                && self.answer.as_ref() != Some(&message.id)
+                && !self.inner.calls.is_aside(&message.id) =>
             {
                 if let Some(agent_id) = message.agent_id {
                     self.agent_id = agent_id;
@@ -522,6 +610,7 @@ impl Session {
                 self.splitter = Splitter::default();
                 self.hushed = false;
                 self.awaiting = false;
+                self.take_voice().await;
                 self.take(&message.text).await;
             }
             Event::Text {
@@ -537,6 +626,7 @@ impl Session {
                     self.show(shown).await;
                 }
             }
+            Event::Closed { message_id, .. } => self.inner.calls.closed(&message_id),
             Event::Approval {
                 conversation_id,
                 approval,
@@ -638,12 +728,18 @@ impl Session {
         }
     }
 
+    fn leave(&self) {
+        if let Some(person) = self.inner.calls.remove(&self.id) {
+            self.inner.tell_phone(&person);
+        }
+    }
+
     async fn finish(mut self, end: CallEnd) {
         self.hush();
         // A meeting goes on in writing, and keeps a record of its own instead of one of a call.
         if self.sitting.is_some() {
             self.join_meeting(false).await;
-            self.inner.calls.remove(&self.id);
+            self.leave();
             self.tell(CallNews::Ended(end)).await;
             return;
         }
@@ -654,7 +750,7 @@ impl Session {
         if let Err(error) = ended.await {
             log("could not keep the end of a call", &error);
         }
-        self.inner.calls.remove(&self.id);
+        self.leave();
         self.tell(CallNews::Ended(end)).await;
         self.inner.tell_calls(self.conversation_id.clone()).await;
         self.inner

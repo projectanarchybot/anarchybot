@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
-use anarchy_core::{CallControl, CallNews, CallState, Caller, CoreError, HEARD_RATE};
+use anarchy_core::{
+    CallControl, CallNews, CallState, Caller, CoreError, HEARD_RATE, SpokenLanguage,
+};
 use anarchy_store::CallId;
 use axum::body::Bytes;
 use serde::Serialize;
@@ -13,12 +15,17 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use crate::{
     hub::Sender,
     session::Session,
-    wire::{Command, Payload, frame},
+    wire::{CallCommand, Payload, frame},
 };
 
 /// The first byte of a binary frame says what the rest is.
 const MICROPHONE: u8 = 1;
 const SPEECH: u8 = 2;
+/// What the person shows, a JPEG; nothing after it ends the showing.
+const PICTURE: u8 = 3;
+/// The biggest picture a page sends, which it makes small first.
+const LARGEST_PICTURE: usize = 400 * 1024;
+const JPEG: [u8; 3] = [0xFF, 0xD8, 0xFF];
 /// A quarter of a second of microphone, far more than a frame of the page holds.
 const LARGEST_FRAME: usize = 8 * 1024;
 /// Bytes of sound a second, twice what a microphone makes.
@@ -54,48 +61,85 @@ enum News {
     Shown { markdown: String },
     Hush,
     EndingSoon { minutes: u64 },
+    Moved,
     Ended { why: &'static str },
 }
 
 impl Session {
-    pub(crate) async fn in_call(&mut self, command: Command) -> Result<Option<Payload>, CoreError> {
+    pub(crate) async fn in_call(
+        &mut self,
+        command: CallCommand,
+    ) -> Result<Option<Payload>, CoreError> {
         let app = Arc::clone(&self.app);
         let core = &app.core;
         let holder = self.who.browser.clone();
         let (id, control) = match command {
-            Command::CallStart {
+            CallCommand::Start {
                 conversation_id,
                 language,
+                phone,
             } => {
-                let caller = Caller {
-                    person: self.who.person.clone(),
-                    holder,
-                    by: self.who.other_than_owner(),
-                    language,
-                };
+                let caller = self.caller(language, phone);
                 let (id, news) = core.start_call(conversation_id, caller).await?;
                 self.hold(id.clone(), news);
                 return Ok(Some(Payload::CallId(id)));
             }
-            Command::CallBack { call_id } => {
-                let news = core.return_to_call(&call_id, &holder).await?;
+            CallCommand::Answer {
+                ring_id,
+                language,
+                phone,
+            } => {
+                let caller = self.caller(language, phone);
+                let (id, news) = core.answer_ring(&ring_id, caller).await?;
+                self.hold(id.clone(), news);
+                return Ok(Some(Payload::CallId(id)));
+            }
+            CallCommand::Decline { ring_id } => {
+                core.decline_ring(&ring_id, &self.who.person).await?;
+                return Ok(None);
+            }
+            CallCommand::Take {
+                call_id,
+                language,
+                phone,
+            } => {
+                let caller = self.caller(language, phone);
+                let news = core.take_call(&call_id, caller)?;
                 self.hold(call_id, news);
                 return Ok(None);
             }
-            Command::CallHangUp { call_id } => (call_id, CallControl::HangUp),
-            Command::CallPlayed {
+            CallCommand::Back { call_id } => {
+                let news = core
+                    .return_to_call(&call_id, &holder, self.tab.id())
+                    .await?;
+                self.hold(call_id, news);
+                return Ok(None);
+            }
+            CallCommand::HangUp { call_id } => (call_id, CallControl::HangUp),
+            CallCommand::Played {
                 call_id,
                 sentence,
                 done,
             } => (call_id, CallControl::Played { sentence, done }),
-            Command::CallCardShown {
+            CallCommand::CardShown {
                 call_id,
                 approval_id,
             } => (call_id, CallControl::CardShown(approval_id)),
-            _ => return Ok(None),
         };
         core.control_call(&id, &holder, control).await?;
         Ok(None)
+    }
+
+    /// Who calls from this tab.
+    fn caller(&self, language: SpokenLanguage, phone: bool) -> Caller {
+        Caller {
+            person: self.who.person.clone(),
+            holder: self.who.browser.clone(),
+            by: self.who.other_than_owner(),
+            language,
+            tab: self.tab.id(),
+            phone,
+        }
     }
 
     fn hold(&mut self, id: CallId, news: mpsc::Receiver<CallNews>) {
@@ -115,14 +159,29 @@ impl Session {
         });
     }
 
-    /// Takes a frame of the microphone. `false` for one no page of ours sends.
+    /// Takes a frame of the microphone or of what is shown. `false` for one no page of ours
+    /// sends.
     pub(crate) fn sound(&mut self, frame: Bytes) -> bool {
-        let Some((&MICROPHONE, sound)) = frame.split_first() else {
+        let Some((&kind, rest)) = frame.split_first() else {
             return false;
         };
-        if sound.len() > LARGEST_FRAME {
-            return false;
+        match kind {
+            MICROPHONE if rest.len() <= LARGEST_FRAME => self.hear(rest),
+            PICTURE
+                if rest.len() <= LARGEST_PICTURE
+                    && (rest.is_empty() || rest.starts_with(&JPEG)) =>
+            {
+                // One sent after the call ended is dropped.
+                if let Some(held) = &self.call {
+                    self.app.core.show_in_call(&held.id, self.tab.id(), rest);
+                }
+            }
+            _ => return false,
         }
+        true
+    }
+
+    fn hear(&mut self, sound: &[u8]) {
         // One sent after the call ended, or too fast, is dropped.
         if let Some(held) = &mut self.call {
             let now = Instant::now();
@@ -132,10 +191,11 @@ impl Session {
             let bytes = f64::from(u32::try_from(sound.len()).unwrap_or(u32::MAX));
             if held.allowed >= bytes {
                 held.allowed -= bytes;
-                self.app.core.hear_in_call(&held.id, sound.to_vec());
+                self.app
+                    .core
+                    .hear_in_call(&held.id, self.tab.id(), sound.to_vec());
             }
         }
-        true
     }
 }
 
@@ -157,6 +217,7 @@ async fn tell(tab: Sender, id: CallId, mut news: mpsc::Receiver<CallNews>) {
             CallNews::Shown(markdown) => News::Shown { markdown },
             CallNews::Hush => News::Hush,
             CallNews::EndingSoon { minutes } => News::EndingSoon { minutes },
+            CallNews::Moved => News::Moved,
             CallNews::Ended(end) => News::Ended { why: end.name() },
         };
         tab.send(frame(&Told { call_id: &id, news }));

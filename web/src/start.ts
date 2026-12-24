@@ -17,9 +17,9 @@ async function connect(): Promise<Connection> {
     return new LiveServer(liveAddress(location))
   }
   const { DemoServer, readScene } = await import('./lib/demo/server')
-  const { CALL_STATES } = await import('./lib/demo/call')
+  const { CALL_SCENES } = await import('./lib/demo/call')
   const voice = address.get('voice')
-  const call = CALL_STATES.find((state) => state === address.get('call'))
+  const call = CALL_SCENES.find((scene) => scene === address.get('call'))
   const places = address.get('places')
   return new DemoServer(
     readScene(scene),

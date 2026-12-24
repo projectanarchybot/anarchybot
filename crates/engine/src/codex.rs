@@ -261,6 +261,7 @@ impl CodexServer {
             shared: Arc::clone(&self.shared),
             thread_id,
             notes,
+            picture: None,
             turn_id: Arc::default(),
             usage: UsageMeter::default(),
             changes: HashMap::new(),
@@ -571,6 +572,8 @@ pub struct CodexConversation {
     shared: Arc<Shared>,
     thread_id: String,
     notes: mpsc::Receiver<TurnNote>,
+    /// What the next prompt comes with.
+    picture: Option<String>,
     /// The running turn. Shared with the interrupt handles.
     turn_id: Arc<Mutex<Option<String>>>,
     usage: UsageMeter,
@@ -586,7 +589,7 @@ pub struct CodexConversation {
 
 impl CodexConversation {
     /// Gives these pictures with what the next turn is asked.
-    pub fn show(&mut self, pictures: Vec<PathBuf>) {
+    pub fn attach(&mut self, pictures: Vec<PathBuf>) {
         self.shown = pictures;
     }
 
@@ -707,16 +710,25 @@ impl Drop for CodexConversation {
 }
 
 impl Conversation for CodexConversation {
+    fn show(&mut self, picture: String) {
+        self.picture = Some(picture);
+    }
+
     async fn send(&mut self, prompt: &str) -> Result<(), EngineError> {
         if lock(&self.turn_id).is_some() {
             return Err(EngineError::TurnInProgress);
         }
         let shown = std::mem::take(&mut self.shown);
+        let mut input = vec![Input::Text { text: prompt }];
+        input.extend(shown.iter().map(|path| Input::LocalImage { path }));
+        if let Some(picture) = self.picture.take() {
+            input.push(Input::Image {
+                url: format!("data:image/jpeg;base64,{picture}"),
+            });
+        }
         let params = TurnParams {
             thread_id: &self.thread_id,
-            input: std::iter::once(Input::Text { text: prompt })
-                .chain(shown.iter().map(|path| Input::LocalImage { path }))
-                .collect(),
+            input,
             effort: self.effort,
         };
         let started: TurnStarted = self.shared.call("turn/start", &params).await?;
@@ -972,6 +984,10 @@ enum Input<'a> {
     /// A picture of the disk, which the model sees without a tool that reads files.
     LocalImage {
         path: &'a Path,
+    },
+    /// One that is only shown, and is in no file.
+    Image {
+        url: String,
     },
 }
 

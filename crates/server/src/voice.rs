@@ -4,7 +4,7 @@
 use std::{io, sync::Arc};
 
 use anarchy_core::{CoreError, SAMPLE_RATE, Speech, SpokenLanguage, Who};
-use anarchy_store::{Attachment, ConversationId, MessageId};
+use anarchy_store::{Attachment, ConversationId, MessageId, Voice};
 use axum::{
     Extension,
     body::Body,
@@ -82,7 +82,20 @@ pub(crate) async fn speak(
     Path(id): Path<MessageId>,
     Query(spoken): Query<Spoken>,
 ) -> Response {
-    let mut speech = match app.core.speak(who.person, id, spoken.language).await {
+    sounded(app.core.speak(who.person, id, spoken.language).await).await
+}
+
+/// The same, of the sample of one voice of the list. Any other name is refused.
+pub(crate) async fn sample(
+    State(app): State<Arc<App>>,
+    Path(voice): Path<Voice>,
+    Query(spoken): Query<Spoken>,
+) -> Response {
+    sounded(app.core.voice_sample(voice, spoken.language).await).await
+}
+
+async fn sounded(speech: Result<Speech, CoreError>) -> Response {
+    let mut speech = match speech {
         Ok(speech) => speech,
         Err(error) => return refuse(&error),
     };

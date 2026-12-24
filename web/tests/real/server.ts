@@ -167,6 +167,13 @@ export const go = (page: Page, hash: string) => page.evaluate((to) => (location.
 
 export const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 
+/** Writes the form of a new routine, not yet saved. */
+export async function writeRoutine(page: Page, name: string, task: string): Promise<void> {
+  await page.evaluate(() => (location.hash = '#/rotinas/nova'))
+  await page.getByRole('textbox', { name: 'Nome da rotina' }).fill(name)
+  await page.getByRole('textbox', { name: 'O que fazer' }).fill(task)
+}
+
 /** Makes a bot and waits for it to be saved. It answers by `program`, when given, and opens pages with `web`. */
 export async function createAgent(page: Page, name: string, { program, web = false, calendar = false }: { program?: string; web?: boolean; calendar?: boolean } = {}): Promise<void> {
   await page.evaluate(() => (location.hash = '#/agentes/novo'))

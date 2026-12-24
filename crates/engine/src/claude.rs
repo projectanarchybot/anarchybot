@@ -92,6 +92,8 @@ pub struct ClaudeConversation {
     options: ClaudeOptions,
     /// The process is to be told how hard to think before the next prompt.
     rethink: bool,
+    /// What the next prompt comes with.
+    picture: Option<String>,
     process: CliProcess,
     turn: Arc<TurnFlags>,
     parser: Parser,
@@ -230,6 +232,7 @@ impl ClaudeConversation {
         Ok(Self {
             options,
             rethink: false,
+            picture: None,
             process,
             turn: Arc::default(),
             parser,
@@ -262,11 +265,16 @@ impl ClaudeConversation {
 }
 
 impl Conversation for ClaudeConversation {
+    fn show(&mut self, picture: String) {
+        self.picture = Some(picture);
+    }
+
     async fn send(&mut self, prompt: &str) -> Result<(), EngineError> {
         if self.turn.active.load(Ordering::Acquire) {
             return Err(EngineError::TurnInProgress);
         }
-        let line = encode(&UserLine::new(prompt, None))?;
+        let picture = self.picture.take();
+        let line = encode(&UserLine::new(prompt, None).showing(picture.as_deref()))?;
         if std::mem::take(&mut self.rethink) {
             let request = ControlRequest {
                 subtype: "apply_flag_settings",
@@ -422,29 +430,48 @@ struct UserLine<'a> {
 #[derive(Serialize)]
 struct UserMessage<'a> {
     role: &'static str,
-    content: [TextBlock<'a>; 1],
+    content: Vec<Part<'a>>,
 }
 
 #[derive(Serialize)]
-struct TextBlock<'a> {
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Part<'a> {
+    Text { text: Cow<'a, str> },
+    Image { source: ImageSource<'a> },
+}
+
+#[derive(Serialize)]
+struct ImageSource<'a> {
     #[serde(rename = "type")]
     kind: &'static str,
-    text: Cow<'a, str>,
+    media_type: &'static str,
+    data: &'a str,
 }
 
 impl<'a> UserLine<'a> {
     fn new(text: &'a str, uuid: Option<&'a str>) -> Self {
+        let text = only_words(text);
         Self {
             kind: "user",
             uuid,
             message: UserMessage {
                 role: "user",
-                content: [TextBlock {
-                    kind: "text",
-                    text: only_words(text),
-                }],
+                content: vec![Part::Text { text }],
             },
         }
+    }
+
+    /// With a JPEG in base64 after the words.
+    fn showing(mut self, picture: Option<&'a str>) -> Self {
+        let image = picture.map(|data| Part::Image {
+            source: ImageSource {
+                kind: "base64",
+                media_type: "image/jpeg",
+                data,
+            },
+        });
+        self.message.content.extend(image);
+        self
     }
 }
 

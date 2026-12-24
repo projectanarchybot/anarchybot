@@ -154,7 +154,9 @@ pub use attachments::{LARGEST_FILE, Upload};
 pub use botfile::{BotSource, FileProblem, Warnings};
 pub use browsers::Who;
 pub use calendar::{Agenda, CalendarEvent, CalendarSummary, EventInput, NewCalendar};
-pub use calls::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Spoken};
+pub use calls::{
+    CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Ongoing, Phone, Ringing, Spoken,
+};
 pub use care::{Change, Heir, Retiring};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
@@ -962,11 +964,38 @@ impl Inner {
         Ok(())
     }
 
-    /// Who is to answer what is written in a conversation now, as [`answering`] says it.
+    /// Stops what a bot says, not what was asked of it or what it left to be done beside.
+    async fn stop_talk(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+    ) -> Result<(), CoreError> {
+        let (running, cancelled) = self
+            .store
+            .stop_talk(conversation_id.clone(), agent_id, now())
+            .await?;
+        self.turns_ended();
+        for asked in cancelled {
+            self.tell_approval(asked).await;
+        }
+        self.wake.notify_one();
+        match running {
+            Some(turn) => {
+                self.signals(turn).await.stop.cancel();
+                self.withdraw(Askers::Turn(turn)).await;
+            }
+            None => self.tell_activities(&conversation_id, None).await,
+        }
+        Ok(())
+    }
+
+    /// Who is to answer what is written in a conversation now, as [`answering`] says it. With
+    /// `only`, that bot answers unless the message calls another.
     async fn answerers(
         &self,
         id: &ConversationId,
         message: &NewMessage,
+        only: Option<AgentId>,
     ) -> Result<(Conversation, (Vec<AgentId>, Option<Chosen>)), CoreError> {
         let store = &self.store;
         let (conversation, agents, last) = tokio::try_join!(
@@ -974,18 +1003,31 @@ impl Inner {
             self.team_of(Some(sender(message))),
             store.last_asked(id.clone()),
         )?;
-        let who = answering(
-            &message.text,
-            &agents,
-            &conversation.agent_ids,
-            last.as_ref(),
-        );
+        let who = match only {
+            Some(one) => answering(&message.text, &agents, &[one], None),
+            None => answering(
+                &message.text,
+                &agents,
+                &conversation.agent_ids,
+                last.as_ref(),
+            ),
+        };
         Ok((conversation, who))
     }
 
     async fn send(&self, id: ConversationId, message: NewMessage) -> Result<(), CoreError> {
+        self.send_to(id, message, None).await
+    }
+
+    /// [`Inner::send`], answered by `only` unless the message calls another.
+    async fn send_to(
+        &self,
+        id: ConversationId,
+        message: NewMessage,
+        only: Option<AgentId>,
+    ) -> Result<(), CoreError> {
         let store = &self.store;
-        let (conversation, (answering, answered)) = self.answerers(&id, &message).await?;
+        let (conversation, (answering, answered)) = self.answerers(&id, &message, only).await?;
         let uses = if message.uses.is_empty() {
             message.uses
         } else {
@@ -1029,6 +1071,22 @@ impl Inner {
     fn tell_sent(&self, conversation: &Conversation, message: NewMessage, joined: Vec<AgentId>) {
         let team = (!joined.is_empty()).then(|| [&conversation.agent_ids[..], &joined].concat());
         self.tell_message(&conversation.id, message, (None, None), team);
+    }
+
+    /// Tells of what a bot wrote by itself, which was just saved.
+    fn tell_said(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        message_id: MessageId,
+        at: i64,
+        text: String,
+    ) {
+        let message = anarchy_store::Message::plain(message_id, Some(agent_id), at, text);
+        self.tell(Event::Message {
+            conversation_id,
+            message: Box::new(message),
+        });
     }
 
     /// Tells of a message that was just saved, from the person or in their place. The caller

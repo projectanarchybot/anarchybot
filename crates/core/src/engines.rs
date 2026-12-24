@@ -10,8 +10,8 @@ use std::{
 };
 
 use anarchy_engine::{
-    BOT_VARIABLE, ClaudePool, EngineError, FailureKind, OfferedTool, TokenUsage, TurnFailure,
-    TurnOutcome, TurnStatus,
+    BOT_VARIABLE, ClaudePool, Conversation as _, EngineError, FailureKind, OfferedTool, TokenUsage,
+    TurnFailure, TurnOutcome, TurnStatus,
     acp::{AcpConversation, AcpOptions, AcpPool},
     claude::{ClaudeConversation, ClaudeOptions},
     codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
@@ -96,6 +96,8 @@ pub(crate) struct Told<'a> {
     pub(crate) pictures: Vec<PathBuf>,
     /// Said in a call: the answer is heard, so it is not thought about for long.
     pub(crate) in_call: bool,
+    /// What the person shows, a JPEG in base64: seen by this answer alone, kept by no session.
+    pub(crate) picture: Option<&'a str>,
 }
 
 pub(crate) struct Answer {
@@ -197,6 +199,7 @@ impl Engines {
             prompt,
             pictures,
             in_call,
+            picture,
         } = told;
         if stop.is_cancelled() {
             return Ok(Answer {
@@ -212,7 +215,7 @@ impl Engines {
             Engine::Claude => {
                 self.prepare(access)
                     .map_err(|error| self.not_started(access.engine, error))?;
-                let warmed = (!asked)
+                let warmed = (!asked && picture.is_none())
                     .then(|| self.take_warm(&turn.conversation_id, &turn.agent.id))
                     .flatten();
                 let known = session.and_then(|session| Uuid::parse_str(session).ok());
@@ -222,6 +225,7 @@ impl Engines {
                     && !turn.routine
                     && turn.step.is_none()
                     && turn.meeting.is_none()
+                    && picture.is_none()
                     && !draft.toolbox.keeps_nothing();
                 let spared = anew
                     .then(|| self.take_spare(&turn.agent.id, &briefing.memory))
@@ -239,6 +243,25 @@ impl Engines {
                     effort: in_call.then_some("low").or(options.effort),
                     ..options
                 };
+                if let Some(picture) = picture {
+                    // Looked at by a process of its own, on a copy of the session when there is
+                    // one: neither is kept, and the one waiting with the session would hold it.
+                    if let Some(known) = known {
+                        self.claude.end(known);
+                    }
+                    let options = ClaudeOptions {
+                        ephemeral: true,
+                        fork: known.is_some(),
+                        ..options
+                    };
+                    let mut conversation = ClaudeConversation::start(options)?;
+                    conversation.show(picture.to_owned());
+                    let outcome = converse(&mut conversation, prompt, stop, draft).await?;
+                    return Ok(Answer {
+                        outcome,
+                        session: None,
+                    });
+                }
                 let mut conversation = self.claude.checkout(options)?;
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
                 // After a failure the next turn may not continue this session, and a process that
@@ -267,10 +290,11 @@ impl Engines {
                 if let Some((_, false)) = kept {
                     return Ok(forgotten());
                 }
+                // With a picture the thread is a new one that keeps nothing.
                 let options = CodexOptions {
                     offered: draft.toolbox.offered(),
                     provider: self.provider_of(access).await?,
-                    ephemeral: draft.toolbox.keeps_nothing(),
+                    ephemeral: draft.toolbox.keeps_nothing() || picture.is_some(),
                     ..codex_options(turn, briefing, kept.map(|(thread, _)| thread), files)
                 };
                 // Balanced is the thread's own, and is only said to undo what was said before.
@@ -286,7 +310,10 @@ impl Engines {
                 let mut limits = server.quota();
                 limits.mark_unchanged();
                 let mut conversation = server.open(turn.folder.as_ref(), &options).await?;
-                conversation.show(pictures);
+                conversation.attach(pictures);
+                if let Some(picture) = picture {
+                    conversation.show(picture.to_owned());
+                }
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
                 if draft.quota.is_empty() {
                     draft.quota.clone_from(&limits.borrow());
@@ -300,7 +327,7 @@ impl Engines {
                 };
                 Ok(Answer {
                     outcome,
-                    session: Some(session),
+                    session: picture.is_none().then_some(session),
                 })
             }
             Engine::Acp => {

@@ -136,13 +136,17 @@ pub async fn serve<E: Engine>(
                     tell(&out, id, told).await;
                 });
             }
-            Ask::Speak { text, language } => {
+            Ask::Speak {
+                text,
+                language,
+                voice,
+            } => {
                 let stop = CancellationToken::new();
                 stops.insert(id, stop.clone());
                 running.spawn(async move {
                     let done = tokio::select! {
                         () = stop.cancelled() => Ok(()),
-                        done = speak(&*engine, &out, id, &text, language) => done,
+                        done = speak(&*engine, &out, id, &text, language, &voice) => done,
                     };
                     stop.cancel();
                     tell(&out, id, finished(done)).await;
@@ -211,6 +215,7 @@ async fn speak<E: Engine>(
     id: u64,
     text: &str,
     language: Language,
+    voice: &str,
 ) -> Result<(), Failure> {
     let language = spoken::language_of(text).unwrap_or(language);
     for sentence in spoken::sentences(text, language) {
@@ -227,7 +232,8 @@ async fn speak<E: Engine>(
                 }
             }
         };
-        let (made, ()) = tokio::join!(engine.speak(sentence, language, sound), forward);
+        let said = engine.speak(sentence, language, voice.to_owned(), sound);
+        let (made, ()) = tokio::join!(said, forward);
         made?;
     }
     Ok(())

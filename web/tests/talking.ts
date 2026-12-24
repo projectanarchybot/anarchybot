@@ -19,6 +19,24 @@ export const TALK = {
   deny: () => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError'))
   },
+  /** As a browser where the person said no to the camera alone. */
+  denyCamera: () => {
+    const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = (wanted) => (wanted?.video ? Promise.reject(new DOMException('no', 'NotAllowedError')) : asked(wanted))
+  },
+  /** As a computer where the person picks a screen to show. */
+  screen: () => {
+    navigator.mediaDevices.getDisplayMedia = () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 200 })
+      const pen = canvas.getContext('2d')
+      setInterval(() => {
+        if (!pen) return
+        pen.fillStyle = '#4a90d9'
+        pen.fillRect(0, 0, 320, 200)
+      }, 100)
+      return Promise.resolve(canvas.captureStream(10))
+    }
+  },
 }
 
 /** Presses the microphone and keeps it down. */

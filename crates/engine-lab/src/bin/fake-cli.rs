@@ -248,7 +248,8 @@ impl Turn<'_> {
     /// teaches a skill, and any other text split at its full stops. A chat is named only when
     /// what it says asks for it.
     fn short_request(&self, data: &str) {
-        if (self.offered)().iter().any(|name| name == "judge") {
+        let offered = (self.offered)();
+        if offered.iter().any(|name| name == "judge") {
             return self.judge(data);
         }
         if data.starts_with(NAMING) {
@@ -274,6 +275,11 @@ impl Turn<'_> {
         } else if data.starts_with("Pair 0:") {
             let pair = json!({"n": 0, "kind": "repeated", "joined": "Junto"});
             ("report_pairs", json!({"pairs": [pair]}))
+        } else if offered.iter().any(|name| name == "report_call") {
+            (
+                "report_call",
+                json!({"summary": "Falaram da conta de luz."}),
+            )
         } else if data.contains("Bot: ") {
             let skill = json!({"name": "Conferir a conta de luz", "about": "Confere a conta",
                 "steps": ["Entrar na página da luz", "Comparar com os três últimos meses"]});
@@ -697,7 +703,10 @@ fn asked(prompt: &str) -> Option<&str> {
     if let Some(goal) = prompt.strip_prefix("The goal:\n") {
         return goal.split("\n\n").next();
     }
-    let (_, rest) = prompt.split_once("a teammate, asks you for help")?;
+    // What a teammate asked, or what the bot left itself to do beside a call.
+    let (_, rest) = prompt
+        .split_once("a teammate, asks you for help")
+        .or_else(|| prompt.split_once("You left this to be done beside your call"))?;
     outside(rest)
 }
 
@@ -756,6 +765,15 @@ fn attached(prompt: &str) -> impl Iterator<Item = &Path> {
         .filter(|line| line.starts_with("- \""))
         .filter_map(|line| line.rsplit_once("): "))
         .map(|(_, path)| Path::new(path))
+}
+
+/// Keeps what a picture that came with a request was, and in what it was looked at.
+fn saw(folder: &Path, how: &str, data: &str) -> io::Result<()> {
+    let record = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(folder.join("seen-pictures"));
+    writeln!(record?, "{how} {data}")
 }
 
 fn claude() -> io::Result<()> {
@@ -849,6 +867,10 @@ fn claude() -> io::Result<()> {
         if let Some(running) = running.take() {
             // A turn never panics; if it did, the test sees the missing result.
             let _ = running.join();
+        }
+        if let Some(data) = message["message"]["content"][1]["source"]["data"].as_str() {
+            let copy = args.iter().any(|arg| arg == "--fork-session");
+            saw(Path::new("."), if copy { "copy" } else { "new" }, data)?;
         }
         turns += 1;
         stop.store(false, Ordering::Release);
@@ -1220,6 +1242,9 @@ fn codex() -> io::Result<()> {
                 let thread = params["threadId"].as_str().unwrap_or_default();
                 let folder = folders.get(thread).and_then(Value::as_str);
                 let folder = folder.unwrap_or_default().to_owned();
+                if let Some(url) = params["input"][1]["url"].as_str() {
+                    saw(Path::new(&folder), "thread", url)?;
+                }
                 let offered = offered.get(thread).cloned().unwrap_or_default();
                 let told = told.get(thread).cloned().unwrap_or_default();
                 let service = services.get(thread).cloned().unwrap_or_default();

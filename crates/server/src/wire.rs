@@ -7,7 +7,7 @@ use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm,
     FoundSkill, ItemInput, Kept, LearnedSkill, LinkCard, Listened, Look, MailAccountSummary,
-    MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer,
+    MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, Phone,
     ProviderProblem, ReadyBot, Secret, ServiceProblem, SheetView, Spoken, SpokenLanguage, TextView,
     VoiceStatus,
 };
@@ -268,30 +268,6 @@ pub(crate) enum Command {
     /// What the bots made that may be heard, as audio.
     Listening {
         language: SpokenLanguage,
-    },
-    /// Calls the bot of a conversation, or joins the meeting of its group. The sound then comes
-    /// and goes in binary frames.
-    CallStart {
-        conversation_id: ConversationId,
-        language: SpokenLanguage,
-    },
-    /// The line of this tab's call came back.
-    CallBack {
-        call_id: CallId,
-    },
-    CallHangUp {
-        call_id: CallId,
-    },
-    /// The latest sentence that began to sound, and whether all the sound has played.
-    CallPlayed {
-        call_id: CallId,
-        sentence: u32,
-        done: bool,
-    },
-    /// The card of a request is on the screen.
-    CallCardShown {
-        call_id: CallId,
-        approval_id: ApprovalId,
     },
     /// Takes back what was downloaded.
     VoiceRemove,
@@ -1134,6 +1110,60 @@ pub(crate) enum Command {
     /// The app of files.
     #[serde(untagged)]
     Files(FilesCommand),
+    #[serde(untagged)]
+    Call(CallCommand),
+}
+
+/// What a tab asks of a call with a bot. The sound goes in binary frames.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
+pub(crate) enum CallCommand {
+    /// Calls the bot of a conversation, or joins the meeting of its group. The sound then comes
+    /// and goes in binary frames.
+    #[serde(rename = "callStart")]
+    Start {
+        conversation_id: ConversationId,
+        language: SpokenLanguage,
+        #[serde(default)]
+        phone: bool,
+    },
+    /// Takes the call that rings for whoever the tab is.
+    #[serde(rename = "callAnswer")]
+    Answer {
+        ring_id: CallId,
+        language: SpokenLanguage,
+        #[serde(default)]
+        phone: bool,
+    },
+    /// Not now: what the call was about is told without it.
+    #[serde(rename = "callDecline")]
+    Decline { ring_id: CallId },
+    /// Takes to this tab the call whoever it is has on another device.
+    #[serde(rename = "callTake")]
+    Take {
+        call_id: CallId,
+        language: SpokenLanguage,
+        #[serde(default)]
+        phone: bool,
+    },
+    /// The line of this tab's call came back.
+    #[serde(rename = "callBack")]
+    Back { call_id: CallId },
+    #[serde(rename = "callHangUp")]
+    HangUp { call_id: CallId },
+    /// The latest sentence that began to sound, and whether all the sound has played.
+    #[serde(rename = "callPlayed")]
+    Played {
+        call_id: CallId,
+        sentence: u32,
+        done: bool,
+    },
+    /// The card of a request is on the screen.
+    #[serde(rename = "callCardShown")]
+    CardShown {
+        call_id: CallId,
+        approval_id: ApprovalId,
+    },
 }
 
 /// What a tab asks of the meetings of a group. Each change is told to whoever follows the
@@ -1325,6 +1355,10 @@ pub(crate) enum Notice<'a> {
     /// The order of whoever the tab is: sent as it opens, and again when it changes.
     Arranged {
         order: &'a Arrangement,
+    },
+    /// How the calls of whoever the tab is stand: sent as it opens, and again when they change.
+    Phone {
+        phone: &'a Phone,
     },
     /// This browser is to look otherwise: a bot changed it when asked from here.
     Appearance {
@@ -2526,6 +2560,7 @@ impl Change {
             | Event::Connectors
             | Event::Tables
             | Event::Arranged { .. }
+            | Event::Phone { .. }
             | Event::Appearance { .. } => return None,
             Event::Pins {
                 conversation_id,

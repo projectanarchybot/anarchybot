@@ -185,6 +185,22 @@ impl Engine {
 }
 
 text_enums! {
+    /// What a bot speaks with in a call: only voices whose licence lets them be used, never a copy
+    /// of a person's.
+    #[derive(Default)]
+    Voice {
+        #[default]
+        Eve = "eve",
+        Mary = "mary",
+        Vera = "vera",
+        Charles = "charles",
+        Alba = "alba",
+        CaroDavy = "caro_davy",
+        PeterYearsley = "peter_yearsley",
+        BillBoerst = "bill_boerst",
+        Marius = "marius",
+        Javert = "javert",
+    }
     /// Who uses a bot besides whoever made it.
     Audience {
         Mine = "mine",
@@ -545,6 +561,13 @@ impl Care {
     }
 }
 
+impl Voice {
+    /// The one most bots keep, which is not worth saying.
+    fn is_eve(&self) -> bool {
+        *self == Self::Eve
+    }
+}
+
 /// What the person decides about an agent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -568,6 +591,8 @@ pub struct Profile {
     pub team: Teamwork,
     #[serde(default, skip_serializing_if = "Care::is_balanced")]
     pub care: Care,
+    #[serde(default, skip_serializing_if = "Voice::is_eve")]
+    pub voice: Voice,
 }
 
 impl Profile {
@@ -588,6 +613,7 @@ impl Profile {
             limit_usd: None,
             team: Teamwork::default(),
             care: Care::default(),
+            voice: Voice::default(),
         }
     }
 }
@@ -656,6 +682,8 @@ pub struct Errand {
     pub ceiling: Ceiling,
     /// Who asked is another program with a key, and not a teammate.
     pub outside: bool,
+    /// Who asked is the one asked: something it left to be done beside its own talk.
+    pub own: bool,
 }
 
 /// The groups of tools an agent has.
@@ -1080,6 +1108,8 @@ pub struct StartedTurn {
     pub answered: Vec<Answered>,
     /// Present when a teammate asked for this turn.
     pub errand: Option<Errand>,
+    /// What it did beside its own talk since it last worked, which its session does not hold.
+    pub beside: Vec<String>,
     /// Present when the turn is a step of a flow.
     pub step: Option<StepBrief>,
     /// Present when this is a turn of a meeting.

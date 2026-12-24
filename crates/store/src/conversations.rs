@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 use crate::{
     AgentId, AnswerTimes, Attachment, Chosen, Conversation, ConversationId, ConversationSummary,
     Engine, Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Sight, Store,
-    StoreError, SwitchWhy, Switched, TurnId, Why,
+    StoreError, SwitchWhy, Switched, TurnId, Voice, Why,
     access::{owner_of_new, seen},
     approvals, attachments, board, conversing, long, steps, team,
     turns::enqueue,
@@ -63,12 +63,14 @@ impl Store {
     pub async fn message_text(
         &self,
         id: MessageId,
-    ) -> Result<(ConversationId, String), StoreError> {
+    ) -> Result<(ConversationId, String, Voice), StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT conversation_id, text FROM messages WHERE id = ?1";
+            // Of a bot, its voice; of anyone else, the usual one.
+            let sql = "SELECT m.conversation_id, m.text, ifnull(a.voice, 'eve')
+                FROM messages m LEFT JOIN agents a ON a.id = m.agent_id WHERE m.id = ?1";
             connection
                 .prepare_cached(sql)?
-                .query_row([&id], |row| Ok((row.get(0)?, row.get(1)?)))
+                .query_row([&id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
                 .optional()?
                 .ok_or(StoreError::NotFound("message"))
         })
@@ -540,7 +542,7 @@ fn running_answer(
 ) -> rusqlite::Result<Option<i64>> {
     // The oldest of them: one waiting for a teammate began before whom it asked.
     let sql = "SELECT min(answer) FROM turns INDEXED BY turns_running
-        WHERE conversation_id = ?1 AND state = 'running'";
+        WHERE conversation_id = ?1 AND state = 'running' AND aside < 2";
     connection
         .prepare_cached(sql)?
         .query_row([conversation_id], |row| row.get(0))

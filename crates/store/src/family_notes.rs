@@ -1,11 +1,11 @@
-//! A note from one person of the house to another, which a bot leaves in the conversation the
-//! other has with it alone.
+//! What a bot says on its own in the conversation a person has with it alone: a note from one
+//! person of the house to another, and what it calls about.
 
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, ConversationId, MessageId, PersonId, Store, StoreError,
-    access::used,
+    AgentId, ConversationId, MessageId, PersonId, ProjectId, Store, StoreError,
+    access::{owner_of_new, used},
     conversations::{insert, join},
 };
 
@@ -50,6 +50,61 @@ impl Store {
         .await
     }
 
+    /// The latest conversation the person has with this bot alone in the project, or a new one of
+    /// theirs, and whether it is new.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn conversation_with(
+        &self,
+        person: PersonId,
+        agent_id: AgentId,
+        project_id: ProjectId,
+        title: String,
+        at: i64,
+    ) -> Result<(ConversationId, bool), StoreError> {
+        let change = move |connection: &Connection| {
+            let owner = owner_of_new(connection, &person)?;
+            let id = ConversationId::random();
+            let new_one = NewAlone {
+                id,
+                project_id,
+                title,
+                at,
+            };
+            Ok(alone_with(connection, owner.as_ref(), &agent_id, new_one)?)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Writes what the bot says by itself in a conversation.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the conversation is gone.
+    pub async fn bot_says(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        message_id: MessageId,
+        text: String,
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            says(
+                connection,
+                &conversation_id,
+                &agent_id,
+                &message_id,
+                &text,
+                at,
+            )?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
     /// Writes the note, said by the bot, in the latest conversation the person keeps to themselves
     /// with it alone, or in a new one that only they see. Says which, and whether it is new.
     ///
@@ -63,38 +118,85 @@ impl Store {
                 .query_row(sql, [&note.beside], |row| row.get(0))
                 .optional()?
                 .ok_or(StoreError::NotFound("conversation"))?;
-            let sql = "SELECT c.id FROM conversations c
-                    JOIN participants mine ON mine.conversation_id = c.id AND mine.agent_id = ?2
-                WHERE c.owner = ?1 AND c.unkept_of IS NULL AND c.project_id = ?3
-                    AND NOT EXISTS (SELECT 1 FROM participants other
-                        WHERE other.conversation_id = c.id AND other.agent_id <> ?2)
-                ORDER BY c.updated_at DESC LIMIT 1";
-            let found: Option<ConversationId> = connection
-                .query_row(
-                    sql,
-                    params![note.person, note.agent_id, project_id],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            let new = found.is_none();
-            let id = match found {
-                Some(id) => id,
-                None => {
-                    let id = ConversationId::random();
-                    let owner = Some(&note.person);
-                    insert(connection, &id, &project_id, &note.title, note.at, owner)?;
-                    join(connection, &id, &note.agent_id)?;
-                    id
-                }
+            let owner = Some(&note.person);
+            let id = ConversationId::random();
+            let new_one = NewAlone {
+                id,
+                project_id,
+                title: note.title,
+                at: note.at,
             };
-            let sql = "INSERT INTO messages (id, conversation_id, agent_id, at, text)
-                VALUES (?1, ?2, ?3, ?4, ?5)";
-            let said = params![note.message_id, id, note.agent_id, note.at, note.text];
-            connection.execute(sql, said)?;
-            let sql = "UPDATE conversations SET updated_at = ?2 WHERE id = ?1";
-            connection.execute(sql, params![id, note.at])?;
+            let (id, new) = alone_with(connection, owner, &note.agent_id, new_one)?;
+            says(
+                connection,
+                &id,
+                &note.agent_id,
+                &note.message_id,
+                &note.text,
+                note.at,
+            )?;
             Ok((id, new))
         };
         self.writer.write(change).await
     }
+}
+
+/// A conversation to be, should there be none.
+struct NewAlone {
+    id: ConversationId,
+    project_id: ProjectId,
+    title: String,
+    at: i64,
+}
+
+/// The latest conversation of this owner with this bot alone in the project, or the new one, and
+/// whether it is new.
+fn alone_with(
+    connection: &Connection,
+    owner: Option<&PersonId>,
+    agent_id: &AgentId,
+    new_one: NewAlone,
+) -> rusqlite::Result<(ConversationId, bool)> {
+    let sql = "SELECT c.id FROM conversations c
+            JOIN participants mine ON mine.conversation_id = c.id AND mine.agent_id = ?2
+        WHERE c.owner IS ?1 AND c.unkept_of IS NULL AND c.project_id = ?3
+            AND NOT EXISTS (SELECT 1 FROM participants other
+                WHERE other.conversation_id = c.id AND other.agent_id <> ?2)
+        ORDER BY c.updated_at DESC LIMIT 1";
+    let found = connection
+        .query_row(sql, params![owner, agent_id, new_one.project_id], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    if let Some(id) = found {
+        return Ok((id, false));
+    }
+    let NewAlone {
+        id,
+        project_id,
+        title,
+        at,
+    } = new_one;
+    insert(connection, &id, &project_id, &title, at, owner)?;
+    join(connection, &id, agent_id)?;
+    Ok((id, true))
+}
+
+fn says(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+    message_id: &MessageId,
+    text: &str,
+    at: i64,
+) -> rusqlite::Result<()> {
+    let sql = "INSERT INTO messages (id, conversation_id, agent_id, at, text)
+        VALUES (?1, ?2, ?3, ?4, ?5)";
+    connection.execute(
+        sql,
+        params![message_id, conversation_id, agent_id, at, text],
+    )?;
+    let sql = "UPDATE conversations SET updated_at = ?2 WHERE id = ?1";
+    connection.execute(sql, params![conversation_id, at])?;
+    Ok(())
 }

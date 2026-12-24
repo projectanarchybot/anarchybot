@@ -28,7 +28,7 @@ impl Store {
     ) -> Result<(Sent, Option<TurnId>), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "SELECT id FROM turns INDEXED BY turns_running
-                WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'running'";
+                WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'running' AND aside < 2";
             let running: Option<i64> = connection
                 .prepare_cached(sql)?
                 .query_row(params![conversation_id, agent_id], |row| row.get(0))

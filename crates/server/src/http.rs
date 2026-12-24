@@ -103,6 +103,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(HEAR, post(voice::hear))
         .route("/speak/{id}", get(voice::speak))
         .route("/listen/{id}", get(voice::listen))
+        .route("/speak/voice/{voice}", get(voice::sample))
         .route("/call/{id}", post(calls::call))
         .route(WHATSAPP, get(calls::whatsapp_check).post(calls::whatsapp))
         .route("/feed/{file}", get(calls::feed))

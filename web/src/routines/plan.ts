@@ -8,8 +8,8 @@ import type { Routine, RoutinePlan, When, Workspace } from '../lib/protocol'
 export const withRules = (plan: RoutinePlan): RoutinePlan => ({ ...plan, until: plan.until, onlyNews: plan.onlyNews, check: plan.check, watch: plan.watch })
 
 /** What of a routine the person decides, as it is sent back. */
-export function planOf({ id, name, agentId, flowId, task, on, when, zone, where, until, onlyNews, check, watch }: Routine): RoutinePlan {
-  const rules = { ...(until && { until }), ...(onlyNews && { onlyNews }), ...(check && { check }), ...(watch && { watch }) }
+export function planOf({ id, name, agentId, flowId, task, on, when, zone, where, until, onlyNews, ring, check, watch }: Routine): RoutinePlan {
+  const rules = { ...(until && { until }), ...(onlyNews && { onlyNews }), ...(ring && { ring }), ...(check && { check }), ...(watch && { watch }) }
   return { id, name, agentId, ...(flowId && { flowId }), task, on, when, zone, where, ...rules }
 }
 

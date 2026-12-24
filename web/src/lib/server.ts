@@ -20,6 +20,7 @@ import {
   type BrowserEvents,
   type CallListener,
   MICROPHONE_FRAME,
+  PICTURE_FRAME,
   SPEECH_FRAME,
   type BrowserLine,
   type OpenBrowser,
@@ -216,7 +217,7 @@ export class LiveServer implements Connection {
   }
 
   async sound(of: Sound, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-    const address = 'attachmentId' in of ? `/files/${of.attachmentId}` : `/speak/${of.messageId}?language=${of.language}`
+    const address = 'attachmentId' in of ? `/files/${of.attachmentId}` : `/speak/${'voice' in of ? `voice/${of.voice}` : of.messageId}?language=${of.language}`
     const response = await fetch(address, { signal })
     if (!response.ok || !response.body) throw new Refusal('server', 'no sound')
     return response.body
@@ -308,10 +309,18 @@ export class LiveServer implements Connection {
   }
 
   callSound(samples: ArrayBuffer): void {
+    this.#bytes(MICROPHONE_FRAME, new Uint8Array(samples))
+  }
+
+  callPicture(jpeg: Uint8Array): void {
+    this.#bytes(PICTURE_FRAME, jpeg)
+  }
+
+  #bytes(kind: number, rest: Uint8Array): void {
     if (this.#socket?.readyState !== WebSocket.OPEN) return
-    const frame = new Uint8Array(samples.byteLength + 1)
-    frame[0] = MICROPHONE_FRAME
-    frame.set(new Uint8Array(samples), 1)
+    const frame = new Uint8Array(rest.byteLength + 1)
+    frame[0] = kind
+    frame.set(rest, 1)
     this.#socket.send(frame)
   }
 
@@ -493,7 +502,7 @@ export class LiveServer implements Connection {
         this.#largest = frame.workspace.largestFile ?? LARGEST_FILE
       }
       else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
-      else if (frame.type !== 'appearance' && frame.type !== 'arranged') this.#shown.set(frame.conversationId, frame.seq)
+      else if (frame.type !== 'appearance' && frame.type !== 'arranged' && frame.type !== 'phone') this.#shown.set(frame.conversationId, frame.seq)
       this.#emit(frame.type === 'workspace' && this.#me ? { ...frame, workspace: { ...frame.workspace, me: this.#me } } : frame)
     }
   }

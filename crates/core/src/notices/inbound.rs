@@ -522,18 +522,7 @@ impl Inner {
     ) -> Result<(), CoreError> {
         let agent = match called {
             Some(agent) => Some(agent),
-            None => {
-                let modes = self.store.modes().await?;
-                let theirs = modes.into_iter().find(|mode| mode.person_id == chat.person);
-                let assistant = theirs.and_then(|mode| mode.assistant_id);
-                let agents = self.team_of(Some(chat.person.clone())).await?;
-                let there =
-                    |id: &AgentId| agents.iter().any(|agent| agent.id == *id && !agent.removed);
-                assistant.filter(there).or_else(|| {
-                    let first = agents.iter().find(|agent| !agent.removed);
-                    first.map(|agent| agent.id.clone())
-                })
-            }
+            None => self.own_bot(&chat.person).await?,
         };
         let last = self
             .store

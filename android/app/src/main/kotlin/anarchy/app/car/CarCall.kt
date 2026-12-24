@@ -250,7 +250,8 @@ class CarCall private constructor(
                 speech.trySend(Out.Hush)
             }
 
-            "ended" -> {
+            // Taken to another device, it is over for this one.
+            "ended", "moved" -> {
                 over.complete(Unit)
             }
         }

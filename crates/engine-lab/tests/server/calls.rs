@@ -4,6 +4,8 @@ use super::*;
 
 /// The first byte of a frame of the microphone.
 const MICROPHONE: u8 = 1;
+/// The first byte of a picture of what the person shows.
+const PICTURE: u8 = 3;
 /// A tenth of a second of what is heard.
 const FRAME: usize = 3_200;
 /// How the server ends a connection that sent what no page of ours sends.
@@ -126,7 +128,12 @@ async fn sound_too_fast_is_dropped_and_a_frame_no_page_sends_ends_the_tab() -> R
     for _ in 0..100 {
         say_something(&mut tab).await?;
     }
-    tab.done(hang_up(&id)).await?;
+    // Every tab is told when no call is left, also one that is still being greeted: the next
+    // one is opened only once that was said.
+    let over = |frame: &Value| frame["type"] == "phone" && frame["phone"] == json!({});
+    if !tab.done(hang_up(&id)).await?.iter().any(over) {
+        tab.until(over).await?;
+    }
 
     let too_big = vec![MICROPHONE; 16 * 1024];
     tab.socket.send(Message::Binary(too_big.into())).await?;
@@ -135,18 +142,63 @@ async fn sound_too_fast_is_dropped_and_a_frame_no_page_sends_ends_the_tab() -> R
         .socket
         .send(Message::Binary(vec![9, 0, 0].into()))
         .await?;
-    for mut closed in [tab, unknown] {
-        loop {
-            match timeout(PATIENCE, closed.socket.next()).await? {
-                Some(Ok(Message::Close(close))) => {
-                    assert_eq!(close.map(|close| close.code.into()), Some(POLICY));
-                    break;
-                }
-                Some(Ok(_)) => {}
-                other => bail!("not closed: {other:?}"),
+    for closed in [tab, unknown] {
+        ended_by_policy(closed).await?;
+    }
+    running.server.shutdown().await;
+    Ok(())
+}
+
+async fn ended_by_policy(mut tab: Tab) -> Result<()> {
+    loop {
+        match timeout(PATIENCE, tab.socket.next()).await? {
+            Some(Ok(Message::Close(close))) => {
+                assert_eq!(close.map(|close| close.code.into()), Some(POLICY));
+                return Ok(());
             }
+            Some(Ok(_)) => {}
+            other => bail!("not closed: {other:?}"),
         }
     }
+}
+
+/// A frame of what is shown: the start of a JPEG and `more` bytes.
+fn picture(more: usize) -> Message {
+    let mut frame = vec![PICTURE, 0xFF, 0xD8, 0xFF];
+    frame.extend(std::iter::repeat_n(7, more));
+    Message::Binary(frame.into())
+}
+
+#[tokio::test]
+async fn a_picture_bigger_than_the_limit_ends_the_tab() -> Result<()> {
+    let Calling {
+        running,
+        mut tab,
+        id,
+        ..
+    } = calling().await?;
+    tab.socket.send(picture(1000)).await?;
+    say_something(&mut tab).await?;
+    tab.until(told("sentence")).await?;
+    tab.done(hang_up(&id)).await?;
+    tab.socket.send(picture(400 * 1024)).await?;
+    ended_by_policy(tab).await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_sample_is_only_of_a_voice_of_the_list() -> Result<()> {
+    let Calling { running, .. } = calling().await?;
+    let cookie = [("Cookie", running.cookie.as_str())];
+    let listed = running
+        .get("/speak/voice/mary?language=pt", &cookie)
+        .await?;
+    assert_eq!(listed.status, 200);
+    let other = running
+        .get("/speak/voice/rafael?language=pt", &cookie)
+        .await?;
+    assert_eq!(other.status, 400);
     running.server.shutdown().await;
     Ok(())
 }

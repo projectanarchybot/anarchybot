@@ -7,7 +7,7 @@ use std::{
 };
 
 use anarchy_store::{
-    AgentId, ConversationId, Hearable, Item, ItemFilter, MessageId, PersonId, StoreError,
+    AgentId, ConversationId, Hearable, Item, ItemFilter, MessageId, PersonId, StoreError, Voice,
 };
 use anarchy_voice::{Language, SAMPLE_RATE, wav_file};
 use serde::Serialize;
@@ -47,6 +47,8 @@ pub struct Piece {
     /// What is spoken.
     #[serde(skip)]
     text: String,
+    #[serde(skip)]
+    voice: Voice,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -79,7 +81,7 @@ impl Core {
         let kept: HashSet<_> = groups
             .iter()
             .flat_map(|group| &group.pieces)
-            .map(|piece| file_name(language, &piece.text))
+            .map(|piece| file_name(language, piece))
             .collect();
         forget_others(&self.folder_of(&person), &kept).await?;
         let voice = self.inner.voice_status().await;
@@ -106,13 +108,15 @@ impl Core {
             .find(|piece| piece.id == id)
             .ok_or(StoreError::NotFound("audio"))?;
         let folder = self.folder_of(&person);
-        let file = folder.join(file_name(language, &piece.text));
+        let file = folder.join(file_name(language, &piece));
         if fs::try_exists(&file).await? {
             return Ok(file);
         }
         self.inner.want_voice_of(&piece.text).await;
         let client = self.inner.voice_client()?;
-        let mut speech = client.speak(piece.text, language).await?;
+        let mut speech = client
+            .speak(piece.text, language, piece.voice.as_str())
+            .await?;
         let mut sound = Vec::new();
         while let Some(part) = speech.next().await {
             sound.extend(part?);
@@ -207,6 +211,7 @@ fn said(one: Hearable) -> Piece {
         title: one.title,
         agent_id: Some(one.agent_id),
         text: one.text,
+        voice: one.voice,
     }
 }
 
@@ -224,13 +229,16 @@ fn written(item: Item) -> Piece {
         title: item.title,
         agent_id: None,
         text,
+        voice: Voice::default(),
     }
 }
 
-fn file_name(language: Language, text: &str) -> String {
+fn file_name(language: Language, piece: &Piece) -> String {
     let mut hash = Sha256::new();
     hash.update([u8::from(language == Language::En)]);
-    hash.update(text);
+    hash.update(piece.voice.as_str());
+    hash.update([0]);
+    hash.update(&piece.text);
     format!("{}.wav", hex(&hash.finalize()))
 }
 

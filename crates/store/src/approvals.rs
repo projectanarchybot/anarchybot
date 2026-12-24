@@ -397,6 +397,19 @@ pub(crate) fn cancel(
     expire_now(connection, cancelled, at)
 }
 
+/// As [`cancel`], of only the requests of what the agent says by itself.
+pub(crate) fn cancel_talk(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+    at: i64,
+) -> rusqlite::Result<Vec<Asked>> {
+    let which = "a.answer IS NULL AND a.turn IN (SELECT id FROM turns
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND asked = 0)";
+    let cancelled = many(connection, which, params![conversation_id, agent_id])?;
+    expire_now(connection, cancelled, at)
+}
+
 /// Ends the requests of the turns of a run of a flow.
 pub(crate) fn cancel_run(
     connection: &Connection,

@@ -17,6 +17,20 @@ impl Inner {
         }
         Ok(agents)
     }
+
+    /// The bot that stands where none is named: the assistant of the person, or the first they
+    /// use.
+    pub(crate) async fn own_bot(&self, person: &PersonId) -> Result<Option<AgentId>, StoreError> {
+        let (modes, agents) =
+            tokio::try_join!(self.store.modes(), self.team_of(Some(person.clone())))?;
+        let theirs = modes.into_iter().find(|mode| mode.person_id == *person);
+        let assistant = theirs.and_then(|mode| mode.assistant_id);
+        let there = |id: &AgentId| agents.iter().any(|agent| agent.id == *id && !agent.removed);
+        Ok(assistant.filter(there).or_else(|| {
+            let first = agents.iter().find(|agent| !agent.removed);
+            first.map(|agent| agent.id.clone())
+        }))
+    }
 }
 
 impl Core {

@@ -348,6 +348,10 @@ impl Hub {
                 let told = frame(&Notice::Arranged { order: arrangement });
                 state.send_where(&told, |tab| tab.who.person == *person);
             }
+            Event::Phone { person, phone } => {
+                let told = frame(&Notice::Phone { phone });
+                state.send_where(&told, |tab| tab.who.person == *person);
+            }
             Event::Appearance {
                 browser,
                 setting,

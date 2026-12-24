@@ -19,7 +19,7 @@ const SELECT_AGENTS: &str = "SELECT id, name, role, instructions, engine, model,
     (SELECT group_concat(skill_id ORDER BY skill_id) FROM skill_agents
         WHERE agent_id = agents.id),
     tool_browser, chosen.calls_me, chosen.manner, chosen.length, chosen.remember, chosen.subjects,
-    tool_calendar, tool_mail, care, retired_at IS NOT NULL, paused_until
+    tool_calendar, tool_mail, care, retired_at IS NOT NULL, paused_until, voice
     FROM agents LEFT JOIN preferences AS chosen ON chosen.assistant_id = agents.id
     WHERE ?1 IS NULL OR id = ?1 ORDER BY created_at, id";
 
@@ -112,11 +112,11 @@ impl Store {
                 model = ?5, folder = ?6, shape = ?7, color = ?8, autonomy = ?9, tool_files = ?10,
                 tool_commands = ?11, tool_web = ?12, limit_usd = ?13, delegates = ?14,
                 calls = ?15, depth = ?16, fallback = ?17, tool_browser = ?18,
-                tool_calendar = ?19, tool_mail = ?20, care = ?21
-                WHERE id = ?22 AND removed_at IS NULL";
+                tool_calendar = ?19, tool_mail = ?20, care = ?21, voice = ?22
+                WHERE id = ?23 AND removed_at IS NULL";
             let mut update = connection.prepare(sql)?;
             bind_profile(&mut update, &profile)?;
-            update.raw_bind_parameter(22, &id)?;
+            update.raw_bind_parameter(23, &id)?;
             match update.raw_execute()? {
                 0 => Err(StoreError::NotFound("agent")),
                 _ => Ok(equip(connection, &id, &profile.tools)?),
@@ -222,21 +222,21 @@ pub(crate) fn insert_agent(
     let sql = "INSERT INTO agents
         (name, role, instructions, engine, model, folder, shape, color, autonomy,
             tool_files, tool_commands, tool_web, limit_usd, delegates, calls, depth,
-            fallback, tool_browser, tool_calendar, tool_mail, care, id, created_at, owner,
+            fallback, tool_browser, tool_calendar, tool_mail, care, voice, id, created_at, owner,
             audience)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-            ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
+            ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)
         ON CONFLICT (id) DO NOTHING";
     let mut insert = connection.prepare(sql)?;
     bind_profile(&mut insert, profile)?;
-    insert.raw_bind_parameter(22, id)?;
-    insert.raw_bind_parameter(23, at)?;
-    insert.raw_bind_parameter(24, owner)?;
+    insert.raw_bind_parameter(23, id)?;
+    insert.raw_bind_parameter(24, at)?;
+    insert.raw_bind_parameter(25, owner)?;
     let kept = match owner {
         Some(owner) => owner_of_new(connection, owner)?.is_some(),
         None => false,
     };
-    insert.raw_bind_parameter(25, if kept { "mine" } else { "everybody" })?;
+    insert.raw_bind_parameter(26, if kept { "mine" } else { "everybody" })?;
     let made = insert.raw_execute()? > 0;
     if made {
         equip(connection, id, &profile.tools)?;
@@ -265,7 +265,7 @@ fn equip(connection: &Connection, agent_id: &AgentId, tools: &Tools) -> rusqlite
     Ok(())
 }
 
-/// Fills the first twenty-one values of a statement, in the order of the fields.
+/// Fills the first twenty-two values of a statement, in the order of the fields.
 fn bind_profile(statement: &mut Statement<'_>, profile: &Profile) -> rusqlite::Result<()> {
     let calls = serde_json::to_string(&profile.team.calls)
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
@@ -291,6 +291,7 @@ fn bind_profile(statement: &mut Statement<'_>, profile: &Profile) -> rusqlite::R
         profile.tools.calendar,
         profile.tools.mail,
         profile.care,
+        profile.voice,
     ];
     (1_usize..)
         .zip(values)
@@ -355,6 +356,7 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
                 fallback: row.get(19)?,
             },
             care: row.get(29)?,
+            voice: row.get(32)?,
         },
         removed: row.get(14)?,
         retired: row.get(30)?,

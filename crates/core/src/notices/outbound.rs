@@ -9,7 +9,7 @@ use std::{
 
 use anarchy_store::{
     Answer, ApprovalId, Asked, Awaiting, Chat, ChatMessage, ConnectorError, ConversationId,
-    Language, NoticeWay, PersonId,
+    Language, NoticeWay, PersonId, Voice,
 };
 use anarchy_tools::{Button, ChatError, Messenger, OutFile, pieces, within_limit};
 use anarchy_voice::{SAMPLE_RATE, spoken, wav_file};
@@ -290,7 +290,7 @@ impl Inner {
     pub(super) async fn answer_chats(
         self: &Arc<Self>,
         conversation_id: &ConversationId,
-        who: &str,
+        (who, spoken_with): (&str, Voice),
         failed: bool,
         text: &str,
         made: &[PathBuf],
@@ -358,7 +358,7 @@ impl Inner {
                 && !text.trim().is_empty()
                 && self.voice_is_on();
             if spoken {
-                self.speak_to(service, chat, text.trim());
+                self.speak_to(service, chat, text.trim(), spoken_with);
             }
         }
         Ok(answered)
@@ -393,11 +393,11 @@ impl Inner {
     }
 
     /// Says an answer too, as a recording, which takes a while and holds nothing else up.
-    fn speak_to(self: &Arc<Self>, service: Service, chat: Chat, text: &str) {
+    fn speak_to(self: &Arc<Self>, service: Service, chat: Chat, text: &str, voice: Voice) {
         let inner = Arc::clone(self);
         let text: String = text.chars().take(LONGEST_SPOKEN).collect();
         self.spawn(async move {
-            if let Err(error) = inner.speak_in_chat(&service, &chat, text).await {
+            if let Err(error) = inner.speak_in_chat(&service, &chat, text, voice).await {
                 log("could not speak in a chat", &error);
             }
         });
@@ -408,12 +408,14 @@ impl Inner {
         service: &Service,
         chat: &Chat,
         text: String,
+        voice: Voice,
     ) -> Result<(), CoreError> {
         let language = spoken::language_of(&text).unwrap_or(match chat.language {
             Language::Pt => anarchy_voice::Language::Pt,
             Language::En => anarchy_voice::Language::En,
         });
-        let mut speech = self.voice_client()?.speak(text, language).await?;
+        let client = self.voice_client()?;
+        let mut speech = client.speak(text, language, voice.as_str()).await?;
         let mut sound = Vec::new();
         while let Some(piece) = speech.next().await {
             sound.extend(piece?);

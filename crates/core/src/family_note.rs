@@ -4,9 +4,7 @@
 use std::sync::Arc;
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::{
-    AgentId, ConversationId, FamilyNote, Message, MessageId, PersonId, StoreError, TurnId,
-};
+use anarchy_store::{AgentId, ConversationId, FamilyNote, MessageId, PersonId, StoreError, TurnId};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -166,10 +164,13 @@ impl Messenger {
         };
         let (conversation_id, new) = inner.store.leave_note(note).await?;
         let agent_id = self.agent_id.clone();
-        inner.tell(Event::Message {
-            conversation_id: conversation_id.clone(),
-            message: Box::new(Message::plain(message_id, Some(agent_id), at, text.clone())),
-        });
+        inner.tell_said(
+            conversation_id.clone(),
+            agent_id,
+            message_id,
+            at,
+            text.clone(),
+        );
         if new {
             inner.tell(Event::Workspace);
         }

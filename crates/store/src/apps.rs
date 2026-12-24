@@ -268,6 +268,7 @@ pub(crate) fn errand(
         from: app,
         task,
         outside: true,
+        own: false,
         ceiling: Ceiling {
             autonomy: Autonomy::Read,
             tools: Tools {

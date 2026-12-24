@@ -33,7 +33,7 @@ const DUE_AT_ONCE: u32 = 100;
 
 const COLUMNS: &str = "id, kind, owner, list, title, text, data, day, due_at, zone, repeat,
     remind_at, insist, done_at, version, made_by, conversation_id, created_at, changed_at, stage,
-    agent_id, position, steps_done, steps_total, reason";
+    agent_id, position, steps_done, steps_total, reason, ring";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +83,9 @@ pub struct Item {
     /// Why the agent left it undone: a kind of failure, or `stopped`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Who the bot calls when its time comes, and not only tells.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ring: Option<PersonId>,
 }
 
 /// Steps of a task.
@@ -445,8 +448,8 @@ impl Store {
                 .query_map(params![at, DUE_AT_ONCE], |row| {
                     Ok(DueItem {
                         item: item_of(row)?,
-                        told: row.get(25)?,
-                        first_told: row.get(26)?,
+                        told: row.get(26)?,
+                        first_told: row.get(27)?,
                     })
                 })?
                 .collect::<rusqlite::Result<_>>()?;
@@ -500,11 +503,27 @@ impl Store {
             );
             let waiting = connection
                 .prepare_cached(&sql)?
-                .query_map([], |row| Ok((item_of(row)?, row.get(25)?)))?
+                .query_map([], |row| Ok((item_of(row)?, row.get(26)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(waiting)
         })
         .await
+    }
+
+    /// Notes that the call for this time of a thing is made. `false` when it already was.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn item_rung(&self, id: ItemId, stamp: String) -> Result<bool, StoreError> {
+        let write = move |connection: &Connection| {
+            let sql = "UPDATE items SET rang = ?2 WHERE id = ?1 AND rang IS NOT ?2";
+            let marked = connection
+                .prepare_cached(sql)?
+                .execute(params![id, stamp])?;
+            Ok(marked > 0)
+        };
+        self.writer.write(write).await
     }
 
     /// Notes that the notice of this time was sent.
@@ -791,12 +810,12 @@ fn write_item(connection: &Connection, item: &Item) -> rusqlite::Result<()> {
     let sql = format!(
         "INSERT INTO items ({COLUMNS})
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-            ?19, ?20, ?21, ?22, ?23, ?24, ?25)
+            ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)
         ON CONFLICT (id) DO UPDATE SET kind = ?2, owner = ?3, list = ?4, title = ?5, text = ?6,
             data = ?7, day = ?8, due_at = ?9, zone = ?10, repeat = ?11, remind_at = ?12,
             insist = ?13, done_at = ?14, version = ?15, made_by = ?16, conversation_id = ?17,
             created_at = ?18, changed_at = ?19, stage = ?20, agent_id = ?21, position = ?22,
-            steps_done = ?23, steps_total = ?24, reason = ?25"
+            steps_done = ?23, steps_total = ?24, reason = ?25, ring = ?26"
     );
     connection.prepare_cached(&sql)?.execute(params![
         item.id,
@@ -823,7 +842,8 @@ fn write_item(connection: &Connection, item: &Item) -> rusqlite::Result<()> {
         item.position,
         item.progress.map(|progress| progress.done),
         item.progress.map(|progress| progress.total),
-        item.reason
+        item.reason,
+        item.ring
     ])?;
     Ok(())
 }
@@ -837,7 +857,8 @@ fn delete_item(connection: &Connection, id: &ItemId) -> rusqlite::Result<()> {
 
 /// A new time to be reminded starts the telling over.
 fn reset_clock(connection: &Connection, id: &ItemId) -> rusqlite::Result<()> {
-    let sql = "UPDATE items SET told = 0, first_told = NULL, telling = NULL WHERE id = ?1";
+    let sql = "UPDATE items SET told = 0, first_told = NULL, telling = NULL, rang = NULL
+        WHERE id = ?1";
     connection.prepare_cached(sql)?.execute([id])?;
     Ok(())
 }
@@ -871,6 +892,7 @@ fn item_of(row: &Row<'_>) -> rusqlite::Result<Item> {
             .zip(row.get(23)?)
             .map(|(done, total)| Progress { done, total }),
         reason: row.get(24)?,
+        ring: row.get(25)?,
     })
 }
 

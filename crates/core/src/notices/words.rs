@@ -42,6 +42,7 @@ pub(super) struct Words {
     pub(super) tied: &'static str,
     pub(super) no_conversation: &'static str,
     pub(super) reminder: &'static str,
+    pub(super) calling: &'static str,
     /// Before the time of one that went by.
     pub(super) was_due: &'static str,
     /// How a day and an hour are written.
@@ -223,6 +224,7 @@ const PT: Words = Words {
     tied: "Conectado. Os avisos chegam aqui.",
     no_conversation: "Ainda não há uma conversa para receber esta mensagem.",
     reminder: "Lembrete",
+    calling: "Está ligando para você",
     was_due: "Era para ",
     time: "%d/%m %H:%M",
     done: "Feito",
@@ -340,6 +342,7 @@ const EN: Words = Words {
     tied: "Connected. Notices arrive here.",
     no_conversation: "There is no conversation to take this message yet.",
     reminder: "Reminder",
+    calling: "Is calling you",
     was_due: "It was due ",
     time: "%b %-d, %H:%M",
     done: "Done",

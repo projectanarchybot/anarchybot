@@ -91,7 +91,10 @@ The voice is only downloaded when it is turned on, from who makes it:
 
   Parakeet TDT 0.6B v3, by NVIDIA, under CC BY 4.0, converted for ONNX by the project sherpa-onnx
   Pocket TTS, by Kyutai, the program under the MIT licence and the model under CC BY 4.0
-  The voice "eve", from the VCTK corpus of the University of Edinburgh, under CC BY 4.0
+  The voices "eve", "mary", "vera" and "charles", from the VCTK corpus of the University of
+  Edinburgh, and "alba", by Alba Mackenna, under CC BY 4.0
+  The voices "caro_davy", "peter_yearsley" and "bill_boerst", from voice-zero, and "marius" and
+  "javert", from the voice donations to Unmute, under CC0 1.0
 
 CC BY 4.0: https://creativecommons.org/licenses/by/4.0/legalcode
 """

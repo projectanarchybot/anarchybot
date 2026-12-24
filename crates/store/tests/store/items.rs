@@ -42,6 +42,7 @@ pub(super) fn item(id: &ItemId, owner: Option<&PersonId>, title: &str) -> Item {
         repeat: None,
         remind_at: None,
         insist: false,
+        ring: None,
         done_at: None,
         version: 0,
         made_by: "Nina".to_owned(),

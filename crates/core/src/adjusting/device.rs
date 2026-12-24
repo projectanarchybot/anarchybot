@@ -6,7 +6,7 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
-use anarchy_store::{BrowserId, ConversationId};
+use anarchy_store::{BrowserId, ConversationId, PersonId};
 use serde::Deserialize;
 
 use crate::Core;
@@ -25,10 +25,17 @@ pub struct Look {
     pub menu: Vec<String>,
 }
 
+/// One browser with a tab open.
+#[derive(Debug)]
+struct Open {
+    person: PersonId,
+    look: Look,
+    tabs: HashSet<u64>,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Devices {
-    /// With the tabs of each that are open.
-    open: Mutex<HashMap<BrowserId, (Look, HashSet<u64>)>>,
+    open: Mutex<HashMap<BrowserId, Open>>,
     spoke: Mutex<HashMap<ConversationId, BrowserId>>,
 }
 
@@ -39,12 +46,17 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Devices {
     pub(crate) fn look(&self, browser: &BrowserId) -> Option<Look> {
-        held(&self.open).get(browser).map(|(look, _)| look.clone())
+        held(&self.open).get(browser).map(|open| open.look.clone())
+    }
+
+    /// Whether the person has the app open somewhere.
+    pub(crate) fn present(&self, person: &PersonId) -> bool {
+        held(&self.open).values().any(|open| open.person == *person)
     }
 
     pub(crate) fn change(&self, browser: &BrowserId, change: impl FnOnce(&mut Look)) {
-        if let Some((look, _)) = held(&self.open).get_mut(browser) {
-            change(look);
+        if let Some(open) = held(&self.open).get_mut(browser) {
+            change(&mut open.look);
         }
     }
 
@@ -64,21 +76,23 @@ impl Devices {
 
 impl Core {
     /// A tab says how its browser looks, when it connects and when that changes.
-    pub fn device(&self, browser: BrowserId, tab: u64, look: Look) {
+    pub fn device(&self, person: PersonId, browser: BrowserId, tab: u64, look: Look) {
         let mut open = held(&self.inner.devices.open);
-        let (kept, tabs) = open
-            .entry(browser)
-            .or_insert_with(|| (look.clone(), HashSet::new()));
-        *kept = look;
-        tabs.insert(tab);
+        let kept = open.entry(browser).or_insert_with(|| Open {
+            person: person.clone(),
+            look: look.clone(),
+            tabs: HashSet::new(),
+        });
+        (kept.person, kept.look) = (person, look);
+        kept.tabs.insert(tab);
     }
 
     /// A tab closed: with no tab left, what is of its browser cannot be changed.
     pub fn device_left(&self, browser: &BrowserId, tab: u64) {
         let mut open = held(&self.inner.devices.open);
-        if let Some((_, tabs)) = open.get_mut(browser) {
-            tabs.remove(&tab);
-            if tabs.is_empty() {
+        if let Some(kept) = open.get_mut(browser) {
+            kept.tabs.remove(&tab);
+            if kept.tabs.is_empty() {
                 open.remove(browser);
             }
         }
