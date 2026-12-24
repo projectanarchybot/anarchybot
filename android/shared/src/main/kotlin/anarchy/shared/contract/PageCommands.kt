@@ -13,7 +13,8 @@ internal val PAGE_COMMANDS =
         listOf("correctFact", "restoreFact", "answerProposal", "answerImports", "answerFinding", "importMemory", "revealItemField") +
         listOf("files", "putFileFolder", "removeFileFolder", "moveFile", "fileChanges", "undoCell", "restoreText") +
         listOf("mailAccounts", "addMailAccount", "removeMailAccount", "refreshMail", "mailList", "mailMessage", "mailDrafts") +
-        listOf("putMailDraft", "removeMailDraft", "sendMailDraft", "sortMail", "undoMailSort", "unsubscribeMail", "mailAwaited")
+        listOf("putMailDraft", "removeMailDraft", "sendMailDraft", "sortMail", "undoMailSort", "unsubscribeMail", "mailAwaited") +
+        listOf("routines", "putRoutine", "runRoutine", "removeRoutine", "newCallAddress", "waits", "cancelWait", "writeFrom", "flows")
 
 object PageCommands {
     /** The menu the person already had, kept by the server before it is moved. */
@@ -207,4 +208,30 @@ object PageCommands {
     fun undoMailSort() = plain("undoMailSort")
 
     fun unsubscribeMail(id: String) = plain("unsubscribeMail") { put("id", id) }
+
+    fun routines() = plain("routines")
+
+    fun putRoutine(routine: JsonObject) = plain("putRoutine") { put("routine", routine) }
+
+    fun runRoutine(id: String) = plain("runRoutine") { put("id", id) }
+
+    fun removeRoutine(id: String) = plain("removeRoutine") { put("id", id) }
+
+    /** A new address to call a routine at, told once. */
+    fun newCallAddress(id: String) = plain("newCallAddress") { put("id", id) }
+
+    fun waits() = plain("waits")
+
+    fun flows() = plain("flows")
+
+    fun cancelWait(id: String) = plain("cancelWait") { put("id", id) }
+
+    /** `what` is `routine` or `automation`: a sentence that fills the form, and changes nothing. */
+    fun writeFrom(
+        what: String,
+        sentence: String,
+    ) = plain("writeFrom") {
+        put("what", what)
+        put("sentence", sentence)
+    }
 }

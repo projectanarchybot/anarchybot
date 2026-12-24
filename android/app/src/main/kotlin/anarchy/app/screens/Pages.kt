@@ -5,13 +5,18 @@ import anarchy.app.MainActivity
 import anarchy.app.graph
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.Say
+import anarchy.shared.contract.Agent
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.BotFace
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.named
 import anarchy.shared.state.TeamState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,9 +24,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -38,6 +45,7 @@ fun PageScreen(
         "sobre" -> AboutScreen(activity, state, way)
         "arquivos" -> FilesScreen(activity, state, way)
         "email" -> if (place.arg.isEmpty()) MailScreen(activity, state, way) else LetterScreen(activity, state, way, place.arg)
+        "rotinas" -> if (place.arg.isEmpty()) RoutinesScreen(activity, state, way) else RoutineScreen(activity, state, way, place.arg)
         else -> way.back()
     }
 }
@@ -115,4 +123,18 @@ fun askHelper(
 ) {
     val helper = state.bots.firstOrNull()
     way.go(if (helper == null) Place.New() else Place.Chat(null, listOf(helper.id), start))
+}
+
+/** The face of a bot and, beside it, what is said of something of its own. */
+@Composable
+fun Faced(
+    bot: Agent,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    after: @Composable () -> Unit = {},
+    said: @Composable ColumnScope.() -> Unit,
+) = Row(modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    BotFace(bot.shape, LocalColors.current.named(bot.color), size = size)
+    Column(Modifier.weight(1f), content = said)
+    after()
 }

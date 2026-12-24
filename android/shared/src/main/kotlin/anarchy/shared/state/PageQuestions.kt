@@ -47,4 +47,8 @@ object PageQuestions {
     val mailAwaited = Question("mailAwaited", "mailAwaited", PageCommands.mailAwaited())
 
     fun mailMessage(id: String) = Question("mailMessage:$id", "mailMessage", PageCommands.mailMessage(id))
+
+    val routines = Question("routines", "routines", PageCommands.routines())
+    val waits = Question("waits", "waits", PageCommands.waits())
+    val flows = Question("flows", "flows", PageCommands.flows())
 }

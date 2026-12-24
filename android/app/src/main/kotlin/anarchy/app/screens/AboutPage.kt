@@ -27,11 +27,9 @@ import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.PageWords
 import anarchy.shared.generated.Words
-import anarchy.shared.look.BotFace
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
-import anarchy.shared.look.named
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
@@ -409,12 +407,9 @@ private fun ProposalAsked(
     fun answer(keep: Boolean) = activity.graph.tell { write(PageCommands.answerProposal(proposal.id, keep, everyone = keep)) }
 
     Card(edge = colors.orange) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            BotFace(bot.shape, colors.named(bot.color), size = 44.dp)
-            Column(Modifier.weight(1f)) {
-                Say(proposal.title ?: pages.about_mayRemember, size = LetterSizes.s16, weight = FontWeight.SemiBold)
-                Say(proposal.text)
-            }
+        Faced(bot, 44.dp) {
+            Say(proposal.title ?: pages.about_mayRemember, size = LetterSizes.s16, weight = FontWeight.SemiBold)
+            Say(proposal.text)
         }
         if (state.participates) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {

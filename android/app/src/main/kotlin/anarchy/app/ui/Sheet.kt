@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -141,6 +142,8 @@ fun Confirm(
     confirm: String,
     onConfirm: () -> Unit,
     onClose: () -> Unit,
+    /** What staying is called, where "cancel" would not say it. */
+    stay: String? = null,
 ) = Sheet(title, onClose, titled = false) {
     val colors = LocalColors.current
     Icon(art, colors.red, size = 44.dp)
@@ -150,7 +153,7 @@ fun Confirm(
         onClose()
         onConfirm()
     }, Modifier.fillMaxWidth(), Look.Danger)
-    Button(LocalWords.current.cancel, onClose, Modifier.fillMaxWidth(), Look.Quiet)
+    Button(stay ?: LocalWords.current.cancel, onClose, Modifier.fillMaxWidth(), Look.Quiet)
 }
 
 /** Asks for a name, or for another one, as web/src/ui/NameDialog.svelte. */
@@ -169,5 +172,29 @@ fun NameSheet(
             onClose()
             save(typed.trim())
         }, Modifier.testTag("nameSave"), enabled = typed.isNotBlank())
+    }
+}
+
+/** One of a few, shown as what is chosen: a touch opens them all, as a list of the web. */
+@Composable
+fun Pick(
+    name: String,
+    options: List<Pair<String, String>>,
+    chosen: String,
+    modifier: Modifier = Modifier,
+    choose: (String) -> Unit,
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val shown = options.find { it.first == chosen }?.second.orEmpty()
+    Button(shown.ifEmpty { name }, { open = true }, modifier.fillMaxWidth().semantics { contentDescription = "$name: $shown" })
+    if (open) {
+        Sheet(name, { open = false }) {
+            options.forEach { (value, text) ->
+                Option(text, value == chosen, {
+                    choose(value)
+                    open = false
+                })
+            }
+        }
     }
 }

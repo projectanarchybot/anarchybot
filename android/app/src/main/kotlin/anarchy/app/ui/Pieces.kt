@@ -337,12 +337,33 @@ fun Switch(
             Say(label)
             if (note.isNotEmpty()) Say(note, size = LetterSizes.s13, color = colors.muted)
         }
-        // As web/src/ui/Switch.svelte, in both themes.
-        Box(
-            Modifier.size(width = 44.dp, height = 26.dp).background(if (on) colors.blue else colors.outline, CircleShape).padding(3.dp),
-            if (on) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.size(20.dp).background(Color.White, CircleShape)) }
+        Knob(on)
     }
+}
+
+/** The switch alone, where what it turns is drawn beside it: `label` is only said. */
+@Composable
+fun Toggle(
+    label: String,
+    on: Boolean,
+    enabled: Boolean,
+    change: (Boolean) -> Unit,
+) = Box(
+    Modifier
+        .size(48.dp)
+        .toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = change)
+        .semantics { contentDescription = label },
+    Alignment.Center,
+) { Knob(on) }
+
+/** As web/src/ui/Switch.svelte, in both themes. */
+@Composable
+private fun Knob(on: Boolean) {
+    val colors = LocalColors.current
+    Box(
+        Modifier.size(width = 44.dp, height = 26.dp).background(if (on) colors.blue else colors.outline, CircleShape).padding(3.dp),
+        if (on) Alignment.CenterEnd else Alignment.CenterStart,
+    ) { Box(Modifier.size(20.dp).background(Color.White, CircleShape)) }
 }
 
 /** A short word on a soft ground, as web/src/ui/Tag.svelte. */

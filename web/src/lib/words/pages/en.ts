@@ -384,7 +384,7 @@ const en: PageWords = {
     everyDay: (time) => `Every day at ${time}`,
     weekdays: (time) => `Monday to Friday at ${time}`,
     oneDay: (day, _weekend, time) => `Every ${day} at ${time}`,
-    someDays: (days, time) => `${days} at ${time}`,
+    someDays: (listed, time) => `${listed} at ${time}`,
     monthly: (day, time) => `Day ${day} at ${time}`,
     everyHours: (n) => (n === 1 ? 'Every hour' : `Every ${n} hours`),
     everyMinutes: (n) => `Every ${n} minutes`,

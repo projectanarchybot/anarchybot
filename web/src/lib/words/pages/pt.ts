@@ -385,7 +385,7 @@ const pt = {
     everyDay: (time: string) => `Todo dia, às ${time}`,
     weekdays: (time: string) => `De segunda a sexta, às ${time}`,
     oneDay: (day: string, weekend: boolean, time: string) => `${weekend ? 'Todo' : 'Toda'} ${day}, às ${time}`,
-    someDays: (days: string, time: string) => `${days}, às ${time}`,
+    someDays: (listed: string, time: string) => `${listed}, às ${time}`,
     monthly: (day: number, time: string) => `Dia ${day}, às ${time}`,
     everyHours: (n: number) => (n === 1 ? 'A cada hora' : `A cada ${n} horas`),
     everyMinutes: (n: number) => `A cada ${n} minutos`,

@@ -183,7 +183,7 @@ fun Markdown(
 
 @Suppress("DEPRECATION")
 @Composable
-private fun CodeBlock(text: String) {
+internal fun CodeBlock(text: String) {
     val clipboard = LocalClipboardManager.current
     Row(
         Modifier.fillMaxWidth().background(LocalColors.current.field, RoundedCornerShape(14.dp)),

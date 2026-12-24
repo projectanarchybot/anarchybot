@@ -544,6 +544,8 @@ class Session(
 
         val FILE_WRITES = setOf("putFileFolder", "removeFileFolder", "moveFile")
 
+        val ROUTINE_WRITES = setOf("putRoutine", "runRoutine", "removeRoutine")
+
         /** The writes each kind of answer shows. */
         val SHOWS =
             mapOf(
@@ -556,6 +558,8 @@ class Session(
                 "facts" to MEMORY_WRITES,
                 "memory" to MEMORY_WRITES,
                 "findings" to MEMORY_WRITES,
+                "routines" to ROUTINE_WRITES,
+                "waits" to setOf("cancelWait"),
                 "fileList" to FILE_WRITES,
                 "fileChanges" to setOf("undoCell", "restoreText"),
             )
