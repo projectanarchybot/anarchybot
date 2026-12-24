@@ -154,9 +154,12 @@ fun HealthScreen(
         if (nothing && state.participates) {
             item {
                 val names = pages.things_healthExamples_name
-                Examples(pages.things_examplesTitle, state, names.zip(pages.things_healthExamples_detail)) { name ->
-                    val kind = pages.things_healthExamples_kind[names.indexOf(name)]
-                    add(kind, Begun(if (kind == "health") "" else name))
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    Heading(pages.things_examplesTitle)
+                    Examples(state, names.zip(pages.things_healthExamples_detail)) { name ->
+                        val kind = pages.things_healthExamples_kind[names.indexOf(name)]
+                        add(kind, Begun(if (kind == "health") "" else name))
+                    }
                 }
             }
         }

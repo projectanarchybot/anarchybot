@@ -185,8 +185,11 @@ fun MoneyScreen(
         if (nothing && state.participates) {
             item {
                 val names = pages.things_moneyExamples_name
-                Examples(pages.things_examplesTitle, state, names.zip(pages.things_moneyExamples_detail)) { name ->
-                    add(pages.things_moneyExamples_kind[names.indexOf(name)], Begun(name))
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    Heading(pages.things_examplesTitle)
+                    Examples(state, names.zip(pages.things_moneyExamples_detail)) { name ->
+                        add(pages.things_moneyExamples_kind[names.indexOf(name)], Begun(name))
+                    }
                 }
             }
         }

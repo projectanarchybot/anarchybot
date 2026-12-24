@@ -85,6 +85,9 @@ data class TeamState(
 
     val assistantId: String? get() = mode?.assistantId
 
+    /** How the person asked to be called, when they did. */
+    val callsMe: String? get() = mode?.callsMe
+
     val myName: String
         get() =
             home?.callsMe?.takeIf { it.isNotEmpty() }

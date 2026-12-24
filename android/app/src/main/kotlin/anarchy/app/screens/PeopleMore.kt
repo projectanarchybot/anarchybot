@@ -19,7 +19,6 @@ import anarchy.app.ui.Title
 import anarchy.app.ui.dayPicker
 import anarchy.app.ui.shortDay
 import anarchy.shared.contract.Command
-import anarchy.shared.contract.Commands
 import anarchy.shared.contract.MailAccount
 import anarchy.shared.contract.NamedRole
 import anarchy.shared.contract.PageCommands
@@ -64,10 +63,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.time.LocalDate
 import java.time.LocalTime
@@ -100,6 +97,15 @@ internal fun CopyLink(
     }, Modifier.fillMaxWidth())
 }
 
+/** The name the person goes by, as web/src/lib/app.svelte.ts says it. */
+private fun myName(state: TeamState): String =
+    state.callsMe?.takeIf { it.isNotEmpty() }
+        ?: state.workspace
+            ?.people
+            ?.find { it.id == state.me }
+            ?.name
+            .orEmpty()
+
 /** What goes with a link just made: it is sent from here when there is where to send it from. */
 @Composable
 internal fun InviteMail(
@@ -126,31 +132,12 @@ internal fun InviteMail(
                 put("account", from)
                 put("to", JsonArray(listOf(JsonPrimitive(address))))
                 put("subject", pages.people_mailSubject)
-                put(
-                    "text",
-                    pages.people_mailText(
-                        state.workspace
-                            ?.me
-                            ?.name
-                            .orEmpty(),
-                        link,
-                    ),
-                )
+                put("text", pages.people_mailText(myName(state), link))
             }
         activity.graph.tell {
-            askOnce(PageCommands.putMailDraft(draft)) { answer ->
-                val kept = answer.body["mailDraft"] as? JsonObject
-                val id = kept?.let(::draftId)
-                val changedAt = (kept?.get("changedAt") as? JsonPrimitive)?.longOrNull
-                if (id == null || changedAt == null) {
-                    busy = false
-                    failed = w.refusal[answer.reason] ?: answer.error.orEmpty()
-                } else {
-                    askOnce(Commands.sendMailDraft(id, changedAt, null)) { gone ->
-                        busy = false
-                        if (gone.error == null) sent = true else failed = w.refusal[gone.reason] ?: gone.error.orEmpty()
-                    }
-                }
+            sendNewDraft(draft, null, w, {}) { failure ->
+                busy = false
+                if (failure == null) sent = true else failed = failure
             }
         }
     }

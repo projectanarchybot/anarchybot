@@ -71,7 +71,11 @@ fun todayOf(
     return routines
         .filter { it.on && runsOn(it.`when`, date) }
         .map { routine ->
-            val written = routine.`when`.at.split(':').map { it.toIntOrNull() ?: 0 }
+            val written =
+                routine.`when`
+                    .at
+                    .split(':')
+                    .map { it.toIntOrNull() ?: 0 }
             val hours = written.getOrElse(0) { 0 }
             val minutes = written.getOrElse(1) { 0 }
             Moment(routine.id, routine.name, routine.agentId, hours * HOUR + minutes, routineState(routine, now))

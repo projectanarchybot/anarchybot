@@ -59,9 +59,13 @@ internal fun FormCard(
         val day = runCatching { LocalDate.parse(value) }.getOrNull() ?: return value
         val arrived = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
         val near = day.year == arrived.year && day.month == arrived.month
-        val written = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val written =
+            day
+                .atStartOfDay(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
         val weekday = day.dayOfWeek.getDisplayName(TextStyle.FULL, w.locale)
-        return pages.flowForm_onDay(weekday, day.dayOfMonth.toString(), w.monthSaid(written, at), near)
+        return pages.flowForm_onDay(weekday, day.dayOfMonth.toString(), w.monthSaid(written, arrived), near)
     }
 
     Card(radius = 24.dp, padding = 20.dp, spacing = 14.dp) {
