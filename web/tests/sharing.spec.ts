@@ -39,6 +39,8 @@ test('the whole team is taken in one file, without those left out', async ({ pag
   await page.getByRole('button', { name: 'Mandar o time' }).click()
   const dialog = page.getByRole('dialog', { name: 'Quem vai no arquivo?' })
   const bots = dialog.getByRole('checkbox')
+  // A count does not wait for the list, which comes after the window.
+  await expect(bots.first()).toBeVisible()
   const all = await bots.count()
   expect(all).toBeGreaterThan(1)
   // All go at first.
