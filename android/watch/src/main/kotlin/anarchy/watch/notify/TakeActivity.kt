@@ -2,10 +2,8 @@
 // make the watch listen.
 package anarchy.watch.notify
 
-import anarchy.watch.MainActivity
 import anarchy.watch.graph
 import android.app.Activity
-import android.content.Intent
 import android.os.Bundle
 
 class TakeActivity : Activity() {
@@ -13,8 +11,8 @@ class TakeActivity : Activity() {
         super.onCreate(savedInstanceState)
         graph.answering = intent.getStringExtra(RING)
         Notices.rang(this)
-        val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        startActivity(Intent(this, MainActivity::class.java).addFlags(flags))
+        // As a touch on its icon: the app comes to the front as it was.
+        startActivity(requireNotNull(packageManager.getLaunchIntentForPackage(packageName)))
         finish()
     }
 

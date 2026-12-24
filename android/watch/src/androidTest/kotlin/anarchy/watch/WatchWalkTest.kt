@@ -615,8 +615,7 @@ class WatchWalkTest : Walk() {
         await(hasContentDescription(words.app_watch_hangUp))
         waitOnScreen("the server did not take the call") { graph.live?.since != null }
         hangUp()
-        val id = requireNotNull(held(group)) { "no meeting was marked" }.id
-        tell(Command("meetingEnd", buildJsonObject { put("id", id) }))
+        assertTrue("no meeting was marked", held(group) != null)
         open(Page.Home)
     }
 
@@ -661,7 +660,6 @@ class WatchWalkTest : Walk() {
         await(hasContentDescription(words.app_watch_hangUp))
         waitOnScreen("no call after the meeting was over") { graph.live?.since != null }
         hangUp()
-        tell(Command("meetingEnd", buildJsonObject { put("id", requireNotNull(held(group)).id) }))
     }
 
     /**
