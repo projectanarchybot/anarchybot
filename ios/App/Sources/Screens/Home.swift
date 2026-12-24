@@ -6,11 +6,11 @@ import SwiftUI
 private let greeting = LetterSize(24, 30)
 
 struct Home: View {
-    @Environment(\.words) private var words
-    @Environment(\.locale) private var locale
+    @Environment(\.words) var words
+    @Environment(\.locale) var locale
     let graph: Graph
     let way: Way
-    @State private var draft = ""
+    @State var draft = ""
 
     var body: some View {
         let team = graph.team
@@ -47,11 +47,11 @@ struct Home: View {
     }
 
     private func header(_ team: TeamState, bots: [Agent], requests: Int) -> some View {
-        let now = now()
-        let working = bots.filter { [.working, .thinking].contains(team.stateOf($0.id, now: now)) }.count
+        let time = now()
+        let working = bots.filter { [.working, .thinking].contains(team.stateOf($0.id, now: time)) }.count
         return HStack(spacing: 14) {
             if let main = bots.first {
-                BotFace(shape: main.shape, tone: tone(main.color), size: 60, state: team.stateOf(main.id, now: now))
+                BotFace(shape: main.shape, tone: tone(main.color), size: 60, state: team.stateOf(main.id, now: time))
             }
             VStack(alignment: .leading, spacing: 0) {
                 Title(

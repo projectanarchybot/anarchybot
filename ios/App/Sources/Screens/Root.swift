@@ -32,7 +32,7 @@ final class Way {
 
 struct Root: View {
     let graph: Graph
-    @Environment(\.scenePhase) private var phase
+    @Environment(\.scenePhase) var phase
 
     var body: some View {
         ZStack {

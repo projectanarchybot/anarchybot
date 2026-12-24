@@ -14,7 +14,7 @@ extension Session {
 }
 
 struct Pill: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     let agent: Agent
     let activity: Activity
     let act: () -> Void
@@ -105,7 +105,7 @@ private struct Watch: View {
 
 /// Said while the server is not there: what is written waits, and a touch tries at once.
 struct Offline: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     let graph: Graph
     var retry = true
 

@@ -7,8 +7,8 @@ import SwiftUI
 private let worthSaying = Duration.milliseconds(400)
 
 struct MessageRow: View {
-    @Environment(\.words) private var words
-    @Environment(\.locale) private var locale
+    @Environment(\.words) var words
+    @Environment(\.locale) var locale
     let graph: Graph
     let message: Message
     /// Nobody when the person wrote it.

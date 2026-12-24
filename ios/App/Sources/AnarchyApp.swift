@@ -2,15 +2,18 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-private final class Delegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+private final class Delegate: NSObject, UIApplicationDelegate {
     func application(
         _: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         return true
     }
+}
 
-    nonisolated func userNotificationCenter(
+/// On the main thread, where the system wants to be told that the touch was dealt with.
+extension Delegate: @preconcurrency UNUserNotificationCenterDelegate {
+    func userNotificationCenter(
         _: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
         let conversationId = response.notification.request.identifier
@@ -22,7 +25,7 @@ private final class Delegate: NSObject, UIApplicationDelegate, UNUserNotificatio
 @main
 struct AnarchyApp: App {
     @UIApplicationDelegateAdaptor private var delegate: Delegate
-    @Environment(\.scenePhase) private var phase
+    @Environment(\.scenePhase) var phase
 
     var body: some Scene {
         WindowGroup {

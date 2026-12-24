@@ -6,17 +6,17 @@ import SwiftUI
 private let digits = 6
 
 struct Entrance: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     let graph: Graph
     let expired: Bool
-    @State private var written = ""
-    @State private var code = ""
-    @State private var wrong = ""
-    @State private var busy = false
-    @State private var scanning = false
+    @State var written = ""
+    @State var code = ""
+    @State var wrong = ""
+    @State var busy = false
+    @State var scanning = false
     /// An address whose certificate the person has yet to compare, and its print.
-    @State private var unknown: (place: Place, pairing: Bool, print: String)?
-    @State private var trusted: String?
+    @State var unknown: (place: Place, pairing: Bool, print: String)?
+    @State var trusted: String?
 
     var body: some View {
         if scanning {

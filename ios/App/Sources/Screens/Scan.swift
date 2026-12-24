@@ -6,7 +6,7 @@ import SwiftUI
 import UIKit
 
 struct Scan: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     /// What was read, or nothing when the person would rather type.
     let done: (String?) -> Void
 

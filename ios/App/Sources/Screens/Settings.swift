@@ -3,10 +3,10 @@ import AnarchyShared
 import SwiftUI
 
 struct Settings: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     let graph: Graph
-    @State private var leaving = false
-    @State private var denied = false
+    @State var leaving = false
+    @State var denied = false
 
     var body: some View {
         VStack(spacing: 0) {

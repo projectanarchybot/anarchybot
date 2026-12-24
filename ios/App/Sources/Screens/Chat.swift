@@ -6,17 +6,17 @@ import SwiftUI
 private let end = "end"
 
 struct Chat: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     let graph: Graph
     /// Nothing until the first message of a new conversation.
     @State var id: String?
     let agentIds: [String]
-    @State private var draft = ""
+    @State var draft = ""
     /// Whether what is written while a bot works waits its turn instead of being said at once.
-    @State private var after = false
-    @State private var listing = false
+    @State var after = false
+    @State var listing = false
     /// The first message before older ones were asked for, to stay where one was reading.
-    @State private var oldest: String?
+    @State var oldest: String?
 
     private var conversation: Conversation? { id.flatMap { graph.team.conversations[$0] } }
 

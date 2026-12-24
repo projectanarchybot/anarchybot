@@ -3,15 +3,15 @@ import AnarchyShared
 import SwiftUI
 
 struct NewBot: View {
-    @Environment(\.words) private var words
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) var words
+    @Environment(\.dismiss) var dismiss
     let graph: Graph
-    @State private var name = ""
-    @State private var does = ""
-    @State private var shape = ""
-    @State private var color = ""
-    @State private var sending = false
-    @State private var failed = ""
+    @State var name = ""
+    @State var does = ""
+    @State var shape = ""
+    @State var color = ""
+    @State var sending = false
+    @State var failed = ""
 
     var body: some View {
         VStack(spacing: 0) {

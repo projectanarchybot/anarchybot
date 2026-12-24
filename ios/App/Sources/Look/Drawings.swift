@@ -185,7 +185,7 @@ private func wavePoint(_ part: Double) -> (light: Double, rise: Double) {
 
 /// Three dots that rise and light one after the other: the sign of an answer on its way.
 struct Dots: View {
-    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.accessibilityReduceMotion) var still
     let size: Double
 
     var body: some View {

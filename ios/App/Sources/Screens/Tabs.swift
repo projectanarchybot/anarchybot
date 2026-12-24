@@ -5,7 +5,7 @@ import SwiftUI
 private let tabs: [(key: String, tab: Tab)] = [("inicio", .home), ("conversas", .chats), ("apps", .apps)]
 
 struct Tabs: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     let way: Way
     let waiting: Int
 

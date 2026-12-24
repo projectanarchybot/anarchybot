@@ -24,10 +24,10 @@ private struct Contacts {
 }
 
 struct Chats: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     let graph: Graph
     let way: Way
-    @State private var search = ""
+    @State var search = ""
 
     var body: some View {
         let team = graph.team

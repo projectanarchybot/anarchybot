@@ -52,7 +52,7 @@ private struct Lettered: ViewModifier {
     let mono: Bool
 
     func body(content: Content) -> some View {
-        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(chosen))
+        let traits = UITraitCollection { $0.preferredContentSizeCategory = UIContentSizeCategory(chosen) }
         let metrics = UIFontMetrics(forTextStyle: .body)
         let variation = UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String)
         let descriptor = UIFontDescriptor(fontAttributes: [

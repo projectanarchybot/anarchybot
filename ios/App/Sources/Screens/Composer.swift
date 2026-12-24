@@ -4,12 +4,12 @@ import SwiftUI
 
 /// Without a conversation there is nowhere yet for a file to go and no button for one.
 struct AskBox: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     @Binding var text: String
     var conversationId: String?
     var graph: Graph?
     let send: () -> Void
-    @State private var attaching = false
+    @State var attaching = false
 
     var body: some View {
         VStack(spacing: 8) {

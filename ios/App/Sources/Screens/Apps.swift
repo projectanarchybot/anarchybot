@@ -3,7 +3,7 @@ import AnarchyShared
 import SwiftUI
 
 struct Apps: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     let graph: Graph
     let way: Way
 

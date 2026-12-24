@@ -37,14 +37,14 @@ extension Attached: Transferable {
 }
 
 struct AttachMenu: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     let graph: Graph
     let conversationId: String
     let done: () -> Void
-    @State private var photos: [PhotosPickerItem] = []
-    @State private var browsing = false
-    @State private var filming = false
-    @State private var denied = false
+    @State var photos: [PhotosPickerItem] = []
+    @State var browsing = false
+    @State var filming = false
+    @State var denied = false
 
     var body: some View {
         Card {

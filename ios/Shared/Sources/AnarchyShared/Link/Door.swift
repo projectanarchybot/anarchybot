@@ -19,7 +19,7 @@ public struct Server: Codable, Sendable, Equatable {
     }
 }
 
-public enum Entry: Sendable, Equatable {
+public enum Knock: Sendable, Equatable {
     case entered(Server)
     case wrong
     case locked(seconds: Int)
@@ -68,7 +68,7 @@ public final class Door: Sendable {
     }
 
     /// With the six digits the program shows.
-    public func enter(_ place: Place, code: String) async -> Entry {
+    public func enter(_ place: Place, code: String) async -> Knock {
         guard var knock = request(place.origin, "/session") else { return .unreachable }
         knock.httpMethod = "POST"
         knock.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -77,12 +77,12 @@ public final class Door: Sendable {
     }
 
     /// With the link of "Entrar em outro aparelho", which its drawing carries.
-    public func follow(_ place: Place) async -> Entry {
+    public func follow(_ place: Place) async -> Knock {
         guard let knock = request(place.origin, place.path) else { return .unreachable }
         return await answer(to: knock, at: place)
     }
 
-    private func answer(to knock: URLRequest, at place: Place) async -> Entry {
+    private func answer(to knock: URLRequest, at place: Place) async -> Knock {
         do {
             let (_, response) = try await session.data(for: knock)
             guard let response = response as? HTTPURLResponse else { return .unreachable }

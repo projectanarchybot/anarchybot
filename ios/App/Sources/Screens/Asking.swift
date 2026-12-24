@@ -26,7 +26,7 @@ private struct CommandBox: View {
 
 /// Sends the answer once, and lets it be chosen again when the server does not take it.
 @MainActor @Observable
-private final class Answer {
+final class Answer {
     private(set) var sent = false
     private(set) var failed = ""
 
@@ -103,11 +103,11 @@ private struct RequestCard: View {
 
 /// The same request inside its conversation.
 struct ApprovalCard: View {
-    @Environment(\.words) private var words
+    @Environment(\.words) var words
     let graph: Graph
     let name: String
     let approval: Approval
-    @State private var answer = Answer()
+    @State var answer = Answer()
 
     var body: some View {
         let step = approval.kind == "step"

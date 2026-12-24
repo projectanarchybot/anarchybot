@@ -61,7 +61,8 @@ public final class Session: Listener {
         watchers[id] = continuation
         continuation.yield(state)
         continuation.onTermination = { [weak self] _ in
-            Task { @TeamActor in self?.watchers[id] = nil }
+            guard let self else { return }
+            Task { @TeamActor in self.watchers[id] = nil }
         }
         return stream
     }

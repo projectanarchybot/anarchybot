@@ -9,7 +9,7 @@ private func line(_ text: String) -> AttributedString {
     var read = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     for run in read.runs where run.link != nil {
         read[run.range].foregroundColor = Tint.blueInk
-        read[run.range].underlineStyle = .single
+        read[run.range].underlineStyle = Text.LineStyle.single
     }
     return read
 }

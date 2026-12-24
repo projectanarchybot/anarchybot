@@ -30,7 +30,7 @@ struct PillButton: View {
     var wide = false
     let action: () -> Void
 
-    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isEnabled) var enabled
 
     var body: some View {
         Button(action: action) {
@@ -130,8 +130,8 @@ struct PillField: View {
 
 /// The bar on top of a screen that was opened from another.
 struct Header<Actions: View>: View {
-    @Environment(\.words) private var words
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.words) var words
+    @Environment(\.dismiss) var dismiss
     let title: String
     var under = ""
     @ViewBuilder var actions: Actions

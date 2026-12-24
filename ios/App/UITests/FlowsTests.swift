@@ -11,8 +11,8 @@ private let portuguese = ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
 
 @MainActor
 final class FlowsTests: XCTestCase {
-    private let app = XCUIApplication()
-    private let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    private lazy var app = XCUIApplication()
+    private lazy var system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     private let said = words(for: "pt")
 
     private func server() throws -> (port: UInt16, code: String) {

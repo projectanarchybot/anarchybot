@@ -54,24 +54,23 @@ final class Graph {
     var words: any Words { AnarchyShared.words(for: choices.language) }
 
     private init() {
-        network.pathUpdateHandler = { [weak self] path in
+        network.pathUpdateHandler = { path in
             guard path.status == .satisfied else { return }
-            Task { @MainActor in self?.tell { $0.retryNow() } }
+            Task { @MainActor in Graph.shared.tell { $0.retryNow() } }
         }
         network.start(queue: .global(qos: .utility))
     }
 
     func begin() async {
-        let task =
-            beginning
-            ?? Task {
+        if beginning == nil {
+            beginning = Task {
                 // What was attached the last time has gone or never will.
                 try? FileManager.default.removeItem(at: Attached.folder)
                 if let server = Keeper.server() { await open(server) }
                 ready = true
             }
-        beginning = task
-        await task.value
+        }
+        await beginning?.value
     }
 
     private func opened() async -> SqliteStore? {

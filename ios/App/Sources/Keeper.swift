@@ -4,9 +4,9 @@ import AnarchyShared
 import Foundation
 import Security
 
-private let entry: [String: Any] = [
-    kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "anarchy-entry",
-]
+private var entry: [String: Any] {
+    [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "anarchy-entry"]
+}
 private let launched = "launched"
 
 enum Keeper {
