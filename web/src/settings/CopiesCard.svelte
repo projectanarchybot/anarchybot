@@ -85,7 +85,6 @@
             <p class="text-13 text-muted">{t.elsewhere.size(fileSize(copies.sentBytes ?? 0))}</p>
           {/if}
         </div>
-        <Button look="quiet" class="h-9 px-2.5 max-mid:h-11" onclick={() => (setting = copies?.kind)}>{t.tight.change}</Button>
       </div>
     {/if}
     {#if copies.takes}

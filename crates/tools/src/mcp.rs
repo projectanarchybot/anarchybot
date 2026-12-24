@@ -501,6 +501,7 @@ mod tests {
                 name: name.to_owned(),
                 description: Some("d".repeat(3_000)),
                 input_schema: schema,
+                meta: Value::Null,
             }
             .into_tool()
         };

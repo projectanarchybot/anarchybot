@@ -16,7 +16,10 @@ use axum::{
 };
 use tokio::task::spawn_blocking;
 
-use super::send::{DONE, PART};
+use super::{
+    pack::inside,
+    send::{DONE, PART},
+};
 use crate::{App, access, apps, space};
 
 /// The most one object may be.
@@ -113,13 +116,9 @@ fn listed(folder: &FilePath) -> io::Result<String> {
 }
 
 fn names(folder: &FilePath) -> io::Result<Vec<String>> {
-    match fs::read_dir(folder) {
-        Ok(entries) => entries
-            .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
-            .collect(),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(error) => Err(error),
-    }
+    let held = inside(folder)?;
+    let names = held.iter().filter_map(|one| one.file_name()?.to_str());
+    Ok(names.map(str::to_owned).collect())
 }
 
 /// `GET /copies/{stamp}/{object}`.

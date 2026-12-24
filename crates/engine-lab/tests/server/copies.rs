@@ -6,7 +6,7 @@ use anarchy_server::{CopyFrom, restore_elsewhere};
 use engine_lab::FakeBucket;
 use tokio::time::{sleep, timeout};
 
-use super::{care::care, *};
+use super::{backups::conversations_of, care::care, *};
 
 /// Waits until the screen would tell this about the copies.
 async fn copies_where(tab: &mut Tab, matches: impl Fn(&Value) -> bool) -> Result<Value> {
@@ -27,6 +27,15 @@ async fn key_of_the_copies(tab: &mut Tab) -> Result<String> {
     Ok(made["key"].as_str().context("no key")?.to_owned())
 }
 
+/// A team with one conversation, a backup of it, and a key to lock its copies with.
+async fn team_with_a_backup() -> Result<(Team, String, String)> {
+    let mut team = Team::start().await?;
+    let (kept, _) = team.answered("echo um").await?;
+    team.tab.settings(json!({"type": "backUp"})).await?;
+    let locked_with = key_of_the_copies(&mut team.tab).await?;
+    Ok((team, kept, locked_with))
+}
+
 /// Throws the data away and brings it back from the copy, which must hold `kept`.
 async fn thrown_away_and_back(team: Team, from: CopyFrom, kept: &str) -> Result<()> {
     let Team { running, tab, .. } = team;
@@ -43,13 +52,7 @@ async fn thrown_away_and_back(team: Team, from: CopyFrom, kept: &str) -> Result<
     assert!(aside.is_none(), "there was nothing to keep aside");
     let running = Running::over(folders, PING_EVERY).await?;
     let tab = running.tab().await?;
-    let ids: Vec<_> = tab.workspace["conversations"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|one| one["id"].as_str())
-        .collect();
-    assert_eq!(ids, [kept]);
+    assert_eq!(conversations_of(&tab), [kept]);
     running.server.shutdown().await;
     Ok(())
 }
@@ -65,10 +68,7 @@ async fn a_copy_kept_by_another_server_brings_back_an_empty_one() -> Result<()> 
     let taken = care(&mut keeping, json!({"type": "acceptCopies", "on": true})).await?;
     let server_key = taken["key"].as_str().context("no key")?.to_owned();
     let address = taken["address"].as_str().context("no address")?.to_owned();
-    let mut team = Team::start().await?;
-    let (kept, _) = team.answered("echo um").await?;
-    team.tab.settings(json!({"type": "backUp"})).await?;
-    let locked_with = key_of_the_copies(&mut team.tab).await?;
+    let (mut team, kept, locked_with) = team_with_a_backup().await?;
     let set = json!({"type": "setCopies", "kind": "server", "address": address,
         "secret": "wrong", "lockedWith": locked_with});
 
@@ -104,10 +104,7 @@ async fn a_copy_kept_by_another_server_brings_back_an_empty_one() -> Result<()> 
 #[tokio::test]
 async fn a_bucket_keeps_the_last_seven_and_a_cut_send_goes_on() -> Result<()> {
     let bucket = FakeBucket::start().await?;
-    let mut team = Team::start().await?;
-    let (kept, _) = team.answered("echo um").await?;
-    team.tab.settings(json!({"type": "backUp"})).await?;
-    let locked_with = key_of_the_copies(&mut team.tab).await?;
+    let (mut team, kept, locked_with) = team_with_a_backup().await?;
     // Everything but what says it is whole gets there.
     bucket.refuse("done");
     let set = json!({"type": "setCopies", "kind": "bucket", "address": bucket.address(),

@@ -118,15 +118,16 @@ impl Place {
     ///
     /// Fails when the place does not give it, or it is longer.
     pub async fn get(&self, name: &str, limit: usize) -> Result<Vec<u8>, PlaceError> {
-        let answer = self.ask(Method::GET, &self.object(name), "", Bytes::new(), limit);
-        answer.await
+        self.ask(Method::GET, &self.object(name), "", Bytes::new(), limit)
+            .await
     }
 
     /// # Errors
     ///
     /// Fails when the place does not take it away.
     pub async fn delete(&self, name: &str) -> Result<(), PlaceError> {
-        let done = self.ask(Method::DELETE, &self.object(name), "", Bytes::new(), 0);
+        let object = self.object(name);
+        let done = self.ask(Method::DELETE, &object, "", Bytes::new(), 0);
         match done.await {
             Err(PlaceError::Missing) | Ok(_) => Ok(()),
             Err(error) => Err(error),

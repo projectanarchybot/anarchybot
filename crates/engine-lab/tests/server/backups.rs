@@ -16,6 +16,15 @@ fn backups(data: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+/// The conversations a tab was told of when it began.
+pub(super) fn conversations_of(tab: &Tab) -> Vec<&str> {
+    let listed = tab.workspace["conversations"].as_array().into_iter();
+    listed
+        .flatten()
+        .filter_map(|one| one["id"].as_str())
+        .collect()
+}
+
 #[tokio::test]
 async fn a_backup_is_private_and_only_the_last_ones_are_kept() -> Result<()> {
     let running = Running::start().await?;
@@ -84,12 +93,7 @@ async fn restoring_brings_back_what_there_was() -> Result<()> {
     assert!(aside.exists());
     let running = Running::over(folders, PING_EVERY).await?;
     let tab = running.tab().await?;
-    let ids: Vec<_> = tab.workspace["conversations"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|one| one["id"].as_str())
-        .collect();
+    let ids = conversations_of(&tab);
     assert_eq!(ids, [kept.as_str()], "{lost} came after the backup");
     running.server.shutdown().await;
     Ok(())

@@ -38,7 +38,8 @@ pub(super) fn pack(database: &Path, key: &CopyKey, into: &Path) -> io::Result<()
     fs::rename(unfinished, into)
 }
 
-fn inside(folder: &Path) -> io::Result<Vec<PathBuf>> {
+/// What a folder holds, which is nothing when there is none.
+pub(super) fn inside(folder: &Path) -> io::Result<Vec<PathBuf>> {
     match fs::read_dir(folder) {
         Ok(entries) => entries.map(|entry| Ok(entry?.path())).collect(),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
