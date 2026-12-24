@@ -380,10 +380,12 @@ jobs:
           for version in $FROM; do
             mkdir -p "old/$version"
             if [ "$version" = main ]; then
-              # Before the first release, the program of main stands in for it.
+              # Before the first release, the program of main stands in for it, with a page of nothing
+              # for its screen, which this never opens.
+              mkdir screen && echo '<!doctype html><title>anarchy</title>' >screen/index.html
               git fetch --quiet --depth 1 origin main
               git worktree add --quiet ../main FETCH_HEAD
-              CARGO_TARGET_DIR=$PWD/target cargo build --locked --manifest-path ../main/Cargo.toml --bin anarchy-bot
+              ANARCHY_WEB=$PWD/screen CARGO_TARGET_DIR=$PWD/target cargo build --locked --manifest-path ../main/Cargo.toml --bin anarchy-bot
               cp target/debug/anarchy-bot old/main/
             else
               gh release download "v$version" --repo "$GITHUB_REPOSITORY" --pattern anarchy-bot-linux-x64.tar.gz --dir "old/$version"
