@@ -360,7 +360,7 @@ async fn obey(app: &App, who: &Who, sink: &mut Sink, held: &mut Option<Held>, sa
             }
         }
         Said::Keep { url, title } => {
-            match app.core.keep_page(who.person.clone(), url, &title).await {
+            match app.core.save_page(who.person.clone(), url, &title).await {
                 Ok(()) => tell(sink, &Told::Kept).await,
                 Err(error) => tell(sink, &failed(failure(&error))).await,
             }

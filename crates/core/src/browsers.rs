@@ -119,7 +119,7 @@ impl Core {
     ///
     /// Fails when the database cannot be used.
     pub async fn browser(&self, token_hash: [u8; 32]) -> Result<Option<Who>, CoreError> {
-        self.device(token_hash, false).await
+        self.known_device(token_hash, false).await
     }
 
     /// As [`Core::browser`], of the key of an extension.
@@ -128,10 +128,10 @@ impl Core {
     ///
     /// Fails when the database cannot be used.
     pub async fn extension(&self, token_hash: [u8; 32]) -> Result<Option<Who>, CoreError> {
-        self.device(token_hash, true).await
+        self.known_device(token_hash, true).await
     }
 
-    async fn device(
+    async fn known_device(
         &self,
         token_hash: [u8; 32],
         extension: bool,

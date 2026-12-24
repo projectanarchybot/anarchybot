@@ -97,7 +97,7 @@ impl Core {
     /// # Errors
     ///
     /// Fails at a page no bot is let into, or when it cannot be written.
-    pub async fn keep_page(
+    pub async fn save_page(
         &self,
         person: PersonId,
         url: String,
