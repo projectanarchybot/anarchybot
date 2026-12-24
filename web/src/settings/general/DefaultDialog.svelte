@@ -67,7 +67,6 @@
 <Dialog
   title={titles[way]}
   submitLabel={count > 0 ? t.general.change(count) : t.form.save}
-  busy={general.asking.busy}
   {onclose}
   onsubmit={() => void save()}
 >

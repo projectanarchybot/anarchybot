@@ -64,7 +64,7 @@
 </SettingsCard>
 
 {#if changing}
-  <Dialog title={t.general.atOnce} submitLabel={t.form.save} busy={general.asking.busy} onclose={() => (changing = false)} onsubmit={() => void save()}>
+  <Dialog title={t.general.atOnce} submitLabel={t.form.save} onclose={() => (changing = false)} onsubmit={() => void save()}>
     <div class="flex flex-col gap-4">
       {#if general.asking.failure}<Alert>{general.asking.failure}</Alert>{/if}
       <p class="text-15 text-muted">{t.general.atOnceAsk}</p>

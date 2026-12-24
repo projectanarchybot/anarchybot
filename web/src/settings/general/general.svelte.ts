@@ -31,7 +31,8 @@ export class GeneralSettings {
 
   /**
    * Changes something, and says whether it worked. Another change waits for its turn instead of
-   * being lost; the same one again, as by a double click, is not asked twice.
+   * being lost; the same one again, as by a double click, is not asked twice. So a form of these
+   * does not hold its button while another change is on its way.
    */
   change(question: GeneralQuestion): Promise<boolean> {
     const written = JSON.stringify(question)

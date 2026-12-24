@@ -16,7 +16,7 @@
   }
 </script>
 
-<Dialog title={t.general.restartAsk} submitLabel={t.general.wait} busy={general.asking.busy} {onclose} onsubmit={() => void restart(false)}>
+<Dialog title={t.general.restartAsk} submitLabel={t.general.wait} {onclose} onsubmit={() => void restart(false)}>
   {#snippet middle()}
     <Button class="h-10 px-4.5 max-mid:h-13" onclick={() => void restart(true)}>{t.general.now}</Button>
   {/snippet}
