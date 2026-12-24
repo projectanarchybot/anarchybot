@@ -8,6 +8,8 @@ import { begin, composer, createAgent, enter, RealServer, turnVoiceOn, writeRout
 
 const HEARD = 'Lembra de pagar a conta de luz sexta.'
 const RATE = 48_000
+/** The microphone speaks once in five seconds: what waits for it is given three turns of it. */
+const TO_BE_HEARD = { timeout: 15_000 }
 
 /** What the microphone of the browser takes, over and over: a second of sound among silence. */
 function microphoneFile(): string {
@@ -61,13 +63,13 @@ test('a call: what is heard, spoken over, muted, minimized, written, a fall of t
     await writeFile(join(server.home, 'data', 'fake-voice-says'), 'echo Um. Dois. Três. Quatro. Cinco. Seis. Sete. Oito.')
     await press(page, 'Ligar')
 
-    await expect.poll(() => news.some((one) => one.includes('"state":"speaking"'))).toBe(true)
+    await expect.poll(() => news.some((one) => one.includes('"state":"speaking"')), TO_BE_HEARD).toBe(true)
     await expect(page.getByText('Você disse')).toBeVisible()
-    await expect.poll(() => news.some((one) => one.includes('"news":"hush"'))).toBe(true)
+    await expect.poll(() => news.some((one) => one.includes('"news":"hush"')), TO_BE_HEARD).toBe(true)
 
     await press(page, 'Microfone')
     await expect(page.getByRole('button', { name: 'Mudo' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('footer').getByText('Você está sem som')).toBeVisible()
+    await expect(page.locator('footer').getByText('Você está sem som')).toBeVisible(TO_BE_HEARD)
     await press(page, 'Ligar')
     await expect(page.getByRole('button', { name: 'Microfone' })).toBeVisible()
 
