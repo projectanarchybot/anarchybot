@@ -12,11 +12,13 @@ import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.Strip
+import anarchy.shared.contract.FolderCommands
 import anarchy.shared.contract.Message
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
 import anarchy.shared.state.rows
@@ -65,10 +67,11 @@ fun ChatScreen(
     // One still to be begun has its id at once, for a picture taken before the first message.
     val early = rememberSaveable(place) { newId() }
     val target = id ?: early
-    val photo = id == null && place.start == "foto"
+    val photo = id == null && (place.start == "foto" || place.start == "recibo")
     val begun =
         when (place.start) {
             "gasto" -> w.app_draftExpense
+            "recibo" -> pageWords().things_photoRequest
             "tarefa" -> w.app_draftTask
             "lista" -> w.app_draftList
             "semana" -> w.offering_changeAsk
@@ -82,6 +85,7 @@ fun ChatScreen(
     var opened by rememberSaveable(id) { mutableStateOf(emptyList<String>()) }
     val call = rememberCaller(activity) { way.go(Place.Call(it)) }
     val going = conversation?.meetings?.find { it.state == "going" }
+    var keeping by rememberSaveable { mutableStateOf(false) }
 
     // What the server does not give without being asked, and who is looking.
     DisposableEffect(id) {
@@ -136,7 +140,10 @@ fun ChatScreen(
     Column(Modifier.fillMaxSize()) {
         val names = agents.joinToString(", ") { it.name }
         val attachments = conversation?.attachments.orEmpty()
-        Header(conversation?.title?.ifEmpty { null } ?: names.ifEmpty { w.newConversation }, way::back, under = names) {
+        // The one bot of a conversation is opened from its title, as the web opens it from there.
+        val itsBot = agents.singleOrNull()?.let { one -> { way.go(Place.Page("agentes", one.id)) } }
+        val title = conversation?.title?.ifEmpty { null } ?: names.ifEmpty { w.newConversation }
+        Header(title, way::back, under = names, open = itsBot) {
             if (id != null && !state.watches) {
                 val calls = state.workspace?.calls == true
                 when {
@@ -156,9 +163,20 @@ fun ChatScreen(
             if (attachments.isNotEmpty()) {
                 IconButton(Icons.paperclip, "${w.conversationMenu_attachments}, ${attachments.size}", { listing = !listing })
             }
+            if (state.participates && id != null && !state.workspace?.folders.isNullOrEmpty()) {
+                IconButton(Icons.ellipsis, w.conversationMenu_more, { keeping = true })
+            }
             if (working != null && id != null) {
                 Button(w.stopHere, { graph.tell { stop(id, working.agentId) } }, Modifier.testTag("stop"), height = 40.dp)
             }
+        }
+        if (keeping && id != null) {
+            val current =
+                state.workspace
+                    ?.conversations
+                    ?.find { it.id == id }
+                    ?.folderId
+            KeepIn(state, current, { keeping = false }) { graph.tell { write(FolderCommands.move(id, it)) } }
         }
         Line(state, Modifier.padding(horizontal = 16.dp)) { graph.tell { retryNow() } }
         going?.let { MeetingStrip(activity, state, it) }

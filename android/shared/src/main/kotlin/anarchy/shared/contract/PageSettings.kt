@@ -1,0 +1,235 @@
+// What the server says of the money spent, of the limits of the accounts, of who is let in and of
+// the devices that are in (crates/server: usage, limits, people).
+package anarchy.shared.contract
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
+
+@Serializable
+data class AgentUsage(
+    val agentId: String,
+    val turns: Int = 0,
+    val spentUsd: Double = 0.0,
+    val estimated: Boolean = false,
+    /** Some of it ran on a model whose cost is not known, which `spentUsd` leaves out. */
+    val unpriced: Boolean = false,
+    val limitUsd: Double? = null,
+)
+
+/** `source` is `conversation`, `unattended` or `team`. */
+@Serializable
+data class SourceUsage(
+    val source: String,
+    val spentUsd: Double = 0.0,
+    val estimated: Boolean = false,
+)
+
+/** A month where the person is; `days` is what was spent in each. */
+@Serializable
+data class MonthUsage(
+    val spentUsd: Double = 0.0,
+    val estimated: Boolean = false,
+    val limitUsd: Double? = null,
+    val days: List<Double> = emptyList(),
+    val agents: List<AgentUsage> = emptyList(),
+    val sources: List<SourceUsage> = emptyList(),
+)
+
+/** A usage window of an account. What is absent is unknown. */
+@Serializable
+data class LimitWindow(
+    val name: String? = null,
+    val minutes: Int? = null,
+    val usedPercent: Double? = null,
+    val resetsAt: Long? = null,
+    val seenAt: Long = 0,
+    val runsOutAt: Long? = null,
+)
+
+/** `state` is `fine`, `signedOut`, `unknown` or `limited`, until `until` when that is known. */
+@Serializable
+data class AccountLimit(
+    val id: String,
+    val engine: String? = null,
+    val name: String = "",
+    val plan: String? = null,
+    val inUse: Boolean = false,
+    val included: Boolean = false,
+    val windows: List<LimitWindow> = emptyList(),
+    val stale: Boolean = false,
+    val keyEnd: String? = null,
+    val spentUsd: Double? = null,
+    val estimated: Boolean = false,
+    val state: String = "unknown",
+    val until: Long? = null,
+)
+
+/** A device that is in; `by` is who it is of, absent for the owner. */
+@Serializable
+data class Device(
+    val id: String,
+    val name: String = "",
+    val at: Long = 0,
+    val current: Boolean = false,
+    val by: String? = null,
+)
+
+/** The part of the settings of the server these pages show. */
+@Serializable
+data class ServerSettings(
+    val limitUsd: Double? = null,
+    val dayLimitUsd: Double? = null,
+    val sessions: List<Device> = emptyList(),
+)
+
+/** With `places` over one it is a link for several, `used` of which came in. */
+@Serializable
+data class Invitation(
+    val id: String,
+    val label: String = "",
+    val role: String = "member",
+    val endsAt: Long = 0,
+    val places: Int = 1,
+    val used: Int = 0,
+)
+
+@Serializable
+data class NamedRole(
+    val id: String,
+    val name: String = "",
+    val role: String = "member",
+)
+
+/** `public` says whether a link works on other computers. */
+@Serializable
+data class People(
+    val you: String = "",
+    val people: List<Person> = emptyList(),
+    val invitations: List<Invitation> = emptyList(),
+    val roles: List<NamedRole> = emptyList(),
+    val public: Boolean = false,
+)
+
+object SettingsCommands {
+    /** What a month, in `YYYY-MM`, spent; `offset` is how far the clock is from UTC, in minutes. */
+    fun usage(
+        month: String,
+        offset: Int,
+    ) = plain("usage") {
+        put("month", month)
+        put("offset", offset)
+    }
+
+    fun useAccount(id: String) = plain("useAccount") { put("id", id) }
+
+    fun settings() = plain("settings")
+
+    /** Without an amount there is no limit. */
+    fun setLimit(amount: Double?) = plain("setLimit") { amount?.let { put("limitUsd", it) } }
+
+    fun setDayLimit(amount: Double?) = plain("setDayLimit") { amount?.let { put("limitUsd", it) } }
+
+    fun endSession(id: String) = plain("endSession") { put("id", id) }
+
+    /** Answered with the new code of the program, told once. */
+    fun newCode() = plain("newCode")
+
+    fun people() = plain("people")
+
+    fun invite(
+        label: String,
+        role: String,
+    ) = plain("invite") {
+        put("label", label)
+        put("role", role)
+    }
+
+    fun inviteLink(id: String) = plain("inviteLink") { put("id", id) }
+
+    fun removeInvite(id: String) = plain("removeInvite") { put("id", id) }
+
+    fun setRole(
+        id: String,
+        role: String,
+        roleId: String? = null,
+    ) = plain("setRole") {
+        put("id", id)
+        put("role", role)
+        roleId?.let { put("roleId", it) }
+    }
+
+    fun removePerson(id: String) = plain("removePerson") { put("id", id) }
+
+    fun removeVoice() = plain("voiceRemove")
+
+    /** The name of who asks. */
+    fun rename(name: String) = plain("rename") { put("name", name) }
+}
+
+/**
+ * The whole of a bot, as the server holds it. It goes back as it came, with only what was changed, so
+ * that what these pages do not show is not lost.
+ */
+object BotCommands {
+    fun profile(agentId: String) = plain("profile") { put("agentId", agentId) }
+
+    fun updateAgent(
+        agentId: String,
+        profile: JsonObject,
+    ) = plain("updateAgent") {
+        put("agentId", agentId)
+        put("profile", profile)
+    }
+
+    fun removeAgent(agentId: String) = plain("removeAgent") { put("agentId", agentId) }
+
+    /** What retiring a bot would leave to another. */
+    fun retiring(agentId: String) = plain("retiring") { put("agentId", agentId) }
+
+    /** Without an heir its routines are turned off. */
+    fun retire(
+        agentId: String,
+        heir: String?,
+    ) = plain("retire") {
+        put("agentId", agentId)
+        heir?.let { put("heir", it) }
+    }
+
+    fun unretire(agentId: String) = plain("unretire") { put("agentId", agentId) }
+}
+
+@Serializable
+data class Heir(
+    val agentId: String,
+)
+
+@Serializable
+data class Retiring(
+    val heirs: List<Heir> = emptyList(),
+    val routines: Int = 0,
+)
+
+/** The folders that keep conversations. */
+object FolderCommands {
+    fun put(
+        projectId: String,
+        id: String,
+        name: String,
+    ) = plain("putFolder") {
+        put("projectId", projectId)
+        put("id", id)
+        put("name", name)
+    }
+
+    fun remove(id: String) = plain("removeFolder") { put("id", id) }
+
+    /** Without a folder the conversation is out of every one. */
+    fun move(
+        conversationId: String,
+        folderId: String?,
+    ) = plain("moveConversation") {
+        put("conversationId", conversationId)
+        folderId?.let { put("folderId", it) }
+    }
+}

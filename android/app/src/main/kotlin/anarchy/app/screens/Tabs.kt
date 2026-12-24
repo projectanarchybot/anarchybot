@@ -41,7 +41,7 @@ private val TABS = listOf("inicio" to Place.Home, "conversas" to Place.Chats, "q
 /** The tab a page reached from another marks, as `marked` of the web: settings are of none. */
 private fun tabOf(here: Place): Place? =
     when (here) {
-        Place.Agenda -> Place.Apps
+        Place.Agenda, is Place.Page -> Place.Apps
         is Place.Folder -> Place.Chats
         Place.Settings -> null
         else -> here
@@ -102,6 +102,7 @@ fun Tabs(
                         color = if (current) colors.ink else colors.muted,
                         weight = if (current) FontWeight.SemiBold else FontWeight.Medium,
                         lines = 1,
+                        fitted = true,
                     )
                 }
                 if (count > 0) Count(count, Modifier.align(Alignment.TopCenter).offset(x = 18.dp, y = 2.dp))

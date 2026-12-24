@@ -45,7 +45,7 @@ private class FromDevice(
     }
 }
 
-private fun fileOf(
+internal fun fileOf(
     resolver: ContentResolver,
     uri: Uri,
 ): Pair<String, RequestBody> {

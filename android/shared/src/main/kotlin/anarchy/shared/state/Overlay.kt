@@ -11,6 +11,7 @@ import anarchy.shared.contract.Muted
 import anarchy.shared.contract.Ranked
 import anarchy.shared.contract.Shelved
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -27,9 +28,9 @@ data class Write(
 
 private const val HOUR_MS = 3_600_000L
 
-private fun JsonObject.words(name: String): String? = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
+internal fun JsonObject.words(name: String): String? = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-private fun JsonObject.yes(name: String): Boolean = (get(name) as? JsonPrimitive)?.booleanOrNull == true
+internal fun JsonObject.yes(name: String): Boolean = (get(name) as? JsonPrimitive)?.booleanOrNull == true
 
 private fun JsonObject.part(name: String): JsonObject = get(name) as? JsonObject ?: JsonObject(emptyMap())
 
@@ -60,6 +61,7 @@ fun List<Item>.after(
             "moveItem" -> items.moved(fields.words("id"), fields.words("stage"), fields.words("before"))
             "startItem" -> items.moved(fields.words("id"), "doing", null)
             "removeItem" -> items.filterNot { it.id == fields.words("id") }
+            "finishItem" -> items.finished(fields.words("id"), fields.yes("done"), fields.words("at"))
             else -> items
         }
     }
@@ -74,8 +76,15 @@ private fun List<Item>.saved(
     val blank = Item(id = id, kind = kind, stage = "todo".takeIf { kind == "task" })
     val date = input.words("date")?.let(::moment)
     val agent = input.words("agent")
+    val data =
+        (input["data"] as? JsonObject)?.let { written ->
+            val kept = before?.data.orEmpty() + written
+            JsonObject(kept.filterValues { it !is JsonNull })
+        }
     val after =
         (before ?: blank).copy(
+            list = input.words("list") ?: before?.list.orEmpty(),
+            data = data ?: before?.data ?: JsonObject(emptyMap()),
             title = input.words("title") ?: before?.title.orEmpty(),
             text = input.words("text") ?: before?.text.orEmpty(),
             day = if (date == null) before?.day else date.first,
@@ -84,6 +93,25 @@ private fun List<Item>.saved(
         )
     return if (before == null) this + after else map { if (it.id == id) after else it }
 }
+
+/** Marked or unmarked: a habit by the day, a medicine by the dose, the rest once and for all. */
+private fun List<Item>.finished(
+    id: String?,
+    done: Boolean,
+    at: String?,
+): List<Item> =
+    map { item ->
+        if (item.id != id) {
+            item
+        } else if (item.kind == "habit" || at != null) {
+            val mark = listOfNotNull(LocalDate.now().toString(), at).joinToString(" ")
+            val others = (item.data["marks"] as? JsonArray).orEmpty().filterNot { (it as? JsonPrimitive)?.content == mark }
+            val marks = if (done) others + JsonPrimitive(mark) else others
+            item.copy(data = JsonObject(item.data + ("marks" to JsonArray(marks))))
+        } else {
+            item.copy(doneAt = if (done) System.currentTimeMillis() else null, stage = item.stage?.let { if (done) "done" else "todo" })
+        }
+    }
 
 /** A card goes to the stage, ahead of `before` or after the others. */
 private fun List<Item>.moved(
@@ -145,6 +173,10 @@ fun Arrangement.after(writes: List<Write>): Arrangement =
         val id = fields.words("id") ?: fields.words("agentId").orEmpty()
         when (write.command.type) {
             "arrange" -> order.arranged(fields, id)
+            "startMenu" -> {
+                val keys = (fields["keys"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+                order.copy(apps = keys)
+            }
             "mute" -> {
                 val others = order.muted.filterNot { it.id == id }
                 val silent = fields.words("lasting") != null
@@ -180,6 +212,7 @@ private fun Arrangement.arranged(
     }
     return when (fields.words("kind")) {
         "bot" -> copy(bots = bots.placed(Ranked(id, pinned)) { it.id })
+        "app" -> copy(apps = if (pinned) apps.placed(id) { it } else apps - id)
         "group" -> copy(groups = if (pinned) groups.placed(id) { it } else groups - id)
         "unread" -> copy(unread = if (pinned) unread - id + id else unread - id)
         else -> this

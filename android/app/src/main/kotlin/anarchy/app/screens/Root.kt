@@ -63,6 +63,12 @@ sealed interface Place {
 
     data object Board : Place
 
+    /** A page opened from the apps: which app, and what of it is open. */
+    data class Page(
+        val app: String,
+        val arg: String = "",
+    ) : Place
+
     data object Agenda : Place
 
     /** A conversation, or one still to be begun with these bots. `seek` is a message to be shown. */
@@ -163,6 +169,7 @@ private fun placeOf(address: String): Place? {
         "nova" -> if (parts.size == 1) Place.New() else Place.Chat(null, listOf(parts[1]), parts.getOrElse(2) { "" })
         "pedidos" -> Place.Requests
         "novo-bot" -> Place.NewBot
+        "rotinas" -> Place.Page("rotinas")
         else -> null
     }
 }
@@ -210,13 +217,14 @@ fun Inside(
                 Place.Settings -> SettingsScreen(activity, way)
                 Place.NewBot -> NewBotScreen(activity, state, way)
                 Place.Search -> SearchScreen(activity, state, way)
-                is Place.Folder -> FolderScreen(state, way, place.id)
+                is Place.Folder -> FolderScreen(activity, state, way, place.id)
                 is Place.New -> NewTalkScreen(activity, state, way, place)
                 Place.Board -> BoardScreen(activity, state, way)
                 Place.Agenda -> AgendaScreen(activity, state, way)
                 is Place.Chat -> ChatScreen(activity, state, way, place)
                 is Place.Call -> CallPlace(activity, state, way, place.conversationId)
                 is Place.Meeting -> MeetingScreen(activity, state, way, place.conversationId)
+                is Place.Page -> PageScreen(activity, state, way, place)
             }
         }
         // The call that goes on follows the person through the other screens.

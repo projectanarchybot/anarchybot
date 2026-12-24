@@ -2,19 +2,17 @@
 // comes in to it.
 package anarchy.app
 
+import anarchy.app.ui.dayFor
 import anarchy.shared.contract.Command
-import anarchy.testing.argument
 import anarchy.testing.outputs
 import anarchy.testing.shell
 import anarchy.testing.until
-import android.Manifest
 import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ShortcutManager
 import android.net.Uri
 import android.provider.MediaStore
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -25,34 +23,21 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 import kotlinx.serialization.json.JsonObject
-import org.junit.After
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-
-private const val PIN = "1234"
+import java.time.LocalDate
 
 /** What the imitated voice hears in any recording, without the full stop of the sentence. */
 private const val HEARD = "Lembra de pagar a conta de luz sexta"
 
 @RunWith(AndroidJUnit4::class)
 class FlowsTest : Walking() {
-    @get:Rule
-    val notices: GrantPermissionRule =
-        GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
-
-    @After
-    fun unlock() {
-        shell("locksettings clear --old $PIN")
-    }
-
     @Test
     fun aWalkThroughTheApp() {
         graph.guarded = false
@@ -86,17 +71,14 @@ class FlowsTest : Walking() {
         await(hasText(words.enter_title))
         picture("entrar")
         everythingIsNamed()
-        typeTheWayIn()
+        enter()
         await(hasText(words.noBot_title))
         picture("inicio-sem-bots")
     }
 
     private fun makingABot() {
         tap(hasText(words.createBot))
-        node(tag("botName")).performTextInput("Nina")
-        node(tag("botDoes")).performTextInput("Ajuda no dia a dia")
-        node(tag("shape-arch")).performScrollTo().performClick()
-        node(tag("color-orange")).performScrollTo().performClick()
+        makeBot()
         picture("novo-bot")
         everythingIsNamed()
         reach(tag("createBot"))
@@ -246,21 +228,7 @@ class FlowsTest : Walking() {
         await(tag("ask"))
     }
 
-    /** A button of a form or a sheet that may be below what shows of it. */
-    private fun reach(matcher: SemanticsMatcher) {
-        node(matcher).performScrollTo()
-        press(matcher)
-    }
-
     private fun arriveAt(place: String) = arrive { putExtra(EXTRA_PLACE, place) }
-
-    private fun largeAndBack(name: String) {
-        shell("settings put system font_scale 2.0")
-        compose.waitForIdle()
-        picture("$name-letras-grandes")
-        shell("settings put system font_scale 1.0")
-        compose.waitForIdle()
-    }
 
     private fun arrangingTheBoard() {
         goBack()
@@ -270,6 +238,12 @@ class FlowsTest : Walking() {
         device.setOrientationLeft()
         await(hasText("Comprar o presente"))
         device.setOrientationNatural()
+        // A day chosen on a screen that turned under the calendar of the system stays chosen.
+        reach(tag("taskDay"))
+        device.setOrientationLeft()
+        device.wait(Until.findObject(By.res("android", "button1")), SHOWN_MS)!!.click()
+        device.setOrientationNatural()
+        await(tag("taskDay") and hasText(words.dayFor(LocalDate.now().toString())))
         reach(tag("saveTask"))
         await(hasText("Comprar o presente"))
         picture("quadro")
@@ -301,6 +275,11 @@ class FlowsTest : Walking() {
         node(hasContentDescription(words.linking_user)).performTextInput("ana")
         node(hasContentDescription(words.linking_password)).performTextInput("senha-do-app")
         press(hasText(words.linking_link))
+        // Linked, what is ready to be made is offered, as the web does; here it is left for later.
+        await(tag("offers"))
+        picture("agenda-ofertas")
+        everythingIsNamed()
+        tap(hasText(pages.linking_offers_later))
         await(hasText("Reunião", substring = true))
         tap(tag("addEvent"))
         node(tag("eventName")).performTextInput("Dentista")

@@ -9,6 +9,7 @@ import anarchy.app.ui.Button
 import anarchy.app.ui.Count
 import anarchy.app.ui.Dots
 import anarchy.app.ui.IconButton
+import anarchy.app.ui.NameSheet
 import anarchy.app.ui.Say
 import anarchy.app.ui.Title
 import anarchy.app.ui.comingAt
@@ -19,6 +20,7 @@ import anarchy.shared.contract.Agent
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.ConversationSummary
 import anarchy.shared.contract.Folder
+import anarchy.shared.contract.FolderCommands
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.BotFace
@@ -28,6 +30,7 @@ import anarchy.shared.look.LocalWords
 import anarchy.shared.look.named
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.inOrder
+import anarchy.shared.state.newId
 import anarchy.shared.state.stateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,6 +117,7 @@ fun ChatsScreen(
     val colors = LocalColors.current
     val contacts = Contacts(state)
     var menu by remember { mutableStateOf<Movable?>(null) }
+    var folderIn by rememberSaveable { mutableStateOf<String?>(null) }
     val choices = activity.graph.choices
 
     fun line(
@@ -168,6 +173,10 @@ fun ChatsScreen(
             }
             item {
                 Heading(w.groupsTitle) {
+                    val project = state.workspace?.project
+                    if (!state.watches && project != null) {
+                        IconButton(Icons.folderPlus, w.newFolder, { folderIn = project.id }, drawn = 16.dp)
+                    }
                     if (!state.watches) IconButton(Icons.plus, w.newConversation, { way.go(Place.New()) }, drawn = 16.dp)
                 }
             }
@@ -200,6 +209,11 @@ fun ChatsScreen(
         Tabs(way, state.workspace?.requests?.size ?: 0)
     }
     menu?.let { ArrangeMenu(activity, state, it) { menu = null } }
+    folderIn?.let { project ->
+        NameSheet(w.newFolder, "", { folderIn = null }) { name ->
+            activity.graph.tell { write(FolderCommands.put(project, newId(), name)) }
+        }
+    }
 }
 
 /** The way into the search, drawn as its field. */

@@ -9,7 +9,10 @@ import anarchy.shared.look.Geist
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.inkOf
+import anarchy.shared.look.soft
 import anarchy.shared.look.style
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +36,7 @@ import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldDecorator
@@ -50,8 +54,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -64,6 +72,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+
+private val LEAST_FITTED = 10.dp
 
 @Composable
 fun Say(
@@ -75,12 +87,24 @@ fun Say(
     family: FontFamily = Geist,
     lines: Int = Int.MAX_VALUE,
     align: TextAlign = TextAlign.Start,
+    /** Where the room cannot grow, as in a bar of tabs: large letters shrink to fit instead of being cut. */
+    fitted: Boolean = false,
 ) = BasicText(
     text,
     modifier,
     style = size.style(color, weight, family).copy(textAlign = align),
     maxLines = lines,
     overflow = TextOverflow.Ellipsis,
+    // A word broken into lines is taken by the sizing as one that fits.
+    softWrap = !fitted,
+    // The least is a length on the screen: in letters it would grow with them, and nothing would fit.
+    autoSize =
+        if (fitted) {
+            val least = with(LocalDensity.current) { LEAST_FITTED.toSp() }
+            TextAutoSize.StepBased(minFontSize = least, maxFontSize = size.font.sp)
+        } else {
+            null
+        },
 )
 
 /** The title of a screen or of a part of it, which TalkBack jumps between. */
@@ -283,6 +307,8 @@ fun Header(
     onBack: () -> Unit,
     under: String = "",
     section: Boolean = false,
+    /** What a touch on the title opens. */
+    open: (() -> Unit)? = null,
     actions: @Composable () -> Unit = {},
 ) {
     Row(
@@ -291,7 +317,8 @@ fun Header(
         Alignment.CenterVertically,
     ) {
         IconButton(Icons.chevronLeft, LocalWords.current.back, onBack, size = 44.dp, drawn = 22.dp)
-        Column(Modifier.weight(1f)) {
+        val opens = if (open == null) Modifier else Modifier.clickable(role = Role.Button, onClick = open)
+        Column(Modifier.weight(1f).then(opens)) {
             val size = if (section) LetterSizes.s22 else LetterSizes.s16
             Say(title, Modifier.semantics { heading() }, size, weight = FontWeight.SemiBold, lines = 2)
             if (under.isNotEmpty()) Say(under, size = LetterSizes.s13, color = LocalColors.current.muted, lines = 1)
@@ -345,15 +372,73 @@ fun Switch(
         } else {
             content()
         }
-        Box(
-            Modifier
-                .alpha(if (enabled) 1f else 0.6f)
-                .size(width = 48.dp, height = 28.dp)
-                .background(if (on) colors.strong else colors.line, CircleShape)
-                .padding(3.dp),
-            if (on) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.size(22.dp).background(colors.thumb, CircleShape)) }
+        Knob(on, enabled)
     }
+}
+
+/** The switch alone, where what it turns is drawn beside it: `label` is only said. */
+@Composable
+fun Toggle(
+    label: String,
+    on: Boolean,
+    enabled: Boolean,
+    change: (Boolean) -> Unit,
+) = Box(
+    Modifier
+        .size(48.dp)
+        .toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = change)
+        .semantics { contentDescription = label },
+    Alignment.Center,
+) { Knob(on, enabled = true) }
+
+/** As web/src/ui/Switch.svelte, in both themes. */
+@Composable
+private fun Knob(
+    on: Boolean,
+    enabled: Boolean,
+) {
+    val colors = LocalColors.current
+    Box(
+        Modifier
+            .alpha(if (enabled) 1f else 0.6f)
+            .size(width = 44.dp, height = 26.dp)
+            .background(if (on) colors.blue else colors.outline, CircleShape)
+            .padding(3.dp),
+        if (on) Alignment.CenterEnd else Alignment.CenterStart,
+    ) { Box(Modifier.size(20.dp).background(Color.White, CircleShape)) }
+}
+
+/** A measure drawn as short bars, as web/src/ui/Meter.svelte. It says nothing: the numbers beside it do. */
+@Composable
+fun Meter(
+    value: Float,
+    bars: Int,
+    color: Color = LocalColors.current.blue,
+    height: Dp = 22.dp,
+) {
+    val rest = LocalColors.current.line
+    Canvas(Modifier.fillMaxWidth().height(height)) {
+        val gap = 2.dp.toPx()
+        val width = (size.width - gap * (bars - 1)) / bars
+        val lit = (value.coerceIn(0f, 1f) * bars).roundToInt()
+        repeat(bars) { at ->
+            val ink = if (at < lit) color else rest
+            drawRoundRect(ink, Offset(at * (width + gap), 0f), Size(width, size.height), CornerRadius(2.dp.toPx()))
+        }
+    }
+}
+
+/** A short word on a soft ground, as web/src/ui/Tag.svelte. */
+@Composable
+fun Tag(
+    text: String,
+    tone: String = "field",
+) {
+    val colors = LocalColors.current
+    Box(
+        Modifier.heightIn(min = 26.dp).background(colors.soft(tone), CircleShape).padding(horizontal = 10.dp),
+        Alignment.Center,
+    ) { Say(text, size = LetterSizes.s12, color = colors.inkOf(tone), weight = FontWeight.Medium, lines = 1) }
 }
 
 /** A few choices drawn as one control, as web/src/ui/Segmented.svelte: they share the width. */

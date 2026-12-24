@@ -9,6 +9,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLHandshakeException
@@ -174,19 +175,44 @@ class Door(
         conversationId: String,
         name: String,
         body: RequestBody,
-    ): Int? {
-        val url =
-            request(server, "/files")
-                .build()
-                .url
-                .newBuilder()
-                .addQueryParameter("conversation", conversationId)
-                .addQueryParameter("name", name)
-                .build()
+    ): Int? = post(server, "/files", mapOf("conversation" to conversationId, "name" to name), body)?.first
+
+    /** A file the person keeps as a document of theirs: the status and what was answered. */
+    fun keepDocument(
+        server: Server,
+        name: String,
+        body: RequestBody,
+    ): Pair<Int, String>? = post(server, "/documents", mapOf("name" to name), body)
+
+    private fun post(
+        server: Server,
+        path: String,
+        parameters: Map<String, String>,
+        body: RequestBody,
+    ): Pair<Int, String>? {
+        val url = request(server, path).build().url.newBuilder()
+        parameters.forEach { (key, value) -> url.addQueryParameter(key, value) }
         return try {
-            client.newCall(request(server, "/files").url(url).post(body).build()).execute().use { it.code }
+            client
+                .newCall(request(server, path).url(url.build()).post(body).build())
+                .execute()
+                .use { it.code to it.body.string() }
         } catch (_: IOException) {
             null
         }
     }
+
+    /** What a path serves, written into `into`. Whether all of it arrived. */
+    fun download(
+        server: Server,
+        path: String,
+        into: File,
+    ): Boolean =
+        try {
+            fetch(server, path).execute().use { answer ->
+                answer.isSuccessful && into.outputStream().use { answer.body.byteStream().copyTo(it) } >= 0
+            }
+        } catch (_: IOException) {
+            false
+        }
 }

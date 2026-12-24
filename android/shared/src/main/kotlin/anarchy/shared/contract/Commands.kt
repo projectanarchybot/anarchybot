@@ -22,6 +22,7 @@ val COMMANDS_SENT =
         "resume",
         "answer",
         "answerSaid",
+        "shareLocation",
         "listening",
         "arrange",
         "home",
@@ -53,20 +54,11 @@ val COMMANDS_SENT =
         "voiceInstall",
         "voiceCancel",
         "project",
-        "routines",
-        "runRoutine",
-        "automations",
-        "setAutomation",
-        "mailList",
-        "mailDrafts",
-        "sendMailDraft",
-        "accountLimits",
-        "pause",
         "checkup",
         "undoAdjustment",
         "pair",
         "setDevice",
-    ) + CALL_COMMANDS
+    ) + CALL_COMMANDS + PAGE_COMMANDS
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
 class Command(
@@ -87,7 +79,7 @@ class Command(
         JsonObject(fields + ("type" to JsonPrimitive(type)) + ("request" to JsonPrimitive(request))).toString()
 }
 
-private fun written(
+internal fun written(
     id: String,
     text: String,
     driving: Boolean = false,
@@ -97,10 +89,10 @@ private fun written(
     if (driving) put("driving", true)
 }
 
-private fun texts(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
+internal fun texts(values: List<String>) = JsonArray(values.map(::JsonPrimitive))
 
 /** A command about no conversation in particular. */
-private fun plain(
+internal fun plain(
     type: String,
     build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {},
 ) = Command(type, buildJsonObject(build))
@@ -201,6 +193,17 @@ object Commands {
         way?.let { put("way", it) }
     }
 
+    /** Where the device is, for the request that asked; rounded to what it needs. */
+    fun shareLocation(
+        approvalId: String,
+        latitude: Double,
+        longitude: Double,
+    ) = plain("shareLocation") {
+        put("approvalId", approvalId)
+        put("latitude", latitude)
+        put("longitude", longitude)
+    }
+
     /** A yes or a no said, judged by the server by the rule of the yes of a call. */
     fun answerSaid(
         approvalId: String,
@@ -260,8 +263,12 @@ object Commands {
         done: Boolean? = null,
         doneSince: Long? = null,
         kind: String? = null,
+        list: String? = null,
+        text: String? = null,
     ) = plain("items") {
         kind?.let { put("kind", it) }
+        list?.let { put("list", it) }
+        text?.let { put("text", it) }
         stage?.let { put("stage", it) }
         from?.let { put("from", it) }
         to?.let { put("to", it) }
@@ -413,18 +420,20 @@ object Commands {
 
     fun mailDrafts() = plain("mailDrafts")
 
-    /** `changedAt` is of the draft the person saw. */
+    /** `changedAt` is that of the draft as seen: one changed since is not sent. */
     fun sendMailDraft(
         id: String,
         changedAt: Long,
+        chaseDays: Int? = null,
     ) = plain("sendMailDraft") {
         put("id", id)
         put("changedAt", changedAt)
+        chaseDays?.let { put("chaseDays", it) }
     }
 
     fun accountLimits() = plain("accountLimits")
 
-    /** Without `until` they stay paused. */
+    /** Until when they start nothing; without it, they stay paused. */
     fun pause(
         agentIds: List<String>,
         until: Long? = null,

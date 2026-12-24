@@ -42,7 +42,7 @@ fun Here.Mail() {
             Line(w.app_watch_drafts, first.subject, onClick = { open(Page.Draft(first.id)) }, leading = { AppIcon("email") })
         }
         unread?.forEach { message ->
-            val from = message.from?.let { it.name?.ifEmpty { null } ?: it.address }.orEmpty()
+            val from = message.from.name.ifEmpty { message.from.address }
             Line(from, message.subject, onClick = { open(Page.Phone(w.app_watch_needsPhone, "#/")) }, leading = { AppIcon("email") })
         }
     }

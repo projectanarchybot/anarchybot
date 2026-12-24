@@ -23,6 +23,13 @@ data class Me(
 data class Person(
     val id: String,
     val name: String = "",
+    val role: String = "member",
+    /** The role with a name they were given. */
+    val roleId: String? = null,
+    /** Absent while the person is here. */
+    val seenAt: Long? = null,
+    /** The title of the conversation the person has on screen. */
+    val at: String? = null,
 )
 
 @Serializable
@@ -42,12 +49,16 @@ data class Agent(
     val shape: String = "petals",
     val color: String = "blue",
     val removed: Boolean = false,
+    /** `claude`, `codex` or `acp`. */
+    val engine: String = "",
     val freeSince: Long? = null,
     /** What runs it and on which model, which say whether it sees what is shown to it. */
     val engine: String = "",
     val model: String = "",
     /** Until when it starts nothing. */
     val pausedUntil: Long? = null,
+    /** Kept with its conversations, and out of work until brought back. */
+    val retired: Boolean = false,
 )
 
 @Serializable
@@ -126,10 +137,19 @@ data class Project(
     val name: String = "",
 )
 
+/** What was spent this month, and the limit of everybody. */
+@Serializable
+data class Spend(
+    val usedUsd: Double = 0.0,
+    val limitUsd: Double? = null,
+    val estimated: Boolean = false,
+)
+
 @Serializable
 data class Workspace(
     val me: Me? = null,
     val people: List<Person> = emptyList(),
+    val spend: Spend? = null,
     val project: Project? = null,
     val agents: List<Agent> = emptyList(),
     val modes: List<Mode> = emptyList(),
@@ -141,9 +161,20 @@ data class Workspace(
     val runs: List<FlowRun> = emptyList(),
     /** Who has a calendar linked. */
     val calendarOf: List<String> = emptyList(),
+    /** Who has an account of e-mail linked, and what says its messages changed. */
+    val mailOf: List<String> = emptyList(),
+    val mailRev: Long = 0,
     /** Another one means the things, or the events, are to be asked for again. */
     val itemsRev: Long = 0,
     val calendarRev: Long = 0,
+    /** Another one means what is known of the person is to be asked for again. */
+    val memoryRev: Long = 0,
+    /** Another one means the files are to be asked for again. */
+    val filesRev: Long = 0,
+    val automationsRev: Long = 0,
+    val flowsRev: Long = 0,
+    /** Whether the bots can call. */
+    val calls: Boolean = false,
     /** `off` or `on`, and nothing where the server cannot hear and speak. */
     val voice: String? = null,
     /** What a call needs is on the server. */
@@ -161,6 +192,7 @@ data class Group(
 @Serializable
 data class Folder(
     val id: String,
+    val projectId: String = "",
     val name: String = "",
 )
 
@@ -186,6 +218,7 @@ data class Way(
 @Serializable
 data class FlowRun(
     val id: String,
+    val flowId: String = "",
     val conversationId: String,
     val name: String = "",
     val state: String = "running",

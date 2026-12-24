@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -164,8 +163,15 @@ fun AgendaScreen(
     LaunchedEffect(calendarRev, linked) { if (linked) activity.graph.tell { read(Questions.calendars) } }
     val calendars =
         remember(state.read["calendars"]) { state.readAs("calendars", ListSerializer(Calendar.serializer())).orEmpty() }
-    if (linking || !linked) {
-        CalendarLink(activity, state, calendars, back = { if (linked) linking = false else way.back() }) { linking = false }
+    var offering by rememberSaveable { mutableStateOf(false) }
+    if (offering) {
+        LinkedOffers(activity, state, mail = false) { offering = false }
+    } else if (linking || !linked) {
+        CalendarLink(activity, state, calendars, back = { if (linked) linking = false else way.back() }) {
+            linking = false
+            // With no bot there is nobody to offer anything.
+            offering = state.participates && state.bots.isNotEmpty()
+        }
     } else {
         Week(activity, state, way, calendars) { linking = true }
     }
@@ -224,16 +230,7 @@ private fun Week(
             }
         }
     Section(w.apps["agenda"].orEmpty(), way, state, add) {
-        LazyColumn(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .padding(horizontal = 16.dp)
-                .testTag("agenda"),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item { Line(state) { activity.graph.tell { retryNow() } } }
-            item { Failure(state.denied?.let { w.refusal[it] ?: it }.orEmpty()) }
+        Listing(activity, state, "agenda", 14) {
             item { Days(days, listed) { from = it.toString() } }
             items(proposals, key = { it.approval.id }) { Proposal(activity, state, it) }
             val groups =

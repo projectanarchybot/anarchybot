@@ -127,6 +127,7 @@ fun SettingsScreen(
                 Say(w.app_lockNote, size = LetterSizes.s13, color = colors.muted)
             }
             CarCard(activity)
+            ServerCards(activity, state, way)
             if (leaving) {
                 Card(edge = colors.red) {
                     Title(w.app_leaveTitle, size = LetterSizes.s16)

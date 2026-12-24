@@ -1,20 +1,56 @@
-// A walk through the screens of this app, on an emulator, against the real server with the imitated
-// engine.
+// What every walk through the app of the phone does, on top of the pieces of every walk.
 package anarchy.app
 
+import anarchy.shared.look.pageWordsOf
 import anarchy.testing.Walk
-import anarchy.testing.argument
+import anarchy.testing.shell
+import android.Manifest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.test.rule.GrantPermissionRule
+import org.junit.After
+import org.junit.Rule
 
-abstract class Walking :
-    Walk(),
+internal const val PIN = "1234"
+
+abstract class Walking(
+    of: String = "",
+) : Walk(of),
     Reaching {
+    @get:Rule
+    val notices: GrantPermissionRule =
+        GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+
+    override val address get() = "http://127.0.0.1:$port"
+    protected val pages get() = pageWordsOf(graph.language())
+
+    @After
+    fun unlock() {
+        shell("locksettings clear --old $PIN")
+    }
+
+    /** Types the address of the server of this walk and its code, on the screen that asks for them. */
+    protected fun enter() {
+        node(tag("address")).performTextInput(address)
+        node(tag("code")).performTextInput(argument("code"))
+        press(hasText(words.enter_button))
+    }
+
+    /** From the form of a new bot: names it, picks its look and makes it. */
+    protected fun makeBot() {
+        node(tag("botName")).performTextInput("Nina")
+        node(tag("botDoes")).performTextInput("Ajuda no dia a dia")
+        node(tag("shape-arch")).performScrollTo().performClick()
+        node(tag("color-orange")).performScrollTo().performClick()
+    }
+
     /**
      * Pressed as a screen reader does, for a button just typed or scrolled to: the keyboard may still
      * be coming or changing, and a finger aimed at the button lands on what moves into its place.
@@ -39,10 +75,17 @@ abstract class Walking :
         }
     }
 
-    /** Types the address and the code of the server on the screen of coming in. */
-    protected fun typeTheWayIn() {
-        node(tag("address")).performTextInput(address)
-        node(tag("code")).performTextInput(argument("code"))
-        press(hasText(words.enter_button))
+    /** A button of a form or a sheet that may be below what shows of it. */
+    protected fun reach(matcher: SemanticsMatcher) {
+        node(matcher).performScrollTo()
+        press(matcher)
+    }
+
+    protected fun largeAndBack(name: String) {
+        shell("settings put system font_scale 2.0")
+        compose.waitForIdle()
+        picture("$name-letras-grandes")
+        shell("settings put system font_scale 1.0")
+        compose.waitForIdle()
     }
 }

@@ -64,38 +64,7 @@ fun NewBotScreen(
         Field(name, { name = it }, w.form_name, Modifier.testTag("botName"))
         Say(w.form_does, size = LetterSizes.s13, color = colors.muted)
         Field(does, { does = it }, w.form_does, Modifier.testTag("botDoes"), lines = 4)
-        Say(w.form_shape, size = LetterSizes.s13, color = colors.muted)
-        FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-            w.form_shapes.forEach { (key, label) ->
-                val box = RoundedCornerShape(14.dp)
-                Box(
-                    Modifier
-                        .size(56.dp)
-                        .clip(box)
-                        .background(colors.panel)
-                        .border(2.dp, if (shape == key) colors.blue else colors.line, box)
-                        .selectable(shape == key, role = Role.RadioButton) { shape = key }
-                        .testTag("shape-$key")
-                        .semantics { contentDescription = label },
-                    Alignment.Center,
-                ) { BotFace(key, if (color.isEmpty()) colors.muted else colors.named(color), size = 40.dp) }
-            }
-        }
-        Say(w.form_color, size = LetterSizes.s13, color = colors.muted)
-        FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-            w.form_colors.forEach { (key, label) ->
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, if (color == key) colors.ink else colors.window, CircleShape)
-                        .selectable(color == key, role = Role.RadioButton) { color = key }
-                        .testTag("color-$key")
-                        .semantics { contentDescription = label },
-                    Alignment.Center,
-                ) { Box(Modifier.size(36.dp).background(colors.named(key), CircleShape)) }
-            }
-        }
+        LookPicker(shape, color, { shape = it }) { color = it }
         Failure(failed)
         val ready = name.isNotBlank() && does.isNotBlank() && shape.isNotEmpty() && color.isNotEmpty()
         Button(
@@ -115,5 +84,49 @@ fun NewBotScreen(
             52.dp,
             enabled = ready && !sending && state.workspace != null,
         )
+    }
+}
+
+/** The shape and the colour that tell a bot apart at a glance. Empty: none chosen yet. */
+@Composable
+internal fun LookPicker(
+    shape: String,
+    color: String,
+    pickShape: (String) -> Unit,
+    pickColor: (String) -> Unit,
+) {
+    val w = LocalWords.current
+    val colors = LocalColors.current
+    Say(w.form_shape, size = LetterSizes.s13, color = colors.muted)
+    FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        w.form_shapes.forEach { (key, label) ->
+            val box = RoundedCornerShape(14.dp)
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .clip(box)
+                    .background(colors.panel)
+                    .border(2.dp, if (shape == key) colors.blue else colors.line, box)
+                    .selectable(shape == key, role = Role.RadioButton) { pickShape(key) }
+                    .testTag("shape-$key")
+                    .semantics { contentDescription = label },
+                Alignment.Center,
+            ) { BotFace(key, if (color.isEmpty()) colors.muted else colors.named(color), size = 40.dp) }
+        }
+    }
+    Say(w.form_color, size = LetterSizes.s13, color = colors.muted)
+    FlowRow(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        w.form_colors.forEach { (key, label) ->
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, if (color == key) colors.ink else colors.window, CircleShape)
+                    .selectable(color == key, role = Role.RadioButton) { pickColor(key) }
+                    .testTag("color-$key")
+                    .semantics { contentDescription = label },
+                Alignment.Center,
+            ) { Box(Modifier.size(36.dp).background(colors.named(key), CircleShape)) }
+        }
     }
 }

@@ -11,10 +11,12 @@ import anarchy.shared.contract.Event
 import anarchy.shared.contract.Frame
 import anarchy.shared.contract.Heard
 import anarchy.shared.contract.Home
+import anarchy.shared.contract.Item
 import anarchy.shared.contract.Listening
 import anarchy.shared.contract.Message
 import anarchy.shared.contract.Older
 import anarchy.shared.contract.PAGE_OF_THINGS
+import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.Phone
 import anarchy.shared.contract.Wire
 import anarchy.shared.link.Door
@@ -40,6 +42,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import okhttp3.Call
 import okhttp3.RequestBody
+import java.io.File
 import java.util.UUID
 
 /** Writing what streams at every word would cost more than the words. */
@@ -372,7 +375,7 @@ class Session(
             mutable.update { it.copy(sending = it.sending + one) }
             scope.launch {
                 val status = withContext(Dispatchers.IO) { door.upload(server, conversationId, name, body) }
-                val failed = if (status == SENT || status == KEPT_ALREADY) null else status?.toString() ?: "offline"
+                val failed = why(status)
                 mutable.update { state ->
                     val others = state.sending - one
                     state.copy(sending = if (failed == null) others else others + one.copy(failed = failed))
@@ -381,6 +384,27 @@ class Session(
             }
         }
     }
+
+    /** Keeps a file as a document of the person, in `folder` if one. Nothing when it is kept, else why not. */
+    suspend fun keepDocument(
+        name: String,
+        body: RequestBody,
+        folder: String? = null,
+    ): String? {
+        val kept = withContext(Dispatchers.IO) { door.keepDocument(server, name, body) }
+        val id = kept?.second?.let { runCatching { Wire.decodeFromString(Item.serializer(), it).id }.getOrNull() }
+        if (folder != null && id != null) write(PageCommands.moveFile(id, folder))
+        return why(kept?.first)
+    }
+
+    /** Brings what a path of the server serves into a file of the phone. */
+    suspend fun download(
+        path: String,
+        into: File,
+    ): Boolean = withContext(Dispatchers.IO) { door.download(server, path, into) }
+
+    /** What a status of an upload says went wrong. */
+    private fun why(status: Int?): String? = if (status == SENT || status == KEPT_ALREADY) null else status?.toString() ?: "offline"
 
     fun forgetSending(sending: Sending) = mutable.update { it.copy(sending = it.sending - sending) }
 
@@ -501,10 +525,39 @@ class Session(
 
     private companion object {
         const val TITLE = 60
-        val ORDER_WRITES = setOf("arrange", "mute", "shelve", "hide")
-        val THING_WRITES = setOf("saveItem", "moveItem", "startItem", "removeItem", "putEvent")
+        val ORDER_WRITES = setOf("arrange", "mute", "shelve", "hide", "startMenu")
+        val THING_WRITES = setOf("saveItem", "moveItem", "startItem", "removeItem", "putEvent", "finishItem", "undoItem", "changeList")
+
+        val MEMORY_WRITES =
+            setOf("removeMemoryNote", "confirmFact", "pinFact", "correctFact", "restoreFact", "answerProposal", "answerImports") +
+                "answerFinding"
+
+        val FILE_WRITES = setOf("putFileFolder", "removeFileFolder", "moveFile")
+
+        val ROUTINE_WRITES = setOf("putRoutine", "runRoutine", "removeRoutine")
+
+        val AUTOMATION_WRITES = setOf("putAutomation", "setAutomation", "removeAutomation")
+
+        val FLOW_WRITES = setOf("putFlow", "acceptFlow", "removeFlow")
 
         /** The writes each kind of answer shows. */
-        val SHOWS = mapOf("items" to THING_WRITES, "agenda" to THING_WRITES, "boardLine" to setOf("lineUp"))
+        val SHOWS =
+            mapOf(
+                "items" to THING_WRITES,
+                "itemLists" to THING_WRITES,
+                "itemChanges" to THING_WRITES,
+                "money" to THING_WRITES,
+                "agenda" to THING_WRITES,
+                "boardLine" to setOf("lineUp"),
+                "facts" to MEMORY_WRITES,
+                "memory" to MEMORY_WRITES,
+                "findings" to MEMORY_WRITES,
+                "routines" to ROUTINE_WRITES,
+                "waits" to setOf("cancelWait"),
+                "automations" to AUTOMATION_WRITES,
+                "flows" to FLOW_WRITES,
+                "fileList" to FILE_WRITES,
+                "fileChanges" to setOf("undoCell", "restoreText"),
+            )
     }
 }

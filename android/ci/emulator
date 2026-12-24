@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # What runs while an emulator is up: `flows`, with their pictures, `calls`, with theirs and, when
 # MEASURE_CALLS is true, what a call costs, `measures`, with the profile of the start, or `watch`,
-# the walk on the round screen. GRADLE_FLAGS, FLOWS_CODE, CALLS_CODE, MEASURE_CODE, WATCH_CODE,
-# MEASURE_CALLS and CALENDAR come from the workflow. Each run of Gradle has a limit of its own, short
-# of the one of the step, so that the script ends and says what held it.
+# the walk on the round screen. GRADLE_FLAGS, FLOWS_CODE, PAGES_CODE, CALLS_CODE, MEASURE_CODE,
+# WATCH_CODE, MEASURE_CALLS and CALENDAR come from the workflow. Each run of Gradle has a limit of its
+# own, short of the one of the step, so that the script ends and says what held it.
 set -uo pipefail
 cd android || exit 1
 failed=0
@@ -37,8 +37,10 @@ case $1 in
   flows)
     # The flows listen at 4111 on the device themselves, and reach the server behind it at 9111.
     adb reverse tcp:9111 tcp:4111
-    try 15 :app:connectedDebugAndroidTest "$runner.port=4111" "$runner.behind=9111" \
+    adb reverse tcp:9151 tcp:4151
+    try 22 :app:connectedDebugAndroidTest "$runner.port=4111" "$runner.behind=9111" \
       "$runner.code=$FLOWS_CODE" "$runner.calendar=$CALENDAR" \
+      "$runner.pagesPort=4151" "$runner.pagesBehind=9151" "$runner.pagesCode=$PAGES_CODE" \
       "$runner.timeout_msec=420000" \
       "$runner.notClass=anarchy.app.CallFlowsTest,anarchy.app.CallMeasures"
     keep flows

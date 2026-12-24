@@ -26,7 +26,10 @@ import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 
-abstract class Walk {
+abstract class Walk(
+    /** Before the name of each argument of the server of this walk: `port` or, with one, `pagesPort`. */
+    private val of: String = "",
+) {
     @get:Rule
     val compose = createEmptyComposeRule()
 
@@ -34,6 +37,9 @@ abstract class Walk {
     protected val context = instrumentation.targetContext
     protected val port = argument("port").toInt()
     protected val wall = Wall(port, argument("behind").toInt())
+
+    protected fun argument(name: String) =
+        anarchy.testing.argument(if (of.isEmpty()) name else of + name.replaceFirstChar(Char::titlecase))
 
     @After
     fun after() {

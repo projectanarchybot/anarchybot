@@ -47,6 +47,12 @@ data class TeamState(
     /** Whether the server is theirs: what is installed in it is theirs to decide. */
     val owns: Boolean get() = workspace?.me?.role.let { it == null || it == OWNER }
 
+    /** Whether the person takes part: who only looks and a guest do not (`participates` of the web). */
+    val participates: Boolean get() = workspace?.me?.role.let { it != "viewer" && it != "guest" }
+
+    /** Whether the person takes care of the people and the bots. */
+    val manages: Boolean get() = owns || workspace?.me?.role == "admin"
+
     /** Whether the person only looks: they read, and neither write, call nor meet. */
     val watches: Boolean get() = workspace?.me?.role == "viewer"
 

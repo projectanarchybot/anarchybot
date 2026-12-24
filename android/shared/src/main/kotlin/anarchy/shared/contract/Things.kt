@@ -35,8 +35,14 @@ data class Item(
     val doneAt: Long? = null,
     val version: Int = 0,
     val createdAt: Long = 0,
+    /** The name of who noted it. */
+    val madeBy: String = "",
     val conversationId: String? = null,
     val stage: String? = null,
+    /** Told again until marked. */
+    val insist: Boolean = false,
+    /** When a bot calls about it. */
+    val ring: String? = null,
     /** How it comes back, when it does. The app only needs to know that it does. */
     val repeat: JsonElement? = null,
     val agentId: String? = null,
@@ -108,6 +114,8 @@ data class Arrangement(
     val unread: List<String> = emptyList(),
     val muted: List<Muted> = emptyList(),
     val shelved: List<Shelved> = emptyList(),
+    /** The apps of the menu. Empty until the person chooses. */
+    val apps: List<String> = emptyList(),
 )
 
 /** A message with the words searched for, and the piece of it around them. */

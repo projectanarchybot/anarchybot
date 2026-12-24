@@ -24,12 +24,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -77,6 +83,8 @@ fun Sheet(
         }
     }
 }
+
+private const val NAME_MOST = 100
 
 /** The one way out that does what the sheet is for, the whole width. */
 @Composable
@@ -134,6 +142,8 @@ fun Confirm(
     confirm: String,
     onConfirm: () -> Unit,
     onClose: () -> Unit,
+    /** What staying is called, where "cancel" would not say it. */
+    stay: String? = null,
 ) = Sheet(title, onClose, titled = false) {
     val colors = LocalColors.current
     Icon(art, colors.red, size = 44.dp)
@@ -143,5 +153,50 @@ fun Confirm(
         onClose()
         onConfirm()
     }, Modifier.fillMaxWidth(), Look.Danger)
-    Button(LocalWords.current.cancel, onClose, Modifier.fillMaxWidth(), Look.Quiet)
+    Button(stay ?: LocalWords.current.cancel, onClose, Modifier.fillMaxWidth(), Look.Quiet)
+}
+
+/** Asks for a name, or for another one, as web/src/ui/NameDialog.svelte. */
+@Composable
+fun NameSheet(
+    title: String,
+    name: String,
+    onClose: () -> Unit,
+    save: (String) -> Unit,
+) {
+    val w = LocalWords.current
+    var typed by rememberSaveable { mutableStateOf(name) }
+    Sheet(title, onClose) {
+        Field(typed, { typed = it.take(NAME_MOST) }, w.form_name, Modifier.testTag("nameText"))
+        Submit(w.form_save, {
+            onClose()
+            save(typed.trim())
+        }, Modifier.testTag("nameSave"), enabled = typed.isNotBlank())
+    }
+}
+
+/** One of a few, shown as what is chosen: a touch opens them all, as a list of the web. */
+@Composable
+fun Pick(
+    name: String,
+    options: List<Pair<String, String>>,
+    chosen: String,
+    modifier: Modifier = Modifier,
+    /** What shows before anything is chosen. */
+    unchosen: String = name,
+    choose: (String) -> Unit,
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val shown = options.find { it.first == chosen }?.second.orEmpty()
+    Button(shown.ifEmpty { unchosen }, { open = true }, modifier.fillMaxWidth().semantics { contentDescription = "$name: $shown" })
+    if (open) {
+        Sheet(name, { open = false }) {
+            options.forEach { (value, text) ->
+                Option(text, value == chosen, {
+                    choose(value)
+                    open = false
+                })
+            }
+        }
+    }
 }

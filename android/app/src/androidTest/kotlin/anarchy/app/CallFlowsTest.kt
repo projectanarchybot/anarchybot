@@ -47,7 +47,6 @@ class CallFlowsTest : Walking() {
     @get:Rule
     val permissions: GrantPermissionRule =
         GrantPermissionRule.grant(
-            Manifest.permission.POST_NOTIFICATIONS,
             Manifest.permission.RECORD_AUDIO,
             Manifest.permission.CAMERA,
         )
@@ -63,7 +62,7 @@ class CallFlowsTest : Walking() {
         wall.open()
         ActivityScenario.launch(MainActivity::class.java).use {
             await(hasText(words.enter_title))
-            typeTheWayIn()
+            enter()
             await(hasText(words.noBot_title))
             val nina = makeBot("Nina", "Ajuda no dia a dia", "arch", "orange")
             val bia = makeBot("Bia", "Cuida das contas", "leaf", "violet")
