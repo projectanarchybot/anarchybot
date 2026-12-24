@@ -14,16 +14,20 @@ import anarchy.shared.contract.Listed
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.Routine
 import anarchy.shared.contract.Wait
+import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.BotFace
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.inkOf
+import anarchy.shared.look.named
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.after
 import anarchy.shared.things.ROUTINE_EXAMPLES
 import anarchy.shared.things.planOf
+import anarchy.shared.things.routineState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,8 +44,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.builtins.ListSerializer
 
@@ -100,24 +106,43 @@ fun RoutinesScreen(
         if (others.isEmpty()) {
             item { Say(if (botless) w.noBot_title else pages.routinesPage_none, color = colors.muted) }
         }
+        if (others.isNotEmpty()) item { DayLine(state, others) }
         items(others, key = { it.id }) { routine ->
             val bot = state.agent(routine.agentId)
             val (said, tone) = standing(routine)
-            Card(Modifier.clickable(role = Role.Button) { open(routine.id) }) {
+            Card(Modifier.clickable(role = Role.Button) { open(routine.id) }, radius = 24.dp, padding = 18.dp) {
                 val switch = @Composable {
                     Toggle(pages.routinesPage_turn(routine.name), routine.on, state.participates) { turn(routine, it) }
                 }
-                Faced(bot, 44.dp, after = switch) {
-                    Say(bot.name, size = LetterSizes.s13, color = colors.muted, lines = 1)
-                    Say(routine.name, size = LetterSizes.s16, weight = FontWeight.SemiBold, lines = 2)
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    // What is off is greyed by its colours, so that its words stay readable.
+                    BotFace(
+                        bot.shape,
+                        colors.named(bot.color),
+                        Modifier.alpha(if (routine.on) 1f else 0.6f),
+                        44.dp,
+                        if (routine.on) routineState(routine, System.currentTimeMillis()) else "resting",
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Say(bot.name, size = LetterSizes.s13, color = colors.muted, lines = 1)
+                        Say(
+                            routine.name,
+                            size = LetterSizes.s16,
+                            color = if (routine.on) colors.ink else colors.muted,
+                            weight = FontWeight.SemiBold,
+                            lines = 2,
+                        )
+                    }
+                    switch()
                 }
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Tag(briefWhen(w, pages, routine.`when`), "blue")
+                    Tag(briefWhen(w, pages, routine.`when`), if (routine.on) "blue" else "field", Icons.alarmClock)
                     Say(
                         said,
                         Modifier.weight(1f),
                         LetterSizes.s13,
                         if (tone == "muted") colors.muted else colors.inkOf(tone),
+                        align = TextAlign.End,
                     )
                 }
             }
@@ -132,11 +157,9 @@ fun RoutinesScreen(
             val shown = ROUTINE_EXAMPLES.take(if (all) ROUTINE_EXAMPLES.size else SHOWN_EXAMPLES)
             item {
                 Examples(
-                    pages.routinesPage_examplesTitle,
                     state,
                     shown.map { exampleWords(pages, it.key).first to briefWhen(w, pages, it.at) },
                     shown.map { it.color },
-                    heading = false,
                 ) { name ->
                     open("$NEW_ONE:${shown.first { exampleWords(pages, it.key).first == name }.key}")
                 }

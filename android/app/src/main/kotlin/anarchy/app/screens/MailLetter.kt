@@ -20,18 +20,21 @@ import anarchy.app.ui.Sheet
 import anarchy.app.ui.Submit
 import anarchy.app.ui.whenOf
 import anarchy.shared.contract.Commands
+import anarchy.shared.contract.Frame
 import anarchy.shared.contract.MailAccount
 import anarchy.shared.contract.MailDraft
 import anarchy.shared.contract.MailMessage
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
+import anarchy.shared.generated.Words
 import anarchy.shared.look.BotFace
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.named
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
+import anarchy.shared.state.Session
 import anarchy.shared.state.TeamState
 import anarchy.shared.things.CHASE_DAYS
 import anarchy.shared.things.addressOf
@@ -67,6 +70,28 @@ import kotlinx.serialization.json.put
 private const val TEXT_MOST = 100_000
 
 internal fun draftId(made: JsonElement): String? = ((made as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
+
+/** Writes a new draft and sends it: `made` is told its id once kept, `done` why it did not go, if so. */
+internal fun Session.sendNewDraft(
+    draft: JsonObject,
+    chaseDays: Int?,
+    w: Words,
+    made: (String) -> Unit,
+    done: (String?) -> Unit,
+) {
+    fun said(reply: Frame.Reply) = w.refusal[reply.reason] ?: reply.reason.orEmpty()
+    ask(PageCommands.putMailDraft(draft)) { answer ->
+        val kept = answer.body["mailDraft"] as? JsonObject
+        val id = kept?.let(::draftId)
+        val changedAt = (kept?.get("changedAt") as? JsonPrimitive)?.longOrNull
+        if (id == null || changedAt == null) {
+            done(said(answer))
+        } else {
+            made(id)
+            ask(Commands.sendMailDraft(id, changedAt, chaseDays)) { sent -> done(if (sent.error == null) null else said(sent)) }
+        }
+    }
+}
 
 /** `id` is that of a message that arrived, or of a draft. */
 @Composable
@@ -238,8 +263,9 @@ private fun Reply(
         }
         if (!reply) Say(draft.subject, size = LetterSizes.s13, color = colors.muted)
         if (conflict) {
-            Say(pages.mailPage_changedNote)
-            Say(draft.text, color = colors.muted)
+            Meanwhile(pages.mailPage_changedNote, pages.mailPage_text, draft.text, text, { over = draft.changedAt }) {
+                edited = null
+            }
         }
         if (state.participates) {
             Field(
@@ -321,20 +347,9 @@ fun Compose(
                 put("text", text)
             }
         activity.graph.tell {
-            ask(PageCommands.putMailDraft(draft)) { answer ->
-                val kept = answer.body["mailDraft"] as? JsonObject
-                val id = kept?.let(::draftId)
-                val changedAt = (kept?.get("changedAt") as? JsonPrimitive)?.longOrNull
-                if (id == null || changedAt == null) {
-                    busy = false
-                    failed = w.refusal[answer.reason] ?: answer.reason
-                } else {
-                    made = id
-                    ask(Commands.sendMailDraft(id, changedAt, CHASE_DAYS)) { sent ->
-                        busy = false
-                        if (sent.error == null) onClose() else failed = w.refusal[sent.reason] ?: sent.reason.orEmpty()
-                    }
-                }
+            sendNewDraft(draft, CHASE_DAYS, w, { made = it }) { failure ->
+                busy = false
+                if (failure == null) onClose() else failed = failure
             }
         }
     }

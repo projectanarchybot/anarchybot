@@ -16,6 +16,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,6 +64,8 @@ fun SideForm(
     removal: Removal?,
     /** What else is done with it, beside its name. */
     more: @Composable () -> Unit = {},
+    /** In place of the name and of the foot: what a page with its own name keeps on top, saving included. */
+    top: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val w = LocalWords.current
@@ -75,14 +78,26 @@ fun SideForm(
     }
     BackHandler(onBack = ::close)
     Column(Modifier.fillMaxSize().imePadding().testTag(tag)) {
-        Row(
+        val saving =
+            @Composable {
+                Button(w.form_save, save, look = Look.Strong, height = 44.dp, enabled = !form.blocked)
+            }
+        // A row that breaks, so that large letters put a button under instead of cutting it.
+        FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             Arrangement.spacedBy(4.dp),
-            Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(Icons.chevronLeft, w.back, ::close, size = 44.dp, drawn = 22.dp)
-            Field(form.name, rename, nameLabel, Modifier.weight(1f).testTag("formName"))
-            more()
+            val back = if (top == null) Icons.chevronLeft else Icons.arrowLeft
+            IconButton(back, w.back, ::close, size = 44.dp, drawn = 22.dp)
+            if (top == null) {
+                Field(form.name, rename, nameLabel, Modifier.weight(1f).testTag("formName"))
+                more()
+            } else {
+                Spacer(Modifier.weight(1f))
+                top()
+                if (form.participates) saving()
+            }
         }
         Column(
             Modifier
@@ -95,7 +110,7 @@ fun SideForm(
             form.failure?.let { Say(it, color = LocalColors.current.red) }
             content()
         }
-        if (form.participates) {
+        if (top == null && form.participates) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 Arrangement.spacedBy(8.dp),
@@ -104,7 +119,7 @@ fun SideForm(
                 run?.let { (label, chosen) -> Button(label, chosen) }
                 if (removal != null) Button(w.remove, { removing = true }, look = Look.Quiet)
                 Spacer(Modifier.weight(1f))
-                Button(w.form_save, save, look = Look.Strong, enabled = !form.blocked)
+                saving()
             }
         }
     }

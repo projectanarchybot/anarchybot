@@ -154,9 +154,12 @@ fun HealthScreen(
         if (nothing && state.participates) {
             item {
                 val names = pages.things_healthExamples_name
-                Examples(pages.things_examplesTitle, state, names.zip(pages.things_healthExamples_detail)) { name ->
-                    val kind = pages.things_healthExamples_kind[names.indexOf(name)]
-                    add(kind, Begun(if (kind == "health") "" else name))
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    Heading(pages.things_examplesTitle)
+                    Examples(state, names.zip(pages.things_healthExamples_detail)) { name ->
+                        val kind = pages.things_healthExamples_kind[names.indexOf(name)]
+                        add(kind, Begun(if (kind == "health") "" else name))
+                    }
                 }
             }
         }
@@ -197,13 +200,18 @@ fun HealthScreen(
                     Heading(pages.things_nextVisit)
                     Card(Modifier.clickable(role = Role.Button) { change(visit) }) {
                         val at = visit.dueAt?.let { ", ${timeOf(it)}" }.orEmpty()
-                        Say(visit.title, size = LetterSizes.s16, weight = FontWeight.Medium, lines = 2)
-                        Say(
-                            listOf(dayOf(visit) + at, visit.field("bring")).filter { it.isNotEmpty() }.joinToString(". "),
-                            size = LetterSizes.s13,
-                            color = colors.muted,
-                            lines = 3,
-                        )
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            Tile(Icons.calendar, "red")
+                            Column(Modifier.weight(1f)) {
+                                Say(visit.title, size = LetterSizes.s16, weight = FontWeight.Medium, lines = 2)
+                                Say(
+                                    listOf(dayOf(visit) + at, visit.field("bring")).filter { it.isNotEmpty() }.joinToString(". "),
+                                    size = LetterSizes.s13,
+                                    color = colors.muted,
+                                    lines = 3,
+                                )
+                            }
+                        }
                     }
                 }
             }

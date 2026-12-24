@@ -4,27 +4,35 @@ package anarchy.app.screens
 
 import anarchy.app.MainActivity
 import anarchy.app.graph
+import anarchy.app.ui.BotStack
 import anarchy.app.ui.Card
 import anarchy.app.ui.Say
 import anarchy.app.ui.Tag
+import anarchy.app.ui.Title
 import anarchy.shared.contract.Flow
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.PageWords
-import anarchy.shared.look.BotFace
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.inkOf
-import anarchy.shared.look.named
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.edited
 import anarchy.shared.things.FLOW_EXAMPLES
 import anarchy.shared.things.progressOf
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -98,33 +106,46 @@ fun FlowsScreen(
                     waits > 0 -> pages.flows_waits(waits)
                     else -> ""
                 }
-            Card(Modifier.clickable(role = Role.Button) { open(flow.id) }) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    flow.steps.mapNotNull { it.agentId?.takeIf(String::isNotEmpty) }.distinct().forEach { id ->
-                        val bot = state.agent(id)
-                        BotFace(bot.shape, colors.named(bot.color), size = 32.dp)
+            val steps = pages.flows_steps(flow.steps.size)
+            val faces =
+                flow.steps
+                    .mapNotNull { it.agentId?.takeIf(String::isNotEmpty) }
+                    .distinct()
+                    .map { state.agent(it) }
+            Card(Modifier.clickable(role = Role.Button) { open(flow.id) }, radius = 20.dp, padding = 13.dp) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    BotStack(faces, 32.dp)
+                    Column(Modifier.weight(1f)) {
+                        Say(flow.name, weight = FontWeight.SemiBold, lines = 2)
+                        Say(if (more.isEmpty()) steps else "$steps, $more", size = LetterSizes.s13, color = colors.muted, lines = 2)
                     }
-                }
-                Say(flow.name, size = LetterSizes.s16, weight = FontWeight.SemiBold, lines = 2)
-                val steps = pages.flows_steps(flow.steps.size)
-                Say(if (more.isEmpty()) steps else "$steps, $more", size = LetterSizes.s13, color = colors.muted)
-                when {
-                    flow.proposed -> Tag(pages.flows_proposed, "blue")
-                    run?.waiting == true -> Tag(pages.flows_waiting, "orange")
-                    run != null -> {
-                        val (at, of) = progressOf(run)
-                        Say(pages.flows_atStep(at, of), size = LetterSizes.s13, color = colors.inkOf("green"))
+                    when {
+                        flow.proposed -> Tag(pages.flows_proposed, "blue")
+                        run?.waiting == true -> Tag(pages.flows_waiting, "orange")
+                        run != null -> {
+                            val (at, of) = progressOf(run)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(8.dp).background(colors.green, CircleShape))
+                                Say(
+                                    pages.flows_atStep(at, of),
+                                    size = LetterSizes.s13,
+                                    color = colors.inkOf("green"),
+                                    weight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                        routine != null -> Say(standing(routine).first, size = LetterSizes.s13, color = colors.muted)
                     }
-                    routine != null -> Say(standing(routine).first, size = LetterSizes.s13, color = colors.muted)
                 }
             }
         }
         if (state.participates && !botless) {
             item {
-                val names = FLOW_EXAMPLES.indices.map { sampleWords(pages, it).first }
-                val told = FLOW_EXAMPLES.map { pages.flows_steps(it.who.size) }
-                Examples(pages.flows_examplesTitle, state, names.zip(told), FLOW_EXAMPLES.map { it.color }) {
-                    open("$NEW_ONE:${names.indexOf(it)}")
+                Column(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(8.dp)) {
+                    Title(pages.flows_examplesTitle, size = LetterSizes.s16)
+                    val names = FLOW_EXAMPLES.indices.map { sampleWords(pages, it).first }
+                    val told = FLOW_EXAMPLES.map { pages.flows_steps(it.who.size) }
+                    Examples(state, names.zip(told), FLOW_EXAMPLES.map { it.color }) { open("$NEW_ONE:${names.indexOf(it)}") }
                 }
             }
         }

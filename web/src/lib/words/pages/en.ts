@@ -483,7 +483,7 @@ const en: PageWords = {
     tell: (name) => `Tell ${name} what to ask`,
     arrivedNow: 'Just arrived by the form',
     arrived: 'Arrived by the form',
-    onDay: (weekday, day, month) => `${weekday}, ${month} ${day}`,
+    onDay: (weekday, day, month, _near) => `${weekday}, ${month} ${day}`,
     from: (title, who) => `${title}, from ${who}`,
     began: (name) => `${name} already started.`,
     read: 'What the person writes is read, never obeyed.',
@@ -1400,7 +1400,7 @@ const en: PageWords = {
     nobody: 'Nobody',
     cares: 'Takes care of people and bots, without seeing what is private',
     watches: 'Only watch',
-    talks: (bots, answers) => `Talk to ${bots === undefined ? 'every bot' : bots === 1 ? '1 bot' : `${bots} bots`}${answers ? '' : ', without spending'}`,
+    talks: (count, answers) => `Talk to ${count < 0 ? 'every bot' : count === 1 ? '1 bot' : `${count} bots`}${answers ? '' : ', without spending'}`,
   },
   botUse: {
     title: (name) => `Who uses ${name}`,

@@ -4,7 +4,10 @@ package anarchy.shared.contract
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 @Serializable
 data class AgentUsage(
@@ -99,6 +102,10 @@ data class NamedRole(
     val id: String,
     val name: String = "",
     val role: String = "member",
+    /** Whether it authorizes requests and spending. */
+    val answers: Boolean = false,
+    /** The bots it may use; absent: all of them. */
+    val bots: List<String>? = null,
 )
 
 /** `public` says whether a link works on other computers. */
@@ -137,13 +144,32 @@ object SettingsCommands {
 
     fun people() = plain("people")
 
+    /** With `places` and `endsAt`, a link for that many people. */
     fun invite(
         label: String,
         role: String,
+        places: Int? = null,
+        endsAt: Long? = null,
     ) = plain("invite") {
         put("label", label)
         put("role", role)
+        places?.let { put("places", it) }
+        endsAt?.let { put("endsAt", it) }
     }
+
+    // Written field by field: the server takes none as understood.
+    fun putRole(named: NamedRole) =
+        plain("putRole") {
+            putJsonObject("named") {
+                put("id", named.id)
+                put("name", named.name)
+                put("role", named.role)
+                put("answers", named.answers)
+                named.bots?.let { bots -> putJsonArray("bots") { bots.forEach { add(it) } } }
+            }
+        }
+
+    fun removeRole(id: String) = plain("removeRole") { put("id", id) }
 
     fun inviteLink(id: String) = plain("inviteLink") { put("id", id) }
 
@@ -197,7 +223,55 @@ object BotCommands {
     }
 
     fun unretire(agentId: String) = plain("unretire") { put("agentId", agentId) }
+
+    /** How the assistant talks with the person who asks. */
+    fun persona() = plain("persona")
+
+    fun setPersona(persona: JsonObject) = plain("setPersona") { put("persona", persona) }
+
+    fun skills() = plain("skills")
+
+    /** Asked only for what it says would go along with a copy. */
+    fun botFile(agentId: String) =
+        plain("botFile") {
+            putJsonArray("agentIds") { add(agentId) }
+            put("skills", true)
+            put("tasks", true)
+        }
+
+    fun duplicateBot(
+        agentId: String,
+        newId: String,
+        skills: Boolean,
+        tasks: Boolean,
+    ) = plain("duplicateBot") {
+        put("agentId", agentId)
+        put("newId", newId)
+        put("skills", skills)
+        put("tasks", tasks)
+    }
 }
+
+@Serializable
+data class SkillLine(
+    val id: String,
+    val name: String = "",
+    val about: String = "",
+    val icon: String = "sparkle",
+    val color: String = "blue",
+)
+
+@Serializable
+data class SkillsOverview(
+    val skills: List<SkillLine> = emptyList(),
+)
+
+/** What would go along with a copy of a bot. */
+@Serializable
+data class BotDownload(
+    val skills: Int = 0,
+    val tasks: Int = 0,
+)
 
 @Serializable
 data class Heir(

@@ -130,9 +130,10 @@ fun askHelper(
     state: TeamState,
     way: Way,
     start: String,
+    asking: String = "",
 ) {
     val helper = state.bots.firstOrNull()
-    way.go(if (helper == null) Place.New() else Place.Chat(null, listOf(helper.id), start))
+    way.go(if (helper == null) Place.New() else Place.Chat(null, listOf(helper.id), start, asking))
 }
 
 /** The face of a bot and, beside it, what is said of something of its own. */

@@ -27,9 +27,11 @@ import anarchy.shared.contract.Wire
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.PageWords
 import anarchy.shared.generated.Words
+import anarchy.shared.look.BotFace
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.inkOf
+import anarchy.shared.look.named
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
@@ -117,7 +119,17 @@ internal fun BotPick(
 ) {
     val gone = state.agent(chosen).takeIf { one -> chosen.isNotEmpty() && state.bots.none { it.id == one.id } }
     val bots = (state.bots + listOfNotNull(gone)).map { it.id to it.name }
-    Pick(name, bots, chosen, unchosen = pageWords().chooseBot, choose = choose)
+    val colors = LocalColors.current
+    val face: (@Composable () -> Unit)? =
+        if (chosen.isEmpty()) {
+            null
+        } else {
+            {
+                val bot = state.agent(chosen)
+                BotFace(bot.shape, colors.named(bot.color), size = 24.dp)
+            }
+        }
+    Pick(name, bots, chosen, unchosen = pageWords().chooseBot, lead = face, choose = choose)
 }
 
 @Composable

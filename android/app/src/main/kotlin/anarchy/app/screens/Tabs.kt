@@ -94,7 +94,8 @@ fun Tabs(
                     .semantics { if (count > 0) stateDescription = "$count ${w.waitingForYou}" },
                 Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // Room at the sides: the round ends of the tab would cut a name as wide as it.
+                Column(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
                     Icon(look.icon, if (current) colors.named(look.color) else colors.muted, size = 20.dp, lit = current)
                     Say(
                         w.apps[key].orEmpty(),

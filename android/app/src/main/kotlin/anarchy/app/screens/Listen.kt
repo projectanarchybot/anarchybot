@@ -40,16 +40,24 @@ private const val BYTES_PER_MS = HEARD_RATE * 2 / 1_000
 /** The look of a sound, not its own: a shape that says it is one. */
 private fun bars(count: Int) = List(count) { at -> 0.3f + (at * 7 % 10) / 14f }
 
+/** Starts what the server speaks at `path`, or pauses it. */
+fun speak(
+    activity: MainActivity,
+    key: String,
+    path: String,
+    language: String,
+) {
+    val session = activity.graph.session ?: return
+    val spoken = if (language.startsWith("pt")) "pt" else "en"
+    activity.graph.player.toggle(key, SPOKEN_RATE, 0) { session.sound("$path?language=$spoken") }
+}
+
 /** Starts what a bot wrote sounding, or pauses it. */
 fun listenTo(
     activity: MainActivity,
     messageId: String,
     language: String,
-) {
-    val session = activity.graph.session ?: return
-    val spoken = if (language.startsWith("pt")) "pt" else "en"
-    activity.graph.player.toggle(messageId, SPOKEN_RATE, 0) { session.sound("/speak/$messageId?language=$spoken") }
-}
+) = speak(activity, messageId, "/speak/$messageId", language)
 
 /**
  * Under an answer. `spoken`: the question was spoken, so the button is in sight; otherwise it is
