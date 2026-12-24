@@ -127,8 +127,16 @@ fun MailScreen(
     var linking by rememberSaveable { mutableStateOf(false) }
     var leaving by remember { mutableStateOf<List<MailHead>?>(null) }
     var sorted by rememberSaveable { mutableStateOf(false) }
+    var offering by rememberSaveable { mutableStateOf(false) }
+    if (offering) {
+        LinkedOffers(activity, state, mail = true) { offering = false }
+        return
+    }
     if (!mail.linked || linking) {
-        MailLink(activity, state, mail.accounts, { if (linking) linking = false else way.back() }) { linking = false }
+        MailLink(activity, state, mail.accounts, { if (linking) linking = false else way.back() }) {
+            linking = false
+            offering = state.participates && state.bots.isNotEmpty()
+        }
         return
     }
     val messages = mail.inbox?.messages.orEmpty()

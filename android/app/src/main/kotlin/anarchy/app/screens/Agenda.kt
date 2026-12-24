@@ -163,8 +163,15 @@ fun AgendaScreen(
     LaunchedEffect(calendarRev, linked) { if (linked) activity.graph.tell { read(Questions.calendars) } }
     val calendars =
         remember(state.read["calendars"]) { state.readAs("calendars", ListSerializer(Calendar.serializer())).orEmpty() }
-    if (linking || !linked) {
-        CalendarLink(activity, state, calendars, back = { if (linked) linking = false else way.back() }) { linking = false }
+    var offering by rememberSaveable { mutableStateOf(false) }
+    if (offering) {
+        LinkedOffers(activity, state, mail = false) { offering = false }
+    } else if (linking || !linked) {
+        CalendarLink(activity, state, calendars, back = { if (linked) linking = false else way.back() }) {
+            linking = false
+            // With no bot there is nobody to offer anything.
+            offering = state.participates && state.bots.isNotEmpty()
+        }
     } else {
         Week(activity, state, way, calendars) { linking = true }
     }
