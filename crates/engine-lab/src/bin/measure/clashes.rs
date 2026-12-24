@@ -2,8 +2,10 @@
 
 use std::time::{Duration, Instant};
 
-use anarchy_core::{NewCalendar, Secret};
-use anarchy_store::{CalendarKind, Engine, Often, PersonId};
+use anarchy_core::{NewAssistant, NewBot, NewCalendar, Secret};
+use anarchy_store::{
+    AgentId, CalendarKind, Color, ConversationId, Engine, MessageId, Often, PersonId, Shape,
+};
 use anyhow::{Context, Result, ensure};
 use engine_lab::{FakeCalendar, Team, percentile, unix_nanos};
 use rusqlite::Connection;
@@ -19,8 +21,8 @@ const DAY: i64 = 24 * HOUR;
 
 pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     let team = Team::start(&fake_cli()?, 1).await?;
-    team.agent("Nina", Engine::Claude).await?;
     let owner = PersonId::owner;
+    main_bot(&team).await?;
     team.core
         .set_offering(owner(), team.project_id.clone(), true, Often::Normal)
         .await?;
@@ -63,6 +65,29 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     if let Some(limit) = limit {
         ensure!(p99 <= limit, "p99 of {p99:?} is above {limit:?}");
     }
+    Ok(())
+}
+
+/// Only who has a main bot is offered anything.
+async fn main_bot(team: &Team) -> Result<()> {
+    let key = Secret::new("sk-test-0123456789abcdef".to_owned());
+    team.core.set_api_key(Engine::Claude, Some(key)).await?;
+    let new = NewAssistant {
+        bot: NewBot {
+            agent_id: AgentId::random(),
+            ready: None,
+            name: "Lia".to_owned(),
+            role: "Cuidar da agenda".to_owned(),
+            instructions: "Cuidar da agenda".to_owned(),
+            shape: Shape::Shield,
+            color: Color::Violet,
+        },
+        conversation_id: ConversationId::random(),
+        message_id: MessageId::random(),
+        project_id: Some(team.project_id.clone()),
+        greeting: "Oi".to_owned(),
+    };
+    team.core.start_assistant(PersonId::owner(), new).await?;
     Ok(())
 }
 
