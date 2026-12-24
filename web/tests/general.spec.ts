@@ -96,6 +96,8 @@ test('the usage map is turned off and on, and shows word for word what goes', as
   const map = program.getByRole('switch', { name: 'Aparecer no mapa de uso' })
   await expect(map).toBeChecked()
   await expect(program).toContainText('Último aviso hoje, 9:12')
+  const name = program.getByText('Aparecer no mapa de uso', { exact: true })
+  expect(await name.evaluate((element) => element.scrollWidth - element.clientWidth), 'the name is whole').toBeLessThanOrEqual(0)
 
   const see = program.getByRole('button', { name: /^Ver o que vai/ })
   await see.focus()

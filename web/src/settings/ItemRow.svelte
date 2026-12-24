@@ -18,7 +18,8 @@
 </script>
 
 {#snippet words()}
-  <span class="block truncate leading-5 font-medium">{title}</span>
+  <!-- Beside a drawing there is less room, and the name is read whole. -->
+  <span class={['block leading-5 font-medium', !start && 'truncate']}>{title}</span>
   <span class={['block', wrap ? 'text-13 leading-[18px] [overflow-wrap:anywhere]' : 'truncate text-12', wrong ? 'text-red-ink' : 'text-muted']}>{detail}</span>
 {/snippet}
 
