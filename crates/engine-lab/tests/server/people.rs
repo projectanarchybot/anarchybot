@@ -142,7 +142,8 @@ async fn a_guest_has_one_group_and_nothing_of_the_work_in_it() -> Result<()> {
     let token = Running::token(&mut owner, invite).await?;
     let cookie = running.accept(&token, "Rui", "").await?.cookie()?;
     let mut rui = running.connect_as(&cookie).await?;
-    rui.say(json!({"type": "start", "open": [group]})).await?;
+    rui.say(json!({"type": "start", "open": [{"id": group}]}))
+        .await?;
 
     let seen = rui
         .until(|told| told["type"] == "conversation")
