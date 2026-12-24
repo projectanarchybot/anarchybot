@@ -155,7 +155,7 @@ impl Inner {
                 Some(self.engines.service_access(provider, key))
             }
             Via::Tool(tool) => self.tool_access(tool),
-            Via::Gone => None,
+            Via::Gone | Via::Off(_) => None,
         }
     }
 
@@ -179,7 +179,7 @@ impl Inner {
         Ok(())
     }
 
-    async fn engine_of(&self, id: &AccountId) -> Result<Engine, CoreError> {
+    pub(crate) async fn engine_of(&self, id: &AccountId) -> Result<Engine, CoreError> {
         let accounts = self.store.accounts().await?;
         accounts
             .into_iter()
@@ -440,6 +440,10 @@ impl Core {
                 return;
             }
         };
+        let off = self.inner.store.turned_off().await.unwrap_or_default();
+        if off.contains(account.id.as_str()) {
+            return;
+        }
         let access = self.inner.account_access(&account);
         let asked = async {
             let server = self.inner.engines.codex(&access).await?;

@@ -10,8 +10,8 @@ use std::{
 
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, text_property};
 use anarchy_store::{
-    Adjusting, Adjustment, Autonomy, ConversationId, PersonId, Proposed, Removable, StartedTurn,
-    TurnId, When,
+    Adjusting, Adjustment, AgentId, Autonomy, ConversationId, PersonId, Proposed, Removable,
+    StartedTurn, TurnId, Under, When,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -19,7 +19,11 @@ use serde_json::{Value, json};
 use super::{
     Level, Of, Setting,
     apply::{ALL_BOTS, AUTO, Current, KINDS, WAYS, switched},
+    bots::TOOLS as TOOLS_OF_BOT,
     placing::wanted_place,
+    quieter::wanted_until,
+    services::wanted_amount,
+    several::{MANY, Step},
 };
 use crate::{
     CoreError, Event, Inner,
@@ -121,18 +125,21 @@ pub(crate) fn adjusting_tools() -> [OfferedTool; 2] {
         ),
         OfferedTool::new(
             CHANGE,
-            "Changes a setting of the app when the person asks. Some wait for their yes; what is \
-             only theirs (keys, passwords, accounts, people) opens the place.",
+            "Changes settings of the app when the person asks. Some wait for their yes; keys, \
+             passwords, accounts and people open the place. Several at once: `also`.",
             &[
                 ("what", text_property("Setting key, as settings_find says")),
                 ("to", text_property("New value")),
                 (
                     "which",
-                    text_property(
-                        "Name of the routine, automation, flow, bot, group or app; or way.kind \
-                         of notice",
-                    ),
+                    text_property("Name of what it is of; way.kind of a notice"),
                 ),
+                (
+                    "also",
+                    json!({"type": "array", "items": {"type": "object"}, "description":
+                    "More {what,to,which}, one yes for all"}),
+                ),
+                ("title", text_property("A name for them")),
             ],
             &["what", "to"],
         ),
@@ -152,6 +159,9 @@ pub(crate) struct Change {
     #[serde(default)]
     to: String,
     which: Option<String>,
+    #[serde(default)]
+    also: Vec<Change>,
+    title: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -176,6 +186,12 @@ impl AdjustRequest {
     }
 }
 
+/// A change that was made.
+struct Made {
+    after: String,
+    kept: Option<Value>,
+}
+
 /// A change worked out and not made yet.
 struct Plan {
     setting: Setting,
@@ -184,6 +200,9 @@ struct Plan {
     now: Current,
     to: String,
 }
+
+/// Which routines `which: all` asks for, one change each.
+const EVERY_ROUTINE: [Setting; 2] = [Setting::Routine, Setting::RoutineSkip];
 
 impl Plan {
     /// How it is now, in the words the value asked for is written in: a pin is kept with the
@@ -195,16 +214,51 @@ impl Plan {
         }
     }
 
-    /// What the person is shown when their yes is waited for, written the same every time.
-    fn card(&self) -> String {
-        let proposed = Proposed {
+    fn level(&self) -> Level {
+        self.setting.level_from(self.before(), &self.to)
+    }
+
+    /// Its line on a card, and one for each bot that goes elsewhere with it.
+    fn lines(&self) -> Vec<Proposed> {
+        let moved = if self.setting == Setting::Service && self.to == "off" {
+            Inner::moved_lines(self.now.kept.as_ref())
+        } else {
+            Vec::new()
+        };
+        let line = Proposed {
             setting: self.setting.key().to_owned(),
             name: self.now.name.clone(),
             before: self.before().to_owned(),
             after: self.to.clone(),
+            also: Vec::new(),
         };
+        std::iter::once(line).chain(moved).collect()
+    }
+
+    /// Under one title when there are several changes.
+    fn whole(plans: &[Plan], title: Option<&str>) -> Option<Proposed> {
+        let mut lines = plans.iter().flat_map(Plan::lines);
+        if plans.len() > 1 {
+            return Some(Proposed {
+                setting: MANY.to_owned(),
+                name: title.map(str::to_owned),
+                before: String::new(),
+                after: String::new(),
+                also: lines.collect(),
+            });
+        }
+        let mut one = lines.next()?;
+        one.also = lines.collect();
+        Some(one)
+    }
+
+    /// What the person is shown when their yes is waited for, written the same every time.
+    fn card(plans: &[Plan], title: Option<&str>) -> String {
         // Only maps with keys that are not text fail, and there are none here.
-        serde_json::to_string(&proposed).unwrap_or_default()
+        let whole = Self::whole(plans, title);
+        whole
+            .and_then(|whole| serde_json::to_string(&whole).ok())
+            .unwrap_or_default()
     }
 }
 
@@ -272,22 +326,26 @@ impl Adjuster {
         std::mem::take(&mut *self.later.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    fn asks(&self, plan: &Plan) -> bool {
-        plan.to != plan.before()
-            && (plan.setting.level(&plan.to) == Level::Shown
-                || !self.person_wrote
-                || self.read_outside.load(Ordering::Relaxed)
-                || self.autonomy <= Autonomy::Careful)
+    fn asks(&self, plans: &[Plan]) -> bool {
+        plans.len() > 1
+            || plans.iter().any(|plan| {
+                plan.to != plan.before()
+                    && (plan.level() == Level::Shown
+                        || !self.person_wrote
+                        || self.read_outside.load(Ordering::Relaxed)
+                        || self.autonomy <= Autonomy::Careful)
+            })
     }
 
     /// What a use is judged as: a change that waits for a yes is shown before and after.
     pub(crate) async fn judge(&self, request: &AdjustRequest) -> Action {
         if let AdjustRequest::Change(change) = request
-            && let Ok(plan) = self.plan(change).await
-            && plan.setting.level(&plan.to) != Level::Screen
-            && self.asks(&plan)
+            && let Ok(plans) = self.plans(change).await
+            && plans.iter().all(|plan| plan.level() != Level::Screen)
+            && self.asks(&plans)
         {
-            return Action::Outside { shown: plan.card() };
+            let shown = Plan::card(&plans, change.title.as_deref());
+            return Action::Outside { shown };
         }
         Action::Own {
             about: request.about(),
@@ -325,10 +383,51 @@ impl Adjuster {
         })
     }
 
+    /// Everything a request changes, leaving out what is already so when there is more than one.
+    async fn plans(&self, change: &Change) -> Result<Vec<Plan>, CoreError> {
+        let mut plans: Vec<Plan> = Vec::new();
+        for one in std::iter::once(change).chain(&change.also) {
+            let every = Setting::parse(&one.what).is_some_and(|what| EVERY_ROUTINE.contains(&what));
+            if every && one.which.as_deref() == Some(ALL_BOTS) {
+                let of = self.of().await?;
+                let routines = self
+                    .inner
+                    .store
+                    .routines(of.project.clone(), Some(of.person))
+                    .await?;
+                for routine in routines {
+                    let one = Change {
+                        what: one.what.clone(),
+                        to: one.to.clone(),
+                        which: Some(routine.plan.name),
+                        also: Vec::new(),
+                        title: None,
+                    };
+                    plans.push(self.plan(&one).await?);
+                }
+            } else {
+                plans.push(self.plan(one).await?);
+            }
+        }
+        if plans.len() > 1 {
+            plans.retain(|plan| plan.to != plan.before());
+            let mut seen = std::collections::HashSet::new();
+            if !plans
+                .iter()
+                .all(|plan| seen.insert((plan.setting.key(), plan.target.clone())))
+            {
+                return Err(CoreError::Invalid("the same thing is asked twice"));
+            }
+        }
+        Ok(plans)
+    }
+
     async fn plan(&self, change: &Change) -> Result<Plan, CoreError> {
-        let setting = Setting::parse(&change.what).ok_or(CoreError::Invalid(
-            "there is no such setting: ask settings_find",
-        ))?;
+        let setting = Setting::parse(&change.what)
+            .filter(|setting| !setting.internal())
+            .ok_or(CoreError::Invalid(
+                "there is no such setting: ask settings_find",
+            ))?;
         let of = self.of().await?;
         if setting.level(&change.to) == Level::Screen {
             return Ok(Plan {
@@ -344,9 +443,26 @@ impl Adjuster {
                 "the role of who asked does not reach this",
             ));
         }
-        let to = self.value(setting, &of.person, &change.to).await?;
-        let target = self.target(setting, &of, change.which.as_deref()).await?;
-        let now = self.inner.current(setting, &of, target.as_deref()).await?;
+        let which = change.which.as_deref();
+        let mut target = self.target(setting, &of, which).await?;
+        let mut to = self
+            .value(setting, &of.person, target.as_deref(), &change.to)
+            .await?;
+        let now = match setting {
+            // There is nothing yet of the one to be made.
+            Setting::NewBot => Current {
+                value: String::new(),
+                name: Some(to.clone()),
+                kept: which.map(|what_for| json!(what_for)),
+            },
+            Setting::BotTools => {
+                let (tool, on) = to.split_once(':').unwrap_or_default();
+                target = target.map(|bot| format!("{bot}/{tool}"));
+                to = on.to_owned();
+                self.inner.current(setting, &of, target.as_deref()).await?
+            }
+            _ => self.inner.current(setting, &of, target.as_deref()).await?,
+        };
         Ok(Plan {
             setting,
             of,
@@ -361,6 +477,7 @@ impl Adjuster {
         &self,
         setting: Setting,
         person: &PersonId,
+        target: Option<&str>,
         asked: &str,
     ) -> Result<String, CoreError> {
         let refused = CoreError::Invalid("it does not take this value");
@@ -430,7 +547,30 @@ impl Adjuster {
                 .filter(|most| (1..=MOST_AT_ONCE).contains(most))
                 .map(|most| most.to_string())
                 .ok_or(refused),
-            Setting::PlanFirst | Setting::Learns => one_of(&["on", "off"]),
+            Setting::PlanFirst | Setting::Learns | Setting::Shortcuts | Setting::Service => {
+                one_of(&["on", "off"])
+            }
+            Setting::Silence | Setting::RoutineSkip => {
+                wanted_until(asked, self.inner.today_of(person).await?)
+            }
+            Setting::NewBot | Setting::BotName => Ok(asked.to_owned()),
+            Setting::BotModel => self.inner.model_asked(asked).await,
+            Setting::Reserve if lower == "off" => Ok(lower),
+            Setting::Reserve => self.inner.model_asked(asked).await,
+            Setting::BotEffort => one_of(&["fast", "balanced", "careful"]),
+            Setting::BotTools => match lower.split_once(':') {
+                Some((tool, "on" | "off")) if TOOLS_OF_BOT.contains(&tool) => Ok(lower),
+                _ => Err(refused),
+            },
+            Setting::AccountInUse => Ok(self.inner.account_named(target, asked).await?.1),
+            Setting::LimitMonth | Setting::LimitDay => wanted_amount(asked),
+            Setting::KeptPart => lower
+                .trim_end_matches('%')
+                .parse::<u8>()
+                .ok()
+                .filter(|percent| *percent <= 100)
+                .map(|percent| percent.to_string())
+                .ok_or(refused),
             _ => Err(refused),
         }
     }
@@ -443,6 +583,19 @@ impl Adjuster {
         which: Option<&str>,
     ) -> Result<Option<String>, CoreError> {
         let which = which.map(str::trim).filter(|which| !which.is_empty());
+        match setting {
+            // The one to be made has no name yet to be found by.
+            Setting::NewBot => return Ok(Some(AgentId::random().to_string())),
+            Setting::BotName | Setting::BotModel | Setting::BotEffort | Setting::BotTools => {
+                let id = self.inner.own_bot(&of.person, which).await?;
+                return Ok(Some(id.to_string()));
+            }
+            Setting::Service => return Ok(Some(self.inner.service_target(which).await?.0)),
+            Setting::AccountInUse => {
+                return Ok(which.map(str::to_lowercase));
+            }
+            _ => {}
+        }
         if matches!(setting, Setting::Pin | Setting::Place) {
             return self.inner.placed_target(setting, of, which).await.map(Some);
         }
@@ -468,7 +621,8 @@ impl Adjuster {
             Setting::Routine
             | Setting::RoutineTime
             | Setting::RoutineDays
-            | Setting::RoutineBot => self
+            | Setting::RoutineBot
+            | Setting::RoutineSkip => self
                 .inner
                 .store
                 .routines(of.project.clone(), Some(of.person.clone()))
@@ -519,22 +673,93 @@ impl Adjuster {
     }
 
     async fn change(&self, change: &Change, agreed: Option<&str>) -> Result<String, CoreError> {
-        let plan = self.plan(change).await?;
-        let setting = plan.setting;
-        if setting.level(&change.to) == Level::Screen {
-            self.keep(&plan.of, shown(setting.key()), None, None)
+        let mut plans = self.plans(change).await?;
+        if plans.iter().any(|plan| plan.level() == Level::Screen) {
+            let [plan] = plans.as_slice() else {
+                return Err(CoreError::Invalid(
+                    "one of these is only done on the screen: ask for it alone",
+                ));
+            };
+            self.keep(&plan.of, shown(plan.setting.key()), None, None)
                 .await?;
             return Ok(OPENED.to_owned());
         }
-        if plan.to == plan.before() {
+        if plans.iter().all(|plan| plan.to == plan.before()) {
             return Ok("It is already so. Nothing was changed.".to_owned());
         }
-        if self.asks(&plan) && agreed != Some(plan.card().as_str()) {
+        let card = Plan::card(&plans, change.title.as_deref());
+        if self.asks(&plans) && agreed != Some(card.as_str()) {
             return Err(CoreError::Invalid(
                 "this waits for the yes of the person, and what they saw is not what would be done",
             ));
         }
+        if plans.len() > 1 {
+            return self.change_several(&plans, change.title.clone()).await;
+        }
+        let plan = plans.pop().ok_or(CoreError::Invalid("nothing was asked"))?;
+        let Some(done) = self.apply(&plan).await? else {
+            return Ok("It is already so. Nothing was changed.".to_owned());
+        };
+        let name = plan.now.name.clone();
+        let adjustment = Adjustment {
+            name,
+            before: Some(plan.now.value.clone()),
+            after: Some(done.after.clone()),
+            ..shown(plan.setting.key())
+        };
+        self.keep(&plan.of, adjustment, plan.target.clone(), done.kept)
+            .await?;
+        let what = plan.now.name.as_deref().unwrap_or(plan.setting.key());
+        Ok(format!(
+            "Done: {what} is now {}, it was {}. The person can undo it below your answer.",
+            done.after, plan.now.value
+        ))
+    }
+
+    /// All of them or none: what was done is given back when one fails.
+    async fn change_several(
+        &self,
+        plans: &[Plan],
+        title: Option<String>,
+    ) -> Result<String, CoreError> {
+        let mut steps: Vec<Step> = Vec::new();
+        for plan in plans {
+            match self.apply(plan).await {
+                Ok(Some(done)) => steps.push(Step {
+                    setting: plan.setting.key().to_owned(),
+                    target: plan.target.clone(),
+                    before: plan.now.value.clone(),
+                    after: done.after,
+                    kept: done.kept,
+                }),
+                Ok(None) => {}
+                Err(error) => {
+                    self.inner.revert(&plan.of, &steps).await?;
+                    return Err(error);
+                }
+            }
+        }
+        let count = steps.len();
+        let of = plans.first().map(|plan| &plan.of);
+        let of = of.ok_or(CoreError::Invalid("nothing was asked"))?;
+        let adjustment = Adjustment {
+            name: title,
+            before: Some(String::new()),
+            after: Some(count.to_string()),
+            ..shown(MANY)
+        };
+        // Only maps with keys that are not text fail, and there are none here.
+        let kept = serde_json::to_value(&steps).ok();
+        self.keep(of, adjustment, None, kept).await?;
+        Ok(format!(
+            "Done: {count} changes. The person can undo them all below your answer."
+        ))
+    }
+
+    /// Makes one change. `None` when it turns out to be so already.
+    async fn apply(&self, plan: &Plan) -> Result<Option<Made>, CoreError> {
         let inner = &self.inner;
+        let setting = plan.setting;
         let target = plan.target.as_deref();
         let kept = match (setting, plan.to.as_str()) {
             (Setting::Routine, "removed") => Some(Removable::Routine),
@@ -546,9 +771,12 @@ impl Adjuster {
             (Some(of), Some(id)) => inner.store.snapshot(of, id.to_owned()).await?,
             _ => plan.now.kept.clone(),
         };
-        let name = plan.now.name.clone();
         let mut to = plan.to.clone();
-        if let Some(event) = inner.set(setting, &plan.of, target, &to, None).await? {
+        // A new bot takes what it is for from what was kept.
+        let asked = (setting == Setting::NewBot)
+            .then_some(kept.as_ref())
+            .flatten();
+        if let Some(event) = inner.set(setting, &plan.of, target, &to, asked).await? {
             match setting {
                 // It opens the page again, which would cut the answer short.
                 Setting::Language => self
@@ -563,22 +791,10 @@ impl Adjuster {
         if matches!(setting, Setting::Pin | Setting::Place) {
             to = inner.current(setting, &plan.of, target).await?.value;
             if to == plan.now.value {
-                return Ok("It is already so. Nothing was changed.".to_owned());
+                return Ok(None);
             }
         }
-        let adjustment = Adjustment {
-            name,
-            before: Some(plan.now.value.clone()),
-            after: Some(to.clone()),
-            ..shown(setting.key())
-        };
-        self.keep(&plan.of, adjustment, plan.target.clone(), kept)
-            .await?;
-        let what = plan.now.name.as_deref().unwrap_or(setting.key());
-        Ok(format!(
-            "Done: {what} is now {to}, it was {}. The person can undo it below your answer.",
-            plan.now.value
-        ))
+        Ok(Some(Made { after: to, kept }))
     }
 
     /// Keeps a row under the answer, and tells who is watching.
@@ -594,7 +810,7 @@ impl Adjuster {
             .inner
             .store
             .keep_adjustment(Adjusting {
-                turn,
+                under: Under::Turn(turn),
                 person: of.person.clone(),
                 shown: adjustment.clone(),
                 target,
@@ -628,7 +844,10 @@ impl Adjuster {
             .map(str::to_owned)
             .collect();
         if words.is_empty() {
-            let keys: Vec<_> = Setting::ALL.iter().map(|one| one.key()).collect();
+            let keys: Vec<_> = (Setting::ALL.iter())
+                .filter(|one| !one.internal())
+                .map(|one| one.key())
+                .collect();
             return Ok(format!(
                 "Settings: {}. Ask with words for values and names.",
                 keys.join(", ")
@@ -675,6 +894,9 @@ impl Adjuster {
                     let _ = writeln!(told, "{way}.{kind}: {}", switched(on));
                 }
             }
+        }
+        if asks(Setting::Service) || asks(Setting::AccountInUse) {
+            let _ = writeln!(told, "{}", self.inner.told_services_now().await?);
         }
         if asks(Setting::Routine) {
             let person = Some(of.person.clone());

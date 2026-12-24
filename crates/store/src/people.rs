@@ -50,6 +50,8 @@ pub struct PersonTime {
     /// The one they picked. Absent follows the browser.
     pub fixed: Option<String>,
     pub quiet: Option<Quiet>,
+    /// Until when everything is kept for later, in Unix milliseconds. It may be in the past.
+    pub silent_until: Option<i64>,
 }
 
 /// A link waiting to be used.
@@ -179,8 +181,8 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn person_time(&self, id: PersonId) -> Result<PersonTime, StoreError> {
         self.read(move |connection| {
-            let sql =
-                "SELECT zone, quiet, fixed_zone FROM people WHERE id = ?1 AND removed_at IS NULL";
+            let sql = "SELECT zone, quiet, fixed_zone, silent_until FROM people
+                WHERE id = ?1 AND removed_at IS NULL";
             let kept = connection
                 .prepare_cached(sql)?
                 .query_row([id], |row| {
@@ -196,6 +198,7 @@ impl Store {
                             ..quiet
                         }),
                         fixed,
+                        silent_until: row.get(3)?,
                     })
                 })
                 .optional()?;
@@ -244,6 +247,21 @@ impl Store {
             // Only maps with keys that are not text fail, and there are none here.
             let quiet = quiet.and_then(|quiet| serde_json::to_string(&quiet).ok());
             found(connection.execute(sql, params![id, quiet])?, "person")
+        };
+        self.writer.write(change).await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when there is no such person, or the database cannot be written.
+    pub async fn set_silent_until(
+        &self,
+        id: PersonId,
+        until: Option<i64>,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE people SET silent_until = ?2 WHERE id = ?1 AND removed_at IS NULL";
+            found(connection.execute(sql, params![id, until])?, "person")
         };
         self.writer.write(change).await
     }

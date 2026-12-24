@@ -86,6 +86,7 @@ mod secrets;
 mod seen;
 mod sharing;
 mod shelf;
+mod shortcuts;
 mod signin;
 mod sites;
 mod skills;
@@ -93,6 +94,7 @@ mod sources;
 mod spent;
 mod steering;
 mod steps;
+mod sure_forms;
 mod tables;
 mod team;
 mod teams;
@@ -896,6 +898,9 @@ impl Core {
             inner.store.conversation(id.clone()),
             inner.team_of(Some(sender(&message))),
         )?;
+        if !guest && inner.done_without_a_bot(&id, &message).await? {
+            return Ok(());
+        }
         let order = inner.order.lock().await;
         // What is said in a meeting is of it, whatever it seems to be about.
         let meeting = inner.store.going_meeting(id.clone()).await?;

@@ -39,10 +39,18 @@ pub struct Adjusted {
     pub browser: Option<BrowserId>,
 }
 
-/// A change to keep, under the answer of a turn.
+/// Which answer a change is shown under.
+#[derive(Debug, Clone)]
+pub enum Under {
+    Turn(TurnId),
+    /// An answer that needed no turn.
+    Message(MessageId),
+}
+
+/// A change to keep, under an answer.
 #[derive(Debug, Clone)]
 pub struct Adjusting {
-    pub turn: TurnId,
+    pub under: Under,
     pub person: PersonId,
     pub shown: Adjustment,
     pub target: Option<String>,
@@ -84,7 +92,7 @@ pub struct Held {
 }
 
 impl Store {
-    /// Keeps a change under the answer being written by its turn, and says which one that is.
+    /// Keeps a change under an answer, and says which one that is.
     ///
     /// # Errors
     ///
@@ -94,12 +102,18 @@ impl Store {
         new: Adjusting,
     ) -> Result<(ConversationId, MessageId), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT m.seq, m.id, m.conversation_id FROM turns t
-                JOIN messages m ON m.seq = t.answer WHERE t.id = ?1";
-            let (seq, message, conversation): (i64, MessageId, ConversationId) = connection
-                .query_row(sql, [new.turn.0], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-                })?;
+            let read = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+            let (seq, message, conversation): (i64, MessageId, ConversationId) = match &new.under {
+                Under::Turn(turn) => {
+                    let sql = "SELECT m.seq, m.id, m.conversation_id FROM turns t
+                        JOIN messages m ON m.seq = t.answer WHERE t.id = ?1";
+                    connection.query_row(sql, [turn.0], read)?
+                }
+                Under::Message(id) => {
+                    let sql = "SELECT seq, id, conversation_id FROM messages WHERE id = ?1";
+                    connection.query_row(sql, [id], read)?
+                }
+            };
             let sql = "DELETE FROM adjustments WHERE at < ?1 AND setting <> 'page'";
             connection.execute(sql, [new.at - KEPT_FOR])?;
             let sql = "INSERT INTO adjustments (id, person, conversation_id, message, setting,

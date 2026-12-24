@@ -311,6 +311,11 @@ impl Calls {
         lock(&self.aside).remove(message_id);
     }
 
+    /// Whether this bot is heard on a call of this conversation now.
+    pub(crate) fn on_call(&self, conversation_id: &ConversationId, agent_id: &AgentId) -> bool {
+        heard_by(&mut lock(&self.live), conversation_id, agent_id).is_some()
+    }
+
     /// What a turn of the bot in a call is told besides, at the end of what it is asked.
     pub(crate) fn note(
         &self,

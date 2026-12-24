@@ -165,9 +165,10 @@ impl Store {
             }
             let agent = agent(connection, &agent_id)?;
             let via = via(connection, &agent)?;
-            // An account out of its limit starts nothing.
-            if let Via::Account(account) = &via
-                && account.resets_at.is_some_and(|back| back > at)
+            // An account out of its limit starts nothing, and nor does what is switched off.
+            if matches!(&via, Via::Off(_))
+                || matches!(&via, Via::Account(account)
+                    if account.resets_at.is_some_and(|back| back > at))
             {
                 return Ok(None);
             }

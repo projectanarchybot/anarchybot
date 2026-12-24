@@ -484,6 +484,8 @@ text_enums! {
         Silent = "silent",
         /// Another tool changed something without asking first.
         Unasked = "unasked",
+        /// What it works with is switched off. The message names it.
+        Off = "off",
         Other = "other",
     }
     /// Why the session an answer works in is not the one of the answer before it.
@@ -548,6 +550,7 @@ impl FailureKind {
             Self::Kept => "kept",
             Self::Silent => "silent",
             Self::Unasked => "unasked",
+            Self::Off => "off",
             Self::Other => "other",
         }
     }
@@ -964,6 +967,9 @@ pub struct Proposed {
     pub name: Option<String>,
     pub before: String,
     pub after: String,
+    /// The other lines of the same change: who goes elsewhere, or each of several at once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<Proposed>,
 }
 
 /// A request for permission, as the person sees it.

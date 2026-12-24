@@ -1193,10 +1193,16 @@ pub(crate) fn conclude(
         &turn.via,
         &outcome,
     );
-    let result = match outcome.status {
-        TurnStatus::Completed => TurnResult::Done,
-        TurnStatus::Interrupted => TurnResult::Stopped,
-        TurnStatus::Failed(failure) => TurnResult::Failed(translate(failure)),
+    let result = match (outcome.status, &turn.via) {
+        (TurnStatus::Completed, _) => TurnResult::Done,
+        (TurnStatus::Interrupted, _) => TurnResult::Stopped,
+        // It says what is switched off, rather than that a service failed.
+        (TurnStatus::Failed(_), Via::Off(name)) => TurnResult::Failed(Failure {
+            kind: FailureKind::Off,
+            message: name.clone(),
+            resets_at: None,
+        }),
+        (TurnStatus::Failed(failure), _) => TurnResult::Failed(translate(failure)),
     };
     TurnEnd {
         context: tokens(outcome.context),

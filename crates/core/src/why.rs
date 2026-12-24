@@ -5,7 +5,7 @@
 use std::{fmt::Write, sync::Arc};
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::{Adjusting, Adjustment, AgentId, ApprovalId, Record, TurnId};
+use anarchy_store::{Adjusting, Adjustment, AgentId, ApprovalId, Record, TurnId, Under};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -99,7 +99,7 @@ impl Teller {
             undone: false,
         };
         let new = Adjusting {
-            turn,
+            under: Under::Turn(turn),
             person,
             shown: shown.clone(),
             target: None,

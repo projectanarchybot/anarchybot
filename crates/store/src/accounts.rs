@@ -3,7 +3,9 @@
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::{AccountId, AcpTool, Engine, ProviderId, Sealed, Store, StoreError, acp_tools, limits};
+use crate::{
+    AccountId, AcpTool, Engine, ProviderId, Sealed, Store, StoreError, acp_tools, limits, off,
+};
 
 const SELECT_ACCOUNTS: &str = "SELECT id, engine, name, nonce, value, tail, chosen, limited_at,
     resets_at FROM accounts";
@@ -55,6 +57,8 @@ pub enum Via {
     Tool(AcpTool),
     /// The model names a service or a tool that was removed.
     Gone,
+    /// What it would work with is switched off. Holds what a conversation calls it.
+    Off(String),
 }
 
 impl Via {
@@ -65,7 +69,7 @@ impl Via {
             Self::Account(account) => Some(account.id.to_string()),
             Self::Provider(provider) => Some(provider.id.to_string()),
             Self::Tool(tool) => Some(tool.id.to_string()),
-            Self::Gone => None,
+            Self::Gone | Self::Off(_) => None,
         }
     }
 }
@@ -148,6 +152,7 @@ impl Store {
                 ON CONFLICT (id) DO UPDATE SET name = ifnull(?3, name)";
             connection.execute(sql, params![id, engine, name])?;
             if let Some(key) = key {
+                off::switch_on(connection, id.as_str())?;
                 let (nonce, value, tail) = sealed_columns(key);
                 let sql = "UPDATE accounts SET nonce = ?2, value = ?3, tail = ?4 WHERE id = ?1";
                 connection.execute(sql, params![id, nonce, value, tail])?;
@@ -165,6 +170,7 @@ impl Store {
     pub async fn choose_account(&self, id: AccountId) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             choose(connection, &id)?;
+            off::switch_on(connection, id.as_str())?;
             // Another account may have room for what the part kept for the person held.
             Ok(limits::release(connection)?)
         };
@@ -261,6 +267,7 @@ impl Store {
                 let sql = "UPDATE providers SET nonce = ?2, value = ?3, tail = ?4 WHERE id = ?1";
                 connection.execute(sql, params![id, nonce, value, tail])?;
             }
+            off::switch_on(connection, id.as_str())?;
             // A thread of the tool keeps the address it began with.
             connection.execute("DELETE FROM sessions WHERE account = ?1", [&id])?;
             Ok(())
@@ -312,6 +319,14 @@ impl Store {
 
 /// What a turn of this engine and model works with.
 pub(crate) fn via(connection: &Connection, engine: Engine, model: &str) -> rusqlite::Result<Via> {
+    let found = found(connection, engine, model)?;
+    Ok(match found.id() {
+        Some(id) if off::is_off(connection, &id)? => Via::Off(limits::label(&found)),
+        _ => found,
+    })
+}
+
+fn found(connection: &Connection, engine: Engine, model: &str) -> rusqlite::Result<Via> {
     let (id, _) = model_of(model);
     if engine == Engine::Acp {
         let tool = match id {

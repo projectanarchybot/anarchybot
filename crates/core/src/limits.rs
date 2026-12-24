@@ -79,7 +79,10 @@ impl Inner {
                 return None;
             }
         };
-        accounts.retain(|one| one.engine == limited.engine && one.id != limited.id);
+        let off = self.store.turned_off().await.unwrap_or_default();
+        accounts.retain(|one| {
+            one.engine == limited.engine && one.id != limited.id && !off.contains(one.id.as_str())
+        });
         accounts.sort_by_key(|one| !one.chosen);
         let now = now();
         for account in accounts.into_iter().filter(|one| has_room(one, now)) {
@@ -138,7 +141,7 @@ impl Inner {
             }
             Via::Provider(_) => true,
             Via::Tool(tool) => tool.signed_in,
-            Via::Gone => false,
+            Via::Gone | Via::Off(_) => false,
         };
         if !ready {
             return Ok(None);
