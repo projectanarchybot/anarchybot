@@ -250,8 +250,7 @@ class GlanceTest {
 
     @Test
     fun theWeekShowsUpToThreeNumbersAndAsksForThemWithNone() {
-        fun shown(vararg numbers: WeekNumber) =
-            sceneOf(Glance.Week, input(choice = WITH_MONEY, fetched = read(week = numbers.toList())))
+        fun shown(vararg numbers: WeekNumber) = sceneOf(Glance.Week, input(choice = WITH_MONEY, fetched = read(week = numbers.toList())))
         val training = WeekNumber("Treinos", 2, 3)
         val nights = WeekNumber("Noites com 7 horas", of = 6)
         val outside = WeekNumber("Gasto fora de casa", 12_000, 25_000, "BRL")

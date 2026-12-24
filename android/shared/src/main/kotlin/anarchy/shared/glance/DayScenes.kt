@@ -97,8 +97,7 @@ private val Routine.ofTheMorning: Boolean
     get() = on && watch == null && `when`.kind == "clock" && `when`.monthDay == null && `when`.at < NOON
 
 /** What it wrote today, when it did. */
-private fun Routine.wrote(input: Input): Run? =
-    runs.firstOrNull { it.status == "done" && !it.quiet && input.dayOf(it.at) == input.today }
+private fun Routine.wrote(input: Input): Run? = runs.firstOrNull { it.status == "done" && !it.quiet && input.dayOf(it.at) == input.today }
 
 internal fun morning(input: Input): Scene {
     val w = input.words

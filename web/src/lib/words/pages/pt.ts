@@ -1480,7 +1480,7 @@ const pt = {
     weekTitle: 'Uma boa semana é',
     change: 'Mudar',
     changeAsk: 'Quero mudar o que faz uma boa semana: ',
-    of: (done: string, of: string) => `${done} de ${of}`,
+    of: (reached: string, of: string) => `${reached} de ${of}`,
     uncounted: 'ainda sem registro',
     quiet: 'Não perturbe',
     quietDetail: (from: string, to: string) => `Das ${from} às ${to}`,
