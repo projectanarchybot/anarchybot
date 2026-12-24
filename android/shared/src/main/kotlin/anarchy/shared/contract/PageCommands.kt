@@ -225,6 +225,8 @@ object PageCommands {
 
     fun removeFlow(id: String) = plain("removeFlow") { put("id", id) }
 
+    fun stopFlow(runId: String) = plain("stopFlow") { put("runId", runId) }
+
     /** Runs it with what is asked, in a conversation made for it. */
     fun runFlow(
         id: String,

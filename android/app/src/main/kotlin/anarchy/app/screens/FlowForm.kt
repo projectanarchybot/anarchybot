@@ -14,6 +14,7 @@ import anarchy.app.ui.Say
 import anarchy.app.ui.Segmented
 import anarchy.app.ui.Sheet
 import anarchy.app.ui.Submit
+import anarchy.app.ui.stopwatch
 import anarchy.shared.contract.Flow
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.PathStep
@@ -177,7 +178,14 @@ private fun FlowFields(
             }
         }
         draft.steps.forEachIndexed { at, step ->
-            StepNode(state, draft, at, run?.steps?.getOrNull(at), at == chosen) { chosen = if (chosen == at) NONE else at }
+            val since =
+                state.workspace
+                    ?.live
+                    ?.find { it.conversationId == run?.conversationId && it.activity.agentId == step.agentId }
+                    ?.activity
+                    ?.takeIf { it.state == "working" }
+                    ?.since
+            StepNode(state, draft, at, run?.steps?.getOrNull(at), since, at == chosen) { chosen = if (chosen == at) NONE else at }
             val ways = step.ways.orEmpty()
             if (ways.size > 1) {
                 ways.forEach {
@@ -211,6 +219,8 @@ private fun StepNode(
     draft: Flow,
     at: Int,
     run: RunStep?,
+    /** Since when its bot works on it. */
+    since: Long?,
     open: Boolean,
     choose: () -> Unit,
 ) {
@@ -232,7 +242,10 @@ private fun StepNode(
     val (said, tone) =
         when (run?.state) {
             "done" -> pages.flows_ready to colors.inkOf("blue")
-            "doing" -> pages.flows_doing to colors.inkOf("green")
+            "doing" -> {
+                val doing = if (since == null) pages.flows_doing else "${pages.flows_doing}, ${stopwatch(rememberNow() - since)}"
+                doing to colors.inkOf("green")
+            }
             "waiting" -> pages.flows_waiting to colors.inkOf("orange")
             "next" -> (led ?: pages.flows_queued) to colors.muted
             "notTaken" -> (led ?: pages.flows_notTaken) to colors.muted

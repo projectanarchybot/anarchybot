@@ -17,22 +17,18 @@ import anarchy.shared.generated.Icons
 import anarchy.shared.generated.Kinds
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.ReadyKinds
-import anarchy.shared.look.BotFace
 import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
-import anarchy.shared.look.named
 import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
 import anarchy.shared.things.Reader
 import anarchy.shared.things.describe
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -163,7 +159,7 @@ fun ListsScreen(
             }, size = 44.dp)
             if (state.participates) AddButton(pages.things_note, "note") { noting = true }
         }
-    PageList(activity, state, way, "listas", "lists", actions) {
+    PageList(activity, state, way, "listas", "lists", actions, 4) {
         if (searching) {
             item { Field(words, { words = it }, pages.things_searchAll, leading = Icons.search) }
         }
@@ -173,7 +169,7 @@ fun ListsScreen(
             items(found, key = { it.id }) { thing -> Found(state, way, thing) }
         } else {
             item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Say(pages.things_yourLists, Modifier.weight(1f), LetterSizes.s13, colors.muted, FontWeight.Medium)
                     if (state.participates) {
                         IconButton(
@@ -181,28 +177,39 @@ fun ListsScreen(
                             pages.things_createList,
                             { creating = true },
                             Modifier.testTag("createList"),
-                            size = 44.dp,
+                            size = 36.dp,
                         )
                     }
                 }
             }
-            items(own, key = { "own-${it.address}" }) { one -> Entrance(one) { way.go(Place.Page("listas", one.address)) } }
-            item { Heading(pages.things_readyLists) }
-            items(ready, key = { it.address }) { one -> Entrance(one) { way.go(Place.Page("listas", one.address)) } }
+            if (own.isNotEmpty()) item { Group(own, way) }
+            item {
+                Box(Modifier.heightIn(min = 36.dp).padding(start = 10.dp), Alignment.CenterStart) {
+                    Heading(pages.things_readyLists)
+                }
+            }
+            item { Group(ready, way) }
             val nothing = counts != null && own.isEmpty() && ready.all { it.count == 0 }
             if (nothing && state.participates) {
                 item {
-                    Examples(
-                        pages.things_examplesTitle,
-                        state,
-                        pages.things_listExamples_name.zip(pages.things_listExamples_detail),
-                    ) { create(it, true) }
+                    Box(Modifier.padding(top = 12.dp)) {
+                        Examples(state, pages.things_listExamples_name.zip(pages.things_listExamples_detail)) { create(it, true) }
+                    }
                 }
             }
         }
     }
     if (creating) NameSheet(pages.things_createList, "", { creating = false }) { create(it, false) }
     if (noting) NoteSheet(activity, state, way) { noting = false }
+}
+
+/** The lists of one group, in one card. */
+@Composable
+private fun Group(
+    lines: List<ListEntry>,
+    way: Way,
+) = Card(padding = 5.dp, spacing = 2.dp) {
+    lines.forEach { Entrance(it) { way.go(Place.Page("listas", it.address)) } }
 }
 
 /** A list in the index, the whole line a way into it. */
@@ -212,16 +219,13 @@ private fun Entrance(
     open: () -> Unit,
 ) {
     val colors = LocalColors.current
-    val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clip(shape)
-            .background(colors.panel)
-            .border(1.dp, colors.line, shape)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(role = Role.Button, onClick = open)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
@@ -250,36 +254,4 @@ private fun Found(
             else -> way.go(Place.Page("listas", if (thing.kind == "entry") thing.list else READY_LIST + thing.kind))
         }
     })
-}
-
-private const val EXAMPLE_SHAPE = "clover"
-
-/** Ready things to begin with: a touch makes it, with nobody chosen for the person. */
-@Composable
-internal fun Examples(
-    label: String,
-    state: TeamState,
-    examples: List<Pair<String, String>>,
-    /** The colour of the face of each, of no bot of the team, where the web draws them so. */
-    faces: List<String> = emptyList(),
-    heading: Boolean = true,
-    use: (String) -> Unit,
-) {
-    val colors = LocalColors.current
-    val helper = state.bots.firstOrNull() ?: return
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        if (heading) Heading(label)
-        examples.forEachIndexed { at, (name, detail) ->
-            Card(Modifier.clickable(role = Role.Button) { use(name) }) {
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    val color = faces.getOrNull(at)
-                    BotFace(if (color == null) helper.shape else EXAMPLE_SHAPE, colors.named(color ?: helper.color), size = 36.dp)
-                    Column(Modifier.weight(1f)) {
-                        Say(name, weight = FontWeight.SemiBold)
-                        Say(detail, size = LetterSizes.s13, color = colors.muted)
-                    }
-                }
-            }
-        }
-    }
 }

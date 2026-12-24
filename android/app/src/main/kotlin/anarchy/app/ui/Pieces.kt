@@ -187,6 +187,7 @@ fun Card(
     radius: Dp = 22.dp,
     edge: Color = LocalColors.current.line,
     padding: Dp = 16.dp,
+    spacing: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(radius)
@@ -197,7 +198,7 @@ fun Card(
             .background(LocalColors.current.panel, shape)
             .border(1.dp, edge, shape)
             .padding(padding),
-        Arrangement.spacedBy(12.dp),
+        Arrangement.spacedBy(spacing),
         content = content,
     )
 }
@@ -433,12 +434,21 @@ fun Meter(
 fun Tag(
     text: String,
     tone: String = "field",
+    /** Drawn before the word, and the pill is taller for it. */
+    icon: Art? = null,
 ) {
     val colors = LocalColors.current
-    Box(
-        Modifier.heightIn(min = 26.dp).background(colors.soft(tone), CircleShape).padding(horizontal = 10.dp),
-        Alignment.Center,
-    ) { Say(text, size = LetterSizes.s12, color = colors.inkOf(tone), weight = FontWeight.Medium, lines = 1) }
+    Row(
+        Modifier
+            .heightIn(min = if (icon == null) 26.dp else 30.dp)
+            .background(colors.soft(tone), CircleShape)
+            .padding(horizontal = 10.dp),
+        Arrangement.spacedBy(6.dp),
+        Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, colors.inkOf(tone), size = 14.dp)
+        Say(text, size = LetterSizes.s12, color = colors.inkOf(tone), weight = FontWeight.Medium, lines = 1)
+    }
 }
 
 /** A few choices drawn as one control, as web/src/ui/Segmented.svelte: they share the width. */

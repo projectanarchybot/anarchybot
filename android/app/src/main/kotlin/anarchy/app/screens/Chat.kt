@@ -14,6 +14,7 @@ import anarchy.app.ui.Say
 import anarchy.app.ui.Strip
 import anarchy.shared.contract.FolderCommands
 import anarchy.shared.contract.Message
+import anarchy.shared.contract.PageCommands
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
@@ -166,7 +167,10 @@ fun ChatScreen(
             if (state.participates && id != null && !state.workspace?.folders.isNullOrEmpty()) {
                 IconButton(Icons.ellipsis, w.conversationMenu_more, { keeping = true })
             }
-            if (working != null && id != null) {
+            val run = state.workspace?.runs?.find { it.conversationId == id && it.state == "running" }
+            if (run != null && state.participates) {
+                Button(w.stopHere, { graph.tell { askOnce(PageCommands.stopFlow(run.id)) {} } }, Modifier.testTag("stopFlow"), height = 40.dp)
+            } else if (working != null && id != null) {
                 Button(w.stopHere, { graph.tell { stop(id, working.agentId) } }, Modifier.testTag("stop"), height = 40.dp)
             }
         }

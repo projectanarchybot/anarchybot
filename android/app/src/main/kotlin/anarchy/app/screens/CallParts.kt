@@ -67,13 +67,13 @@ import kotlin.math.min
 
 private const val LARGEST_NAMES = 1.25f
 
-/** The time, counted by the second. */
+/** The time, counted by the second or by `every`. */
 @Composable
-fun rememberNow(): Long {
+fun rememberNow(every: Long = SECOND_MS): Long {
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             value = System.currentTimeMillis()
-            delay(SECOND_MS - value % SECOND_MS)
+            delay(every - value % every)
         }
     }
     return now
