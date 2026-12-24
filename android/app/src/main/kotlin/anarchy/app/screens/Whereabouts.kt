@@ -12,6 +12,7 @@ import anarchy.shared.look.pageWords
 import android.Manifest
 import android.annotation.SuppressLint
 import android.location.LocationManager
+import android.os.CancellationSignal
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +60,9 @@ internal fun Whereabouts(
         val on = manager.getProviders(true)
         val provider = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).find { it in on }
         if (provider == null) return blocked()
-        LocationManagerCompat.getCurrentLocation(manager, provider, null, activity.mainExecutor) { found ->
+        // Typed, for the library has this call for two kinds of signal.
+        val never: CancellationSignal? = null
+        LocationManagerCompat.getCurrentLocation(manager, provider, never, activity.mainExecutor) { found ->
             if (found == null) {
                 blocked()
             } else {
