@@ -44,6 +44,20 @@ async fn messages_sent_before_the_bot_begins_are_one_request_in_order() -> Resul
 }
 
 #[tokio::test]
+async fn what_is_sent_once_the_bot_began_is_another_request() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    fixture.opened().await?;
+    fixture.says(None, "a").await?;
+    let at_work = fixture.started().await?;
+    fixture.says(None, "b").await?;
+    assert_eq!(at_work.news.len(), 1);
+    fixture.finish(&at_work, done("feito")).await?;
+    let (_, news) = fixture.answered().await?;
+    assert_eq!(news, ["b"]);
+    Ok(())
+}
+
+#[tokio::test]
 async fn two_people_are_never_answered_as_one_request() -> Result<()> {
     let fixture = Fixture::new().await?;
     fixture.opened().await?;
