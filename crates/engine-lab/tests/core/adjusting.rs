@@ -634,8 +634,8 @@ impl Assistant {
     }
 
     async fn spending(&self) -> Result<Option<f64>> {
-        let owner = Some(PersonId::owner());
-        Ok(self.team.core.spending(owner).await?.limit_usd)
+        // Of the whole installation, not the part of one person.
+        Ok(self.team.core.spending(None).await?.limit_usd)
     }
 }
 

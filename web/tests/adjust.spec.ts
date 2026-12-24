@@ -107,9 +107,11 @@ test('the search offers to change the look, at once and to be given back', async
   await page.keyboard.press('ControlOrMeta+k')
 
   await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('escuro')
-  await press(page, 'Mudar: Tema: escuro')
+  // Under an answer of the conversation behind there is a row of the same name.
+  const search = page.getByRole('dialog', { name: 'Buscar' })
+  await search.getByRole('button', { name: 'Mudar: Tema: escuro' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await press(page, 'Desfazer: Tema: escuro')
+  await search.getByRole('button', { name: 'Desfazer: Tema: escuro' }).click()
 
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark')
   expect(problems).toEqual([])

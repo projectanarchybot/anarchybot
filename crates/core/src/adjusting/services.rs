@@ -392,7 +392,7 @@ impl Inner {
             let called = via_name(&Via::Account(account.clone()));
             called
                 .eq_ignore_ascii_case(name.trim())
-                .then(|| (account.id, called))
+                .then_some((account.id, called))
         });
         found.ok_or(CoreError::Invalid("there is no account by that name"))
     }

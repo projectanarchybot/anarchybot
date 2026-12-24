@@ -435,7 +435,8 @@ impl Adjuster {
                 of,
                 target: None,
                 now: Current::default(),
-                to: String::new(),
+                // Some are of the screen only by what was asked for.
+                to: change.to.clone(),
             });
         }
         if self.inner.role_of(&of.person).await? < setting.role() {

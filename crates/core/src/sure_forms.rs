@@ -81,9 +81,10 @@ const TODAY: [&str; 16] = [
 ];
 
 /// Words that make a request depend on something, or be more than one.
-const DOUBTFUL: [&str; 22] = [
+const DOUBTFUL: [&str; 25] = [
     "não", "nao", "se", "quando", "caso", "depois", "antes", "também", "tambem", "e", "ou", "nem",
-    "if", "when", "then", "unless", "and", "or", "not", "don't", "dont", "after",
+    "if", "when", "then", "unless", "and", "or", "not", "don't", "dont", "after", "que", "that",
+    "which",
 ];
 
 fn words(text: &str) -> Vec<Word<'_>> {
