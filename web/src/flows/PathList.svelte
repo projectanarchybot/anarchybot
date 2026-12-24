@@ -3,7 +3,7 @@
   import type { FlowRun, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { stepName } from './flow'
-  import type { Step } from './path'
+  import { chooses, type Step } from './path'
   import StepNode from './StepNode.svelte'
   import { saying } from './saying'
 
@@ -28,11 +28,13 @@
       <StepNode {step} number={index + 1} said={said(index)} chosen={chosen === index} row onchoose={() => onchoose(index)} />
       {#if step.ways.length > 1}
         <ul class="flex flex-col pl-4 text-13 text-muted">
+          {#if !chooses(step.ways)}<li class="font-semibold">{t.flows.atOnce}</li>{/if}
           {#each step.ways as way (way.to)}
-            <li>{way.if}: {stepName(steps[way.to]!, t.flows.unnamed(way.to + 1))}</li>
+            <li>{chooses(step.ways) ? `${way.if}: ` : ''}{stepName(steps[way.to]!, t.flows.unnamed(way.to + 1))}</li>
           {/each}
         </ul>
       {/if}
+      {#if step.back}<p class="pl-4 text-13 text-muted">{t.flows.sendsBack(step.back.to + 1, step.back.times)}</p>{/if}
       {#if chosen === index}{@render panel(index)}{/if}
     </li>
   {/each}

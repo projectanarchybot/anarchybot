@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{
-    Agent, AgentId, AskBefore, AutomationId, AutomationPlan, Condition, ConversationId, Flow,
-    FlowId, FlowStep, PathStep, PersonId, TurnId, Way,
+    Agent, AgentId, AskBefore, AutomationId, AutomationPlan, Condition, ConversationId, Deadline,
+    Flow, FlowId, FlowStep, OnFail, PathStep, PersonId, SendBack, TurnId, Way,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -55,28 +55,39 @@ pub(crate) fn automation_tool() -> OfferedTool {
 }
 
 fn flow_tool() -> OfferedTool {
+    // Few words, as the main assistant is told of this in every turn.
     let way = json!({"type": "object", "properties": {
         "to": {"type": "integer"},
         "if": {"type": "string"},
-    }, "required": ["to"]});
+    }});
     let step = json!({"type": "object", "properties": {
         "bot": {"type": "string"},
         "do": {"type": "string"},
         "title": {"type": "string"},
         "ask": {"type": "boolean"},
         "ways": {"type": "array", "items": way},
+        "back": {"type": "object", "properties": {
+            "to": {"type": "integer"}, "times": {"type": "integer"},
+        }},
+        "deadline": {"type": "object", "properties": {
+            "minutes": {"type": "integer"},
+            "then": {"enum": ["remind", "hand", "tell"]},
+        }},
     }, "required": ["do"]});
     OfferedTool::new(
         FLOW,
-        "Proposes a flow of steps the person starts. The person accepts it.",
+        "Proposes a flow. The person accepts it.",
         &[
             ("name", json!({"type": "string"})),
             (
                 "steps",
                 json!({"type": "array", "items": step, "description":
-                "No bot: the person does it. ask: a yes first. ways: none goes to the next; \
-                 `to` counts from 1; `if` when several"}),
+                "No bot: the person. ask: yes first. ways (`to` from 1): with `if` one is chosen, \
+                 else all run at once and join. back: redo from `to`, 1-5 times. retries 0-2, \
+                 hand (another bot): on failure"}),
             ),
+            ("retries", json!({"type": "integer"})),
+            ("hand", json!({"type": "boolean"})),
         ],
         &["name", "steps"],
     )
@@ -118,12 +129,18 @@ struct PathedStep {
     #[serde(default)]
     ask: bool,
     ways: Option<Vec<FlowWay>>,
+    back: Option<SendBack>,
+    deadline: Option<Deadline>,
 }
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct FlowProposal {
     name: String,
     steps: Vec<PathedStep>,
+    #[serde(default)]
+    retries: u32,
+    #[serde(default)]
+    hand: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -228,12 +245,18 @@ impl Proposer {
                 };
                 ways.into_iter().map(way).collect()
             });
+            let back = step.back.map(|back| SendBack {
+                to: back.to.saturating_sub(1),
+                ..back
+            });
             steps.push(PathStep {
                 agent_id: step.bot.map(|name| bot(&agents, &name)).transpose()?,
                 task: step.task,
                 wait: step.ask,
                 title: step.title,
                 ways,
+                back,
+                deadline: step.deadline,
             });
         }
         self.inner.check_path(&mut steps).await?;
@@ -243,9 +266,14 @@ impl Proposer {
             project_id: store.conversation(conversation).await?.project_id,
             name: named(&proposal.name)?,
             steps,
+            on_fail: OnFail {
+                retries: proposal.retries.min(2),
+                hand: proposal.hand,
+            },
             proposed: true,
         };
-        store.put_flow(flow).await?;
+        // A proposal keeps no version, so who it would be of does not matter.
+        store.put_flow(flow, PersonId::owner(), now()).await?;
         self.inner.tell(Event::Flows);
         Ok(WAITS.to_owned())
     }

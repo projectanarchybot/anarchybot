@@ -553,6 +553,17 @@ const choosingLastStep = async (page: Page) => {
   await expect(page.getByRole('textbox', { name: /O que fazer/ })).toBeVisible()
 }
 
+const choosingJoinedStep = async (page: Page) => {
+  await page.getByRole('button', { name: /Conferir a conta/ }).click()
+  await expect(page.getByRole('textbox', { name: /O que fazer/ })).toBeVisible()
+}
+
+const askingForEach = async (page: Page) => {
+  await press(page, 'Fazer agora')
+  await press(page, 'Para cada item')
+  await expect(page.getByRole('dialog', { name: 'Fazer para cada item' })).toContainText('Tabela de Dora')
+}
+
 const joinedRequests = (page: Page) => expect(page.getByRole('group', { name: '3 pedidos esperam você' })).toBeVisible()
 
 /** A screen as drawn, on a computer, a tablet and a phone. */
@@ -1169,6 +1180,16 @@ const screens: Screen[] = [
   { name: 'fluxos', path: '/?scene=still#/fluxos/publicar', prepare: appears('textbox', 'Nome do fluxo') },
   { name: 'celular-fluxos', path: '/?scene=still#/fluxos', size: phone, prepare: appears('heading', 'Fluxos') },
   { name: 'celular-fluxo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: appears('textbox', 'Nome do fluxo') },
+  { name: 'fluxo-junto', path: '/?scene=together#/fluxos/festa', prepare: choosingJoinedStep },
+  { name: 'celular-fluxo-junto', path: '/?scene=together#/fluxos/festa', size: phone, prepare: choosingJoinedStep },
+  { name: 'fluxo-versoes', path: '/?scene=together#/fluxos/festa', prepare: opening('Versões') },
+  { name: 'celular-fluxo-versoes', path: '/?scene=together#/fluxos/festa', size: phone, prepare: opening('Versões') },
+  { name: 'fluxo-cada-item', path: '/?scene=together#/fluxos/mes', prepare: askingForEach },
+  { name: 'celular-fluxo-cada-item', path: '/?scene=together#/fluxos/mes', size: phone, prepare: askingForEach },
+  { name: 'fluxo-lista', path: '/?scene=trouble#/fluxos/clientes', prepare: appears('button', 'Parar') },
+  { name: 'fluxo-falhou', path: '/?scene=trouble#/fluxos/salao', prepare: appears('button', 'Seguir sem este passo') },
+  { name: 'fluxo-atrasou', path: '/?scene=trouble#/fluxos/comida', prepare: appears('button', 'Dar mais 1 hora') },
+  { name: 'celular-fluxo-falhou', path: '/?scene=trouble#/fluxos/salao', size: phone, prepare: appears('button', 'Seguir sem este passo') },
   { name: 'fluxo-correndo', path: '/?scene=still#/fluxos/publicar', prepare: followingFlow },
   { name: 'celular-fluxo-correndo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: followingFlow },
   { name: 'memoria', path: '/?scene=still#/memoria', prepare: pageLoaded },

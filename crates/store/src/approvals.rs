@@ -492,14 +492,16 @@ pub(crate) fn cancel_talk(
     expire_now(connection, cancelled, at)
 }
 
-/// Ends the requests of the turns of a run of a flow.
+/// Ends the requests of the turns of a run of a flow, or of one of its steps.
 pub(crate) fn cancel_run(
     connection: &Connection,
     run_id: &FlowRunId,
+    step: Option<u32>,
     at: i64,
 ) -> rusqlite::Result<Vec<Asked>> {
-    let which = "a.answer IS NULL AND a.turn IN (SELECT id FROM turns WHERE run = ?1)";
-    let cancelled = many(connection, which, [run_id])?;
+    let which = "a.answer IS NULL AND a.turn IN
+        (SELECT id FROM turns WHERE run = ?1 AND ifnull(run_step = ?2, 1))";
+    let cancelled = many(connection, which, params![run_id, step])?;
     expire_now(connection, cancelled, at)
 }
 
@@ -646,13 +648,14 @@ fn release(connection: &Connection, asked: &Asked, at: i64) -> rusqlite::Result<
 }
 
 /// Ends the turns that were waiting with a request: those of its agent in its conversation, but
-/// not a step of a flow when the request is of something else, nor the other way round.
+/// only of the same step of a flow, and none of a flow when the request is of something else.
 fn give_up(connection: &Connection, id: &ApprovalId, at: i64) -> rusqlite::Result<()> {
     let sql = "UPDATE turns SET state = 'stopped', ended_at = ?2
-        FROM (SELECT a.conversation_id, a.agent_id, t.run FROM approvals a
+        FROM (SELECT a.conversation_id, a.agent_id, t.run, t.run_step FROM approvals a
             LEFT JOIN turns t ON t.id = a.turn WHERE a.id = ?1) AS asked
         WHERE turns.conversation_id = asked.conversation_id AND turns.agent_id = asked.agent_id
-            AND turns.state = 'waiting' AND turns.run IS asked.run";
+            AND turns.state = 'waiting' AND turns.run IS asked.run
+            AND turns.run_step IS asked.run_step";
     connection.prepare_cached(sql)?.execute(params![id, at])?;
     Ok(())
 }

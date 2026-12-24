@@ -7,10 +7,27 @@ use anarchy_platform::files;
 use anarchy_store::{MessageId, Step, StepKind, StepStatus};
 use anarchy_tools::text::clean;
 
-use crate::{Event, adjusting, agent_browser, log, planning, policy::resolve, sites, turn::Draft};
+use crate::{
+    Event, adjusting, agent_browser, log, planning, policy::resolve, sites, toolbox::only_reads,
+    turn::Draft,
+};
 
 /// Characters kept of what a step was about.
 const LONGEST_TARGET: usize = 500;
+
+/// Whether a use of a tool may send, pay, buy or change something, so that doing it again would
+/// not be safe. What it cannot tell counts as one that may.
+fn may_change(call: &ToolCall) -> bool {
+    match &call.action {
+        Action::Read { .. }
+        | Action::Search { .. }
+        | Action::Fetch { .. }
+        | Action::WebSearch { .. } => false,
+        Action::Browser { deed, .. } => deed.changes(),
+        Action::Own { .. } | Action::Other => !only_reads(&call.tool),
+        _ => true,
+    }
+}
 
 impl Draft<'_> {
     pub(crate) async fn begin_step(&mut self, call: &ToolCall) {
@@ -31,6 +48,9 @@ impl Draft<'_> {
         );
         if let Action::Write { paths } = &call.action {
             self.writing.insert(call.id.clone(), paths.clone());
+        }
+        if self.turn.step.is_some() && may_change(call) {
+            self.inner.store.turn_touched(self.turn.id);
         }
         self.put_step(message_id, step).await;
     }

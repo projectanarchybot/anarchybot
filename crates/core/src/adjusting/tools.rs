@@ -52,7 +52,7 @@ enum Answers {
 
 /// Every tool of ours a use of which is judged as our own, each one decided. One that is not
 /// here counts as bringing what others wrote, and a test fails until it is.
-const TOOLS: [(&str, Answers); 34] = [
+const TOOLS: [(&str, Answers); 36] = [
     ("search_memory", Answers::Others),
     ("read_memory", Answers::Others),
     // A skill may have been imported from anywhere.
@@ -81,6 +81,8 @@ const TOOLS: [(&str, Answers); 34] = [
     ("why_did", Answers::Others),
     ("routines_keep", Answers::Own),
     ("flow_choose", Answers::Own),
+    ("flow_send_back", Answers::Own),
+    ("flow_skip", Answers::Own),
     ("mail_send", Answers::Own),
     ("mail_sort", Answers::Own),
     ("mail_unsubscribe", Answers::Own),
@@ -966,12 +968,13 @@ mod tests {
     use std::collections::BTreeSet;
 
     use anarchy_engine::{Deed, Needs};
+    use anarchy_store::Way;
 
     use super::*;
     use crate::planning::plan_tool;
     use crate::{
         calendar::tools::calendar_tools,
-        flows::tools::choose_tool,
+        flows::tools::step_tools,
         items::tools::thing_tools,
         mail::tools::mail_tools,
         memory::tools::memory_tools,
@@ -996,9 +999,10 @@ mod tests {
             stay_quiet_tool(),
             why_tool(),
             keep_tool(),
-            choose_tool(&[]),
             plan_tool(),
         ]);
+        let ways = [Way::new(1, "a"), Way::new(2, "b")];
+        offered.extend(step_tools(&ways, true, true));
         offered.extend(calendar_tools());
         offered.extend(mail_tools());
         offered.extend(proposing_tools());

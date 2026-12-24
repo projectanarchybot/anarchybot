@@ -29,6 +29,9 @@ pub(super) struct Words {
     was: &'static str,
     pub(super) automation_off: &'static str,
     pub(super) no_access: &'static str,
+    /// A step past its deadline, the first item of a list ready and a list done, in the order
+    /// of [`FlowNews`](super::FlowNews).
+    pub(super) flow: [&'static str; 3],
     pub(super) too_often: &'static str,
     pub(super) near_limit: &'static str,
     pub(super) limit_reached: &'static str,
@@ -214,6 +217,11 @@ const PT: Words = Words {
     was: "Era",
     automation_off: "A automação foi desligada: um bot ou uma pasta dela não existe mais",
     no_access: "Parou: você não usa mais um dos bots",
+    flow: [
+        "Um passo atrasou",
+        "O primeiro item está pronto para você ver",
+        "A lista terminou",
+    ],
     too_often: "A automação foi desligada: rodou vezes demais em uma hora",
     near_limit: "O time já gastou 80% do limite do mês",
     limit_reached: "O limite do mês acabou. Ninguém começa outra resposta.",
@@ -347,6 +355,11 @@ const EN: Words = Words {
     was: "It was",
     automation_off: "The automation was turned off: one of its bots or folders is gone",
     no_access: "Stopped: you no longer use one of its bots",
+    flow: [
+        "A step is late",
+        "The first item is ready for you to see",
+        "The list is done",
+    ],
     too_often: "The automation was turned off: it ran too many times in an hour",
     near_limit: "The team already spent 80% of the limit of the month",
     limit_reached: "The limit of the month is over. Nobody starts another answer.",

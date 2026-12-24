@@ -46,7 +46,7 @@
   /** The ways a flow waits for the person to choose between, by what each says. */
   const choices = $derived.by(() => {
     const run = step && app.workspace?.runs?.find((one) => one.conversationId === (conversationId ?? app.currentId))
-    return run ? choicesOf(run) : []
+    return run ? choicesOf(run, approval.target) : []
   })
 
   let sent = $state<Answer | undefined>()

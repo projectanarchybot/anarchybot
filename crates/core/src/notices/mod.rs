@@ -92,6 +92,15 @@ pub(crate) enum Happened {
         conversation_id: ConversationId,
         person: PersonId,
     },
+    /// A step of a flow is past its deadline, or the list a flow is done for stands otherwise.
+    Flow {
+        news: FlowNews,
+        /// The flow or the list.
+        name: String,
+        about: String,
+        conversation_id: Option<ConversationId>,
+        person: PersonId,
+    },
     /// A routine failed three times in a row and turned itself off.
     RoutineGaveUp {
         name: String,
@@ -115,6 +124,15 @@ pub(crate) enum Happened {
     },
 }
 
+/// What there is to tell of a flow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FlowNews {
+    StepLate,
+    /// The first item of a list is ready to be seen.
+    FirstReady,
+    ListDone,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Request,
@@ -125,6 +143,7 @@ enum Kind {
     AutomationOff,
     TooOften,
     NoAccess,
+    Flow(FlowNews),
     GaveUp(FailureKind),
     Away,
     NearLimit,
@@ -148,6 +167,7 @@ impl Kind {
             | Self::AutomationOff
             | Self::TooOften
             | Self::NoAccess
+            | Self::Flow(_)
             | Self::GaveUp(_)
             | Self::Away => kinds.routines,
             Self::NearLimit | Self::LimitReached | Self::DiskFilling => kinds.limit,
@@ -495,6 +515,18 @@ impl Inner {
                 conversation_id: Some(conversation_id),
                 person: Some(person),
                 ..Notice::of(Kind::NoAccess, name)
+            },
+            Happened::Flow {
+                news,
+                name,
+                about,
+                conversation_id,
+                person,
+            } => Notice {
+                conversation_id,
+                person: Some(person),
+                about,
+                ..Notice::of(Kind::Flow(news), name)
             },
             Happened::RoutineGaveUp {
                 name,
@@ -860,6 +892,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::AutomationOff => words.automation_off,
         Kind::TooOften => words.too_often,
         Kind::NoAccess => words.no_access,
+        Kind::Flow(news) => words.flow[news as usize],
         Kind::GaveUp(failure) => words.gave_up_over(failure),
         Kind::Away => words.away,
         Kind::NearLimit => words.near_limit,

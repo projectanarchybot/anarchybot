@@ -227,6 +227,13 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Stop { .. }
         | Command::StopAssembly
         | Command::StopFlow { .. }
+        | Command::MendStep { .. }
+        | Command::FlowSources { .. }
+        | Command::RunFlowItems { .. }
+        | Command::StopFlowItems { .. }
+        | Command::GoFlowItems { .. }
+        | Command::FlowVersions { .. }
+        | Command::RestoreFlow { .. }
         | Command::TestAutomation { .. }
         | Command::TickPage { .. }
         | Command::Typing { .. }
@@ -402,7 +409,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 355);
+        assert_eq!(kinds.len(), 362);
         Ok(())
     }
 }

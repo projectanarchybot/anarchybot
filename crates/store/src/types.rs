@@ -108,6 +108,7 @@ text_ids!(
     FolderId,
     FlowId,
     FlowRunId,
+    BatchId,
     ItemId,
     CalendarId,
     MailAccountId,
@@ -383,6 +384,34 @@ text_enums! {
         Done = "done",
         Stopped = "stopped",
         Failed = "failed",
+    }
+    /// Where a step of a run stands, as it is kept.
+    Stand {
+        /// Not reached.
+        Wait = "wait",
+        /// Under way, or asking the person.
+        On = "on",
+        Done = "done",
+        /// No way reaches it any more.
+        Off = "off",
+        Failed = "failed",
+        /// The person stopped its bot.
+        Stopped = "stopped",
+    }
+    /// What is done when a step is past its deadline.
+    Late {
+        Remind = "remind",
+        /// It goes to another bot that may do it.
+        Hand = "hand",
+        Tell = "tell",
+    }
+    /// Where a flow done once for each item of a list stands.
+    BatchState {
+        Running = "running",
+        /// The first item is ready, and the person is to say whether the others go.
+        Shown = "shown",
+        Done = "done",
+        Stopped = "stopped",
     }
     MeetingState {
         Planned = "planned",

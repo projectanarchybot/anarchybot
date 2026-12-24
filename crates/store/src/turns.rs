@@ -50,12 +50,14 @@ impl Store {
     ) -> Result<Option<Next>, StoreError> {
         let change = move |connection: &Connection| {
             // What a teammate waits for starts beside it, but never beside who is speaking. What
-            // was left to be done beside a talk starts at once.
+            // was left to be done beside a talk starts at once, and so does a step of a flow beside
+            // one of the same run that another bot is on.
             let sql = "SELECT id, conversation_id, agent_id, asked FROM turns t
                 WHERE state = 'queued' AND (t.aside = 2 OR NOT EXISTS (
                     SELECT 1 FROM turns r
                     WHERE r.conversation_id = t.conversation_id AND r.state = 'running'
                         AND r.aside < 2
+                        AND NOT (t.run IS NOT NULL AND r.run IS t.run AND r.agent_id <> t.agent_id)
                         AND (r.aside = 0 OR r.agent_id = t.agent_id OR t.asked = 0)))
                     AND (t.resets_at IS NULL OR t.resets_at <= ?1)
                     AND (t.asked = 1 OR (SELECT count(*) FROM turns b

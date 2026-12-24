@@ -2,9 +2,10 @@
 //! it is done. A thing one may not see answers exactly as one that does not exist: its id is
 //! changed for one nothing has.
 
+use anarchy_core::ItemSource;
 use anarchy_store::{
     AgentId, ApprovalId, AttachmentId, BotList, BotTableId, ConversationId, FlowRunId, FolderId,
-    Named, PageId, ProposalId, RoutineId,
+    Mend, Named, PageId, ProposalId, RoutineId,
 };
 
 use crate::{
@@ -80,7 +81,7 @@ pub(crate) fn out_of_sight(ids: &mut Vec<AgentId>, unused: &[AgentId]) {
 pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
     use Thing::{
         Approval, Attachment, Bot, Bots, ChangedBot, Conversation, FlowRun, Folder, Made, Page,
-        Routine, SkillProposal,
+        Routine, SkillProposal, Table,
     };
     match command {
         Command::Open { conversation_id }
@@ -255,6 +256,17 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             vec![Approval(approval_id)]
         }
         Command::StopFlow { run_id } => vec![FlowRun(run_id)],
+        Command::MendStep { run_id, mend, .. } => {
+            let mut things = vec![FlowRun(run_id)];
+            if let Mend::Hand { agent_id } = mend {
+                things.push(Bot(agent_id));
+            }
+            things
+        }
+        Command::RunFlowItems { source, .. } => match source {
+            ItemSource::Table { id } => vec![Table(id)],
+            ItemSource::List { .. } | ItemSource::Rows { .. } => Vec::new(),
+        },
         Command::PutFolder { id, .. } => vec![Made(Named::Folder(id.clone()))],
         Command::RemoveFolder { id } => vec![Folder(id)],
         Command::MemoryPage { id }
@@ -376,6 +388,11 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::FinishItem { .. }
         | Command::FinishSignIn { .. }
         | Command::Flows
+        | Command::FlowSources { .. }
+        | Command::FlowVersions { .. }
+        | Command::GoFlowItems { .. }
+        | Command::RestoreFlow { .. }
+        | Command::StopFlowItems { .. }
         | Command::Folders { .. }
         | Command::Handoffs { .. }
         | Command::Home
@@ -710,6 +727,13 @@ mod tests {
         "removeGroup",
         "acceptFlow",
         "removeFlow",
+        // Of a flow, which the session first finds among those the person is shown.
+        "flowSources",
+        "flowVersions",
+        "restoreFlow",
+        // Lists of whoever asks: the store looks for them among that person's.
+        "stopFlowItems",
+        "goFlowItems",
         "setAutomation",
         "removeAutomation",
         // Made anew.

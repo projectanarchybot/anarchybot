@@ -335,8 +335,9 @@ impl Inner {
             let resume = self.store.next_resume(now()).await?;
             let resting = self.next_resting().await?;
             let preparing = self.store.next_preparing(now(), PREPARED_AHEAD).await?;
+            let deadline = self.store.next_deadline().await?;
             let due = expiry.into_iter().chain(resume).chain(resting);
-            Ok::<_, StoreError>(due.chain(preparing).min())
+            Ok::<_, StoreError>(due.chain(preparing).chain(deadline).min())
         };
         match next.await {
             Ok(at) => {
@@ -354,6 +355,7 @@ impl Inner {
     async fn attend(self: &Arc<Self>) {
         self.expire().await;
         self.end_pauses().await;
+        self.overdue().await;
         self.rest();
         match self.store.prepare_meetings(now(), PREPARED_AHEAD).await {
             Ok(true) => self.wake.notify_one(),
@@ -596,9 +598,6 @@ impl Inner {
         // with it.
         let ends = matches!(end.result, TurnResult::Done | TurnResult::Failed(_));
         end.retried = switch_to.is_some();
-        // Of a flow, the person hears of the end and of what goes wrong, not of each step.
-        let between =
-            end.result == TurnResult::Done && turn.step.as_ref().is_some_and(|step| !step.last);
         // What was not so does not trouble the person, and a test is watched by who asked for it.
         let unseen = guard == Some(Guard::Test)
             || turn
@@ -608,7 +607,6 @@ impl Inner {
                 && is_not_so(&end.text);
         // A meeting tells of itself, at its end.
         let worth = ends
-            && !between
             && !unseen
             && switch_to.is_none()
             && turn.errand.is_none()
@@ -652,6 +650,7 @@ impl Inner {
             false => None,
         };
         let compared = compared.map(|routine| (routine, end.text.clone(), quiet.is_some()));
+        let done_well = end.result == TurnResult::Done;
         // So that the next answer of this conversation is never told before the end of this one.
         let order = self.order.lock().await;
         let finished = self.store.finish_turn(turn.id, engine, end).await;
@@ -670,6 +669,8 @@ impl Inner {
             log("could not save the end of a turn", &error);
         } else {
             let spent = (cost > 0.0).then_some(Happened::Spent(cost));
+            let between = turn.step.is_some() && self.between_steps(&turn, done_well).await;
+            let ended = ended.filter(|_| !between);
             let ended = match self.gave_up_routine(&turn, ends && !between).await {
                 Some(gave_up) => Some(gave_up),
                 None => ended.filter(|_| quiet.is_none()),
@@ -853,6 +854,21 @@ impl Inner {
         let found = checks::found(&asked.text, answer, used);
         if !found.is_empty() {
             self.store.count_checks(found, at);
+        }
+    }
+
+    /// Of a flow, the person hears of the end and of what goes wrong, not of each step, nor of
+    /// one that is tried again. An item of a list is told of with the whole list.
+    async fn between_steps(&self, turn: &StartedTurn, done_well: bool) -> bool {
+        if turn.step.as_ref().is_some_and(|step| step.each.is_some()) {
+            return true;
+        }
+        match self.store.goes_on(turn.id).await {
+            Ok((running, again)) => again || done_well && running,
+            Err(error) => {
+                log("could not read how a run goes on", &error);
+                false
+            }
         }
     }
 

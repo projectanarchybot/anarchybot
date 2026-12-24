@@ -1,6 +1,6 @@
-//! The one tool by which the bot of a step with more than one way says which to take. It is
-//! offered only in the turn of such a step, and takes none but its ways: nothing is ever read
-//! out of what the bot writes.
+//! The tools of a step of a flow: to say which way to take, to send back what is wrong and to
+//! pass over an item of a list. Each is offered only in the turn of a step it is for, and takes
+//! fields: nothing is ever read out of what the bot writes.
 
 use std::sync::Arc;
 
@@ -15,15 +15,39 @@ use crate::{
 };
 
 const CHOOSE: &str = "flow_choose";
+const SEND_BACK: &str = "flow_send_back";
+const SKIP: &str = "flow_skip";
+/// How much of what is wrong, or of why an item is passed over, is kept.
+const LONGEST_SAID: usize = 2_000;
 
-pub(crate) fn choose_tool(ways: &[Way]) -> OfferedTool {
+/// The tools of a step with these ways to choose from, that may send back, of an item of a list.
+pub(crate) fn step_tools(ways: &[Way], back: bool, each: bool) -> Vec<OfferedTool> {
     let ifs: Vec<_> = ways.iter().filter_map(|way| way.when.as_deref()).collect();
-    OfferedTool::new(
-        CHOOSE,
-        "Says which way the flow goes after your step.",
-        &[("way", json!({"type": "string", "enum": ifs}))],
-        &["way"],
-    )
+    let choose = (!ifs.is_empty()).then(|| {
+        OfferedTool::new(
+            CHOOSE,
+            "Says which way the flow goes after your step.",
+            &[("way", json!({"type": "string", "enum": ifs}))],
+            &["way"],
+        )
+    });
+    let send_back = back.then(|| {
+        OfferedTool::new(
+            SEND_BACK,
+            "Sends what you received back to be done again, with what is wrong with it.",
+            &[("wrong", json!({"type": "string"}))],
+            &["wrong"],
+        )
+    });
+    let skip = each.then(|| {
+        OfferedTool::new(
+            SKIP,
+            "Passes over this item of the list, with a few words of why.",
+            &[("why", json!({"type": "string"}))],
+            &["why"],
+        )
+    });
+    [choose, send_back, skip].into_iter().flatten().collect()
 }
 
 #[derive(Debug, Deserialize)]
@@ -32,43 +56,77 @@ pub(crate) struct Choosing {
 }
 
 #[derive(Debug, Deserialize)]
-pub(crate) enum ChoiceRequest {
-    #[serde(rename = "flow_choose")]
-    Choose(Choosing),
+pub(crate) struct Sending {
+    wrong: String,
 }
 
-impl ChoiceRequest {
+#[derive(Debug, Deserialize)]
+pub(crate) struct Skipping {
+    why: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) enum StepRequest {
+    #[serde(rename = "flow_choose")]
+    Choose(Choosing),
+    #[serde(rename = "flow_send_back")]
+    SendBack(Sending),
+    #[serde(rename = "flow_skip")]
+    Skip(Skipping),
+}
+
+impl StepRequest {
     /// `None` for another tool.
     pub(crate) fn parse(tool: &str, input: &Value) -> Option<Result<Self, String>> {
-        own_use(&[CHOOSE], tool, input)
+        own_use(&[CHOOSE, SEND_BACK, SKIP], tool, input)
     }
 
     pub(crate) fn about(&self) -> String {
-        let Self::Choose(choosing) = self;
-        choosing.way.clone()
+        match self {
+            Self::Choose(choosing) => choosing.way.clone(),
+            Self::SendBack(sending) => sending.wrong.clone(),
+            Self::Skip(skipping) => skipping.why.clone(),
+        }
     }
 }
 
-/// The ways of the step one turn is doing.
+/// The step one turn is doing.
 #[derive(Debug)]
-pub(crate) struct Chooser {
+pub(crate) struct Stepping {
     inner: Arc<Inner>,
     turn: TurnId,
     ways: Vec<Way>,
+    back: bool,
+    each: bool,
 }
 
-impl Chooser {
-    pub(crate) fn new(inner: Arc<Inner>, turn: TurnId, ways: Vec<Way>) -> Self {
-        Self { inner, turn, ways }
+impl Stepping {
+    pub(crate) fn new(
+        inner: Arc<Inner>,
+        turn: TurnId,
+        ways: Vec<Way>,
+        back: bool,
+        each: bool,
+    ) -> Self {
+        Self {
+            inner,
+            turn,
+            ways,
+            back,
+            each,
+        }
     }
 
-    pub(crate) async fn run(&self, request: ChoiceRequest) -> ToolReply {
-        let ChoiceRequest::Choose(choosing) = request;
-        let done = self.choose(&choosing.way).await;
+    pub(crate) async fn run(&self, request: StepRequest) -> ToolReply {
+        let done = match request {
+            StepRequest::Choose(choosing) => self.choose(&choosing.way).await,
+            StepRequest::SendBack(sending) => self.send_back(&sending.wrong).await,
+            StepRequest::Skip(skipping) => self.skip(&skipping.why).await,
+        };
         own_reply(
             done,
-            "could not keep the way an agent chose",
-            "The way could not be kept.",
+            "could not keep what an agent said of its step",
+            "It could not be kept.",
         )
     }
 
@@ -83,4 +141,30 @@ impl Chooser {
         self.inner.store.take_way(self.turn, way.to).await?;
         Ok("Noted.".to_owned())
     }
+
+    async fn send_back(&self, wrong: &str) -> Result<String, CoreError> {
+        if !self.back {
+            return Err(CoreError::Invalid("this step does not send back"));
+        }
+        let wrong = said(wrong)?;
+        self.inner.store.send_back(self.turn, wrong).await?;
+        Ok("Noted. End your answer now.".to_owned())
+    }
+
+    async fn skip(&self, why: &str) -> Result<String, CoreError> {
+        if !self.each {
+            return Err(CoreError::Invalid("this step is not of an item of a list"));
+        }
+        let why = said(why)?;
+        self.inner.store.give_up_item(self.turn, why).await?;
+        Ok("Noted. End your answer now.".to_owned())
+    }
+}
+
+fn said(text: &str) -> Result<String, CoreError> {
+    let text: String = text.trim().chars().take(LONGEST_SAID).collect();
+    if text.is_empty() {
+        return Err(CoreError::Invalid("say it in a few words"));
+    }
+    Ok(text)
 }

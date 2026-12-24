@@ -1,6 +1,8 @@
 //! What the person says to an agent that is answering, and the choice of who answers when they
 //! change it.
 
+use std::sync::atomic::Ordering;
+
 use anarchy_engine::{Conversation, EngineError};
 use anarchy_store::{AgentId, ConversationId, Line, MessageId, NewMessage, PersonId, Sent};
 
@@ -97,6 +99,9 @@ impl Draft<'_> {
         &mut self,
         conversation: &mut impl Conversation,
     ) -> Result<(), EngineError> {
+        if self.signals.late.swap(false, Ordering::AcqRel) {
+            conversation.steer("late", prompt::LATE).await?;
+        }
         match self.inner.store.take_steers(self.turn.id).await {
             Ok(waiting) => {
                 for (id, Line { author, text, .. }) in waiting {

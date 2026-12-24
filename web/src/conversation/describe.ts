@@ -1,3 +1,4 @@
+import { underWay } from '../flows/flow'
 import { atWork } from '../lib/agents'
 import { now } from '../lib/clock.svelte'
 import { comingAt, duration, usd } from '../lib/format'
@@ -23,7 +24,7 @@ export const asking = (approval: Doing): string => (sends(approval) ? t.mayISend
 
 /** The part of a running flow a bot is doing now. */
 function partOf(workspace: Workspace | undefined, agentId: string): string | undefined {
-  const step = workspace?.runs?.map((run) => (run.state === 'running' ? run.steps[run.step] : undefined)).find((one) => one?.agentId === agentId)
+  const step = workspace?.runs?.flatMap((run) => (run.state === 'running' ? underWay(run) : [])).find((one) => one.agentId === agentId)
   return step && (step.title ?? step.task)
 }
 

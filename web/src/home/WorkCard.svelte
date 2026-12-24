@@ -1,5 +1,6 @@
 <script lang="ts">
   import { atIt } from '../conversation/describe'
+  import { underWay } from '../flows/flow'
   import RunProgress from '../flows/RunProgress.svelte'
   import { useApp } from '../lib/app.svelte'
 
@@ -21,7 +22,7 @@
       workspace.live.find((one) => one.activity.agentId === agent.id)?.conversationId,
   )
   const title = $derived(workspace.conversations.find((one) => one.id === conversationId)?.title)
-  const run = $derived(workspace.runs?.find((one) => one.conversationId === conversationId && one.steps[one.step]?.agentId === agent.id))
+  const run = $derived(workspace.runs?.find((one) => one.conversationId === conversationId && underWay(one).some((step) => step.agentId === agent.id)))
   const line = $derived((state !== 'waiting' && atIt(workspace, agent.id)) || t.botState[state])
 </script>
 
