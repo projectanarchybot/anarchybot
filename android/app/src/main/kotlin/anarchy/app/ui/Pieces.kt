@@ -303,7 +303,14 @@ fun Segmented(
     choose: (String) -> Unit,
 ) {
     val colors = LocalColors.current
-    Row(Modifier.fillMaxWidth().background(colors.field, CircleShape).padding(4.dp).selectableGroup(), Arrangement.spacedBy(2.dp)) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.field, CircleShape)
+            .padding(4.dp)
+            .selectableGroup(),
+        Arrangement.spacedBy(2.dp),
+    ) {
         options.forEach { (value, label) ->
             val on = value == chosen
             Box(

@@ -66,7 +66,7 @@ fun ChatScreen(
     var attaching by rememberSaveable(id) { mutableStateOf(false) }
     var listing by rememberSaveable(id) { mutableStateOf(false) }
     // The cards of calls and meetings whose words are shown.
-    var opened by rememberSaveable(id) { mutableStateOf(arrayListOf<String>()) }
+    var opened by rememberSaveable(id) { mutableStateOf(emptyList<String>()) }
     val call = rememberCaller(activity) { way.go(Place.Call(it)) }
     val going = conversation?.meetings?.find { it.state == "going" }
 
@@ -140,7 +140,7 @@ fun ChatScreen(
         val rows = conversation?.rows(opened.toSet()).orEmpty()
 
         fun toggle(card: String) {
-            opened = ArrayList(if (card in opened) opened - card else opened + card)
+            opened = if (card in opened) opened - card else opened + card
         }
         val list = rememberLazyListState()
         val nearOldest by remember(list) {

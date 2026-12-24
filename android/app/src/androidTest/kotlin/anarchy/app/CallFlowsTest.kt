@@ -271,7 +271,6 @@ class CallFlowsTest : Walking() {
                     put("date", at)
                     put("remind", at)
                     put("ring", true)
-                    put("agent", "Nina")
                 }
             }
         var answered = false
