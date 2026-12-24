@@ -36,6 +36,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -427,6 +428,7 @@ class WatchWalkTest : Walk() {
                 ?.meetings
                 ?.lastOrNull()
         waitOnScreen("the meeting was not marked") { held() != null }
+        tell(agenda(requireNotNull(held()).id))
         press(hasText(words.call_phone))
         await(hasContentDescription(words.meetings_pass))
         seen("reuniao")
@@ -435,6 +437,31 @@ class WatchWalkTest : Walk() {
         awaitGone(hasContentDescription(words.app_watch_hangUp))
         tell(Command("meetingEnd", buildJsonObject { put("id", requireNotNull(held()).id) }))
     }
+
+    /** Topics nobody finishes, or bots that answer at once end the meeting before the hand is up. */
+    private fun agenda(meetingId: String) =
+        Command(
+            "meetingSave",
+            buildJsonObject {
+                put("id", meetingId)
+                putJsonObject("edit") {
+                    putJsonArray("bots") { listOf(nina, bento).forEach { add(it) } }
+                    putJsonArray("topics") {
+                        listOf(nina, bento).forEach { bot ->
+                            addJsonObject {
+                                put("title", "wait")
+                                put("agentId", bot)
+                                put("minutes", 3)
+                            }
+                        }
+                    }
+                    put("toBoard", false)
+                    put("every", "once")
+                    put("weekday", 1)
+                    put("at", "")
+                }
+            },
+        )
 
     private fun conversations() = workspace()?.conversations?.size ?: 0
 
