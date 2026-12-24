@@ -1592,7 +1592,7 @@ const en: PageWords = {
     weekTitle: 'A good week is',
     change: 'Change',
     changeAsk: 'I want to change what makes a good week: ',
-    of: (reached: string, of: string) => `${reached} of ${of}`,
+    of: (reached: string, whole: string) => `${reached} of ${whole}`,
     uncounted: 'nothing noted yet',
     quiet: 'Do not disturb',
     quietDetail: (from: string, to: string) => `From ${from} to ${to}`,
