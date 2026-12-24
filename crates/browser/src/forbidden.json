@@ -86,5 +86,29 @@
     "numero do cartao",
     "número de tarjeta"
   ],
-  "alone": ["pin", "otp"]
+  "alone": ["pin", "otp"],
+  "health": [
+    "saude",
+    "saúde",
+    "health",
+    "salud",
+    "clinic",
+    "clinica",
+    "clínica",
+    "hospital",
+    "medic",
+    "médic",
+    "farmac",
+    "farmác",
+    "pharma",
+    "drogaria",
+    "psico",
+    "psych",
+    "terapia",
+    "therapy",
+    "doctor",
+    "doutor",
+    "laboratorio",
+    "laboratório"
+  ]
 }

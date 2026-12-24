@@ -23,6 +23,8 @@ pub(crate) struct Rules {
     pub(crate) payment: Vec<String>,
     /// Words that only count whole.
     pub(crate) alone: Vec<String>,
+    /// What the address or the title of a page about health holds.
+    health: Vec<String>,
 }
 
 pub(crate) static RULES: LazyLock<Rules> =
@@ -73,6 +75,14 @@ pub fn forbidden(url: &str) -> bool {
             .any(|word| path.contains(word) || fragment.contains(word))
 }
 
+/// Whether nothing is learned from a page the person visits: one no bot is let into, or one that
+/// seems to be about their health.
+#[must_use]
+pub fn unlearnable(url: &str, title: &str) -> bool {
+    let said = format!("{url}\n{title}").to_lowercase();
+    forbidden(url) || RULES.health.iter().any(|word| said.contains(word))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,6 +91,8 @@ mod tests {
     struct Cases {
         forbidden: Vec<String>,
         allowed: Vec<String>,
+        /// Open to a tab that is given, and never learned from.
+        unlearnable: Vec<String>,
     }
 
     #[test]
@@ -91,6 +103,10 @@ mod tests {
         }
         for url in cases.allowed {
             assert!(!forbidden(&url), "{url}");
+            assert!(!unlearnable(&url, ""), "{url}");
+        }
+        for url in cases.unlearnable {
+            assert!(!forbidden(&url) && unlearnable(&url, ""), "{url}");
         }
         assert!(!RULES.secret.is_empty() && !RULES.payment.is_empty() && !RULES.alone.is_empty());
         Ok(())

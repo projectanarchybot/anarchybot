@@ -57,6 +57,12 @@ enum Said {
         url: String,
         title: String,
     },
+    /// Learns that the person visited the page, on a site they chose, into their list `list`.
+    Learn {
+        list: String,
+        url: String,
+        title: String,
+    },
     Take {
         why: Why,
     },
@@ -361,6 +367,13 @@ async fn obey(app: &App, who: &Who, sink: &mut Sink, held: &mut Option<Held>, sa
         }
         Said::Keep { url, title } => {
             match app.core.save_page(who.person.clone(), url, &title).await {
+                Ok(()) => tell(sink, &Told::Kept).await,
+                Err(error) => tell(sink, &failed(failure(&error))).await,
+            }
+        }
+        Said::Learn { list, url, title } => {
+            let learned = app.core.learn_page(who.person.clone(), list, url, &title);
+            match learned.await {
                 Ok(()) => tell(sink, &Told::Kept).await,
                 Err(error) => tell(sink, &failed(failure(&error))).await,
             }

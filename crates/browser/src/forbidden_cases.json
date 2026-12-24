@@ -28,5 +28,10 @@
     "https://chrome.google.com/",
     "https://notpaypal.example.com/",
     "https://exemplo.com/blog/itau.com.br"
+  ],
+  "unlearnable": [
+    "https://clinica.exemplo.com/consultas",
+    "https://exemplo.com/saude/exames",
+    "https://www.drogaria.exemplo.com/"
   ]
 }

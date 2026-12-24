@@ -1,10 +1,10 @@
 //! What a person does from their own browser, through the extension: gives the tab they are in
-//! to their bot, or keeps the page for later.
+//! to their bot, keeps the page for later, or lets what they visit on a site be learned.
 
 use std::sync::Arc;
 
-use anarchy_browser::{Ask, Gift, Tab, forbidden, without_secrets};
-use anarchy_store::{Agent, AgentId, ConversationId, MessageId, PersonId, TurnId};
+use anarchy_browser::{Ask, Gift, Tab, forbidden, unlearnable, without_secrets};
+use anarchy_store::{Agent, AgentId, ConversationId, ItemFilter, MessageId, PersonId, TurnId};
 use serde_json::json;
 use tokio::sync::mpsc;
 
@@ -12,6 +12,8 @@ use crate::{Core, CoreError, Inner, ItemInput, Request, log};
 
 /// The most of a title that is kept.
 const LONGEST_NAME: usize = 200;
+/// The most pages kept of what the person browses: the oldest leaves first.
+const MOST_LEARNED: u32 = 500;
 const REFUSED: &str = "no bot is let into this page";
 /// What the turn that answers about a tab is told besides.
 const NOTE: &str = "\n\nThe person gave you the tab they have open in their own browser. The \
@@ -107,21 +109,68 @@ impl Core {
             return Err(CoreError::Invalid(REFUSED));
         }
         let address = without_secrets(&url);
-        let title: String = anarchy_tools::text::clean(title)
-            .trim()
-            .chars()
-            .take(LONGEST_NAME)
-            .collect();
         let data = json!({"address": address}).as_object().cloned();
         let item = ItemInput {
             kind: Some("bookmark".to_owned()),
-            title: Some(if title.is_empty() { address } else { title }),
+            title: Some(titled(title, address)),
             data,
             ..ItemInput::default()
         };
         self.save_item(person, item).await?;
         Ok(())
     }
+
+    /// Keeps a page the person visited on a site they chose, in a list of theirs named `list`,
+    /// where they see and erase what was learned. A page seen before is not kept twice.
+    ///
+    /// # Errors
+    ///
+    /// Fails at a page nothing is learned from, or when it cannot be written.
+    pub async fn learn_page(
+        &self,
+        person: PersonId,
+        list: String,
+        url: String,
+        title: &str,
+    ) -> Result<(), CoreError> {
+        if unlearnable(&url, title) {
+            return Err(CoreError::Invalid(REFUSED));
+        }
+        let address = without_secrets(&url);
+        let filter = ItemFilter {
+            list: Some(list.clone()),
+            limit: MOST_LEARNED,
+            ..ItemFilter::default()
+        };
+        let kept = self.inner.store.items(Some(person.clone()), filter).await?;
+        if kept.iter().any(|item| item.text == address) {
+            return Ok(());
+        }
+        if kept.len() >= MOST_LEARNED as usize
+            && let Some(oldest) = kept.iter().min_by_key(|item| item.created_at)
+        {
+            self.remove_item(person.clone(), oldest.id.clone()).await?;
+        }
+        let item = ItemInput {
+            kind: Some("entry".to_owned()),
+            list: Some(list),
+            title: Some(titled(title, address.clone())),
+            text: Some(address),
+            ..ItemInput::default()
+        };
+        self.save_item(person, item).await?;
+        Ok(())
+    }
+}
+
+/// What a page is kept as: its title, without what nobody would see of it, or else its address.
+fn titled(title: &str, address: String) -> String {
+    let title: String = anarchy_tools::text::clean(title)
+        .trim()
+        .chars()
+        .take(LONGEST_NAME)
+        .collect();
+    if title.is_empty() { address } else { title }
 }
 
 impl Inner {

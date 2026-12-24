@@ -33,7 +33,7 @@ mod window;
 pub use act::{Area, Done, Intent, without_secrets};
 pub use anarchy_platform::program::browser as find;
 pub use fill::{Details, Fill, Filled, Survey, Unfilled, Want, site_of_address};
-pub use forbidden::forbidden;
+pub use forbidden::{forbidden, unlearnable};
 pub use given::{Ask, Ending, Gift, Tab, Wanted};
 pub use page::{Frame, Input, MouseButton, MouseKind, Place, Size, TabSeen};
 pub use pool::{AT_ONCE, Browsers, IDLE, Setup};
