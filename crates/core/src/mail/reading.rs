@@ -12,7 +12,7 @@ use super::{Session, compose::usable_id, refused};
 use crate::{Core, CoreError, Inner, log, prompt::cut_line};
 
 /// Bytes read of a message, which is where its text is: what comes after are its files.
-const MOST_BYTES: usize = 512 * 1024;
+pub(super) const MOST_BYTES: usize = 512 * 1024;
 /// Characters of its text.
 const MOST_TEXT: usize = 20_000;
 /// Characters of a name, a subject or a name of a file.
@@ -206,6 +206,12 @@ fn headers_of(message: &Message<'_>) -> Headers {
 pub(super) fn headers(bytes: &[u8]) -> Headers {
     let parsed = parser().parse_headers(bytes);
     parsed.map(|one| headers_of(&one)).unwrap_or_default()
+}
+
+/// The subject of a message and its text, as who opens it sees them.
+pub(super) fn subject_and_text(bytes: &[u8]) -> Option<(String, String)> {
+    let parsed = parser().parse(bytes)?;
+    Some((headers_of(&parsed).subject, body(&parsed).text))
 }
 
 /// What is read of the text of a message.

@@ -2,7 +2,7 @@
 //! of the requests, and the profiles of the browser. Everything here is seen as whoever asks sees
 //! it, never as another does.
 
-use anarchy_core::CoreError;
+use anarchy_core::{CoreError, PutPassword};
 use anarchy_store::BrowserProfile;
 
 use crate::{
@@ -24,9 +24,19 @@ impl Session {
                 user,
                 password,
                 agent_ids,
+                code_key,
+                by_mail,
             } => {
-                core.put_site_password(person.clone(), id, &site, &user, password, agent_ids)
-                    .await?;
+                let put = PutPassword {
+                    id,
+                    site,
+                    user,
+                    password,
+                    agent_ids,
+                    code_key,
+                    by_mail,
+                };
+                core.put_site_password(person.clone(), put).await?;
             }
             Command::RemoveSitePassword { id } => {
                 core.remove_site_password(person.clone(), id).await?;

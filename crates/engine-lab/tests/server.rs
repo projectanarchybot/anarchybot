@@ -18,6 +18,8 @@ mod car;
 mod care;
 #[path = "server/chats.rs"]
 mod chats;
+#[path = "server/codes.rs"]
+mod codes;
 #[path = "server/conversations.rs"]
 mod conversations;
 #[path = "server/entering.rs"]

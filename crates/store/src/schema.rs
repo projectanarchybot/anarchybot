@@ -77,6 +77,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/074_parts.sql"),
     include_str!("../migrations/078_keyed.sql"),
     include_str!("../migrations/075_flow_forms.sql"),
+    include_str!("../migrations/077_codes.sql"),
 ];
 
 /// The version this program writes, which is how many steps there are.

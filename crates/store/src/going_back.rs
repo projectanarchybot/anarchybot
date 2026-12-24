@@ -98,7 +98,9 @@ DELETE FROM main.site_passwords WHERE id NOT IN (SELECT id FROM today.site_passw
 -- Two may have traded names since, and one name of a site is of one password at every step.
 UPDATE main.site_passwords SET user = id;
 UPDATE main.site_passwords SET site = n.site, user = n.user, nonce = n.nonce, value = n.value,
-    changed_at = n.changed_at FROM today.site_passwords n WHERE n.id = main.site_passwords.id;
+    changed_at = n.changed_at, code_nonce = n.code_nonce, code_value = n.code_value,
+    code_by_mail = n.code_by_mail, code_step = n.code_step, refused = n.refused, called = n.called
+    FROM today.site_passwords n WHERE n.id = main.site_passwords.id;
 DELETE FROM main.site_password_agents WHERE (password_id, agent_id) NOT IN
     (SELECT password_id, agent_id FROM today.site_password_agents);
 DELETE FROM main.cards WHERE owner NOT IN (SELECT owner FROM today.cards);

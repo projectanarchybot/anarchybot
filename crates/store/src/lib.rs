@@ -223,7 +223,9 @@ pub use shelf::{
     ChangedBy, FileList, FilesAsked, Kept as KeptFile, NewChange, ShelfChange, ShelfFile,
     ShelfFolder,
 };
-pub use sites::{CardKept, PersonalData, SitePassword, SiteSecret};
+pub use sites::{
+    CardKept, PersonalData, SecondChange, SecondKept, SecondStep, SitePassword, SiteSecret,
+};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
     SkillsOverview,

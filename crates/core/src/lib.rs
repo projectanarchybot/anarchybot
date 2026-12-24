@@ -218,7 +218,7 @@ pub use shelf::{
 pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
 };
-pub use sites::{Brought, Kept};
+pub use sites::{Brought, Kept, PutPassword};
 pub use skills::import::{FoundSkill, ImportProblem};
 pub use teams::{TeamMember, TeamRequest};
 pub use uploads::{DEFAULT_LARGEST, Piece, Received, Sending};
@@ -279,6 +279,8 @@ pub struct Settings {
     pub approval_wait: Duration,
     /// How long a request can be answered.
     pub approval_lifetime: Duration,
+    /// How long a sign-in code sent by e-mail is waited for before the person is called.
+    pub code_wait: Duration,
     /// How long the person has to come back from signing in to a connector.
     pub sign_in_lasts: Duration,
     /// A list of the tools of a connector older than this is asked for again.
@@ -354,6 +356,7 @@ impl Settings {
             data,
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
+            code_wait: Duration::from_secs(2 * 60),
             sign_in_lasts: Duration::from_secs(10 * 60),
             patience: Patience::default(),
             retries: Retries::default(),
@@ -497,10 +500,13 @@ struct Inner {
     quotas: quotas::Quotas,
     /// Running turns that wait for the person.
     waiting: AtomicUsize,
+    /// Where passwords were written lately, for the codes asked after them.
+    entries: sites::entering::Entries,
     /// The questions asked apart, and the answers that may still be kept.
     apart: sync::Mutex<apart::Held>,
     approval_wait: Duration,
     approval_lifetime: Duration,
+    code_wait: Duration,
     patience: Patience,
     retries: Retries,
     summaries: Summaries,
@@ -618,6 +624,8 @@ impl Core {
             apart: sync::Mutex::default(),
             approval_wait: settings.approval_wait,
             approval_lifetime: settings.approval_lifetime,
+            code_wait: settings.code_wait,
+            entries: sites::entering::Entries::default(),
             patience: settings.patience,
             retries: settings.retries,
             summaries: settings.summaries,

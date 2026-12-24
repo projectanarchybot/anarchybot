@@ -95,7 +95,7 @@ import { DemoPages, pagesConversations, pagesOrder, pagesWorkspace } from './pag
 import { learnedConversations, learnedRoutines, learnedWorkspace } from './learned'
 import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
-import { DemoLife, lifeThings, lifeWorkspace } from './life'
+import { ACCOUNTS, DemoLife, lifeThings, lifeWorkspace } from './life'
 import { DemoKept, nearbyConversations, nearbyProfiles, nearbyWorkspace, sitesConversations, sitesWorkspace } from './sites'
 import { DemoFiles } from './files'
 import { DemoThings, thingsWorkspace } from './things'
@@ -270,6 +270,8 @@ export class DemoServer implements Connection {
     const isNew = scene === 'first' || scene === 'keys' || scene === 'nobody'
     this.#board = new DemoBoard(isNew || scene === 'away' ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : scene === 'parts' ? partsItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
     this.#life = new DemoLife(scene === 'life')
+    // The drawing of the passwords has a mailbox connected, for the codes that come to it.
+    if (scene === 'sites') this.#life.accounts = ACCOUNTS
     this.#pages = new DemoPages(scene === 'pages')
     this.#teams = new DemoTeams(scene === 'teams')
     this.#things = new DemoThings(scene === 'things')

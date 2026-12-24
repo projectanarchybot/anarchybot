@@ -15,8 +15,22 @@ pub(crate) struct NoteWords {
     pub(crate) someone: &'static str,
 }
 
+/// What the person is told when only they can sign in on a site, and why.
+pub(crate) struct CallWords {
+    /// What the notice says happened.
+    pub(super) needed: &'static str,
+    /// Before the site.
+    pub(crate) enter: &'static str,
+    pub(crate) refused: &'static str,
+    pub(crate) code: &'static str,
+    pub(crate) code_refused: &'static str,
+    pub(crate) two_codes: &'static str,
+    pub(crate) no_code: &'static str,
+}
+
 pub(super) struct Words {
     note: NoteWords,
+    pub(super) call: CallWords,
     pub(super) request: &'static str,
     pub(super) answered: &'static str,
     pub(super) failed: &'static str,
@@ -192,6 +206,11 @@ pub(crate) fn news_words(language: Language, news: &News) -> (String, Option<Str
     )
 }
 
+/// What a call to sign in on a site is said with.
+pub(crate) fn call_words(language: Language) -> &'static CallWords {
+    &of(language).call
+}
+
 /// The title and the question asked of who has not come for long.
 pub(crate) fn note_words(language: Language) -> &'static NoteWords {
     &of(language).note
@@ -252,6 +271,16 @@ const PT: Words = Words {
         "A rotina falhou três vezes e foi desligada: a conversa ficou longa demais. Peça uma conversa nova a cada vez.",
         "A rotina falhou três vezes e foi desligada. O motivo está na conversa.",
     ],
+    call: CallWords {
+        needed: "Precisa de você para entrar em um site. Abra o navegador e entre.",
+        enter: "Entrar em",
+        refused: "o site recusou a senha guardada. Entre pelo navegador e salve a senha certa em \
+            Configurações.",
+        code: "o site pede um código de entrada. Abra o navegador e escreva o código.",
+        code_refused: "o site recusou o código de entrada. Abra o navegador e entre.",
+        two_codes: "chegou mais de um código por e-mail. Abra o navegador e escreva o certo.",
+        no_code: "o código não chegou por e-mail. Abra o navegador e entre.",
+    },
     note: NoteWords {
         from: "Recado de",
         to: "Recado para",
@@ -391,6 +420,16 @@ const EN: Words = Words {
         "The routine failed three times and was turned off: the conversation grew too long. Ask for a new one each time.",
         "The routine failed three times and was turned off. The conversation says why.",
     ],
+    call: CallWords {
+        needed: "Needs you to sign in to a site. Open the browser and sign in.",
+        enter: "Sign in to",
+        refused: "the site refused the password kept. Sign in through the browser and save the \
+            right password in Settings.",
+        code: "the site asks for a sign-in code. Open the browser and type the code.",
+        code_refused: "the site refused the sign-in code. Open the browser and sign in.",
+        two_codes: "more than one code came by e-mail. Open the browser and type the right one.",
+        no_code: "the code did not arrive by e-mail. Open the browser and sign in.",
+    },
     note: NoteWords {
         from: "A note from",
         to: "Note to",

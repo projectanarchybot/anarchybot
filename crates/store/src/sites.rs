@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, PersonId, Sealed, SitePasswordId, Store, StoreError,
+    AgentId, ApprovalId, PersonId, Sealed, SitePasswordId, Store, StoreError,
     secrets::{grant, granted_to},
 };
 
@@ -19,6 +19,35 @@ pub struct SitePassword {
     pub user: String,
     /// Who of the bots may use it.
     pub agent_ids: Vec<AgentId>,
+    /// Changed only by a [`SecondChange`]; what is given here when saving is not read.
+    #[serde(flatten)]
+    pub second: SecondStep,
+}
+
+/// How the sign-in with a password goes beyond it, as its person is shown it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SecondStep {
+    /// The key of an authenticator app is kept.
+    pub has_key: bool,
+    /// The code that comes by e-mail is read.
+    pub by_mail: bool,
+}
+
+/// What a person changes of the second step when they save a password. Absent stays as it is.
+#[derive(Debug, Default)]
+pub struct SecondChange {
+    /// `Some(None)` takes the key away.
+    pub key: Option<Option<Sealed>>,
+    pub by_mail: Option<bool>,
+}
+
+/// What signing in beyond the password takes, with the key as sealed.
+#[derive(Debug)]
+pub struct SecondKept {
+    pub key: Option<Sealed>,
+    pub by_mail: bool,
+    pub refused: bool,
 }
 
 /// One password with its value as sealed.
@@ -58,6 +87,10 @@ fn password_of(row: &Row<'_>) -> rusqlite::Result<SitePassword> {
         site: row.get(1)?,
         user: row.get(2)?,
         agent_ids: Vec::new(),
+        second: SecondStep {
+            has_key: row.get(3)?,
+            by_mail: row.get(4)?,
+        },
     })
 }
 
@@ -74,8 +107,8 @@ impl Store {
                 JOIN agents a ON a.id = s.agent_id AND a.removed_at IS NULL
                 ORDER BY a.created_at, a.id";
             let mut allowed = granted_to::<SitePasswordId>(connection, sql, [&owner])?;
-            let sql = "SELECT id, site, user FROM site_passwords WHERE owner = ?1
-                ORDER BY changed_at, site, user";
+            let sql = "SELECT id, site, user, code_value IS NOT NULL, code_by_mail
+                FROM site_passwords WHERE owner = ?1 ORDER BY changed_at, site, user";
             let mut query = connection.prepare_cached(sql)?;
             let passwords = query.query_map([&owner], password_of)?;
             passwords
@@ -124,7 +157,8 @@ impl Store {
     }
 
     /// Creates or changes a password of a person. Without a value, keeps the one it has. A bot
-    /// that is not named keeps no right to it.
+    /// that is not named keeps no right to it. Saved by the person, it is tried again, however
+    /// the site took it before.
     ///
     /// # Errors
     ///
@@ -135,6 +169,7 @@ impl Store {
         owner: PersonId,
         password: SitePassword,
         value: Option<Sealed>,
+        second: SecondChange,
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
@@ -143,6 +178,7 @@ impl Store {
                 site,
                 user,
                 agent_ids,
+                second: _,
             } = password;
             let sql = "SELECT EXISTS (SELECT 1 FROM site_passwords
                 WHERE owner = ?1 AND site = ?2 AND user = ?3 AND id <> ?4)";
@@ -171,6 +207,15 @@ impl Store {
             if changed == 0 {
                 return Err(StoreError::NotFound("password"));
             }
+            let sql = "UPDATE site_passwords SET refused = 0, called = NULL,
+                code_by_mail = ifnull(?2, code_by_mail) WHERE id = ?1";
+            connection.execute(sql, params![id, second.by_mail])?;
+            if let Some(key) = second.key {
+                let (nonce, value) = key.map(|key| (key.nonce, key.value)).unzip();
+                let sql = "UPDATE site_passwords
+                    SET code_nonce = ?2, code_value = ?3, code_step = NULL WHERE id = ?1";
+                connection.execute(sql, params![id, nonce, value])?;
+            }
             let sql = "DELETE FROM site_password_agents WHERE password_id = ?1";
             connection.execute(sql, [&id])?;
             let sql = "INSERT OR IGNORE INTO site_password_agents (password_id, agent_id)
@@ -196,7 +241,8 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "INSERT INTO site_passwords (id, owner, site, user, nonce, value, changed_at)
                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (id) DO UPDATE
-                SET nonce = ?5, value = ?6, changed_at = ?7 WHERE owner = ?2";
+                SET nonce = ?5, value = ?6, changed_at = ?7, refused = 0, called = NULL
+                WHERE owner = ?2";
             let mut keep = connection.prepare(sql)?;
             for password in passwords {
                 let SiteSecret {
@@ -234,6 +280,119 @@ impl Store {
             Ok(())
         };
         self.writer.write(change).await
+    }
+
+    /// What a password of a person takes beyond itself.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read, or the person keeps no such password.
+    pub async fn second_step(
+        &self,
+        owner: PersonId,
+        id: SitePasswordId,
+    ) -> Result<SecondKept, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT code_nonce, code_value, code_by_mail, refused
+                FROM site_passwords WHERE id = ?1 AND owner = ?2";
+            let mut query = connection.prepare_cached(sql)?;
+            let found = query.query_row(params![id, owner], |row| {
+                let nonce: Option<Vec<u8>> = row.get(0)?;
+                let value: Option<Vec<u8>> = row.get(1)?;
+                Ok(SecondKept {
+                    key: nonce.zip(value).map(|(nonce, value)| Sealed {
+                        nonce,
+                        value,
+                        tail: String::new(),
+                    }),
+                    by_mail: row.get(2)?,
+                    refused: row.get(3)?,
+                })
+            });
+            found.optional()?.ok_or(StoreError::NotFound("password"))
+        })
+        .await
+    }
+
+    /// The site refused a password: no bot writes it again until the person saves it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn refuse_site_password(&self, id: SitePasswordId) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE site_passwords SET refused = 1 WHERE id = ?1";
+            connection.execute(sql, [&id])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Takes the code of a step of the clock to be written. Returns whether it is this caller's:
+    /// none is written twice, nor one before the last written.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn claim_code_step(&self, id: SitePasswordId, step: i64) -> Result<bool, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE site_passwords SET code_step = ?2
+                WHERE id = ?1 AND ifnull(code_step, -1) < ?2";
+            Ok(connection.execute(sql, params![id, step])? > 0)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Keeps the request by which the person was called to sign in with a password.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn call_for_site(
+        &self,
+        id: SitePasswordId,
+        request: ApprovalId,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE site_passwords SET called = ?2 WHERE id = ?1";
+            connection.execute(sql, params![id, request])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Whether the person was called for a password and has not answered, at this time.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn site_call_waits(&self, id: SitePasswordId, at: i64) -> Result<bool, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM site_passwords p
+                JOIN approvals a ON a.id = p.called
+                WHERE p.id = ?1 AND a.answer IS NULL AND a.expires_at > ?2)";
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_row(params![id, at], |row| row.get(0))?)
+        })
+        .await
+    }
+
+    /// Whose sign-in a request calls for, when it is one that does.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn called_to_sign_in(
+        &self,
+        request: ApprovalId,
+    ) -> Result<Option<PersonId>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT owner FROM site_passwords WHERE called = ?1";
+            let mut query = connection.prepare_cached(sql)?;
+            Ok(query.query_row([&request], |row| row.get(0)).optional()?)
+        })
+        .await
     }
 
     /// The card of a person and its number as sealed.

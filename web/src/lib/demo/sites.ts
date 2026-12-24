@@ -5,11 +5,14 @@ import { replaced, without } from './settings'
 
 const none = { name: '', phone: '', email: '', street: '', city: '', region: '', postcode: '' }
 
+/** A password with no second step. */
+const plain = { hasKey: false, byMail: false }
+
 const drawn: Kept = {
   sites: [
-    { id: 'mercado', site: 'https://mercadoexemplo.com', user: 'marina', agentIds: ['rui'] },
-    { id: 'luz', site: 'https://luz.exemplo.com', user: 'marina', agentIds: ['tobias'] },
-    { id: 'escola', site: 'https://escola.exemplo.com', user: 'marina', agentIds: [] },
+    { ...plain, id: 'mercado', site: 'https://mercadoexemplo.com', user: 'marina', agentIds: ['rui'] },
+    { ...plain, id: 'luz', site: 'https://luz.exemplo.com', user: 'marina', agentIds: ['tobias'] },
+    { ...plain, id: 'escola', site: 'https://escola.exemplo.com', user: 'marina', agentIds: [] },
   ],
   card: { holder: 'Marina', expiry: '08/29', tail: '4021' },
   details: { ...none, name: 'Marina', street: 'Rua das Acácias, 120' },
@@ -122,8 +125,10 @@ export class DemoKept {
     const kept = this.#kept
     switch (question.type) {
       case 'putSitePassword': {
-        const { id, site, user, agentIds } = question
-        this.#kept = { ...kept, sites: replaced(kept.sites, { id, site: addressOf(site), user, agentIds }) }
+        const { id, site, user, agentIds, codeKey, byMail } = question
+        const before = kept.sites.find((one) => one.id === id) ?? plain
+        const second = { hasKey: codeKey === undefined ? before.hasKey : codeKey !== '', byMail: byMail ?? before.byMail }
+        this.#kept = { ...kept, sites: replaced(kept.sites, { ...second, id, site: addressOf(site), user, agentIds }) }
         break
       }
       case 'removeSitePassword':
@@ -133,7 +138,7 @@ export class DemoKept {
         this.#kept = {
           ...kept,
           sites: question.entries.reduce(
-            (sites, { site, user }) => replaced(sites, { id: `${site}-${user}`, site: addressOf(site), user, agentIds: [] }),
+            (sites, { site, user }) => replaced(sites, { ...plain, id: `${site}-${user}`, site: addressOf(site), user, agentIds: [] }),
             kept.sites,
           ),
         }

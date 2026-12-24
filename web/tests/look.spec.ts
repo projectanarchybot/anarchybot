@@ -643,18 +643,26 @@ function siteScreens(): Screen[] {
     await page.getByLabel('Senha', { exact: true }).fill('segredo-de-luz')
   }
   const listed = (page: Page) => expect(page.getByRole('region', { name: 'Senhas dos sites' })).toContainText('mercadoexemplo.com')
+  const keeping = async (page: Page) => {
+    await listed(page)
+    await press(page, 'Guardar uma senha')
+    await page.getByRole('textbox', { name: 'Site' }).fill('luz.exemplo.com')
+    await signing(page)
+    await page.getByRole('switch', { name: 'Tobias' }).check()
+    // The mailbox is known: the line of the e-mail is as it stays.
+    await expect(page.getByRole('switch', { name: /^Pegar o código no e-mail/ })).toBeEnabled()
+  }
   const states: Screen[] = [
     { name: 'senhas', path: `${settings}/senhas`, prepare: listed },
     { name: 'senhas-dados', path: `${settings}/dados`, prepare: (page) => expect(page.getByText('Rua das Acácias, 120')).toBeVisible() },
+    { name: 'senhas-guardar', path: `${settings}/senhas`, prepare: keeping },
     {
-      name: 'senhas-guardar',
+      name: 'senhas-codigo',
       path: `${settings}/senhas`,
       prepare: async (page) => {
-        await listed(page)
-        await press(page, 'Guardar uma senha')
-        await page.getByRole('textbox', { name: 'Site' }).fill('luz.exemplo.com')
-        await signing(page)
-        await page.getByRole('switch', { name: 'Tobias' }).check()
+        await keeping(page)
+        await page.getByLabel('Chave do aplicativo de códigos').fill('GEZDGNBVGY3TQOJQ')
+        await page.getByRole('switch', { name: /^Pegar o código no e-mail/ }).check()
       },
     },
     {
