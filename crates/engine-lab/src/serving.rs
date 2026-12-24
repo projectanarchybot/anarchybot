@@ -1,6 +1,9 @@
 //! A service of ours on this machine, for the tests that need one to be asked.
 
-use std::net::Ipv4Addr;
+use std::{
+    net::Ipv4Addr,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 
 use anyhow::Result;
 use axum::Router;
@@ -32,4 +35,10 @@ impl Serving {
         });
         Ok(Self { origin, task })
     }
+}
+
+/// What a fake keeps, to read or change it.
+pub(crate) fn locked<T>(kept: &Mutex<T>) -> MutexGuard<'_, T> {
+    // A test that panicked while holding it has failed already.
+    kept.lock().unwrap_or_else(PoisonError::into_inner)
 }

@@ -56,10 +56,10 @@ async fn add(team: &Team, id: &ConnectorId, address: &str, by_key: ByKey) -> Res
 async fn with_shop(autonomy: Autonomy) -> Result<(FakeKeyed, Team, ConnectorId, AgentId)> {
     let service = FakeKeyed::start().await?;
     service.set_balance(10);
-    let origin = service.origin().to_owned();
+    let origin = service.serving.origin.clone();
     let team = Team::start_with(fake(), 4, |settings| settings.keyed_origin = Some(origin)).await?;
     let id = ConnectorId::random();
-    add(&team, &id, service.origin(), by_key(None)).await?;
+    add(&team, &id, &service.serving.origin, by_key(None)).await?;
     let nina = agent_using(&team, Engine::Claude, autonomy, &id).await?;
     Ok((service, team, id, nina))
 }
@@ -110,7 +110,7 @@ async fn used_tools(team: &Team, nina: &AgentId) -> Result<String> {
 async fn the_key_never_leaves_for_another_host_or_path() -> Result<()> {
     let (service, team, id, nina) = with_shop(Autonomy::Ask).await?;
     let other = FakeKeyed::start().await?;
-    service.send_away_to(&format!("{}/balance", other.origin()));
+    service.send_away_to(&format!("{}/balance", other.serving.origin));
 
     let said = used(&team, &nina, "loja_away", &json!({})).await?;
     assert!(said.contains("sends to another place"), "{said}");
@@ -129,7 +129,7 @@ async fn the_key_never_leaves_for_another_host_or_path() -> Result<()> {
     // Another address does not take the key that was typed for this one.
     let moved = team
         .core
-        .put_connector(id, "Loja", other.origin(), None, true)
+        .put_connector(id, "Loja", &other.serving.origin, None, true)
         .await;
     assert!(matches!(moved, Err(CoreError::Invalid(_))), "{moved:?}");
     assert!(other.seen().is_empty());
@@ -194,7 +194,7 @@ async fn what_goes_wrong_is_told_once_in_plain_words() -> Result<()> {
     // A switch turned off and on again keeps what kind of service it is, and its key.
     for on in [false, true] {
         team.core
-            .put_connector(id.clone(), "Loja", service.origin(), None, on)
+            .put_connector(id.clone(), "Loja", &service.serving.origin, None, on)
             .await?;
     }
     let said = used(&team, &nina, "loja_balance", &json!({})).await?;
@@ -213,7 +213,7 @@ async fn a_test_says_what_each_read_gave_and_keeps_nothing() -> Result<()> {
         .core
         .test_connector(
             Some(id),
-            service.origin(),
+            &service.serving.origin,
             None,
             only(&[
                 ("balance", "/balance"),
