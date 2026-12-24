@@ -82,9 +82,8 @@ pub(crate) fn memory_tools() -> Vec<OfferedTool> {
         ),
         OfferedTool::new(
             PROPOSE,
-            "Keeps something worth knowing in later conversations. With a title it is a page of \
-             the project, without one a note of your own. Unless you act by yourself, it waits for \
-             the person to accept it.",
+            "Keeps something worth knowing later. With a title a page of the project, without one \
+             a note of your own. Unless you act by yourself, the person must accept it.",
             &[
                 (
                     "title",
@@ -92,9 +91,7 @@ pub(crate) fn memory_tools() -> Vec<OfferedTool> {
                 ),
                 (
                     "folder",
-                    text_property(
-                        "Where a page goes, one level. Leave out to leave it where it is.",
-                    ),
+                    text_property("Where a page goes, one level. Leave out to keep it there."),
                 ),
                 (
                     "text",
@@ -105,7 +102,7 @@ pub(crate) fn memory_tools() -> Vec<OfferedTool> {
                 (
                     "version",
                     json!({"type": "integer", "description":
-                    "The version you read, when changing a page. Leave out for a new one."}),
+                    "The version you read, to change a page."}),
                 ),
                 (
                     "about",
@@ -114,7 +111,7 @@ pub(crate) fn memory_tools() -> Vec<OfferedTool> {
                 ),
                 (
                     "until",
-                    json!({"type": "string", "description": "A note's last day, YYYY-MM-DD."}),
+                    json!({"type": "string", "description": "Last day, YYYY-MM-DD."}),
                 ),
                 (
                     "from",

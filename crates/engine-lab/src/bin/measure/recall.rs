@@ -13,11 +13,11 @@ use anarchy_core::{
     recall::{Known, Look, fitting_skill, memories, told_with},
 };
 use anarchy_store::{
-    AgentId, Color, ConversationId, Engine, NoteId, Origin, PageDraft, PageId, PersonId, Searcher,
-    SkillDraft, SkillIcon, SkillId, Store,
+    AgentId, Color, ConversationId, Engine, NoteId, Origin, PageDraft, PageId, PersonId, ProjectId,
+    Searcher, SkillDraft, SkillIcon, SkillId, Store,
 };
 use anyhow::{Context, Result, ensure};
-use engine_lab::{Team, events_until, percentile};
+use engine_lab::{Team, events_until, keep_note, percentile};
 use jiff::civil::{Date, date};
 use rusqlite::{Connection, params};
 
@@ -148,63 +148,49 @@ impl Halves {
     }
 }
 
-/// A server with one of the people in it.
-struct Home {
-    team: Team,
-    nina: AgentId,
-    store: Store,
-    /// A conversation from before anything was kept, and what a bot was told in it.
-    bare: String,
+/// What every message is given today: what a new conversation is told when it begins, and that
+/// whole. `bare` is what one was told before anything was kept.
+async fn briefed(team: &Team, nina: &AgentId, set: &Set, bare: &str) -> Result<(Given, String)> {
+    let (_, mut told) = told(team, nina).await?;
+    let bytes = told.len().saturating_sub(bare.len());
+    told.push('\n');
+    let notes = set.notes.iter().map(|(key, text)| (key, text.clone()));
+    let pages = set.pages.iter().map(|(key, title, _)| (key, title.clone()));
+    let skills = set.skills.iter();
+    let skills = skills.map(|(key, name, about, _)| (key, format!("{name}: {about}")));
+    let mut there: Vec<_> = notes
+        .chain(pages)
+        .chain(skills)
+        .filter_map(|(key, line)| Some((told.find(&format!("- {line}\n"))?, key.clone())))
+        .collect();
+    there.sort_unstable();
+    let given = Given {
+        keys: there.into_iter().map(|(_, key)| key).collect(),
+        bytes,
+    };
+    Ok((given, told))
 }
 
-impl Home {
-    async fn start(fake: &Path, set: &Set) -> Result<Self> {
-        let team = Team::start(fake, 4).await?;
-        let nina = team.agent("Nina", Engine::Claude).await?;
-        let (first, bare) = told(&team, &nina).await?;
-        let store = Store::open(&team.database())?;
-        keep(&store, &team, &nina, &first, set).await?;
-        Ok(Self {
-            team,
-            nina,
-            store,
-            bare,
-        })
-    }
+/// Where a message of a person is looked up: their database and their one bot.
+struct Asked<'a> {
+    store: &'a Store,
+    project_id: ProjectId,
+    nina: &'a AgentId,
+    /// The key of each thing kept, by what it is told as.
+    keys: HashMap<&'a str, &'a str>,
+}
 
-    /// What every message is given today: what a new conversation is told when it begins, and
-    /// that whole.
-    async fn briefed(&self, set: &Set) -> Result<(Given, String)> {
-        let (_, mut told) = told(&self.team, &self.nina).await?;
-        let bytes = told.len().saturating_sub(self.bare.len());
-        told.push('\n');
-        let notes = set.notes.iter().map(|(key, text)| (key, text.clone()));
-        let pages = set.pages.iter().map(|(key, title, _)| (key, title.clone()));
-        let skills = set.skills.iter();
-        let skills = skills.map(|(key, name, about, _)| (key, format!("{name}: {about}")));
-        let mut there: Vec<_> = notes
-            .chain(pages)
-            .chain(skills)
-            .filter_map(|(key, line)| Some((told.find(&format!("- {line}\n"))?, key.clone())))
-            .collect();
-        there.sort_unstable();
-        let given = Given {
-            keys: there.into_iter().map(|(_, key)| key).collect(),
-            bytes,
-        };
-        Ok((given, told))
-    }
-
+impl Asked<'_> {
     /// What goes with a message of a bot that was `told` this much: its skill, then what was
-    /// remembered for it, each by the key `keys` has for its name.
-    async fn looked(&self, case: &Case, told: &str, keys: &HashMap<&str, &str>) -> Result<Given> {
+    /// remembered for it.
+    async fn looked(&self, case: &Case, told: &str) -> Result<Given> {
         let given = HashSet::new();
         let known = Known {
             given: &given,
             told,
         };
         let searcher = Searcher {
-            project_id: self.team.project_id.clone(),
+            project_id: self.project_id.clone(),
             agent_id: self.nina.clone(),
             sight: Some(PersonId::owner()),
             today: TODAY.to_string(),
@@ -214,16 +200,14 @@ impl Home {
             before: case.before.as_deref(),
             today: TODAY,
         };
-        let memories = memories(&self.store, searcher, look, known).await?;
-        let skill = fitting_skill(&self.store, self.nina.clone(), &case.text, TODAY, known).await?;
+        let memories = memories(self.store, searcher, look, known).await?;
+        let skill = fitting_skill(self.store, self.nina.clone(), &case.text, TODAY, known).await?;
         let names = skill.iter().map(|one| one.name.as_str());
         let names = names.chain(memories.iter().map(|one| one.name.as_str()));
+        // What is kept only to make the database large is all the same to the measure.
         let keys = names
-            .map(|name| {
-                let key = keys.get(name).context("something nobody kept came up")?;
-                Ok((*key).to_owned())
-            })
-            .collect::<Result<_>>()?;
+            .map(|name| self.keys.get(name).copied().unwrap_or("filler").to_owned())
+            .collect();
         Ok(Given {
             keys,
             bytes: told_with(&memories, skill.as_ref()).len(),
@@ -231,15 +215,13 @@ impl Home {
     }
 
     /// How long looking takes with much more kept: the words of the set among many others.
-    async fn timed(&self, set: &Set, keys: &HashMap<&str, &str>) -> Result<()> {
-        let written = fill(&self.team.database(), &self.nina, set)?;
-        let mut filled = keys.clone();
-        filled.extend(written.iter().map(|text| (text.as_str(), "other")));
+    async fn timed(&self, database: &Path, set: &Set) -> Result<()> {
+        fill(database, self.nina, set)?;
         let mut took = Vec::new();
         for _ in 0..TIMES {
             for case in &set.messages {
                 let started = Instant::now();
-                self.looked(case, "", &filled).await?;
+                self.looked(case, "").await?;
                 took.push(started.elapsed());
             }
         }
@@ -254,7 +236,7 @@ impl Home {
 
 /// Writes notes past the room a bot has, to time the looking with: two words the person uses and
 /// four they do not, so that some words of a message are in very many.
-fn fill(database: &Path, agent: &AgentId, set: &Set) -> Result<Vec<String>> {
+fn fill(database: &Path, agent: &AgentId, set: &Set) -> Result<()> {
     let theirs: Vec<&str> = set
         .notes
         .iter()
@@ -266,18 +248,16 @@ fn fill(database: &Path, agent: &AgentId, set: &Set) -> Result<Vec<String>> {
     let transaction = connection.transaction()?;
     let sql = "INSERT INTO memory_notes (id, agent_id, text, at, owner, confirmed, used_at)
         VALUES (?1, ?2, ?3, ?4, 'owner', 1, ?4)";
-    let mut written = Vec::new();
     {
         let mut insert = transaction.prepare(sql)?;
         for at in 0..TIMED_NOTES {
             let mut used = || theirs[usize::try_from(dice.under(theirs.len() as u64)).unwrap_or(0)];
             let text = format!("{} {} {}", used(), used(), dice.words(4));
             insert.execute(params![NoteId::random(), agent, text, at])?;
-            written.push(text);
         }
     }
     transaction.commit()?;
-    Ok(written)
+    Ok(())
 }
 
 /// The key of each thing kept, by what it is told as.
@@ -306,7 +286,7 @@ async fn told(team: &Team, agent: &AgentId) -> Result<(ConversationId, String)> 
 /// Keeps what the person of a set keeps, the later lines being the newer ones.
 async fn keep(
     store: &Store,
-    team: &Team,
+    project_id: &ProjectId,
     agent: &AgentId,
     from: &ConversationId,
     set: &Set,
@@ -314,7 +294,7 @@ async fn keep(
     const THEN: i64 = 1_700_000_000_000;
     let owner = PersonId::owner();
     for (at, (_, text)) in (THEN..).zip(&set.notes) {
-        team.keep_note(store, agent, from, &owner, text, at).await?;
+        keep_note(store, project_id, agent, from, &owner, text, at).await?;
     }
     for (at, (_, title, text)) in (THEN..).zip(&set.pages) {
         let page = PageDraft {
@@ -329,7 +309,7 @@ async fn keep(
             ..Origin::default()
         };
         store
-            .save_page(team.project_id.clone(), page, origin, at)
+            .save_page(project_id.clone(), page, origin, at)
             .await?;
     }
     for (at, (_, name, about, text)) in (THEN..).zip(&set.skills) {
@@ -353,41 +333,56 @@ pub(crate) async fn run(fake: &Path) -> Result<()> {
     let mut with_message = Halves::default();
     let mut in_all = Halves::default();
     for (number, set) in sets()?.into_iter().enumerate() {
-        let home = Home::start(fake, &set).await?;
-        let (briefed, told) = home.briefed(&set).await?;
-        let keys = keys(&set);
-        let mut own = Halves::default();
-        for case in &set.messages {
-            today.add(case, &briefed);
-            // With nothing held, so that the looking itself is what is judged.
-            let found = home.looked(case, "", &keys).await?;
-            let missed = case.expected.iter().any(|key| !found.keys.contains(key));
-            let wrong = found.keys.iter().any(|key| !case.expected.contains(key));
-            if !case.apart && (missed || wrong) {
-                println!(
-                    "recall: \"{}\" brought {:?}, wanted {:?}",
-                    case.text, found.keys, case.expected
-                );
-            }
-            own.add(case, &found);
-            with_message.add(case, &found);
-            let mut all = home.looked(case, &told, &keys).await?;
-            let new: Vec<String> = briefed
-                .keys
-                .iter()
-                .filter(|key| !all.keys.contains(key))
-                .cloned()
-                .collect();
-            all.keys.extend(new);
-            in_all.add(case, &all);
-        }
-        own.seen.holds_to_the_floors()?;
-        // Only one of the two, the first: it is the larger.
-        if number == 0 {
-            home.timed(&set, &keys).await?;
-        }
-        home.store.close();
-        home.team.core.shutdown().await;
+        let team = Team::start(fake, 4).await?;
+        let nina = team.agent("Nina", Engine::Claude).await?;
+        let (first, bare) = told(&team, &nina).await?;
+        let (project_id, database) = (team.project_id.clone(), team.database());
+        let team = team
+            .seeded(async |store| keep(store, &project_id, &nina, &first, &set).await)
+            .await?;
+        let (briefed, told) = briefed(&team, &nina, &set, &bare).await?;
+        let team = team
+            .seeded(async |store| {
+                let asked = Asked {
+                    store,
+                    project_id: project_id.clone(),
+                    nina: &nina,
+                    keys: keys(&set),
+                };
+                let mut own = Halves::default();
+                for case in &set.messages {
+                    today.add(case, &briefed);
+                    // With nothing held, so that the looking itself is what is judged.
+                    let found = asked.looked(case, "").await?;
+                    let missed = case.expected.iter().any(|key| !found.keys.contains(key));
+                    let wrong = found.keys.iter().any(|key| !case.expected.contains(key));
+                    if !case.apart && (missed || wrong) {
+                        println!(
+                            "recall: \"{}\" brought {:?}, wanted {:?}",
+                            case.text, found.keys, case.expected
+                        );
+                    }
+                    own.add(case, &found);
+                    with_message.add(case, &found);
+                    let mut all = asked.looked(case, &told).await?;
+                    let new: Vec<String> = briefed
+                        .keys
+                        .iter()
+                        .filter(|key| !all.keys.contains(key))
+                        .cloned()
+                        .collect();
+                    all.keys.extend(new);
+                    in_all.add(case, &all);
+                }
+                own.seen.holds_to_the_floors()?;
+                // Only the first of the two: it is the larger.
+                if number == 0 {
+                    asked.timed(&database, &set).await?;
+                }
+                Ok(())
+            })
+            .await?;
+        team.core.shutdown().await;
     }
     today.report("recall: today, only what a conversation begins with");
     with_message.report("recall: with the message (bytes of what goes with it)");

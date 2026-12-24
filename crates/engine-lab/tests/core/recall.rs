@@ -3,8 +3,9 @@
 
 use std::iter::once;
 
-use anarchy_store::{PersonId, Sight, SkillDraft, Store, When};
+use anarchy_store::{PersonId, Sight, SkillDraft, When};
 use anyhow::Context;
+use engine_lab::keep_note;
 use serde_json::json;
 
 use super::{
@@ -26,27 +27,28 @@ fn owner() -> Sight {
 /// Keeps a note of a person for a bot, with enough newer ones that it is not in what a
 /// conversation begins with.
 async fn seed(
-    team: &Team,
+    team: Team,
     agent: &AgentId,
     from: &ConversationId,
     person: &PersonId,
     text: &str,
-) -> Result<()> {
+) -> Result<Team> {
     let newer = (1..=10).map(|n| format!("Anotacao {n}: {}", "miudeza ".repeat(30)));
-    let store = Store::open(&team.database())?;
-    for (at, text) in (1_i64..).zip(once(text.to_owned()).chain(newer)) {
-        team.keep_note(&store, agent, from, person, &text, at)
-            .await?;
-    }
-    store.close();
-    Ok(())
+    let project = team.project_id.clone();
+    team.seeded(async |store| {
+        for (at, text) in (1_i64..).zip(once(text.to_owned()).chain(newer)) {
+            keep_note(store, &project, agent, from, person, &text, at).await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// A team of one whose person keeps [`DENTIST`], and the conversation it was said in.
 async fn with_dentist(engine: Engine) -> Result<(Team, AgentId, ConversationId)> {
     let (team, nina) = team_of_one(engine, 4).await?;
     let id = converse_and_wait(&team, &nina, "echo oi").await?;
-    seed(&team, &nina, &id, &PersonId::owner(), DENTIST).await?;
+    let team = seed(team, &nina, &id, &PersonId::owner(), DENTIST).await?;
     Ok((team, nina, id))
 }
 
@@ -127,7 +129,7 @@ async fn a_routine_and_what_is_said_during_an_answer_are_given_it_too() -> Resul
 async fn a_bot_asked_by_another_is_given_nothing() -> Result<()> {
     let (team, nina, ivo) = team_of_two(4).await?;
     let id = converse_and_wait(&team, &nina, "echo oi").await?;
-    seed(&team, &ivo, &id, &PersonId::owner(), DENTIST).await?;
+    let team = seed(team, &ivo, &id, &PersonId::owner(), DENTIST).await?;
 
     let asked = json!({"name": "Ivo", "task": "day o dentista"});
     let answer = ask(&team, &id, &nina, &format!("tool ask_teammate {asked}")).await?;
