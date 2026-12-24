@@ -1,0 +1,248 @@
+# An invented person who teaches music and keeps a small studio, and what should come up for
+# each message. Every other message and every other "-" line is kept apart: looked at only to be
+# reported.
+
+== notes
+car | The car is a blue Honda Fit from 2018
+car-garage | The Honda goes to Peter's garage on Mill Road for its service
+car-insurance | The car insurance renews in June with Harbor Mutual
+car-mot | The car inspection is due every February
+car-park | The parking permit for our street costs 90 pounds a year
+bike | My bike is locked with the yellow chain in the shed
+partner | Sam is my partner and works shifts at the fire station
+partner-shift | Sam is on nights every other Thursday
+partner-birthday | Sam's birthday is 11 October
+partner-allergy | Sam is allergic to shellfish
+partner-coffee | Sam takes oat milk in coffee
+son | Theo is our son, he is nine
+son-school | Theo goes to Brookfield Primary
+son-swim | Theo has swimming on Mondays at five
+son-teacher | Theo's teacher is Mrs. Okafor
+son-inhaler | Theo carries a blue inhaler for asthma
+son-doctor | Theo's doctor is Dr. Lindqvist at the Elm Street practice
+son-shoes | Theo wears size 3 shoes
+son-food | Theo will not eat mushrooms
+daughter | June is our daughter, she is six
+daughter-violin | June has violin practice every evening before dinner
+daughter-party | June wants a space theme for her birthday in May
+daughter-glasses | June got new glasses in September
+mum | My mum Rosa lives in Whitby
+mum-hip | Mum had her hip replaced in August
+mum-call | I ring mum on Sunday evenings
+dad | Dad is called Hugh and keeps bees
+sister | My sister Nell moved to Toronto
+sister-birthday | Nell's birthday is 4 January
+dog | Our dog is called Biscuit, a small terrier
+dog-vet | Biscuit's vet is Dr. Amara at Riverside clinic
+dog-food | Biscuit eats the grain free kibble, 8 kg bag
+dog-walker | Priya walks Biscuit on Wednesdays
+home | We live at 14 Alder Close
+home-rent | The rent is 1,250 pounds, paid on the first
+home-landlord | The landlord is Mr. Baptiste
+home-boiler | The boiler gets serviced every September
+home-wifi | The wifi password is on the back of the router
+home-bins | Bins go out on Tuesday night
+home-key | The spare key is with our neighbour Ola at number 16
+home-meter | The electricity meter is under the stairs
+home-broadband | Broadband is with Fenland Net until next April
+home-window | The window cleaner comes on the first Friday
+home-paint | The hallway is painted in chalk white
+studio | The studio is above the bakery on Ferry Street
+studio-rent | The studio rent is 420 pounds a month
+studio-hours | Lessons run from three to eight on weekdays
+studio-rate | A half hour lesson costs 24 pounds
+studio-cancel | Lessons cancelled within 24 hours are still charged
+studio-piano | The piano is tuned every April by Mr. Aldo
+studio-pupil-mia | Mia is preparing her grade five piano exam
+studio-pupil-omar | Omar pays by bank transfer at the end of the month
+studio-pupil-lily | Lily's mother prefers texts to calls
+studio-recital | The winter recital is in the church hall
+studio-books | Method books come from Quaver Music shop
+studio-insurance | Public liability insurance for the studio renews in November
+studio-tax | The tax return is due at the end of January
+studio-accountant | Our accountant is Fiona Marsh
+studio-dbs | My background check certificate is in the blue folder
+health-penicillin | I am allergic to penicillin
+health-thyroid | I take my thyroid tablet before breakfast
+health-physio | Physio for my wrist is on Fridays at ten
+health-dentist | My dentist is Dr. Kowalski, check up every six months
+health-running | I run along the canal on Saturday mornings
+health-sleep | I want to be in bed by eleven
+money-bank | My current account is with Northern Trust
+money-card | The credit card statement closes on the 22nd
+money-savings | We put 150 pounds a month into the holiday fund
+money-loan | I lent Nell 200 pounds in the spring
+money-subscription | The music streaming family plan renews monthly
+travel-summer | This summer we are going to Cornwall in August
+travel-passport | My passport expires next year
+travel-seat | I like a window seat
+travel-dog | Biscuit stays with dad when we are away
+travel-train | The family railcard expires in March
+food-like | I love Thai food
+food-hate | I cannot stand olives
+food-veg | We eat vegetarian on weeknights
+food-shop | The weekly shop is delivered on Saturday morning
+habit-early | No meetings before ten
+habit-short | Keep replies brief
+habit-read | I read on the train
+choir | I sing with the Harbour choir on Wednesday evenings
+choir-fee | The choir subscription is due in September
+garden | The tomatoes need watering every other day
+garden-shed | The shed key is on the hook by the back door
+school-pickup | Grandpa collects the children on Fridays
+school-lunch | Packed lunches must be nut free
+school-fees | The school trip payment is due before half term
+neighbour | Ola takes in parcels for us
+library | Library books are due every third week
+phone | My phone contract ends in July
+laptop | The laptop warranty runs until December
+gym | The leisure centre membership is paid yearly
+emergency | In an emergency call Sam, then Ola
+gift-mum | Mum would love a gardening apron
+gift-dad | Dad wants a new smoker for the bees
+book-club | Book club meets the last Monday of the month
+volunteer | I help at the food bank once a month
+plant | The fiddle leaf fig likes indirect light
+anniversary | Our anniversary is 28 March
+blood | My blood type is A negative
+glasses | My reading glasses are prescription plus 1.5
+waste | Old paint goes to the recycling centre on Dock Lane
+milk | The milkman delivers on Monday and Friday
+chimney | The chimney is swept each October
+alarm | The studio alarm is with Keepsafe
+stamp | Stamps are kept in the tea tin on the dresser
+freezer | The freezer in the garage was bought in 2022
+camera | The camera battery charger is in the hall drawer
+tent | We borrowed a four person tent from Ola
+skates | June's skates are size 12
+allotment | The allotment rent is due in April
+podcast | I listen to history podcasts while cooking
+tea | I drink earl grey in the afternoon
+charity | We give 10 pounds a month to the lifeboat charity
+printer | The studio printer takes a 305 ink cartridge
+metronome | The spare metronome is in the piano stool
+parking | Parents park behind the bakery for lessons
+
+== pages
+p-recital | Winter recital plan | Book the church hall, print programmes, order juice and biscuits, each pupil plays one piece, parents arrive at six.
+p-lessons | Lesson plan for beginners | Posture first, then finger numbers, five note patterns, one short tune to take home.
+p-bread | Sunday pancakes | Two cups of flour, two eggs, a cup of milk, a pinch of salt. Rest the batter twenty minutes.
+p-cornwall | Cornwall holiday | Cottage booked near St Ives, still need to book the surf lesson and a dog friendly beach list.
+p-party | June's space party | Rocket cake, moon rock biscuits, invite twelve children, party bags with glow stars.
+p-exam | Grade exam checklist | Entry form, fee, scales, three pieces, sight reading, arrive half an hour early.
+p-rates | Studio fees and terms | Half hour 24, full hour 44, a block of ten gets one free, notice of one term to stop.
+p-biscuit | Caring for Biscuit | Two walks a day, no chocolate or grapes, flea treatment monthly, harness by the door.
+p-boiler | Boiler and heating | Pressure should read between one and one and a half bar. Bleed radiators in autumn.
+p-tax | Tax return | Gather bank statements, studio income sheet, mileage log and instrument receipts.
+p-theo | Theo's asthma plan | Blue inhaler for wheeze, two puffs, call the practice if it returns within four hours.
+p-mum | Helping mum recover | Short walks twice a day, physio exercises, no heavy lifting until November.
+p-garden | Garden calendar | Sow tomatoes in March, plant out in May, prune the apple tree in winter.
+p-week | Weekly meals | Monday dal, Tuesday pasta, Wednesday stir fry, Thursday soup, Friday pizza.
+p-marketing | Finding new pupils | Card in the library, leaflet at the school fair, a free taster lesson.
+p-move | If we move house | Give two months notice, redirect post, read the meters, return keys to Mr. Baptiste.
+
+== skills
+s-invoice | Lesson invoice | Writes a monthly invoice for a pupil's lessons | List the dates, the rate and the total, and how to pay.
+s-plan | Plan a lesson | Builds a lesson plan for a pupil's level and goal | Warm up, one technique, one piece, homework.
+s-parents | Message to parents | Writes a friendly message to pupils' parents | Say what, when and what they need to bring.
+s-recital | Recital programme | Lays out the running order of a concert | Youngest first, alternate instruments, note the interval.
+s-meals | Meal plan | Plans the week's dinners and a shopping list | Vegetarian on weeknights, no olives.
+s-packing | Packing list | Lists what to pack for a trip by weather and length | Ask days and weather first.
+s-trip | Day by day itinerary | Plans a trip day by day with the children in mind | One outing per day and a rainy day option.
+s-thanks | Thank you note | Writes a short thank you note | Name the gift and one thing you will do with it.
+s-complaint | Complaint letter | Writes a firm and polite complaint to a company | Facts, dates, what you want and by when.
+s-tax | Tax return helper | Sorts receipts and lists what is missing for the tax return | Income first, then expenses.
+s-budget | Monthly budget | Compares spending with the plan for the month | Flag anything over ten percent.
+s-practice | Practice chart | Makes a weekly practice chart for a child | Five boxes a week and a sticker row.
+s-homework | Homework help | Explains a school question without giving the answer away | Ask what they tried first.
+s-recipe | Scale a recipe | Recalculates a recipe for more or fewer people | Multiply and say what changes in timing.
+s-party | Children's party | Plans a children's party with games and food | Theme, guests, three games, cake.
+s-garden | Garden jobs | Lists what to do in the garden this month | Sowing, pruning and watering.
+s-pet | Pet care reminders | Checks vet visits, flea treatment and food for the dog | Say what is due.
+s-contract | Read a contract | Explains a contract in plain words and points at risks | Fees, notice and how to leave.
+s-grade | Exam entry | Walks through entering a pupil for a graded music exam | Form, fee, pieces and dates.
+s-poem | Card verse | Writes a short verse for a card | Four lines.
+s-translate | Translate | Translates a message keeping the tone | Give only the translation.
+s-summary | Summarise | Shortens a long text to a few points | Five at most.
+s-decide | Help me decide | Weighs the two sides of a choice | End with a recommendation.
+s-day | Plan my day | Fits the day's tasks into the free hours | Fixed times first.
+
+== messages
+car,car-insurance | when does my vehicle cover renew?
+car,car-garage | time to book a service for my car
+dog,dog-vet | the pup is limping, who do I call?
+dog-food | we are out of dog food, which one?
+son-swim | which day does my boy go to the pool?
+son-doctor | number for the kid's physician
+daughter-party,p-party | ideas for June's bday
+partner-allergy | can Sam have the prawn curry?
+partner-shift | is my husband working tonight?
+home-rent,home-landlord | how much is the flat per month?
+health-thyroid | do I take my pill before food?
+studio-accountant | who does our books?
+health-penicillin | the doctor wants to give me penicillin
+home-boiler | when was the heating service due?
+# Mistyped.
+car-mot | when is the car inspecton?
+son-teacher | what is Theo's teachr called?
+health-dentist | book the dentsit
+travel-passport | is my pasport still valid?
+studio-piano | time to get the pianno tuned
+home-wifi | where is the wifi pasword?
+dog-walker | does Pryia come this week?
+# Short, or going on from the one before.
+son-swim | and tomorrow? | what is Theo doing today?
+partner-birthday | and Sam's? | when is Nell's birthday?
+studio-rent | and the studio? | how much is the rent on the house?
+dad,mum-call | what about dad? | how is mum doing?
+# Pages.
+p-recital,studio-recital | what is left to do for the winter recital?
+p-lessons,s-plan | what do I cover with a new beginner?
+p-bread | the pancake batter, how much flour?
+p-cornwall,travel-summer | what still needs booking for Cornwall?
+p-exam,studio-pupil-mia | what does Mia need for her exam?
+p-rates,studio-rate | what do I charge for a full hour?
+p-biscuit | can Biscuit have grapes?
+p-theo,son-inhaler | Theo is wheezing, what now?
+p-mum,mum-hip | can mum lift the shopping yet?
+p-week | what is for dinner on Thursday?
+p-marketing | how could I find new pupils?
+p-move,home-landlord | what do we do about notice if we move?
+p-garden | when do I sow the tomatoes?
+# The request that has a skill.
+s-invoice,studio-pupil-omar | make an invoice for Omar's lessons this month
+s-parents,studio-recital | write a message to the parents about the recital
+s-meals | plan our dinners for next week with a shopping list
+s-packing | what should I pack for the trip?
+s-complaint | help me write a complaint to the broadband company
+s-practice,daughter-violin | make June a practice chart
+s-tax,p-tax | help me get the tax return together
+s-budget | check our spending against the budget
+s-grade | enter a pupil for the grade exam
+s-garden,p-garden | what needs doing in the garden this month?
+# Things said in passing that a note answers.
+food-hate | the pizza comes with olives, shall I order it?
+habit-early | a parent wants to meet at nine, shall I accept?
+home-key | I am locked out, who has a key?
+school-lunch | can I put a nut bar in the lunch box?
+home-bins | is it bin night?
+money-loan | did Nell pay me back?
+# Nothing should come up.
+- | hello there
+- | thanks, that is perfect
+- | yes please
+- | what do you think?
+- | how tall is Mount Fuji?
+- | what is 18% of 340?
+- | tell me a joke
+- | who wrote Hamlet?
+- | explain how vaccines work
+- | how do I change a tyre on a tractor?
+- | what is the difference between a lake and a pond?
+- | shorter please
+- | go on
+- | never mind
+- | what is the speed of light?
+- | translate good night into Japanese
+- | how does a jet engine work?
+- | write a limerick about a walrus
