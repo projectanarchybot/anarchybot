@@ -83,19 +83,24 @@
     {#each asked as one (one.id)}
       {const agent = $derived(app.agent(one.agentId))}
       <p class="max-w-[84%] flex-none self-end rounded-[22px] rounded-br-lg bg-field px-4 py-2.75 text-15 whitespace-pre-wrap [overflow-wrap:anywhere] max-mid:bg-strong max-mid:text-16 max-mid:text-on-strong">{one.question}</p>
-      <div class="flex flex-none items-center gap-2">
-        <Bot {agent} size={32} state={one.said === undefined && !one.failed ? 'thinking' : undefined} />
-        <span class="font-semibold">{agent.name}</span>
-        {#if one.said !== undefined}<span class="text-13 text-muted">{t.inside.justNow}</span>{/if}
+      <!-- On a computer the face stands beside what was answered; on a phone, above it, with the name. -->
+      <div class="flex flex-none items-start gap-2.5 max-mid:flex-col max-mid:items-stretch max-mid:gap-3">
+        <div class="flex items-center gap-2">
+          <Bot {agent} size={32} state={one.said === undefined && !one.failed ? 'thinking' : undefined} />
+          <span class="font-semibold mid:sr-only">{agent.name}</span>
+          {#if one.said !== undefined}<span class="text-13 text-muted mid:hidden">{t.inside.justNow}</span>{/if}
+        </div>
+        {#if one.blocks}
+          <div class="min-w-0 flex-1 text-15 max-mid:text-16"><Markdown blocks={one.blocks} /></div>
+        {:else if !one.failed}
+          <span class="flex self-center text-muted max-mid:self-start" role="status" aria-label={t.inside.answering(agent.name)}><Dots size={6} /></span>
+        {/if}
       </div>
       {#if one.blocks}
-        <div class="flex-none text-15 max-mid:text-16"><Markdown blocks={one.blocks} /></div>
         <div class="flex flex-none items-center gap-1">
           <Button class="h-11 px-4" onclick={() => keep(one)} inert={one.kept}>{one.kept ? t.inside.kept : t.inside.keep}</Button>
           <CopyButton text={one.said!} label={t.conversing.copy} spelled />
         </div>
-      {:else if !one.failed}
-        <span class="flex flex-none text-muted" role="status" aria-label={t.inside.answering(agent.name)}><Dots size={6} /></span>
       {/if}
       {#if one.failed}<Alert>{one.failed}</Alert>{/if}
     {/each}
