@@ -30,7 +30,8 @@ async function settled(tabId: number): Promise<void> {
 async function picture(tabId: number, hide: number[]): Promise<TabShot> {
   const shown = async () => (await chrome.tabs.get(tabId)).active
   if (!(await shown())) return {}
-  await tell(tabId, { kind: 'picture', hide })
+  // A page that refuses to be prepared is not pictured.
+  if (!((await tell(tabId, { kind: 'picture', hide })) as TabDone).done) return {}
   let data: string | undefined
   try {
     // Drawn again without what was hidden before it is pictured.

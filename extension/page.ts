@@ -4,7 +4,7 @@
  */
 import fill from '../crates/browser/src/fill.js?function'
 import type { LastPressed, TabDone, TabNode, TabPage, TabWanted } from '../web/src/lib/protocol'
-import { secretWords } from './forbidden'
+import { forbidden, secretWords } from './forbidden'
 
 /** What the panel says to this script. `hold` begins the watch for the person, `show` ends a picture. */
 export type ToPage = { kind: 'hold' } | { kind: 'release' } | { kind: 'show' } | TabWanted
@@ -294,8 +294,15 @@ function tab(): (message: ToPage) => FromPage {
     return element ? act(element) : refused('gone')
   }
 
+  /** What still works at a page no bot is let into: the letting go of it. */
+  const ALWAYS = new Set<ToPage['kind']>(['release', 'show'])
+
   watch(document)
   return (message) => {
+    // Refused here too, before the panel or the server hear the page went there.
+    if (!ALWAYS.has(message.kind) && forbidden(location.href)) {
+      return message.kind === 'snapshot' ? { url: location.href, title: '', nodes: [] } : refused('gone')
+    }
     switch (message.kind) {
       case 'hold':
         held = true
