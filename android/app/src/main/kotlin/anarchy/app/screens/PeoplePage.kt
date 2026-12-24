@@ -76,37 +76,39 @@ fun PeopleScreen(
     }
 
     val report = state.readAs("people", People.serializer())
-    PageList(activity, state, way, "pessoas", "peoplePage", spacing = 12) {
-        item { Failure(failure) }
-        if (report == null) {
-            item { Say(pages.settingsPage_loading, color = LocalColors.current.muted) }
-            return@PageList
-        }
-        item { Invite(activity, report.public, link) { name, role -> change(SettingsCommands.invite(name, role)) { link = it } } }
-        item { Heading("${pages.people_withAccess} · ${pages.people_count(report.people.size)}") }
-        items(report.people, key = { it.id }) { person -> PersonCard(activity, report, person, ::change) }
-        items(report.invitations, key = { it.id }) { invitation ->
-            val colors = LocalColors.current
-            val name = invitation.label.ifEmpty { pages.people_severalLink }
-            val days = ((invitation.endsAt - System.currentTimeMillis()) / DAY_MS).toInt().coerceAtLeast(0)
-            Card {
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Say(name, weight = FontWeight.Medium, lines = 1)
-                        Say(pages.people_ends(days), size = LetterSizes.s13, color = colors.muted)
+    Section(pages.settingsPage_groups["pessoas"].orEmpty(), way, state) {
+        Listing(activity, state, "peoplePage", 12) {
+            item { Failure(failure) }
+            if (report == null) {
+                item { Say(pages.settingsPage_loading, color = LocalColors.current.muted) }
+                return@Listing
+            }
+            item { Invite(activity, report.public, link) { name, role -> change(SettingsCommands.invite(name, role)) { link = it } } }
+            item { Heading("${pages.people_withAccess} · ${pages.people_count(report.people.size)}") }
+            items(report.people, key = { it.id }) { person -> PersonCard(activity, report, person, ::change) }
+            items(report.invitations, key = { it.id }) { invitation ->
+                val colors = LocalColors.current
+                val name = invitation.label.ifEmpty { pages.people_severalLink }
+                val days = ((invitation.endsAt - System.currentTimeMillis()) / DAY_MS).toInt().coerceAtLeast(0)
+                Card {
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Say(name, weight = FontWeight.Medium, lines = 1)
+                            Say(pages.people_ends(days), size = LetterSizes.s13, color = colors.muted)
+                        }
+                        IconButton(
+                            Icons.x,
+                            if (invitation.places > 1) pages.people_turnOff else pages.people_cancelInvite(name),
+                            { change(SettingsCommands.removeInvite(invitation.id)) },
+                            size = 44.dp,
+                        )
                     }
-                    IconButton(
-                        Icons.x,
-                        if (invitation.places > 1) pages.people_turnOff else pages.people_cancelInvite(name),
-                        { change(SettingsCommands.removeInvite(invitation.id)) },
-                        size = 44.dp,
+                    Button(
+                        pages.people_copyLink,
+                        { change(SettingsCommands.inviteLink(invitation.id)) { link = it } },
+                        Modifier.fillMaxWidth(),
                     )
                 }
-                Button(
-                    pages.people_copyLink,
-                    { change(SettingsCommands.inviteLink(invitation.id)) { link = it } },
-                    Modifier.fillMaxWidth(),
-                )
             }
         }
     }

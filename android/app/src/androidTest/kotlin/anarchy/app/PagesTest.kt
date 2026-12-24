@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
@@ -243,7 +244,10 @@ class PagesTest : Walking("pages") {
         node(tag("inviteName")).performTextInput("Bia")
         reach(tag("inviteCreate"))
         await(tag("inviteLink"))
-        await(hasText("Bia"))
+        // Listed below the form, where a lazy page does not build it before it is scrolled to.
+        waitOnScreen("the invitation is not listed") {
+            runCatching { compose.onNode(tag("peoplePage")).performScrollToNode(hasText("Bia")) }.isSuccess
+        }
         everythingIsNamed()
         goBack()
         goBack()
