@@ -316,7 +316,6 @@ impl Session {
                 key,
                 by_key,
             } => return self.test_connector(request, id, address, key, by_key),
-            Command::ReadyServices => return Ok(Some(Payload::ReadyServices(&READY_SERVICES))),
             Command::Connect { engine } => {
                 let app = Arc::clone(&self.app);
                 let connected = async move { app.core.connect(engine).await };
@@ -943,6 +942,7 @@ impl Session {
             Command::ReadyBots => return Ok(Some(Payload::ReadyBots(&READY_BOTS))),
             Command::AddBot { bot } => core.add_bot(self.who.person.clone(), bot).await?,
             Command::ReadyTeams => return Ok(Some(Payload::ReadyTeams(&READY_TEAMS))),
+            Command::ReadyServices => return Ok(Some(Payload::ReadyServices(&READY_SERVICES))),
             Command::MakeTeam { team } => core.make_team(self.who.person.clone(), team).await?,
             Command::LinkTeam {
                 conversation_id,
@@ -1518,7 +1518,6 @@ impl Session {
             | Command::RemoveProvider { .. }
             | Command::TestProvider { .. }
             | Command::TestConnector { .. }
-            | Command::ReadyServices
             | Command::TryTool { .. }
             | Command::SaveTool { .. }
             | Command::PutSecret { .. }
