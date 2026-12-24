@@ -3,7 +3,7 @@ import { MarkdownStream } from './markdown'
 import type { Unsent } from './kept'
 import type { Block } from './markdown-blocks'
 import { portion } from './pace'
-import type { Activity, Adjustment, AnswerTimes, Approval, Attachment, Beside, Call, Changes, Conversation, Meeting, Message, Picked, Quote, Reaction, Reason, Step, Upload } from './protocol'
+import type { Activity, Adjustment, AnswerTimes, Approval, Attachment, Beside, Call, Changes, Conversation, Meeting, Message, Picked, Quote, Reaction, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
@@ -314,31 +314,8 @@ export class ConversationView {
     this.messages = this.messages.filter((message) => message.id !== messageId)
   }
 
-  /** A message the server did not take leaves the thread and waits below it, saying why. */
-  fail(message: Message, reason: Reason): void {
-    this.remove(message.id)
-    if (this.expected?.after === message.id) this.expected = undefined
-    this.unfail(message.id)
-    this.failed = [...this.failed, { message, reason }]
-  }
-
   unfail(id: string): void {
     if (this.failed.some((one) => one.message.id === id)) this.failed = this.failed.filter((one) => one.message.id !== id)
-  }
-
-  /** What was not sent before, and is not among what the server holds. */
-  restore(unsent: Unsent[]): void {
-    const here = new Set([...this.messages, ...this.failed.map((one) => one.message)].map((one) => one.id))
-    const more = unsent.filter((one) => !here.has(one.message.id))
-    if (more.length > 0) this.failed = [...this.failed, ...more]
-  }
-
-  /** A message that did not go goes back to where it was typed, to be changed. */
-  giveBack({ id, text, quotes = [], uses = [] }: Pick<Message, 'id' | 'text' | 'quotes' | 'uses'>): void {
-    this.unfail(id)
-    this.draft = this.draft === '' ? text : `${this.draft}\n${text}`
-    this.quoting = [...this.quoting, ...quotes]
-    this.using = [...this.using, ...uses.filter((one) => !this.using.some((other) => other.kind === one.kind && other.id === one.id))]
   }
 
   addOlder(messages: Message[], hasOlder: boolean): void {

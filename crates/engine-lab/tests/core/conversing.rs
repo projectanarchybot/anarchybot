@@ -12,7 +12,7 @@ use super::{
 
 const QUESTION: &str = "echo Marco o dentista na terça, às 10:30?";
 
-async fn last(team: &Team, id: &ConversationId) -> Result<Message> {
+pub(super) async fn last(team: &Team, id: &ConversationId) -> Result<Message> {
     messages(team, id).await?.pop().context("nothing was said")
 }
 

@@ -2,12 +2,15 @@ import { readFile } from 'node:fs/promises'
 import { expect, type Page } from '@playwright/test'
 import { problemsOf } from '../problems'
 import { chooseIn } from '../talk'
-import { composer, settled, talking, test } from './server'
+import { composer, settled, talking, test, type RealServer } from './server'
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
 const answers = (page: Page) => page.locator('article')
-const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
+/** Windows hands the lines of the clipboard back with its own ending. */
+const clipboard = (page: Page) => page.evaluate(async () => (await navigator.clipboard.readText()).replaceAll('\r\n', '\n'))
+/** The conversation on screen, as it is downloaded. */
+const transcript = (page: Page, server: RealServer, id = page.url().split('/').at(-1)) => page.request.get(`${new URL(server.link).origin}/transcripts/${id}`)
 /** How many of what the browser keeps have a name beginning so. */
 const kept = (page: Page, prefix: string) =>
   page.evaluate((begins) => Object.keys(localStorage).filter((key) => key.startsWith(begins)).length, prefix)
@@ -67,10 +70,9 @@ test('an answer is copied and linked, and the conversation is downloaded', async
   expect(file).toMatch(/^# /)
   for (const part of ['**Você**', '**Nina**', '- leite']) expect(file).toContain(part)
 
-  const origin = new URL(server.link).origin
-  expect((await page.request.get(`${origin}/transcripts/nenhuma`)).status()).toBe(404)
+  expect((await transcript(page, server, 'nenhuma')).status()).toBe(404)
   const stranger = await browser.newContext()
-  const address = `${origin}/transcripts/${link.split('/').at(-2)}`
+  const address = `${new URL(server.link).origin}/transcripts/${link.split('/').at(-2)}`
   expect((await stranger.request.get(address)).ok()).toBe(false)
   await stranger.close()
 })
@@ -93,5 +95,6 @@ test('a long pasted text becomes a file, and can be text again', async ({ page, 
   await composer(page).fill('echo recebi')
   await composer(page).press('Enter')
   await settled(page, 4)
-  await expect(answers(page).nth(2).getByText('texto-colado.txt')).toBeVisible()
+  // A text file is not drawn under the message: it went with it, as the download tells.
+  expect(await (await transcript(page, server)).text()).toContain('texto-colado.txt')
 })

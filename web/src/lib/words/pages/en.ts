@@ -41,6 +41,11 @@ const en: PageWords = {
     cards: 'Link cards',
     cardsNote: 'Fetches the title and description of the addresses bots write.',
   },
+  kept: {
+    copyLink: 'Copy link',
+    linkCopied: 'Link copied',
+    download: 'Download conversation',
+  },
   paste: {
     name: 'pasted-text',
     made: (name) => `The pasted text became the file ${name}, which goes with your next message.`,

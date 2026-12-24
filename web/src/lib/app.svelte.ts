@@ -489,13 +489,9 @@ export class App {
     else this.#connection.send(conversation.id, message)
   }
 
-  /** Written down until the server says it has it, so that leaving the page meanwhile loses nothing. */
   #outgoing(conversationId: string, message: Message, begins?: true): void {
     const view = this.#conversations.get(conversationId)
-    // Nothing of one that keeps nothing; what waits for files is kept with them.
-    if (view && (view.title === '' || view.uploads.length > 0)) return
-    const by = this.person
-    void loadKept().then((kept) => kept.sending(conversationId, by, message, begins))
+    void loadKept().then((kept) => kept.sending(view, conversationId, this.person, message, begins))
   }
 
   /**
@@ -705,7 +701,7 @@ export class App {
       const view = known ?? new ConversationView(event.conversation)
       if (known) known.replace(event.conversation)
       else this.#conversations.set(view.id, view)
-      this.#bringBack(view, !known)
+      void loadKept().then((kept) => kept.bringBack(view, this.person, !known))
       return
     }
 
@@ -799,16 +795,6 @@ export class App {
     }
   }
 
-  /** What was begun and what did not go, as this browser kept it. */
-  #bringBack(view: ConversationView, opened: boolean): void {
-    // One that keeps nothing kept nothing.
-    if (view.title === '') return
-    void loadKept().then((kept) => {
-      if (opened) view.draft ||= kept.draftOf(view.id, this.person)
-      view.restore(kept.unsentOf(view.id, this.person))
-    })
-  }
-
   #leave(conversationId: string): void {
     this.#conversations.delete(conversationId)
     if (location.hash === conversationHref(conversationId)) location.replace(CHATS)
@@ -818,8 +804,8 @@ export class App {
   #giveBack({ command, conversationId, message, reason }: Refused): void {
     // One that keeps nothing stays on screen: what was typed never moves into one that is kept.
     if (command !== 'create' || this.#conversations.get(conversationId)?.title === '') {
-      this.#conversations.get(conversationId)?.fail(message, reason)
-      void loadKept().then((kept) => kept.refused(message.id, reason))
+      const view = this.#conversations.get(conversationId)
+      void loadKept().then((kept) => kept.refused(view, message, reason))
       return
     }
     void loadKept().then((kept) => kept.forgetSent(message.id))

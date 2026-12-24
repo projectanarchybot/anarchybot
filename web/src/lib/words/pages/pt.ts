@@ -42,6 +42,11 @@ const pt = {
     cards: 'Cartões de links',
     cardsNote: 'Busca o título e a descrição dos endereços que os bots escrevem.',
   },
+  kept: {
+    copyLink: 'Copiar link',
+    linkCopied: 'Link copiado',
+    download: 'Baixar conversa',
+  },
   paste: {
     name: 'texto-colado',
     made: (name: string) => `O texto colado virou o arquivo ${name}, que vai com a próxima mensagem.`,

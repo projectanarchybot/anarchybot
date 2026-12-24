@@ -1,4 +1,5 @@
-import type { Message, Reason } from './protocol'
+import type { ConversationView } from './conversation.svelte'
+import type { Message, NewMessage, Reason } from './protocol'
 import { remembered } from './storage'
 
 // What a person began and did not send, and what they sent that the server never took: kept in
@@ -14,7 +15,7 @@ const REST_MS = 500
 type Kept = { by: string; at: number }
 type Draft = Kept & { text: string }
 /** A message that did not go. Without a reason, the page was left before the server answered. */
-export type Unsent = { message: Message; reason?: Reason }
+export type Unsent = { message: NewMessage; reason?: Reason }
 /** `begins` is the first message of a conversation, which the server does not know without it. */
 type Outgoing = Kept & Unsent & { conversationId: string; begins?: true }
 
@@ -67,12 +68,15 @@ export function rest(conversation: { readonly id: string; readonly draft: string
   else resting.set(id, { save, timer: setTimeout(save, REST_MS) })
 }
 
-export function draftOf(conversationId: string, by: string): string {
+function draftOf(conversationId: string, by: string): string {
   const kept = read<Draft>(DRAFT + conversationId)
   return kept?.by === by ? kept.text : ''
 }
 
-export function sending(conversationId: string, by: string, message: Message, begins?: true): void {
+/** Written down until the server says it has it, so that leaving the page meanwhile loses nothing. */
+export function sending(view: ConversationView | undefined, conversationId: string, by: string, message: Message, begins?: true): void {
+  // Nothing of one that keeps nothing; what waits for files is kept with them.
+  if (view && (view.title === '' || view.uploads.length > 0)) return
   going.add(message.id)
   write<Outgoing>(UNSENT, message.id, { by, at: Date.now(), conversationId, message, begins })
 }
@@ -83,10 +87,18 @@ export function forgetSent(messageId: string): void {
   remembered.write(UNSENT + messageId)
 }
 
-export function refused(messageId: string, reason: Reason): void {
-  going.delete(messageId)
-  const kept = read<Outgoing>(UNSENT + messageId)
-  if (kept) remembered.write(UNSENT + messageId, JSON.stringify({ ...kept, reason }))
+/** A message the server did not take leaves the thread and waits below it, saying why. */
+export function refused(view: ConversationView | undefined, message: NewMessage, reason: Reason): void {
+  const { id } = message
+  going.delete(id)
+  const kept = read<Outgoing>(UNSENT + id)
+  if (kept) remembered.write(UNSENT + id, JSON.stringify({ ...kept, reason }))
+  if (!view) return
+  view.remove(id)
+  if (view.expected?.after === id) view.expected = undefined
+  view.unfail(id)
+  // What was kept of it has all it went with.
+  view.failed = [...view.failed, { message: kept?.message ?? message, reason }]
 }
 
 /** What this person sent and is not on its way, the oldest first. */
@@ -99,10 +111,14 @@ function outgoing(by: string): Outgoing[] {
     .sort((a, b) => a.at - b.at)
 }
 
-export function unsentOf(conversationId: string, by: string): Unsent[] {
-  return outgoing(by)
-    .filter((one) => one.conversationId === conversationId && !one.begins)
-    .map(({ message, reason }) => ({ message, reason }))
+/** What was begun and what did not go, as this browser kept it, into a conversation on screen. */
+export function bringBack(view: ConversationView, by: string, opened: boolean): void {
+  // One that keeps nothing kept nothing.
+  if (view.title === '') return
+  if (opened) view.draft ||= draftOf(view.id, by)
+  const here = new Set([...view.messages, ...view.failed.map((one) => one.message)].map((one) => one.id))
+  const more = outgoing(by).filter((one) => one.conversationId === view.id && !one.begins && !here.has(one.message.id))
+  if (more.length > 0) view.failed = [...view.failed, ...more.map(({ message, reason }) => ({ message, reason }))]
 }
 
 /** The words of a conversation that never began, to be written again where one begins. Told once. */

@@ -83,7 +83,7 @@
     ...(canCopy ? [{ name: t.conversing.copy, icon: more.copy, chosen: () => void copyAnswer() }] : []),
     // One that keeps nothing has no list to find it in, nor an address to give.
     ...(app.participates && conversation.title !== ''
-      ? [{ ...pinItem(app, conversation, message.id), icon: more.pin }, ...linkItems(conversation.id, message.id, () => (copied = t.conversationMenu.linkCopied))]
+      ? [{ ...pinItem(app, conversation, message.id), icon: more.pin }, ...linkItems(conversation.id, message.id, () => (copied = t.kept.linkCopied))]
       : []),
     ...(listens ? [{ name: t.voice.listen, icon: more.volume, chosen: () => listenTo(app, message.id) }] : []),
     // What is not kept leaves nothing behind, so nothing is learned from it.

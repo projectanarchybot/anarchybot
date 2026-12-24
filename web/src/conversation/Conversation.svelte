@@ -47,7 +47,6 @@
   import type { ConversationView } from '../lib/conversation.svelte'
   import { choosable } from '../lib/agents'
   import { list } from '../lib/format'
-  import { loadKept } from '../lib/loadKept'
   import { takesFiles } from '../lib/files'
   import { marks } from '../lib/thread'
   import { CHATS, newAgentHref, newConversationHref } from '../lib/route'
@@ -145,19 +144,6 @@
   const attach = $derived(attaches ? () => pick() : undefined)
   const add = $derived(attaches ? (more: File[]) => app.attach(conversation, more) : undefined)
   const takeOut = (id: string) => app.removeAttachment(conversation, id)
-
-  // What is being written is kept on this device once the field rests. Only a change is written:
-  // showing a conversation never writes over what another tab kept of it.
-  $effect(() => {
-    const view = conversation
-    if (view.title === '') return
-    let before = untrack(() => view.draft)
-    $effect(() => {
-      if (view.draft === before) return
-      before = view.draft
-      void loadKept().then((kept) => kept.rest(view, app.person))
-    })
-  })
 
   // A message found by a search may be older than what was loaded: it is asked for first.
   $effect(() => {

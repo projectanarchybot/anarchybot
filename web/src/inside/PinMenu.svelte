@@ -29,4 +29,4 @@
 <span class="contents" bind:this={own}>
   <RowMenu bind:this={menu} label={t.saidOptions} {items} size={32} look="muted" stays={touch.current} onopen={() => (copied = false)} />
 </span>
-<span class="sr-only" role="status">{copied ? t.conversationMenu.linkCopied : ''}</span>
+<span class="sr-only" role="status">{copied ? t.kept.linkCopied : ''}</span>

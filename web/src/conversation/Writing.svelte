@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
+  import { rest } from '../lib/kept'
   import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
   import { put, writes } from './writes'
@@ -30,6 +32,19 @@
     made = { of: conversation, name, text }
     add?.([new File([text], name, { type: 'text/plain' })])
   }
+
+  // What is being written is kept on this device once the field rests. Only a change is written:
+  // showing a conversation never writes over what another tab kept of it.
+  $effect(() => {
+    const view = conversation
+    if (view.title === '') return
+    let before = untrack(() => view.draft)
+    $effect(() => {
+      if (view.draft === before) return
+      before = view.draft
+      rest(view, app.person)
+    })
+  })
 
   $effect(() => {
     if (field) return writes(field, add && makeFile)

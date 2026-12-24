@@ -6,6 +6,7 @@
   const guestDialog = later(() => import('./GuestDialog.svelte'))
   const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
   const apartSheet = lazy(() => import('../inside/ApartSheet.svelte'))
+  const keptLines = lazy(() => import('./KeptLines.svelte'))
   // The drawings of some of its lines, which the first screen does not download.
   const moreIcons = later(() => import('../ui/moreIcons'))
 </script>
@@ -14,8 +15,7 @@
   import { narrow, unsent, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { foldersOf } from '../folders/folders'
-  import { canCopy, copy } from '../lib/clipboard'
-  import { browserHref, linkTo, pinsHref } from '../lib/route'
+  import { browserHref, pinsHref } from '../lib/route'
   import { loadLong } from './loadLong'
   import { t } from '../lib/texts'
   import { hangUnder } from '../ui/hang'
@@ -51,7 +51,7 @@
   /** One the server keeps has an address of its own, and can be downloaded. */
   const kept = $derived(conversation.title !== '')
   let inviting = $state(false)
-  let copied = $state(false)
+  let copied = $state('')
 
   /** The menu goes first, so that the focus is back on its button before anything else opens. */
   function choose(then: () => void) {
@@ -61,7 +61,7 @@
 
   function place(event: ToggleEvent) {
     open = event.newState === 'open'
-    if (open) copied = false
+    if (open) copied = ''
     if (!open || !menu || !opener) return
     void moreIcons().then((part) => (extra = part.more))
     hangUnder(menu, opener)
@@ -112,18 +112,16 @@
       <MenuItem name={t.conversationMenu.rename} icon="pencil" onclick={() => choose(() => (renaming = true))} />
       {#if folders.length > 0}<MenuItem name={t.conversationMenu.keepIn} icon="folder" onclick={() => choose(() => (moving = true))} />{/if}
     {/if}
-    {#if kept}
-      {#if canCopy}
-        <MenuItem name={t.conversationMenu.copyLink} icon={extra?.link} onclick={() => choose(() => void copy(linkTo(conversation.id)).then((done) => (copied = done)))} />
-      {/if}
-      <MenuItem name={t.conversationMenu.download} icon={extra?.download} href="/transcripts/{encodeURIComponent(conversation.id)}" download onclick={() => choose(() => {})} />
+    <!-- Drawn once the menu was opened, and left there: a link taken out as it is pressed downloads nothing. -->
+    {#if kept && extra}
+      {#await keptLines() then { default: KeptLines }}<KeptLines {conversation} {choose} oncopied={(said) => (copied = said)} />{/await}
     {/if}
     {#if app.participates}
       <MenuItem name={t.conversationMenu.remove} icon="trash" danger onclick={() => choose(() => (removing = true))} />
     {/if}
   </ul>
 </Popover>
-<span class="sr-only" role="status">{copied ? t.conversationMenu.linkCopied : ''}</span>
+<span class="sr-only" role="status">{copied}</span>
 
 {#if jumping && opener}
   {#await loadLong() then { JumpList }}

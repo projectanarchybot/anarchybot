@@ -135,9 +135,6 @@ export const panelHref = (name: PanelName) => `#/painel/${name}`
 
 export const settingsHref = (group: SettingsGroup): string => `${SETTINGS}/${group}`
 export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
-/** The whole address of a conversation, or of a message in it, for who may see it. */
-export const linkTo = (conversationId: string, messageId?: string): string =>
-  `${location.origin}${location.pathname}${conversationHref(conversationId)}${messageId ? `/${encodeURIComponent(messageId)}` : ''}`
 export const browserHref = (id: string): string => `#/navegador/${encodeURIComponent(id)}`
 export const callHref = (id: string): string => `#/ligacao/${encodeURIComponent(id)}`
 export const meetingHref = (id: string): string => `#/reuniao/${encodeURIComponent(id)}`

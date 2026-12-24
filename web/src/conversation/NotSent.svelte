@@ -23,9 +23,13 @@
 
   const forget = (id: string) => void loadKept().then((kept) => kept.forgetSent(id))
 
-  function change({ message }: Unsent) {
-    conversation.giveBack(message)
-    forget(message.id)
+  /** Back to the field, after what is already there. */
+  function change({ message: { id, text, quotes = [], uses = [] } }: Unsent) {
+    conversation.unfail(id)
+    conversation.draft = conversation.draft === '' ? text : `${conversation.draft}\n${text}`
+    conversation.quoting = [...conversation.quoting, ...quotes]
+    conversation.using = [...conversation.using, ...uses.filter((one) => !conversation.using.some((other) => other.kind === one.kind && other.id === one.id))]
+    forget(id)
     onleave()
   }
 
