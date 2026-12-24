@@ -1,6 +1,6 @@
 # Skills do projeto
 
-40 skills instaladas em `.claude/skills/` em 2026-12-22, copiadas de commits fixos. Não se atualizam sozinhas.
+42 skills instaladas em `.claude/skills/` (40 em 2026-12-22, as duas últimas em 2026-12-24), copiadas de commits fixos. Não se atualizam sozinhas.
 
 ## Backend em Rust
 
@@ -83,6 +83,8 @@ Conferidas com o original.
 | 38 | `dry-refactoring` | Achar e eliminar código repetido com o `jscpd` | [kucherenko/jscpd@bc8f3cb](https://github.com/kucherenko/jscpd/tree/bc8f3cbc3c523ebf6ef8225ad4b4c3b77d06917b/skills/dry-refactoring) | MIT |
 | 39 | `ux-heuristics` | Heurísticas de Nielsen e Krug, com nota de gravidade | [wondelai/skills@a060189](https://github.com/wondelai/skills/tree/a060189f9381540537d899f44761ed08e5e7fa53/ux-heuristics) | MIT |
 | 40 | `refactoring-ui` | Hierarquia, espaço, cor e profundidade na interface | [wondelai/skills@a060189](https://github.com/wondelai/skills/tree/a060189f9381540537d899f44761ed08e5e7fa53/refactoring-ui) | MIT |
+| 41 | `animate` | Movimento na interface: se vale a pena, curva, duração, movimento reduzido | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/animate) | MIT |
+| 42 | `choreograph` | Várias peças que se movem juntas: ordem, sobreposição e o que fica parado | [emilkowalski/skills@82d613b](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95/skills/choreograph) | MIT |
 
 ## Observações
 
