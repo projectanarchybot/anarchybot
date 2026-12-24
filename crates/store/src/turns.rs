@@ -9,8 +9,8 @@ use crate::{
     agents::agent,
     approvals, apps, asker, attachments, audience, automations, board, briefing, care,
     conversations::{is_removed, touch},
-    conversing, flows, limits, meetings, resting, routines, spending, steering, team, together,
-    watches,
+    conversing, flows, limits, meetings, resting, routines, seen_folders, spending, steering, team,
+    together, watches,
 };
 
 /// Times a turn cut by the server going down goes on by itself.
@@ -742,29 +742,13 @@ pub(crate) fn begin(
         files,
         news,
         recalled,
+        seen: seen_folders::of(connection, &agent_id)?,
         answer: Message {
-            by: None,
-            id: answer_id,
-            agent_id: Some(agent_id.clone()),
-            routine: None,
-            automation: None,
-            at,
-            text: String::new(),
             open: true,
-            steps: Vec::new(),
-            approval: None,
-            answered: None,
-            read_by: None,
             switched,
             asked: team::asked_by(connection, answer_seq)?,
-            adjustments: Vec::new(),
-            quotes: Vec::new(),
-            reactions: Vec::new(),
-            next: None,
             news: watches::news_in(connection, id)?.map(Box::new),
-            app: None,
-            sourced: false,
-            spent: None,
+            ..Message::plain(answer_id, Some(agent_id.clone()), at, String::new())
         },
         errand,
         step,
@@ -974,14 +958,17 @@ pub(crate) fn folder(
     conversation_id: &ConversationId,
     agent: &Agent,
 ) -> rusqlite::Result<String> {
-    if let Some(folder) = &agent.profile.folder {
-        return Ok(folder.clone());
-    }
-    let sql = "SELECT p.path FROM conversations c JOIN projects p ON p.id = c.project_id
-        WHERE c.id = ?1";
-    connection
-        .prepare_cached(sql)?
-        .query_row([conversation_id], |row| row.get(0))
+    let folder = match &agent.profile.folder {
+        Some(folder) => folder.clone(),
+        None => {
+            let sql = "SELECT p.path FROM conversations c JOIN projects p ON p.id = c.project_id
+                WHERE c.id = ?1";
+            connection
+                .prepare_cached(sql)?
+                .query_row([conversation_id], |row| row.get(0))?
+        }
+    };
+    seen_folders::kept(connection, &agent.id, folder)
 }
 
 /// The latest messages up to `until`, after `after` when the agent is told from the start.
@@ -1002,7 +989,8 @@ pub(crate) fn news(
             LEFT JOIN people p ON m.agent_id IS NULL AND p.id = ifnull(m.person_id, 'owner')
                 AND EXISTS (SELECT 1 FROM people WHERE role <> 'owner')
         WHERE m.conversation_id = ?1 AND m.seq > ifnull(?3, ?6) AND m.seq <= ?4 AND m.text <> ''
-            AND (?3 IS NULL OR m.agent_id IS NOT ?2 AND NOT (m.heard AND m.read_by IS ?2)
+            -- What it answered apart, its session never heard.
+            AND (?3 IS NULL OR (m.agent_id IS NOT ?2 OR m.apart) AND NOT (m.heard AND m.read_by IS ?2)
                 -- What it asked a teammate for, it was already given.
                 AND NOT EXISTS (SELECT 1 FROM handoffs
                     WHERE message = m.seq AND from_agent = ?2 AND delivered = 1))
@@ -1082,7 +1070,8 @@ fn finish(
         cost_estimated = ?10, resets_at = ?11, down_since = ?12, down_tries = ?13, aside = 0,
         waited_ms = max(started_at - ifnull(queued_at, started_at), 0), opened_ms = ?14,
         thought_ms = ?15, tools_ms = ?16,
-        wrote_ms = max(?3 - started_at - ?14 - ?15 - ?16, 0)
+        wrote_ms = max(?3 - started_at - ?14 - ?15 - ?16, 0),
+        context_tokens = ?17, window_tokens = ?18
         WHERE id = ?1";
     connection.prepare_cached(sql)?.execute(params![
         turn.0,
@@ -1101,6 +1090,8 @@ fn finish(
         end.spent.opened,
         end.spent.thought,
         end.spent.tools,
+        end.context,
+        end.window,
     ])?;
     if removed {
         return Ok(true);

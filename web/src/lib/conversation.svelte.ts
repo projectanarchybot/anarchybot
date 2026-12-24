@@ -2,7 +2,7 @@ import { onNextFrame } from './frames'
 import { MarkdownStream } from './markdown'
 import type { Block } from './markdown-blocks'
 import { portion } from './pace'
-import type { Activity, Adjustment, AnswerTimes, Approval, Attachment, Beside, Call, Changes, Conversation, Meeting, Message, Quote, Reaction, Reason, Step, Upload } from './protocol'
+import type { Activity, Adjustment, AnswerTimes, Approval, Attachment, Beside, Call, Changes, Conversation, Meeting, Message, Picked, Quote, Reaction, Reason, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
@@ -33,6 +33,10 @@ export class MessageView {
   readonly news: Message['news']
   readonly at: number
   readonly quotes: Quote[]
+  /** The skills and apps asked for with it. */
+  readonly uses: Picked[]
+  /** How long the answer took, once it ended. */
+  tookMs = $state<number | undefined>()
   /** What the person wrote, shown as it is. Agents write markdown, shown through `blocks`. */
   readonly plainText: string
   blocks = $state.raw<Block[]>([])
@@ -77,6 +81,8 @@ export class MessageView {
     this.plainText = message.text
     this.said = message.text
     this.quotes = message.quotes ?? []
+    this.uses = message.uses ?? []
+    this.tookMs = message.tookMs
     this.reactions = message.reactions ?? []
     this.next = message.next
     this.steps = message.steps ?? []
@@ -200,6 +206,12 @@ export class ConversationView {
   draft = $state('')
   /** The pieces the message being written is about. */
   quoting = $state.raw<Quote[]>([])
+  /** The skills and apps that go with the message being written, and with no other. */
+  using = $state.raw<Picked[]>([])
+  /** The ids of the pinned messages. */
+  pins = $state.raw<string[]>([])
+  /** What could not be done with a message, until something else is tried. */
+  notice = $state<string | undefined>()
   /** Why the server did not take the last message, until the next one is sent. */
   refused = $state<Reason | undefined>()
   /** The answer shown as soon as a message goes, until the server says something of it. */
@@ -221,9 +233,10 @@ export class ConversationView {
     this.changes = conversation.changes
     this.attachments = conversation.attachments ?? []
     this.calls = conversation.calls ?? []
+    this.pins = conversation.pins ?? []
     this.meetings = conversation.meetings ?? []
-    const { recap, offer, from, trips } = conversation
-    this.beside = { recap, offer, from, trips }
+    const { recap, offer, from, trips, modelChanges } = conversation
+    this.beside = { recap, offer, from, trips, modelChanges }
   }
 
   /** One that arrived is listed with the attachments, by the server. */
@@ -249,7 +262,7 @@ export class ConversationView {
     if (!known) {
       // Where the person stopped is behind them, and what waited is read with this.
       const written = message.agentId === undefined && message.routine === undefined && message.app === undefined
-      if (written && (this.beside.recap || this.beside.offer)) this.beside = { from: this.beside.from, trips: this.beside.trips }
+      if (written && (this.beside.recap || this.beside.offer)) this.beside = { ...this.beside, recap: undefined, offer: undefined }
       this.messages = [...this.messages, new MessageView(message)]
     } else if (message.answered) known.answered = message.answered
   }
@@ -280,11 +293,12 @@ export class ConversationView {
     )
   }
 
-  close(messageId: string, next?: string, spent?: AnswerTimes): void {
+  close(messageId: string, { next, spent, tookMs }: { next?: string; spent?: AnswerTimes; tookMs?: number } = {}): void {
     const message = this.message(messageId)
     if (!message) return
     message.next = next
     message.spent = spent
+    message.tookMs = tookMs
     message.close()
     if (message.isEmpty) this.remove(messageId)
   }
@@ -294,11 +308,12 @@ export class ConversationView {
   }
 
   /** A message that did not go goes back to where it was typed, with the reason. */
-  giveBack({ id, text, quotes = [] }: Pick<Message, 'id' | 'text' | 'quotes'>, reason: Reason): void {
+  giveBack({ id, text, quotes = [], uses = [] }: Pick<Message, 'id' | 'text' | 'quotes' | 'uses'>, reason: Reason): void {
     this.remove(id)
     if (this.expected?.after === id) this.expected = undefined
     this.draft = this.draft === '' ? text : `${this.draft}\n${text}`
     this.quoting = [...this.quoting, ...quotes]
+    this.using = [...this.using, ...uses.filter((one) => !this.using.some((other) => other.kind === one.kind && other.id === one.id))]
     this.refused = reason
   }
 

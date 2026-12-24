@@ -5,6 +5,7 @@ use anarchy_store::Role;
 
 use crate::{
     browsing,
+    inside::InsideCommand,
     wire::{Command, GeneralCommand},
 };
 
@@ -23,6 +24,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetAutomation { .. }
         | Command::RemoveAutomation { .. } => Setting::Automation.role(),
         Command::RemoveFlow { .. } => Setting::Flow.role(),
+        Command::Inside(command) => inside(command),
         // Reading, and what is of the asking browser alone.
         Command::Agenda { .. }
         | Command::Answered
@@ -331,6 +333,33 @@ pub(crate) fn least_in_browser(command: &browsing::Command) -> Role {
     }
 }
 
+fn inside(command: &InsideCommand) -> Role {
+    match command {
+        // Reading, and what each chooses to be told.
+        InsideCommand::Offered { .. }
+        | InsideCommand::Room { .. }
+        | InsideCommand::Pins { .. }
+        | InsideCommand::BotRules { .. }
+        | InsideCommand::SetNoticeChoice { .. }
+        | InsideCommand::Tables { .. }
+        | InsideCommand::Table { .. }
+        | InsideCommand::TableCsv { .. } => Role::Viewer,
+        InsideCommand::SummarizeNow { .. }
+        | InsideCommand::Pin { .. }
+        // It spends.
+        | InsideCommand::AskApart { .. }
+        | InsideCommand::KeepApart { .. }
+        | InsideCommand::PutTable { .. }
+        | InsideCommand::RemoveTable { .. }
+        | InsideCommand::PutRows { .. }
+        | InsideCommand::RemoveRows { .. }
+        // As whoever may change the page of the bot.
+        | InsideCommand::SetModel { .. } => Role::Member,
+        // What a bot sees of the server is for whoever keeps it.
+        InsideCommand::SetBotFolders { .. } => Role::Owner,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, HashSet};
@@ -356,7 +385,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 316);
+        assert_eq!(kinds.len(), 334);
         Ok(())
     }
 }

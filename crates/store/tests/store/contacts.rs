@@ -1,6 +1,6 @@
 //! The notices a person turns off and the folders they keep their bots in.
 
-use anarchy_store::{ConversationFolder, FolderId, MutedKind, Persona};
+use anarchy_store::{About, ConversationFolder, FolderId, MutedKind, Persona};
 
 use super::*;
 
@@ -17,8 +17,9 @@ async fn a_muted_bot_is_muted_until_its_time_for_that_person_alone() -> Result<(
         ..
     } = &fixture;
     let owner = PersonId::owner();
-    let muted =
-        |agent: &AgentId, at: i64| store.is_muted(owner.clone(), Some(agent.clone()), None, at);
+    let muted = |agent: &AgentId, at: i64| {
+        store.is_muted(owner.clone(), Some(agent.clone()), None, true, at)
+    };
 
     let off = Some(Some(NOW + 10));
     let (id, kind) = (nina.to_string(), MutedKind::Bot);
@@ -29,9 +30,9 @@ async fn a_muted_bot_is_muted_until_its_time_for_that_person_alone() -> Result<(
     assert!(!muted(nina, NOW + 10).await?);
     // What happens in a conversation with the bot alone is its too.
     let here = Some(conversation.id.clone());
-    assert!(store.is_muted(owner.clone(), None, here, NOW).await?);
+    assert!(store.is_muted(owner.clone(), None, here, true, NOW).await?);
     let other = PersonId::random();
-    let theirs = store.is_muted(other, Some(nina.clone()), None, NOW);
+    let theirs = store.is_muted(other, Some(nina.clone()), None, true, NOW);
     assert!(!theirs.await?);
 
     let arrangement = store.arrangement(owner.clone()).await?;
@@ -49,6 +50,37 @@ async fn a_muted_bot_is_muted_until_its_time_for_that_person_alone() -> Result<(
     assert!(store.arrangement(owner.clone()).await?.muted.is_empty());
     // One that is gone is not muted again.
     assert!(!store.mute(owner.clone(), kind, gone, for_good).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_waits_for_the_person_is_told_of_a_bot_that_tells_nothing_else() -> Result<()> {
+    let Fixture {
+        ref store,
+        ref nina,
+        ..
+    } = Fixture::new().await?;
+    let owner = PersonId::owner();
+    let muted =
+        |answered: bool| store.is_muted(owner.clone(), Some(nina.clone()), None, answered, NOW);
+    let choose = |about: About| store.set_notice_choice(owner.clone(), nina.clone(), about);
+    let chosen = || store.notice_choice(owner.clone(), nina.clone(), NOW);
+
+    assert_eq!(chosen().await?, About::All);
+    assert!(choose(About::Waiting).await?);
+    assert_eq!(chosen().await?, About::Waiting);
+    assert!(muted(true).await?);
+    assert!(!muted(false).await?);
+    // It is not shown as muted.
+    assert!(store.arrangement(owner.clone()).await?.muted.is_empty());
+
+    assert!(choose(About::Nothing).await?);
+    assert_eq!(chosen().await?, About::Nothing);
+    assert!(muted(false).await?);
+    assert_eq!(store.arrangement(owner.clone()).await?.muted.len(), 1);
+
+    assert!(choose(About::All).await?);
+    assert!(!muted(true).await?);
     Ok(())
 }
 

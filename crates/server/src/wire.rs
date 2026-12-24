@@ -19,17 +19,18 @@ use anarchy_store::{
     Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId,
     KindCount, Language, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
     MailAwaited, MailDraft, MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview,
-    MemoryPage, Message, MessageId, Mode, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
-    PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet,
-    Quote, Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
-    ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
-    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait,
-    WaitId,
+    MemoryPage, Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole,
+    Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, PersonId, PersonName, Persona, PersonalData, Picked, Profile, ProjectId,
+    ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan,
+    Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill,
+    SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork,
+    Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
 
+use crate::inside::{Inside, InsideCommand};
 use crate::{
     Plan,
     care::Care,
@@ -1115,6 +1116,8 @@ pub(crate) enum Command {
     #[serde(untagged)]
     TeamCare(TeamCareCommand),
     #[serde(untagged)]
+    Inside(InsideCommand),
+    #[serde(untagged)]
     Meeting(MeetingCommand),
     /// The app of files.
     #[serde(untagged)]
@@ -1279,6 +1282,9 @@ pub(crate) struct Written {
     /// The pieces of earlier messages it is about.
     #[serde(default)]
     pub(crate) quotes: Vec<Quote>,
+    /// The skills and apps it asks for.
+    #[serde(default)]
+    pub(crate) uses: Vec<Picked>,
 }
 
 /// To a tab, outside the numbered changes of the conversations.
@@ -1464,6 +1470,8 @@ pub(crate) enum Payload {
     Rules(Vec<Rule>),
     Deeds(Vec<Deed>),
     FilledForm(FilledForm),
+    #[serde(untagged)]
+    Inside(Inside),
 }
 
 #[derive(Debug, Serialize)]
@@ -1939,6 +1947,8 @@ pub(crate) struct Workspace<'a> {
     /// Another one means the files are to be asked for again.
     #[serde(rename = "filesRev", skip_serializing_if = "is_zero")]
     pub(crate) files_rev: u32,
+    #[serde(rename = "tablesRev", skip_serializing_if = "is_zero")]
+    pub(crate) tables_rev: u32,
     /// Another one means the events are to be asked for again.
     #[serde(rename = "calendarRev", skip_serializing_if = "is_zero")]
     pub(crate) calendar_rev: u32,
@@ -2103,6 +2113,11 @@ pub(crate) struct Summary {
     pub(crate) waiting: u32,
     #[serde(rename = "folderId", skip_serializing_if = "Option::is_none")]
     pub(crate) folder_id: Option<FolderId>,
+    #[serde(rename = "updatedAt")]
+    pub(crate) updated_at: i64,
+    /// The oldest of those where its one bot is alone: its main one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) first: bool,
 }
 
 #[expect(
@@ -2148,6 +2163,11 @@ pub(crate) struct Conversation {
     pub(crate) from: Option<CameFrom>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) trips: Vec<Trip>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) model_changes: Vec<ModelChange>,
+    /// The pinned messages, the latest said first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pins: Vec<MessageId>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2378,6 +2398,13 @@ pub(crate) enum Change {
         next: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         spent: Option<AnswerTimes>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        took_ms: Option<i64>,
+    },
+    /// Every message pinned in the conversation.
+    Pins {
+        conversation_id: ConversationId,
+        message_ids: Vec<MessageId>,
     },
     /// Who was chosen for a message of the person, and who read it, as it stands now.
     Marked {
@@ -2411,6 +2438,10 @@ pub(crate) enum Change {
     Trips {
         conversation_id: ConversationId,
         trips: Vec<Trip>,
+    },
+    ModelChanges {
+        conversation_id: ConversationId,
+        model_changes: Vec<ModelChange>,
     },
     Gone {
         conversation_id: ConversationId,
@@ -2476,8 +2507,19 @@ impl Change {
             | Event::Memory
             | Event::Skills
             | Event::Connectors
+            | Event::Tables
             | Event::Arranged { .. }
             | Event::Appearance { .. } => return None,
+            Event::Pins {
+                conversation_id,
+                message_ids,
+            } => (
+                conversation_id.clone(),
+                Self::Pins {
+                    conversation_id,
+                    message_ids,
+                },
+            ),
             Event::Sourced {
                 conversation_id,
                 message_id,
@@ -2537,6 +2579,7 @@ impl Change {
                 message_id,
                 next,
                 spent,
+                took_ms,
             } => (
                 conversation_id.clone(),
                 Self::Closed {
@@ -2544,6 +2587,7 @@ impl Change {
                     message_id,
                     next,
                     spent,
+                    took_ms,
                 },
             ),
             Event::Reacted {
@@ -2556,6 +2600,16 @@ impl Change {
                     conversation_id,
                     message_id,
                     reactions,
+                },
+            ),
+            Event::ModelChanges {
+                conversation_id,
+                model_changes,
+            } => (
+                conversation_id.clone(),
+                Self::ModelChanges {
+                    conversation_id,
+                    model_changes,
                 },
             ),
             Event::Trips {

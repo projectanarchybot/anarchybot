@@ -171,6 +171,7 @@ pub fn request(text: &str) -> Request {
         text: text.to_owned(),
         by: None,
         quotes: Vec::new(),
+        uses: Vec::new(),
     }
 }
 

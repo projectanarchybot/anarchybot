@@ -91,12 +91,12 @@ export class DemoMemory {
   /** What is known of the person, and what they keep. */
   readonly known: DemoKnown
 
-  /** `day` is the scene of the drawing. */
-  constructor(empty: boolean, day: boolean) {
+  /** `day` is the scene of the drawing, `ofNina` how many notes Nina has. */
+  constructor(empty: boolean, day: boolean, ofNina = 8) {
     this.#pages = empty ? [] : demoPages()
     this.#proposals = empty ? [] : day ? drawnProposals() : demoProposals
     this.known = new DemoKnown(empty, day)
-    this.#notes = new Map(empty ? [] : [noted('nina', 8), noted('ivo', 5), noted('tobias', 2)])
+    this.#notes = new Map(empty ? [] : [noted('nina', ofNina), noted('ivo', 5), noted('tobias', 2)])
   }
 
   get waiting(): number {

@@ -3,6 +3,9 @@
   import type { MessageView } from '../lib/conversation.svelte'
 
   const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
+  // Only when asked for, from the name of the conversation.
+  const botDetails = lazy(() => import('../inside/Details.svelte'))
+  const detailsSheet = lazy(() => import('../inside/DetailsSheet.svelte'))
   const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
   const sideCards = later(() => import('./SideCards.svelte'))
   // Only while a meeting of the group goes on.
@@ -23,6 +26,8 @@
   const toEnd = later(() => import('./ToEnd.svelte'))
   // Only while a bot answers and something is being written.
   const segmented = later(() => import('../ui/Segmented.svelte'))
+  // Only in a conversation with one bot: its other subjects, under the name.
+  const nameMenu = later(() => import('../inside/NameMenu.svelte'))
   // Only while a file is being sent.
   const uploads = later(() => import('./Uploads.svelte'))
   // Only in a conversation that keeps nothing.
@@ -39,16 +44,20 @@
   import { choosable } from '../lib/agents'
   import { list } from '../lib/format'
   import { takesFiles } from '../lib/files'
+  import { marks } from '../lib/thread'
   import { CHATS, newAgentHref, newConversationHref } from '../lib/route'
   import { t } from '../lib/texts'
   import { panelPart } from '../panels/load'
 
+  import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import LineCount from '../ui/LineCount.svelte'
   import Composer from './Composer.svelte'
+  import DayLine from './DayLine.svelte'
   import { yesOrNo } from './describe'
   import { loadConversing } from './loadConversing'
+  import { loadHappened } from './loadHappened'
   import { loadLong } from './loadLong'
   import { Follower, whenNear } from './follow.svelte'
   import MessageRow from './MessageRow.svelte'
@@ -85,6 +94,7 @@
     return told && (conversation.message(told.after)?.id ?? '')
   })
 
+  const marked = $derived(marks(conversation.messages, conversation.hasOlder, conversation.beside.modelChanges))
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
   const run = $derived(app.workspace?.runs?.find((one) => one.conversationId === conversation.id))
@@ -117,7 +127,14 @@
   let files = $state<HTMLInputElement>()
   // A file goes to a conversation the server knows.
   const attaches = $derived(app.canAttach && app.participates && !unsent(conversation))
-  const attach = $derived(attaches ? () => files?.click() : undefined)
+  /** `accept` narrows what the picker of files shows, and `camera` asks the device for it. */
+  function pick(accept = '', camera = false) {
+    if (!files) return
+    files.accept = accept
+    files.toggleAttribute('capture', camera)
+    files.click()
+  }
+  const attach = $derived(attaches ? () => pick() : undefined)
   const add = $derived(attaches ? (more: File[]) => app.attach(conversation, more) : undefined)
   const takeOut = (id: string) => app.removeAttachment(conversation, id)
 
@@ -140,26 +157,28 @@
     app.mark(messageId)
   }
 
-  /** The pieces quoted go with what is sent, and leave the field. */
-  function quoted() {
-    const quotes = conversation.quoting
+  /** The pieces quoted and what was picked go with what is sent, and leave the field. */
+  function asked() {
+    const { quoting: quotes, using: uses } = conversation
     conversation.quoting = []
-    return quotes
+    conversation.using = []
+    return { quotes, uses }
   }
 
   function stopAndSend() {
     const text = conversation.draft.trim()
     if (!answering || text === '') return
     conversation.draft = ''
-    app.stopAndSend(conversation, text, answering, quoted())
+    app.stopAndSend(conversation, text, answering, asked())
     follower.toEnd()
     if (!touch.current) field?.focus()
   }
 
   function send(text: string) {
+    conversation.notice = undefined
     // Files still on their way reach an agent only in its next answer.
     const now = when === 'now' && conversation.uploads.length === 0
-    app.send(conversation, text, now ? answering : undefined, undefined, quoted())
+    app.send(conversation, text, now ? answering : undefined, undefined, asked())
     follower.toEnd()
   }
 
@@ -186,6 +205,8 @@
 
   /** One that keeps nothing has no title, a header of its own and a notice before what is said. */
   const unkept = $derived(conversation.title === '')
+  /** The one bot of a conversation with a name, whose other subjects it leads to. */
+  const only = $derived(!unkept && agents.length === 1 ? agents[0] : undefined)
 
   /** With nobody to call yet, the way is to make the first agent. */
   function callSomeone() {
@@ -222,7 +243,16 @@
         <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={CHATS} />
       {/if}
       <div class="min-w-0 flex-1">
-        <h1 class="truncate text-18 font-semibold max-mid:text-16">{conversation.title}</h1>
+        {#snippet plain()}<h1 class="truncate text-18 font-semibold max-mid:text-16">{conversation.title}</h1>{/snippet}
+        {#if only}
+          {#await nameMenu()}
+            {@render plain()}
+          {:then { default: NameMenu }}
+            <NameMenu {conversation} agent={only} />
+          {/await}
+        {:else}
+          {@render plain()}
+        {/if}
         <p class="truncate text-13 text-muted">
           {narrow.current || !app.advanced ? names : t.teamIn(names, app.workspace?.project?.name ?? '')}
         </p>
@@ -246,7 +276,8 @@
       {#if !narrow.current && app.participates}
         <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
       {/if}
-      {#if app.participates && agents.length === 1 && agents[0]}
+      <!-- On a phone it is in the menu of the name. -->
+      {#if app.participates && agents.length === 1 && agents[0] && !(narrow.current && only)}
         <IconButton icon="squarePen" label={t.newSubject} look="outline" href={newConversationHref(agents[0].id)} />
       {/if}
       <MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />
@@ -285,10 +316,19 @@
               {/if}
             {/snippet}
             {@render recap('')}
+            {@render modelLines('')}
             {#snippet messageRow(message: MessageView)}
-              <MessageRow {conversation} {message} newest={message.id === newest} joined={joined.some((one) => one.approval.id === message.approval?.id)} />
+              {#if marked.days.has(message.id)}<DayLine at={message.at} />{/if}
+              <MessageRow {conversation} {message} newest={message.id === newest} joined={joined.some((one) => one.approval.id === message.approval?.id)} ended={marked.ended.get(message.id)} />
+              {@render modelLines(message.id)}
               {@render tripLines(message.id)}
               {@render recap(message.id)}
+            {/snippet}
+            {#snippet modelLines(under: string)}
+              {const changes = $derived(marked.models.get(under))}
+              {#if changes}
+                {#await loadHappened() then { ModelLines }}<ModelLines {changes} />{/await}
+              {/if}
             {/snippet}
             {#snippet tripLines(after: string | undefined)}
               {const here = $derived(trips.filter((trip) => trip.after === after))}
@@ -320,6 +360,7 @@
     >
       <!-- Who is at work now is said right above where one writes. -->
       {@render pills()}
+      {#if conversation.notice}<Alert>{conversation.notice}</Alert>{/if}
       {#if joined.length > 0}
         <div bind:this={asks}>
           {#await joinedRequests() then { default: JoinedRequests }}<JoinedRequests requests={joined} />{/await}
@@ -356,8 +397,11 @@
       {#if conversation.quoting.length > 0}
         {#await loadConversing() then { Quotes }}<Quotes {conversation} />{/await}
       {/if}
+      {#if conversation.using.length > 0}
+        {#await loadConversing() then { Using }}<Using {conversation} />{/await}
+      {/if}
       {#if app.participates}
-        <Composer {conversation} bind:field onsend={send} onspeak={speak} onattach={attach} />
+        <Composer {conversation} bind:field onsend={send} onspeak={speak} plus={{ pick: attaches ? pick : undefined }} />
       {:else}
         <p class="text-center text-13 text-muted">{t.onlyReading}</p>
       {/if}
@@ -370,8 +414,18 @@
   {/if}
 </div>
 
+{#snippet details(agentId: string)}
+  {#await botDetails() then { default: Details }}
+    {#key agentId}<Details {agentId} conversationId={conversation.id} onclose={() => (app.details = undefined)} />{/key}
+  {/await}
+{/snippet}
+
 {#if previewing}
   {#await panelPart() then { default: Panel }}<Panel name="preview" />{/await}
+{:else if beside && app.details !== undefined}
+  <aside class="flex w-105 flex-none flex-col overflow-hidden rounded-[24px] surface" aria-label={t.live}>
+    {@render details(app.details)}
+  </aside>
 {:else if beside}
   <aside class="flex w-74 flex-none flex-col gap-3 overflow-y-auto" aria-label={t.live}>
     {#if conversation.going}
@@ -394,6 +448,12 @@
     event.currentTarget.value = ''
   }}
 />
+
+{#if app.details !== undefined && !beside}
+  {#await detailsSheet() then { default: DetailsSheet }}
+    <DetailsSheet onclose={() => (app.details = undefined)}>{@render details(app.details!)}</DetailsSheet>
+  {/await}
+{/if}
 
 {#if listing && !beside}
   {#await attachmentsSheet() then { default: AttachmentsSheet }}

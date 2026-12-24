@@ -268,7 +268,7 @@ export const pix: Conversation = {
         step('c', 'command', 'cargo test pagamento', { tookMs: 12_000 }),
       ],
       // `took` in the address: the server told how long this answer took.
-      ...(address?.has('took') && { spent: { waited: 0, opened: 900, thought: 6_000, tools: 12_800, wrote: 2_300 } }),
+      ...(address?.has('took') && { tookMs: 22_000, spent: { waited: 0, opened: 900, thought: 6_000, tools: 12_800, wrote: 2_300 } }),
       approval: pushRequest,
     },
     {

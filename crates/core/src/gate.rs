@@ -30,6 +30,7 @@ use crate::{
     Inner, Patience, log, now,
     policy::{
         self, Doing, Ground, NEVER, TOOL_OFF, Verdict, is_never, judge, kept_to, trusted_by_all,
+        within_seen,
     },
     reports::CEILING,
     steps::{command_of, cut, kind_of, target_of},
@@ -51,6 +52,16 @@ const LATER: &str = "The person has not answered yet. Do not try to do this anot
 const COULD_NOT_ASK: &str = "The person could not be asked, so this may not be done.";
 const SILENT: &str = "This took too long with nothing said, so it was stopped.";
 const UNASKED: &str = "You acted without asking first, so you were stopped.";
+
+/// What a bot may do right now.
+struct May {
+    autonomy: Autonomy,
+    tools: Tools,
+    /// What was chosen of it, and of every bot that asked it for this.
+    trusts: Vec<Trust>,
+    /// The folders each of them is kept to, empty for none.
+    seen: Vec<Vec<String>>,
+}
 
 /// The one request of a turn the person is being asked about.
 struct Open<'a> {
@@ -544,6 +555,7 @@ pub(crate) fn stopped() -> TurnOutcome {
         usage: TokenUsage::default(),
         cost_usd: None,
         context: 0,
+        window: 0,
     }
 }
 
@@ -720,7 +732,13 @@ impl<'a> Draft<'a> {
     /// The verdict of the level of the bot and of what was chosen of it, both as they are at this
     /// very moment, and the sites it is kept to.
     async fn judged(&self, toolbox: &Toolbox, doing: &Doing<'_>) -> (Verdict, Option<Vec<String>>) {
-        let Some((autonomy, tools, trusts)) = self.may().await else {
+        let Some(May {
+            autonomy,
+            tools,
+            trusts,
+            seen,
+        }) = self.may().await
+        else {
             return (Verdict::Refuse(TOOL_OFF), None);
         };
         let attached = self.inner.files.of(&self.turn.conversation_id);
@@ -736,7 +754,10 @@ impl<'a> Draft<'a> {
             Verdict::Refuse(TOOL_OFF)
         } else {
             let verdict = judge(autonomy, &tools, self.folder(), &attached, doing.action);
-            trusted_by_all(verdict, autonomy, &trusts, doing)
+            let verdict = trusted_by_all(verdict, autonomy, &trusts, doing);
+            seen.iter().fold(verdict, |verdict, folders| {
+                within_seen(folders, self.folder(), &attached, doing.action, verdict)
+            })
         };
         (verdict, kept_to(&trusts))
     }
@@ -765,7 +786,7 @@ impl<'a> Draft<'a> {
 
     /// What the agent may do at this very moment, and what was chosen of it and of every bot
     /// that asked it for this. `None` when it cannot be read, and then nothing is done.
-    async fn may(&self) -> Option<(Autonomy, Tools, Vec<Trust>)> {
+    async fn may(&self) -> Option<May> {
         let profile = &self.turn.agent.profile;
         let id = &self.turn.agent.id;
         let store = &self.inner.store;
@@ -777,16 +798,23 @@ impl<'a> Draft<'a> {
         let read = async {
             let agent = store.agent(id.clone()).await?;
             let mut trusts = vec![store.trust(id.clone()).await?];
+            let mut seen = vec![store.seen_folders(id.clone()).await?];
             for asker in askers {
                 trusts.push(store.trust(asker.clone()).await?);
+                seen.push(store.seen_folders(asker.clone()).await?);
             }
-            Ok::<_, StoreError>((agent, trusts))
+            Ok::<_, StoreError>((agent, trusts, seen))
         };
         match read.await {
-            Ok((agent, trusts)) => {
+            Ok((agent, trusts, seen)) => {
                 let now = (agent.profile.autonomy, &agent.profile.tools);
                 let (autonomy, tools) = policy::still(profile.autonomy, &profile.tools, now);
-                Some((autonomy, tools, trusts))
+                Some(May {
+                    autonomy,
+                    tools,
+                    trusts,
+                    seen,
+                })
             }
             Err(error) => {
                 log("could not read what the agent may do", &error);

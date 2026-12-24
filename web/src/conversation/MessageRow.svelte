@@ -28,6 +28,8 @@
   import { whole, type ConversationView, type MessageView } from '../lib/conversation.svelte'
   import type { BotState } from '../lib/state'
   import { timeOfDay } from '../lib/format'
+  // Read only inside what is loaded later, which brings these words with it.
+  import { t as words } from '../lib/page-texts'
   import { engineName, t } from '../lib/texts'
   import Bot from '../ui/Bot.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -37,12 +39,16 @@
   import Aside from './Aside.svelte'
   import { holding } from './holding'
   import { loadConversing } from './loadConversing'
+  import { loadHappened } from './loadHappened'
   import { loadLong } from './loadLong'
   import Steps from './Steps.svelte'
 
-  /** `newest`: the last thing the person said. `joined`: what it asks is with the others, above the field. */
-  type Props = { conversation: ConversationView; message: MessageView; newest: boolean; joined: boolean }
-  let { conversation, message, newest, joined }: Props = $props()
+  /**
+   * `newest`: the last thing the person said. `joined`: what it asks is with the others, above the field.
+   * `ended`: the routine this answer ended.
+   */
+  type Props = { conversation: ConversationView; message: MessageView; newest: boolean; joined: boolean; ended?: string }
+  let { conversation, message, newest, joined, ended }: Props = $props()
 
   const app = useApp()
   const agent = $derived(message.agentId === undefined ? undefined : app.agent(message.agentId))
@@ -52,6 +58,9 @@
   // Who it asked is shown in the box of the parts, which says more than the step of asking.
   const shares = $derived(message.steps.some((step) => step.kind === 'ask'))
   const steps = $derived(shares ? message.steps.filter((step) => step.kind !== 'ask' || step.status !== 'done') : message.steps)
+  // Once done, how long it took says it in one line, above the answer.
+  const summed = $derived(!message.open && message.tookMs !== undefined)
+  const told = $derived(summed ? [...new Set(message.steps.filter((step) => step.kind === 'ask' && step.status === 'done').map((step) => step.target))] : [])
 
   // One seen being written stays as it was drawn.
   const mayFold = $derived(!message.open && message.plainText.length > SHORT && !whole.has(message.id))
@@ -83,8 +92,10 @@
   // The menu is only built once asked for: in every row it would weigh on long conversations.
   let asked = $state<'press' | 'hold'>()
   let menu = $state<{ open: () => void }>()
+  // What a person said can be pinned too, by a held finger or the button beside it.
+  const pinnable = $derived(!agent && app.participates && conversation.title !== '')
   const held = holding(() => {
-    if (!menuable) return
+    if (!menuable && !pinnable) return
     if (menu) menu.open()
     else asked = 'hold'
   })
@@ -102,6 +113,12 @@
     if (hadFocus) row?.focus({ preventScroll: true })
   }
 </script>
+
+{#snippet parts()}
+  {#if shares}
+    {#await plan() then { default: Plan }}<Plan {conversation} {message} />{/await}
+  {/if}
+{/snippet}
 
 {#if agent}
   <article
@@ -148,6 +165,17 @@
           {#if instead !== undefined}<span>{t.insteadOf(app.agent(instead).name)}</span>{/if}
         </Aside>
       {/if}
+      {#if summed && agent}
+        {#if steps.length > 0}
+          {#await loadHappened() then { Thought }}<Thought tookMs={message.tookMs!} {steps} spent={message.spent} />{/await}
+        {/if}
+        {@render parts()}
+        {#each told as name (name)}
+          {#await loadHappened() then { Happened }}
+            <Happened agent={app.workspace?.agents.find((one) => one.name === name)} text={words.inside.told(agent.name)} strong={name} />
+          {/await}
+        {/each}
+      {/if}
       {#if mayFold}
         {#await loadLong() then { LongAnswer }}<LongAnswer {conversation} {message} />{/await}
       {:else if message.blocks.length > 0}
@@ -176,9 +204,9 @@
       {#if message.sourced && !message.open}
         {#await sourceRows() then { default: Sources }}<Sources {conversation} {message} />{/await}
       {/if}
-      {#if steps.length > 0}<Steps {steps} spent={message.spent} />{/if}
-      {#if shares}
-        {#await plan() then { default: Plan }}<Plan {conversation} {message} />{/await}
+      {#if !summed}
+        {#if steps.length > 0}<Steps {steps} spent={message.spent} />{/if}
+        {@render parts()}
       {/if}
       {#if message.adjustments.length > 0}
         {#await adjustmentRows() then { default: Adjustments }}<Adjustments {conversation} adjustments={message.adjustments} />{/await}
@@ -190,19 +218,42 @@
           {/await}
         {/key}
       {/if}
+      {#if ended !== undefined && !message.open}
+        {#await loadHappened() then { Happened }}<Happened icon="alarmClock" text={words.inside.routineDone} strong={ended} />{/await}
+      {/if}
     </div>
   </article>
 {:else}
-  <article class="flex flex-col items-end gap-1.5" id="message-{message.id}" data-found={found} tabindex="-1">
+  <article class="group flex flex-col items-end gap-1.5" id="message-{message.id}" data-found={found} tabindex="-1" bind:this={row} {...held}>
     <h2 class={writer ? 'text-13 text-muted' : 'sr-only'}>{writer ?? t.you}, {at}</h2>
     {#if message.routine !== undefined}<Tag><Icon name="calendarClock" size={14} />{t.fromRoutine(message.routine)}</Tag>{/if}
     {#if message.app !== undefined}<Tag><Icon name="plug" size={14} />{t.fromApp(message.app)}</Tag>{/if}
     {#if message.quotes.length > 0}
       {#await loadConversing() then { QuotedAbove }}<QuotedAbove quotes={message.quotes} />{/await}
     {/if}
+    {#if message.uses.length > 0}
+      {#await loadConversing() then { Used }}<Used uses={message.uses} />{/await}
+    {/if}
     <div class="flex items-center justify-end gap-2.5 self-stretch">
       <!-- There from the start, so that screen readers hear the change. -->
       <span class="flex-none text-13 text-muted empty:hidden" role="status">{message.readBy ? t.readBy(app.agent(message.readBy).name) : ''}</span>
+      {#if pinnable}
+        <!-- Seen with the pointer on the message; under fingers it takes no room, and holding opens it. -->
+        <span class="flex flex-none opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[:popover-open]:opacity-100 pointer-coarse:sr-only">
+          {#snippet said()}
+            <IconButton icon="ellipsis" label={t.saidOptions} size={32} onclick={() => (asked = 'press')} />
+          {/snippet}
+          {#if asked}
+            {#await loadConversing()}
+              {@render said()}
+            {:then { PinMenu }}
+              <PinMenu bind:this={menu} {conversation} messageId={message.id} held={asked === 'hold'} />
+            {/await}
+          {:else}
+            {@render said()}
+          {/if}
+        </span>
+      {/if}
       <svelte:element
         this={recording ? 'div' : 'p'}
         class={[

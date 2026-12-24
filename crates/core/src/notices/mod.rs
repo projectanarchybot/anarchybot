@@ -599,6 +599,7 @@ impl Inner {
                 person.clone(),
                 notice.agent_id.clone(),
                 notice.conversation_id.clone(),
+                notice.kind == Kind::Answered,
                 now(),
             );
             if muted.await? {

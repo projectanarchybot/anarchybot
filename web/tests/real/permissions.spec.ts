@@ -20,6 +20,7 @@ test('the person allows in the conversation and the turn goes on', async ({ page
   await expect(said(page, 'yes')).toBeVisible()
   await expect(card).toHaveCount(0)
   // In the complete mode, with the steps of the answer, the time it took.
+  await page.getByRole('button', { name: 'Pensou por' }).click()
   await expect(page.getByText(/^Levou .+: /)).toBeVisible()
 })
 

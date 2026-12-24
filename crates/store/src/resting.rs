@@ -1,11 +1,11 @@
 //! The conversations that went quiet and are big enough to be summarized before the service
 //! forgets their beginning, and what is taken up from a summary afterwards.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
-    Agent, AgentId, ConversationId, Engine, KeptBriefing, Line, StepKind, Store, StoreError, Usage,
-    Via, accounts, agents::agent, briefing, limits, long, spending, turns,
+    Agent, AgentId, ConversationId, Engine, KeptBriefing, Line, PersonId, StepKind, Store,
+    StoreError, Usage, Via, accounts, agents::agent, briefing, limits, long, spending, turns,
 };
 
 /// Messages that stay word for word after a summary.
@@ -15,7 +15,13 @@ const DONE: u32 = 60;
 /// What the person said before the tail, newest first, up to these characters.
 const SAID: usize = 8_000;
 
-/// A conversation taken to be summarized.
+/// The sessions of which a summary was asked, in a conversation where nobody works or waits.
+const ASKED: &str = "FROM sessions s INDEXED BY sessions_asked_to_summarize
+    WHERE asked_summary = 1 AND NOT EXISTS (SELECT 1 FROM turns
+        WHERE conversation_id = s.conversation_id
+            AND state IN ('queued', 'running', 'waiting', 'paused'))";
+
+/// A session of a conversation, taken to be summarized or to be copied.
 #[derive(Debug)]
 pub struct Resting {
     pub conversation_id: ConversationId,
@@ -26,6 +32,31 @@ pub struct Resting {
     pub briefing: KeptBriefing,
     /// Tells whether the session was used again since.
     pub used_at: i64,
+    /// The last message the session heard.
+    pub seen: i64,
+}
+
+/// Why a session is looked for.
+enum Looked<'a> {
+    /// Its conversation went quiet: written only within this long of its last use.
+    Quiet(i64),
+    /// The person asked for the summary.
+    Asked,
+    /// A question apart of this person, asked while anybody may be working.
+    Apart(&'a str),
+}
+
+/// What a question apart is answered from.
+#[derive(Debug)]
+pub struct Apart {
+    pub agent: Agent,
+    pub folder: String,
+    pub via: Via,
+    /// The session to copy, when one of this person's is there.
+    pub session: Option<Resting>,
+    /// What the session has not heard; without one, the conversation.
+    pub news: Vec<Line>,
+    pub recalled: Option<Recalled>,
 }
 
 /// What a session left as it rested: notes for itself and, when it wrote them, two lines for
@@ -50,43 +81,124 @@ pub struct Recalled {
 }
 
 impl Store {
-    /// When the next conversation is to be summarized.
+    /// When the next conversation is to be summarized: at once when one was asked for and nobody
+    /// works in its conversation.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
     pub async fn next_resting(&self) -> Result<Option<i64>, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT min(quiet_at) FROM sessions INDEXED BY sessions_to_summarize
-                WHERE quiet_at IS NOT NULL";
-            Ok(connection.query_row(sql, [], |row| row.get(0))?)
+            let sql = format!(
+                "SELECT CASE WHEN EXISTS (SELECT 1 {ASKED}) THEN 0 ELSE
+                    (SELECT min(quiet_at) FROM sessions INDEXED BY sessions_to_summarize
+                        WHERE quiet_at IS NOT NULL) END"
+            );
+            Ok(connection.query_row(&sql, [], |row| row.get(0))?)
         })
         .await
     }
 
-    /// Takes the conversation that rested the longest, once: whatever happens to the summary, it
-    /// is not tried again before the conversation goes on. Nothing is given when it is too late,
-    /// someone works or waits in it, or a limit keeps the agent from spending.
+    /// Asks for the summary of a conversation now. A turn that runs is waited for. `false` when
+    /// it has no session that can be summarized.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn ask_summary(&self, conversation_id: ConversationId) -> Result<bool, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE sessions SET asked_summary = 1
+                WHERE conversation_id = ?1 AND engine = ?2 AND session <> ''";
+            Ok(connection.execute(sql, params![conversation_id, Engine::Claude])? > 0)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Takes a summary that was asked for, or the conversation that rested the longest, once:
+    /// whatever happens to the summary, it is not tried again before the conversation goes on.
+    /// Nothing is given when someone works or waits in it, a limit keeps the agent from
+    /// spending, or, of one nobody asked for, when it is too late.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
     pub async fn take_resting(&self, at: i64, late: i64) -> Result<Option<Resting>, StoreError> {
         let change = move |connection: &Connection| {
+            let sql = format!(
+                "UPDATE sessions SET asked_summary = 0, quiet_at = NULL
+                    WHERE (conversation_id, agent_id) =
+                        (SELECT conversation_id, agent_id {ASKED} LIMIT 1)
+                    RETURNING conversation_id, agent_id"
+            );
+            let asked: Option<(ConversationId, AgentId)> =
+                connection.query_row(&sql, [], session_of).optional()?;
+            if let Some((conversation_id, agent_id)) = asked {
+                return resting(connection, conversation_id, agent_id, at, Looked::Asked);
+            }
             let sql = "UPDATE sessions SET quiet_at = NULL
                 WHERE (conversation_id, agent_id) = (SELECT conversation_id, agent_id
                     FROM sessions INDEXED BY sessions_to_summarize
                     WHERE quiet_at <= ?1 ORDER BY quiet_at LIMIT 1)
                 RETURNING conversation_id, agent_id";
-            let taken: Option<(ConversationId, AgentId)> = connection
-                .query_row(sql, [at], |row| Ok((row.get(0)?, row.get(1)?)))
-                .optional()?;
+            let taken: Option<(ConversationId, AgentId)> =
+                connection.query_row(sql, [at], session_of).optional()?;
             let Some((conversation_id, agent_id)) = taken else {
                 return Ok(None);
             };
-            resting(connection, conversation_id, agent_id, at, late)
+            resting(
+                connection,
+                conversation_id,
+                agent_id,
+                at,
+                Looked::Quiet(late),
+            )
         };
         self.writer.write(change).await
+    }
+
+    /// What a bot knows of a conversation, for a question of this person that stays out of it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such bot or conversation.
+    pub async fn apart(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        person: PersonId,
+        at: i64,
+    ) -> Result<Apart, StoreError> {
+        self.read(move |connection| {
+            let agent = agent(connection, &agent_id)?;
+            let via = accounts::via(connection, agent.profile.engine, &agent.profile.model)?;
+            let asker = person.to_string();
+            let looked = Looked::Apart(&asker);
+            let session = resting(
+                connection,
+                conversation_id.clone(),
+                agent_id.clone(),
+                at,
+                looked,
+            )?;
+            let (news, recalled) = match &session {
+                Some(session) => {
+                    let heard = Some(session.seen);
+                    let news =
+                        turns::news(connection, &conversation_id, &agent_id, heard, 0, i64::MAX)?;
+                    (news, None)
+                }
+                None => from_the_start(connection, &conversation_id, &agent_id, &asker, i64::MAX)?,
+            };
+            Ok(Apart {
+                folder: turns::folder(connection, &conversation_id, &agent)?,
+                agent,
+                via,
+                session,
+                news,
+                recalled,
+            })
+        })
+        .await
     }
 
     /// Keeps the notes of a session and begins it anew, unless it was used again meanwhile. What
@@ -140,49 +252,70 @@ impl Store {
     }
 }
 
+fn session_of(row: &Row<'_>) -> rusqlite::Result<(ConversationId, AgentId)> {
+    Ok((row.get(0)?, row.get(1)?))
+}
+
 fn resting(
     connection: &Connection,
     conversation_id: ConversationId,
     agent_id: AgentId,
     at: i64,
-    late: i64,
+    looked: Looked<'_>,
 ) -> Result<Option<Resting>, StoreError> {
+    let (late, apart, asker) = match looked {
+        Looked::Quiet(late) => (Some(late), false, None),
+        Looked::Asked => (None, false, None),
+        Looked::Apart(asker) => (None, true, Some(asker)),
+    };
     let sql = format!(
-        "SELECT session, account, {} FROM sessions s
+        "SELECT session, account, {}, seen FROM sessions s
             WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3 AND session <> ''
-                AND ?4 - used_at <= ?5
-                AND NOT EXISTS (SELECT 1 FROM turns WHERE conversation_id = s.conversation_id
-                    AND state IN ('queued', 'running', 'waiting', 'paused'))
-                AND EXISTS (SELECT 1 FROM conversations
-                    WHERE id = s.conversation_id AND removed_at IS NULL AND unkept_of IS NULL)",
+                AND (?5 IS NULL OR ?4 - used_at <= ?5) AND (?7 IS NULL OR asker = ?7)
+                AND (?6 OR NOT EXISTS (SELECT 1 FROM turns
+                    WHERE conversation_id = s.conversation_id
+                        AND state IN ('queued', 'running', 'waiting', 'paused')))
+                AND EXISTS (SELECT 1 FROM conversations WHERE id = s.conversation_id
+                    AND removed_at IS NULL AND (?6 OR unkept_of IS NULL))",
         briefing::COLUMNS
     );
     let found = connection
         .query_row(
             &sql,
-            params![conversation_id, agent_id, Engine::Claude, at, late],
+            params![
+                conversation_id,
+                agent_id,
+                Engine::Claude,
+                at,
+                late,
+                apart,
+                asker
+            ],
             |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
                     briefing::read(row, 2, at)?,
                     row.get::<_, i64>(6)?,
+                    row.get::<_, i64>(7)?,
                 ))
             },
         )
         .optional()?;
-    let Some((session, account, Some(briefing), used_at)) = found else {
+    let Some((session, account, Some(briefing), used_at, seen)) = found else {
         return Ok(None);
     };
     let agent = agent(connection, &agent_id)?;
     let via = accounts::via(connection, agent.profile.engine, &agent.profile.model)?;
-    // Only the account that has the session, and only one signed in: with a key the service
-    // forgets the beginning within minutes, so there is nothing left to read cheaply.
-    let fits = matches!(&via, Via::Account(one) if one.key.is_none() && one.id.as_str() == account);
-    if !fits
-        || spending::over(connection, Some(&agent_id), at)?.is_some()
-        || limits::held(connection, &conversation_id, &agent_id, at)?.is_some()
-    {
+    // Only the account that has the session, and, unasked, only one signed in: with a key the
+    // service forgets the beginning within minutes, so there is nothing left to read cheaply.
+    let fits = matches!(&via, Via::Account(one)
+        if one.id.as_str() == account && (late.is_none() || one.key.is_none()));
+    // A question apart is of a moment: what keeps a turn from starting was looked at before.
+    let held = !apart
+        && (spending::over(connection, Some(&agent_id), at)?.is_some()
+            || limits::held(connection, &conversation_id, &agent_id, at)?.is_some());
+    if !fits || held {
         return Ok(None);
     }
     Ok(Some(Resting {
@@ -193,6 +326,7 @@ fn resting(
         session,
         briefing,
         used_at,
+        seen,
     }))
 }
 

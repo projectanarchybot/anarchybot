@@ -19,7 +19,7 @@
   import Bot from '../ui/Bot.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
-  import Confirm from '../ui/Confirm.svelte'
+  import RemoveBot from './RemoveBot.svelte'
   import Field from '../ui/Field.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -85,6 +85,11 @@
     if (working) return working.title === undefined ? t.agentState.working : t.form.workingIn(working.title)
     return agent.freeSince === undefined ? t.form.free : t.form.freeSince(since(agent.freeSince, now()))
   })
+
+  /** The part of the page its address asks for comes into sight. */
+  function sought(part: HTMLElement) {
+    if (app.route.page === 'agents' && app.route.part === part.dataset.part) part.scrollIntoView({ block: 'start' })
+  }
 
   function start(profile: Profile) {
     saved = profile
@@ -226,7 +231,7 @@
                 {/snippet}
               </Field>
             {/if}
-            <div class="flex flex-col gap-2">
+            <div class="flex flex-col gap-2" data-part="instructions" {@attach sought}>
               <h3 class="font-medium" id="instructions">{app.advanced ? t.form.instructions : t.form.does}</h3>
               <textarea
                 class="control min-h-22 resize-y py-3.5 max-mid:text-16"
@@ -246,7 +251,7 @@
           </div>
 
           <div class="flex min-w-0 flex-1 flex-col gap-3.5">
-            <section class="card gap-2.5! rounded-3xl!">
+            <section class="card gap-2.5! rounded-3xl!" data-part="autonomy" {@attach sought}>
               <h3 class="text-16 font-semibold">{words.title}</h3>
               <Segmented
                 label={words.title}
@@ -270,11 +275,11 @@
               <BotUseCard {workspace} {agentId} name={saved?.name || agent.name} />
             {/if}
             {#if !isNew}
-              <BotRoutines {agentId} />
+              <div data-part="routines" {@attach sought}><BotRoutines {agentId} /></div>
               <DeedsCard {agentId} />
             {/if}
             {#if app.advanced}
-              <section class="card gap-3!">
+              <section class="card gap-3!" data-part="model" {@attach sought}>
                 <h3 class="text-15 font-semibold">{t.form.model}</h3>
                 <ModelChoice {workspace} bind:engine={draft.engine} bind:model={draft.model} />
                 <Select icon="folder" aria-label={t.form.folder} value={draft.folder ?? ''} onchoose={(folder) => (draft!.folder = folder || undefined)}>
@@ -288,7 +293,7 @@
               {#if app.owns}
                 <LimitCard bind:limit={draft.limitUsd} spent={isNew ? 0 : (agent.spentUsd ?? 0)} estimated={!isNew && agent.spentEstimated} unpriced={draft.model.startsWith('@')} />
               {/if}
-              <SkillList {workspace} bind:chosen={draft.tools.skills} />
+              <div class="empty:hidden" data-part="skills" {@attach sought}><SkillList {workspace} bind:chosen={draft.tools.skills} /></div>
               <section class="card gap-2.5!">
                 <h3 class="text-15 font-semibold">{t.team.title}</h3>
                 <TeamFields team={draft.team} {others} onchange={(team) => (draft!.team = team)} />
@@ -322,13 +327,6 @@
   {/await}
 {/if}
 {#if removing}
-  <Confirm
-    icon="trash"
-    title={t.form.removeTitle(agent.name)}
-    text={t.form.removeText}
-    confirmLabel={t.form.removeConfirm(agent.name)}
-    onconfirm={() => void remove()}
-    oncancel={() => (removing = false)}
-  />
+  <RemoveBot name={agent.name} onconfirm={() => void remove()} oncancel={() => (removing = false)} />
 {/if}
 <Unsaved {dirty} />

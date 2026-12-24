@@ -107,6 +107,8 @@ struct State {
     files_rev: u32,
     /// Grows whenever a page changes.
     pages_rev: u32,
+    /// Grows whenever a table of a bot changes.
+    tables_rev: u32,
     /// Grows whenever a calendar or what it holds changes.
     calendar_rev: u32,
     /// Grows whenever mail arrives, or an account, a draft or what waits changes.
@@ -224,6 +226,10 @@ impl Hub {
                 state.files_rev += 1;
                 workspace_changed = true;
             }
+            Event::Tables => {
+                state.tables_rev += 1;
+                workspace_changed = true;
+            }
             Event::Items => {
                 state.items_rev += 1;
                 workspace_changed = true;
@@ -328,8 +334,10 @@ impl Hub {
             | Event::Step { .. }
             | Event::Marked { .. }
             | Event::Offer { .. }
+            | Event::Pins { .. }
             | Event::Reacted { .. }
             | Event::Trips { .. }
+            | Event::ModelChanges { .. }
             | Event::Approval { .. }
             | Event::Adjusted { .. }
             | Event::Sourced { .. } => {}
@@ -464,6 +472,10 @@ impl Hub {
 
     pub(crate) fn pages_rev(&self) -> u32 {
         self.lock().pages_rev
+    }
+
+    pub(crate) fn tables_rev(&self) -> u32 {
+        self.lock().tables_rev
     }
 
     pub(crate) fn routines_rev(&self) -> u32 {
@@ -973,6 +985,7 @@ mod tests {
             message_id,
             next: None,
             spent: None,
+            took_ms: None,
         });
         assert_eq!(watcher.inbox.stale.try_recv()?, conversation_id);
         Ok(())

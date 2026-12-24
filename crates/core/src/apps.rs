@@ -89,6 +89,7 @@ impl Core {
             text,
             by,
             quotes: Vec::new(),
+            uses: Vec::new(),
         })?;
         let reached = self.app_bots(&key).await?;
         let store = &self.inner.store;

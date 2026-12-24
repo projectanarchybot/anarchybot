@@ -16,7 +16,7 @@
 
 <!--
   A popover of the browser: it closes with Escape or a press outside, and gives the focus back.
-  Whoever uses it says where it goes: `--top`, `--left` or `--right`, and `--width`.
+  Whoever uses it says where it goes: `--top` or `--bottom`, `--left` or `--right`, and `--width`.
 -->
 <!-- Named: set through the spread, a bare `popover` would make one that nothing closes. -->
 <div popover="auto" class={{ sheet }} bind:this={element} {...rest}>
@@ -30,9 +30,9 @@
 <style>
   [popover] {
     position: fixed;
-    inset: var(--top) var(--right, auto) auto var(--left, auto);
+    inset: var(--top, auto) var(--right, auto) var(--bottom, auto) var(--left, auto);
     width: min(var(--width), calc(100% - 32px));
-    max-height: calc(100% - var(--top) - 16px);
+    max-height: calc(100% - var(--top, var(--bottom, 0px)) - 16px);
     margin: 0;
     overflow-y: auto;
     padding: 8px;

@@ -20,6 +20,7 @@ mod automations;
 mod away;
 mod backup;
 mod board;
+mod bot_tables;
 mod briefing;
 mod browsers;
 mod calendar;
@@ -56,22 +57,26 @@ mod long;
 mod mail;
 mod meetings;
 mod memory;
+mod model_changes;
 mod moments;
 mod moving;
 mod named_roles;
 mod notices;
 mod overview;
 mod people;
+mod pins;
 mod preferences;
 mod preparing;
 mod proposals;
 mod readers;
 mod resting;
 mod results;
+mod room;
 mod routines;
 mod schema;
 mod search;
 mod secrets;
+mod seen_folders;
 mod shares;
 mod sharing;
 mod shelf;
@@ -123,6 +128,7 @@ pub use automations::{
 };
 pub use backup::{Backup, back_up, backups, restore};
 pub use board::Start;
+pub use bot_tables::{BotRow, BotTable, Column, ColumnKind, MOST_ROWS, MOST_TABLES, RowChange};
 pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
@@ -131,9 +137,9 @@ pub use care::{Held as PausedTurns, NextCard, Record, Retired};
 pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumber};
 pub use connector_use::ConnectorUse;
 pub use connectors::Connector;
-pub use contacts::{Muted, MutedKind, Shelved};
+pub use contacts::{About, Muted, MutedKind, Shelved};
 pub use conversations::{Removed, Sent};
-pub use conversing::{Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed};
+pub use conversing::{Picked, Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed, UseKind};
 pub use day::{Around, DayKept};
 pub use deeds::{Back, Deed, DeedDone};
 pub use documents::{Document, DocumentFound};
@@ -167,18 +173,21 @@ pub use meetings::{
     MeetingStart, MeetingTopic, NewMeeting, NewPoint, NewTopic, Noted, TopicEdit, TopicState,
 };
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
+pub use model_changes::ModelChange;
 pub use moments::moments_folder;
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use named_roles::NamedRole;
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
+pub use pins::{MOST_PINS, Pin};
 pub use preferences::Mode;
 pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
-pub use resting::{Notes, Recalled, Resting};
+pub use resting::{Apart, Notes, Recalled, Resting};
+pub use room::Room;
 pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Transcript, Within};
@@ -202,14 +211,14 @@ pub use turns::Next;
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, AnswerTimes, Answered, Approval,
     ApprovalId, AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind,
-    Audience, AutomationId, AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind,
-    CallId, Care, Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId,
-    Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every,
-    Exact, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind, FlowId, FlowRunId,
-    FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId, Language, Learned,
-    Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId, MeetingPart,
-    MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId,
-    PersonId, Persona, Place, PointKind, Profile, Project, ProjectId, ProposalId, Proposed,
+    Audience, AutomationId, AutomationState, Autonomy, Before, BotTableId, BrowserId, CalendarId,
+    CalendarKind, CallId, Care, Cause, Ceiling, Changed, Chosen, Color, ConnectorError,
+    ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine,
+    Errand, Every, Exact, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind,
+    FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId,
+    Language, Learned, Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId,
+    MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
+    PageId, PersonId, Persona, Place, PointKind, Profile, Project, ProjectId, ProposalId, Proposed,
     ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
     SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, StartedTurn, Step,
     StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId,

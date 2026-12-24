@@ -210,6 +210,7 @@ pub struct AcpConversation {
     cost_before: f64,
     cost_told: bool,
     context: u64,
+    window: u64,
     alive: Arc<AtomicBool>,
     exit: Option<ExitInfo>,
     _stops_with_this: DropGuard,
@@ -316,6 +317,7 @@ impl AcpConversation {
             cost_before: 0.0,
             cost_told: false,
             context: 0,
+            window: 0,
             alive,
             exit: None,
             _stops_with_this: stop.drop_guard(),
@@ -593,8 +595,9 @@ impl AcpConversation {
                 self.events.push_back(EngineEvent::Thinking(content.text));
             }
             Some(News::ToolCall(fields) | News::ToolCallUpdate(fields)) => self.track(fields),
-            Some(News::UsageUpdate { used, cost }) => {
+            Some(News::UsageUpdate { used, size, cost }) => {
                 self.context = used;
+                self.window = size;
                 if let Some(cost) = cost.filter(|cost| cost.currency == "USD") {
                     self.cost = cost.amount;
                     self.cost_told = true;
@@ -905,6 +908,7 @@ impl AcpConversation {
             usage: TokenUsage::default(),
             cost_usd,
             context: self.context,
+            window: self.window,
         }));
     }
 

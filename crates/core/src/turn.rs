@@ -234,6 +234,7 @@ impl<'a> Draft<'a> {
             message_id,
             next: None,
             spent: None,
+            took_ms: None,
         });
         inner.tell(Event::Message {
             conversation_id: self.turn.conversation_id.clone(),
@@ -536,11 +537,10 @@ impl Inner {
         if gave_up && end.result == TurnResult::Done {
             end.result = TurnResult::Waiting;
         }
-        let done = (end.result == TurnResult::Done).then(|| Activity {
+        let took_ms = (end.result == TurnResult::Done).then(|| at - turn.answer.at);
+        let done = took_ms.map(|took_ms| Activity {
             agent_id: turn.agent.id.clone(),
-            state: ActivityState::Done {
-                took_ms: at - turn.answer.at,
-            },
+            state: ActivityState::Done { took_ms },
         });
         // What it was asked stays out of the session its own answers go on from.
         if turn.errand.is_some() || turn.step.is_some() {
@@ -635,6 +635,7 @@ impl Inner {
             message_id: answer_id,
             next,
             spent,
+            took_ms,
         });
         drop(order);
         self.end_watch(watch);
@@ -1052,6 +1053,7 @@ fn service_gone() -> Answer {
             usage: TokenUsage::default(),
             cost_usd: None,
             context: 0,
+            window: 0,
         },
         session: None,
     }
@@ -1080,6 +1082,8 @@ pub(crate) fn conclude(
                 resets_at: None,
             };
             return TurnEnd {
+                context: 0,
+                window: 0,
                 at,
                 text,
                 result: TurnResult::Failed(failure),
@@ -1105,6 +1109,8 @@ pub(crate) fn conclude(
         TurnStatus::Failed(failure) => TurnResult::Failed(translate(failure)),
     };
     TurnEnd {
+        context: tokens(outcome.context),
+        window: tokens(outcome.window),
         at,
         text,
         result,
@@ -1116,6 +1122,11 @@ pub(crate) fn conclude(
         down: None,
         spent: Times::default(),
     }
+}
+
+/// A count of tokens as it is kept: no tool reads at once more than it holds.
+fn tokens(count: u64) -> u32 {
+    u32::try_from(count).unwrap_or(u32::MAX)
 }
 
 /// What the answer used, for the checks on it.

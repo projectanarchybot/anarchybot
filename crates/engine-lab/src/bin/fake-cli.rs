@@ -372,9 +372,12 @@ impl Turn<'_> {
             );
             return End::Completed;
         }
-        // What a summary left comes before the message: `recite` in it repeats all.
-        if self.prompt.starts_with("[Earlier in this conversation")
-            && self.prompt.contains("recite")
+        // What a summary left, or what a new session is told, comes before the message: `recite`
+        // in it repeats all. So does the copy that answers a question apart, to show what it read.
+        let told_before = self.prompt.starts_with("[Earlier in this conversation")
+            || self.prompt.starts_with("<message ");
+        if told_before && self.prompt.contains("recite")
+            || self.prompt.contains("The person asks this apart")
         {
             (self.say)(self.prompt);
             return End::Completed;
@@ -1093,6 +1096,7 @@ fn claude_turn(
             "cache_read_input_tokens": 100,
             "output_tokens": 7,
         },
+        "modelUsage": {"claude-fake": {"contextWindow": 200_000}},
     });
     emit(&result.to_string());
 }
@@ -1422,7 +1426,9 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
     });
     notify(
         "thread/tokenUsage/updated",
-        json!({"threadId": thread, "turnId": turn, "tokenUsage": {"last": usage, "total": usage}}),
+        json!({"threadId": thread, "turnId": turn, "tokenUsage": {
+            "last": usage, "total": usage, "modelContextWindow": 200_000,
+        }}),
     );
     notify(
         "account/rateLimits/updated",

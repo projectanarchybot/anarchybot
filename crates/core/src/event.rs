@@ -1,7 +1,7 @@
 use anarchy_store::{
     Adjustment, AgentId, AgentTurn, AnswerTimes, Approval, Arrangement, Attachment, BrowserId,
-    Call, Chosen, ConversationId, Failure, FailureKind, Meeting, Message, MessageId, PersonId,
-    Reaction, Step, StepKind, Trip, TurnState,
+    Call, Chosen, ConversationId, Failure, FailureKind, Meeting, Message, MessageId, ModelChange,
+    PersonId, Reaction, Step, StepKind, Trip, TurnState,
 };
 
 use crate::{Changes, Offer};
@@ -89,12 +89,26 @@ pub enum Event {
         next: Option<String>,
         /// Where its time went.
         spent: Option<AnswerTimes>,
+        /// How long the bot took, when it answered.
+        took_ms: Option<i64>,
     },
+    /// Every message pinned in the conversation.
+    Pins {
+        conversation_id: ConversationId,
+        message_ids: Vec<MessageId>,
+    },
+    /// A table of a bot was made, changed or removed.
+    Tables,
     /// The signs a message has now.
     Reacted {
         conversation_id: ConversationId,
         message_id: MessageId,
         reactions: Vec<Reaction>,
+    },
+    /// Every change of model told in the conversation.
+    ModelChanges {
+        conversation_id: ConversationId,
+        model_changes: Vec<ModelChange>,
     },
     /// Every line of what left the conversation and came back.
     Trips {

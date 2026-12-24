@@ -7,7 +7,8 @@ use rusqlite::{
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
 use crate::{
-    Adjustment, KeptBriefing, MeetingBrief, News, Over, Quote, Reaction, Recalled, StepBrief, Via,
+    Adjustment, KeptBriefing, MeetingBrief, News, Over, Picked, Quote, Reaction, Recalled,
+    StepBrief, Via,
 };
 
 const LONGEST_ID: usize = 64;
@@ -78,6 +79,7 @@ macro_rules! text_ids {
 }
 
 text_ids!(
+    BotTableId,
     ProjectId,
     AgentId,
     ConversationId,
@@ -752,6 +754,8 @@ pub struct ConversationSummary {
     pub latest: Option<(Option<AgentId>, String)>,
     /// Absent for a loose one.
     pub folder_id: Option<FolderId>,
+    /// The oldest of those where its one agent is alone.
+    pub first: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -804,6 +808,12 @@ pub struct Message {
     /// The pieces of earlier messages it is about.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub quotes: Vec<Quote>,
+    /// The skills and apps asked for with it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub uses: Vec<Picked>,
+    /// How long the answer took, once it ended.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub took_ms: Option<i64>,
     /// The signs the people gave it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reactions: Vec<Reaction>,
@@ -853,6 +863,8 @@ impl Message {
             by: None,
             adjustments: Vec::new(),
             quotes: Vec::new(),
+            uses: Vec::new(),
+            took_ms: None,
             reactions: Vec::new(),
             next: None,
             news: None,
@@ -966,6 +978,8 @@ pub struct NewMessage {
     pub by: Option<PersonId>,
     /// The pieces of earlier messages it is about.
     pub quotes: Vec<Quote>,
+    /// The skills and apps asked for with it, and with no other.
+    pub uses: Vec<Picked>,
 }
 
 /// Messages in order, the latest last.
@@ -1040,6 +1054,8 @@ pub struct StartedTurn {
     /// The empty message the answer goes into.
     pub answer: Message,
     pub folder: String,
+    /// The folders the bot is kept to, empty for none.
+    pub seen: Vec<String>,
     /// The account or service that runs it.
     pub via: Via,
     /// The session to continue, when it was made with that account.
@@ -1185,6 +1201,9 @@ pub struct Line {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TurnEnd {
+    /// Tokens the conversation takes, and those the bot reads at once. Zero when not told.
+    pub context: u32,
+    pub window: u32,
     pub at: i64,
     pub text: String,
     pub result: TurnResult,

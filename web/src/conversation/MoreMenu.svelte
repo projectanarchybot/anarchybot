@@ -1,22 +1,24 @@
 <script module lang="ts">
-  import { later } from '../lib/lazy'
+  import { later, lazy } from '../lib/lazy'
 
   const confirm = later(() => import('../ui/Confirm.svelte'))
   const renameDialog = later(() => import('./RenameDialog.svelte'))
   const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
+  const apartSheet = lazy(() => import('../inside/ApartSheet.svelte'))
+  // The drawings of two of its lines, which the first screen does not download.
+  const moreIcons = later(() => import('../ui/moreIcons'))
 </script>
 
 <script lang="ts">
   import { narrow, unsent, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { foldersOf } from '../folders/folders'
-  import { browserHref } from '../lib/route'
+  import { browserHref, pinsHref } from '../lib/route'
   import { loadLong } from './loadLong'
   import { t } from '../lib/texts'
-  import Icon from '../ui/Icon.svelte'
   import { hangUnder } from '../ui/hang'
   import IconButton from '../ui/IconButton.svelte'
-  import type { IconName } from '../ui/icons'
+  import MenuItem from '../ui/MenuItem.svelte'
   import Popover from '../ui/Popover.svelte'
 
   type Props = {
@@ -38,6 +40,10 @@
   let moving = $state(false)
   let removing = $state(false)
   let jumping = $state(false)
+  let apart = $state(false)
+  let extra = $state.raw<Awaited<ReturnType<typeof moreIcons>>['more']>()
+  // One that keeps nothing leaves no list behind to go back to.
+  const pinnable = $derived(conversation.title !== '' && (app.participates || conversation.pins.length > 0))
 
   /** The menu goes first, so that the focus is back on its button before anything else opens. */
   function choose(then: () => void) {
@@ -48,29 +54,13 @@
   function place(event: ToggleEvent) {
     open = event.newState === 'open'
     if (!open || !menu || !opener) return
+    void moreIcons().then((part) => (extra = part.more))
     hangUnder(menu, opener)
   }
 </script>
 
-{#snippet line(icon: IconName, name: string, chosen: () => void, extra = '')}
-  <li>
-    <button
-      type="button"
-      class={[
-        'flex h-12 w-full items-center gap-3 rounded-2xl px-3.5 text-left font-medium hover:bg-field focus-visible:bg-field',
-        'max-mid:h-16 max-mid:gap-4 max-mid:text-16',
-        extra,
-      ]}
-      onclick={() => choose(chosen)}
-    >
-      <Icon name={icon} size={narrow.current ? 20 : 18} />
-      {name}
-    </button>
-  </li>
-{/snippet}
-
 <!-- Whoever only reads has the attachments and the browser alone, and nothing without either. -->
-{#if app.participates || onattachments || browses}
+{#if app.participates || onattachments || browses || pinnable}
   <span class="flex flex-none" bind:this={opener}>
     <IconButton
       icon="ellipsis"
@@ -82,22 +72,31 @@
   </span>
 {/if}
 
-<Popover {id} style="--width: 224px" sheet bind:element={menu} onbeforetoggle={place}>
-  <ul class="flex flex-col gap-1">
-    {#if onattachments}
-      {@render line('paperclip', t.conversationMenu.attachments(conversation.attachments.length), onattachments)}
-    {/if}
-    {#if app.owns}{@render line('squareTerminal', t.panelNames.terminal, () => app.showPanel('terminal'))}{/if}
-    {#if app.participates}{@render line('appWindow', t.panelNames.preview, () => app.showPanel('preview'))}{/if}
+<Popover {id} style="--width: 260px" sheet bind:element={menu} onbeforetoggle={place}>
+  <ul class="flex flex-col gap-0.5">
     {#if browses}
-      {@render line('globe', t.panelNames.browser, () => (location.hash = browserHref(conversation.id)))}
+      <MenuItem name={t.panelNames.browser} icon="globe" onclick={() => choose(() => (location.hash = browserHref(conversation.id)))} />
+    {/if}
+    {#if app.owns}<MenuItem name={t.panelNames.terminal} icon="squareTerminal" onclick={() => choose(() => app.showPanel('terminal'))} />{/if}
+    {#if app.participates}<MenuItem name={t.panelNames.preview} icon="appWindow" onclick={() => choose(() => app.showPanel('preview'))} />{/if}
+    {#if pinnable}
+      <MenuItem name={t.conversationMenu.pinned} icon={extra?.pin} count={conversation.pins.length || undefined} onclick={() => choose(() => (location.hash = pinsHref(conversation.id)))} />
+    {/if}
+    {#if app.participates && !unsent(conversation)}
+      <MenuItem name={t.conversationMenu.apart} icon={extra?.gitBranch} onclick={() => choose(() => (apart = true))} />
+    {/if}
+    <!-- What is done with the conversation itself comes apart from what is opened beside it. -->
+    {#if onattachments}
+      <MenuItem name={t.conversationMenu.attachments} icon="paperclip" count={conversation.attachments.length || undefined} ruled onclick={() => choose(onattachments)} />
     {/if}
     <!-- One still to be created has nowhere to go to. -->
-    {#if !unsent(conversation)}{@render line('chevronsUpDown', t.conversationMenu.jump, () => (jumping = true))}{/if}
+    {#if !unsent(conversation)}
+      <MenuItem name={t.conversationMenu.jump} icon="chevronsUpDown" ruled={!onattachments} onclick={() => choose(() => (jumping = true))} />
+    {/if}
     {#if app.participates}
-      {@render line('pencil', t.conversationMenu.rename, () => (renaming = true))}
-      {#if folders.length > 0}{@render line('folder', t.conversationMenu.keepIn, () => (moving = true))}{/if}
-      {@render line('trash', t.conversationMenu.remove, () => (removing = true), 'text-red-ink')}
+      <MenuItem name={t.conversationMenu.rename} icon="pencil" onclick={() => choose(() => (renaming = true))} />
+      {#if folders.length > 0}<MenuItem name={t.conversationMenu.keepIn} icon="folder" onclick={() => choose(() => (moving = true))} />{/if}
+      <MenuItem name={t.conversationMenu.remove} icon="trash" danger onclick={() => choose(() => (removing = true))} />
     {/if}
   </ul>
 </Popover>
@@ -106,6 +105,9 @@
   {#await loadLong() then { JumpList }}
     <JumpList {conversation} {opener} onclose={() => (jumping = false)} />
   {/await}
+{/if}
+{#if apart}
+  {#await apartSheet() then { default: ApartSheet }}<ApartSheet {conversation} onclose={() => (apart = false)} />{/await}
 {/if}
 {#if renaming}
   {#await renameDialog() then { default: RenameDialog }}

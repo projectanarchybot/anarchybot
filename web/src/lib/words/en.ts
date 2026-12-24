@@ -54,6 +54,7 @@ const en: Words = {
   waitingForYou: 'waiting for you',
   unread: 'Unread',
   messageOptions: 'Message options',
+  saidOptions: 'Options of what you said',
   spendOf: (month) => `Spent in ${month}`,
   outOf: (limit) => `of ${limit}`,
   estimated: (amount) => `${amount} (estimate)`,
@@ -173,7 +174,9 @@ const en: Words = {
   conversationMenu: {
     keepIn: 'Keep in',
     more: 'More options',
-    attachments: (n) => (n === 0 ? 'Attachments' : `Attachments, ${n}`),
+    attachments: 'Attachments',
+    pinned: 'Pinned messages',
+    apart: 'Question apart',
     addAttachment: 'Attach',
     rename: 'Rename',
     remove: 'Delete conversation',

@@ -30,6 +30,8 @@ pub(crate) enum Verdict {
 
 const READS_ONLY: &str = "This agent only reads. Tell the person what should change instead.";
 const OUTSIDE: &str = "This agent only reads files inside its folder.";
+const UNSEEN: &str = "The person lets you see only some folders, and this is not in one of them. \
+    Do not try to reach it another way: say what you need.";
 
 /// Names that change what runs later, on their own: version control, the settings of the agents
 /// themselves, shells, editors and whatever keeps keys. Compared without regard to case.
@@ -169,6 +171,64 @@ pub(crate) fn judge(
         Action::Connector { .. } => allow_if(autonomy == Autonomy::Act),
         // An address can carry what was read to someone else, and a secret goes with it.
         Action::Fetch { .. } | Action::SecretRequest { .. } | Action::Other => Verdict::Ask,
+    }
+}
+
+/// What stays of a verdict for a bot kept to the folders `seen`. They are compared as they were
+/// chosen, so that a link put later in the place of one leads nowhere. What is in them is read
+/// without asking; what is in none is not seen at all. A command can reach anywhere, so one that
+/// does more than look around waits for the person.
+pub(crate) fn within_seen(
+    seen: &[String],
+    folder: &Path,
+    attached: &Path,
+    action: &Action,
+    verdict: Verdict,
+) -> Verdict {
+    if seen.is_empty() {
+        return verdict;
+    }
+    // Whether a path is in one of them, and there under a name that always asks.
+    let held = |path: &str| {
+        let real = resolve(folder, path)?;
+        seen.iter()
+            .find_map(|one| real.strip_prefix(one).ok())
+            .map(is_protected)
+    };
+    match action {
+        _ if matches!(verdict, Verdict::Refuse(why) if why != OUTSIDE) => verdict,
+        Action::Read { path } | Action::Search { path, .. } => {
+            let pattern = match action {
+                Action::Search { pattern, .. } => pattern.as_deref(),
+                _ => None,
+            };
+            let leaves = pattern.is_some_and(|pattern| !stays_below(pattern));
+            if leaves {
+                return Verdict::Refuse(UNSEEN);
+            }
+            if is_attached(attached, folder, path) {
+                return Verdict::Allow;
+            }
+            match held(path) {
+                None => Verdict::Refuse(UNSEEN),
+                Some(true) => verdict,
+                Some(false) => Verdict::Allow,
+            }
+        }
+        Action::Write { paths } if !paths.iter().all(|path| held(path).is_some()) => {
+            Verdict::Refuse(UNSEEN)
+        }
+        Action::Command {
+            command,
+            cwd,
+            escalated,
+        } if verdict == Verdict::Allow => {
+            let looks = !escalated
+                && (is_harmless(folder, cwd.as_deref().unwrap_or("."), command)
+                    || shows_attached(attached, command));
+            allow_if(looks)
+        }
+        _ => verdict,
     }
 }
 

@@ -4,8 +4,9 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, Attachment, Chosen, Conversation, ConversationId, MessageId, NewMessage, PersonId,
-    Store, StoreError, Trip, attachments, conversations, conversing, turns::enqueue,
+    AgentId, Attachment, Chosen, Conversation, ConversationId, MessageId, ModelChange, NewMessage,
+    PersonId, Store, StoreError, Trip, attachments, conversations, conversing, model_changes, pins,
+    turns::enqueue,
 };
 
 /// Where a person stopped in a conversation that rested.
@@ -28,6 +29,9 @@ pub struct LongView {
     pub from: Option<(ConversationId, String)>,
     /// What left this one to a side subject and came back.
     pub trips: Vec<Trip>,
+    /// The messages pinned in it, the latest said first.
+    pub pins: Vec<MessageId>,
+    pub model_changes: Vec<ModelChange>,
 }
 
 /// A place of a conversation one can jump to: what the person wrote after a pause.
@@ -79,6 +83,8 @@ impl Store {
                 offer,
                 from,
                 trips: conversing::trips(connection, &conversation_id)?,
+                pins: pins::pinned(connection, &conversation_id)?,
+                model_changes: model_changes::of(connection, &conversation_id)?,
             })
         })
         .await
@@ -336,7 +342,7 @@ fn held(
     message_id: &MessageId,
     person: &PersonId,
 ) -> rusqlite::Result<Option<NewMessage>> {
-    let sql = "SELECT m.at, m.text, m.person_id FROM conversations c
+    let sql = "SELECT m.at, m.text, m.person_id, ifnull(m.uses, '[]') FROM conversations c
         JOIN messages m ON m.id = c.offered AND m.conversation_id = c.id
         WHERE c.id = ?1 AND c.offer_open AND m.id = ?2 AND ifnull(m.person_id, 'owner') = ?3";
     connection
@@ -349,6 +355,7 @@ fn held(
                 answered: None,
                 by: row.get(2)?,
                 quotes: Vec::new(),
+                uses: conversations::listed(row, 3)?,
             })
         })
         .optional()

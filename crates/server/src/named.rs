@@ -3,11 +3,12 @@
 //! changed for one nothing has.
 
 use anarchy_store::{
-    AgentId, ApprovalId, AttachmentId, BotList, ConversationId, FlowRunId, FolderId, Named, PageId,
-    ProposalId, RoutineId,
+    AgentId, ApprovalId, AttachmentId, BotList, BotTableId, ConversationId, FlowRunId, FolderId,
+    Named, PageId, ProposalId, RoutineId,
 };
 
 use crate::{
+    inside::InsideCommand,
     team_care::TeamCareCommand,
     wire::{CareCommand, Command, GeneralCommand, MeetingCommand},
 };
@@ -28,6 +29,7 @@ pub(crate) enum Thing<'a> {
     FlowRun(&'a mut FlowRunId),
     Attachment(&'a mut AttachmentId),
     SkillProposal(&'a mut ProposalId),
+    Table(&'a mut BotTableId),
 }
 
 impl Thing<'_> {
@@ -45,6 +47,7 @@ impl Thing<'_> {
             Self::FlowRun(id) => vec![Named::FlowRun((*id).clone())],
             Self::Attachment(id) => vec![Named::Attachment((*id).clone())],
             Self::SkillProposal(id) => vec![Named::SkillProposal((*id).clone())],
+            Self::Table(id) => vec![Named::BotTable((*id).clone())],
         }
     }
 
@@ -60,6 +63,7 @@ impl Thing<'_> {
             Self::FlowRun(id) => **id = FlowRunId::random(),
             Self::Attachment(id) => **id = AttachmentId::random(),
             Self::SkillProposal(id) => **id = ProposalId::random(),
+            Self::Table(id) => **id = BotTableId::random(),
             // Refused whole, and filtered one by one.
             Self::Made(_) | Self::Bots(..) => {}
         }
@@ -130,6 +134,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             Conversation(conversation_id),
         ],
         Command::TeamCare(command) => of_team_care(command),
+        Command::Inside(command) => of_inside(command),
         Command::Watching { conversation_id } => {
             conversation_id.iter_mut().map(Conversation).collect()
         }
@@ -536,6 +541,47 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
     }
 }
 
+/// What is inside a conversation is of who sees it, and what a bot keeps of who uses the bot.
+fn of_inside(command: &mut InsideCommand) -> Vec<Thing<'_>> {
+    use Thing::{Bot, Bots, ChangedBot, Conversation, Made, Table};
+    match command {
+        InsideCommand::Offered { agent_ids } => vec![Bots(agent_ids, None)],
+        InsideCommand::Room { conversation_id }
+        | InsideCommand::SummarizeNow { conversation_id }
+        | InsideCommand::Pins { conversation_id }
+        | InsideCommand::Pin {
+            conversation_id, ..
+        }
+        | InsideCommand::AskApart {
+            conversation_id, ..
+        } => vec![Conversation(conversation_id)],
+        InsideCommand::SetModel {
+            agent_id,
+            conversation_id,
+            ..
+        } => {
+            let mut things = vec![ChangedBot(agent_id)];
+            things.extend(conversation_id.iter_mut().map(Conversation));
+            things
+        }
+        InsideCommand::BotRules { agent_id }
+        | InsideCommand::SetNoticeChoice { agent_id, .. }
+        | InsideCommand::Tables { agent_id } => vec![Bot(agent_id)],
+        InsideCommand::SetBotFolders { agent_id, .. } => vec![ChangedBot(agent_id)],
+        InsideCommand::PutTable { id, agent_id, .. } => {
+            vec![Made(Named::BotTable(id.clone())), Bot(agent_id)]
+        }
+        InsideCommand::Table { id }
+        | InsideCommand::TableCsv { id, .. }
+        | InsideCommand::RemoveTable { id } => vec![Table(id)],
+        InsideCommand::PutRows { table_id, .. } | InsideCommand::RemoveRows { table_id, .. } => {
+            vec![Table(table_id)]
+        }
+        // Its id is of an answer held for who asked, looked up as theirs.
+        InsideCommand::KeepApart { .. } => Vec::new(),
+    }
+}
+
 /// Looking after a bot changes it for everybody who uses it. Only the list is one's own.
 fn of_team_care(command: &mut TeamCareCommand) -> Vec<Thing<'_>> {
     use Thing::{Bot, Bots, ChangedBot, FlowRun};
@@ -674,6 +720,7 @@ mod tests {
         "saveText",
         "restoreText",
         "fileChanges",
+        "keepApart",
     ];
 
     fn carries_an_id(written: &Value) -> bool {

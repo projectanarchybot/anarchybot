@@ -5,9 +5,9 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, ApprovalId, AttachmentId, ConversationId, FlowRunId, FolderId, GroupId, PageId,
-    PersonId, ProposalId, RoleId, RoutineId, SecretId, Sight, SitePasswordId, SkillId, Store,
-    StoreError,
+    AgentId, ApprovalId, AttachmentId, BotTableId, ConversationId, FlowRunId, FolderId, GroupId,
+    PageId, PersonId, ProposalId, RoleId, RoutineId, SecretId, Sight, SitePasswordId, SkillId,
+    Store, StoreError,
 };
 
 /// The one rule of what has an owner, for a query of one table: theirs, or of everybody. The
@@ -57,6 +57,8 @@ pub enum Named {
     FlowRun(FlowRunId),
     Attachment(AttachmentId),
     SkillProposal(ProposalId),
+    /// Of whoever uses the bot that keeps it.
+    BotTable(BotTableId),
 }
 
 /// What a person may do with something.
@@ -249,6 +251,14 @@ fn may(connection: &Connection, person: &PersonId, thing: &Named) -> rusqlite::R
         Named::FlowRun(id) => (of_conversation("flow_runs"), id.as_str()),
         Named::Attachment(id) => (of_conversation("attachments"), id.as_str()),
         Named::Agent(id) => return may_bot(connection, person, id),
+        Named::BotTable(id) => {
+            let sql = "SELECT agent_id FROM bot_tables WHERE id = ?1";
+            let found: Option<AgentId> = connection
+                .prepare_cached(sql)?
+                .query_row([id], |row| row.get(0))
+                .optional()?;
+            return found.map_or(Ok(May::Change), |of| may_bot(connection, person, &of));
+        }
     };
     let seen: Option<bool> = connection
         .prepare_cached(&sql)?

@@ -191,6 +191,7 @@ async fn write(store: &Store, large: &Project, small: &Project) -> Result<()> {
         answered: None,
         by: None,
         quotes: Vec::new(),
+        uses: Vec::new(),
     };
     let mut conversations = Vec::new();
     for number in 0..CONVERSATIONS {

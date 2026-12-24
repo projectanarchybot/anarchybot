@@ -15,8 +15,9 @@
   import Spinner from '../ui/Spinner.svelte'
   import { doing } from './describe'
 
-  type Props = { steps: Step[]; spent?: AnswerTimes }
-  let { steps, spent }: Props = $props()
+  /** `opened`: asked for, so a phone does not fold them again. */
+  type Props = { steps: Step[]; spent?: AnswerTimes; opened?: boolean }
+  let { steps, spent, opened = false }: Props = $props()
 
   const app = useApp()
 
@@ -58,7 +59,7 @@
 {/snippet}
 
 {#if narrow.current && steps.length > 1 && last}
-  <details class="group rounded-[18px] surface px-3.5">
+  <details class="group rounded-[18px] surface px-3.5" open={opened}>
     <summary class="flex h-12 cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
       {@render mark(last.status)}
       <span class="min-w-0 flex-1 truncate">{t.stepsDone(steps.length)}</span>

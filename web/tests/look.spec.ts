@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Doing, Workspace } from '../src/lib/protocol'
 import { botList, contacts, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
 import { pictureFillsRoom } from './browserPicture'
-import { openPanel } from './conversationMenu'
+import { askApart, nameButton, openModels, openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
 import { atCareHour, atDrawingHour, atMeetingDay } from './drawingDay'
 import { Server, showCart, workspace } from './imitated'
@@ -201,7 +201,7 @@ const lastDay = async (page: Page) => {
 
 /** On a phone the steps are closed until touched. */
 const timeShown = async (page: Page) => {
-  if ((page.viewportSize()?.width ?? 0) < 500) await page.getByText('3 passos').click()
+  await page.getByRole('button', { name: 'Pensou por' }).click()
   await expect(page.getByText(/^Levou /)).toBeVisible()
 }
 
@@ -1211,6 +1211,69 @@ screens.push(
     { name: 'celular-equipe-pausar', path: '#/conversas', size: phone, prepare: careMenu('Pausar') },
     { name: 'celular-equipe-aposentar', path: '#/agentes/rui', size: phone, prepare: retireDialog },
   ].map((screen): Screen => ({ ...screen, path: `/?scene=care${screen.path}`, setup: atDrawingHour })),
+)
+
+/** What is inside a conversation and what a bot keeps there, as their drawings show it. */
+const nameMenu = async (page: Page) => {
+  await nameButton(page).click()
+  await expect(page.getByRole('button', { name: /^Modelo / })).toBeVisible()
+}
+const modelList = async (page: Page) => {
+  const models = await openModels(page)
+  await expect(models.getByRole('radio', { name: /^Opus/ })).toBeEnabled()
+}
+const modelChanged = async (page: Page) => {
+  await modelList(page)
+  await page.getByRole('radio', { name: /^Opus/ }).check()
+  // The models close, and on a computer the menu they hang beside closes after.
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Nina agora usa')).toBeVisible()
+}
+const plusMenu = async (page: Page) => {
+  await press(page, 'Anexar arquivo')
+  await expect(page.getByRole('button', { name: /^Espaço da conversa/ })).toBeVisible()
+}
+const inPlus = (name: string | RegExp) => async (page: Page) => {
+  await plusMenu(page)
+  await press(page, name)
+  await expect(page.getByRole('dialog')).toBeVisible()
+}
+const askedApart = async (page: Page) => {
+  const aside = await askApart(page, 'Ela atende por convênio?')
+  await expect(aside.getByRole('button', { name: 'Pôr na conversa' })).toBeVisible()
+}
+const botDetails = async (page: Page) => {
+  const phoneSized = page.viewportSize()!.width < 820
+  await nameMenu(page)
+  await press(page, phoneSized ? 'Detalhes' : 'Detalhes de Nina')
+  await expect(page.getByRole('button', { name: 'Avisar sobre O que me espera' })).toBeVisible()
+}
+
+screens.push(
+  ...[
+    { name: 'conversa-por-dentro', path: 'conversa/dentista' },
+    { name: 'conversa-assuntos', path: 'conversa/dentista', prepare: nameMenu },
+    { name: 'conversa-modelo', path: 'conversa/dentista', prepare: modelList },
+    { name: 'conversa-modelo-depois', path: 'conversa/dentista', prepare: modelChanged },
+    { name: 'conversa-mais', path: 'conversa/dentista', prepare: plusMenu },
+    { name: 'conversa-usar', path: 'conversa/dentista', prepare: inPlus('Usar habilidade ou app') },
+    { name: 'conversa-espaco', path: 'conversa/dentista', prepare: inPlus(/^Espaço da conversa/) },
+    { name: 'conversa-a-parte', path: 'conversa/dentista', prepare: askedApart },
+    { name: 'conversa-fixadas', path: 'fixadas/dentista', prepare: appears('heading', 'Fixadas') },
+    { name: 'conversa-acontecido', path: 'conversa/contas', prepare: (page: Page) => expect(page.getByText('Pensou por')).toBeVisible() },
+    { name: 'assuntos', path: 'assuntos/nina', prepare: (page: Page) => expect(page.getByRole('heading', { name: 'Assuntos', level: 1 })).toBeVisible() },
+    { name: 'bot-detalhes', path: 'conversa/dentista', prepare: botDetails },
+    { name: 'tabelas', path: 'tabelas/nina', prepare: (page: Page) => expect(page.getByRole('link', { name: /Gastos da casa/ })).toBeVisible() },
+    { name: 'tabela', path: 'tabela/gastos', prepare: (page: Page) => expect(page.getByRole('cell', { name: 'Internet' })).toBeVisible() },
+  ].flatMap((screen): Screen[] => {
+    const shown = { ...screen, path: `/?scene=inside#/${screen.path}`, setup: atCareHour }
+    return [shown, { ...shown, name: `celular-${screen.name}`, size: phone }]
+  }),
+  ...[
+    { name: 'tablet-conversa-modelo', prepare: modelList },
+    { name: 'tablet-bot-detalhes', prepare: botDetails },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=inside#/conversa/dentista', setup: atCareHour, size: tablet })),
 )
 
 /** The meeting of a group: marked, going on and ended, as the drawings show it. */

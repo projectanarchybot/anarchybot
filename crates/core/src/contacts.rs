@@ -1,7 +1,7 @@
 //! What each person does with their own contacts: turning off the notices of a bot or a group,
 //! and keeping bots in folders. Nothing of it changes what another person sees.
 
-use anarchy_store::{AgentId, FolderId, MutedKind, PersonId};
+use anarchy_store::{About, AgentId, FolderId, MutedKind, PersonId};
 use jiff::{Timestamp, tz::TimeZone};
 use serde::Deserialize;
 
@@ -62,6 +62,37 @@ impl Core {
             None => None,
         };
         let changed = self.inner.store.mute(person.clone(), kind, id, off).await?;
+        self.tell_arranged(person, changed).await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn notice_choice(
+        &self,
+        person: PersonId,
+        agent_id: AgentId,
+    ) -> Result<About, CoreError> {
+        let store = &self.inner.store;
+        Ok(store.notice_choice(person, agent_id, now()).await?)
+    }
+
+    /// Chooses what a person is told of a bot. A request for permission is told whatever it is.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_notice_choice(
+        &self,
+        person: PersonId,
+        agent_id: AgentId,
+        about: About,
+    ) -> Result<(), CoreError> {
+        let _arranging = self.inner.arranging.lock().await;
+        let store = &self.inner.store;
+        let changed = store
+            .set_notice_choice(person.clone(), agent_id, about)
+            .await?;
         self.tell_arranged(person, changed).await
     }
 

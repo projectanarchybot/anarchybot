@@ -10,8 +10,13 @@ export type Route =
   | { page: 'call'; id: string }
   /** Where the meeting of a group is marked; `id` is the conversation. */
   | { page: 'meeting'; id: string }
-  /** `made` shows what the bot of `id` already made, in place of its profile. */
-  | { page: 'agents'; id?: string; suggestedName?: string; made?: true }
+  /** `made` shows what the bot of `id` already made, in place of its profile; `part` comes into sight on it. */
+  | { page: 'agents'; id?: string; suggestedName?: string; made?: true; part?: string }
+  /** The subjects of the bot of `id`, and its tables. */
+  | { page: 'subjects' | 'tables'; id: string }
+  /** The pinned messages of the conversation of `id`. */
+  | { page: 'pins'; id: string }
+  | { page: 'table'; id: string }
   /** The pages the bots keep: `id` is absent on the list alone. */
   | { page: 'paginas'; id?: string }
   /** `id` is absent on the list alone and `NEW_ROUTINE_ID` on the form of a new one. */
@@ -135,6 +140,11 @@ const SKILL_MODES = { open: 'abrir', change: 'mudar' } as const
 export const skillHref = (id: string, mode?: keyof typeof SKILL_MODES): string =>
   `${SKILLS}/${encodeURIComponent(id)}` + (mode ? `/${SKILL_MODES[mode]}` : '')
 export const agentHref = (id: string): string => `${AGENTS}/${encodeURIComponent(id)}`
+export const agentPartHref = (id: string, part: string): string => `${agentHref(id)}?parte=${part}`
+export const subjectsHref = (agentId: string): string => `#/assuntos/${encodeURIComponent(agentId)}`
+export const pinsHref = (conversationId: string): string => `#/fixadas/${encodeURIComponent(conversationId)}`
+export const tablesHref = (agentId: string): string => `#/tabelas/${encodeURIComponent(agentId)}`
+export const tableHref = (id: string): string => `#/tabela/${encodeURIComponent(id)}`
 export const madeHref = (agentId: string): string => `${agentHref(agentId)}/feito`
 export const CHART = agentHref(CHART_ID)
 /** The form of a new agent, with the name the person was looking for. */
@@ -143,6 +153,11 @@ export const newAgentHref = (name = ''): string => agentHref(NEW_AGENT_ID) + (na
 export function readRoute(hash: string): Route {
   const conversation = /^#\/conversa\/(.+)$/.exec(hash)?.[1]
   if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation) }
+  const [, inside, of] = /^#\/(assuntos|fixadas|tabelas|tabela)\/(.+)$/.exec(hash) ?? []
+  if (inside && of) {
+    const page = ({ assuntos: 'subjects', fixadas: 'pins', tabelas: 'tables', tabela: 'table' } as const)[inside as 'assuntos' | 'fixadas' | 'tabelas' | 'tabela']
+    return { page, id: decodeURIComponent(of) }
+  }
   const browser = /^#\/navegador\/(.+)$/.exec(hash)?.[1]
   if (browser) return { page: 'browser', id: decodeURIComponent(browser) }
   const call = /^#\/ligacao\/(.+)$/.exec(hash)?.[1]
@@ -191,10 +206,10 @@ export function readRoute(hash: string): Route {
   }
   const settings = /^#\/configuracoes(?:\/(.+))?$/.exec(hash)
   if (settings) return { page: 'settings', group: SETTINGS_GROUPS.find((group) => group === settings[1]) }
-  const agents = /^#\/agentes(?:\/([^/?]+)(\/feito)?)?(?:\?nome=(.*))?$/.exec(hash)
+  const agents = /^#\/agentes(?:\/([^/?]+)(\/feito)?)?(?:\?(?:nome=(.*)|parte=(\w+)))?$/.exec(hash)
   if (!agents) return { page: 'home' }
-  const [, id, made, name] = agents
-  const asked = { page: 'agents' as const, id: id && decodeURIComponent(id), suggestedName: name && decodeURIComponent(name) }
+  const [, id, made, name, part] = agents
+  const asked = { page: 'agents' as const, id: id && decodeURIComponent(id), suggestedName: name && decodeURIComponent(name), ...(part && { part }) }
   return made ? { ...asked, made: true } : asked
 }
 

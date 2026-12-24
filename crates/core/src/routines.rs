@@ -479,7 +479,12 @@ impl Inner {
         let agent = agents.into_iter().find(|agent| agent.id == *agent_id);
         let project = projects.into_iter().find(|one| one.id == *project_id);
         let own = agent.and_then(|agent| agent.profile.folder);
-        Ok(own.or_else(|| project.map(|project| project.path)))
+        let Some(folder) = own.or_else(|| project.map(|project| project.path)) else {
+            return Ok(None);
+        };
+        Ok(Some(
+            self.store.kept_folder(agent_id.clone(), folder).await?,
+        ))
     }
 
     /// When a routine runs next, from now.
@@ -659,6 +664,7 @@ fn firing(
             answered: None,
             by: None,
             quotes: Vec::new(),
+            uses: Vec::new(),
         },
         conversation_id: ConversationId::random(),
         next,

@@ -64,6 +64,7 @@ fn message(text: &str) -> NewMessage {
         answered: None,
         by: None,
         quotes: Vec::new(),
+        uses: Vec::new(),
     }
 }
 
@@ -71,6 +72,8 @@ const SIX_HOURS: i64 = 6 * 60 * 60 * 1000;
 
 fn end(text: &str, result: TurnResult) -> TurnEnd {
     TurnEnd {
+        context: 0,
+        window: 0,
         at: 20,
         text: text.to_owned(),
         result,
@@ -735,6 +738,30 @@ async fn a_request_nobody_answered_expires() -> Result<()> {
     assert_eq!(fixture.states().await?, [TurnState::Stopped]);
     assert_eq!(fixture.next().await?, None);
     assert!(!fixture.allowed("make").await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_pinned_message_that_is_erased_leaves_the_list() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let id = fixture.conversation.id.clone();
+    let turn = fixture.writing("meio").await?;
+    let answer = turn.answer.id.clone();
+    let owner = PersonId::owner();
+    let pinned = fixture
+        .store
+        .pin(id.clone(), answer.clone(), owner, true, 15)
+        .await?;
+    assert_eq!(pinned, [answer]);
+
+    // Answered anew, each by itself, the one answer is taken away.
+    let parted = vec![(turn.id, false)];
+    fixture
+        .store
+        .part_ways(parted, Usage::default(), 20)
+        .await?;
+
+    assert_eq!(fixture.store.pins(id).await?, []);
     Ok(())
 }
 
