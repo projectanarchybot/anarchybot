@@ -190,6 +190,8 @@ fn filled(path: &str, values: &Value) -> Result<String, &'static str> {
             .and_then(Value::as_str)
             .ok_or("a value of the path is missing")?;
         let plain = (1..=LONGEST_GAP).contains(&value.len())
+            // A step, refused wherever the gap is.
+            && !matches!(value, "." | "..")
             && value
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || b"._~-".contains(&byte));
