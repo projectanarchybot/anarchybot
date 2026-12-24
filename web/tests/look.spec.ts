@@ -612,6 +612,8 @@ function callScreens(): Screen[] {
         await answered(page)
         await press(page, 'Mostrar a tela')
         await expect(page.getByText('Você está mostrando a tela')).toBeVisible()
+        // With motion reduced a colour takes a few frames to reach what is inside the lit button.
+        await expect(page.getByRole('button', { name: 'Mostrar a tela' }).locator('svg')).toHaveCSS('color', 'rgb(16, 18, 20)')
       },
     },
     { name: 'call-part', path: '/?scene=still&voice=old&call=listening#/conversa/presente', prepare: opening('Ligar') },
