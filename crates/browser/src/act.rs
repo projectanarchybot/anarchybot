@@ -375,12 +375,14 @@ pub(crate) async fn perform(
             open(on, url).await?
         }
         Request::Read { part } => at_now(on, "The page now:", Some(*part)).await?,
+        // Of the bot's own browser: a tab that was given is never handed over.
         Request::HandOver { .. } => {
-            let ours = match on {
-                Surface::Own(_) => "The person gave the browser back. The page now:",
-                Surface::Given(_) => "The person did their part. The page now:",
-            };
-            at_now(on, ours, Some(1)).await?
+            at_now(
+                on,
+                "The person gave the browser back. The page now:",
+                Some(1),
+            )
+            .await?
         }
         Request::Back {} => back(on).await?,
         Request::Scroll { direction } => scroll(on, *direction).await?,

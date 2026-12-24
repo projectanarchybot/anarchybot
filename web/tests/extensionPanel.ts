@@ -18,12 +18,13 @@ const READING: ExtensionTold = { type: 'doing', activity: { agentId: 'rui', stat
  * The panel with a browser and a server both made up: the browser shows one tab, at `url` once
  * the person gave it, and the server answers as the real one does.
  */
-export async function imitatedPanel(page: Page, { linked = true, url = 'https://cinema.exemplo.com/horarios' as string | undefined } = {}): Promise<Imitated> {
+export async function imitatedPanel(page: Page, { linked = true, url = 'https://cinema.exemplo.com/horarios' as string | null } = {}): Promise<Imitated> {
   await page.addInitScript(
     ({ linked, url }) => {
       const kept: Record<string, unknown> = linked ? { server: location.origin, key: 'k' } : {}
       const quiet = { addListener() {}, removeListener() {} }
-      const tab = { id: 7, windowId: 1, active: true, incognito: false, status: 'complete', title: 'Horários', url }
+      // A tab that was not given says no address.
+      const tab = { id: 7, windowId: 1, active: true, incognito: false, status: 'complete', title: 'Horários', url: url ?? undefined }
       Object.assign(window, {
         chrome: {
           runtime: { id: 'imitated', onMessage: quiet, sendMessage: async () => {} },

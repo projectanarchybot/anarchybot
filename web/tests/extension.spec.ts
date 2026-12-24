@@ -64,7 +64,7 @@ test('does what the server asks of the tab, and says when the bot is done', asyn
 
 for (const [what, url, says] of [
   ['a bank', 'https://www.itau.com.br/conta', 'Nenhum bot entra nesta página.'],
-  ['a tab not given', undefined, 'Para dar esta aba, clique no ícone do anarchy.'],
+  ['a tab not given', null, 'Para dar esta aba, clique no ícone do anarchy.'],
 ] as const) {
   test(`gives nothing of ${what}`, async ({ page }) => {
     await imitatedPanel(page, { url })

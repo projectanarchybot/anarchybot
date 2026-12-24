@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, type BuildOptions, type Plugin } from 'vite'
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)))
 
@@ -36,6 +36,13 @@ const asWritten: Plugin = {
  */
 export default defineConfig(({ mode }) => {
   const page = mode === 'page'
+  const rolldownOptions: BuildOptions['rolldownOptions'] = page
+    ? { input: '../extension/page.ts', output: { format: 'iife', entryFileNames: '[name].js' } }
+    : {
+        input: ['panel.html', 'options.html', '../extension/background.ts'],
+        // The manifest names the worker.
+        output: { entryFileNames: ({ name }) => (name === 'background' ? '[name].js' : 'assets/[name]-[hash].js') },
+      }
   return {
     plugins: [asFunction, ...(page ? [] : [svelte(), tailwindcss(), asWritten])],
     publicDir: false,
@@ -46,13 +53,7 @@ export default defineConfig(({ mode }) => {
       target: 'chrome120',
       modulePreload: false,
       reportCompressedSize: false,
-      rolldownOptions: page
-        ? { input: { page: '../extension/page.ts' }, output: { format: 'iife', entryFileNames: '[name].js' } }
-        : {
-            input: { panel: 'panel.html', options: 'options.html', background: '../extension/background.ts' },
-            // The manifest names the worker.
-            output: { entryFileNames: ({ name }) => (name === 'background' ? '[name].js' : 'assets/[name]-[hash].js') },
-          },
+      rolldownOptions,
     },
   }
 })

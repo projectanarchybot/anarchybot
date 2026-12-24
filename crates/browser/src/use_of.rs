@@ -22,6 +22,10 @@ use crate::{
 
 /// How long where it is about to act shows before it acts.
 const POINTING: Duration = Duration::from_millis(400);
+/// Of the tab the person gave: no window of the program shows it, so nothing is handed over.
+const THEIRS: &str = "Nothing was done: passwords, codes, payments and whatever else only the \
+    person does are done by them, in their own tab. Do not hand a browser over: say in your answer \
+    what they are to do there, and go on once they say it is done.";
 const NO_PAGE: &str = "There is no page open. Open an address first.";
 const TAKEN: &str = "The person took the browser over and did things in it, so nothing was done. \
     Read the page again before going on.";
@@ -70,7 +74,12 @@ impl Browsers {
                 Ok(found) => found,
                 Err(_) => unread(using).await,
             };
-            return of_new_site(found, &tab.sites());
+            let mut found = of_new_site(found, &tab.sites());
+            // What only the person does asks nothing here: they are told in the answer.
+            if found.needs == Needs::Person {
+                found.needs = Needs::Nothing;
+            }
+            return found;
         }
         let window = self.window(&using.conversation);
         let shown = window.shown_to(using);
@@ -267,6 +276,9 @@ async fn on_tab(tab: &Tab, using: &Use, allowed: Allowed<'_>) -> Done {
         let now = of_new_site(now, &tab.sites());
         if let Some(why) = refused(&now, &allowed, using) {
             return Ok(Done::failed(why));
+        }
+        if now.needs == Needs::Person {
+            return Ok(Done::failed(THEIRS));
         }
         if let Some(site) = now.site {
             tab.allow(site);

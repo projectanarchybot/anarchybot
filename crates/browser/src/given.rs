@@ -592,7 +592,13 @@ mod tests {
             submit: false,
         };
         let (needs, written) = run(&browsers, write).await;
-        ensure!(needs == Needs::Person && !written.ok, "{}", written.text);
+        // Nothing is asked: there is no window of the program to hand over to the person.
+        ensure!(needs == Needs::Nothing && !written.ok, "{}", written.text);
+        ensure!(
+            written.text.contains("in their own tab"),
+            "{}",
+            written.text
+        );
         Ok(())
     }
 

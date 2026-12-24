@@ -74,7 +74,11 @@ async function codeFrom(page: Page): Promise<string> {
 async function linkedPanel(page: Page, server: RealServer, context: BrowserContext, id: string): Promise<Page> {
   const code = await codeFrom(page)
   const panel = await context.newPage()
+  // What goes wrong in the panel is said with the test: its context leaves no trace.
+  panel.on('pageerror', (error) => console.log(`panel: ${error}`))
+  panel.on('console', (message) => console.log(`panel: ${message.text()}`))
   await panel.goto(`chrome-extension://${id}/panel.html`)
+  await expect(panel.locator('body')).toContainText('Ligar ao anarchy')
   await panel.getByRole('textbox', { name: 'Endereço' }).fill(new URL(server.link).origin)
   await panel.getByRole('textbox', { name: 'Código' }).fill(code)
   await press(panel, 'Ligar')
@@ -109,6 +113,12 @@ async function giveTab(page: Page, server: RealServer, { context, id, trigger }:
   return { tab, panel }
 }
 
+/** Asks for something that only ends when it is stopped, and waits for the bot to be in the tab. */
+async function slowlyIn(panel: Page): Promise<void> {
+  await ask(panel, 'slow')
+  await expect(bar(panel)).toBeVisible()
+}
+
 test('the bot reads and acts in the tab given, and never in a password nor another site', async ({ page, server, browser2, sites }) => {
   const { tab, panel } = await giveTab(page, server, browser2, sites.shop)
   await ask(panel, 'all on "Ver horários" browser_click {} && tool browser_read {} && on "Senha" browser_type {"text":"abc"}')
@@ -117,18 +127,17 @@ test('the bot reads and acts in the tab given, and never in a password nor anoth
   const answer = page.locator('article').last()
   await expect(answer).toContainText('Aberto das 9 às 18')
   await expect(answer).not.toContainText('SEGREDO DO QUADRO')
-  await expect(answer).toContainText('error:')
+  // What only the person types is left to them, in their own tab: no window of the program is asked for.
+  await expect(answer).toContainText('in their own tab')
   await expect(tab.locator('input[type=password]')).toHaveValue('')
 })
 
 test('the person takes the tab back in the middle of an action, or by using the page', async ({ page, server, browser2, sites }) => {
   const { tab, panel } = await giveTab(page, server, browser2, sites.shop)
-  await ask(panel, 'slow')
-  await expect(bar(panel)).toBeVisible()
+  await slowlyIn(panel)
   await press(panel, 'Assumir')
   await expect(bar(panel)).toHaveCount(0)
-  await ask(panel, 'slow')
-  await expect(bar(panel)).toBeVisible()
+  await slowlyIn(panel)
   // The bar the page draws is the page: pressing it is using the page.
   await tab.getByRole('button', { name: 'Assumir' }).click()
   await expect(bar(panel)).toHaveCount(0)
@@ -136,14 +145,12 @@ test('the person takes the tab back in the middle of an action, or by using the 
 
 test('the tab that goes to another site, or is closed, is no longer the bot’s', async ({ page, server, browser2, sites }) => {
   const { tab, panel } = await giveTab(page, server, browser2, sites.shop)
-  await ask(panel, 'slow')
-  await expect(bar(panel)).toBeVisible()
+  await slowlyIn(panel)
   await tab.goto(sites.other)
   await expect(bar(panel)).toHaveCount(0)
   await tab.goto(sites.shop)
   await browser2.trigger(tab)
-  await ask(panel, 'slow')
-  await expect(bar(panel)).toBeVisible()
+  await slowlyIn(panel)
   await tab.close()
   await expect(panel.getByText('Nina está')).toHaveCount(0)
 })
@@ -164,8 +171,7 @@ test('a server that goes and comes back, and a device ended in "Acesso"', async 
 
 test('a second window takes the tab from the first', async ({ page, server, browser2, sites }) => {
   const { panel } = await giveTab(page, server, browser2, sites.shop)
-  await ask(panel, 'slow')
-  await expect(bar(panel)).toBeVisible()
+  await slowlyIn(panel)
   const session = await browser2.context.browser()!.newBrowserCDPSession()
   const opened = browser2.context.waitForEvent('page')
   await session.send('Target.createTarget', { url: sites.other, newWindow: true })
@@ -175,7 +181,6 @@ test('a second window takes the tab from the first', async ({ page, server, brow
   await second.goto(`chrome-extension://${browser2.id}/panel.html`)
   await tab.bringToFront()
   await browser2.trigger(tab)
-  await ask(second, 'slow')
-  await expect(bar(second)).toBeVisible()
+  await slowlyIn(second)
   await expect(bar(panel)).toHaveCount(0)
 })
