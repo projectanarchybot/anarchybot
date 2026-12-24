@@ -481,7 +481,7 @@ fn read_former(row: &Row<'_>, first: usize) -> rusqlite::Result<Former> {
 /// One sentence, when the person sees it.
 pub(crate) fn fact(
     connection: &Connection,
-    sight: Option<&PersonId>,
+    sight: Option<&crate::PersonId>,
     id: &str,
 ) -> rusqlite::Result<Option<Fact>> {
     let mine = access::seen("n", 1);

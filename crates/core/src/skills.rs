@@ -5,7 +5,7 @@ pub(crate) mod import;
 pub(crate) mod proof;
 pub(crate) mod tools;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anarchy_store::{
     ProposalId, Sight, Skill, SkillDraft, SkillFile, SkillId, SkillVersion, SkillsOverview,
@@ -113,12 +113,7 @@ impl Core {
     ///
     /// Fails when it is not a folder that can be read.
     pub async fn read_skill_folder(&self, folder: &str) -> Result<Vec<FoundSkill>, CoreError> {
-        let folder = PathBuf::from(folder);
-        if !folder.is_absolute() {
-            return Err(CoreError::Folder);
-        }
-        let read = tokio::task::spawn_blocking(move || import::read_folder(&folder)).await;
-        read.map_err(|_| CoreError::Folder)?
+        of_folder(folder, import::read_folder).await
     }
 
     /// Keeps the files that come with the skill of a folder, to be saved with it.
@@ -127,18 +122,26 @@ impl Core {
     ///
     /// Fails when the folder has no skill, or a file cannot be read or kept.
     pub async fn keep_skill_folder_files(&self, folder: &str) -> Result<Vec<SkillFile>, CoreError> {
-        let folder = PathBuf::from(folder);
-        if !folder.is_absolute() {
-            return Err(CoreError::Folder);
-        }
-        let read = tokio::task::spawn_blocking(move || import::read_files(&folder)).await;
         let mut kept = Vec::new();
-        for (name, data) in read.map_err(|_| CoreError::Folder)?? {
+        for (name, data) in of_folder(folder, import::read_files).await? {
             let name = attachments::shown(&name);
             kept.push(self.inner.store.keep_skill_file(name, data, now()).await?);
         }
         Ok(kept)
     }
+}
+
+/// Reads something of a folder of this computer, off the threads that serve.
+async fn of_folder<T: Send + 'static>(
+    folder: &str,
+    read: fn(&Path) -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    let folder = PathBuf::from(folder);
+    if !folder.is_absolute() {
+        return Err(CoreError::Folder);
+    }
+    let done = tokio::task::spawn_blocking(move || read(&folder)).await;
+    done.map_err(|_| CoreError::Folder)?
 }
 
 /// The draft as it is kept.

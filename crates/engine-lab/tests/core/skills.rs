@@ -45,6 +45,14 @@ async fn uses(team: &Team, id: &SkillId) -> Result<u32> {
     Ok(team.core.skill(id.clone()).await?.card.uses)
 }
 
+/// A team of one that knows the skill "Pix".
+async fn knowing_pix() -> Result<(Team, AgentId, SkillDraft)> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let skill = draft("Pix", "texto", &[&nina]);
+    save(&team, &skill, None).await?;
+    Ok((team, nina, skill))
+}
+
 #[tokio::test]
 async fn an_agent_is_told_of_its_own_skills_and_reads_only_those() -> Result<()> {
     for engine in ENGINES {
@@ -83,9 +91,7 @@ async fn an_agent_is_told_of_its_own_skills_and_reads_only_those() -> Result<()>
 
 #[tokio::test]
 async fn a_skill_counts_once_for_each_turn_that_reads_it() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let skill = draft("Pix", "texto", &[&nina]);
-    save(&team, &skill, None).await?;
+    let (team, nina, skill) = knowing_pix().await?;
     assert_eq!(uses(&team, &skill.id).await?, 0);
 
     let id = converse_and_wait(&team, &nina, &read("Pix")).await?;
@@ -265,9 +271,7 @@ async fn skills_are_read_from_a_folder_without_following_what_leads_out() -> Res
 
 #[tokio::test]
 async fn a_skill_with_no_files_reads_as_its_text_and_examples_weigh_nothing() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let skill = draft("Pix", "texto", &[&nina]);
-    save(&team, &skill, None).await?;
+    let (team, nina, skill) = knowing_pix().await?;
     let first = converse_and_wait(&team, &nina, "told").await?;
     let before = last_text(&team, &first).await?;
     let example = ExampleId::random();

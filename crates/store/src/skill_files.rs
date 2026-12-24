@@ -124,10 +124,15 @@ pub(crate) fn described(connection: &Connection, ids: &str) -> rusqlite::Result<
             Ok(SkillFile {
                 id: row.get(0)?,
                 name: row.get(1)?,
-                bytes: row.get(2)?,
+                bytes: weight_in(row, 2)?,
             })
         })?
         .collect()
+}
+
+/// The length of a file, which is far under what 32 bits hold.
+fn weight_in(row: &Row<'_>, column: usize) -> rusqlite::Result<u64> {
+    row.get::<_, u32>(column).map(u64::from)
 }
 
 /// The `files` column that says a skill has these, when a skill may have them.
@@ -135,12 +140,13 @@ pub(crate) fn column(connection: &Connection, ids: &[SkillFileId]) -> Result<Str
     if ids.len() > MOST_SKILL_FILES {
         return Err(StoreError::NoRoom("files in a skill"));
     }
+    let named = ids.len();
     let ids = serde_json::to_string(ids).map_err(|_| StoreError::Damaged)?;
     let found = described(connection, &ids)?;
-    // One that is not there, or named twice, makes the two counts differ.
-    let sql = "SELECT count(DISTINCT value) = ?2 AND count(*) = ?2 FROM json_each(?1)";
-    let whole: bool = connection.query_row(sql, params![ids, found.len()], |row| row.get(0))?;
-    if !whole {
+    let sql = "SELECT count(DISTINCT value) = count(*) FROM json_each(?1)";
+    let once: bool = connection.query_row(sql, [&ids], |row| row.get(0))?;
+    // One that is not there is not found, and none may be named twice.
+    if !once || found.len() != named {
         return Err(StoreError::NotFound("file"));
     }
     if found.iter().map(|file| file.bytes).sum::<u64>() > MOST_SKILL_BYTES {
@@ -164,7 +170,7 @@ pub(crate) fn of_both(
     let (mut ids, mut weight) = (Vec::new(), 0);
     while let Some(row) = rows.next()? {
         let id: SkillFileId = row.get(0)?;
-        let bytes: u64 = row.get(1)?;
+        let bytes = weight_in(row, 1)?;
         if ids.len() < MOST_SKILL_FILES && weight + bytes <= MOST_SKILL_BYTES && !ids.contains(&id)
         {
             weight += bytes;

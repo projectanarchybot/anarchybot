@@ -59,18 +59,9 @@ pub(crate) async fn keep_document(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    if let Some(refusal) = refused(&app, declared(&headers)).await {
-        return refusal;
-    }
-    let kept = async {
-        let mut upload = app.core.upload_document(&name, who.person).await?;
-        if !take(&mut upload, body).await? {
-            return Ok(None);
-        }
-        let item = app.core.keep_upload(upload).await?;
-        Ok(Some(json(&item)?))
-    };
-    answer(kept.await)
+    let upload = app.core.upload_document(&name, who.person);
+    let keep = |upload| app.core.keep_upload(upload);
+    keep_sent(&app, &headers, body, upload, keep).await
 }
 
 /// A file on its way to a skill, kept until one is saved with it.
@@ -81,16 +72,28 @@ pub(crate) async fn keep_skill_file(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    if let Some(refusal) = refused(&app, declared(&headers)).await {
+    let upload = app.core.upload_skill_file(&name, who.person);
+    let keep = |upload| app.core.keep_skill_file(upload);
+    keep_sent(&app, &headers, body, upload, keep).await
+}
+
+/// Receives a file that comes by itself and keeps it as `keep` says, telling what was made.
+async fn keep_sent<T: Serialize, F: Future<Output = Result<T, CoreError>>>(
+    app: &App,
+    headers: &HeaderMap,
+    body: Body,
+    upload: impl Future<Output = Result<Upload, CoreError>>,
+    keep: impl FnOnce(Upload) -> F,
+) -> Response {
+    if let Some(refusal) = refused(app, declared(headers)).await {
         return refusal;
     }
     let kept = async {
-        let mut upload = app.core.upload_skill_file(&name, who.person).await?;
+        let mut upload = upload.await?;
         if !take(&mut upload, body).await? {
             return Ok(None);
         }
-        let file = app.core.keep_skill_file(upload).await?;
-        Ok(Some(json(&file)?))
+        Ok(Some(json(&keep(upload).await?)?))
     };
     answer(kept.await)
 }
