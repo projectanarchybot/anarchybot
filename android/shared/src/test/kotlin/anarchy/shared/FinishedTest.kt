@@ -5,13 +5,13 @@ import anarchy.shared.contract.Agent
 import anarchy.shared.contract.ConversationSummary
 import anarchy.shared.contract.Live
 import anarchy.shared.contract.Workspace
-import anarchy.shared.state.Place
+import anarchy.shared.state.Finished
 import anarchy.shared.state.finished
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FinishedTest {
-    private val bot = Place("c", "b")
+    private val bot = Finished("c", "b")
 
     private fun team(
         freeSince: Long?,
@@ -40,9 +40,9 @@ class FinishedTest {
 
     @Test
     fun whatThePersonSaysAndWhatGoesOnAreNotAnEnd() {
-        assertEquals(emptySet<Place>(), finished(team(5, 5), team(5, 8)))
-        assertEquals(emptySet<Place>(), finished(team(5, 5), team(5, 8, working = true)))
-        assertEquals(emptySet<Place>(), finished(team(5, 5, working = true), team(9, 9, working = true)))
-        assertEquals(emptySet<Place>(), finished(team(9, 9), team(9, 9)))
+        assertEquals(emptySet<Finished>(), finished(team(5, 5), team(5, 8)))
+        assertEquals(emptySet<Finished>(), finished(team(5, 5), team(5, 8, working = true)))
+        assertEquals(emptySet<Finished>(), finished(team(5, 5, working = true), team(9, 9, working = true)))
+        assertEquals(emptySet<Finished>(), finished(team(9, 9), team(9, 9)))
     }
 }
