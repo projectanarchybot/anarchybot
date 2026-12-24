@@ -1,5 +1,7 @@
 //! What the bots learn by themselves from conversations that went quiet, and from the skills.
 
+use std::io::Write;
+
 use anarchy_core::{Pace, SkillVerdict};
 use anarchy_store::{FolderId, Proposal, QUIET_AFTER, READINGS_A_DAY, SkillFindingKind};
 use serde_json::json;
@@ -269,7 +271,11 @@ async fn a_day_has_at_most_ten_readings_and_each_is_small() -> Result<()> {
     assert_eq!(read.len(), usize::try_from(READINGS_A_DAY)?);
     let system = read.iter().map(|one| one.0).max().unwrap_or_default();
     let data = read.iter().map(|one| one.1).max().unwrap_or_default();
-    println!("MEASURE reading: system {system} bytes, data {data} bytes");
+    // Past the capture of the tests, so that the log of a passing run has the figures.
+    writeln!(
+        std::io::stderr(),
+        "MEASURE reading: system {system} bytes, data {data} bytes"
+    )?;
     assert!(system < 1_500, "{system}");
     assert!(data < 3_000, "{data}");
     Ok(())
