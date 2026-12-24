@@ -294,13 +294,13 @@ fun ChatScreen(
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     Say(file.name, Modifier.weight(1f), LetterSizes.s13, LocalColors.current.muted, lines = 1)
                     if (file.failed != null) {
-                        Say(w.notDelivered(""), size = LetterSizes.s13, color = LocalColors.current.redInk)
+                        Say(w.unsent_said(""), size = LetterSizes.s13, color = LocalColors.current.redInk)
                         IconButton(Icons.x, w.close, { graph.tell { forgetSending(file) } }, size = 32.dp, drawn = 14.dp)
                     }
                 }
             }
             OnCall(activity, state, way)
-            refused?.let { Failure(w.notDelivered(w.refusal[it.first] ?: it.first)) }
+            refused?.let { Failure(w.unsent_said(w.refusal[it.first] ?: it.first)) }
             activities.forEach { doing -> Pill(state, doing) { graph.tell { if (id != null) stopOrResume(id, doing) } } }
             if (working != null) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {

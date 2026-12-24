@@ -77,6 +77,60 @@ pub(crate) fn now(connection: &Connection, turn: TurnId) -> rusqlite::Result<Str
     Ok(if narrowed { NOBODY.to_owned() } else { asker })
 }
 
+/// Where a turn that waited for two people stops reading, and who the rest is from.
+pub(crate) struct Parted {
+    pub until: i64,
+    pub rest: String,
+}
+
+/// Two people are never answered as one request: a turn that both put in line reads up to where
+/// the second begins to speak, as the first one's, and the rest is put in line apart. Only where
+/// one bot answers: with more, whom each message was for is not kept.
+pub(crate) fn part(
+    connection: &Connection,
+    turn: TurnId,
+    latest: i64,
+) -> rusqlite::Result<Option<Parted>> {
+    let sql = format!(
+        "SELECT m.seq, {AUTHOR} FROM turns t
+            JOIN messages m ON m.conversation_id = t.conversation_id
+        WHERE t.id = ?1 AND t.asker = ?3 AND t.asked = 0 AND t.aside = 0 AND t.run IS NULL
+            AND t.meeting IS NULL AND m.agent_id IS NULL AND NOT m.heard AND m.seq <= ?2
+            AND (SELECT count(*) FROM participants p
+                WHERE p.conversation_id = t.conversation_id) = 1
+            AND m.seq > (SELECT ifnull(max(seen), 0) FROM turns
+                WHERE conversation_id = t.conversation_id AND id <> t.id)
+        ORDER BY m.seq"
+    );
+    let unread = connection
+        .prepare_cached(&sql)?
+        .query_map(params![turn.0, latest, NOBODY], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let Some((_, first)) = unread.first() else {
+        return Ok(None);
+    };
+    let Some(at) = unread.iter().position(|(_, author)| author != first) else {
+        return Ok(None);
+    };
+    let others = &unread[at..];
+    let (seq, second) = &others[0];
+    let alone = others.iter().all(|(_, author)| author == second);
+    let sql = "UPDATE turns SET asker = ?2 WHERE id = ?1";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![turn.0, first])?;
+    Ok(Some(Parted {
+        until: seq - 1,
+        rest: if alone {
+            second.clone()
+        } else {
+            NOBODY.to_owned()
+        },
+    }))
+}
+
 /// Settles whom a turn acts for as it begins, having read the conversation up to `latest`.
 pub(crate) fn begin(
     connection: &Connection,

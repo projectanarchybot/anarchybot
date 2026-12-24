@@ -42,6 +42,21 @@ const pt = {
     cards: 'Cartões de links',
     cardsNote: 'Busca o título e a descrição dos endereços que os bots escrevem.',
   },
+  kept: {
+    copyLink: 'Copiar link',
+    linkCopied: 'Link copiado',
+    download: 'Baixar conversa',
+  },
+  paste: {
+    name: 'texto-colado',
+    made: (name: string) => `O texto colado virou o arquivo ${name}, que vai com a próxima mensagem.`,
+    back: 'Voltar a ser texto',
+  },
+  unsent: {
+    said: (why: string) => (why ? `Não foi enviado. ${why}` : 'Não foi enviado.'),
+    change: 'Mudar',
+    takeOut: 'Tirar',
+  },
   long: {
     all: 'Ver tudo',
     more: (pages: number) => (pages === 1 ? 'mais 1 página' : `mais ${pages} páginas`),
@@ -3474,6 +3489,7 @@ const pt = {
   request: 'O que você precisa',
   folder: 'Pasta',
   toEnd: 'Ir para o fim',
+  cameMeanwhile: (many: number) => (many === 1 ? '1 mensagem nova' : `${many} mensagens novas`),
   writing: (name: string) => `${name} está escrevendo`,
   emptyTitle: (project: string) => `O que vamos fazer em ${project}?`,
   emptyPlaceholder: 'Conte o que precisa. Use @ para chamar alguém.',

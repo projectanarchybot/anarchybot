@@ -6,7 +6,7 @@
   const guestDialog = later(() => import('./GuestDialog.svelte'))
   const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
   const apartSheet = lazy(() => import('../inside/ApartSheet.svelte'))
-  // The drawings of two of its lines, which the first screen does not download.
+  // The drawings of some of its lines, which the first screen does not download.
   const moreIcons = later(() => import('../ui/moreIcons'))
 </script>
 
@@ -15,6 +15,7 @@
   import type { ConversationView } from '../lib/conversation.svelte'
   import { foldersOf } from '../folders/folders'
   import { browserHref, pinsHref } from '../lib/route'
+  import { loadConversing } from './loadConversing'
   import { loadLong } from './loadLong'
   import { t } from '../lib/texts'
   import { hangUnder } from '../ui/hang'
@@ -47,7 +48,10 @@
   let extra = $state.raw<Awaited<ReturnType<typeof moreIcons>>['more']>()
   // One that keeps nothing leaves no list behind to go back to.
   const pinnable = $derived(conversation.title !== '' && (app.participates || conversation.pins.length > 0))
+  /** One the server keeps has an address of its own, and can be downloaded. */
+  const kept = $derived(conversation.title !== '')
   let inviting = $state(false)
+  let copied = $state('')
 
   /** The menu goes first, so that the focus is back on its button before anything else opens. */
   function choose(then: () => void) {
@@ -57,14 +61,15 @@
 
   function place(event: ToggleEvent) {
     open = event.newState === 'open'
+    if (open) copied = ''
     if (!open || !menu || !opener) return
     void moreIcons().then((part) => (extra = part.more))
     hangUnder(menu, opener)
   }
 </script>
 
-<!-- Whoever only reads has the attachments and what was pinned alone, and nothing without either. -->
-{#if app.participates || onattachments || pinnable}
+<!-- Whoever only reads has what is read or taken away, and nothing of one that keeps nothing. -->
+{#if app.participates || onattachments || kept}
   <span class="flex flex-none" bind:this={opener}>
     <IconButton
       icon="ellipsis"
@@ -106,10 +111,17 @@
     {#if app.participates}
       <MenuItem name={t.conversationMenu.rename} icon="pencil" onclick={() => choose(() => (renaming = true))} />
       {#if folders.length > 0}<MenuItem name={t.conversationMenu.keepIn} icon="folder" onclick={() => choose(() => (moving = true))} />{/if}
+    {/if}
+    <!-- Drawn once the menu was opened, and left there: a link taken out as it is pressed downloads nothing. -->
+    {#if kept && extra}
+      {#await loadConversing() then { KeptLines }}<KeptLines {conversation} {choose} oncopied={(said) => (copied = said)} />{/await}
+    {/if}
+    {#if app.participates}
       <MenuItem name={t.conversationMenu.remove} icon="trash" danger onclick={() => choose(() => (removing = true))} />
     {/if}
   </ul>
 </Popover>
+<span class="sr-only" role="status">{copied}</span>
 
 {#if jumping && opener}
   {#await loadLong() then { JumpList }}

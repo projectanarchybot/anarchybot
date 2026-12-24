@@ -2,18 +2,10 @@ import { expect, type Page } from '@playwright/test'
 import { itemOf, openMore, botList, lineOf } from '../arranged'
 import { problemsOf } from '../problems'
 import { chooseIn } from '../talk'
-import { begin, composer, createAgent, enter, enterBesideMain, say, sendFirst, settled, test, type RealServer } from './server'
+import { composer, enterBesideMain, say, sendFirst, settled, talking, test } from './server'
 
 const answers = (page: Page) => page.locator('article')
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
-
-/** A conversation with Nina, whose first message is `request`, once its answer is whole. */
-async function talking(page: Page, server: RealServer, request: string) {
-  await enter(page, server)
-  await createAgent(page, 'Nina')
-  await begin(page, request)
-  await settled(page, 2)
-}
 
 test('a yes is sent once, a piece is quoted, and the conversation is named by its subject', async ({ page, server }) => {
   const problems = problemsOf(page)

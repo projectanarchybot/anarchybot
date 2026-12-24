@@ -867,6 +867,8 @@ pub struct Agent {
     pub paused_until: Option<i64>,
     /// Present in the one that is the assistant of a person.
     pub persona: Option<Persona>,
+    /// Whether the owner of the house sees it in the simple mode.
+    pub plain: bool,
 }
 
 /// How the assistant of a person behaves with them, as they chose it. Never a piece of a prompt:

@@ -149,7 +149,7 @@
     if (sought?.conversationId !== conversation.id) return
     const here = conversation.message(sought.messageId)
     if (!here && conversation.hasOlder) return untrack(() => void app.loadOlder(conversation, sought.messageId))
-    app.sought = undefined
+    untrack(() => app.reached())
     if (here) void show(sought.messageId)
   })
 
@@ -357,6 +357,9 @@
             {@render tripLines(undefined)}
             {#if conversation.expected && app.link.state === 'online'}
               <MessageRow {conversation} message={conversation.expected.answer} newest={false} joined={false} />
+            {/if}
+            {#if conversation.failed.length > 0}
+              {#await loadConversing() then { NotSent }}<NotSent {conversation} onleave={() => field?.focus()} />{/await}
             {/if}
           </div>
         </div>

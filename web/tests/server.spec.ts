@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openNewConversation } from './organize'
 import { emptySettings } from '../src/lib/demo/settings'
 import { openConversation, Server, workspace } from './imitated'
-import { composer } from './steer'
+import { composer, sayRefused } from './steer'
 import { CONTRACT, LEAST_CONTRACT, type FailureKind, type Profile } from '../src/lib/protocol'
 import { problemsOf } from './problems'
 
@@ -309,14 +309,13 @@ test('each of the joined requests can be refused by itself', async ({ page }) =>
   expect(await server.reply('answer')).toMatchObject({ approvalId: 'a3', answer: 'refuse' })
 })
 
-test('a message the server refuses comes back to the field with the reason', async ({ page }) => {
+test('a message the server refuses stays, said as not sent, and goes back to the field to be changed', async ({ page }) => {
   const server = await openConversation(page)
-  await composer(page).fill('Veja o carrinho')
-  await composer(page).press('Enter')
-  await server.reply('send', { error: 'gone', reason: 'missing' })
-  await expect(page.getByRole('alert')).toHaveText('Não foi enviado. Isso não existe mais.')
+  await sayRefused(server, page, 'Veja o carrinho')
+  await page.getByRole('button', { name: 'Mudar', exact: true }).click()
   await expect(composer(page)).toHaveValue('Veja o carrinho')
   await expect(page.locator('article')).toHaveCount(1)
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('a conversation the server refuses to start reopens what was typed', async ({ page }) => {

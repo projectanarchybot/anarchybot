@@ -4,7 +4,7 @@
 use std::fs;
 
 use anarchy_core::{DraftInput, NewMailAccount, Secret};
-use anarchy_store::{Answer, ItemFilter, MailDraft, MailServer, Tools};
+use anarchy_store::{Answer, ItemFilter, MailDraft, MailServer, Sign, Tools};
 use anyhow::Context;
 use engine_lab::FakeMail;
 use rusqlite::Connection;
@@ -13,6 +13,7 @@ use serde_json::json;
 use super::{
     automations::refused_in_a_test,
     calendar::{automation, ran},
+    conversing::last,
     items::tool,
     *,
 };
@@ -237,15 +238,44 @@ async fn an_agent_sends_only_after_a_yes_that_shows_everyone_and_everything() ->
     Ok(())
 }
 
+/// Nina asks to send this draft, and the request has reached the person.
+async fn asked_to_send(
+    team: &Team,
+    nina: &AgentId,
+    made: &MailDraft,
+) -> Result<(Receiver<Event>, ConversationId, Approval)> {
+    let mut events = team.core.watch();
+    let id = team
+        .converse(&[nina], &tool("mail_send", &json!({"id": made.id})))
+        .await?;
+    let request = asked_of_person(&mut events).await?;
+    Ok((events, id, request))
+}
+
+#[tokio::test]
+async fn a_thumbs_up_says_yes_to_the_only_email_waiting() -> Result<()> {
+    let (team, nina, server) = with_mail(Engine::Claude).await?;
+    let made = draft(&team, "maria@example.com", "Portão").await?;
+    let (mut events, id, _) = asked_to_send(&team, &nina, &made).await?;
+    let asking = last(&team, &id).await?.id;
+
+    team.core
+        .approve_by_sign(id.clone(), asking.clone(), None)
+        .await?;
+    until_done(&mut events, &id, &nina).await?;
+    assert_eq!(server.sent().len(), 1);
+    // Answered, its message takes the sign as any other does.
+    team.core
+        .react(id, asking, PersonId::owner(), Some(Sign::Yes), None)
+        .await?;
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_draft_changed_after_it_was_shown_is_not_sent() -> Result<()> {
     let (team, nina, server) = with_mail(Engine::Claude).await?;
     let made = draft(&team, "maria@example.com", "Portão").await?;
-    let mut events = team.core.watch();
-    let id = team
-        .converse(&[&nina], &tool("mail_send", &json!({"id": made.id})))
-        .await?;
-    let request = asked_of_person(&mut events).await?;
+    let (mut events, id, request) = asked_to_send(&team, &nina, &made).await?;
 
     let changed = DraftInput {
         id: Some(made.id.clone()),

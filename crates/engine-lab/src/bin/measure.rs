@@ -321,6 +321,7 @@ fn choose_who_answers() -> Result<()> {
                 retired: false,
                 paused_until: None,
                 persona: None,
+                plain: false,
             })
         })
         .collect::<Result<Vec<_>>>()?;

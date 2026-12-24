@@ -11,10 +11,10 @@
   import type { ConversationView } from '../lib/conversation.svelte'
   import { callsIn } from '../lib/mention'
   import { t } from '../lib/texts'
-  import Alert from '../ui/Alert.svelte'
   import FieldForm from '../ui/FieldForm.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Talk from '../voice/Talk.svelte'
+  import { loadConversing } from './loadConversing'
   import MentionField from './MentionField.svelte'
 
   type Props = {
@@ -53,7 +53,8 @@
   }
 </script>
 
-{#if conversation.refused}<Alert>{t.notDelivered(t.refusal[conversation.refused])}</Alert>{/if}
+<!-- What the box does by itself, there before much is written. -->
+{#await loadConversing() then { Writing }}<Writing {conversation} {field} add={plus?.add} />{/await}
 <Talk ondictate={write} {onspeak}>
   {#snippet children(end, talking)}
     <FieldForm hidden={talking} onsend={send}>

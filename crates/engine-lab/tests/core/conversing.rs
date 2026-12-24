@@ -12,7 +12,7 @@ use super::{
 
 const QUESTION: &str = "echo Marco o dentista na terça, às 10:30?";
 
-async fn last(team: &Team, id: &ConversationId) -> Result<Message> {
+pub(super) async fn last(team: &Team, id: &ConversationId) -> Result<Message> {
     messages(team, id).await?.pop().context("nothing was said")
 }
 
@@ -96,6 +96,10 @@ async fn a_sign_never_answers_a_request() -> Result<()> {
     let id = team.converse(&[&nina], "use bash make").await?;
     asked_of_person(&mut events).await?;
     let asking = last(&team, &id).await?.id;
+    // Nor is a thumbs up a yes to anything but an e-mail.
+    team.core
+        .approve_by_sign(id.clone(), asking.clone(), None)
+        .await?;
     let said = Some(request("sim"));
     let by = PersonId::owner();
     let refused = team

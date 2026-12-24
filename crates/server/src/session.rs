@@ -14,7 +14,8 @@ use anarchy_core::{
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId, FlowId,
     ItemFilter, LongView, May, Message, MessageId, Month, Move, Named, NoticeWay, Profile,
-    ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role, RoutineId, Skill, StoreError,
+    ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role, RoutineId, Sign, Skill,
+    StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -751,6 +752,12 @@ impl Session {
             } => {
                 let person = self.who.person.clone();
                 let say = say.map(|say| self.said(say));
+                // A thumbs up is a yes only from who may answer what the bot asks.
+                if sign == Some(Sign::Yes) && self.who.answers {
+                    let (at, on) = (conversation_id.clone(), message_id.clone());
+                    core.approve_by_sign(at, on, self.who.other_than_owner())
+                        .await?;
+                }
                 core.react(conversation_id, message_id, person, sign, say)
                     .await?;
             }

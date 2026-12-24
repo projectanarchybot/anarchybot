@@ -41,6 +41,21 @@ const en: PageWords = {
     cards: 'Link cards',
     cardsNote: 'Fetches the title and description of the addresses bots write.',
   },
+  kept: {
+    copyLink: 'Copy link',
+    linkCopied: 'Link copied',
+    download: 'Download conversation',
+  },
+  paste: {
+    name: 'pasted-text',
+    made: (name) => `The pasted text became the file ${name}, which goes with your next message.`,
+    back: 'Back to text',
+  },
+  unsent: {
+    said: (why) => (why ? `Not sent. ${why}` : 'Not sent.'),
+    change: 'Change',
+    takeOut: 'Remove',
+  },
   long: {
     all: 'See all',
     more: (pages: number) => (pages === 1 ? '1 more page' : `${pages} more pages`),
@@ -3459,6 +3474,7 @@ const en: PageWords = {
   request: 'What you need',
   folder: 'Folder',
   toEnd: 'Go to the end',
+  cameMeanwhile: (many) => (many === 1 ? '1 new message' : `${many} new messages`),
   writing: (name) => `${name} is writing`,
   emptyTitle: (project) => `What are we doing in ${project}?`,
   emptyPlaceholder: 'Say what you need. Use @ to call someone.',

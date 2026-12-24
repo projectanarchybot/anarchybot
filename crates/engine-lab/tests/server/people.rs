@@ -186,8 +186,12 @@ async fn a_guest_has_one_group_and_nothing_of_the_work_in_it() -> Result<()> {
         assert_eq!(reason, "role", "{command}");
     }
     let picture = format!("/approvals/{}/picture", request.as_str().context("no id")?);
-    let picture = running.get(&picture, &[("cookie", &cookie)]).await?;
-    assert_eq!(picture.status, 403);
+    // Nor is their own group downloaded.
+    let transcript = format!("/transcripts/{group}");
+    for path in [picture, transcript] {
+        let answer = running.get(&path, &[("cookie", &cookie)]).await?;
+        assert_eq!(answer.status, 403, "{path}");
+    }
     running.server.shutdown().await;
     Ok(())
 }
