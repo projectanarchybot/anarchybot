@@ -284,6 +284,54 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// A bot proposes a new automation in a conversation, to take the place of the routine
+    /// `replaces`. `false`, and nothing kept, when that very proposal already waits for them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::save_automation`].
+    pub async fn propose_automation(
+        &self,
+        plan: AutomationPlan,
+        project_id: ProjectId,
+        person: PersonId,
+        conversation: ConversationId,
+        replaces: Option<RoutineId>,
+        at: i64,
+    ) -> Result<bool, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM automations WHERE person_id = ?1 AND proposed
+                AND project_id = ?2 AND name = ?3 AND event = ?4 AND fields = ?5 AND only_if IS ?6
+                AND steps = ?7 AND ask = ?8 AND replaces IS ?9)";
+            let same = params![
+                person,
+                project_id,
+                plan.name,
+                plan.event,
+                written(&plan.with),
+                plan.only_if.as_ref().map(written),
+                written(&plan.steps),
+                plan.ask,
+                replaces
+            ];
+            if connection.query_row(sql, same, |row| row.get(0))? {
+                return Ok(false);
+            }
+            write_automation(
+                connection,
+                &plan,
+                &project_id,
+                &person,
+                Some(&conversation),
+                at,
+            )?;
+            let sql = "UPDATE automations SET replaces = ?2 WHERE id = ?1";
+            connection.execute(sql, params![plan.id, replaces])?;
+            Ok(true)
+        };
+        self.writer.write(change).await
+    }
+
     /// Turns an automation of a person on or off. Turning on is how a proposal is accepted.
     ///
     /// # Errors
@@ -304,24 +352,6 @@ impl Store {
             if !on {
                 forget_pending(connection, &id)?;
             }
-            Ok(())
-        };
-        self.writer.write(change).await
-    }
-
-    /// The routine that turns off when the person turns this automation on.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be written.
-    pub async fn set_replaced(
-        &self,
-        id: AutomationId,
-        routine: RoutineId,
-    ) -> Result<(), StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = "UPDATE automations SET replaces = ?2 WHERE id = ?1";
-            connection.execute(sql, params![id, routine])?;
             Ok(())
         };
         self.writer.write(change).await
@@ -1105,29 +1135,6 @@ pub(crate) fn write_automation(
     at: i64,
 ) -> Result<(), StoreError> {
     let proposed = proposed_in.is_some();
-    // The very proposal that already waits for them is not put to them twice.
-    let sql = "SELECT EXISTS (SELECT 1 FROM automations WHERE person_id = ?1 AND proposed
-        AND project_id = ?2 AND name = ?3 AND event = ?4 AND fields = ?5 AND only_if IS ?6
-        AND steps = ?7 AND ask = ?8)";
-    let waits = |row: &Row<'_>| row.get::<_, bool>(0);
-    if proposed
-        && connection.query_row(
-            sql,
-            params![
-                person,
-                project_id,
-                plan.name,
-                plan.event,
-                written(&plan.with),
-                plan.only_if.as_ref().map(written),
-                written(&plan.steps),
-                plan.ask
-            ],
-            waits,
-        )?
-    {
-        return Ok(());
-    }
     let sql = "SELECT count(*) >= ?2 FROM automations WHERE person_id = ?1 AND proposed";
     if proposed && connection.query_row(sql, params![person, MOST_WAITING], |row| row.get(0))? {
         return Err(StoreError::NoRoom("proposals"));

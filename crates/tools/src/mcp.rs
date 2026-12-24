@@ -479,7 +479,8 @@ mod tests {
             "isError": true,
         });
 
-        assert_eq!(reply_of(&result), ToolReply::failed("ab\n[image left out]"));
+        let told = format!("ab\n[image left out]\n{}", crate::text::LEFT_OUT);
+        assert_eq!(reply_of(&result), ToolReply::failed(told));
         assert_eq!(
             reply_of(&json!({"structuredContent": {"n": 1}})).text,
             r#"{"n":1}"#

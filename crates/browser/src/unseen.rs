@@ -8,7 +8,7 @@ use anarchy_tools::unseen::reads_on;
 use serde_json::{Value, json};
 
 /// The styles asked of every laid out node, in the order they are read.
-const STYLES: [&str; 14] = [
+const STYLES: [&str; 16] = [
     "opacity",
     "visibility",
     "font-size",
@@ -23,6 +23,8 @@ const STYLES: [&str; 14] = [
     "background-image",
     "transition-property",
     "transition-duration",
+    "background-color",
+    "position",
 ];
 /// Further than this from its place, in pixels, a thing is off the page.
 const FAR: f64 = -900.0;
@@ -40,6 +42,9 @@ struct Around {
     gone: bool,
     /// Something behind the text is a picture, which shows through letters that are clear.
     pictured: bool,
+    /// The colour painted by what holds the text, when nothing was moved from its place since:
+    /// what is moved may lie over something else.
+    behind: Option<[u8; 3]>,
 }
 
 /// One document of the snapshot, the pieces of it read here.
@@ -125,15 +130,39 @@ impl<'a> Document<'a> {
                 .into_iter()
                 .any(|name| number(name).is_some_and(|far| far <= FAR));
         around.pictured |= !matches!(self.style(place, "background-image"), "" | "none");
+        if !matches!(self.style(place, "position"), "" | "static") {
+            around.behind = None;
+        }
+        let own = colour(self.style(place, "background-color"));
+        if let Some(own) = own.filter(|own| own.alpha > 0.95) {
+            around.behind = Some(own.rgb);
+        }
         around
     }
 
-    /// Whether the text laid out at `place` cannot be read, painted as `painted` says.
-    fn unreadable(&self, place: usize, painted: usize, around: Around) -> bool {
+    /// The colour the browser found behind a node, which it tells of an element more often than
+    /// of the text in it.
+    fn blended(&self, place: usize) -> Option<Colour> {
+        colour(self.text(&self.layout["blendedBackgroundColors"][place]))
+    }
+
+    /// Whether the text laid out at `place` cannot be read, painted as `painted` says and held by
+    /// the node laid out at `holder`.
+    fn unreadable(
+        &self,
+        place: usize,
+        painted: usize,
+        holder: Option<usize>,
+        around: Around,
+    ) -> bool {
         let [left, top, width, height] = self.bounds(place);
         let size = self.style(painted, "font-size").trim_end_matches("px");
         let fill = colour(self.style(painted, "-webkit-text-fill-color"));
-        let behind = colour(self.text(&self.layout["blendedBackgroundColors"][painted]));
+        let told = self.blended(painted);
+        let told = told.or_else(|| holder.and_then(|holder| self.blended(holder)));
+        let behind = told
+            .map(|told| told.rgb)
+            .or_else(|| around.behind.filter(|_| !around.pictured));
         width <= 1.0
             || height <= 1.0
             || (left + width <= FAR || top + height <= FAR)
@@ -141,7 +170,7 @@ impl<'a> Document<'a> {
             || matches!(self.style(painted, "visibility"), "hidden" | "collapse")
             || fill.is_some_and(|fill| {
                 (fill.alpha < 0.05 && !around.pictured)
-                    || behind.is_some_and(|behind| !reads_on(fill.rgb, behind.rgb))
+                    || behind.is_some_and(|behind| !reads_on(fill.rgb, behind))
             })
     }
 }
@@ -189,7 +218,7 @@ pub(crate) fn unseen(snapshot: &Value) -> HashSet<i64> {
                 .and_then(|parent| around.get(parent).copied())
                 .unwrap_or(Around {
                     gone: hidden_frames[number],
-                    pictured: false,
+                    ..Around::default()
                 });
             let place = page.laid.get(&node).copied();
             if let Some(place) = place {
@@ -200,7 +229,7 @@ pub(crate) fn unseen(snapshot: &Value) -> HashSet<i64> {
             let unreadable = place.is_some_and(|place| {
                 let painted = holder.filter(|_| !page.is_styled(place)).unwrap_or(place);
                 !page.text(&page.layout["text"][place]).is_empty()
-                    && page.unreadable(place, painted, here)
+                    && page.unreadable(place, painted, holder, here)
             });
             if here.gone || unreadable {
                 found.extend(page.backends.get(node).and_then(Value::as_i64));
@@ -225,6 +254,7 @@ mod tests {
         let mut styles = |wanted: &[(&str, &str)]| {
             let usual = |name: &str| match name {
                 "visibility" | "overflow" => "visible",
+                "position" => "static",
                 "font-size" => "16px",
                 "-webkit-text-fill-color" => "rgb(0, 0, 0)",
                 _ => "",

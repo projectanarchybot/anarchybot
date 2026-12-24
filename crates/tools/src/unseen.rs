@@ -28,23 +28,25 @@ const SAME_COLOUR: f32 = 1.15;
 /// A whole text from a page: what nobody sees of its markup, then [`seen`].
 #[must_use]
 pub fn in_page(text: &str) -> Seen<'_> {
-    match without_hidden(text) {
-        None => seen(text),
-        Some(Taken {
-            mut page,
-            mut left_out,
-            again,
-        }) => {
-            // A comment taken from inside what was not a tag made one of it.
-            if again && let Some(more) = without_hidden(&page) {
-                left_out |= more.left_out;
-                page = more.page;
-            }
-            let after = seen(&page);
-            let left_out = left_out || after.left_out;
-            let text = Cow::Owned(after.text.into_owned());
-            Seen { text, left_out }
-        }
+    // What hides inside the markup itself goes first, so that the markup is read as it will be.
+    let first = seen(text);
+    let Some(Taken {
+        mut page,
+        mut left_out,
+        again,
+    }) = without_hidden(&first.text)
+    else {
+        return first;
+    };
+    // A comment taken from inside what was not a tag made one of it.
+    if again && let Some(more) = without_hidden(&page) {
+        left_out |= more.left_out;
+        page = more.page;
+    }
+    let after = seen(&page);
+    Seen {
+        left_out: first.left_out || left_out || after.left_out,
+        text: Cow::Owned(after.text.into_owned()),
     }
 }
 
@@ -1008,7 +1010,7 @@ mod tests {
         for _ in 0..2_000 {
             let bytes: Vec<u8> = (0..roll(200)).map(|_| roll(256) as u8).collect();
             let text = format!("<{}", String::from_utf8_lossy(&bytes));
-            brought(&text);
+            let _ = brought(&text);
         }
     }
 

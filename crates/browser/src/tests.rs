@@ -65,6 +65,8 @@ const HIDING: &str = r#"<title>Hiding</title>
 <div style="background: linear-gradient(red, blue)"><p style="color: #fff">on a gradient</p></div>
 <p style="color: white">SECRET</p>
 <p style="color: #fefefe">SECRET</p>
+<div style="background: #000"><p style="color: #000">SECRET</p></div>
+<div style="position: relative; height: 40px"><div style="position: absolute; inset: 0; background: #222"></div><span style="position: relative; color: #fff">over a panel</span></div>
 <p class="gone">SECRET</p>
 <div style="opacity: 0"><p>SECRET</p></div>
 <p style="visibility: hidden">SECRET</p>
@@ -344,6 +346,7 @@ async fn what_nobody_sees_on_a_page_is_not_read() -> Result<()> {
         "faint but read",
         "white on black",
         "on a gradient",
+        "over a panel",
         "\"Close\"",
     ] {
         assert!(page.contains(seen), "{seen}: {page}");

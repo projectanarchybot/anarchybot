@@ -60,7 +60,8 @@ pub fn seen(text: &str) -> Seen<'_> {
     {
         return Seen::whole(text);
     }
-    let Some(first) = text.find(is_suspect) else {
+    // A flag is looked at with the tags after it, which would otherwise be met without it.
+    let Some(first) = text.find(|c| c == BLACK_FLAG || is_suspect(c)) else {
         return Seen::whole(text);
     };
     let right_to_left = text.chars().any(is_right_to_left);
