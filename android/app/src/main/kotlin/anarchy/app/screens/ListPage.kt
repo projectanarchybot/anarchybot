@@ -34,6 +34,7 @@ import anarchy.shared.things.doneOn
 import anarchy.shared.things.field
 import anarchy.shared.things.quantityOf
 import anarchy.shared.things.splitMany
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -370,8 +371,10 @@ internal fun open(
     activity: MainActivity,
     address: String,
 ) {
-    runCatching {
+    try {
         activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE))
+    } catch (_: ActivityNotFoundException) {
+        // With no browser on the device there is nothing to open it with.
     }
 }
 

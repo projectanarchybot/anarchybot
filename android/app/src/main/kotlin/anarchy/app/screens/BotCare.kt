@@ -101,7 +101,12 @@ private fun Retire(
     val told = state.readAs("retiring:${bot.id}", Retiring.serializer())
     // Nothing chosen yet: the first that could, as the web; empty: nobody.
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-    val heir = chosen ?: told?.heirs?.firstOrNull()?.agentId.orEmpty()
+    val heir =
+        chosen ?: told
+            ?.heirs
+            ?.firstOrNull()
+            ?.agentId
+            .orEmpty()
     Sheet(pages.teamCare_retireTitle(bot.name), onClose) {
         if (told == null) return@Sheet
         Say(pages.teamCare_keepsTalk(told.routines), color = colors.muted)
