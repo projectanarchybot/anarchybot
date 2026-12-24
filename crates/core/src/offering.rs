@@ -25,7 +25,7 @@ use crate::{
 const LOOKS_FROM: i8 = 8;
 const LOOKS_UNTIL: i8 = 21;
 /// The part of a limit of spending from which the looks stop: the first thing to stop.
-const NEAR_LIMIT: f64 = 0.8;
+pub(crate) const NEAR_LIMIT: f64 = 0.8;
 /// What the looks of one person may cost in a day, in dollars.
 const MOST_SPENT_A_DAY: f64 = 0.5;
 /// The farthest day something said may be offered for.

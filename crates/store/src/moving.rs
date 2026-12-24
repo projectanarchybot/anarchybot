@@ -91,6 +91,8 @@ const LEFT_HERE: &str = "
     UPDATE calendar_sources SET address_nonce = x'', address = x'',
         password_nonce = NULL, password = NULL;
     DELETE FROM calendar_feeds;
+    UPDATE flow_forms SET receiving = 0, token = NULL, token_nonce = NULL, token_sealed = NULL;
+    DELETE FROM flow_form_arrivals;
     UPDATE mail_accounts SET password_nonce = x'', password = x'';
     DELETE FROM accounts WHERE id NOT IN ('claude', 'codex');
     UPDATE accounts SET nonce = NULL, value = NULL, tail = '', chosen = 1,

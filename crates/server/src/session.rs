@@ -1186,6 +1186,10 @@ impl Session {
             | Command::RemovePage { .. }
             | Command::LinkPage { .. }
             | Command::UnlinkPage { .. }) => return self.pages(command).await,
+            command @ (Command::FlowForm { .. }
+            | Command::PutFlowForm { .. }
+            | Command::SwitchFlowForm { .. }
+            | Command::NewFlowFormLink { .. }) => return self.flow_form(command).await,
             Command::Routines => return self.routines().await,
             Command::PutRoutine { routine } => {
                 let by = self.who.person.clone();
@@ -1639,7 +1643,7 @@ impl Session {
     }
 
     /// Fails for a flow the person is not shown.
-    async fn flow_shown(&self, id: &FlowId) -> Result<(), CoreError> {
+    pub(crate) async fn flow_shown(&self, id: &FlowId) -> Result<(), CoreError> {
         match self.flows().await? {
             Some(Payload::Flows(flows)) if flows.iter().any(|flow| flow.id == *id) => Ok(()),
             _ => Err(StoreError::NotFound("flow").into()),
@@ -1647,15 +1651,8 @@ impl Session {
     }
 
     async fn flows(&self) -> Result<Option<Payload>, CoreError> {
-        let mut flows = self.app.core.flows(self.project()?).await?;
-        // A flow says what its bots are asked: who does not use one of them is not shown it.
-        let unused = self.app.core.bot_limits(&self.who.person).await?.unused;
-        flows.retain(|flow| {
-            !flow
-                .steps
-                .iter()
-                .any(|step| step.agent_id.as_ref().is_some_and(|id| unused.contains(id)))
-        });
+        let core = &self.app.core;
+        let flows = core.flows_shown(self.project()?, &self.who.person).await?;
         Ok(Some(Payload::Flows(flows)))
     }
 

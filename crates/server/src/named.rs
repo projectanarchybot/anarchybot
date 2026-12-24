@@ -392,6 +392,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::FlowVersions { .. }
         | Command::GoFlowItems { .. }
         | Command::RestoreFlow { .. }
+        | Command::FlowForm { .. }
+        | Command::PutFlowForm { .. }
+        | Command::SwitchFlowForm { .. }
+        | Command::NewFlowFormLink { .. }
         | Command::StopFlowItems { .. }
         | Command::Folders { .. }
         | Command::Handoffs { .. }
@@ -731,6 +735,10 @@ mod tests {
         "flowSources",
         "flowVersions",
         "restoreFlow",
+        "flowForm",
+        "putFlowForm",
+        "switchFlowForm",
+        "newFlowFormLink",
         // Lists of whoever asks: the store looks for them among that person's.
         "stopFlowItems",
         "goFlowItems",

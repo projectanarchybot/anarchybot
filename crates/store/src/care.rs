@@ -282,7 +282,7 @@ impl Store {
                     JOIN conversations v ON v.id = t.conversation_id
                     JOIN messages m ON m.seq = (SELECT max(seq) FROM messages
                         WHERE conversation_id = t.conversation_id AND seq <= t.seen
-                            AND agent_id IS NULL AND routine IS NULL)
+                            AND agent_id IS NULL AND routine IS NULL AND form IS NULL)
                     WHERE t.agent_id = ?1 AND t.run IS NULL AND t.asked = 0
                         AND (v.unkept_of IS NULL OR v.unkept_of = ?2) AND {seen}
             ) ORDER BY at DESC LIMIT ?3",

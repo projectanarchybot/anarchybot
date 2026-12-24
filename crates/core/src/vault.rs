@@ -19,6 +19,7 @@ use chacha20poly1305::{
     aead::{Aead, Payload},
 };
 use serde::{Deserialize, Deserializer};
+use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use crate::CoreError;
@@ -134,6 +135,11 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
         let _ = write!(hex, "{byte:02x}");
         hex
     })
+}
+
+/// What is kept of a token of a link: enough to know it, not to write it again.
+pub(crate) fn digest(token: &str) -> String {
+    hex(&Sha256::digest(token.as_bytes()))
 }
 
 pub(crate) fn from_hex(text: &str) -> Option<Vec<u8>> {

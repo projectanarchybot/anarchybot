@@ -13,7 +13,9 @@ mod desk;
 mod entry;
 mod extension;
 mod files;
+mod flow_forms;
 mod folders;
+mod form_page;
 mod general;
 mod going_back;
 mod health;
@@ -212,6 +214,7 @@ pub(crate) struct App {
     links: PathBuf,
     calls: Limit,
     guesses: public::Guesses,
+    letterbox: form_page::Letterbox,
     home: Home,
     screen: Screen,
     terminals: Arc<Terminals>,
@@ -439,6 +442,7 @@ impl Server {
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),
             guesses: public::Guesses::default(),
+            letterbox: form_page::Letterbox::default(),
             home: Home::new(config.home),
             screen,
             run: uuid::Uuid::new_v4().simple().to_string(),
@@ -493,8 +497,11 @@ impl Server {
             }
             _ => Vec::new(),
         };
-        let serving =
-            axum::serve(listener, router).with_graceful_shutdown(stop.clone().cancelled_owned());
+        let serving = axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(stop.clone().cancelled_owned());
         Ok(Self {
             app,
             stop,

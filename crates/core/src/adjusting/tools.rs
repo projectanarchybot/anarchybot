@@ -88,6 +88,7 @@ const TOOLS: [(&str, Answers); 36] = [
     ("mail_unsubscribe", Answers::Own),
     ("automation_propose", Answers::Own),
     ("flow_propose", Answers::Own),
+    ("form_propose", Answers::Own),
     (PLAN, Answers::Own),
     ("watch_start", Answers::Own),
     ("research_begin", Answers::Own),

@@ -25,6 +25,7 @@ pub(crate) fn begin_run(
     conversation_id: &ConversationId,
     request: &NewMessage,
     routine_id: Option<&RoutineId>,
+    guard: Option<Guard>,
 ) -> Result<(), StoreError> {
     let sql = "SELECT name, proposed, retries, hand FROM flows WHERE id = ?1";
     let (name, proposed, on_fail) = connection
@@ -55,7 +56,7 @@ pub(crate) fn begin_run(
             steps: &steps,
             on_fail,
             batch: None,
-            guard: None,
+            guard,
             condition: None,
         },
     )

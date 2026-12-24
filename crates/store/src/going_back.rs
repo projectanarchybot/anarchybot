@@ -147,6 +147,13 @@ DELETE FROM main.chats WHERE (way, chat, user, person_id) NOT IN
     (SELECT way, chat, user, person_id FROM today.chats);
 
 DELETE FROM main.page_links WHERE token NOT IN (SELECT token FROM today.page_links);
+-- The forms of flows: a link turned off or made again stays so, and none is turned back on.
+UPDATE main.flow_forms SET receiving = 0, token = NULL, token_nonce = NULL, token_sealed = NULL
+    WHERE flow_id NOT IN (SELECT flow_id FROM today.flow_forms);
+UPDATE main.flow_forms SET person_id = n.person_id, receiving = n.receiving,
+        per_day = n.per_day, token = n.token, token_nonce = n.token_nonce,
+        token_sealed = n.token_sealed
+    FROM today.flow_forms n WHERE n.flow_id = main.flow_forms.flow_id;
 DELETE FROM main.calendar_feeds WHERE hash NOT IN (SELECT hash FROM today.calendar_feeds);
 DELETE FROM main.calendar_sources WHERE id NOT IN (SELECT id FROM today.calendar_sources);
 UPDATE main.calendar_sources SET password_nonce = n.password_nonce, password = n.password

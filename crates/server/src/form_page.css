@@ -1,0 +1,42 @@
+/* The public page of a form, as drawn for a phone. Written for old browsers too: no gap in a
+   flex box, and nothing that a browser without it cannot do without. */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--window); color: var(--ink); font: 16px/1.4 Geist, system-ui, -apple-system, Roboto, sans-serif; }
+main { max-width: 420px; min-height: 100vh; margin: 0 auto; padding: 14px 20px 24px; display: flex; flex-direction: column; }
+h1 { margin: 0; font-size: 26px; line-height: 32px; font-weight: 600; word-wrap: break-word; }
+p { margin: 14px 0 0; }
+.line { color: var(--muted); font-size: 15px; line-height: 22px; }
+.note { font-size: 16px; }
+.alert { padding: 12px 14px; border-radius: 14px; background: var(--red-soft); color: var(--red-ink); font-size: 14px; }
+form { display: flex; flex-direction: column; flex: 1; }
+.field { margin-top: 14px; }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+label, legend { display: block; padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 500; }
+input[type=text], input[type=date], textarea {
+  display: block; width: 100%; height: 48px; padding: 0 14px;
+  border: 1px solid var(--outline); border-radius: 14px;
+  background: var(--field); color: var(--ink); font: inherit;
+}
+input[type=date] { -webkit-appearance: none; appearance: none; line-height: 46px; }
+textarea { height: auto; min-height: 96px; padding: 12px 14px; resize: vertical; }
+input:focus, textarea:focus { outline: 2px solid var(--blue); outline-offset: -2px; }
+[aria-invalid=true] { border-color: var(--red-ink); }
+.choices { display: flex; flex-wrap: wrap; padding: 4px; border-radius: 26px; background: var(--field); }
+.choices label { position: relative; flex: 1 1 auto; margin: 0; }
+.choices input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.choices span { display: block; min-height: 44px; padding: 12px 14px; border-radius: 999px; text-align: center; line-height: 20px; word-wrap: break-word; cursor: pointer; }
+.choices input:checked + span { background: var(--thumb); box-shadow: 0 1px 3px #0000001f; }
+.choices input:focus + span { outline: 2px solid var(--blue); }
+.photo { position: relative; display: flex; flex-wrap: wrap; align-items: center; min-height: 56px; margin: 0; padding: 8px 16px; border: 1px solid var(--outline); border-radius: 14px; color: var(--muted); font-size: 15px; font-weight: 400; cursor: pointer; }
+.photo svg { flex: none; width: 20px; height: 20px; margin-right: 10px; }
+.photo span { flex: 1; min-width: 0; word-wrap: break-word; }
+.photo input { width: 100%; margin-top: 6px; font: inherit; color: var(--muted); }
+/* With script the row is as drawn and the field lies unseen over it. */
+.js .photo input { position: absolute; top: 0; left: 0; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.photo:focus-within { outline: 2px solid var(--blue); }
+.photo input[aria-invalid=true] { border-color: var(--red-ink); }
+.wrong { margin-top: 6px; color: var(--red-ink); font-size: 13px; }
+button { margin-top: auto; width: 100%; min-height: 52px; border: 0; border-radius: 999px; background: var(--strong); color: var(--on-strong); font: inherit; font-weight: 600; cursor: pointer; }
+button:focus { outline: 2px solid var(--blue); outline-offset: 2px; }
+button[disabled] { cursor: default; }
+.field:last-of-type { margin-bottom: 14px; }

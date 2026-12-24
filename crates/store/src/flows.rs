@@ -21,6 +21,7 @@ pub use brief::{Returned, StepBrief};
 pub use late::Overdue;
 pub use machine::{MOST_AT_ONCE, chooses, leading_to};
 pub use mend::Mend;
+pub(crate) use mend::usable as usable_step;
 pub use run::{NOT_SO, is_not_so};
 pub(crate) use run::{Opening, begin_run, open_run, settle, settled_by_answer, undecided};
 pub use versions::{FlowVersion, Plan};
@@ -405,7 +406,15 @@ impl Store {
             ) {
                 return Ok(());
             }
-            begin_run(connection, run_id, flow_id, conversation_id, message, None)
+            begin_run(
+                connection,
+                run_id,
+                flow_id,
+                conversation_id,
+                message,
+                None,
+                None,
+            )
         };
         self.writer.write(change).await
     }

@@ -234,6 +234,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::GoFlowItems { .. }
         | Command::FlowVersions { .. }
         | Command::RestoreFlow { .. }
+        | Command::FlowForm { .. }
+        | Command::PutFlowForm { .. }
+        | Command::SwitchFlowForm { .. }
+        | Command::NewFlowFormLink { .. }
         | Command::TestAutomation { .. }
         | Command::TickPage { .. }
         | Command::Typing { .. }
@@ -409,7 +413,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 362);
+        assert_eq!(kinds.len(), 366);
         Ok(())
     }
 }

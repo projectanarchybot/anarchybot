@@ -7,7 +7,7 @@ use rusqlite::{
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
 use crate::{
-    Adjustment, KeptBriefing, MeetingBrief, News, Over, Picked, Quote, Reaction, Recalled,
+    Adjustment, Arrived, KeptBriefing, MeetingBrief, News, Over, Picked, Quote, Reaction, Recalled,
     StepBrief, Via,
 };
 
@@ -941,6 +941,9 @@ pub struct Message {
     /// Where the time of an answer that ended went.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spent: Option<AnswerTimes>,
+    /// What a form brought, on the message that opens its run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form: Option<Box<Arrived>>,
 }
 
 /// Where the time of one answer went, in milliseconds.
@@ -985,6 +988,7 @@ impl Message {
             news: None,
             app: None,
             spent: None,
+            form: None,
         }
     }
 }
