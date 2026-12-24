@@ -237,7 +237,7 @@ test('a conversation of 5,000 messages opens, scrolls up and is written in witho
 })
 
 /** From the first screen being ready to the whole of it seen, and the frames of the way. */
-test('the opening shows the whole app soon after it is ready', async ({ browser }) => {
+for (const variant of ['as it is', 'no ink', 'no balls', 'no paths']) test(`the opening shows the whole app soon after it is ready (${variant})`, async ({ browser }) => {
   const times: number[] = []
   const drawn: number[] = []
   const dropped: number[] = []
@@ -245,9 +245,12 @@ test('the opening shows the whole app soon after it is ready', async ({ browser 
     // A tab of its own each time, which is what opens with the logo.
     const context = await browser.newContext()
     const page = await context.newPage()
-    await page.addInitScript(() => {
+    await page.addInitScript((variant) => {
       const animate = Element.prototype.animate
       Element.prototype.animate = function (frames, options) {
+        if (variant === 'no ink' && this.matches('#opening > .ink')) this.remove()
+        if (variant === 'no balls' && this.matches('#opening > .ball')) this.remove()
+        if (variant === 'no paths' && this.matches('#opening > .ink, #opening > .cover')) frames = [{ opacity: 1 }, { opacity: 0 }]
         if (this.matches('#opening > .cover')) {
           console.timeStamp('opening')
           const ready = performance.now()
@@ -259,7 +262,7 @@ test('the opening shows the whole app soon after it is ready', async ({ browser 
         }
         return animate.call(this, frames, options)
       }
-    })
+    }, variant)
     await browser.startTracing(page, { categories: ['-*', 'devtools.timeline', 'disabled-by-default-devtools.timeline.frame'] })
     await page.goto('/?scene=still#/conversas')
     const opened = await page.waitForFunction(() => (window as unknown as { opened?: number }).opened)
@@ -273,7 +276,7 @@ test('the opening shows the whole app soon after it is ready', async ({ browser 
     dropped.push(within('DroppedFrame'))
     await context.close()
   }
-  console.log(`opening: ready to the whole app, median ${median(times).toFixed(0)} ms (${show(times)}); frames drawn ${show(drawn)}; dropped ${show(dropped)}`)
+  console.log(`opening ${variant}: ready to the whole app, median ${median(times).toFixed(0)} ms (${show(times)}); frames drawn ${show(drawn)}; dropped ${show(dropped)}`)
   // It takes 360 ms; what is over that is the machine.
   expect(median(times)).toBeLessThan(900)
 })
