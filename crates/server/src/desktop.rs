@@ -29,7 +29,7 @@ const NONE_RUNNING: u8 = 2;
 /// The options that take nothing, those that take a path, and those that take the name of a
 /// program or its path.
 const FLAGS: [&str; 3] = ["--no-browser-sandbox", "--keys-only", "--search-tools"];
-const PATHS: [&str; 10] = [
+const PATHS: [&str; 11] = [
     "--data",
     "--files",
     "--project",
@@ -40,6 +40,7 @@ const PATHS: [&str; 10] = [
     "--certificate-key",
     "--tools",
     "--accounts",
+    "--included-ai-token",
 ];
 const PROGRAMS: [&str; 8] = [
     "--browser",

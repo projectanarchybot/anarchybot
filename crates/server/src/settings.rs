@@ -175,7 +175,9 @@ fn notice_info(status: NoticeStatus, owner: bool) -> NoticeInfo {
 
 /// What an account answers with: a key kept here goes before the sign-in of the tool.
 fn way_in(status: &AccountStatus) -> Option<Account> {
-    if status.account.key.is_some() {
+    if status.account.id.is_included() {
+        Some(Account::Included)
+    } else if status.account.key.is_some() {
         Some(Account::Key)
     } else {
         status.signed_in.then_some(Account::Login)

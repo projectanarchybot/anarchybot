@@ -1,48 +1,68 @@
 // The one thing that lives as long as the process: the server the app is in and what it knows of it.
 package anarchy.app
 
-import anarchy.app.call.Ear
 import anarchy.app.call.LiveCall
-import anarchy.app.call.microphone
 import anarchy.app.call.rings
 import anarchy.app.car.Library
 import anarchy.app.car.Templates
 import anarchy.app.notify.Notices
-import anarchy.shared.cache.Keeper
-import anarchy.shared.cache.SqliteStore
-import anarchy.shared.generated.Words
-import anarchy.shared.link.Door
+import anarchy.app.notify.noticeOf
+import anarchy.app.wear.Watch
+import anarchy.app.widgets.Shelf
+import anarchy.app.widgets.follow
+import anarchy.app.widgets.redraw
+import anarchy.shared.link.Hears
+import anarchy.shared.link.LinkState
 import anarchy.shared.link.Server
-import anarchy.shared.look.wordsOf
+import anarchy.shared.state.Joined
 import anarchy.shared.state.Session
+import anarchy.shared.voice.Ear
+import anarchy.shared.voice.Player
+import anarchy.shared.voice.microphone
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import androidx.car.app.connection.CarConnection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.time.ZoneId
 import java.util.Locale
+
+private const val GRACE_MS = 30_000L
 
 /** The server lists this device by it (crates/server/src/access.rs). */
 val DEVICE = "anarchy-android (Android ${Build.VERSION.RELEASE})"
 
-class App : Application() {
+class App :
+    Application(),
+    Hears {
     lateinit var graph: Graph
         private set
 
     override fun onCreate() {
         super.onCreate()
         graph = Graph(this)
+        graph.follow()
         Notices.channels(this, graph.words())
     }
+
+    /** Light or dark, the language and the size of the letters: the widgets are pictures of them. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        graph.scope.launch { redraw(this@App) }
+    }
+
+    override fun heard(
+        path: String,
+        data: ByteArray,
+    ) = Watch.heard(this, path, data)
 }
 
 val Context.graph: Graph get() = (applicationContext as App).graph
@@ -62,6 +82,8 @@ class Choices(
     var notices by mutableStateOf(kept.getBoolean("notices", false))
         private set
     var carTrial by mutableStateOf(kept.getBoolean("carTrial", false))
+        private set
+    var lock by mutableStateOf(kept.getBoolean("lock", false))
         private set
 
     /** Told when the theme or the language changes. */
@@ -89,27 +111,50 @@ class Choices(
         kept.edit { putBoolean("carTrial", value) }
     }
 
+    fun lock(value: Boolean) {
+        lock = value
+        kept.edit { putBoolean("lock", value) }
+    }
+
     fun notices(value: Boolean) {
         notices = value
         kept.edit { putBoolean("notices", value) }
+    }
+
+    /** The folders of bots this device keeps closed. */
+    var shut by mutableStateOf(kept.getStringSet("shut", emptySet()).orEmpty().toSet())
+        private set
+
+    fun shut(
+        folderId: String,
+        value: Boolean,
+    ) {
+        shut = if (value) shut + folderId else shut - folderId
+        kept.edit { putStringSet("shut", shut) }
+    }
+
+    /** The calendars this device does not show. */
+    var unshown by mutableStateOf(kept.getStringSet("unshown", emptySet()).orEmpty().toSet())
+        private set
+
+    fun show(
+        calendarId: String,
+        value: Boolean,
+    ) {
+        unshown = if (value) unshown - calendarId else unshown + calendarId
+        kept.edit { putStringSet("unshown", unshown) }
     }
 }
 
 class Graph(
     private val context: Context,
-) {
-    val keeper = Keeper(context)
-    private val store = SqliteStore(context)
-
-    /** One thing at a time, away from the screen: the session asks for it. */
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
-
+) : Joined(context, DEVICE) {
     val choices = Choices(context)
+    val shelf = Shelf(context)
+    private var following: Job? = null
 
-    var session by mutableStateOf<Session?>(null)
-        private set
-
-    private var holders = 0
+    /** What sounds, whichever screen asked for it. */
+    val player = Player()
 
     /** The one call of this device, while there is one: as the web keeps one in a tab. */
     var call by mutableStateOf<LiveCall?>(null)
@@ -122,6 +167,12 @@ class Graph(
 
     /** Whether a screen of the app is in front of the person. */
     @Volatile var visible = false
+        private set
+
+    private var watching: Job? = null
+
+    /** The requests that waited when the app came to be seen, as the server then told. */
+    @Volatile private var known: Set<String>? = null
 
     /** Whether the phone is showing on a car. A test says so for itself. */
     var driving: () -> Boolean = { onACar(context) }
@@ -129,21 +180,31 @@ class Graph(
     /** Off only while a test takes pictures of the screens. */
     var guarded = true
 
-    init {
-        keeper.server()?.let { session = open(it) }
+    /** Whether the screen is closed until the person shows who they are. */
+    var locked by mutableStateOf(choices.lock)
+        private set
+
+    private var leftAt = 0L
+
+    /**
+     * How long one may be away without being asked again, so that choosing a file or taking a picture
+     * is not leaving. Shortened only by the tests.
+     */
+    var grace = GRACE_MS
+
+    fun unlock() {
+        leftAt = 0L
+        locked = false
     }
 
-    fun language(): String = choices.language ?: Locale.getDefault().toLanguageTag()
+    init {
+        restore()
+    }
 
-    /** The language as the server takes it for the voice. */
-    fun spoken(): String = if (language().startsWith("pt")) "pt" else "en"
+    override fun language(): String = choices.language ?: Locale.getDefault().toLanguageTag()
 
-    fun words(): Words = wordsOf(language())
-
-    fun door(print: String? = null) = Door(DEVICE, print)
-
-    private fun open(server: Server): Session {
-        val made = Session(door(server.print), server, store, scope, ZoneId.systemDefault().id)
+    override fun open(server: Server): Session {
+        val made = super.open(server)
         made.onLook = { setting, value ->
             when (setting) {
                 "theme" -> choices.theme(value)
@@ -165,53 +226,62 @@ class Graph(
         Templates.offer(context, on)
     }
 
-    /** Does something with the session, in its own thread. */
-    fun tell(action: Session.() -> Unit) {
+    /** The widgets follow the session from the moment the app can be asked for this graph. */
+    fun follow() {
+        following?.cancel()
+        following = session?.let { scope.follow(context, it) }
+    }
+
+    fun onScreen() {
+        if (choices.lock && leftAt != 0L && SystemClock.elapsedRealtime() - leftAt >= grace) locked = true
+        visible = true
+        known = null
         val now = session ?: return
-        scope.launch { now.action() }
-    }
-
-    /**
-     * The link is open while somebody needs it: a screen that is seen, a notice being answered or
-     * the connection the person asked to keep. What is given back lets go.
-     */
-    fun hold(): () -> Unit {
-        scope.launch { if (holders++ == 0) session?.start() }
-        var held = true
-        return {
+        watching =
             scope.launch {
-                if (held) {
-                    held = false
-                    if (--holders == 0) session?.stop()
-                }
+                val fresh = now.state.first { it.link == LinkState.Online && it.workspace != null }
+                known =
+                    fresh.workspace
+                        ?.requests
+                        .orEmpty()
+                        .map { it.approval.id }
+                        .toSet()
             }
-        }
     }
 
-    fun enter(server: Server) {
-        val before = session
-        keeper.keep(server)
-        val made = open(server)
-        session = made
-        scope.launch {
-            before?.stop()
-            if (holders > 0) made.start()
-        }
+    /** What came in while the app was seen and was not answered is told as the app leaves the screen. */
+    fun offScreen() {
+        visible = false
+        leftAt = SystemClock.elapsedRealtime()
+        player.stop()
+        watching?.cancel()
+        val before = known ?: return
+        val state = session?.state?.value ?: return
+        if (!choices.notices && !choices.keepOpen) return
+        val words = words()
+        state.workspace
+            ?.requests
+            .orEmpty()
+            .filter { it.approval.id !in before }
+            .forEach { Notices.show(context, words, noticeOf(it, state.agent(it.agentId).name, words)) }
+    }
+
+    override fun enter(server: Server) {
+        super.enter(server)
+        follow()
     }
 
     fun leave() {
-        val before = session ?: return
+        if (session == null) return
         call?.hangUp()
         Library.quiet()
         carTrial(false)
-        session = null
-        keeper.forget()
+        following?.cancel()
         Notices.forget(context)
-        scope.launch {
-            before.unsubscribe()
-            before.stop()
-            store.erase()
-        }
+        // Nothing of the server stays on the screens of the device.
+        shelf.forget()
+        forget { unsubscribe() }
+        scope.launch { redraw(context) }
     }
 }
 

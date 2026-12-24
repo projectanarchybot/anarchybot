@@ -9,6 +9,7 @@ import anarchy.app.ui.Card
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
+import anarchy.app.ui.stopwatch
 import anarchy.app.ui.writtenAt
 import anarchy.shared.contract.Agent
 import anarchy.shared.contract.CallRecord

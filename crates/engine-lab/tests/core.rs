@@ -28,10 +28,14 @@ mod cost;
 mod firm;
 #[path = "core/flows.rs"]
 mod flows;
+#[path = "core/guests.rs"]
+mod guests;
 #[path = "core/house.rs"]
 mod house;
 #[path = "core/in_day.rs"]
 mod in_day;
+#[path = "core/included.rs"]
+mod included;
 #[path = "core/items.rs"]
 mod items;
 #[path = "core/known.rs"]
@@ -50,6 +54,8 @@ mod memory;
 mod notes;
 #[path = "core/oauth.rs"]
 mod oauth;
+#[path = "core/offering.rs"]
+mod offering;
 #[path = "core/paths.rs"]
 mod paths;
 #[path = "core/permissions.rs"]
@@ -68,6 +74,8 @@ mod sources;
 mod steering;
 #[path = "core/team.rs"]
 mod team;
+#[path = "core/teams.rs"]
+mod teams;
 #[path = "core/trust.rs"]
 mod trust;
 #[path = "core/waits.rs"]

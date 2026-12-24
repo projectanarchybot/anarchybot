@@ -132,6 +132,8 @@ pub enum Deed {
     Download,
     /// Gives it to the person, for what only they do.
     HandOver,
+    /// Asks the person where they are.
+    Locate,
 }
 
 impl Deed {

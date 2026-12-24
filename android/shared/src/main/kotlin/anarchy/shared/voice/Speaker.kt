@@ -1,78 +1,18 @@
-// The microphone and the speaker of a call. Nothing of what passes here is written anywhere.
-package anarchy.app.call
+// The speaker of a call: it plays what the bot says as it comes, and knows how loud what sounds is.
+package anarchy.shared.voice
 
-import android.annotation.SuppressLint
 import android.media.AudioAttributes
 import android.media.AudioFormat
-import android.media.AudioRecord
 import android.media.AudioTrack
-import android.media.MediaRecorder
-import android.media.audiofx.AcousticEchoCanceler
-import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import java.util.concurrent.ConcurrentLinkedDeque
-import kotlin.math.min
-import kotlin.math.sqrt
 
-private const val HEARD_RATE = 16_000
 private const val SPOKEN_RATE = 24_000
 
-/** 50 ms of what is heard, in bytes of 16-bit samples. */
-const val PIECE = HEARD_RATE / 10
-
 /** 50 ms of what is said, so that what is cut stops at once. */
-const val SLICE = SPOKEN_RATE / 10
+internal const val SLICE = SPOKEN_RATE / 10
 
-/** How loud 16-bit samples are, from 0 to 1, as the web measures it. */
-fun loudness(
-    samples: ByteArray,
-    bytes: Int = samples.size,
-): Float {
-    var sum = 0.0
-    for (at in 0 until bytes - 1 step 2) {
-        val sample = ((samples[at].toInt() and 0xff) or (samples[at + 1].toInt() shl 8)) / 32_768.0
-        sum += sample * sample
-    }
-    return if (bytes < 2) 0f else min(1.0, sqrt(sum / (bytes / 2)) * 4).toFloat()
-}
-
-/** Where the voice of the person comes from. */
-interface Ear : AutoCloseable {
-    /** Waits for what is heard, and says how many bytes of it came. */
-    fun read(into: ByteArray): Int
-}
-
-/** The microphone, with the cancelling of echo and of noise of the system. Who calls asked for it. */
-@SuppressLint("MissingPermission")
-fun microphone(): Ear {
-    val least = AudioRecord.getMinBufferSize(HEARD_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-    val record =
-        AudioRecord(
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-            HEARD_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(least, PIECE * 2),
-        )
-    val effects =
-        listOfNotNull(
-            if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(record.audioSessionId) else null,
-            if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(record.audioSessionId) else null,
-        )
-    effects.forEach { it.enabled = true }
-    record.startRecording()
-    return object : Ear {
-        override fun read(into: ByteArray) = record.read(into, 0, into.size)
-
-        override fun close() {
-            effects.forEach { it.release() }
-            record.release()
-        }
-    }
-}
-
-/** Plays what the bot says as it comes, and knows how loud what sounds now is. */
-class Speaker : AutoCloseable {
+internal class Speaker : AutoCloseable {
     private val track =
         AudioTrack
             .Builder()

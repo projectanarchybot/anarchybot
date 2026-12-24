@@ -8,13 +8,13 @@ use std::{
 };
 
 use anarchy_core::{
-    Accepted, Along, CoreError, NewAssistant, OpenConversation, Phone, READY_BOTS, Request, Secret,
-    Who,
+    Accepted, Along, CoreError, NewAssistant, OpenConversation, Phone, READY_BOTS, READY_TEAMS,
+    Request, Secret, Who,
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView, May,
-    MessageId, Month, Move, Named, NoticeWay, Profile, ProjectId, ProposalAnswer, ProviderId,
-    PushSubscription, Role, RoutineId, Skill, StoreError,
+    Message, MessageId, Month, Move, Named, NoticeWay, Profile, ProjectId, ProposalAnswer,
+    ProviderId, PushSubscription, Role, RoutineId, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -31,8 +31,8 @@ use crate::{
     talking, team_care, tools,
     wire::{
         CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings,
-        GeneralCommand, Listed, Notice, Older, Payload, Reason, Recap, Refusal, Shown, Stamped,
-        Topic, Written, frame,
+        GeneralCommand, Listed, Notice, OfferingSet, Older, Payload, Reason, Recap, Refusal, Shown,
+        Stamped, Topic, Written, frame,
     },
     workspace,
     workspace::summaries,
@@ -175,7 +175,8 @@ impl Session {
     pub(crate) async fn handle(&mut self, request: u64, mut command: Command) {
         self.note_use().await;
         // The one place where a role is held to what it may ask.
-        if self.who.role < roles::least(&command) || !self.who.answers && roles::is_answer(&command)
+        if !roles::allows(self.who.role, &command)
+            || !self.who.answers && roles::is_answer(&command)
         {
             return self.tab.send(refused(request, Reason::Role, NOT_YOURS));
         }
@@ -428,6 +429,7 @@ impl Session {
             Command::AccountLimits => return self.account_limits(request),
             Command::Call(command) => self.in_call(command).await,
             Command::Meeting(command) => self.meetings(command).await,
+            Command::Noting(command) => self.noting(command).await,
             command @ (Command::Voice
             | Command::VoiceInstall { .. }
             | Command::VoiceCancel
@@ -606,13 +608,13 @@ impl Session {
             }
             Command::AnswerImports { keep } => core.answer_imports(person, keep).await?,
             Command::MemoryFindings => {
-                let (list, off) = core.findings(person).await?;
-                return Ok(Some(Payload::Findings(Findings { list, off })));
+                let (list, every) = core.findings(person).await?;
+                return Ok(Some(Payload::Findings(Findings { list, every })));
             }
             Command::AnswerFinding { id, verdict } => {
                 core.answer_finding(person, id, verdict).await?;
             }
-            Command::SetTidying { off } => core.set_tidying_off(person, off).await?,
+            Command::SetTidying { every } => core.set_tidy_every(person, every).await?,
             Command::KeepDocument {
                 attachment_id,
                 title,
@@ -797,7 +799,7 @@ impl Session {
                 }
                 // Who only reads asks for nothing.
                 self.opening = conversation_id
-                    .filter(|_| self.who.role != Role::Viewer)
+                    .filter(|_| self.who.role > Role::Viewer)
                     .map(|id| core.open_ahead(id, self.who.person.clone()));
             }
             Command::Home => {
@@ -922,6 +924,16 @@ impl Session {
             }
             Command::ReadyBots => return Ok(Some(Payload::ReadyBots(&READY_BOTS))),
             Command::AddBot { bot } => core.add_bot(self.who.person.clone(), bot).await?,
+            Command::ReadyTeams => return Ok(Some(Payload::ReadyTeams(&READY_TEAMS))),
+            Command::MakeTeam { team } => core.make_team(self.who.person.clone(), team).await?,
+            Command::LinkTeam {
+                conversation_id,
+                linked,
+                app,
+            } => {
+                let person = self.who.person.clone();
+                core.link_team(person, conversation_id, linked, app).await?;
+            }
             Command::StartAssistant {
                 bot,
                 conversation_id,
@@ -1098,6 +1110,20 @@ impl Session {
                     core.set_quiet(person.clone(), quiet).await?;
                 }
                 return Ok(Some(Payload::Quiet(core.quiet(person).await?)));
+            }
+            Command::Offering { set } => {
+                let person = self.who.person.clone();
+                let state = match set {
+                    Some(OfferingSet { on, reach }) => {
+                        core.set_offering(person, self.project()?, on, reach)
+                            .await?
+                    }
+                    None => core.offering(person).await?,
+                };
+                return Ok(Some(Payload::Offering(state)));
+            }
+            Command::AnswerOffer { id, yes } => {
+                core.answer_offer(self.who.person.clone(), id, yes).await?;
             }
             command @ (Command::LivePages
             | Command::LivePage { .. }
@@ -1347,6 +1373,15 @@ impl Session {
                 return self.shown_skill(skill).await;
             }
             Command::RefuseSkillProposal { id } => core.refuse_skill_proposal(id).await?,
+            Command::ShareLocation {
+                approval_id,
+                latitude,
+                longitude,
+            } => {
+                let person = self.who.person.clone();
+                core.share_location(approval_id, person, latitude, longitude)
+                    .await?;
+            }
             command @ (Command::People
             | Command::Invite { .. }
             | Command::InviteLink { .. }
@@ -1360,6 +1395,9 @@ impl Session {
             | Command::SetShare { .. }
             | Command::RemovePerson { .. }
             | Command::Rename { .. }) => return self.people(command).await,
+            command @ (Command::BrowserProfiles
+            | Command::PutBrowserProfile { .. }
+            | Command::RemoveBrowserProfile { .. }) => return self.profiles(command).await,
             command @ (Command::KeptForPages
             | Command::PutSitePassword { .. }
             | Command::RemoveSitePassword { .. }
@@ -1423,6 +1461,7 @@ impl Session {
             | Command::AccountLimits
             | Command::Call(_)
             | Command::Meeting(_)
+            | Command::Noting(_)
             | Command::Voice
             | Command::VoiceInstall { .. }
             | Command::VoiceCancel
@@ -1544,7 +1583,15 @@ impl Session {
     }
 
     async fn flows(&self) -> Result<Option<Payload>, CoreError> {
-        let flows = self.app.core.flows(self.project()?).await?;
+        let mut flows = self.app.core.flows(self.project()?).await?;
+        // A flow says what its bots are asked: who does not use one of them is not shown it.
+        let unused = self.app.core.bot_limits(&self.who.person).await?.unused;
+        flows.retain(|flow| {
+            !flow
+                .steps
+                .iter()
+                .any(|step| step.agent_id.as_ref().is_some_and(|id| unused.contains(id)))
+        });
         Ok(Some(Payload::Flows(flows)))
     }
 
@@ -1849,7 +1896,10 @@ impl Session {
                 match opened {
                     Ok((open, beside)) => {
                         follow.push(id.clone());
-                        frames.push(snapshot(&moment, open, beside));
+                        frames.push(match self.who.role {
+                            Role::Guest => snapshot(&moment, said_only(open), LongView::default()),
+                            _ => snapshot(&moment, open, beside),
+                        });
                     }
                     // Anything else matters more than a conversation that is not there.
                     Err(error) => {
@@ -1893,6 +1943,9 @@ impl Session {
             let frame = match page {
                 Ok(mut page) => {
                     moment.settle(&mut page.messages);
+                    if self.who.role == Role::Guest {
+                        bare(&mut page.messages);
+                    }
                     let older = Older {
                         messages: page.messages,
                         has_older: page.has_older,
@@ -1905,6 +1958,25 @@ impl Session {
                 return;
             }
         }
+    }
+}
+
+/// A conversation as a guest reads it: what was said and the meetings, without what was done on
+/// the machine or kept with it.
+fn said_only(mut open: OpenConversation) -> OpenConversation {
+    bare(&mut open.latest.messages);
+    open.attachments.clear();
+    open.changes = None;
+    open.calls.clear();
+    open
+}
+
+fn bare(messages: &mut [Message]) {
+    for message in messages {
+        message.steps.clear();
+        message.approval = None;
+        message.sourced = false;
+        message.adjustments.clear();
     }
 }
 

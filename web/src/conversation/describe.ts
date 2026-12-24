@@ -17,7 +17,7 @@ export const sends = ({ kind }: Doing): boolean => kind === 'press'
  * Answered with a yes or a no that may be said of several at once, or for good. The others are done
  * by the person, take a word along or something written, or ask each time.
  */
-const BY_ITSELF: Doing['kind'][] = ['handover', 'step', 'signIn', 'pay', 'details', 'confirm']
+const BY_ITSELF: Doing['kind'][] = ['handover', 'step', 'signIn', 'pay', 'details', 'location', 'confirm']
 export const yesOrNo = ({ kind }: Doing): boolean => !BY_ITSELF.includes(kind)
 export const asking = (approval: Doing): string => (sends(approval) ? t.mayISend : t.requestNames[approval.kind])
 
@@ -93,7 +93,9 @@ export function describe(
       const ofMonth = activity.of === 'all' ? t.pill.limitOfAll : t.pill.limit
       const ofDay = activity.of === 'all' ? t.pill.limitOfAllDay : t.pill.limitOfDay
       const limit = activity.day ? ofDay : ofMonth
-      return { title: limit(name), detail: t.pill.limitValue(usd(activity.usedUsd, activity.estimated), usd(activity.limitUsd)) }
+      const { usedUsd, limitUsd, estimated } = activity
+      const told = usedUsd !== undefined && limitUsd !== undefined
+      return { title: limit(name), detail: told ? t.pill.limitValue(usd(usedUsd, estimated), usd(limitUsd)) : '' }
     }
   }
 }

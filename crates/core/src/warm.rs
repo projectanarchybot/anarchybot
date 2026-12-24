@@ -90,6 +90,10 @@ impl Core {
             // Once begun it ends by itself: half a start would leave a process nobody knows of.
             let starting = Arc::clone(&inner);
             inner.spawn(async move {
+                // What waits ready was given more than a turn where a guest reads may have.
+                if starting.guested(&conversation_id).await {
+                    return;
+                }
                 let started = match starting.may_start_ahead().await {
                     Ok(true) => starting.warm(conversation_id, "", person).await,
                     Ok(false) => Ok(()),
@@ -104,6 +108,17 @@ impl Core {
 }
 
 impl Inner {
+    /// Whether someone from outside reads a conversation. Unreadable, it is taken as one does.
+    pub(crate) async fn guested(&self, id: &ConversationId) -> bool {
+        self.store
+            .has_guest(id.clone())
+            .await
+            .unwrap_or_else(|error| {
+                log("could not read who reads a conversation", &error);
+                true
+            })
+    }
+
     /// Whether there is memory to spare, and nobody waiting for a place to answer in.
     async fn may_start_ahead(&self) -> Result<bool, StoreError> {
         Ok(self.ahead.has_memory() && !self.store.turns_waiting(now()).await?)
@@ -116,7 +131,8 @@ impl Inner {
             && !turn.routine
             && turn.errand.is_none()
             && turn.step.is_none()
-            && !self.unkept.has(&turn.conversation_id);
+            && !self.unkept.has(&turn.conversation_id)
+            && !self.guested(&turn.conversation_id).await;
         if !of_the_person || !self.may_start_ahead().await? {
             return Ok(());
         }
@@ -153,6 +169,34 @@ impl Inner {
             .map_err(|error| not_ahead(&error))
     }
 
+    /// Starts the browser of an agent about to be asked, when it has one and used it here before.
+    pub(crate) fn ready_browser(
+        self: &Arc<Self>,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        person: Option<PersonId>,
+    ) {
+        if !self.browsers.available() || !self.ahead.has_memory() {
+            return;
+        }
+        let inner = Arc::clone(self);
+        self.spawn(async move {
+            let ready = async {
+                let agent = inner.store.agent(agent_id.clone()).await?;
+                if !agent.profile.tools.browser {
+                    return Ok(());
+                }
+                let (name, profile) = inner.browsing_as(&agent_id, person.as_ref()).await?;
+                let conversation = conversation_id.to_string();
+                inner.browsers.ahead(&conversation, &name, &profile).await;
+                Ok::<_, CoreError>(())
+            };
+            if let Err(error) = ready.await {
+                log("could not start a browser ahead", &error);
+            }
+        });
+    }
+
     async fn warm(
         self: &Arc<Self>,
         conversation_id: ConversationId,
@@ -160,6 +204,10 @@ impl Inner {
         person: PersonId,
     ) -> Result<(), CoreError> {
         let inner = self;
+        // Nothing waits ready where a guest reads: a turn there is given less.
+        if inner.guested(&conversation_id).await {
+            return Ok(());
+        }
         let store = &inner.store;
         let (conversation, agents, last) = tokio::try_join!(
             store.conversation(conversation_id.clone()),
@@ -170,6 +218,11 @@ impl Inner {
         let Some(agent_id) = called.into_iter().next() else {
             return Ok(());
         };
+        // Something is being written; a conversation that only stays open says nothing.
+        if !text.is_empty() {
+            let asker = Some(person.clone());
+            inner.ready_browser(conversation_id.clone(), agent_id.clone(), asker);
+        }
         // So that no turn begins between looking and starting.
         let _order = inner.order.lock().await;
         let ready = store

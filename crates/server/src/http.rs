@@ -18,7 +18,7 @@ use crate::{
     access::{self, Door, Place},
     apps, attachments, browsing, calls, connection, entry, files,
     moving::{self, EXPORT},
-    oauth,
+    noting, oauth,
     preview::Preview,
     public::{self, PUBLIC},
     terminal, voice,
@@ -49,6 +49,8 @@ const TERMINAL: &str = "/terminal/";
 const HEAR: &str = "/hear";
 const SPEAK: &str = "/speak/";
 const LISTEN: &str = "/listen/";
+/// The pieces of a meeting being noted.
+const NOTING: &str = "/noting/";
 const BROWSER: &str = "/browser/";
 pub(crate) const HEALTH: &str = "/health";
 /// Where outside services call the routines.
@@ -101,6 +103,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         )
         .route("/uploads/{id}/done", post(attachments::done))
         .route(HEAR, post(voice::hear))
+        .route("/noting/{id}/{number}", post(noting::piece))
         .route("/speak/{id}", get(voice::speak))
         .route("/listen/{id}", get(voice::listen))
         .route("/speak/voice/{voice}", get(voice::sample))
@@ -188,8 +191,9 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         .strip_prefix(UPLOADS)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
     let changing = posting || matches!(*request.method(), Method::PUT | Method::DELETE);
-    let uploading =
-        ([FILES, DOCUMENTS, HEAR].contains(&path) && posting) || (in_pieces && changing);
+    let uploading = (([FILES, DOCUMENTS, HEAR].contains(&path) || path.starts_with(NOTING))
+        && posting)
+        || (in_pieces && changing);
     let reading = matches!(*request.method(), Method::GET | Method::HEAD);
     // A call and what WhatsApp sends come from an outside service, and a subscription from a
     // calendar of a phone, with no cookie and by whatever name they know the server. Each proves
@@ -221,6 +225,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || in_pieces
         || path.starts_with(APPROVALS)
         || path == HEAR
+        || path.starts_with(NOTING)
         || path.starts_with(SPEAK)
         || path.starts_with(LISTEN)
         || path.starts_with(EXPORT)
@@ -240,7 +245,9 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         let Some(who) = who else {
             return Err(entry::CLOSED.into_response());
         };
-        if who.role < least(path, uploading) {
+        // A guest has the live connection alone, which holds them to their group.
+        let guest = who.role == Role::Guest;
+        if guest && path != LIVE || !guest && who.role < least(path, uploading) {
             return refuse(StatusCode::FORBIDDEN, "Your role does not reach this.");
         }
         request.extensions_mut().insert(who);
@@ -322,7 +329,11 @@ async fn browser_of(
     if app.core.reach(&who.person, &conversation).await.is_err() {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let Ok(viewer) = app.core.watch_browser(conversation.clone()).await else {
+    let Ok(viewer) = app
+        .core
+        .watch_browser(conversation.clone(), &who.person)
+        .await
+    else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let tracked = app.tasks.token();

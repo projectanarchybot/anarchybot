@@ -114,8 +114,23 @@ text_ids!(
     MailDraftId,
     WaitId,
     FileId,
-    MeetingId
+    MeetingId,
+    ProfileId,
+    TaughtId
 );
+
+impl ProfileId {
+    /// The profile there always was, which every bot without another uses.
+    #[must_use]
+    pub fn first() -> Self {
+        Self("first".into())
+    }
+
+    #[must_use]
+    pub fn is_first(&self) -> bool {
+        &*self.0 == "first"
+    }
+}
 
 impl PersonId {
     /// Whoever holds the code of the server, there from the start.
@@ -136,7 +151,21 @@ impl AccountId {
     pub fn first(engine: Engine) -> Self {
         Self(engine.name().into())
     }
+
+    /// The account of a tool that the server was started with. Its name is reserved.
+    #[must_use]
+    pub fn included(engine: Engine) -> Self {
+        Self(format!("{INCLUDED}{}", engine.name()).into())
+    }
+
+    #[must_use]
+    pub fn is_included(&self) -> bool {
+        self.0.starts_with(INCLUDED)
+    }
 }
+
+/// How the id of an included account begins.
+const INCLUDED: &str = "included-";
 
 /// Enums kept as readable text.
 macro_rules! text_enums {
@@ -244,6 +273,14 @@ text_enums! {
         Page = "page",
         Note = "note",
     }
+    /// How much the main bot looks for a person.
+    #[derive(Default)]
+    Often {
+        Calm = "calm",
+        #[default]
+        Normal = "normal",
+        Active = "active",
+    }
     /// Where a task stands on the board.
     Stage { Todo = "todo", Doing = "doing", Waiting = "waiting", Done = "done" }
 
@@ -268,6 +305,9 @@ text_enums! {
     }
     /// From the one that may do least to the one that may do most.
     Role {
+        /// Sees the one group they were invited to, and says things there. Kept as a viewer with
+        /// that group, so that only an invitation makes one.
+        Guest = "guest",
         /// Reads, and orders nothing.
         Viewer = "viewer",
         /// Gives orders to the agents.
@@ -406,6 +446,8 @@ text_enums! {
         Fill = "fill",
         /// What only the person does in the browser.
         Handover = "handover",
+        /// Where the person is, which their browser says.
+        Location = "location",
         /// A change of the program, shown as before and after.
         Adjust = "adjust",
         /// A flow that asks before its next step.
@@ -464,6 +506,8 @@ text_enums! {
         Silent = "silent",
         /// Another tool changed something without asking first.
         Unasked = "unasked",
+        /// What it works with is switched off. The message names it.
+        Off = "off",
         Other = "other",
     }
     /// Why the session an answer works in is not the one of the answer before it.
@@ -528,6 +572,7 @@ impl FailureKind {
             Self::Kept => "kept",
             Self::Silent => "silent",
             Self::Unasked => "unasked",
+            Self::Off => "off",
             Self::Other => "other",
         }
     }
@@ -944,6 +989,9 @@ pub struct Proposed {
     pub name: Option<String>,
     pub before: String,
     pub after: String,
+    /// The other lines of the same change: who goes elsewhere, or each of several at once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<Proposed>,
 }
 
 /// A request for permission, as the person sees it.
@@ -1097,6 +1145,8 @@ pub struct StartedTurn {
     pub interrupted: Option<Interrupted>,
     /// What the person allowed and may not have finished, as `tool target`.
     pub unfinished: Vec<String>,
+    /// What it asked in other conversations that still waits for the person, as `tool target`.
+    pub waiting: Vec<String>,
     /// The wait for a service that this turn comes back from, or goes on with.
     pub down: Option<Down>,
     /// It answers what a routine wrote.

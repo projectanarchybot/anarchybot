@@ -25,6 +25,7 @@ use crate::{
     http::{Unanswered, read_body},
     sse,
     text::{clean, clean_value, cut},
+    unseen::brought,
 };
 
 const PROTOCOL: &str = "2025-06-18";
@@ -386,7 +387,7 @@ fn reply_of(result: &Value) -> ToolReply {
     }
     ToolReply {
         ok,
-        ..ToolReply::done(clean(&parts.join("\n")))
+        ..ToolReply::done(brought(&parts.join("\n")).noted())
     }
 }
 
@@ -441,6 +442,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn what_a_connected_app_brings_is_read_as_a_person_would_see_it() {
+        for brought in [
+            "ok<!-- SECRET -->",
+            "ok\u{E0053}\u{E0045}",
+            "<p>ok</p><p style=\"display:none\">SECRET</p>",
+            "{\"body\": \"ok<div hidden>SECRET</div>\"}",
+        ] {
+            let result = json!({"content": [{"type": "text", "text": brought}]});
+            let text = reply_of(&result).text;
+            assert!(text.contains("ok") && !text.contains("SECRET"), "{text}");
+            assert!(text.ends_with(crate::text::LEFT_OUT), "{text}");
+        }
+    }
+
+    #[test]
     fn hears_only_the_answer_to_its_own_request() {
         for other in [
             r#"{"jsonrpc":"2.0","method":"notifications/progress","params":{}}"#,
@@ -463,7 +479,8 @@ mod tests {
             "isError": true,
         });
 
-        assert_eq!(reply_of(&result), ToolReply::failed("ab\n[image left out]"));
+        let told = format!("ab\n[image left out]\n{}", crate::text::LEFT_OUT);
+        assert_eq!(reply_of(&result), ToolReply::failed(told));
         assert_eq!(
             reply_of(&json!({"structuredContent": {"n": 1}})).text,
             r#"{"n":1}"#

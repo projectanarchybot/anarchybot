@@ -35,6 +35,18 @@ pub(super) async fn asked_to_open(tab: &mut Tab, url: &str) -> Result<(String, S
     Ok((agent, conversation, workspace))
 }
 
+/// The conversation of a bot that opened this page, and the request answered for it.
+async fn opened(tab: &mut Tab, url: &str) -> Result<(String, Value)> {
+    let (_, conversation, workspace) = asked_to_open(tab, url).await?;
+    let approval_id = workspace["requests"][0]["approval"]["id"].clone();
+    tab.done(json!({"type": "answer", "approvalId": approval_id, "answer": "once"}))
+        .await?;
+    tab.until(|told| told["activities"][0]["state"] == "done")
+        .await
+        .context("the opening did not end")?;
+    Ok((conversation, approval_id))
+}
+
 /// The status with which the window of a conversation refuses to open.
 async fn upgrade_refused(
     running: &Running,
@@ -119,13 +131,7 @@ async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> 
 async fn who_only_looks_knows_the_bot_browses_and_receives_nothing_of_the_page() -> Result<()> {
     let (running, _site, url) = with_site(PAGE).await?;
     let mut tab = running.tab().await?;
-    let (_, conversation, workspace) = asked_to_open(&mut tab, &url).await?;
-    let approval_id = workspace["requests"][0]["approval"]["id"].clone();
-    tab.done(json!({"type": "answer", "approvalId": approval_id, "answer": "once"}))
-        .await?;
-    tab.until(|told| told["activities"][0]["state"] == "done")
-        .await
-        .context("the opening did not end")?;
+    let (conversation, approval_id) = opened(&mut tab, &url).await?;
 
     let cookie = running.joined(&mut tab, "Vera", "viewer").await?;
     let (mut vera, _) = running.greeted(&cookie).await?;
@@ -155,6 +161,152 @@ async fn who_only_looks_knows_the_bot_browses_and_receives_nothing_of_the_page()
         assert_eq!(steps[0]["kind"], "web", "{steps}");
         assert_eq!(steps[0]["target"] != "", sees, "{steps}");
     }
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// A button that takes all of the corner, so that where to press it is known.
+const BUTTON: &str = "<title>Orders</title><body style='margin:0'>\
+    <button style='width:200px;height:100px' onclick=\"document.title = 'Pressed'; location.hash = 'pressed'\">Greet</button>";
+
+#[tokio::test]
+async fn what_the_person_shows_is_kept_repeated_and_forgotten() -> Result<()> {
+    let (running, _site, url) = with_site(BUTTON).await?;
+    let mut tab = running.tab().await?;
+    let (conversation, _) = opened(&mut tab, &url).await?;
+    let watcher = Browser::open(&running.server).await?;
+    let mut watching = watcher.watch(&conversation).await?;
+    watching.state(|state| state["title"] == "Orders").await?;
+
+    watching.say(json!({"type": "teach"})).await?;
+    watching.told("teaching").await?;
+    let press = |kind: &str| {
+        json!({"type": "input", "input":
+            {"type": "mouse", "kind": kind, "x": 100, "y": 50, "button": "left", "count": 1}})
+    };
+    watching.say(press("down")).await?;
+    let noted = watching.told("teaching").await?;
+    assert_eq!(noted["steps"][1]["target"]["name"], "Greet", "{noted}");
+    watching.say(press("up")).await?;
+    let pressed = watching.state(|state| state["title"] == "Pressed").await;
+    pressed.context("after the press")?;
+    watching
+        .say(json!({"type": "taught", "name": "Greet"}))
+        .await?;
+    let learned = watching.told("learned").await?;
+    assert_eq!(learned["learned"][0]["name"], "Greet", "{learned}");
+    let id = learned["learned"][0]["id"].clone();
+
+    watching.say(json!({"type": "reload"})).await?;
+    let reloaded = watching.state(|state| state["title"] == "Orders").await;
+    reloaded.context("after the reload")?;
+    watching.say(json!({"type": "copy"})).await?;
+    assert_eq!(watching.told("copied").await?["text"], "");
+    watching.say(json!({"type": "newTab"})).await?;
+    let state = watching
+        .state(|state| state["tabs"].as_array().is_some_and(|tabs| tabs.len() == 2))
+        .await
+        .context("after the new tab")?;
+    let other = state["tabs"][1]["id"].clone();
+    watching
+        .say(json!({"type": "closeTab", "id": other}))
+        .await?;
+    watching
+        .state(|state| state["tabs"].as_array().is_some_and(|tabs| tabs.len() == 1))
+        .await
+        .context("after closing the tab")?;
+    watching.say(json!({"type": "give"})).await?;
+    let given = watching.state(|state| state["held"] == false).await;
+    given.context("after giving it back")?;
+
+    watching.say(json!({"type": "repeat", "id": id})).await?;
+    loop {
+        let said = watching
+            .state(|state| {
+                state["replay"]["waiting"]["for"].is_string()
+                    || state["title"] == "Pressed" && state["replay"].is_null()
+            })
+            .await
+            .context("while repeating")?;
+        match said["replay"]["waiting"]["for"].as_str() {
+            Some("yes") => watching.say(json!({"type": "allow", "yes": true})).await?,
+            Some(_) => bail!("it waits for the person: {said}"),
+            None => break,
+        }
+    }
+
+    watching.say(json!({"type": "forget", "id": id})).await?;
+    let learned = watching.told("learned").await?;
+    assert_eq!(learned["learned"], json!([]));
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn profiles_of_the_browser_are_named_used_and_removed() -> Result<()> {
+    let (running, _site, _) = with_site(PAGE).await?;
+    let mut tab = running.tab().await?;
+    let agent = tab.new_agent("Nina").await?;
+    let id = new_id();
+    let wanted = |private: bool, proxy: Option<&str>| {
+        json!({"type": "putBrowserProfile", "id": id, "name": "Work", "color": "blue",
+            "private": private, "proxy": proxy, "proxyUser": "ana",
+            "password": "s3cret-word", "agentIds": [agent]})
+    };
+    let address = "http://127.0.0.1:9";
+    let profiles = tab
+        .reply_to(wanted(true, Some(address)), "browserProfiles")
+        .await?;
+    let [first, work] = profiles.as_array().context("no profiles")?.as_slice() else {
+        bail!("{profiles}");
+    };
+    assert_eq!(
+        (&first["private"], &work["name"], &work["proxy"]),
+        (&json!(false), &json!("Work"), &json!(address))
+    );
+    assert_eq!(work["agentIds"], json!([agent]));
+    assert_eq!(work["hasPassword"], true);
+    assert!(!profiles.to_string().contains("s3cret-word"), "{profiles}");
+
+    // An address that is not of a proxy is not kept.
+    tab.refused(wanted(true, Some("ftp://elsewhere"))).await?;
+
+    let remove = json!({"type": "removeBrowserProfile", "id": id});
+    let profiles = tab.reply_to(remove, "browserProfiles").await?;
+    assert_eq!(profiles.as_array().map(Vec::len), Some(1), "{profiles}");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn where_the_person_is_is_asked_in_their_browser_and_rounded() -> Result<()> {
+    let (running, _site, _) = with_site(PAGE).await?;
+    let mut tab = running.tab().await?;
+    let mut wanted = profile("Nina", "claude");
+    wanted["tools"]["browser"] = true.into();
+    let (agent, conversation) = (new_id(), new_id());
+    tab.done(create_agent(&agent, &wanted)).await?;
+    let ask = r#"tool browser_locate {"why": "what is near", "precision": "city"}"#;
+    let mut view = View::default();
+    view.take_all(
+        &conversation,
+        &tab.done(create(&conversation, &agent, ask)).await?,
+    );
+    // What is said of the conversation while the request comes is part of it.
+    while tab.workspace["requests"][0]["approval"]["kind"] != "location" {
+        let frame = tab.next().await?;
+        view.take(&conversation, &frame);
+    }
+    let share = json!({"type": "shareLocation",
+        "approvalId": tab.workspace["requests"][0]["approval"]["id"],
+        "latitude": -23.55052, "longitude": -46.633308});
+    view.take_all(&conversation, &tab.done(share).await?);
+    tab.whole(&conversation, &mut view, 2).await?;
+    let answer = view.answer().context("no answer")?;
+    assert!(
+        answer.contains("-23.6") && !answer.contains("23.55"),
+        "{answer}"
+    );
     running.server.shutdown().await;
     Ok(())
 }

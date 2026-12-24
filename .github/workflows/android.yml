@@ -28,7 +28,7 @@ jobs:
   app:
     name: Build, tests, emulator and APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
       # To fetch the pictures the web took, to be seen beside those of the app.
@@ -67,16 +67,29 @@ jobs:
             echo 'GRADLE_FLAGS=--write-locks --write-verification-metadata sha256 --refresh-dependencies' >> "$GITHUB_ENV"
           fi
 
-      - name: Server with the imitated engine and voice
-        run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-voice
+      - name: Server with the imitated engine
+        run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice
       - name: Start a server for each of the tries
         run: |
           # Ten apart, because each server also takes the port after its own. One at a time, so
           # that a server that does not start stops the run here.
-          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 CALLS:4131; do
-            code=$(android/ci/serve "${try#*:}")
+          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 WATCH:4131 CALLS:4141; do
+            # The walks talk, so their servers have the imitated voice. The measures stay without it, to
+            # be of the same screens as before.
+            voice=()
+            case "${try%:*}" in FLOWS | WATCH | CALLS) voice=(--voice "$PWD/target/debug/fake-voice") ;; esac
+            code=$(android/ci/serve "${try#*:}" "${voice[@]}")
             echo "${try%:*}_CODE=$code" >> "$GITHUB_ENV"
           done
+          # The calendar the walk links, which says where it is once it listens.
+          nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &
+          for _ in $(seq 50); do
+            calendar=$(sed -n 's/^calendar //p' "$RUNNER_TEMP/fakes")
+            [ -n "$calendar" ] && break
+            sleep 0.2
+          done
+          [ -n "$calendar" ]
+          echo "CALENDAR=$calendar" >> "$GITHUB_ENV"
 
       - name: Style
         if: ${{ !cancelled() }}
@@ -106,21 +119,23 @@ jobs:
       - name: Lint
         if: ${{ !cancelled() }}
         working-directory: android
-        run: ./gradlew :app:lintDebug :shared:lintDebug --continue $GRADLE_FLAGS
+        run: ./gradlew :app:lintDebug :watch:lintDebug :shared:lintDebug --continue $GRADLE_FLAGS
       - name: APKs
         if: ${{ !cancelled() }}
         working-directory: android
         run: |
-          ./gradlew :app:assembleDebug :app:assembleRelease $GRADLE_FLAGS
+          ./gradlew :app:assembleDebug :app:assembleRelease :watch:assembleDebug :watch:assembleRelease $GRADLE_FLAGS
           {
             echo '### APK size'
-            find app/build/outputs/apk -name '*.apk' -printf '%f: %s bytes\n'
+            find app/build/outputs/apk watch/build/outputs/apk -name '*.apk' -printf '%f: %s bytes\n'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: anarchy-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/watch/build/outputs/apk/debug/*.apk
           retention-days: 14
 
       - name: Let the emulator use the machine
@@ -141,11 +156,15 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: android/ci/emulator flows
-      # The calls and meetings, and ten minutes of one measured.
+      # The calls and meetings, and, where it is measured, ten minutes of one.
       - name: Calls
         if: ${{ !cancelled() && env.CALLS_CODE != '' }}
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          # They take long, and say nothing new of every join: only of what is out and of the work
+          # on the calls.
+          MEASURE_CALLS: ${{ github.ref_name == 'main' || github.ref_name == 'android-ligacao' }}
         with:
           api-level: 34
           target: google_apis
@@ -154,6 +173,20 @@ jobs:
           cores: 4
           disable-animations: true
           script: android/ci/emulator calls
+      # The oldest system of a watch the app takes, on a round screen.
+      - name: The walk on the watch
+        if: ${{ !cancelled() && env.WATCH_CODE != '' }}
+        timeout-minutes: 35
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: android-wear
+          arch: x86
+          profile: wearos_large_round
+          disable-animations: true
+          # In the language of the drawings, beside which its screens are looked at.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -change-locale pt-BR
+          script: android/ci/emulator watch
       # The system without Google's services, which work by themselves just after it starts and would
       # be measured together with the app.
       - name: Profile and measures
@@ -196,8 +229,9 @@ jobs:
       - name: Gather the pictures
         if: ${{ !cancelled() }}
         run: |
-          mkdir -p pictures/android
+          mkdir -p pictures/android pictures/watch
           find android/app/build/outputs -name '*.png' -path '*additional*' -exec cp {} pictures/android/ \;
+          find android/watch/build/outputs -name '*.png' -path '*additional*' -exec cp {} pictures/watch/ \;
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

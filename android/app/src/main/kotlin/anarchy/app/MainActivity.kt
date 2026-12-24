@@ -1,10 +1,10 @@
 package anarchy.app
 
 import anarchy.app.notify.Alive
+import anarchy.app.notify.Working
 import anarchy.app.screens.Root
+import anarchy.app.widgets.redraw
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.Network
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -13,27 +13,39 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
-/** Where a notice may lead: the first screen, a conversation or its call, as the addresses of the web. */
-private val PLACE = Regex("#/((conversa|ligacao)/[A-Za-z0-9_-]{1,64})?")
+/**
+ * Where a notice, a widget or a shortcut of the icon may lead: a screen, a conversation, its call or
+ * one to begin with a bot, as the addresses of the web.
+ */
+private val PLACE =
+    Regex(
+        "#/(novo-bot|falar|pedidos|nova(/[A-Za-z0-9_-]{1,64}(/(foto|gasto|tarefa|lista))?)?|" +
+            "(conversa|ligacao)/[A-Za-z0-9_-]{1,64})?",
+    )
 
 const val EXTRA_PLACE = "place"
 
 class MainActivity : ComponentActivity() {
     private var letGo: (() -> Unit)? = null
+    private var secrets = false
 
-    /** What a notice asked to see, until a screen takes it. */
+    /** What a notice or a shortcut asked to see, until a screen takes it. */
     var asked by mutableStateOf<String?>(null)
 
-    private val network =
-        object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = graph.tell { retryNow() }
-        }
+    /** Whether the shortcut to talk was pressed and nothing listens yet. */
+    var talking by mutableStateOf(false)
+
+    /** What another app shared, until the person does something with it. */
+    var shared by mutableStateOf<Shared?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) take(intent)
+        guard()
         setContent { Root(this) }
     }
 
@@ -44,28 +56,46 @@ class MainActivity : ComponentActivity() {
 
     /** Any app can start this screen, so only a place of the app itself is followed. */
     private fun take(intent: Intent) {
-        asked = intent.getStringExtra(EXTRA_PLACE)?.takeIf(PLACE::matches)
+        if (!intent.shares()) {
+            // "Open on the phone" of the watch comes as an address: anarchybot://open/conversa/…
+            val place = intent.getStringExtra(EXTRA_PLACE) ?: intent.data?.let { "#${it.path}" }
+            asked = place?.takeIf(PLACE::matches)
+        } else if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            // Read once: opening the app again from the list of recent ones brings the same intent.
+            graph.scope.launch(Dispatchers.IO) { shared = readShared(intent) }
+        }
     }
 
     override fun onStart() {
         super.onStart()
-        letGo = graph.hold()
-        graph.visible = true
+        letGo = graph.seen()
+        graph.onScreen()
         // The system may have ended it, or the device started again.
         if (graph.choices.keepOpen && graph.session != null) Alive.start(this)
-        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     }
 
     override fun onStop() {
         super.onStop()
-        graph.visible = false
-        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
+        graph.offScreen()
+        // What was chosen here, and the work going on, show outside from now on.
+        graph.tell {
+            Working.follow(applicationContext, server.origin, state.value)
+            graph.scope.launch { redraw(applicationContext) }
+        }
         letGo?.invoke()
     }
 
-    /** Screens with a secret on them stay out of screenshots and of the list of recent apps. */
     fun secret(on: Boolean) {
-        if (on && graph.guarded) {
+        secrets = on
+        guard()
+    }
+
+    /**
+     * Screens with a secret on them, and every screen of an app that is locked, stay out of
+     * screenshots and of the list of recent apps.
+     */
+    fun guard() {
+        if (graph.guarded && (secrets || graph.choices.lock)) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)

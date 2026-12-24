@@ -12,8 +12,8 @@ use anarchy_engine::{
 use anarchy_store::{
     Autonomy, Barred, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard,
     Interrupted, KeptBriefing, MeetingPart, Message, MessageId, Next, StartedTurn, Step, StepKind,
-    StepStatus, StoreError, SwitchWhy, Switched, Times, TurnEnd, TurnResult, Usage, Via, is_not_so,
-    model_of,
+    StepStatus, StoreError, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnResult,
+    Usage, Via, is_not_so, model_of,
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tokio::{
@@ -60,7 +60,11 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
             match inner.next_turn().await {
                 Ok(Some(turn)) => {
                     let inner = Arc::clone(&inner);
-                    running.spawn(async move { inner.run(turn).await });
+                    let conversation = turn.conversation_id.to_string();
+                    running.spawn(async move {
+                        inner.run(turn).await;
+                        inner.places.forget(&conversation);
+                    });
                 }
                 Ok(None) => break,
                 // Tried again at the next sign of life, or in a minute.
@@ -301,7 +305,7 @@ impl Inner {
     }
 
     /// Tells of a turn that did not begin, and who had a path going is told why.
-    async fn stopped_without_access(&self, barred: Barred) {
+    pub(crate) async fn stopped_without_access(&self, barred: Barred) {
         let Barred {
             conversation_id,
             person,
@@ -375,6 +379,18 @@ impl Inner {
                 turn.agent.persona = None;
             }
         }
+        // Where a guest reads, a bot works with what was said there and nothing else: it reads and
+        // changes nothing on the machine, and nothing of the person's is told to it.
+        if self.guested(&turn.conversation_id).await {
+            turn.agent.profile.autonomy = Autonomy::Read;
+            turn.agent.profile.tools = Tools::default();
+            turn.agent.profile.team = Teamwork::default();
+            turn.agent.persona = None;
+            // A session it kept was told what is not for a guest.
+            turn.session = None;
+            turn.briefing = None;
+            turn.recalled = None;
+        }
         // A run of an automation never does by itself what leaves, and a test changes nothing.
         let guard = turn.step.as_ref().and_then(|step| step.guard);
         if let Some(guard) = guard {
@@ -383,6 +399,10 @@ impl Inner {
                 Guard::All | Guard::Leaving => Autonomy::Ask,
             };
             turn.agent.profile.autonomy = turn.agent.profile.autonomy.min(most);
+        }
+        // What looks for something to offer only reads.
+        if turn.routine && self.is_looking(turn.id).await {
+            turn.agent.profile.autonomy = Autonomy::Read;
         }
         // Preparing for a meeting only reads, and in one with nobody there nothing is done that
         // would need a yes.
@@ -396,6 +416,12 @@ impl Inner {
         }
         let watch = self.watch_changes(&turn);
         let conversation_id = &turn.conversation_id;
+        // Nobody was writing to start it for: a routine has its browser started as it begins.
+        if turn.routine {
+            let asker = self.store.turn_asker(turn.id).await.ok().flatten();
+            let agent_id = turn.agent.id.clone();
+            self.ready_browser(conversation_id.clone(), agent_id, asker);
+        }
         self.tell_activities(conversation_id, None).await;
 
         let signals = self.signals(turn.id).await;
@@ -434,6 +460,8 @@ impl Inner {
             together,
         };
         let mut answer = self.answer(&turn, &stop, &mut draft).await;
+        self.ask_included_at_limit(&turn.via, &answer, &mut draft)
+            .await;
         let spared = self.go_to_spare(&turn, &answer, &stop, &mut draft).await;
         if let Some(next) = &spared {
             answer = self.answer(next, &stop, &mut draft).await;
@@ -451,6 +479,10 @@ impl Inner {
             answer = self.answer(next, &stop, &mut draft).await;
         }
         let ran = resumed.as_ref().unwrap_or(ran);
+        if spared.is_some() || resumed.is_some() {
+            self.ask_included_at_limit(&ran.via, &answer, &mut draft)
+                .await;
+        }
         if let Via::Account(account) = &ran.via
             && !draft.quota_is_old
         {
@@ -949,6 +981,7 @@ impl Inner {
         // What is due today is the person's, and no word of it goes out to an app.
         let day = match &turn.errand {
             Some(errand) if errand.outside => String::new(),
+            _ if draft.toolbox.guested => String::new(),
             _ => self.day_line(turn).await,
         };
         let current = prompt::briefing(&turn.agent, draft.toolbox.brief());
@@ -979,7 +1012,8 @@ impl Inner {
         let last = self.driving.note(&turn.conversation_id).to_owned()
             + &day
             + &call
-            + &prompt::beside(&turn.beside);
+            + &prompt::beside(&turn.beside)
+            + &prompt::waiting(&turn.waiting);
         // A turn of a meeting is told its part whole, with or without a session.
         let news = match anew && turn.meeting.is_none() {
             true => self.story(turn, &last).await,
@@ -1170,10 +1204,16 @@ pub(crate) fn conclude(
         &turn.via,
         &outcome,
     );
-    let result = match outcome.status {
-        TurnStatus::Completed => TurnResult::Done,
-        TurnStatus::Interrupted => TurnResult::Stopped,
-        TurnStatus::Failed(failure) => TurnResult::Failed(translate(failure)),
+    let result = match (outcome.status, &turn.via) {
+        (TurnStatus::Completed, _) => TurnResult::Done,
+        (TurnStatus::Interrupted, _) => TurnResult::Stopped,
+        // It says what is switched off, rather than that a service failed.
+        (TurnStatus::Failed(_), Via::Off(name)) => TurnResult::Failed(Failure {
+            kind: FailureKind::Off,
+            message: name.clone(),
+            resets_at: None,
+        }),
+        (TurnStatus::Failed(failure), _) => TurnResult::Failed(translate(failure)),
     };
     TurnEnd {
         context: tokens(outcome.context),

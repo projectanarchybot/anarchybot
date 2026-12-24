@@ -8,10 +8,12 @@
   import { fetchRest, later, lazy } from './lib/lazy'
   import { panelPart } from './panels/load'
   import { conversationHref } from './lib/route'
+  import { remembered } from './lib/storage'
   import { t } from './lib/texts'
   import { appOfPage } from './lib/apps'
   import AppBar from './shell/AppBar.svelte'
   import Contacts from './shell/Contacts.svelte'
+  import Ongoing from './shell/Ongoing.svelte'
   import Logo from './ui/Logo.svelte'
 
   type Props = { app: App }
@@ -69,13 +71,23 @@
   }
   const quickNote = lazy(() => import('./things/QuickNote.svelte'))
 
+  const newTeamPage = lazy(() => import('./teams/NewTeamPage.svelte'))
+  const teamPanel = lazy(() => import('./teams/TeamPanel.svelte'))
+  const linkDialog = lazy(() => import('./teams/LinkDialog.svelte'))
   const meetingPage = lazy(() => import('./meetings/PlanPage.svelte'))
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
-  const callBar = lazy(() => import('./calls/CallBar.svelte'))
-  const elsewhere = lazy(() => import('./calls/Elsewhere.svelte'))
   const ringing = lazy(() => import('./calls/Ringing.svelte'))
+  const notingSession = lazy(() => import('./noting/session.svelte'))
 
   onMount(fetchRest)
+
+  // Notes left when the page was closed, which only who took them sees.
+  let restored = false
+  $effect(() => {
+    if (restored || !workspace || !remembered.read('noting')) return
+    restored = true
+    void notingSession().then(({ NotingSession }) => NotingSession.restore(app))
+  })
 
   // The call of an address that was kept, or loaded again, is no longer there.
   $effect(() => {
@@ -197,7 +209,12 @@
     {#await entering() then { default: Entering }}<Entering {expired} />{/await}
   {/if}
 {:else if workspace}
-  {#if starting && step !== undefined}
+  {#if app.guest}
+    <!-- The group they were invited to, and nothing else of the program. -->
+    <div class="flex h-full gap-3 mid:p-3">
+      {#if app.current}<Conversation conversation={app.current} />{:else}{@render blank()}{/if}
+    </div>
+  {:else if starting && step !== undefined}
     {#await preparing() then { default: Preparing }}<Preparing {workspace} {step} />{/await}
   {:else if starting}
     {#await firstBot() then { default: FirstBot }}<FirstBot {workspace} />{/await}
@@ -238,6 +255,17 @@
         {#await ofLife[app.route.page]() then { default: Page }}<Page {workspace} />{/await}
       {:else if app.route.page === 'prontos'}
         {#await readyPage() then { default: ReadyPage }}<ReadyPage {workspace} />{/await}
+      {:else if app.route.page === 'team'}
+        {const team = $derived(workspace.teams?.find((one) => one.conversationId === (app.route.page === 'team' ? app.route.id : undefined)))}
+        {#if team}
+          {#await teamPanel() then { default: TeamPanel }}
+            {#key team.conversationId}<TeamPanel {workspace} {team} />{/key}
+          {/await}
+        {:else if app.route.id === undefined && app.manages}
+          {#await newTeamPage() then { default: NewTeamPage }}<NewTeamPage {workspace} />{/await}
+        {:else}
+          {@render blank()}
+        {/if}
       {:else if app.route.page === 'folder' && narrow.current}
         {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
       {:else if app.route.page === 'settings'}
@@ -289,16 +317,10 @@
     </div>
   {/if}
 
-  <!-- Pages with no field of their own still say a call is on. -->
-  {#if (app.call || app.phone.ongoing) && !['call', 'conversation'].includes(app.route.page)}
-    <div class="fixed inset-x-3 bottom-3 z-10 mx-auto max-w-105">
-      {#if app.call}
-        {const call = $derived(app.call!)}
-        {#await callBar() then { default: CallBar }}<CallBar {call} />{/await}
-      {:else}
-        {const ongoing = $derived(app.phone.ongoing!)}
-        {#await elsewhere() then { default: Elsewhere }}<Elsewhere {ongoing} />{/await}
-      {/if}
+  <!-- Pages with no field of their own still say a call is on, or that a meeting is noted. -->
+  {#if (app.call || app.phone.ongoing || app.notetaking) && !['call', 'conversation'].includes(app.route.page)}
+    <div class="fixed inset-x-3 bottom-3 z-10 mx-auto flex max-w-105 flex-col gap-2">
+      <Ongoing />
     </div>
   {/if}
   {#if app.phone.ringing && !app.call}
@@ -319,6 +341,12 @@
   {/if}
   {#if app.searching}
     {#await search() then { default: Search }}<Search />{/await}
+  {/if}
+  {#if app.linking}
+    {const team = $derived(workspace.teams?.find((one) => one.conversationId === app.linking))}
+    {#if team && app.owns}
+      {#await linkDialog() then { default: LinkDialog }}<LinkDialog {workspace} {team} />{/await}
+    {/if}
   {/if}
   {#if app.assembling}
     {#await assembleDialog() then { default: AssembleDialog }}<AssembleDialog {workspace} />{/await}

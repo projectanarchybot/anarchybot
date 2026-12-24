@@ -9,6 +9,7 @@ use anarchy_store::{
     Language, News, PersonId, Price, Routine, RoutinePlan, Trouble, Watch, WatchKind, WatchState,
     When,
 };
+use anarchy_tools::unseen::in_page;
 use sha2::{Digest, Sha256};
 
 use crate::{
@@ -153,7 +154,8 @@ impl Inner {
             401 | 403 | 429 | 451 | 503 => return Err(Trouble::Refused),
             _ => return Err(Trouble::Unanswered),
         }
-        let shown = Shown::of(&String::from_utf8_lossy(&body));
+        // What nobody sees on the page is neither a price of it nor something to tell the bot.
+        let shown = Shown::of(&in_page(&String::from_utf8_lossy(&body)).text);
         let look_for = watch
             .look_for
             .as_deref()

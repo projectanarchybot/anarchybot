@@ -22,6 +22,7 @@ mod sse;
 mod telegram;
 pub mod text;
 mod translate;
+pub mod unseen;
 mod wall;
 mod whatsapp;
 
@@ -33,7 +34,7 @@ pub use chat::{
 };
 pub use download::{DownloadError, Wanted, download, read};
 pub use fetch::{FetchError, Fetched, Fetcher, Login};
-pub use http::{Address, BadAddress, Http, provider};
+pub use http::{Address, BadAddress, Http, provider, web_encryption};
 pub use mail::{
     Criterion, Endpoint, Folder, Imap, MailError, Message as MailBytes, Password, Selected, SignIn,
     keeps_sent, known_servers, submit,

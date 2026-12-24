@@ -7,7 +7,6 @@ import anarchy.app.notify.Alive
 import anarchy.app.notify.Deliverer
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
-import anarchy.app.ui.Header
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
 import anarchy.app.ui.Switch
@@ -16,6 +15,7 @@ import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,81 +51,101 @@ fun SettingsScreen(
     var leaving by remember { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
 
-    Header(w.settings, way::back)
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp)) {
-        Card {
-            Title(w.you, size = LetterSizes.s16)
-            Say(state.myName.ifEmpty { w.owner })
-        }
-        Card {
-            Title(w.app_server, size = LetterSizes.s16)
-            Say(session.server.origin)
-            session.server.print?.let { Say(it, size = LetterSizes.s12, color = colors.muted) }
-        }
-        Card {
-            Title(w.app_chooseLook, size = LetterSizes.s16)
-            Say(w.settingsPage_groups["tema"].orEmpty(), size = LetterSizes.s13, color = colors.muted)
-            Choice(w.themes.toList(), choices.theme) { choices.theme(it) }
-            Say(w.settingsPage_groups["idioma"].orEmpty(), size = LetterSizes.s13, color = colors.muted)
-            Choice(listOf("pt-BR" to w.app_portuguese, "en" to w.app_english), if (graph.language().startsWith("pt")) "pt-BR" else "en") {
-                choices.language(it)
+    Section(w.settings, way, state) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            Arrangement.spacedBy(14.dp),
+        ) {
+            Card {
+                Title(w.you, size = LetterSizes.s16)
+                Say(state.myName.ifEmpty { w.owner })
             }
-        }
-        Card {
-            Title(w.app_notices, size = LetterSizes.s16)
-            val deliverer = remember(choices.notices) { Deliverer.name(activity) }
-            Say(deliverer?.let(w::app_noticesBy) ?: w.app_noticesNone, color = colors.muted)
-            if (denied) Failure(w.app_noticesDenied)
+            Card {
+                Title(w.app_server, size = LetterSizes.s16)
+                Say(session.server.origin)
+                session.server.print?.let { Say(it, size = LetterSizes.s12, color = colors.muted) }
+            }
+            Card {
+                Title(w.app_chooseLook, size = LetterSizes.s16)
+                Say(w.settingsPage_groups["tema"].orEmpty(), size = LetterSizes.s13, color = colors.muted)
+                Choice(w.themes.toList(), choices.theme) { choices.theme(it) }
+                Say(w.settingsPage_groups["idioma"].orEmpty(), size = LetterSizes.s13, color = colors.muted)
+                val language = if (graph.language().startsWith("pt")) "pt-BR" else "en"
+                Choice(listOf("pt-BR" to w.app_portuguese, "en" to w.app_english), language) { choices.language(it) }
+            }
+            Card {
+                Title(w.app_notices, size = LetterSizes.s16)
+                val deliverer = remember(choices.notices) { Deliverer.name(activity) }
+                Say(deliverer?.let(w::app_noticesBy) ?: w.app_noticesNone, color = colors.muted)
+                if (denied) Failure(w.app_noticesDenied)
 
-            fun turnOn() {
-                choices.notices(true)
-                Deliverer.register(activity)
-            }
-            val permission =
-                rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                    denied = !granted
-                    if (granted) turnOn()
+                fun turnOn() {
+                    choices.notices(true)
+                    Deliverer.register(activity)
                 }
+                val permission =
+                    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                        denied = !granted
+                        if (granted) turnOn()
+                    }
 
-            fun ask(then: () -> Unit) {
-                val granted =
-                    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                        activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-                if (granted) then() else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            Switch(w.app_noticesTurnOn, choices.notices) { on ->
-                if (on) {
-                    ask(::turnOn)
-                } else {
-                    choices.notices(false)
-                    Deliverer.unregister(activity)
+                fun ask(then: () -> Unit) {
+                    val granted =
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                            activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                    if (granted) then() else permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
-            }
-            Switch(w.app_noticesKeep, choices.keepOpen) { on ->
-                choices.keepOpen(on)
-                if (on) ask { Alive.start(activity) } else Alive.stop(activity)
-            }
-            Say(w.app_noticesKeepNote, size = LetterSizes.s13, color = colors.muted)
-        }
-        CarCard(activity)
-        if (leaving) {
-            Card(edge = colors.red) {
-                Title(w.app_leaveTitle, size = LetterSizes.s16)
-                Say(w.app_leaveText, color = colors.muted)
-                Button(
-                    w.app_leave,
-                    {
-                        Alive.stop(activity)
+                Switch(w.app_noticesTurnOn, choices.notices) { on ->
+                    if (on) {
+                        ask(::turnOn)
+                    } else {
+                        choices.notices(false)
                         Deliverer.unregister(activity)
-                        graph.leave()
-                    },
-                    Modifier.fillMaxWidth().testTag("leaveNow"),
-                    Look.Strong,
-                )
-                Button(w.cancel, { leaving = false }, Modifier.fillMaxWidth())
+                    }
+                }
+                Switch(w.app_noticesKeep, choices.keepOpen) { on ->
+                    choices.keepOpen(on)
+                    if (on) ask { Alive.start(activity) } else Alive.stop(activity)
+                }
+                Say(w.app_noticesKeepNote, size = LetterSizes.s13, color = colors.muted)
             }
-        } else {
-            Button(w.app_leave, { leaving = true }, Modifier.fillMaxWidth().testTag("leave"))
+            Card {
+                Title(w.app_lockTitle, size = LetterSizes.s16)
+                var missing by remember { mutableStateOf(false) }
+                if (missing) Failure(w.app_lockMissing)
+                Switch(w.app_lock, choices.lock) { on ->
+                    missing = on && !activity.getSystemService(KeyguardManager::class.java).isDeviceSecure
+                    if (!missing) {
+                        choices.lock(on)
+                        activity.guard()
+                    }
+                }
+                Say(w.app_lockNote, size = LetterSizes.s13, color = colors.muted)
+            }
+            CarCard(activity)
+            if (leaving) {
+                Card(edge = colors.red) {
+                    Title(w.app_leaveTitle, size = LetterSizes.s16)
+                    Say(w.app_leaveText, color = colors.muted)
+                    Button(
+                        w.app_leave,
+                        {
+                            Alive.stop(activity)
+                            Deliverer.unregister(activity)
+                            graph.leave()
+                        },
+                        Modifier.fillMaxWidth().testTag("leaveNow"),
+                        Look.Strong,
+                    )
+                    Button(w.cancel, { leaving = false }, Modifier.fillMaxWidth())
+                }
+            } else {
+                Button(w.app_leave, { leaving = true }, Modifier.fillMaxWidth().testTag("leave"))
+            }
         }
     }
 }

@@ -22,6 +22,7 @@ pub(super) struct Words {
     pub(super) failed: &'static str,
     pub(super) routine_failed: &'static str,
     pub(super) watch_stopped: &'static str,
+    pub(super) out_of_usual: &'static str,
     /// What a watched price did: fell, rose, is now at, and what changed of a page.
     moved: [&'static str; 4],
     /// Before the value it had.
@@ -88,7 +89,7 @@ pub(super) struct Words {
     pub(super) template_language: &'static str,
     pub(super) templates: [(&'static str, &'static str); 2],
     /// The settings a bot shows before changing, each by its key.
-    settings: [(&'static str, &'static str); 18],
+    settings: [(&'static str, &'static str); 32],
     /// The values that are words, each as it is kept.
     values: [(&'static str, &'static str); 15],
     /// Ahead of the name of what something is taken to be before.
@@ -135,15 +136,17 @@ impl Words {
             let word = self.values.iter().find(|(kept, _)| *kept == value);
             capitalized(word.map_or(value, |(_, word)| word))
         };
-        let line = format!(
-            "{label}: {} → {}",
-            said(&change.before),
-            said(&change.after)
-        );
-        match &change.name {
-            Some(name) => format!("{name}\n{line}"),
-            None => line,
-        }
+        // Several at once have no line of their own: each of theirs follows.
+        let line = (!change.before.is_empty() || !change.after.is_empty()).then(|| {
+            format!(
+                "{label}: {} → {}",
+                said(&change.before),
+                said(&change.after)
+            )
+        });
+        let mut told: Vec<String> = change.name.clone().into_iter().chain(line).collect();
+        told.extend(change.also.iter().map(|one| self.change(one)));
+        told.join("\n")
     }
 
     pub(super) fn gave_up_over(&self, failure: FailureKind) -> &'static str {
@@ -206,6 +209,7 @@ const PT: Words = Words {
     failed: "Não conseguiu responder",
     routine_failed: "A rotina falhou",
     watch_stopped: "O site que está sendo olhado não respondeu. Vou olhar com menos frequência.",
+    out_of_usual: "Algo saiu do normal",
     moved: ["caiu para", "subiu para", "agora está em", "mudou"],
     was: "Era",
     automation_off: "A automação foi desligada: um bot ou uma pasta dela não existe mais",
@@ -296,6 +300,20 @@ const PT: Words = Words {
         ("automation_bot", "Bot"),
         ("pin", "Fixar"),
         ("place", "Ordem"),
+        ("silence", "Silêncio"),
+        ("routine_skip", "Rotina"),
+        ("new_bot", "Novo bot"),
+        ("bot_name", "Nome"),
+        ("bot_model", "Qual responde"),
+        ("bot_effort", "Cuidado ao responder"),
+        ("bot_tools", "O que pode usar"),
+        ("service", "Serviço"),
+        ("account_in_use", "Conta em uso"),
+        ("limit_month", "Limite do mês"),
+        ("limit_day", "Limite do dia"),
+        ("kept_part", "Guardado para você"),
+        ("reserve_bot", "Bot de reserva"),
+        ("moves", "Passa para"),
     ],
     values: [
         ("on", "ligado"),
@@ -324,6 +342,7 @@ const EN: Words = Words {
     failed: "Could not answer",
     routine_failed: "The routine failed",
     watch_stopped: "The watched site did not answer. I will look less often.",
+    out_of_usual: "Something is out of the usual",
     moved: ["fell to", "rose to", "is now at", "changed"],
     was: "It was",
     automation_off: "The automation was turned off: one of its bots or folders is gone",
@@ -414,6 +433,20 @@ const EN: Words = Words {
         ("automation_bot", "Bot"),
         ("pin", "Pin"),
         ("place", "Order"),
+        ("silence", "Silence"),
+        ("routine_skip", "Routine"),
+        ("new_bot", "New bot"),
+        ("bot_name", "Name"),
+        ("bot_model", "Who answers"),
+        ("bot_effort", "Care in answering"),
+        ("bot_tools", "What it may use"),
+        ("service", "Service"),
+        ("account_in_use", "Account in use"),
+        ("limit_month", "Month's limit"),
+        ("limit_day", "Day's limit"),
+        ("kept_part", "Kept for you"),
+        ("reserve_bot", "Bot in reserve"),
+        ("moves", "Moves to"),
     ],
     values: [
         ("on", "on"),

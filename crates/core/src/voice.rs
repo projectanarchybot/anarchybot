@@ -20,6 +20,8 @@ pub(crate) struct Voice {
     client: Option<Client>,
     /// Where what was spoken to be heard again is kept.
     heard: PathBuf,
+    /// Where a piece of a noted meeting waits while it is heard.
+    noting: PathBuf,
     /// Whether it was last seen on, which the first screen asks without starting anything.
     on: AtomicBool,
     /// The same, of what a call needs.
@@ -30,6 +32,7 @@ impl Voice {
     pub(crate) fn new(program: Option<PathBuf>, data: PathBuf) -> Self {
         Self {
             heard: data.join("heard"),
+            noting: data.join("noting"),
             client: program.map(|program| Client::new(program, data)),
             on: AtomicBool::new(false),
             live: AtomicBool::new(false),
@@ -45,6 +48,10 @@ impl Inner {
 
     pub(crate) fn heard_folder(&self) -> &Path {
         &self.voice.heard
+    }
+
+    pub(crate) fn noting_folder(&self) -> &Path {
+        &self.voice.noting
     }
 
     /// Whether it was last seen on.
@@ -194,7 +201,7 @@ impl Core {
     }
 
     /// The names of the bots and of the people, for whoever writes speech down.
-    async fn names(&self, person: &PersonId) -> Result<Vec<String>, CoreError> {
+    pub(crate) async fn names(&self, person: &PersonId) -> Result<Vec<String>, CoreError> {
         let agents = self.inner.team_of(Some(person.clone())).await?;
         let people = self.person_names();
         let agents = agents.into_iter().filter(|agent| !agent.removed);

@@ -8,6 +8,23 @@ use crate::{
     wire::{CallCommand, Command, GeneralCommand},
 };
 
+/// Whether someone may ask this. A guest reads and writes in their one group, which the rule of
+/// sight holds them to, and asks nothing else: what is not listed here is refused to them.
+pub(crate) fn allows(role: Role, command: &Command) -> bool {
+    match role {
+        Role::Guest => matches!(
+            command,
+            Command::Start { .. }
+                | Command::Open { .. }
+                | Command::Older { .. }
+                | Command::Send { .. }
+                | Command::Typing { .. }
+                | Command::Watching { .. }
+        ),
+        role => role >= least(command),
+    }
+}
+
 /// The least that may ask this. Without a wildcard, so that a new command does not build until
 /// someone decides. Each role's are kept by name.
 pub(crate) fn least(command: &Command) -> Role {
@@ -62,6 +79,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Sources { .. }
         | Command::Persona
         | Command::ReadyBots
+        | Command::ReadyTeams
         | Command::Start { .. }
         | Command::Subscribe { .. }
         | Command::Unsubscribe
@@ -100,9 +118,14 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AddMailAccount { .. }
         | Command::Answer { .. }
         | Command::AnswerSaid { .. }
-        // What is written in a request answers it.
+        // What is written in a request answers it, as saying where one is does.
+        | Command::ShareLocation { .. }
         | Command::WriteSignIn { .. }
         | Command::WritePayment { .. }
+        // The profiles of the browser, each seen as the one who asks sees it.
+        | Command::BrowserProfiles
+        | Command::PutBrowserProfile { .. }
+        | Command::RemoveBrowserProfile { .. }
         // What each person keeps of their own to be filled into pages.
         | Command::KeptForPages
         | Command::PutSitePassword { .. }
@@ -196,6 +219,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::KeepHere { .. }
         | Command::Separate { .. }
         | Command::Meeting(_)
+        | Command::Noting(_)
         | Command::Call(_)
         | Command::StartItem { .. }
         | Command::Steer { .. }
@@ -219,11 +243,16 @@ pub(crate) fn least(command: &Command) -> Role {
         // Whose a bot is says who uses it, which is looked at where it is done.
         | Command::SetBotPeople { .. }
         | Command::SetShare { .. }
+        // What looks costs, and what is offered is taken by who may ask.
+        | Command::Offering { .. }
+        | Command::AnswerOffer { .. }
         // One's own first bot, which someone invited makes too, or leaves for later.
         | Command::StartAssistant { .. }
         | Command::BotLater => Role::Member,
         // The people and how the bots work for everybody, without seeing what is private.
         Command::AddBot { .. }
+        // As many bots as it has.
+        | Command::MakeTeam { .. }
         | Command::Invite { .. }
         | Command::InviteLink { .. }
         | Command::People
@@ -264,6 +293,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::OpenTerminal { .. }
         | Command::PutAccount { .. }
         | Command::PutConnector { .. }
+        | Command::LinkTeam { .. }
         | Command::PutProvider { .. }
         | Command::PutSecret { .. }
         | Command::RemoveAccount { .. }
@@ -369,7 +399,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 342);
+        assert_eq!(kinds.len(), 353);
         Ok(())
     }
 }

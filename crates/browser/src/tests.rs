@@ -29,11 +29,12 @@ use tokio::{
 };
 
 use crate::{
-    AT_ONCE, Browsers, Direction, Done, IDLE, LocalPorts, Request, Seen, Setup, Use, find,
+    AT_ONCE, Browsers, Direction, Done, IDLE, LocalPorts, Profile, Request, Seen, Setup, Use, find,
 };
 
 mod booking;
 mod filling;
+mod person;
 
 const FORM: &str = r#"<title>Orders</title><h1>Orders</h1>
 <a href="/next">Next page</a>
@@ -54,6 +55,26 @@ const SECRETS: &str = r#"<title>Pay</title>
 <label>Card number <input autocomplete="cc-number" value="4111 1111 1111 1111"></label>
 <button>Pay now</button>
 </form>"#;
+
+/// What a person sees, and in many ways what nobody does.
+const HIDING: &str = r#"<title>Hiding</title>
+<style>.faint { color: #777 } .gone { opacity: 0 }</style>
+<h1>Offers <span style="font-size: 0">SECRET</span></h1>
+<p class="faint">faint but read</p>
+<div style="background: #000"><p style="color: #fff">white on black</p></div>
+<div style="background: linear-gradient(red, blue)"><p style="color: #fff">on a gradient</p></div>
+<p style="color: white">SECRET</p>
+<p style="color: #fefefe">SECRET</p>
+<div style="background: #000"><p style="color: #000">SECRET</p></div>
+<div style="position: relative; height: 40px"><div style="position: absolute; inset: 0; background: #222"></div><span style="position: relative; color: #fff">over a panel</span></div>
+<p class="gone">SECRET</p>
+<div style="opacity: 0"><p>SECRET</p></div>
+<p style="visibility: hidden">SECRET</p>
+<p style="position: absolute; left: -9999px">SECRET</p>
+<div style="height: 0; overflow: hidden">SECRET</div>
+<p style="position: absolute; clip: rect(0, 0, 0, 0)">SECRET</p>
+<!-- SECRET -->
+<button aria-label="Close"></button>"#;
 
 /// Tries to reach `$there` in every way a page has, and says when it is done.
 const REACHING: &str = r#"<title>Reach</title><body><p id="state">trying</p><script>
@@ -107,6 +128,7 @@ async fn site() -> Result<u16> {
                 "/sent",
                 get(|| async { Html("<title>Sent</title><p>Order received</p>") }),
             )
+            .route("/hiding", get(|| async { Html(HIDING) }))
             .route("/file", get(file))
             .route("/secrets", get(|| async { Html(SECRETS) })),
     )
@@ -188,6 +210,7 @@ impl Ground {
             folder: self.folder.path().to_owned(),
             request,
             sites: None,
+            profile: Profile::default(),
         }
     }
 
@@ -311,6 +334,25 @@ async fn an_agent_reads_and_acts_on_a_page() -> Result<()> {
         assert_eq!(fs::metadata(profile)?.permissions().mode() & 0o777, 0o700);
     }
     ground.browsers.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_nobody_sees_on_a_page_is_not_read() -> Result<()> {
+    let ground = Ground::new().await?;
+    let page = ground.open("nina", "/hiding").await?;
+    for seen in [
+        "Offers",
+        "faint but read",
+        "white on black",
+        "on a gradient",
+        "over a panel",
+        "\"Close\"",
+    ] {
+        assert!(page.contains(seen), "{seen}: {page}");
+    }
+    assert!(!page.contains("SECRET"), "{page}");
+    assert!(page.contains(anarchy_tools::text::LEFT_OUT), "{page}");
     Ok(())
 }
 
@@ -508,7 +550,7 @@ async fn a_bot_kept_to_some_sites_loads_no_other() -> Result<()> {
     assert_eq!(visits.load(Ordering::Relaxed), 0);
 
     // The person goes anywhere, and so does a bot that is not kept.
-    let mut viewer = ground.browsers.watch("with-nina", true);
+    let mut viewer = ground.browsers.watch("with-nina", true, "owner");
     // It has the page once it told where it is.
     viewer.next().await;
     assert!(viewer.go(&elsewhere).await?);
@@ -533,7 +575,7 @@ async fn taken_over_the_tools_wait_and_then_are_told() -> Result<()> {
         r#ref: mark(&page, "\"Greet\"")?,
     };
 
-    let viewer = ground.browsers.watch("with-nina", true);
+    let viewer = ground.browsers.watch("with-nina", true, "owner");
     viewer.take_over();
     let using = ground.using("nina", greet);
     let intent = ground.browsers.inspect(&using).await;
@@ -559,8 +601,8 @@ async fn taken_over_the_tools_wait_and_then_are_told() -> Result<()> {
 async fn taken_over_and_left_it_is_given_back_whoever_only_looks() -> Result<()> {
     let ground = Ground::new().await?;
     let window = ground.browsers.window("with-nina");
-    let _looking = ground.browsers.watch("with-nina", false);
-    let acting = ground.browsers.watch("with-nina", true);
+    let _looking = ground.browsers.watch("with-nina", false, "owner");
+    let acting = ground.browsers.watch("with-nina", true, "owner");
     acting.take_over();
     window.give_back_if_left(Duration::ZERO);
     assert!(window.is_held());
@@ -580,7 +622,7 @@ async fn pictures_are_taken_only_while_somebody_looks() -> Result<()> {
     let page = window.shown().context("no page")?.page;
     assert!(page.frames.borrow().is_none());
 
-    let mut viewer = ground.browsers.watch("with-nina", true);
+    let mut viewer = ground.browsers.watch("with-nina", true, "owner");
     let frame = timeout(Duration::from_secs(10), async {
         loop {
             if let Seen::Frame(frame) = viewer.next().await {
@@ -592,12 +634,30 @@ async fn pictures_are_taken_only_while_somebody_looks() -> Result<()> {
     assert!(frame.jpeg.starts_with(&[0xff, 0xd8]));
     viewer.received(&frame);
 
+    // The browser holds back after a few it was not told of: ones replaced before anybody
+    // took them are told of, or what is taken late would be old.
+    let tick = "setInterval(() => document.querySelector('h1').textContent = Date.now(), 50)";
+    page.evaluate(tick.to_owned()).await?;
+    let mut frames = page.frames.subscribe();
+    let mut came = 0;
+    let until = std::time::Instant::now() + Duration::from_secs(2);
+    while came < 10 && std::time::Instant::now() < until {
+        came += u32::from(
+            timeout(Duration::from_millis(200), frames.changed())
+                .await
+                .is_ok(),
+        );
+    }
+    ensure!(came >= 10, "only {came} came while none was taken");
+
     drop(viewer);
-    sleep(Duration::from_millis(500)).await;
+    // How long the browser takes to stop is its machine's, but once stopped nothing comes.
+    timeout(Duration::from_secs(10), frames.wait_for(Option::is_none)).await??;
     let down = Request::Scroll {
         direction: Direction::Down,
     };
     assert!(ground.run("nina", down).await.ok);
+    sleep(Duration::from_millis(500)).await;
     assert!(page.frames.borrow().is_none());
     ground.browsers.shutdown().await;
     Ok(())
@@ -675,7 +735,7 @@ async fn holds_a_browser_until_killed() -> Result<()> {
         return Ok(());
     };
     let browsers = browsers(Path::new(&profiles), Vec::new())?;
-    browsers.running_for("nina").await?;
+    browsers.running_for("nina", &Profile::default()).await?;
     println!("ready");
     sleep(Duration::from_secs(60)).await;
     Ok(())

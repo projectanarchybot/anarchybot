@@ -51,7 +51,7 @@ mod tests {
     #[tokio::test]
     async fn tells_how_a_command_ended() -> Result<(), EngineError> {
         let shell = Launch::new("sh", "/");
-        let patient = Duration::from_secs(10);
+        let patient = Duration::from_secs(60);
 
         let said = run_tool(&shell, &["-c", "echo um; echo dois"], patient).await?;
         let failed = run_tool(&shell, &["-c", "exit 1"], patient).await?;

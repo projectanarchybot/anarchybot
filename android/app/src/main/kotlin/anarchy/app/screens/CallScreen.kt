@@ -11,6 +11,7 @@ import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Markdown
 import anarchy.app.ui.Say
+import anarchy.app.ui.stopwatch
 import anarchy.shared.contract.Activity
 import anarchy.shared.contract.Agent
 import anarchy.shared.contract.Approval
@@ -276,7 +277,7 @@ private fun Footer(
     val w = LocalWords.current
     val graph = activity.graph
     val view by call.view.collectAsState()
-    val participates = state.participates
+    val participates = !state.watches
     var writing by rememberSaveable(call.conversationId) { mutableStateOf(false) }
     var draft by rememberSaveable(call.conversationId) { mutableStateOf("") }
     val camera = rememberCamera(activity, call)

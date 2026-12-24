@@ -98,3 +98,28 @@ async fn too_many_proposals_wait_for_nobody() -> Result<()> {
     fixture.automate(&fixture.plan(), false).await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn the_very_proposal_that_waits_is_not_put_twice() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let propose = |plan| {
+        fixture.store.propose_automation(
+            plan,
+            fixture.conversation.project_id.clone(),
+            PersonId::owner(),
+            fixture.conversation.id.clone(),
+            None,
+            10,
+        )
+    };
+
+    assert!(propose(fixture.plan()).await?);
+    assert!(!propose(fixture.plan()).await?);
+    let other = AutomationPlan {
+        name: "Aviso!".to_owned(),
+        ..fixture.plan()
+    };
+    assert!(propose(other).await?);
+    assert_eq!(fixture.store.automations(PersonId::owner()).await?.len(), 2);
+    Ok(())
+}

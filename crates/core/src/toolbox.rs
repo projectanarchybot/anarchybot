@@ -3,6 +3,7 @@
 //! and the web request with its secrets. Their use is judged like any other, and done here.
 
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     path::PathBuf,
@@ -10,12 +11,15 @@ use std::{
 };
 
 use anarchy_browser::{Request, browser_tools};
-use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
+use anarchy_engine::{Action, Deed, Needs, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, Autonomy, Cause, ConnectorId, ConversationId, MeetingPart, MessageId, PersonId, Sight,
-    StartedTurn, StoreError, Tools, TurnId,
+    Agent, AgentId, Autonomy, Cause, ConnectorId, ConversationId, MeetingPart, MessageId, PersonId,
+    Sight, StartedTurn, StoreError, Tools, TurnId,
 };
-use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
+use anarchy_tools::{
+    Http, REQUEST_TOOL, SecretRequest, request_tool,
+    text::{seen, slug},
+};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -29,12 +33,13 @@ use crate::{
     flows::tools::{ChoiceRequest, Chooser, choose_tool},
     items::tools::{Counter, ThingsRequest, thing_tools},
     live_pages::tools::{Binder, PageRequest, page_tools},
-    log,
+    locating, log,
     long_results::{self, LONGEST, Wanted},
     mail::tools::{MailRequest, PostOffice, mail_tools},
     making::tools::{Delivery, FileRequest, file_tool},
     meetings::tools::{self as meeting, MeetingRequest, Minutes, meeting_tools},
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
+    offering::tools::{OfferRequest, help_tool, later_tool, week_tool},
     planning::{PLAN, PlanRequest, plan_tool},
     proposing::{ProposeRequest, Proposer, proposing_tools},
     reports::{ReportRequest, Researcher, report_tools},
@@ -48,7 +53,7 @@ use crate::{
         Quiet, WaitRequest, Waiter, keep_tool, nothing_new_tool, stay_quiet_tool, waiting_tools,
     },
     watches::tools::{WatchRequest, Watcher, watching_tool},
-    why::{Teller, WhyRequest, why_tool},
+    why::{WhyRequest, why_tool},
 };
 
 /// The longest name a tool is offered by, leaving room for what the engine puts before it.
@@ -69,8 +74,17 @@ pub(crate) async fn asker_of(
     Ok(asker.ok_or_else(|| StoreError::Refused(nothing.to_owned()))?)
 }
 
+/// One turn of one bot: all that the tools that keep nothing of their own are used from.
+#[derive(Debug)]
+pub(crate) struct OneTurn {
+    pub(crate) inner: Arc<Inner>,
+    /// Absent in a process started ahead.
+    pub(crate) turn: Option<TurnId>,
+    pub(crate) agent_id: AgentId,
+}
+
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 20] = [
+const ONLY_READ: [&str; 22] = [
     PLAN,
     "nothing_new",
     "research_begin",
@@ -93,6 +107,9 @@ const ONLY_READ: [&str; 20] = [
     "stay_quiet",
     "why_did",
     "file_open",
+    // Only what the person themself is shown.
+    "offer_help",
+    "offer_later",
 ];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
@@ -161,7 +178,9 @@ pub(crate) struct Toolbox {
     /// Absent when there is nobody to leave a note for.
     messenger: Option<Arc<Messenger>>,
     waiter: Arc<Waiter>,
-    teller: Arc<Teller>,
+    teller: Arc<OneTurn>,
+    /// Only the main assistant offers help.
+    offerer: Option<Arc<OneTurn>>,
     /// Where the files it makes go.
     delivery: Arc<Delivery>,
     /// The files of the conversation it reads and changes.
@@ -184,6 +203,9 @@ pub(crate) struct Toolbox {
     whose: String,
     /// The conversation keeps nothing.
     unkept: bool,
+    /// Someone from outside reads the conversation: of the tools, only those of its meeting are
+    /// left, and nothing of anybody's is told.
+    pub(crate) guested: bool,
     connected: HashMap<String, (Arc<Link>, String)>,
     secrets: Vec<(String, Secret)>,
     inner: Arc<Inner>,
@@ -248,7 +270,11 @@ pub(crate) enum Use {
     },
     Why {
         request: WhyRequest,
-        teller: Arc<Teller>,
+        teller: Arc<OneTurn>,
+    },
+    Offer {
+        request: OfferRequest,
+        offerer: Arc<OneTurn>,
     },
     Proposal {
         request: ProposeRequest,
@@ -301,6 +327,11 @@ pub(crate) enum Use {
         toolbox: Arc<Toolbox>,
     },
     Browse(Box<Browse>),
+    /// Where the person is, once they said.
+    Locate {
+        inner: Arc<Inner>,
+        conversation: String,
+    },
     Site {
         request: SiteRequest,
         desk: Arc<SiteDesk>,
@@ -324,8 +355,18 @@ impl Use {
         }
     }
 
-    /// Does it. `cause` is why it went ahead, for what keeps a record of it.
+    /// Does it. `cause` is why it went ahead, for what keeps a record of it. Whatever a tool
+    /// answers is read by a bot only as a person would see it.
     pub(crate) async fn run(self, cause: Cause) -> ToolReply {
+        let mut reply = self.answer(cause).await;
+        let looked = seen(&reply.text);
+        if matches!(looked.text, Cow::Owned(_)) {
+            reply.text = looked.noted().into_owned();
+        }
+        reply
+    }
+
+    async fn answer(self, cause: Cause) -> ToolReply {
         match self {
             Self::Ask { envoy, request } => envoy.ask(request).await,
             Self::Memory { request, desk } => desk.run(request).await,
@@ -349,7 +390,8 @@ impl Use {
                 agreed,
             } => messenger.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
-            Self::Why { request, teller } => teller.run(request).await,
+            Self::Why { request, teller } => teller.tell_why(request).await,
+            Self::Offer { request, offerer } => offerer.offer_by(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
             Self::Watch {
                 request,
@@ -388,6 +430,13 @@ impl Use {
                 ToolReply::done("Nobody is waiting to approve it. Go on with it.")
             }
             Self::Browse(browse) => browse.run().await,
+            Self::Locate {
+                inner,
+                conversation,
+            } => match inner.places.told(&conversation) {
+                Some(place) => ToolReply::done(place),
+                None => ToolReply::failed("The person did not say where they are."),
+            },
             Self::Site {
                 request,
                 desk,
@@ -494,6 +543,23 @@ impl Toolbox {
 
     async fn describe_own(&self, call: &mut ToolCall) {
         if call.action != Action::Other {
+            return;
+        }
+        if let Some((inner, conversation)) = self.locating(&call.tool) {
+            if let Ok(wanted) = locating::parse(&call.input) {
+                let needs = match inner.places.has(&conversation) {
+                    true => Needs::Nothing,
+                    false => Needs::Person,
+                };
+                call.action = Action::Browser {
+                    deed: Deed::Locate,
+                    on: wanted.why.clone(),
+                    at: wanted.precision.name().to_owned(),
+                    needs,
+                    last: None,
+                };
+                call.reason = Some(wanted.why);
+            }
             return;
         }
         if let Some((of, request)) = self.browsing(&call.tool, &call.input) {
@@ -618,6 +684,7 @@ impl Toolbox {
         } else if WaitRequest::parse(&call.tool, &call.input).is_some()
             || PageRequest::parse(&call.tool, &call.input).is_some()
             || WhyRequest::parse(&call.tool, &call.input).is_some()
+            || OfferRequest::parse(&call.tool, &call.input).is_some()
         {
             // What it writes or notes is the person's: the steps of a conversation are seen by
             // all who open it.
@@ -637,6 +704,12 @@ impl Toolbox {
                 written: request.written(),
             };
         }
+    }
+
+    /// For the tool that asks where the person is, when the agent has a browser.
+    fn locating(&self, tool: &str) -> Option<(Arc<Inner>, String)> {
+        let of = self.browsing.as_ref()?;
+        (tool == locating::LOCATE).then(|| (Arc::clone(&of.inner), of.conversation.to_string()))
     }
 
     /// What a tool of the browser was asked, when the agent has one.
@@ -679,6 +752,7 @@ impl Toolbox {
                 || MailRequest::parse(tool, input).is_some()
                 || WaitRequest::parse(tool, input).is_some()
                 || WhyRequest::parse(tool, input).is_some()
+                || OfferRequest::parse(tool, input).is_some()
                 || ProposeRequest::parse(tool, input).is_some()
                 || WatchRequest::parse(tool, input).is_some()
                 || ReportRequest::parse(tool, input).is_some()
@@ -718,6 +792,17 @@ impl Toolbox {
 
     /// What a use would do, or why it cannot be done.
     pub(crate) fn prepare(self: &Arc<Self>, call: &ToolCall) -> Result<Use, ToolReply> {
+        // By name, and not by what was offered: a tool not offered is still known.
+        if self.guested && !in_a_meeting_of_guests(&call.tool) {
+            return Err(ToolReply::failed(NOT_WITH_GUESTS));
+        }
+        if let Some((inner, conversation)) = self.locating(&call.tool) {
+            locating::parse(&call.input).map_err(|why| agent_browser::misused(&why))?;
+            return Ok(Use::Locate {
+                inner,
+                conversation,
+            });
+        }
         if let Some((of, request)) = self.browsing(&call.tool, &call.input) {
             let request = request.map_err(|why| agent_browser::misused(&why))?;
             // Described just before, from the same input.
@@ -841,6 +926,14 @@ impl Toolbox {
             return Ok(Use::Why {
                 request: request.map_err(ToolReply::failed)?,
                 teller: Arc::clone(&self.teller),
+            });
+        }
+        if let Some(offerer) = &self.offerer
+            && let Some(request) = OfferRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Offer {
+                request: request.map_err(ToolReply::failed)?,
+                offerer: Arc::clone(offerer),
             });
         }
         if let Some(proposer) = &self.proposer
@@ -991,6 +1084,25 @@ impl Inner {
         brief
     }
 
+    /// What a bot of a team is told of its panel.
+    async fn panel_brief(&self, conversation_id: &ConversationId) -> String {
+        match self.store.team(conversation_id.clone()).await {
+            Ok(Some(team)) => format!(
+                "\n\nThis conversation is a team. Its panel is the page {}: keep it true with \
+                 page_change. Besides the usual blocks it takes dates{{title,items:[\
+                 {{day:YYYY-MM-DD,title,note?,bot?}}]}}, progress{{title,items:[{{label,done,of}}]}} \
+                 and, only when something leaves what is usual, alert{{title,text,bot?,label?,ask?}}; \
+                 take that one out once it is over.",
+                team.page_id
+            ),
+            Ok(None) => String::new(),
+            Err(error) => {
+                log("could not read the team of a conversation", &error);
+                String::new()
+            }
+        }
+    }
+
     /// What a turn of this agent offers in a conversation. Without `wait`, only what is already
     /// known. `turn` is the one about to run, absent for a process started ahead.
     pub(crate) async fn toolbox(
@@ -1002,6 +1114,7 @@ impl Inner {
         ahead: Option<PersonId>,
     ) -> Arc<Toolbox> {
         let lent = turn.and_then(|turn| turn.errand.as_ref());
+        let guested = self.guested(conversation_id).await;
         let mut secrets = Vec::new();
         let mut secret_ids = Vec::new();
         match self.store.granted(agent.id.clone()).await {
@@ -1037,6 +1150,7 @@ impl Inner {
         let whose_bots = sight.clone();
         let mut brief = desk.brief(sight.clone()).await + &skills.brief().await;
         brief.push_str(&self.rules_brief(sight).await);
+        brief.push_str(&self.panel_brief(conversation_id).await);
         let mut offered = memory_tools();
         offered.extend(skill_tools().into_iter().map(OfferedTool::rare));
         offered.extend(thing_tools());
@@ -1187,6 +1301,31 @@ impl Inner {
                 &agent.profile.name,
             ))
         });
+        // The turn of the routine that looks for something to offer says nothing, whatever it
+        // answers, and reads only.
+        let looking = match turn.filter(|turn| turn.routine) {
+            Some(turn) => self.is_looking(turn.id).await,
+            None => false,
+        };
+        let one_turn = Arc::new(OneTurn {
+            inner: Arc::clone(self),
+            turn: turn_id,
+            agent_id: agent.id.clone(),
+        });
+        let offerer = match agent.persona.is_some() {
+            true => {
+                if looking {
+                    offered.push(help_tool());
+                } else if attended {
+                    offered.push(week_tool().rare());
+                    if self.offers_to(whose_bots.clone()).await {
+                        offered.push(later_tool().rare());
+                    }
+                }
+                Some(Arc::clone(&one_turn))
+            }
+            false => None,
+        };
         offered.push(file_tool().rare());
         // A process started ahead only offers the tools: it uses none before its turn.
         let answer = turn.map_or_else(MessageId::random, |turn| turn.answer.id.clone());
@@ -1259,6 +1398,7 @@ impl Inner {
         let browsing = has_browser.then(|| {
             let changes = agent.profile.autonomy != Autonomy::Read;
             offered.extend(browser_tools(changes).into_iter().map(OfferedTool::rare));
+            offered.push(locating::locate_tool().rare());
             // A process started ahead only offers the tools: it uses none before its turn.
             let folder = turn.map_or_else(PathBuf::new, |turn| PathBuf::from(&turn.folder));
             BrowserOf {
@@ -1298,6 +1438,21 @@ impl Inner {
             offered.clear();
             brief.clear();
         }
+        // The same where someone from outside reads, but for what a meeting is run with.
+        if guested {
+            offered.retain(|tool| in_a_meeting_of_guests(&tool.name));
+            brief.clear();
+            secrets.clear();
+            connected.clear();
+        }
+        if looking && let Some(turn) = turn {
+            // A research costs a turn of its own.
+            offered.retain(|tool| only_reads(&tool.name) && tool.name != "research_begin");
+            match self.store.go_quiet(turn.id).await {
+                Ok(task) => waiter.say_nothing(task),
+                Err(error) => log("could not keep a look quiet", &error),
+            }
+        }
         Arc::new(Toolbox {
             offered: offered.into(),
             desk: Arc::new(desk),
@@ -1310,7 +1465,8 @@ impl Inner {
             post,
             messenger,
             waiter: Arc::new(waiter),
-            teller: Arc::new(Teller::new(Arc::clone(self), turn_id, agent.id.clone())),
+            teller: one_turn,
+            offerer,
             delivery: Arc::new(delivery),
             bench: Arc::new(bench),
             proposer,
@@ -1322,6 +1478,7 @@ impl Inner {
             brief,
             whose,
             unkept: self.unkept.has(conversation_id),
+            guested,
             connected,
             secrets,
             inner: Arc::clone(self),
@@ -1332,6 +1489,14 @@ impl Inner {
             sites,
         })
     }
+}
+
+pub(crate) const NOT_WITH_GUESTS: &str =
+    "Someone from outside is in this conversation: nothing is done on the machine here.";
+
+/// Whether a tool is left where a guest reads: those that keep what a meeting says.
+pub(crate) fn in_a_meeting_of_guests(tool: &str) -> bool {
+    matches!(tool, meeting::NOTE | meeting::RAISE)
 }
 
 #[cfg(test)]

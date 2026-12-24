@@ -106,6 +106,13 @@ pub(crate) enum Happened {
     Spent(f64),
     /// The disk of the server is nearly full.
     DiskFilling,
+    /// Something on the panel of a team left what is usual.
+    OutOfUsual {
+        name: String,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        about: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,6 +133,7 @@ enum Kind {
     Reminder,
     /// A bot rings for the person, who marked what it is about.
     Calling,
+    OutOfUsual,
     /// What quiet hours held, told once: how many.
     Held(u32),
 }
@@ -134,7 +142,7 @@ impl Kind {
     fn wanted(self, kinds: NoticeKinds) -> bool {
         match self {
             Self::Request => kinds.requests,
-            Self::Answered | Self::Failed => kinds.answers,
+            Self::Answered | Self::Failed | Self::OutOfUsual => kinds.answers,
             Self::RoutineFailed
             | Self::WatchStopped
             | Self::AutomationOff
@@ -161,6 +169,7 @@ impl Kind {
                 | Self::AutomationOff
                 | Self::TooOften
                 | Self::GaveUp(_)
+                | Self::OutOfUsual
         )
     }
 }
@@ -192,7 +201,11 @@ struct Notice {
 fn by_hand(asked: &Asked) -> bool {
     matches!(
         asked.approval.kind,
-        StepKind::Handover | StepKind::SignIn | StepKind::Pay | StepKind::Confirm
+        StepKind::Handover
+            | StepKind::Location
+            | StepKind::SignIn
+            | StepKind::Pay
+            | StepKind::Confirm
     )
 }
 
@@ -441,6 +454,17 @@ impl Inner {
                 routine_id: Some(routine_id),
                 ..Notice::of(Kind::RoutineFailed, name)
             },
+            Happened::OutOfUsual {
+                name,
+                conversation_id,
+                agent_id,
+                about,
+            } => Notice {
+                conversation_id: Some(conversation_id),
+                agent_id: Some(agent_id),
+                about,
+                ..Notice::of(Kind::OutOfUsual, name)
+            },
             Happened::WatchStopped {
                 name,
                 conversation_id,
@@ -641,8 +665,12 @@ impl Inner {
         person: &PersonId,
         at: i64,
     ) -> Result<Option<i64>, CoreError> {
-        let quiet = self.store.person_time(person.clone()).await?.quiet;
-        Ok(quiet.and_then(|quiet| schedule::quiet_until(&quiet, at)))
+        let time = self.store.person_time(person.clone()).await?;
+        let hours = time
+            .quiet
+            .and_then(|quiet| schedule::quiet_until(&quiet, at));
+        // A silence until a day and the hours of quiet: the later end holds.
+        Ok(hours.max(time.silent_until.filter(|until| *until > at)))
     }
 
     /// Tells what quiet hours that ended had held: one notice by each way of each person.
@@ -839,6 +867,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::DiskFilling => words.disk_filling,
         Kind::Reminder => words.reminder,
         Kind::Calling => words.calling,
+        Kind::OutOfUsual => words.out_of_usual,
         Kind::Held(count) => return words.held_back(count),
     };
     let happened = match notice

@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use crate::{AgentId, ConversationId, LivePageId, PersonId, Sight, Store, StoreError};
 
-pub use blocks::{Block, Body, CheckLine, Number, Tone};
+pub use blocks::{Block, Body, CheckLine, Dated, Number, Part, Tone};
 pub use links::{LinkRow, LinkState, Opened};
 pub use made::{Made, MadeKind};
 
@@ -112,41 +112,9 @@ impl Store {
     /// Fails with [`StoreError::Refused`] when a block is not as it has to be.
     pub async fn new_live_page(&self, new: NewLivePage) -> Result<LivePage, StoreError> {
         let write = move |connection: &Connection| {
-            let blocks: Vec<Block> = (1..)
-                .zip(new.blocks)
-                .map(|(id, body)| Block { id, body })
-                .collect();
-            blocks::check(&blocks).map_err(StoreError::Refused)?;
-            pictures_of(connection, &blocks, Some(&new.conversation_id))?;
-            let title = if new.kept {
-                room(connection, &new.owner)?;
-                blocks::title(&new.title).map_err(StoreError::Refused)?
-            } else {
-                String::new()
-            };
-            let icon = new.icon.as_deref().unwrap_or(ICONS[0]);
-            if !ICONS.contains(&icon) {
-                let known = ICONS.join(", ");
-                return Err(StoreError::Refused(format!("the icon is one of: {known}")));
-            }
-            let sql = "INSERT INTO pages (id, owner, agent_id, conversation_id, title, icon,
-                    blocks, kept, changed_at)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
-            connection.execute(
-                sql,
-                params![
-                    new.id,
-                    new.owner,
-                    new.agent_id,
-                    new.conversation_id,
-                    title,
-                    icon,
-                    json(&blocks)?,
-                    new.kept,
-                    new.at
-                ],
-            )?;
-            select(connection, &Some(new.owner.clone()), &new.id)
+            let (owner, id) = (new.owner.clone(), new.id.clone());
+            insert(connection, new)?;
+            select(connection, &Some(owner), &id)
         };
         self.writer.write(write).await
     }
@@ -303,6 +271,45 @@ fn one(rows: usize) -> Result<(), StoreError> {
     if rows == 0 {
         return Err(StoreError::NotFound(MISSING));
     }
+    Ok(())
+}
+
+/// Makes a page, inside whatever write the caller is in.
+pub(crate) fn insert(connection: &Connection, new: NewLivePage) -> Result<(), StoreError> {
+    let blocks: Vec<Block> = (1..)
+        .zip(new.blocks)
+        .map(|(id, body)| Block { id, body })
+        .collect();
+    blocks::check(&blocks).map_err(StoreError::Refused)?;
+    pictures_of(connection, &blocks, Some(&new.conversation_id))?;
+    let title = if new.kept {
+        room(connection, &new.owner)?;
+        blocks::title(&new.title).map_err(StoreError::Refused)?
+    } else {
+        String::new()
+    };
+    let icon = new.icon.as_deref().unwrap_or(ICONS[0]);
+    if !ICONS.contains(&icon) {
+        let known = ICONS.join(", ");
+        return Err(StoreError::Refused(format!("the icon is one of: {known}")));
+    }
+    let sql = "INSERT INTO pages (id, owner, agent_id, conversation_id, title, icon,
+            blocks, kept, changed_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
+    connection.execute(
+        sql,
+        params![
+            new.id,
+            new.owner,
+            new.agent_id,
+            new.conversation_id,
+            title,
+            icon,
+            json(&blocks)?,
+            new.kept,
+            new.at
+        ],
+    )?;
     Ok(())
 }
 

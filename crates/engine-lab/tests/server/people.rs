@@ -2,16 +2,17 @@
 
 use std::collections::BTreeMap;
 
-use engine_lab::{Came, Watching};
+use engine_lab::Watching;
 use jiff::Timestamp;
 
 use super::{
     browser::{asked_to_open, with_site},
+    notices::{away, subscribe},
     *,
 };
 
 /// The same file the test of the table reads.
-const TABLE: &str = include_str!("../../../server/src/roles.json");
+pub(super) const TABLE: &str = include_str!("../../../server/src/roles.json");
 
 impl Running {
     /// The token of a new invitation, or of the link that `command` makes.
@@ -122,15 +123,69 @@ async fn each_role_is_refused_what_is_not_its_own() -> Result<()> {
     Ok(())
 }
 
-/// The next thing the socket of a browser says about one kind.
-async fn told(watching: &mut Watching, kind: &str) -> Result<Value> {
-    loop {
-        if let Came::Told(told) = watching.next().await?
-            && told["type"] == kind
-        {
-            return Ok(told);
-        }
+/// All a guest may ask, which the rule of sight holds to their group.
+const OF_GUESTS: [&str; 6] = ["start", "open", "older", "send", "typing", "watching"];
+
+#[tokio::test]
+async fn a_guest_has_one_group_and_nothing_of_the_work_in_it() -> Result<()> {
+    let running = Running::start().await?;
+    let mut owner = running.tab().await?;
+    let nina = owner.new_agent("Nina").await?;
+    let (group, other) = (new_id(), new_id());
+    owner.done(create(&other, &nina, "hello")).await?;
+    owner.done(create(&group, &nina, "use bash make")).await?;
+    let asks = |it: &Value| it["requests"][0]["approval"]["command"] == "make";
+    let workspace = owner.workspace_where(asks).await?;
+    let request = workspace["requests"][0]["approval"]["id"].clone();
+
+    let invite =
+        json!({"type": "invite", "label": "Rui", "role": "guest", "conversationId": group});
+    let token = Running::token(&mut owner, invite).await?;
+    let cookie = running.accept(&token, "Rui", "").await?.cookie()?;
+    let mut rui = running.connect_as(&cookie).await?;
+    rui.say(json!({"type": "start", "open": [{"id": group}]}))
+        .await?;
+
+    let seen = rui
+        .until(|told| told["type"] == "conversation")
+        .await
+        .context("the group was not shown")?;
+    let workspace = seen
+        .iter()
+        .find(|told| told["type"] == "workspace")
+        .context("no workspace")?;
+    let workspace = &workspace["workspace"];
+    let ids: Vec<_> = workspace["conversations"]
+        .as_array()
+        .context("no list")?
+        .iter()
+        .map(|one| &one["id"])
+        .collect();
+    assert_eq!(ids, [&json!(group)]);
+    assert_eq!(workspace["requests"], json!([]));
+    let shown = &seen.last().context("nothing")?["conversation"];
+    assert_eq!(shown["messages"][0]["text"], "use bash make");
+    assert_eq!(shown["messages"][1]["steps"], Value::Null, "{shown}");
+    assert_eq!(shown["messages"][1]["approval"], Value::Null, "{shown}");
+    let waiting = &shown["activities"][0];
+    assert_eq!(waiting["state"], "waiting", "{shown}");
+    assert_eq!(waiting["approval"]["target"], "", "{shown}");
+
+    let (_, reason) = rui
+        .refusal(json!({"type": "open", "conversationId": other}))
+        .await?;
+    assert_eq!(reason, "missing");
+    let table: BTreeMap<String, Vec<Value>> = serde_json::from_str(TABLE)?;
+    let refused = |command: &&Value| !OF_GUESTS.iter().any(|one| command["type"] == *one);
+    for command in table.values().flatten().filter(refused) {
+        let (_, reason) = rui.refusal(command.clone()).await?;
+        assert_eq!(reason, "role", "{command}");
     }
+    let picture = format!("/approvals/{}/picture", request.as_str().context("no id")?);
+    let picture = running.get(&picture, &[("cookie", &cookie)]).await?;
+    assert_eq!(picture.status, 403);
+    running.server.shutdown().await;
+    Ok(())
 }
 
 #[tokio::test]
@@ -144,11 +199,11 @@ async fn a_viewer_does_not_reach_a_browser_and_a_member_takes_it_over() -> Resul
     owner.done(create(&conversation, &agent, "hello")).await?;
 
     let cookie = running.joined(&mut owner, "Bia", "viewer").await?;
-    let refused = Watching::open(&running.host, &conversation, &cookie).await;
+    let refused = Watching::open(&running.host, &running.host, &conversation, &cookie).await;
     assert!(refused.is_err(), "a viewer got into the browser");
 
     let cookie = running.joined(&mut owner, "Caio", "member").await?;
-    let mut acting = Watching::open(&running.host, &conversation, &cookie).await?;
+    let mut acting = Watching::open(&running.host, &running.host, &conversation, &cookie).await?;
     acting.say(json!({"type": "take"})).await?;
     acting.state(|state| state["held"] == true).await?;
     running.server.shutdown().await;
@@ -446,12 +501,12 @@ async fn what_is_of_another_answers_as_what_does_not_exist() -> Result<()> {
 }
 
 /// Leaves a bot to who created it.
-fn restrict(bot: &str) -> Value {
+pub(super) fn restrict(bot: &str) -> Value {
     json!({"type": "setBotPeople", "agentId": bot, "audience": "mine", "people": []})
 }
 
 /// Allows the one time a bot asks to open a site in this conversation, and waits for it to be done.
-async fn let_browse(tab: &mut Tab, conversation: &str) -> Result<()> {
+pub(super) async fn let_browse(tab: &mut Tab, conversation: &str) -> Result<()> {
     let of_it = |request: &&Value| {
         request["conversationId"] == conversation && request["approval"]["kind"] == "web"
     };
@@ -498,25 +553,25 @@ async fn each_person_of_a_shared_bot_browses_apart() -> Result<()> {
     } = running.with_bia_in().await?;
     let (nina, his, _) = asked_to_open(&mut owner, &url).await?;
     let_browse(&mut owner, &his).await.context("the owner")?;
-    let mut of_owner = Watching::open(&running.host, &his, &running.cookie).await?;
+    let mut of_owner = Watching::open(&running.host, &running.host, &his, &running.cookie).await?;
     of_owner.state(|state| state["title"] == "First").await?;
 
     // The same conversation, seen by Bia, has no page of the owner, nor a way to take it over.
-    let mut beside = Watching::open(&running.host, &his, &cookie).await?;
+    let mut beside = Watching::open(&running.host, &running.host, &his, &cookie).await?;
     let state = beside.state(|_| true).await?;
     assert_eq!((&state["open"], &state["url"]), (&json!(false), &json!("")));
     beside.say(json!({"type": "take"})).await?;
-    told(&mut beside, "refused").await?;
+    beside.told("refused").await?;
 
     // Bia's browser never was there, and what Bia does is out of the owner's sight.
     let hers = new_id();
     let open = format!("tool browser_open {}", json!({"url": url}));
     bia.done(create(&hers, &nina, &open)).await?;
     let_browse(&mut bia, &hers).await.context("Bia")?;
-    let mut of_bia = Watching::open(&running.host, &hers, &cookie).await?;
+    let mut of_bia = Watching::open(&running.host, &running.host, &hers, &cookie).await?;
     let state = of_bia.state(|state| state["title"] == "First").await?;
     assert_eq!(state["agentId"], json!(nina));
-    let peeking = Watching::open(&running.host, &hers, &running.cookie).await;
+    let peeking = Watching::open(&running.host, &running.host, &hers, &running.cookie).await;
     assert!(peeking.is_err());
 
     // Without the bot, Bia's browser closes at once.
@@ -528,13 +583,9 @@ async fn each_person_of_a_shared_bot_browses_apart() -> Result<()> {
 
 #[tokio::test]
 async fn an_automation_stops_when_its_person_loses_the_bot() -> Result<()> {
-    let Joined {
-        running,
-        mut owner,
-        mut bia,
-        ..
-    } = Running::with_bia().await?;
-    let nina = owner.new_agent("Nina").await?;
+    let (fake, team) = away().await?;
+    let (running, mut owner, nina) = (team.running, team.tab, team.nina);
+    let (mut bia, _) = running.member(&mut owner, "Bia").await?;
     let automation = json!({
         "id": new_id(), "name": "Aviso", "event": "item_made",
         "steps": [{"agentId": nina, "task": "echo ok", "wait": false}],
@@ -545,6 +596,7 @@ async fn an_automation_stops_when_its_person_loses_the_bot() -> Result<()> {
     owner.done(restrict(&nina)).await?;
 
     let item = json!({"kind": "task", "title": "x"});
+    bia.done(subscribe(&fake.endpoint("bia"))).await?;
     bia.done(json!({"type": "saveItem", "item": item})).await?;
 
     let stopped = async {
@@ -558,6 +610,8 @@ async fn an_automation_stops_when_its_person_loses_the_bot() -> Result<()> {
         }
     };
     timeout(PATIENCE, stopped).await??;
+    // And who made it is told.
+    fake.first_push("bia").await?;
     running.server.shutdown().await;
     Ok(())
 }

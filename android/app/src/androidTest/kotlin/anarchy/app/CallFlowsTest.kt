@@ -5,6 +5,8 @@ package anarchy.app
 import anarchy.shared.contract.Command
 import anarchy.shared.link.LinkState
 import anarchy.shared.link.Server
+import anarchy.testing.shell
+import anarchy.testing.until
 import android.Manifest
 import android.app.NotificationManager
 import android.os.SystemClock
@@ -125,7 +127,7 @@ class CallFlowsTest : Walking() {
         picture("reuniao-marcar")
         everythingIsNamed()
         tap(tag("begin"))
-        within(MEETING_MS, "the meeting did not end") { meetings().any { it.state == "ended" } }
+        until("the meeting did not end", MEETING_MS) { meetings().any { it.state == "ended" } }
         await(tag("record"))
         picture("reuniao-registro")
         node(hasText(words.meetings_put(1))).performScrollTo()
@@ -258,10 +260,10 @@ class CallFlowsTest : Walking() {
         wall.open()
         listening()
         wall.shut()
-        within(FALLEN_MS, "a call without a line did not end") { graph.call == null }
+        until("a call without a line did not end", FALLEN_MS) { graph.call == null }
         microphoneClosed()
         wall.open()
-        within(FALLEN_MS, "the line did not come back") { state?.link == LinkState.Online }
+        until("the line did not come back", FALLEN_MS) { state?.link == LinkState.Online }
     }
 
     /** A reminder that the person marked for the bot to call about. */
@@ -298,7 +300,7 @@ class CallFlowsTest : Walking() {
 
     private fun aBotCalls() {
         markedToRing("Ligar para a Ana")
-        within(RINGS_MS, "the bot did not call") { ringing() != null }
+        until("the bot did not call", RINGS_MS) { ringing() != null }
         await(tag("ringing"))
         picture("call-ringing")
         everythingIsNamed()
@@ -311,7 +313,7 @@ class CallFlowsTest : Walking() {
         leaveTheScreen()
         markedToRing("Regar as plantas")
         val notices = context.getSystemService(NotificationManager::class.java)
-        within(RINGS_MS, "no notice of the call") { notices.activeNotifications.any { it.tag == "ringing" } }
+        until("no notice of the call", RINGS_MS) { notices.activeNotifications.any { it.tag == "ringing" } }
         assertFalse("ringing opened the microphone", Voice.held(context))
         comeBack()
         tap(hasContentDescription(words.call_answer))
@@ -329,7 +331,7 @@ class CallFlowsTest : Walking() {
         tap(tag("begin"))
         await(tag("callBody"))
         await(tag("round"))
-        within(MEETING_MS, "the meeting did not reach the turn that waits") { onTopic() == agenda().indexOf("wait") }
+        until("the meeting did not reach the turn that waits", MEETING_MS) { onTopic() == agenda().indexOf("wait") }
         picture("reuniao-voz")
         everythingIsNamed()
         tap(hasContentDescription(words.meetings_seeAgenda))
@@ -337,11 +339,11 @@ class CallFlowsTest : Walking() {
         picture("reuniao-voz-pauta")
         tap(hasContentDescription(words.meetings_seeAgenda))
         tap(hasContentDescription(words.meetings_pass))
-        within(MEETING_MS, "the turn was not passed") { onTopic() == agenda().lastIndexOf("wait") }
+        until("the turn was not passed", MEETING_MS) { onTopic() == agenda().lastIndexOf("wait") }
         tap(hasContentDescription(words.meetings_finish))
-        within(MEETING_MS, "the meeting did not end its call") { graph.call == null }
+        until("the meeting did not end its call", MEETING_MS) { graph.call == null }
         microphoneClosed()
-        within(MEETING_MS, "no record of the meeting") { meetings().count { it.state == "ended" } == 2 }
+        until("no record of the meeting", MEETING_MS) { meetings().count { it.state == "ended" } == 2 }
     }
 
     /** Who was invited only to look is offered no call and no meeting. */
@@ -374,7 +376,7 @@ class CallFlowsTest : Walking() {
             graph.leave()
             graph.enter(Server(origin, cookie))
         }
-        within(MEETING_MS, "not in as one who only looks") { state?.participates == false }
+        until("not in as one who only looks", MEETING_MS) { state?.watches == true }
         for (conversation in listOf(alone, group)) {
             comeBack("#/conversa/$conversation")
             // The screen changes when the system delivers it, which nothing here can wait for.

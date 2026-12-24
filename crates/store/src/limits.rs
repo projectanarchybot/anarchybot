@@ -162,6 +162,7 @@ pub(crate) fn label(via: &Via) -> String {
         Via::Provider(provider) => provider.name.clone(),
         Via::Tool(tool) => tool.name.clone(),
         Via::Gone => String::new(),
+        Via::Off(name) => name.clone(),
     }
 }
 

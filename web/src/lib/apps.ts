@@ -50,7 +50,7 @@ export type AppEntry = {
 
 export const apps: readonly AppEntry[] = [
   { key: 'inicio', icon: 'house', color: 'blue', group: 'fixed', href: '#/', pages: ['home'] },
-  { key: 'conversas', icon: 'messageCircle', color: 'green', group: 'fixed', href: CHATS, pages: ['chats', 'conversation', 'call', 'meeting', 'browser', 'folder'] },
+  { key: 'conversas', icon: 'messageCircle', color: 'green', group: 'fixed', href: CHATS, pages: ['chats', 'conversation', 'call', 'meeting', 'browser', 'folder', 'team'] },
   { key: 'quadro', icon: 'squareKanban', color: 'violet', group: 'work', href: BOARD, pages: ['board'], starts: true },
   { key: 'rotinas', icon: 'alarmClock', color: 'blue', group: 'work', href: ROUTINES, pages: ['routines'], starts: true },
   { key: 'automacoes', icon: 'zap', color: 'orange', group: 'work', href: AUTOMATIONS, pages: ['automations'], starts: true },

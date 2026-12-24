@@ -1,6 +1,7 @@
 import { createContext, untrack } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
 import type { CallSession } from '../calls/session.svelte'
+import type { NotingSession } from '../noting/session.svelte'
 import { outside } from './outside.svelte'
 import type { Following } from './pieces'
 import { choosable } from './agents'
@@ -84,6 +85,8 @@ export class App {
   openingFolder = $state(false)
   /** The dialog where a coordinator proposes a team. */
   assembling = $state(false)
+  /** The group whose team is being linked to a system the person already uses. */
+  linking = $state<string>()
   /** The panels beside the conversation. A phone gives each a screen of its own instead. */
   docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
   searching = $state(false)
@@ -110,6 +113,8 @@ export class App {
   readonly canAttach: boolean
   /** The call of this tab, while there is one. */
   call = $state.raw<CallSession | undefined>()
+  /** The meeting this tab takes notes of, while there is one. */
+  notetaking = $state.raw<NotingSession | undefined>()
   /** The call that rings for the person, and the one they have on whichever device. */
   phone = $state.raw<Phone>({})
 
@@ -129,6 +134,8 @@ export class App {
 
   /** On a wide screen, the page of conversations is already the latest one. */
   currentId = $derived.by(() => {
+    // A guest is in their group, whatever the address says.
+    if (this.workspace?.me?.role === 'guest') return this.workspace.conversations[0]?.id
     const { page } = this.route
     if (page === 'conversation' || page === 'browser' || page === 'call' || page === 'pins' || page === 'meeting') return this.route.id
     const latest = this.route.page === 'chats' || this.route.page === 'folder'
@@ -137,8 +144,10 @@ export class App {
   })
   current = $derived(this.currentId === undefined ? undefined : this.#conversations.get(this.currentId))
   requestsWaiting = $derived(this.workspace?.requests.length ?? 0)
+  /** Someone from outside, who reads and writes in one group and does nothing else in it. */
+  guest = $derived(this.workspace?.me?.role === 'guest')
   /** What the role lets show. The server is what refuses. */
-  participates = $derived(this.workspace?.me?.role !== 'viewer')
+  participates = $derived(this.workspace?.me?.role !== 'viewer' && !this.guest)
   /** Absent where the server cannot hear and speak. */
   voice = $derived(this.workspace?.voice)
   owns = $derived(this.workspace?.me === undefined)
@@ -521,6 +530,10 @@ export class App {
     const given = this.signOf(message) === sign ? undefined : sign
     const say = given === '👍' ? { id: newId(), text: yes } : undefined
     this.#connection.react(conversation.id, message.id, given, say)
+  }
+
+  notePiece(id: string, number: number, sound: Blob): Promise<number> {
+    return this.#connection.notePiece!(id, number, sound)
   }
 
   /** What was said, written down and not kept. */

@@ -1,31 +1,57 @@
-// The flows of the app on an emulator, against the real server with the imitated engine. One server
-// and one installation, so it is one walk in order. `port` and `code` say where the server is;
-// `adb reverse` brings it to the port `behind` of the device.
+// The flows of the app on an emulator, against the real server with the imitated engine. `code`
+// comes in to it.
 package anarchy.app
 
+import anarchy.shared.contract.Command
+import anarchy.testing.argument
+import anarchy.testing.outputs
+import anarchy.testing.shell
+import anarchy.testing.until
 import android.Manifest
 import android.app.ActivityManager
+import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.ShortcutManager
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
+import kotlinx.serialization.json.JsonObject
+import org.junit.After
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+
+private const val PIN = "1234"
+
+/** What the imitated voice hears in any recording, without the full stop of the sentence. */
+private const val HEARD = "Lembra de pagar a conta de luz sexta"
 
 @RunWith(AndroidJUnit4::class)
 class FlowsTest : Walking() {
     @get:Rule
     val notices: GrantPermissionRule =
-        GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO)
+        GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+
+    @After
+    fun unlock() {
+        shell("locksettings clear --old $PIN")
+    }
 
     @Test
     fun aWalkThroughTheApp() {
@@ -43,7 +69,15 @@ class FlowsTest : Walking() {
             turning()
             largeLetters()
             answeringFromANotice()
+            arrangingTheBoard()
+            markingTheAgenda()
+            talkingAloud()
+            sharingFromAnotherApp()
+            comingByAShortcut()
             inTheCar()
+            picturesOfWidgets(context, outputs())
+            pressingAWidget(context, wall)
+            lockingTheScreen()
             leaving()
         }
     }
@@ -53,7 +87,7 @@ class FlowsTest : Walking() {
         picture("entrar")
         everythingIsNamed()
         typeTheWayIn()
-        await(hasText(words.app_noBots))
+        await(hasText(words.noBot_title))
         picture("inicio-sem-bots")
     }
 
@@ -65,7 +99,7 @@ class FlowsTest : Walking() {
         node(tag("color-orange")).performScrollTo().performClick()
         picture("novo-bot")
         everythingIsNamed()
-        node(tag("createBot")).performScrollTo().performClick()
+        reach(tag("createBot"))
         await(tag("ask"))
     }
 
@@ -153,6 +187,13 @@ class FlowsTest : Walking() {
             ?.workspace
             ?.requests
 
+    private fun voice() =
+        graph.session
+            ?.state
+            ?.value
+            ?.workspace
+            ?.voice
+
     private fun firstTalk() =
         requireNotNull(
             graph.session
@@ -186,8 +227,14 @@ class FlowsTest : Walking() {
     }
 
     private fun inTheCar() {
-        val car = FromTheCar(instrumentation, ::until)
+        val car = FromTheCar(instrumentation)
         val talk = firstTalk()
+        // The car tells of a voice that is off, and the walk has turned it on.
+        graph.tell {
+            open(talk)
+            ask(Command("voiceRemove", JsonObject(emptyMap()))) {}
+        }
+        until("the voice was not turned off") { voice() == "off" }
         car.playsWhatThereIsToHear()
         car.calls(talk, "Nina")
         graph.driving = { true }
@@ -199,13 +246,241 @@ class FlowsTest : Walking() {
         await(tag("ask"))
     }
 
-    private fun leaving() {
+    /** A button of a form or a sheet that may be below what shows of it. */
+    private fun reach(matcher: SemanticsMatcher) {
+        node(matcher).performScrollTo()
+        press(matcher)
+    }
+
+    private fun arriveAt(place: String) = arrive { putExtra(EXTRA_PLACE, place) }
+
+    private fun largeAndBack(name: String) {
+        shell("settings put system font_scale 2.0")
+        compose.waitForIdle()
+        picture("$name-letras-grandes")
+        shell("settings put system font_scale 1.0")
+        compose.waitForIdle()
+    }
+
+    private fun arrangingTheBoard() {
         goBack()
+        tap(hasText(words.apps["quadro"]!!))
+        tap(tag("addTask"))
+        node(tag("taskName")).performTextInput("Comprar o presente")
+        device.setOrientationLeft()
+        await(hasText("Comprar o presente"))
+        device.setOrientationNatural()
+        reach(tag("saveTask"))
+        await(hasText("Comprar o presente"))
+        picture("quadro")
+        everythingIsNamed()
+        largeAndBack("quadro")
+
+        // Made without network: on screen at once, and kept by the server when it is back.
+        wall.shut()
+        await(tag("offline"))
+        tap(tag("addTask"))
+        node(tag("taskName")).performTextInput("Regar as plantas")
+        reach(tag("saveTask"))
+        await(hasText("Regar as plantas"))
+        wall.open()
+        awaitGone(tag("offline"))
+        await(hasText("Regar as plantas"))
+        assertTrue(compose.onAllNodes(hasText("Regar as plantas")).fetchSemanticsNodes().size == 1)
+    }
+
+    private fun markingTheAgenda() {
+        tap(hasText(words.apps["apps"]!!))
+        tap(hasText(words.apps["agenda"]!!))
+        // With no calendar linked the agenda offers to link one, as the web.
+        await(tag("calendarAddress"))
+        picture("agenda-ligar")
+        everythingIsNamed()
+        tap(hasText(words.linking_other))
+        node(tag("calendarAddress")).performTextInput(argument("calendar"))
+        node(hasContentDescription(words.linking_user)).performTextInput("ana")
+        node(hasContentDescription(words.linking_password)).performTextInput("senha-do-app")
+        press(hasText(words.linking_link))
+        await(hasText("Reunião", substring = true))
+        tap(tag("addEvent"))
+        node(tag("eventName")).performTextInput("Dentista")
+        reach(tag("saveEvent"))
+        await(hasText("Dentista", substring = true))
+        // Until the answer holds it, what was just written is only shown, and cannot be changed.
+        waitOnScreen("what was written never got to the server") {
+            graph.session
+                ?.state
+                ?.value
+                ?.writes
+                ?.isEmpty() == true
+        }
+        tap(hasText("Dentista", substring = true))
+        tap(hasText(words.agendaPage_change))
+        node(tag("eventName")).performTextReplacement("Dentista da Nina")
+        reach(tag("saveEvent"))
+        await(hasText("Dentista da Nina", substring = true))
+        picture("agenda")
+        everythingIsNamed()
+        largeAndBack("agenda")
+        device.pressBack()
+        await(hasText(words.appsPage_work))
+    }
+
+    /** The voice of the server begins turned off, so the microphone first offers to get it. */
+    private fun talkingAloud() {
+        tap(hasText(words.apps["inicio"]!!))
+        tap(tag("talk"))
+        await(hasText(words.voice_title))
+        picture("voz")
+        everythingIsNamed()
+        reach(hasText(words.voice_get))
+        await(hasText(words.voice_on))
+        device.pressBack()
+        awaitGone(hasText(words.voice_title))
+        until("the voice was not turned on") { voice() == "on" }
+
+        // The microphone is asked for on the first use only: after this it listens at once.
+        tap(tag("talk"))
+        val allow = By.res("com.android.permissioncontroller", "permission_allow_foreground_only_button")
+        requireNotNull(device.wait(Until.findObject(allow), SHOWN_MS)) { "the system did not ask for the microphone" }.click()
+        tap(tag("talk"))
+        recording()
+        picture("voz-ditando")
+        everythingIsNamed()
+        tap(tag("recorded"))
+        await(hasText(HEARD, substring = true))
+
+        // The same, kept as a recording: it goes as it is, and the answer can be heard.
+        tap(tag("talk"))
+        recording()
+        tap(hasText(words.voice_asAudio))
+        await(tag("listen"))
+        picture("conversa-falada")
+        everythingIsNamed()
+        tap(tag("listen"))
+        waitOnScreen("the answer was not heard") { graph.player.elapsed > 0 }
+        assertNull(graph.player.failed)
+        goBack()
+    }
+
+    /** Until some of it was recorded: finishing right away would send nothing. */
+    private fun recording() =
+        await(
+            hasContentDescription(words.voice_recording, substring = true) and
+                !hasContentDescription("${words.voice_recording} 0:00"),
+        )
+
+    private fun sharingFromAnotherApp() {
+        arrive {
+            action = Intent.ACTION_SEND
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "um endereço para ver")
+        }
+        await(hasText(words.share_title))
+        picture("compartilhar")
+        everythingIsNamed()
+        device.setOrientationLeft()
+        await(hasText("um endereço para ver"))
+        device.setOrientationNatural()
+        // Closed by the back of the system: nothing was sent.
+        device.pressBack()
+        awaitGone(hasText(words.share_title))
+
+        // What is of the app itself is never taken, whoever asks.
+        val own = File(context.cacheDir, "taken").apply { mkdirs() }.resolve("segredo.txt")
+        own.writeText("segredo")
+        shareFile(FileProvider.getUriForFile(context, "${context.packageName}.files", own))
+        await(hasText(words.share_empty))
+        device.pressBack()
+        awaitGone(hasText(words.share_title))
+
+        val given =
+            ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, "recibo.txt")
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            }
+        val uri = requireNotNull(context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, given))
+        requireNotNull(context.contentResolver.openOutputStream(uri)).use { it.write("um recibo".toByteArray()) }
+        shareFile(uri)
+        await(hasText("recibo.txt"))
+        largeAndBack("compartilhar")
+        reach(hasText(words.share_put))
+        reach(tag("shareSend"))
+        awaitGone(hasText(words.share_title))
+        await(hasText(words.share_putRequest, substring = true))
+        context.contentResolver.delete(uri, null, null)
+    }
+
+    private fun shareFile(uri: Uri) =
+        arrive {
+            action = Intent.ACTION_SEND
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+    private fun comingByAShortcut() {
+        val shortcuts = context.getSystemService(ShortcutManager::class.java).manifestShortcuts
+        assertTrue("shortcuts of the icon: $shortcuts", shortcuts.size == 3)
+        arriveAt("#/pedidos")
+        await(hasText(words.app_channelRequests))
+        arriveAt("#/nova")
+        await(tag("newText"))
+        // With the voice on, it listens at once.
+        arriveAt("#/falar")
+        await(tag("recorder"))
+        device.pressBack()
+        awaitGone(tag("recorder"))
+    }
+
+    private fun lockingTheScreen() {
         tap(hasText(words.apps["apps"]!!))
         tap(hasContentDescription(words.settings))
+        // With no lock on the device there is nothing to open the app with.
+        reach(hasText(words.app_lock))
+        await(hasText(words.app_lockMissing))
+        shell("locksettings set-pin $PIN")
+        reach(hasText(words.app_lock))
+        awaitGone(hasText(words.app_lockMissing))
+        instrumentation.runOnMainSync { graph.grace = 0 }
+
+        device.pressHome()
+        until("the app is still in front") { !graph.visible }
+        comeBack()
+        // The test draws the app only while it looks at it, and the closed screen is what asks.
+        await(tag("unlock"))
+        compose.waitForIdle()
+        val pin = By.pkg("com.android.systemui").clazz("android.widget.EditText")
+        // Asked at once. Leaving the prompt leaves the app closed.
+        assertTrue("the system did not ask who it is", device.wait(Until.hasObject(pin), SHOWN_MS))
+        // The first back may only put the keyboard away.
+        device.pressBack()
+        if (!device.wait(Until.gone(pin), SHOWN_MS)) device.pressBack()
+        assertTrue(graph.locked)
+        picture("trancado")
+        everythingIsNamed()
+        tap(tag("unlock"))
+        val field = requireNotNull(device.wait(Until.findObject(pin), SHOWN_MS)) { "the system did not ask again" }
+        field.text = PIN
+        device.pressEnter()
+        until("still locked") { !graph.locked }
+        // What was open is where it was left.
+        await(hasText(words.app_leave))
+        reach(hasText(words.app_lock))
+        shell("locksettings clear --old $PIN")
+    }
+
+    /** From the settings, where the lock was just turned off. */
+    private fun leaving() {
         node(tag("leave")).performScrollTo().performClick()
         node(tag("leaveNow")).performScrollTo().performClick()
         await(hasText(words.enter_title))
+        // Nothing of the server stays for the widgets.
+        assertTrue(
+            graph.shelf.pending.isEmpty() &&
+                graph.shelf.fetched.items
+                    .isEmpty(),
+        )
         // Nothing of the app keeps running by itself.
         @Suppress("DEPRECATION")
         val running = context.getSystemService(ActivityManager::class.java).getRunningServices(Int.MAX_VALUE)

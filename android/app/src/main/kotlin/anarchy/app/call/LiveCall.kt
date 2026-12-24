@@ -1,17 +1,16 @@
 // One call with a bot, or the meeting with the team, on this device: the phone and the car have the
 // same. The system is told of it, so that it holds it as any call; the sound goes by the link the
-// app already has. A yes said in it is judged by the server, as in the call of the web.
+// app already has, as that of the watch (shared/voice). A yes said in it is judged by the server, as
+// in the call of the web.
 package anarchy.app.call
 
 import anarchy.app.Graph
 import anarchy.app.graph
 import anarchy.shared.contract.CallCommands
-import anarchy.shared.contract.CallNews
-import anarchy.shared.contract.Command
-import anarchy.shared.link.LinkState
-import anarchy.shared.state.CallListener
 import anarchy.shared.state.Session
 import anarchy.shared.state.Talk
+import anarchy.shared.voice.CallLine
+import anarchy.shared.voice.loudness
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -25,11 +24,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,13 +33,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonPrimitive
-
-/** A call whose line does not come back in this long is over, as in the web and in the server. */
-private const val LONGEST_FALL_MS = 2 * 60_000L
-private const val TICK_MS = 50L
 
 /** Where a call comes from. */
 sealed interface From {
@@ -89,19 +79,6 @@ data class CallView(
     val over: Boolean = false,
 )
 
-/** What goes to the speaker, in the order the server sent it. */
-private sealed interface Out {
-    class Mark(
-        val sentence: Int,
-    ) : Out
-
-    class Sound(
-        val samples: ByteArray,
-    ) : Out
-
-    data object Hush : Out
-}
-
 /** One at a time, as the web keeps one in a tab. */
 class LiveCall private constructor(
     val context: Context,
@@ -117,27 +94,29 @@ class LiveCall private constructor(
     private val type: Int,
     /** Told that the call could not be made. */
     private val failed: () -> Unit,
-) : CallListener {
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val over = CompletableDeferred<Unit>()
     private val answered = CompletableDeferred<Unit>()
-    private val speech = Channel<Out>(Channel.UNLIMITED)
     private val mutable = MutableStateFlow(CallView(ringing = from is From.Ring && !from.answered))
     val view: StateFlow<CallView> = mutable.asStateFlow()
 
-    @Volatile private var id: String? = null
-
-    /** The server ended it or it went to another device, so there is nothing to hang up. */
-    @Volatile private var closed = false
-
-    @Volatile private var speaker: Speaker? = null
+    private val line =
+        CallLine(
+            tell = graph::tell,
+            over = { over.complete(Unit) },
+            heard = ::took,
+            playing = { sentence -> mutable.update { it.copy(talk = it.talk.copy(playing = sentence)) } },
+            told = { news -> mutable.update { it.copy(talk = it.talk.after(news)) } },
+            ears = { graph.ears() },
+        )
 
     /** How loud the microphone is now, from 0 to 1. */
     @Volatile var heard = 0f
         private set
 
     /** How loud the bot is now. */
-    val spoken: Float get() = speaker?.level() ?: 0f
+    val spoken: Float get() = line.audio.spoken
 
     init {
         if (from !is From.Ring || from.answered) answered.complete(Unit)
@@ -172,9 +151,14 @@ class LiveCall private constructor(
                             ask()
                         }
                         launch { follow() }
-                        launch(Dispatchers.IO) { listen() }
-                        launch(Dispatchers.IO) { speak() }
-                        launch { comeBack() }
+                        launch { line.audio.run() }
+                        launch {
+                            line.keep(
+                                session.state,
+                                fell = { mutable.update { it.copy(talk = it.talk.fallen()) } },
+                                returned = { mutable.update { it.copy(returned = it.returned + 1) } },
+                            )
+                        }
                     }
                 launch {
                     over.await()
@@ -234,186 +218,39 @@ class LiveCall private constructor(
             }
         }
 
-    private fun ask() =
-        graph.tell {
-            call = this@LiveCall
-            if (from is From.Elsewhere) id = from.callId
-            order(taking()) { reply ->
-                val made =
-                    when {
-                        reply.error != null -> null
-                        from is From.Elsewhere -> from.callId
-                        else -> (reply.body["callId"] as? JsonPrimitive)?.content
-                    }
-                if (made == null) {
-                    closed = true
-                    failed()
-                    over.complete(Unit)
-                } else {
-                    id = made
-                    val since = (from as? From.Elsewhere)?.since ?: System.currentTimeMillis()
-                    mutable.update { it.copy(since = since) }
-                    // Hung up while the server was being reached.
-                    if (over.isCompleted) order(CallCommands.hangUp(made))
-                }
+    private fun ask() {
+        val command =
+            when (from) {
+                From.New -> CallCommands.start(conversationId, graph.spoken())
+                is From.Ring -> CallCommands.answer(from.ringId, graph.spoken())
+                is From.Elsewhere -> CallCommands.take(from.callId, graph.spoken())
             }
+        val elsewhere = from as? From.Elsewhere
+        val refused = {
+            failed()
+            hangUp()
         }
-
-    private fun taking(): Command =
-        when (from) {
-            From.New -> CallCommands.start(conversationId, graph.spoken())
-            is From.Ring -> CallCommands.answer(from.ringId, graph.spoken())
-            is From.Elsewhere -> CallCommands.take(from.callId, graph.spoken())
-        }
-
-    /** The server keeps a call whose line fell, for whoever asks for it again, for a while. */
-    private suspend fun CoroutineScope.comeBack() {
-        var fallen: Job? = null
-        session.state.map { it.link }.distinctUntilChanged().collect { link ->
-            when (link) {
-                LinkState.Online -> {
-                    fallen?.let {
-                        it.cancel()
-                        fallen = null
-                        back()
-                    }
-                }
-
-                LinkState.SignedOut -> {
-                    over.complete(Unit)
-                }
-
-                else -> {
-                    if (fallen == null) {
-                        mutable.update { it.copy(talk = it.talk.fallen()) }
-                        hush()
-                        fallen =
-                            launch {
-                                delay(LONGEST_FALL_MS)
-                                over.complete(Unit)
-                            }
-                    }
-                }
-            }
+        line.ask(command, elsewhere?.callId, refused) {
+            mutable.update { it.copy(since = elsewhere?.since ?: System.currentTimeMillis()) }
         }
     }
 
-    private fun back() =
-        graph.tell {
-            id?.let { made ->
-                order(CallCommands.back(made)) { reply ->
-                    if (reply.error != null) {
-                        closed = true
-                        over.complete(Unit)
-                    } else {
-                        mutable.update { it.copy(returned = it.returned + 1) }
-                    }
-                }
-            }
-        }
-
-    private suspend fun CoroutineScope.listen() {
-        graph.ears().use { ear ->
-            val piece = ByteArray(PIECE)
-            while (isActive) {
-                val read = ear.read(piece)
-                if (read <= 0) {
-                    delay(TICK_MS)
-                    continue
-                }
-                val level = loudness(piece, read)
-                heard = level
-                val now = view.value
-                if (now.talk.muted) {
-                    mutable.update { it.copy(talk = it.talk.took(level)) }
-                } else if (!now.held) {
-                    val samples = piece.copyOf(read)
-                    graph.tell { microphone(samples) }
-                }
-            }
-        }
-    }
-
-    /** Plays as it comes, telling the server which sentence sounds and when it is done. */
-    private suspend fun speak() {
-        val out = Speaker()
-        speaker = out
-        try {
-            var sentence = 0
-            var next = speech.receive()
-            while (true) {
-                when (val now = next) {
-                    is Out.Mark -> {
-                        sentence = now.sentence
-                        mutable.update { it.copy(talk = it.talk.copy(playing = now.sentence)) }
-                        played(sentence, false)
-                    }
-
-                    is Out.Sound -> {
-                        out.write(now.samples)
-                    }
-
-                    Out.Hush -> {
-                        out.flush()
-                    }
-                }
-                next = speech.tryReceive().getOrNull() ?: run {
-                    out.push()
-                    while (!out.drained) delay(TICK_MS)
-                    if (sentence != 0) played(sentence, true)
-                    speech.receive()
-                }
-            }
-        } finally {
-            speaker = null
-            out.close()
-        }
-    }
-
-    private fun played(
-        sentence: Int,
-        done: Boolean,
-    ) = graph.tell { id?.let { order(CallCommands.played(it, sentence, done)) } }
-
-    /** Drops what is queued, which is of an answer that was cut. */
-    private fun hush() {
-        while (speech.tryReceive().isSuccess) continue
-        speech.trySend(Out.Hush)
-    }
-
-    override fun news(news: CallNews) {
-        if (id != null && news.callId != id) return
-        mutable.update { it.copy(talk = it.talk.after(news)) }
-        when (news.news) {
-            "sentence" -> {
-                speech.trySend(Out.Mark(news.number))
-            }
-
-            "hush" -> {
-                hush()
-            }
-
-            // Taken to another device, it is over for this one.
-            "ended", "moved" -> {
-                closed = true
-                over.complete(Unit)
-            }
-        }
-    }
-
-    override fun sound(samples: ByteArray) {
-        for (from in samples.indices step SLICE) {
-            speech.trySend(Out.Sound(samples.copyOfRange(from, minOf(from + SLICE, samples.size))))
+    /** What the microphone takes goes to the server, but not while muted or set aside. */
+    private fun took(samples: ByteArray) {
+        val level = loudness(samples)
+        heard = level
+        val now = view.value
+        if (now.talk.muted) {
+            mutable.update { it.copy(talk = it.talk.took(level)) }
+        } else if (!now.held) {
+            graph.tell { microphone(samples) }
         }
     }
 
     private fun end() {
         over.complete(Unit)
         mutable.update { it.copy(over = true, ringing = false, showing = false) }
-        graph.tell {
-            if (call === this@LiveCall) call = null
-            id?.takeUnless { closed }?.let { order(CallCommands.hangUp(it)) }
-        }
+        line.leave()
         if (graph.call === this) graph.call = null
         standing.down(this)
     }
@@ -434,7 +271,7 @@ class LiveCall private constructor(
 
     fun hold(on: Boolean) {
         mutable.update { it.copy(held = on) }
-        speaker?.pause(on)
+        line.audio.pause(on)
     }
 
     fun show(on: Boolean) {
@@ -444,7 +281,7 @@ class LiveCall private constructor(
     }
 
     /** The card of a request is on the screen, so a yes said may answer it. */
-    fun cardShown(approvalId: String) = graph.tell { id?.let { order(CallCommands.cardShown(it, approvalId)) } }
+    fun cardShown(approvalId: String) = line.cardShown(approvalId)
 
     companion object {
         /** Whether the call was started: one at a time, and not without the microphone. */
@@ -467,6 +304,8 @@ class LiveCall private constructor(
             if (graph.call != null || !(allowed || ringing)) return false
             val call = LiveCall(app, graph, session, conversationId, agentId, name, from, standing, type, failed)
             graph.call = call
+            // What was being heard waits.
+            graph.player.pause()
             call.scope.launch { call.run() }
             return true
         }

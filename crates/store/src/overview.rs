@@ -5,7 +5,8 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 
 use crate::{
-    AgentId, ConversationId, PersonId, Project, ProjectId, Sight, Store, StoreError, access::seen,
+    AgentId, ConversationId, HelpOffer, PersonId, Project, ProjectId, Sight, Stopped, Store,
+    StoreError, WeekNumber, access::seen,
 };
 
 /// How many of each thing the first screen lists.
@@ -24,6 +25,15 @@ pub struct Home {
     /// The question about keeping the routines on, while it waits for an answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub away: Option<Away>,
+    /// What the main bot offers to help with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub help: Option<HelpOffer>,
+    /// A linked app that waits for them to sign in again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<Stopped>,
+    /// What makes their week a good one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub week: Vec<WeekNumber>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -154,6 +164,9 @@ impl Store {
                 ready,
                 coming: coming.collect::<Result<_, _>>()?,
                 away: None,
+                help: None,
+                stopped: None,
+                week: Vec::new(),
             })
         })
         .await

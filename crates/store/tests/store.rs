@@ -4,6 +4,8 @@
 mod arranged;
 #[path = "store/automations.rs"]
 mod automations;
+#[path = "store/browser_profiles.rs"]
+mod browser_profiles;
 #[path = "store/contacts.rs"]
 mod contacts;
 #[path = "store/firm.rs"]
@@ -22,15 +24,19 @@ mod live_pages;
 mod long;
 #[path = "store/memory.rs"]
 mod memory;
+#[path = "store/offers.rs"]
+mod offers;
 #[path = "store/sources.rs"]
 mod sources;
 #[path = "store/team.rs"]
 mod team;
 #[path = "store/trust.rs"]
 mod trust;
+#[path = "store/waiting.rs"]
+mod waiting;
 
 use anarchy_store::{
-    AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Attachment, AttachmentId,
+    AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Asked, Attachment, AttachmentId,
     AttachmentKind, Color, Conversation, ConversationId, Engine, Exact, Failure, FailureKind, Line,
     MessageId, NewMessage, Next, Page, PersonId, Profile, Project, ProjectId, Sent, Shape,
     StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Times, TurnEnd, TurnId, TurnResult,
@@ -636,19 +642,31 @@ impl Fixture {
     /// A turn that asked to run something, and ended without the answer.
     async fn asked(&self, expires_at: i64) -> Result<ApprovalId> {
         let turn = self.started().await?;
+        let asked = self.asking(&turn, "make", expires_at).await?;
+        self.finish(&turn, end("", TurnResult::Waiting)).await?;
+        Ok(asked.context("asked")?.approval.id)
+    }
+
+    /// `turn` asks to run `command`, at 16.
+    async fn asking(
+        &self,
+        turn: &StartedTurn,
+        command: &str,
+        expires_at: i64,
+    ) -> Result<Option<Asked>> {
         let approval = Approval {
             change: None,
             id: ApprovalId::random(),
             kind: StepKind::Command,
-            target: "make".to_owned(),
-            command: Some("make".to_owned()),
+            target: command.to_owned(),
+            command: Some(command.to_owned()),
             reason: None,
             expires_at,
             answer: None,
             by: None,
             each_time: false,
         };
-        let asked = self
+        Ok(self
             .store
             .ask(Ask {
                 picture: None,
@@ -656,13 +674,11 @@ impl Fixture {
                 conversation_id: turn.conversation_id.clone(),
                 agent_id: turn.agent.id.clone(),
                 turn: turn.id,
-                exact: exact("make"),
+                exact: exact(command),
                 approval,
                 at: 16,
             })
-            .await?;
-        self.finish(&turn, end("", TurnResult::Waiting)).await?;
-        Ok(asked.approval.id)
+            .await?)
     }
 
     async fn allowed(&self, input: &str) -> Result<bool> {

@@ -8,11 +8,16 @@ use std::{
     time::Duration,
 };
 
-use anarchy_browser::{Browsers, IDLE, LocalPorts, Request, Setup, Use, Viewer};
+use anarchy_browser::{Browsers, IDLE, LocalPorts, Profile, Proxy, Request, Setup, Use, Viewer};
 use anarchy_engine::{Deed, LastPress, Needs, ToolReply};
-use anarchy_store::{AgentId, Answer, ConversationId, Paired, PersonId, StepKind, TurnId};
+use anarchy_store::{
+    AgentId, Answer, BrowserProfile, ConversationId, Paired, PersonId, ProfileId, StepKind, TurnId,
+};
 
-use crate::{Core, CoreError, Inner, log, prompt};
+use crate::{Core, CoreError, Inner, log, prompt, vault::Secret};
+
+const LONGEST_PROFILE_NAME: usize = 60;
+const LONGEST_PROXY_WORD: usize = 500;
 
 /// What the browser of the agents is run with.
 #[derive(Debug, Clone)]
@@ -70,14 +75,15 @@ impl Browsing {
     }
 }
 
-/// The name under which the browser keeps the profile of a bot for one person: who made the bot
-/// has the bare one, and whoever else its own, so that what one signs in to no other sees. Without
-/// a person, as in an answer that mixes what several said, it is one with nobody's sign-ins.
-fn profile_name(agent: &AgentId, made: bool, person: Option<&PersonId>) -> String {
+/// The name under which the browser keeps what one person signed in to: who made it (a bot, or a
+/// shared profile) has the bare one, and whoever else its own, so that what one signs in to no
+/// other sees. Without a person, as in an answer that mixes what several said, it is one with
+/// nobody's sign-ins.
+fn profile_name(kept: &str, made: bool, person: Option<&PersonId>) -> String {
     match person {
-        Some(_) if made => agent.to_string(),
-        Some(person) => format!("{agent}@{person}"),
-        None => format!("{agent}@"),
+        Some(_) if made => kept.to_owned(),
+        Some(person) => format!("{kept}@{person}"),
+        None => format!("{kept}@"),
     }
 }
 
@@ -105,16 +111,14 @@ impl BrowserOf {
             Some(turn) => self.inner.store.turn_asker(turn).await?,
             None => None,
         };
-        let agent = self
-            .inner
-            .browser_profile(&self.agent, person.as_ref())
-            .await?;
+        let (agent, profile) = self.inner.browsing_as(&self.agent, person.as_ref()).await?;
         Ok(Use {
             conversation: self.conversation.to_string(),
             agent,
             folder: self.folder.clone(),
             request,
             sites: None,
+            profile,
         })
     }
 }
@@ -130,21 +134,23 @@ impl Inner {
             Some(person) => self.store.maker_of(agent.clone()).await? == *person,
             None => false,
         };
-        Ok(profile_name(agent, made, person))
+        Ok(profile_name(&agent.to_string(), made, person))
     }
 
-    /// Erases every profile of the bots and people `of` picks.
-    pub(crate) async fn forget_browsers(
-        &self,
-        of: impl Fn(&Paired) -> bool,
-    ) -> Result<(), CoreError> {
-        for pair in self.store.bots_by_person().await? {
-            if !of(&pair) {
-                continue;
+    /// Erases what the browser keeps of the bots, people and profiles that were removed. Also run
+    /// as the program starts, for what a stop left half done.
+    pub(crate) async fn sweep_browsers(&self) -> Result<(), CoreError> {
+        let kept = match self.browsers.kept().await {
+            Ok(kept) => kept,
+            Err(error) => {
+                log("could not see what the browser keeps", &error);
+                return Ok(());
             }
-            let name = profile_name(&pair.agent_id, pair.made, Some(&pair.person));
+        };
+        for name in self.store.gone_browsers(kept).await? {
+            // One that cannot go is tried again at the next removal and start.
             if let Err(error) = self.browsers.forget(&name).await {
-                log("could not erase the browser of a bot", &error);
+                log("could not erase the browser of who was removed", &error);
             }
         }
         Ok(())
@@ -153,8 +159,13 @@ impl Inner {
     /// Closes what runs for who may no longer have the bot work. What they signed in to is kept.
     pub(crate) async fn close_browsers(&self, pairs: &[Paired]) {
         for pair in pairs.iter().filter(|pair| pair.kept_from) {
-            let name = profile_name(&pair.agent_id, pair.made, Some(&pair.person));
-            self.browsers.close(&name).await;
+            match self.browsing_as(&pair.agent_id, Some(&pair.person)).await {
+                Ok((name, profile)) => {
+                    let folder = profile.shared.as_deref().unwrap_or(&name);
+                    self.browsers.close(folder).await;
+                }
+                Err(error) => log("could not close the browser of a bot", &error),
+            }
         }
     }
 }
@@ -306,6 +317,9 @@ pub(crate) fn misused(why: &str) -> ToolReply {
 
 /// What the step of a use of the browser is shown as.
 pub(crate) fn step_kind(deed: Deed, needs: Needs) -> StepKind {
+    if deed == Deed::Locate {
+        return StepKind::Location;
+    }
     match needs {
         Needs::Person => return StepKind::Handover,
         Needs::Confirm => return StepKind::Confirm,
@@ -317,6 +331,7 @@ pub(crate) fn step_kind(deed: Deed, needs: Needs) -> StepKind {
         Deed::Click | Deed::Choose | Deed::Key | Deed::Download => StepKind::Press,
         Deed::Type => StepKind::Fill,
         Deed::HandOver => StepKind::Handover,
+        Deed::Locate => StepKind::Location,
     }
 }
 
@@ -340,9 +355,10 @@ impl Core {
     pub async fn watch_browser(
         &self,
         conversation_id: ConversationId,
+        person: &PersonId,
     ) -> Result<Viewer, CoreError> {
         let browsers = &self.inner.browsers;
-        let viewer = browsers.watch(&conversation_id.to_string(), true);
+        let viewer = browsers.watch(&conversation_id.to_string(), true, &person.to_string());
         self.inner.store.conversation(conversation_id).await?;
         Ok(viewer)
     }
@@ -357,6 +373,104 @@ impl Core {
             return Ok(false);
         };
         Ok(self.inner.browser_profile(&agent, Some(person)).await? == profile)
+    }
+
+    /// Fetches everything at a site, advertising included, or no longer.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn keep_browser_whole(&self, site: String, whole: bool) -> Result<(), CoreError> {
+        self.inner
+            .store
+            .keep_browser_whole(site.clone(), whole)
+            .await?;
+        self.inner.browsers.keep_whole(&site, whole);
+        Ok(())
+    }
+
+    /// The profiles of the browser a person sees.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn browser_profiles(
+        &self,
+        person: PersonId,
+    ) -> Result<Vec<BrowserProfile>, CoreError> {
+        Ok(self.inner.store.browser_profiles(person).await?)
+    }
+
+    /// Creates or changes a profile. Without a password, keeps the one it has.
+    ///
+    /// # Errors
+    ///
+    /// Fails when a name or the other address cannot be used, or it cannot be saved.
+    pub async fn put_browser_profile(
+        &self,
+        person: PersonId,
+        mut profile: BrowserProfile,
+        password: Option<Secret>,
+    ) -> Result<(), CoreError> {
+        profile.name = profile.name.trim().to_owned();
+        let word = |text: &str, longest| {
+            text.chars().count() <= longest && !text.contains(char::is_control)
+        };
+        if !word(&profile.name, LONGEST_PROFILE_NAME)
+            || (profile.name.is_empty() && !profile.id.is_first())
+        {
+            return Err(CoreError::Invalid("this name cannot be kept"));
+        }
+        let kept = |text: Option<String>| text.map(|one| one.trim().to_owned());
+        profile.proxy = kept(profile.proxy).filter(|one| !one.is_empty());
+        profile.proxy_user =
+            kept(profile.proxy_user).filter(|one| !one.is_empty() && profile.proxy.is_some());
+        let password = password.filter(|_| profile.proxy_user.is_some());
+        let words = [
+            profile.proxy_user.as_deref(),
+            password.as_ref().map(Secret::expose),
+        ];
+        if !words
+            .into_iter()
+            .flatten()
+            .all(|one| word(one, LONGEST_PROXY_WORD))
+        {
+            return Err(CoreError::Invalid("this cannot be kept"));
+        }
+        if let Some(address) = &profile.proxy {
+            let proxy = Proxy {
+                address: address.clone(),
+                user: None,
+                password: None,
+                local: person == PersonId::owner(),
+            };
+            if !proxy.is_reachable().await {
+                return Err(CoreError::Invalid("this address cannot be used"));
+            }
+        }
+        let sealed = match password {
+            Some(password) => {
+                let vault = self.inner.accounts.vault()?;
+                Some(vault.seal(&proxy_id(&profile.id), &password)?)
+            }
+            None => None,
+        };
+        let store = &self.inner.store;
+        Ok(store.put_browser_profile(person, profile, sealed).await?)
+    }
+
+    /// Removes a profile, with what it was signed in to. Its bots go back to the first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such profile.
+    pub async fn remove_browser_profile(
+        &self,
+        person: PersonId,
+        id: ProfileId,
+    ) -> Result<(), CoreError> {
+        self.inner.store.remove_browser_profile(person, id).await?;
+        self.inner.sweep_browsers().await
     }
 
     /// The person gives the browser back, which answers whoever waited for them to do something
@@ -380,6 +494,64 @@ impl Core {
                     .answer_request(asked.approval.id, Answer::Once, by.clone())
                     .await?;
             }
+        }
+        Ok(())
+    }
+}
+
+/// The folder of a profile besides the first.
+fn folder_of(id: &ProfileId) -> String {
+    format!("p-{id}")
+}
+
+/// What the password of the other address of a profile is sealed for.
+fn proxy_id(id: &ProfileId) -> String {
+    format!("browser:{id}")
+}
+
+impl Inner {
+    /// The browser a bot uses when it answers this person: the name it goes by and how it is kept.
+    /// A shared profile too is kept apart for each person, and one private to another is not
+    /// used. Without its password, the other address lets nothing out.
+    pub(crate) async fn browsing_as(
+        &self,
+        agent: &AgentId,
+        person: Option<&PersonId>,
+    ) -> Result<(String, Profile), CoreError> {
+        let name = self.browser_profile(agent, person).await?;
+        let (kept, sealed) = self
+            .store
+            .browser_profile_of(agent.clone(), person.cloned())
+            .await?;
+        let password = match &sealed {
+            Some(sealed) => {
+                let opened = self.accounts.vault()?.unseal(&proxy_id(&kept.id), sealed)?;
+                Some(opened.expose().to_owned())
+            }
+            None => None,
+        };
+        let proxy = kept.proxy.map(|address| Proxy {
+            address,
+            user: kept.proxy_user,
+            password,
+            local: kept.proxy_local,
+        });
+        let made = person == Some(&kept.owner);
+        let shared =
+            (!kept.id.is_first()).then(|| profile_name(&folder_of(&kept.id), made, person));
+        let profile = Profile {
+            shared,
+            only: kept.private.then(|| kept.owner.to_string()),
+            proxy,
+        };
+        Ok((name, profile))
+    }
+
+    /// Gives the browsers what the person chose for them.
+    pub(crate) async fn load_browser(&self) -> Result<(), CoreError> {
+        self.sweep_browsers().await?;
+        for site in self.store.browser_whole().await? {
+            self.browsers.keep_whole(&site, true);
         }
         Ok(())
     }

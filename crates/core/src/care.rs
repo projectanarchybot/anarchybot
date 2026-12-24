@@ -146,7 +146,8 @@ impl Core {
         if heir.as_ref() == Some(&id) {
             return Err(CoreError::Invalid("another one has to keep them"));
         }
-        let retired = inner.store.retire(id, heir, now()).await?;
+        let retired = inner.store.retire(id.clone(), heir, now()).await?;
+        inner.hang_up(|_, agent_id| *agent_id == id).await;
         for turn in retired.removal.running {
             inner.signals(turn).await.stop.cancel();
         }

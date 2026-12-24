@@ -2,8 +2,8 @@
 
 use anarchy_core::{Look, Request, Secret};
 use anarchy_store::{
-    Adjustment, Answer, Arrangeable, Arrangement, BrowserId, Engine, Manner, Move, SecretId,
-    StepKind, When,
+    Adjustment, Answer, Arrangeable, Arrangement, BrowserId, Engine, ItemFilter, Manner, Move,
+    SecretId, StepKind, When,
 };
 use anyhow::Context;
 use engine_lab::FakeMcp;
@@ -595,5 +595,266 @@ async fn each_person_has_an_order_of_their_own() -> Result<()> {
     assert!(theirs[0].pinned && theirs[0].id == nina.as_str());
     assert!(theirs.iter().all(|one| one.id != "nada"));
     assert!(at.arranged(PersonId::owner()).await?.bots.is_empty());
+    Ok(())
+}
+
+/// The main bot with a second bot that runs on Codex.
+async fn with_rui() -> Result<(Assistant, AgentId)> {
+    let at = assistant().await?;
+    let rui = at.team.agent("Rui", Engine::Codex).await?;
+    Ok((at, rui))
+}
+
+impl Assistant {
+    /// Sends what was typed on the screen, which is where a sure form is understood.
+    async fn typed(&self, text: &str) -> Result<()> {
+        let core = &self.team.core;
+        Ok(core.send_typed(self.id.clone(), request(text)).await?)
+    }
+
+    async fn entries(&self) -> Result<Vec<String>> {
+        let filter = ItemFilter {
+            kind: Some("entry".to_owned()),
+            limit: 50,
+            ..ItemFilter::default()
+        };
+        let owner = Some(PersonId::owner());
+        let items = self.team.core.items(owner, filter, 0).await?;
+        Ok(items
+            .into_iter()
+            .filter(|one| one.done_at.is_none())
+            .map(|one| one.title)
+            .collect())
+    }
+
+    async fn model_of(&self, bot: &AgentId) -> Result<Engine> {
+        let agents = self.team.core.agents().await?;
+        let found = agents.into_iter().find(|one| one.id == *bot);
+        Ok(found.context("no bot")?.profile.engine)
+    }
+
+    async fn spending(&self) -> Result<Option<f64>> {
+        // Of the whole installation, not the part of one person.
+        Ok(self.team.core.spending(None).await?.limit_usd)
+    }
+}
+
+fn several(changes: &[Value]) -> String {
+    let (first, rest) = changes
+        .split_first()
+        .map_or((json!({}), &[][..]), |(one, rest)| (one.clone(), rest));
+    let mut input = first;
+    input["also"] = json!(rest);
+    input["title"] = json!("Modo férias");
+    tool("settings_change", &input)
+}
+
+#[tokio::test]
+async fn a_sure_form_is_done_without_a_bot_and_undone_by_one_touch() -> Result<()> {
+    let at = assistant().await?;
+
+    at.typed("põe leite na lista").await?;
+
+    assert_eq!(
+        last_text(&at.team, &at.id).await?,
+        "Anotado: leite está na lista Compras."
+    );
+    assert_eq!(at.entries().await?, ["leite"]);
+    let row = at.last_row().await?;
+    assert_eq!(
+        (row.setting.as_str(), row.name.as_deref()),
+        ("listed", Some("leite"))
+    );
+
+    at.typed("risca o leite").await?;
+    assert_eq!(at.entries().await?, Vec::<String>::new());
+    let ticked = at.last_row().await?;
+    let owner = PersonId::owner();
+    let core = &at.team.core;
+    assert_eq!(core.undo_adjustment(owner.clone(), ticked.id).await?, None);
+    assert_eq!(at.entries().await?, ["leite"]);
+
+    // It was changed since, so the adding is not taken back over that.
+    assert!(core.undo_adjustment(owner, row.id).await?.is_some());
+    assert_eq!(at.entries().await?, ["leite"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_looks_like_a_form_goes_to_the_bot_and_so_does_everything_with_it_off() -> Result<()> {
+    let at = assistant().await?;
+    let mut events = at.team.core.watch();
+
+    at.typed("põe leite na lista se não tiver").await?;
+
+    until_done(&mut events, &at.id, &at.lia).await?;
+    assert_eq!(at.entries().await?, Vec::<String>::new());
+
+    at.say(&change("shortcuts", "off")).await?;
+    at.typed("põe leite na lista").await?;
+    until_done(&mut events, &at.id, &at.lia).await?;
+    assert_eq!(at.entries().await?, Vec::<String>::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_is_switched_off_moves_its_bots_and_comes_back_with_them() -> Result<()> {
+    let (at, rui) = with_rui().await?;
+
+    let asked = at
+        .say_and_answer(&change_of("service", "off", "Codex"), Answer::Once)
+        .await?;
+
+    let card = asked.change.context("nothing shown")?;
+    let moved: Vec<_> = card
+        .also
+        .iter()
+        .map(|line| (line.name.as_deref(), line.after.as_str()))
+        .collect();
+    assert_eq!(moved, [(Some("Rui"), "Claude")]);
+    assert_eq!(at.model_of(&rui).await?, Engine::Claude);
+
+    let row = at.last_row().await?;
+    at.team
+        .core
+        .undo_adjustment(PersonId::owner(), row.id)
+        .await?;
+    assert_eq!(at.model_of(&rui).await?, Engine::Codex);
+    Ok(())
+}
+
+#[tokio::test]
+async fn with_no_place_to_go_a_bot_stays_and_says_what_is_off() -> Result<()> {
+    let (at, rui) = with_rui().await?;
+    for name in ["Codex", "Claude"] {
+        at.say_and_answer(&change_of("service", "off", name), Answer::Once)
+            .await?;
+    }
+    let mut events = at.team.core.watch();
+
+    let asked = Request {
+        text: "@Rui oi".to_owned(),
+        ..request("")
+    };
+    at.team.core.send(at.id.clone(), asked).await?;
+
+    let failed = |state: &ActivityState| matches!(state, ActivityState::Failed(failure) if failure.kind == FailureKind::Off);
+    until_state(&mut events, &at.id, &rui, failed).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn spending_less_is_done_at_once_and_more_waits_for_a_yes() -> Result<()> {
+    let at = assistant().await?;
+
+    at.say(&change("limit_month", "100")).await?;
+    assert_eq!(at.spending().await?, Some(100.0));
+
+    let asked = at.asks(&change("limit_month", "200")).await?;
+    assert_eq!(asked.change.context("nothing shown")?.after, "200");
+    assert_eq!(at.spending().await?, Some(100.0));
+
+    at.say(&change("limit_month", "50")).await?;
+    assert_eq!(at.spending().await?, Some(50.0));
+    Ok(())
+}
+
+#[tokio::test]
+async fn several_at_once_take_one_yes_and_are_not_undone_over_a_later_change() -> Result<()> {
+    let at = assistant().await?;
+    let both = several(&[
+        json!({"what": "mode", "to": "complete"}),
+        json!({"what": "manner", "to": "formal"}),
+    ]);
+
+    let asked = at.say_and_answer(&both, Answer::Once).await?;
+
+    let card = asked.change.context("nothing shown")?;
+    assert_eq!(
+        (card.name.as_deref(), card.also.len()),
+        (Some("Modo férias"), 2)
+    );
+    assert!(at.advanced().await?);
+    assert_eq!(at.manner().await?, Manner::Formal);
+    let row = at.last_row().await?;
+    assert_eq!(row.after.as_deref(), Some("2"));
+
+    let owner = PersonId::owner();
+    let core = &at.team.core;
+    let mut persona = core.persona(owner.clone()).await?;
+    persona.manner = Manner::Direct;
+    core.set_persona(owner.clone(), persona.clone()).await?;
+    let since = core.undo_adjustment(owner.clone(), row.id.clone()).await?;
+    assert_eq!(since.as_deref(), Some("direct"));
+    assert!(at.advanced().await?);
+
+    persona.manner = Manner::Formal;
+    core.set_persona(owner.clone(), persona).await?;
+    assert_eq!(core.undo_adjustment(owner, row.id).await?, None);
+    assert!(!at.advanced().await?);
+    assert_ne!(at.manner().await?, Manner::Formal);
+    Ok(())
+}
+
+#[tokio::test]
+async fn holidays_skip_the_routines_and_hold_the_notices_until_the_day() -> Result<()> {
+    let at = assistant().await?;
+    let daily = When::Clock {
+        days: vec![1, 2, 3, 4, 5, 6, 7],
+        at: "08:00".to_owned(),
+        month_day: None,
+        month: None,
+    };
+    let routine = plan(&at.lia, "echo aviso", daily);
+    save(&at.team, &routine).await?;
+    let before = kept(&at.team).await?.next.context("no run")?;
+    let holidays = several(&[
+        json!({"what": "routine_skip", "to": "until:2999-01-05", "which": "all"}),
+        json!({"what": "silence", "to": "until:2999-01-05"}),
+    ]);
+
+    let asked = at.say_and_answer(&holidays, Answer::Once).await?;
+
+    assert_eq!(asked.change.context("nothing shown")?.also.len(), 2);
+    assert!(kept(&at.team).await?.next.context("no run")? > before);
+    let owner = PersonId::owner();
+    let core = &at.team.core;
+    assert!(
+        core.person_time(owner.clone())
+            .await?
+            .silent_until
+            .is_some()
+    );
+
+    let row = at.last_row().await?;
+    assert_eq!(core.undo_adjustment(owner.clone(), row.id).await?, None);
+    assert_eq!(core.person_time(owner).await?.silent_until, None);
+    assert_eq!(kept(&at.team).await?.next, Some(before));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_bot_is_made_renamed_and_loses_a_tool_but_is_given_none() -> Result<()> {
+    let at = assistant().await?;
+    let asked = at
+        .say_and_answer(&change_of("new_bot", "Tobias", "Contas"), Answer::Once)
+        .await?;
+    let shown = asked.change.context("nothing shown")?.also;
+    assert_eq!(
+        shown.first().map(|line| line.after.as_str()),
+        Some("Contas")
+    );
+    let agents = at.team.core.agents().await?;
+    let made = agents
+        .into_iter()
+        .find(|one| !one.removed && one.profile.name == "Tobias")
+        .context("not made")?;
+    assert!(!made.profile.tools.commands);
+    assert_eq!(made.profile.autonomy, Autonomy::Ask);
+
+    at.say(&change_of("bot_name", "Rui", "Tobias")).await?;
+    let said = at.say(&change_of("bot_tools", "web:on", "Rui")).await?;
+    assert!(said.contains("Nothing was changed"), "{said}");
+    assert_eq!(at.last_row().await?.setting, "bot_tools");
     Ok(())
 }

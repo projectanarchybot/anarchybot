@@ -10,7 +10,7 @@ use anarchy_store::{
 use crate::{
     inside::InsideCommand,
     team_care::TeamCareCommand,
-    wire::{CallCommand, CareCommand, Command, GeneralCommand, MeetingCommand},
+    wire::{CallCommand, CareCommand, Command, GeneralCommand, MeetingCommand, NotingCommand},
 };
 
 pub(crate) enum Thing<'a> {
@@ -107,10 +107,16 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Meeting(MeetingCommand::Plan {
             conversation_id, ..
         })
+        | Command::Noting(NotingCommand::Start {
+            conversation_id, ..
+        })
         | Command::Typing {
             conversation_id, ..
         }
         | Command::LearnFrom {
+            conversation_id, ..
+        }
+        | Command::LinkTeam {
             conversation_id, ..
         }
         | Command::WholeFile {
@@ -242,6 +248,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         Command::Answer { approval_id, .. }
         | Command::AnswerSaid { approval_id, .. }
         | Command::Call(CallCommand::CardShown { approval_id, .. })
+        | Command::ShareLocation { approval_id, .. }
         | Command::WriteSignIn { approval_id, .. }
         | Command::WritePayment { approval_id, .. } => {
             vec![Approval(approval_id)]
@@ -271,6 +278,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Trust { agent_id } => vec![Bot(agent_id)],
         Command::Deeds { agent_id } | Command::Items { agent_id, .. } => {
             agent_id.iter_mut().map(Bot).collect()
+        }
+        Command::PutBrowserProfile { id, agent_ids, .. } => {
+            vec![Bots(agent_ids, Some(BotList::BrowserProfile(id.clone())))]
         }
         Command::PutGroup { id, agent_ids, .. } => {
             vec![Bots(agent_ids, Some(BotList::Group(id.clone())))]
@@ -306,6 +316,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         }
         // A key reaches only bots its maker uses.
         Command::Care(CareCommand::MakeAppKey { bots, .. }) => vec![Bots(bots, None)],
+        Command::Invite {
+            conversation_id, ..
+        } => conversation_id.iter_mut().map(Conversation).collect(),
         // What these name is theirs who asks by the query that does them, is everybody's, or is
         // made anew.
         // By name, so that a new one finds its place.
@@ -337,6 +350,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | MeetingCommand::Keep { .. }
             | MeetingCommand::Confirm { .. },
         )
+        | Command::Noting(NotingCommand::Finish { .. })
         | Command::CancelWait { .. }
         | Command::ChangeList { .. }
         | Command::CloseTerminal { .. }
@@ -366,7 +380,6 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Home
         | Command::ImportMemory { .. }
         | Command::InstallTool { .. }
-        | Command::Invite { .. }
         | Command::InviteLink { .. }
         | Command::ItemChanges { .. }
         | Command::ItemHistory { .. }
@@ -405,8 +418,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::PutMailDraft { .. }
         | Command::PutProvider { .. }
         | Command::Quiet { .. }
+        | Command::Offering { .. }
+        | Command::AnswerOffer { .. }
         | Command::ReadBots { .. }
         | Command::ReadyBots
+        | Command::ReadyTeams
+        | Command::MakeTeam { .. }
         | Command::RefreshCalendars
         | Command::RefreshMail
         | Command::RemoveAccount { .. }
@@ -427,6 +444,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemoveRule { .. }
         | Command::RemoveSecret { .. }
         | Command::KeptForPages
+        | Command::BrowserProfiles
+        | Command::RemoveBrowserProfile { .. }
         | Command::RemoveSitePassword { .. }
         | Command::ImportSitePasswords { .. }
         | Command::PutCard { .. }
@@ -674,6 +693,10 @@ mod tests {
         "meetingEnd",
         "meetingKeep",
         "meetingConfirm",
+        // Only of its owner, or of the server's, which is looked up where it is done.
+        "removeBrowserProfile",
+        // Notes of whoever asks: the core looks for them among that person's.
+        "notingFinish",
         // Of everybody.
         "project",
         "skill",
@@ -688,6 +711,7 @@ mod tests {
         // Made anew.
         "createAgent",
         "addBot",
+        "makeTeam",
         // Of the installation, which the role holds.
         "setRole",
         "inviteLink",
@@ -716,6 +740,7 @@ mod tests {
         "limitConnector",
         // What each person keeps is looked up as theirs.
         "removeSitePassword",
+        "answerOffer",
         "putFileFolder",
         "removeFileFolder",
         // Who reaches a file is asked where every file is opened.

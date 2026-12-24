@@ -2,16 +2,16 @@
 //! something, and puts the row of one record under its answer. What has no record, it does not
 //! know.
 
-use std::{fmt::Write, sync::Arc};
+use std::fmt::Write;
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::{Adjusting, Adjustment, AgentId, ApprovalId, Record, TurnId};
+use anarchy_store::{Adjusting, Adjustment, ApprovalId, Record, Under};
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::{
-    CoreError, Event, Inner, now,
-    toolbox::{asker_of, own_reply, own_use},
+    CoreError, Event, now,
+    toolbox::{OneTurn, asker_of, own_reply, own_use},
 };
 
 pub(crate) const WHY: &str = "why_did";
@@ -48,24 +48,8 @@ impl WhyRequest {
 }
 
 /// Reads the records for one turn.
-#[derive(Debug)]
-pub(crate) struct Teller {
-    inner: Arc<Inner>,
-    /// Absent in a process started ahead.
-    turn: Option<TurnId>,
-    agent_id: AgentId,
-}
-
-impl Teller {
-    pub(crate) fn new(inner: Arc<Inner>, turn: Option<TurnId>, agent_id: AgentId) -> Self {
-        Self {
-            inner,
-            turn,
-            agent_id,
-        }
-    }
-
-    pub(crate) async fn run(&self, request: WhyRequest) -> ToolReply {
+impl OneTurn {
+    pub(crate) async fn tell_why(&self, request: WhyRequest) -> ToolReply {
         let WhyRequest::Why(asked) = request;
         own_reply(
             self.tell(asked.show.as_deref()).await,
@@ -99,7 +83,7 @@ impl Teller {
             undone: false,
         };
         let new = Adjusting {
-            turn,
+            under: Under::Turn(turn),
             person,
             shown: shown.clone(),
             target: None,

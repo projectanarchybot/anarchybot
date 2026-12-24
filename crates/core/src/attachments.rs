@@ -13,6 +13,7 @@ use anarchy_store::{
     Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, MessageId, PersonId,
     StoreError, make_folder, open_to_agents,
 };
+use anarchy_tools::text::clean;
 use tokio::{
     fs::File,
     io::{AsyncReadExt, AsyncWriteExt},
@@ -247,7 +248,7 @@ impl Files {
                 );
             }
             // The name is the person's: it must not look like anything but a name.
-            let name = attachment.name.replace(['"', '<', '>'], "_");
+            let name = clean(&attachment.name).replace(['"', '<', '>'], "_");
             let kind = match attachment.kind {
                 AttachmentKind::Image => "image",
                 AttachmentKind::Text => "text",

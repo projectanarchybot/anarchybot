@@ -151,7 +151,9 @@ pub(crate) fn brief(
     );
     let own = params![seat.agent, TASKS, seat.conversation];
     brief.tasks = list(connection, &sql, own, |row| row.get(0))?;
-    let sql = "SELECT p.kind, p.text, a.name FROM meeting_points p
+    let sql = "SELECT p.kind, p.text,
+            ifnull(a.name, (SELECT name FROM people WHERE people.id = p.person_id))
+        FROM meeting_points p
         LEFT JOIN agents a ON a.id = p.agent_id
         WHERE p.meeting_id = ?1 AND (?2 OR p.kind = 'decided') ORDER BY p.seq";
     let all = brief.part == MeetingPart::Close;
@@ -205,7 +207,8 @@ fn agreed_before(
         FROM meeting_points p JOIN items i ON i.id = p.id
         LEFT JOIN agents a ON a.id = i.agent_id
         WHERE p.confirmed AND p.meeting_id = (SELECT id FROM meetings
-            WHERE conversation_id = ?1 AND state = 'ended' ORDER BY ended_at DESC LIMIT 1)
+            WHERE conversation_id = ?1 AND state = 'ended' AND noted IS NULL
+            ORDER BY ended_at DESC LIMIT 1)
         ORDER BY p.seq";
     list(connection, sql, params![conversation, at], |row| {
         let done: bool = row.get(2)?;

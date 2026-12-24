@@ -51,17 +51,23 @@
     if (picked) void asking.run(() => tools.ask(app, { type: 'setNewBot', engine: picked.engine, model: picked.model }))
   }
 
-  const titleOf = ({ engine, name }: AccountInfo) => (name === '' ? toolNames[engine] : `${engineNames[engine]}, ${name}`)
+  function titleOf({ engine, name, account }: AccountInfo): string {
+    if (account === 'included') return `${engineNames[engine]}, ${t.accounts.included}`
+    return name === '' ? toolNames[engine] : `${engineNames[engine]}, ${name}`
+  }
   const installed = ({ engine }: AccountInfo) => settings.engines.find((one) => one.engine === engine)?.installed ?? false
   /** The first account signs in by itself, in the browser of the computer of the server. */
   const connectable = (one: AccountInfo) => signsIn && one.chosen && !one.account && one.id === one.engine && installed(one)
 
   function detail(one: AccountInfo): string {
     if (one.resetsAt !== undefined) return t.accounts.resets(comingAt(one.resetsAt, now()))
+    if (one.account === 'included') return t.accounts.includedNote
     if (one.account === 'key') return t.models.keyEnding(one.keyEnd ?? '')
     if (one.account === 'login') return one.id === one.engine ? t.models.login : t.accounts.ownLogin
     return installed(one) ? (signsIn ? t.models.signedOut : t.models.noKey) : t.models.notInstalled
   }
+
+  const use = (id: string) => void asking.run(() => app.change({ type: 'useAccount', id }))
 
   const choose = (change: Partial<Settings['choices']>) =>
     void asking.run(() => app.change({ type: 'setAccountChoices', ...choices, ...change }))
@@ -82,7 +88,7 @@
   {#if asking.failure || connecting.failure}<Alert>{asking.failure ?? connecting.failure}</Alert>{/if}
   <ul class="flex flex-col gap-2">
     {#each accounts as account (account.id)}
-      <ItemRow title={titleOf(account)} detail={detail(account)} onopen={() => (editing = account.id)}>
+      <ItemRow title={titleOf(account)} detail={detail(account)} onopen={account.account === 'included' ? undefined : () => (editing = account.id)}>
         {#snippet end()}
           {#if account.resetsAt !== undefined}
             <Tag tone="orange"><Icon name="clock" size={14} />{t.accounts.waiting}</Tag>
@@ -98,6 +104,11 @@
             <Tag>{signsIn ? t.accounts.noLogin : t.accounts.noKey}</Tag>
           {:else if account.chosen}
             <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.accounts.inUse}</Tag>
+          {:else if account.account === 'included'}
+            <!-- It has no dialog, where the others are put in use. -->
+            <Button class="h-9 px-3.5 max-mid:h-11" aria-label={`${t.accounts.use}: ${titleOf(account)}`} onclick={() => use(account.id)}>
+              {t.accounts.use}
+            </Button>
           {:else}
             <Tag>{t.accounts.ready}</Tag>
           {/if}

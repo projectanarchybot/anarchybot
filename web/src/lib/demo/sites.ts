@@ -1,5 +1,5 @@
 /** The sites, the card and the details of the approved drawings of the passwords. */
-import type { Approval, Conversation, Kept, KeptQuestion, Request, Workspace } from '../protocol'
+import type { Approval, BrowserProfile, Conversation, Kept, KeptQuestion, Request, Workspace } from '../protocol'
 import { at, models, workspace } from './data'
 import { replaced, without } from './settings'
 
@@ -58,6 +58,35 @@ export const sitesConversations: Conversation[] = requests.map(({ conversationId
   activities: [{ agentId, state: 'waiting', since: at(9, 41), messageId: `${id}-2`, approval }],
 }))
 
+/** A bot asking where the person is, and the profiles of the browser, as their drawing shows them. */
+const whereabouts: Approval = {
+  id: 'farmacia-onde',
+  kind: 'location',
+  target: 'Para achar uma farmácia aberta perto',
+  reason: 'Para achar uma farmácia aberta perto',
+  command: 'street',
+  expiresAt: Date.now() + 40 * 60_000,
+}
+
+export const nearbyConversations: Conversation[] = [
+  {
+    id: 'farmacia',
+    title: 'Farmácia perto',
+    agentIds: ['dora'],
+    hasOlder: false,
+    messages: [
+      { id: 'farmacia-1', at: at(9, 40), text: 'Ache uma farmácia aberta perto de mim.' },
+      { id: 'farmacia-2', agentId: 'dora', at: at(9, 41), text: 'Preciso saber onde você está.', approval: whereabouts },
+    ],
+    activities: [],
+  },
+]
+
+export const nearbyProfiles: BrowserProfile[] = [
+  { id: 'first', name: '', color: 'blue', owner: 'owner', private: false, proxy: null, proxyUser: null, hasPassword: false, agentIds: ['tobias', 'dora', 'rui'] },
+  { id: 'trabalho', name: 'Trabalho', color: 'orange', owner: 'owner', private: true, proxy: 'https://saida.exemplo.com:8080', proxyUser: null, hasPassword: false, agentIds: ['ivo'] },
+]
+
 export const sitesWorkspace: Workspace = {
   project: { id: 'casa', name: 'assistant', path: '~/assistant' },
   projects: workspace.projects,
@@ -71,6 +100,14 @@ export const sitesWorkspace: Workspace = {
   conversations: requests.map(({ conversationId: id, title, agentId }) => ({ id, title, agentIds: [agentId], latest: title, waiting: 1 })),
   requests,
   live: [],
+}
+
+export const nearbyWorkspace: Workspace = {
+  ...sitesWorkspace,
+  agents: [...sitesWorkspace.agents, { id: 'ivo', name: 'Ivo', role: 'Trabalho', engine: 'claude', model: 'Sonnet 5.6', shape: 'leaf', color: 'green' }],
+  requests: [asked('farmacia', 'Farmácia perto', 'dora', whereabouts)],
+  browser: true,
+  conversations: nearbyConversations.map(({ id, title, agentIds }) => ({ id, title, agentIds, latest: title })),
 }
 
 /** Plays the part of the server for what a person keeps. */

@@ -2,8 +2,8 @@
 // opened and paces it, so that whatever holds it open is seen.
 package anarchy.app
 
-import anarchy.app.call.Ear
-import anarchy.app.call.microphone
+import anarchy.shared.voice.Ear
+import anarchy.shared.voice.microphone
 import android.content.Context
 import android.media.AudioManager
 import android.media.MediaRecorder

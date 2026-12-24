@@ -5,6 +5,7 @@
   const LOOKS = {
     bare: '',
     outline: 'border border-line',
+    raised: 'border border-line bg-panel',
     field: 'bg-field',
     marked: 'bg-blue-soft text-blue-ink',
     tinted: 'text-blue-ink',

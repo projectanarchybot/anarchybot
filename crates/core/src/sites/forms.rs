@@ -59,7 +59,7 @@ impl Inner {
             return Ok(());
         };
         match asked.approval.kind {
-            StepKind::SignIn | StepKind::Pay => Err(CoreError::Invalid(
+            StepKind::SignIn | StepKind::Pay | StepKind::Location => Err(CoreError::Invalid(
                 "this is written in the form of the request",
             )),
             StepKind::Details => {

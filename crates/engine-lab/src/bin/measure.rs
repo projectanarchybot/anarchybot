@@ -7,6 +7,7 @@
 //! measure search [max p95 in microseconds]      searching a hundred thousand messages
 //! measure browser [max p95 in microseconds]     from a press on a page to its picture
 //! measure brief                                 characters of memory every turn carries
+//! measure hidden LIMIT_US                       taking the hidden text out of a page of 1 MB
 //! measure claude <program> <model>              real turns: cold, live and prewarmed
 //! measure codex <program>                       real turns: first and following
 //! measure tool-search <program> <model>         a "hi" without and with the search for tools
@@ -20,6 +21,8 @@
 mod brief;
 #[path = "measure/browser.rs"]
 mod browser;
+#[path = "measure/hidden.rs"]
+mod hidden;
 #[path = "measure/moments.rs"]
 mod moments;
 #[path = "measure/search.rs"]
@@ -70,6 +73,7 @@ async fn main() -> Result<()> {
         ["core", limit] => core(Some(Duration::from_micros(limit.parse()?))).await,
         ["server"] => server(None).await,
         ["server", limit] => server(Some(Duration::from_micros(limit.parse()?))).await,
+        ["hidden", limit] => hidden::run(Duration::from_micros(limit.parse()?)),
         ["moments"] => moments::run().await,
         ["search"] => search::run(None).await,
         ["search", limit] => search::run(Some(Duration::from_micros(limit.parse()?))).await,
@@ -389,6 +393,7 @@ fn config(folder: &Path) -> Result<Config> {
         accounts: None,
         sign_in_with: None,
         keys_only: false,
+        included_ai: None,
         tools: None,
         tool_runner: None,
         tool_bridge: None,

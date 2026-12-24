@@ -116,7 +116,7 @@ fun MeetingScreen(
     LaunchedEffect(going, planned == null) {
         if (going) {
             way.toChat(conversationId)
-        } else if (planned == null && state.participates) {
+        } else if (planned == null && !state.watches) {
             graph.tell {
                 order(MeetingCommands.plan(conversationId, ZoneId.systemDefault().id)) { reply ->
                     if (reply.error != null) failed = w.refusal[reply.reason] ?: reply.reason
@@ -172,7 +172,7 @@ fun MeetingScreen(
 
     Column(Modifier.fillMaxWidth()) {
         Header(planned?.title.orEmpty(), way::back) {
-            if (state.participates && planned != null) {
+            if (!state.watches && planned != null) {
                 IconButton(
                     Icons.phone,
                     w.meetings_begin,
@@ -198,14 +198,14 @@ fun MeetingScreen(
             Arrangement.spacedBy(16.dp),
         ) {
             PlanAgenda(state, planned, shown, members.find { it.id == planned.chair }) { opened = it }
-            When(shown, state.participates, ::change)
-            Seats(state.participates, planned, shown, members, ::change)
+            When(shown, !state.watches, ::change)
+            Seats(!state.watches, planned, shown, members, ::change)
             Card(radius = 20.dp, padding = 18.dp) {
                 Title(w.meetings_after, size = LetterSizes.s16)
                 Switch(
                     w.meetings_toBoard,
                     shown.toBoard,
-                    state.participates,
+                    !state.watches,
                     { Lines(w.meetings_toBoard, w.meetings_onlyConfirmed) },
                 ) { change(shown.copy(toBoard = it)) }
             }
@@ -276,7 +276,7 @@ private fun PlanAgenda(
                     IconButton(
                         Icons.menu,
                         w.meetings_reorder(topic.title),
-                        { if (state.participates) open(at) },
+                        { if (!state.watches) open(at) },
                         size = 44.dp,
                         drawn = 18.dp,
                         ink = colors.outline,
@@ -285,7 +285,7 @@ private fun PlanAgenda(
                         Modifier
                             .weight(1f)
                             .heightIn(min = 44.dp)
-                            .clickable(enabled = state.participates, role = Role.Button) { open(at) }
+                            .clickable(enabled = !state.watches, role = Role.Button) { open(at) }
                             .testTag("topic"),
                         Arrangement.spacedBy(12.dp),
                         Alignment.CenterVertically,
@@ -305,7 +305,7 @@ private fun PlanAgenda(
                 }
             }
         }
-        if (state.participates && edit.topics.size < MOST_TOPICS) {
+        if (!state.watches && edit.topics.size < MOST_TOPICS) {
             val shape = RoundedCornerShape(14.dp)
             Row(
                 Modifier
@@ -337,10 +337,10 @@ private fun When(
     val context = LocalContext.current
     Card(radius = 20.dp, padding = 18.dp) {
         Title(w.meetings_when, size = LetterSizes.s16)
-        Segmented(EVERY.map { it to w.meetings_every[it].orEmpty() }, edit.every) { every ->
+        Segmented(w.meetings_when, EVERY.map { it to w.meetings_every[it].orEmpty() }, edit.every, { every ->
             val at = edit.at.ifEmpty { if (every == "once") "" else USUAL_HOUR }
             if (participates) change(edit.copy(every = every, at = at))
-        }
+        })
         if (edit.every == "week") {
             val locale = Locale.forLanguageTag(w.language)
             val days =

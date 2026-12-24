@@ -55,7 +55,21 @@ const seats = [
   seat('rui', 'Vê os preços dos fornecedores'),
 ]
 
-const planned: Meeting = {
+/** A record after the switch of a task was turned, or its tasks confirmed. */
+export function decided(meeting: Meeting, question: MeetingQuestion): Meeting {
+  return {
+    ...meeting,
+    points: meeting.points.map((one) =>
+      question.type === 'meetingKeep'
+        ? one.id === question.point
+          ? { ...one, kept: question.kept }
+          : one
+        : { ...one, confirmed: one.confirmed || (one.kind === 'task' && one.kept) },
+    ),
+  }
+}
+
+export const planned: Meeting = {
   id: 'segunda',
   conversationId: GROUP,
   title: 'Reunião de segunda',
@@ -63,6 +77,7 @@ const planned: Meeting = {
   state: 'planned',
   byVoice: false,
   alone: false,
+  noted: false,
   toBoard: true,
   every: 'week',
   weekday: 1,
@@ -84,7 +99,7 @@ const planned: Meeting = {
   requests: 12,
 }
 
-const point = (id: string, kind: MeetingPoint['kind'], text: string, topicTitle: string, agentId?: string, due?: string, kept = true): MeetingPoint => ({
+export const point = (id: string, kind: MeetingPoint['kind'], text: string, topicTitle: string, agentId?: string, due?: string, kept = true): MeetingPoint => ({
   id,
   kind,
   text,
@@ -195,16 +210,7 @@ export class DemoMeetings {
         break
       case 'meetingKeep':
       case 'meetingConfirm':
-        this.#meeting = {
-          ...meeting,
-          points: meeting.points.map((one) =>
-            question.type === 'meetingKeep'
-              ? one.id === question.point
-                ? { ...one, kept: question.kept }
-                : one
-              : { ...one, confirmed: one.confirmed || (one.kind === 'task' && one.kept) },
-          ),
-        }
+        this.#meeting = decided(meeting, question)
     }
     return { meetings: [this.#meeting] }
   }

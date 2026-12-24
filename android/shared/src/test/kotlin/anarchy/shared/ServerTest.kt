@@ -2,6 +2,7 @@
 // ANARCHY_ORIGIN and ANARCHY_CODE say where it is.
 package anarchy.shared
 
+import anarchy.shared.contract.Arrangement
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Conversation
 import anarchy.shared.contract.Home
@@ -10,12 +11,13 @@ import anarchy.shared.link.Address
 import anarchy.shared.link.Door
 import anarchy.shared.link.Entry
 import anarchy.shared.link.LinkState
+import anarchy.shared.link.Server
 import anarchy.shared.link.addressOf
 import anarchy.shared.state.Kept
 import anarchy.shared.state.Session
 import anarchy.shared.state.Store
 import anarchy.shared.state.TeamState
-import anarchy.shared.state.messageId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +27,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -35,13 +44,20 @@ private const val PATIENCE_MS = 30_000L
 private class Memory : Store {
     private val waiting = mutableListOf<Command>()
 
-    override fun load() = Kept(null, null, emptyList())
+    override fun load() = Kept(null, null, emptyList(), null, emptyMap())
 
     override fun keep(workspace: Workspace) = Unit
 
     override fun keep(home: Home) = Unit
 
     override fun keep(conversation: Conversation) = Unit
+
+    override fun keep(order: Arrangement) = Unit
+
+    override fun keep(
+        name: String,
+        read: JsonElement,
+    ) = Unit
 
     override fun keepOnly(conversationIds: Set<String>) = Unit
 
@@ -50,11 +66,11 @@ private class Memory : Store {
     override fun all() = waiting.toList()
 
     override fun put(command: Command) {
-        if (waiting.none { it.messageId() == command.messageId() }) waiting.add(command)
+        if (waiting.none { it.key == command.key }) waiting.add(command)
     }
 
     override fun remove(command: Command) {
-        waiting.removeAll { it.messageId() == command.messageId() }
+        waiting.removeAll { it.key == command.key }
     }
 }
 
@@ -79,19 +95,24 @@ class ServerTest {
             ?.text
             ?.trim()
 
+    private val address = addressOf(requireNotNull(System.getenv("ANARCHY_ORIGIN")) { "set ANARCHY_ORIGIN" }) as Address.Good
+    private val code = requireNotNull(System.getenv("ANARCHY_CODE")) { "set ANARCHY_CODE" }
+    private val door = Door("anarchy-android (Android; test)")
+
+    private suspend fun joined(server: Server): Session {
+        val session = Session(door, server, Memory(), scope, "America/Sao_Paulo")
+        session.run { start() }
+        session.until("online") { it.link == LinkState.Online && it.workspace != null }
+        return session
+    }
+
     @Test
     fun theAppTalksWithTheRealServer(): Unit =
         runBlocking {
-            val address = addressOf(requireNotNull(System.getenv("ANARCHY_ORIGIN")) { "set ANARCHY_ORIGIN" }) as Address.Good
-            val code = requireNotNull(System.getenv("ANARCHY_CODE")) { "set ANARCHY_CODE" }
-            val door = Door("anarchy-android (Android; test)")
             assertEquals(Entry.Wrong, door.enter(address, if (code == "000000") "000001" else "000000"))
             val server = (door.enter(address, code) as Entry.In).server
-            val session = Session(door, server, Memory(), scope, "America/Sao_Paulo")
+            val session = joined(server)
             try {
-                session.run { start() }
-                session.until("online") { it.link == LinkState.Online && it.workspace != null }
-
                 var refused: String? = "unanswered"
                 session.run { addBot("Nina", "Ajuda no dia", "arch", "orange") { refused = it } }
                 val bot = session.until("with a bot") { state -> state.bots.any { it.name == "Nina" } }.bots.first()
@@ -145,6 +166,53 @@ class ServerTest {
                 }
             } finally {
                 session.run { stop() }
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun whoOnlyReadsIsToldNoAndTheAppKnowsIt(): Unit =
+        runBlocking {
+            val owner = joined((door.enter(address, code) as Entry.In).server)
+            var viewer: Session? = null
+            try {
+                // The app invites nobody: the invitation is made as the web makes it.
+                val link = CompletableDeferred<String>()
+                val invite =
+                    Command(
+                        "invite",
+                        buildJsonObject {
+                            put("label", "Bia")
+                            put("role", "viewer")
+                        },
+                    )
+                owner.run { ask(invite) { link.complete(it.body["link"]!!.jsonPrimitive.content) } }
+                val token = withTimeout(PATIENCE_MS) { link.await() }.substringAfter("#invite=")
+                val joining =
+                    Request
+                        .Builder()
+                        .url("${address.origin}/session")
+                        .header("Origin", address.origin)
+                        .post("""{"invite":"$token","name":"Bia"}""".toRequestBody("application/json".toMediaType()))
+                        .build()
+                val cookie =
+                    withContext(Dispatchers.IO) {
+                        OkHttpClient().newCall(joining).execute().use { reply ->
+                            reply.headers("Set-Cookie").first { it.startsWith("anarchy") }.substringBefore(';')
+                        }
+                    }
+
+                val reading = joined(Server(address.origin, cookie))
+                viewer = reading
+                val seen = reading.until("known as one who reads") { it.watches }
+                assertEquals(false, seen.owns)
+
+                val refused = CompletableDeferred<String?>()
+                reading.run { addBot("Outro", "Ajuda", "arch", "orange") { refused.complete(it) } }
+                assertEquals("role", withTimeout(PATIENCE_MS) { refused.await() })
+            } finally {
+                viewer?.run { stop() }
+                owner.run { stop() }
                 scope.cancel()
             }
         }

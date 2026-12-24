@@ -43,6 +43,7 @@ mod groups;
 mod history;
 mod import;
 mod in_day;
+mod included;
 mod items;
 mod kept_servers;
 mod learning;
@@ -50,6 +51,7 @@ mod limit;
 mod limits;
 mod listening;
 mod live_pages;
+mod locating;
 mod logins;
 mod long;
 mod long_results;
@@ -61,7 +63,9 @@ mod mention;
 mod model_changes;
 mod next_ask;
 mod notices;
+mod noting;
 mod offered;
+mod offering;
 mod patience;
 mod people;
 mod pins;
@@ -75,6 +79,8 @@ mod proposing;
 mod providers;
 mod quotas;
 mod ready_bots;
+mod ready_teams;
+mod repeating;
 mod reports;
 mod resting;
 mod routines;
@@ -83,6 +89,7 @@ mod secrets;
 mod seen;
 mod sharing;
 mod shelf;
+mod shortcuts;
 mod signin;
 mod sites;
 mod skills;
@@ -90,8 +97,10 @@ mod sources;
 mod spent;
 mod steering;
 mod steps;
+mod sure_forms;
 mod tables;
 mod team;
+mod teams;
 mod tidying;
 mod together;
 mod toolbox;
@@ -167,6 +176,7 @@ pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use in_day::ToolState;
+pub use included::Included;
 pub use items::{ItemInput, forget_sealed};
 pub use learning::LearnedSkill;
 pub use limit::Limit;
@@ -178,11 +188,13 @@ pub use mail::{
 };
 pub use notices::{NoticeStatus, TelegramStatus, WhatsappStatus};
 pub use offered::{Offered, OfferedSkill};
+pub use offering::{Counted, Number, OfferingState};
 pub use patience::{Patience, Retries, Summaries};
 pub use people::Several;
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
+pub use ready_teams::{READY_TEAMS, ReadyTeam, TeamBot};
 pub use routines::Proof;
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
 pub use shelf::{
@@ -194,6 +206,7 @@ pub use signin::{
 };
 pub use sites::{Brought, Kept};
 pub use skills::import::{FoundSkill, ImportProblem};
+pub use teams::{TeamMember, TeamRequest};
 pub use uploads::{DEFAULT_LARGEST, Piece, Received, Sending};
 pub use vault::{Secret, Vault};
 pub use warm::Ahead;
@@ -242,6 +255,8 @@ pub struct Settings {
     pub sign_in_with: Option<String>,
     /// The tools work with API keys alone, and signing in to them is not offered.
     pub keys_only: bool,
+    /// The AI account the server was started with.
+    pub included: Option<Included>,
     /// Claude Code is told of the tools seldom used only when it looks for them.
     pub search_tools: bool,
     /// When a tool is started before anyone asked for it.
@@ -313,6 +328,7 @@ impl Settings {
             },
             sign_in_with: None,
             keys_only: false,
+            included: None,
             search_tools: false,
             ahead: Ahead::default(),
             files: files_in(&data),
@@ -403,6 +419,7 @@ struct Inner {
     acp: AcpTools,
     connectors: Connectors,
     browsers: Arc<anarchy_browser::Browsers>,
+    places: locating::Places,
     notices: Notices,
     voice: voice::Voice,
     calls: calls::Calls,
@@ -538,6 +555,7 @@ impl Core {
                     bridge: settings.tool_bridge,
                 },
                 settings.search_tools,
+                settings.included,
             ),
             acp: AcpTools::new(std::path::absolute(&settings.tools)?, settings.tool_site),
             accounts: Accounts::new(vault, settings.sign_in_with, settings.keys_only),
@@ -554,6 +572,7 @@ impl Core {
             wake: Notify::new(),
             ended: watch::Sender::new(()),
             browsers: settings.browsing.start()?,
+            places: locating::Places::default(),
             rescheduled: Notify::new(),
             noted_through: AtomicI64::new(i64::MIN),
             signals: Mutex::default(),
@@ -583,13 +602,18 @@ impl Core {
             summaries: settings.summaries,
             summarizing: AtomicBool::new(false),
         });
+        // Before the first turn, which may answer with it.
+        inner.place_included().await?;
         inner.sweep_files().await?;
+        // No sound of a meeting stays, not even that of a server that fell.
+        inner.clear_notings().await?;
         // None of those outlives the server.
         inner.end_unkept(i64::MAX).await;
         inner.drop_gone_documents().await;
         // Before the first turn, which may need them.
         inner.load_connectors().await?;
         inner.take_up_downloaded().await?;
+        inner.load_browser().await?;
         inner.keep_to(inner.store.pace().await?);
         let watched = inner.events.subscribe();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
@@ -715,15 +739,9 @@ impl Core {
             self.inner.signals(turn).await.stop.cancel();
         }
         self.inner.turns_ended();
+        self.inner.hang_up(|_, agent_id| *agent_id == id).await;
         // What it was signed in to goes with it, for everyone.
-        self.inner
-            .forget_browsers(|pair| pair.agent_id == id)
-            .await?;
-        for name in [id.to_string(), format!("{id}@")] {
-            if let Err(error) = self.inner.browsers.forget(&name).await {
-                log("could not erase the browser of an agent", &error);
-            }
-        }
+        self.inner.sweep_browsers().await?;
         // The line moved where nothing was running for it to tell by itself.
         for conversation_id in removal.left_line {
             self.inner.tell_activities(&conversation_id, None).await;
@@ -881,14 +899,20 @@ impl Core {
     pub async fn send_typed(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
         let message = accepted(request)?;
         let inner = &self.inner;
+        // What a guest says stays in their group: it is never offered apart.
+        let guest = inner.store.guest_of(sender(&message)).await?.is_some();
         let (conversation, agents) = tokio::try_join!(
             inner.store.conversation(id.clone()),
             inner.team_of(Some(sender(&message))),
         )?;
+        if !guest && inner.done_without_a_bot(&id, &message).await? {
+            return Ok(());
+        }
         let order = inner.order.lock().await;
         // What is said in a meeting is of it, whatever it seems to be about.
         let meeting = inner.store.going_meeting(id.clone()).await?;
-        if meeting.is_none() && inner.held_apart(&conversation, &agents, &message).await? {
+        if !guest && meeting.is_none() && inner.held_apart(&conversation, &agents, &message).await?
+        {
             return Ok(());
         }
         drop(order);

@@ -16,10 +16,12 @@
 
   const id = $props.id()
   const engine = $derived(account.engine)
-  const title = $derived(engine ? `${engineNames[engine]}, ${account.name || t.accounts.mainName}` : account.name)
+  const ownName = $derived(account.included ? t.accounts.included : account.name || t.accounts.mainName)
+  const title = $derived(engine ? `${engineNames[engine]}, ${ownName}` : account.name)
   /** Charged by use: a key, of its own or of a service. */
   const paid = $derived(!engine || account.keyEnd !== undefined || account.spentUsd !== undefined)
   const under = $derived.by(() => {
+    if (account.included) return t.accounts.includedNote
     if (account.keyEnd !== undefined) return t.services.keyEnding(account.keyEnd)
     if (paid) return t.accounts.noKey
     if (account.state === 'signedOut') return t.accounts.noLogin

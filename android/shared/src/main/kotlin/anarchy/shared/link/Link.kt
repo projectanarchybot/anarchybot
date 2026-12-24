@@ -6,6 +6,7 @@ package anarchy.shared.link
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Event
 import anarchy.shared.contract.Frame
+import anarchy.shared.contract.Me
 import anarchy.shared.contract.frameOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Response
@@ -37,6 +39,9 @@ private const val MICROPHONE: Byte = 1
 private const val SPEECH: Byte = 2
 private const val PICTURE: Byte = 3
 
+/** The error of a command sent once whose connection fell before the answer. */
+const val UNANSWERED = "unanswered"
+
 sealed interface LinkState {
     data object Connecting : LinkState
 
@@ -49,7 +54,7 @@ sealed interface LinkState {
     data object SignedOut : LinkState
 }
 
-/** Where messages wait that have not been taken by the server, to outlive the app. */
+/** Where what the person wrote waits until the server takes it, to outlive the app. */
 interface Outbox {
     fun all(): List<Command>
 
@@ -67,7 +72,7 @@ interface Listener {
     /** The sound of the call of this app: 16-bit samples of one channel at 24 kHz. */
     fun sound(samples: ByteArray) = Unit
 
-    /** A message of the person got there. */
+    /** Something the person wrote got there. */
     fun taken(command: Command)
 
     /** The server did not take it: the screen already showed it. */
@@ -90,6 +95,8 @@ class Link(
     private class Waiting(
         val command: Command,
         val reply: ((Frame.Reply) -> Unit)?,
+        /** Not sent again on a new connection: whoever asked looks first at how things stand. */
+        val once: Boolean = false,
     )
 
     private var socket: WebSocket? = null
@@ -99,6 +106,9 @@ class Link(
     private var failures = 0
     private var requests = 0L
     private var run: String? = null
+
+    /** Who is in, when not the owner: said on each connection, and part of every workspace of it. */
+    private var me: Me? = null
     private var watched: String? = null
     private var look: Command? = null
     private var project: String? = null
@@ -129,6 +139,7 @@ class Link(
         socket = null
         open = false
         welcomed = null
+        giveUpOnce()
     }
 
     /** The network is back, or the person is: no reason to keep waiting. */
@@ -141,13 +152,14 @@ class Link(
 
     fun tell(
         command: Command,
+        once: Boolean = false,
         reply: ((Frame.Reply) -> Unit)? = null,
     ) {
         val conversationId = command.conversationId
         if (command.type == "open" && conversationId != null) shown.putIfAbsent(conversationId, null)
+        if (command.key != null) outbox.put(command)
         if (command.isMessage) {
             if (command.type == "create" && conversationId != null) shown[conversationId] = null
-            outbox.put(command)
             val files = held[conversationId]
             if (conversationId != null && files != null) {
                 held[conversationId] = files.first to files.second + command
@@ -155,7 +167,7 @@ class Link(
             }
         }
         val request = ++requests
-        waiting[request] = Waiting(command, reply)
+        waiting[request] = Waiting(command, reply, once)
         write(command.frame(request))
     }
 
@@ -294,6 +306,7 @@ class Link(
                 // Another run of the server counts from the start again.
                 if (frame.run != run) shown.keys.toList().forEach { shown[it] = null }
                 run = frame.run
+                me = frame.me
                 welcomed = now()
                 listener.link(LinkState.Online)
             }
@@ -305,15 +318,19 @@ class Link(
                 } else if (frame.seq != null) {
                     shown[frame.conversationId] = frame.seq
                 }
-            is Frame.Look, is Frame.Call, is Frame.Phoned -> Unit
+            is Frame.Look, is Frame.Call, is Frame.Phoned, is Frame.Order -> Unit
         }
-        if (frame !is Frame.Reply) listener.frame(frame)
+        when (frame) {
+            is Frame.Reply -> Unit
+            is Frame.Teams -> listener.frame(Frame.Teams(frame.workspace.copy(me = me)))
+            else -> listener.frame(frame)
+        }
     }
 
     private fun settle(reply: Frame.Reply) {
         val one = waiting.remove(reply.request) ?: return
-        if (one.command.isMessage) outbox.remove(one.command)
-        if (reply.error == null && one.command.isMessage) listener.taken(one.command)
+        if (one.command.key != null) outbox.remove(one.command)
+        if (reply.error == null && one.command.key != null) listener.taken(one.command)
         if (reply.error != null && one.reply == null) {
             val id = one.command.conversationId
             if (id != null && one.command.type == "create") shown.remove(id)
@@ -329,6 +346,7 @@ class Link(
         val steady = welcomed?.let { now() - it >= STEADY_MS } == true
         val wasIn = welcomed != null
         welcomed = null
+        giveUpOnce()
         if (!wanted) return
         if (steady) failures = 0
         scope.launch {
@@ -338,6 +356,15 @@ class Link(
             } else {
                 later()
             }
+        }
+    }
+
+    /** What is sent only once and had no answer is answered here as not having got there. */
+    private fun giveUpOnce() {
+        val lost = waiting.filterValues { it.once }
+        lost.forEach { (request, one) ->
+            waiting.remove(request)
+            one.reply?.invoke(Frame.Reply(request, UNANSWERED, UNANSWERED, JsonObject(emptyMap())))
         }
     }
 

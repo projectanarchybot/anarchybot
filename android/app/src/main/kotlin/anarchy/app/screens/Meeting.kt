@@ -276,7 +276,7 @@ fun OpenPoint(
 ) {
     Column(Modifier.fillMaxWidth().testTag("openPoint"), Arrangement.spacedBy(8.dp)) {
         Say(point.text, size = LetterSizes.s18, weight = FontWeight.Medium)
-        if (state.participates && point.options.isNotEmpty()) {
+        if (!state.watches && point.options.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 point.options.forEachIndexed { at, option ->
                     Button(
@@ -327,7 +327,7 @@ fun Round(
             Column(
                 Modifier
                     .width(74.dp)
-                    .clickable(enabled = state.participates, role = Role.Button, onClickLabel = label) {
+                    .clickable(enabled = !state.watches, role = Role.Button, onClickLabel = label) {
                         activity.graph.tell { send(conversationId, w.meetings_turnOf(agent.name)) }
                     }.semantics(mergeDescendants = true) { if (hand) stateDescription = w.meetings_wantsToSpeak },
                 Arrangement.spacedBy(6.dp),
@@ -378,7 +378,7 @@ fun MeetingStrip(
             Say(w.placeOf(meeting), Modifier.weight(1f), LetterSizes.s13, colors.muted, lines = 1)
             IconButton(Icons.menu, w.meetings_seeAgenda, { seen = true }, size = 44.dp, ring = colors.line)
         }
-        if (state.participates) {
+        if (!state.watches) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 Button(w.meetings_pass, { order(MeetingCommands.pass(meeting.id)) }, Modifier.weight(1f), height = 44.dp)
                 Button(w.meetings_finish, { order(MeetingCommands.end(meeting.id)) }, Modifier.weight(1f), Look.Danger, 44.dp)

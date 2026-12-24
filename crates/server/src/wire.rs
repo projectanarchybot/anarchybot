@@ -7,26 +7,27 @@ use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm,
     FoundSkill, ItemInput, Kept, LearnedSkill, LinkCard, Listened, Look, MailAccountSummary,
-    MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, Phone,
-    ProviderProblem, ReadyBot, Secret, ServiceProblem, SheetView, Spoken, SpokenLanguage, TextView,
-    VoiceStatus,
+    MailList, MailMessage, Make, MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer,
+    OfferingState, Phone, ProviderProblem, ReadyBot, ReadyTeam, Secret, ServiceProblem, SheetView,
+    Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
     ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation,
-    AutomationId, AutomationPlan, BotLimits, BotUsers, BrowserId, CalendarId, Call, CallId, Chosen,
-    Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine,
-    Fact, FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId,
-    Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId,
-    KeptServer, KindCount, Language, ListChange, LivePage, LivePageId, LivePageLine, Made,
-    MailAccountId, MailAwaited, MailDraft, MailDraftId, Meeting, MeetingEdit, MeetingId,
-    MemoryOverview, MemoryPage, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
-    MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
-    PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, PersonalData, Picked,
-    Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine,
-    RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShelfChange, ShownSource, Sign,
-    SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
-    StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
+    AutomationId, AutomationPlan, BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call,
+    CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed,
+    Document, Engine, Fact, FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun,
+    FlowRunId, FolderId, Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item,
+    ItemChange, ItemId, KeptServer, KindCount, Language, Linked, ListChange, LivePage, LivePageId,
+    LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, Meeting, MeetingEdit,
+    MeetingId, MemoryOverview, MemoryPage, Message, MessageId, Mode, ModelChange, Money,
+    MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay,
+    Often, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
+    PersonalData, Picked, Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote,
+    Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
+    ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
+    SkillsOverview, Spare, Stage, Step, StepKind, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot,
+    Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -41,6 +42,13 @@ use crate::{
     shelf::FilesCommand,
     team_care::TeamCareCommand,
 };
+
+/// What `offering` sets.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub(crate) struct OfferingSet {
+    pub(crate) on: bool,
+    pub(crate) reach: Often,
+}
 
 /// From a tab.
 #[derive(Debug, Deserialize)]
@@ -453,6 +461,28 @@ pub(crate) enum Command {
     RemoveSecret {
         id: SecretId,
     },
+    /// The profiles of the browser of the bots.
+    BrowserProfiles,
+    PutBrowserProfile {
+        id: ProfileId,
+        name: String,
+        color: Color,
+        private: bool,
+        proxy: Option<String>,
+        proxy_user: Option<String>,
+        /// Without one, the password stays as it is, unless the address changed.
+        password: Option<Secret>,
+        agent_ids: Vec<AgentId>,
+    },
+    RemoveBrowserProfile {
+        id: ProfileId,
+    },
+    /// Where the person is, said by their browser for the request that asked.
+    ShareLocation {
+        approval_id: ApprovalId,
+        latitude: f64,
+        longitude: f64,
+    },
     /// What the person keeps to be written into pages.
     KeptForPages,
     PutSitePassword {
@@ -759,6 +789,15 @@ pub(crate) enum Command {
     Quiet {
         set: Option<Quiet>,
     },
+    /// Whether the main bot offers help, and how much: read, or set when given.
+    Offering {
+        set: Option<OfferingSet>,
+    },
+    /// What the person said to an offer, or to an app that stopped.
+    AnswerOffer {
+        id: String,
+        yes: bool,
+    },
     /// The routines of the project of the tab. Each command about them answers with the list.
     Routines,
     Terminals,
@@ -795,6 +834,19 @@ pub(crate) enum Command {
     },
     RemoveGroup {
         id: GroupId,
+    },
+    /// The teams offered ready.
+    ReadyTeams,
+    /// Makes the bots of a team, their conversation and its panel: all of it or nothing.
+    MakeTeam {
+        #[serde(flatten)]
+        team: TeamRequest,
+    },
+    /// Says how a team reaches the system the person already uses.
+    LinkTeam {
+        conversation_id: ConversationId,
+        linked: Linked,
+        app: Option<ConnectorId>,
     },
     /// Creates or renames a folder of conversations of a project.
     PutFolder {
@@ -1014,14 +1066,14 @@ pub(crate) enum Command {
     AnswerImports {
         keep: bool,
     },
-    /// What repeats or clashes, and whether the tidying is off.
+    /// What repeats or clashes, and how often the memory is tidied.
     MemoryFindings,
     AnswerFinding {
         id: FindingId,
         verdict: Verdict,
     },
     SetTidying {
-        off: bool,
+        every: TidyEvery,
     },
     /// Keeps a file of a conversation as a document of the person.
     KeepDocument {
@@ -1062,6 +1114,8 @@ pub(crate) enum Command {
     Invite {
         label: String,
         role: Role,
+        /// For a guest: the one group they take part in.
+        conversation_id: Option<ConversationId>,
         /// With `ends_at`, a link for that many people.
         places: Option<u32>,
         ends_at: Option<i64>,
@@ -1120,6 +1174,8 @@ pub(crate) enum Command {
     Inside(InsideCommand),
     #[serde(untagged)]
     Meeting(MeetingCommand),
+    #[serde(untagged)]
+    Noting(NotingCommand),
     /// The app of files.
     #[serde(untagged)]
     Files(FilesCommand),
@@ -1209,6 +1265,21 @@ pub(crate) enum MeetingCommand {
     /// Puts on the board the tasks switched on.
     #[serde(rename = "meetingConfirm")]
     Confirm { id: MeetingId },
+}
+
+/// What a tab asks of the notes of a meeting of people. The sound goes by itself, over HTTP.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
+pub(crate) enum NotingCommand {
+    /// Only a touch of the person leads to this: no bot has a way to ask it.
+    #[serde(rename = "notingStart")]
+    Start {
+        conversation_id: ConversationId,
+        title: String,
+    },
+    /// `today` is the day where the person is, `YYYY-MM-DD`.
+    #[serde(rename = "notingFinish")]
+    Finish { id: MeetingId, today: String },
 }
 
 /// What the owner asks about the care of the server. Each is answered with
@@ -1426,13 +1497,17 @@ pub(crate) enum Reason {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Findings {
     pub(crate) list: Vec<Finding>,
-    pub(crate) off: bool,
+    pub(crate) every: TidyEvery,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Payload {
     Older(Older),
+    /// The id of the notes that began.
+    NotingId(MeetingId),
+    /// Whether something was heard and became a record.
+    Noted(bool),
     Sources(Vec<ShownSource>),
     Folders(Folders),
     ProjectId(ProjectId),
@@ -1445,6 +1520,7 @@ pub(crate) enum Payload {
     Proposals(Vec<Profile>),
     Settings(Box<Settings>),
     Kept(Kept),
+    BrowserProfiles(Vec<BrowserProfile>),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
     Said(Spoken),
@@ -1457,6 +1533,7 @@ pub(crate) enum Payload {
     Answered(Vec<Asked>),
     Home(Home),
     ReadyBots(&'static [ReadyBot]),
+    ReadyTeams(&'static [ReadyTeam]),
     BotDownload(BotDownload),
     BotsRead(Box<BotsRead>),
     LearnedSkill(LearnedSkill),
@@ -1486,6 +1563,7 @@ pub(crate) enum Payload {
     ItemHistory(Vec<ItemChange>),
     Revealed(String),
     Quiet(Option<Quiet>),
+    Offering(OfferingState),
     General(General),
     Retiring(Retiring),
     /// The bots a change of several left as they were.
@@ -1842,6 +1920,8 @@ pub(crate) struct EngineInfo {
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Account {
+    /// The one the server was started with.
+    Included,
     Login,
     Key,
 }
@@ -1984,6 +2064,9 @@ pub(crate) struct Workspace<'a> {
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) groups: &'a [Group],
+    /// The teams whose conversation is in the list.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) teams: &'a [Team],
     /// The folders of every project, by name.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) folders: &'a [ConversationFolder],
@@ -2135,6 +2218,30 @@ pub(crate) struct Member<'a> {
 }
 
 impl<'a> Member<'a> {
+    /// A bot as a guest of its group knows it: who it is and what it looks like.
+    pub(crate) fn to_guest(agent: &'a Agent) -> Self {
+        let profile = &agent.profile;
+        Self {
+            id: &agent.id,
+            name: &profile.name,
+            role: "",
+            engine: profile.engine,
+            model: "",
+            shape: profile.shape,
+            color: profile.color,
+            removed: agent.removed,
+            use_only: true,
+            retired: agent.retired,
+            paused_until: None,
+            browses: false,
+            free_since: None,
+            spent_usd: None,
+            spent_estimated: false,
+            limit_usd: None,
+            team: None,
+        }
+    }
+
     pub(crate) fn new(
         agent: &'a Agent,
         free_since: Option<i64>,
@@ -2557,6 +2664,26 @@ pub(crate) enum Change {
 }
 
 impl Change {
+    /// Whether a guest is sent it: what is said and who is at it. Nothing of what was done on the
+    /// machine, asked of the person or kept with the conversation. Listed, so that a new change
+    /// reaches no guest until someone says it may.
+    pub(crate) fn for_guests(&self) -> bool {
+        matches!(
+            self,
+            Self::Team { .. }
+                | Self::Message { .. }
+                | Self::Text { .. }
+                | Self::Closed { .. }
+                | Self::Title { .. }
+                | Self::Removed { .. }
+                | Self::Reacted { .. }
+                | Self::Gone { .. }
+                | Self::Activities { .. }
+                | Self::Meetings { .. }
+                | Self::Marked { .. }
+        )
+    }
+
     /// The change an event makes to one conversation, and to which.
     pub(crate) fn of(event: Event) -> Option<(ConversationId, Self)> {
         let change = match event {

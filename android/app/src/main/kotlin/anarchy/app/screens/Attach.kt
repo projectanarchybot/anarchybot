@@ -2,7 +2,6 @@
 package anarchy.app.screens
 
 import anarchy.app.MainActivity
-import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Card
 import anarchy.app.ui.Look
@@ -64,14 +63,14 @@ private fun fileOf(
 @Composable
 fun AttachMenu(
     activity: MainActivity,
-    conversationId: String,
+    onFiles: (List<Pair<String, RequestBody>>) -> Unit,
     onDone: () -> Unit,
 ) {
     val w = LocalWords.current
 
     fun attach(uris: List<Uri>) {
         val files = uris.map { fileOf(activity.contentResolver, it) }
-        if (files.isNotEmpty()) activity.graph.tell { attach(conversationId, files) }
+        if (files.isNotEmpty()) onFiles(files)
         onDone()
     }
 

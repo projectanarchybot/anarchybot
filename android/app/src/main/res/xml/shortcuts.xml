@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a long press on the icon offers. Each leads to a place of the app, as an address of the web. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@mipmap/launcher"
+        android:shortcutId="new"
+        android:shortcutShortLabel="@string/shortcut_new">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="anarchy.app.MainActivity"
+            android:targetPackage="io.github.projectanarchybot.anarchybot">
+            <extra
+                android:name="place"
+                android:value="#/nova" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:icon="@mipmap/launcher"
+        android:shortcutId="talk"
+        android:shortcutShortLabel="@string/shortcut_talk">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="anarchy.app.MainActivity"
+            android:targetPackage="io.github.projectanarchybot.anarchybot">
+            <extra
+                android:name="place"
+                android:value="#/falar" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:icon="@mipmap/launcher"
+        android:shortcutId="waits"
+        android:shortcutShortLabel="@string/shortcut_waits">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="anarchy.app.MainActivity"
+            android:targetPackage="io.github.projectanarchybot.anarchybot">
+            <extra
+                android:name="place"
+                android:value="#/pedidos" />
+        </intent>
+    </shortcut>
+</shortcuts>

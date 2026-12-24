@@ -4,8 +4,8 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::{
     AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, FlowRunId,
-    MessageId, PersonId, Sight, StepKind, Store, StoreError, TurnId, access::seen, board, flows,
-    team,
+    MessageId, PersonId, Sight, StepKind, Store, StoreError, TurnId, access::seen, asker, board,
+    flows, team,
 };
 
 const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
@@ -39,12 +39,14 @@ pub struct Settled {
 }
 
 impl Store {
-    /// Keeps a request. An identical one still unanswered gives way to it.
+    /// Keeps a request. An identical one still unanswered gives way to it, when it is of the same
+    /// conversation. `None`, and nothing kept, when the same person already has that very request
+    /// of the bot waiting in another one: its answer is for it alone.
     ///
     /// # Errors
     ///
     /// Fails when there is no such message.
-    pub async fn ask(&self, ask: Ask) -> Result<Asked, StoreError> {
+    pub async fn ask(&self, ask: Ask) -> Result<Option<Asked>, StoreError> {
         let change = move |connection: &Connection| {
             let Ask {
                 message_id,
@@ -56,6 +58,10 @@ impl Store {
                 picture,
                 at,
             } = ask;
+            // Looked for in the change that would keep it, so that of two at once only one is.
+            if waits_elsewhere(connection, &conversation_id, &agent_id, turn, &exact, at)? {
+                return Ok(None);
+            }
             let sql = "UPDATE approvals SET answer = 'expired', answered_at = ?6
                 WHERE conversation_id = ?1 AND agent_id = ?2 AND folder = ?3 AND tool = ?4
                     AND input = ?5 AND answer IS NULL";
@@ -91,7 +97,7 @@ impl Store {
                 approval.each_time,
             ])?;
             board::settle(connection, at)?;
-            one(connection, &approval.id)
+            one(connection, &approval.id).map(Some)
         };
         self.writer.write(change).await
     }
@@ -365,6 +371,82 @@ impl Store {
         })
         .await
     }
+}
+
+/// Whether whom `turn` answers has this very request of the bot waiting in another conversation.
+fn waits_elsewhere(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+    turn: TurnId,
+    exact: &Exact,
+    at: i64,
+) -> rusqlite::Result<bool> {
+    let person = asker::now(connection, turn)?;
+    if person == asker::NOBODY {
+        return Ok(false);
+    }
+    let sql = "SELECT turn FROM approvals
+        WHERE agent_id = ?1 AND conversation_id <> ?2 AND folder = ?3 AND tool = ?4
+            AND input = ?5 AND answer IS NULL AND expires_at > ?6 AND turn IS NOT NULL";
+    let turns = connection
+        .prepare_cached(sql)?
+        .query_map(
+            params![
+                agent_id,
+                conversation_id,
+                exact.folder,
+                exact.tool,
+                exact.input,
+                at
+            ],
+            |row| row.get(0).map(TurnId),
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for other in turns {
+        if asker::now(connection, other)? == person {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Requests of other conversations told to a bot at once.
+const MOST_TOLD: usize = 5;
+
+/// What the bot asked in other conversations that still waits, as `tool target`, for whom `turn`
+/// answers: what that same person asked and may see. Nothing for a guest or for who only looks.
+pub(crate) fn waiting_elsewhere(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+    turn: TurnId,
+    at: i64,
+) -> rusqlite::Result<Vec<String>> {
+    let person = asker::now(connection, turn)?;
+    let seen = seen("c", 1);
+    let sql = format!(
+        "SELECT a.turn, a.tool || ' ' || ifnull(a.command, a.target)
+        FROM approvals a JOIN conversations c ON c.id = a.conversation_id
+        WHERE a.answer IS NULL AND a.agent_id = ?2 AND a.conversation_id <> ?3
+            AND a.expires_at > ?4 AND a.turn IS NOT NULL AND c.unkept_of IS NULL AND {seen}
+            AND EXISTS (SELECT 1 FROM people p WHERE p.id = ?1 AND p.guest_of IS NULL
+                AND p.role <> 'viewer')
+        ORDER BY a.asked_at DESC, a.rowid DESC"
+    );
+    let found = connection
+        .prepare_cached(&sql)?
+        .query_map(params![person, agent_id, conversation_id, at], |row| {
+            Ok((TurnId(row.get(0)?), row.get(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<(TurnId, String)>>>()?;
+    let mut told = Vec::new();
+    for (other, line) in found {
+        if told.len() < MOST_TOLD && asker::now(connection, other)? == person {
+            told.push(line);
+        }
+    }
+    Ok(told)
 }
 
 /// The latest request of a message.

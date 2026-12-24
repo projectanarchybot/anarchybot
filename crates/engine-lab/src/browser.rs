@@ -9,7 +9,7 @@ use tokio::{
     net::TcpStream,
 };
 use tokio_tungstenite::{
-    MaybeTlsStream, WebSocketStream, connect_async,
+    MaybeTlsStream, WebSocketStream, client_async,
     tungstenite::{Message, client::IntoClientRequest, http::header},
 };
 
@@ -33,11 +33,23 @@ impl Browser {
         let address = link.trim_start_matches("http://");
         let (host, path) = address.split_once('/').context("a strange link")?;
         let cookie = enter(host, path).await?;
+        Self::live(host.to_owned(), cookie).await
+    }
 
-        let socket = connect(host, "live", &cookie).await?;
+    /// Another tab of the same person: one left unread for long is closed by the server.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server does not let it in.
+    pub async fn again(&self) -> Result<Self> {
+        Self::live(self.host.clone(), self.cookie.clone()).await
+    }
+
+    async fn live(host: String, cookie: String) -> Result<Self> {
+        let socket = connect(&host, &host, "live", &cookie).await?;
         let mut browser = Self {
             socket,
-            host: host.to_owned(),
+            host,
             cookie,
         };
         browser.say(&json!({"type": "start", "open": []})).await?;
@@ -50,7 +62,22 @@ impl Browser {
     ///
     /// Fails when the server does not let it in.
     pub async fn watch(&self, conversation_id: &str) -> Result<Watching> {
-        Watching::open(&self.host, conversation_id, &self.cookie).await
+        Watching::open(&self.host, &self.host, conversation_id, &self.cookie).await
+    }
+
+    /// The same, reached through `via`, such as a line that takes a while.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server does not let it in.
+    pub async fn watch_via(&self, via: &str, conversation_id: &str) -> Result<Watching> {
+        Watching::open(&self.host, via, conversation_id, &self.cookie).await
+    }
+
+    /// Where the server is.
+    #[must_use]
+    pub fn host(&self) -> &str {
+        &self.host
     }
 
     /// # Errors
@@ -79,8 +106,11 @@ impl Browser {
     }
 }
 
+/// A socket of the server at `host`, connected to by way of `via`, which is the server itself or
+/// something in front of it.
 pub(crate) async fn connect(
     host: &str,
+    via: &str,
     path: &str,
     cookie: &str,
 ) -> Result<WebSocketStream<MaybeTlsStream<TcpStream>>> {
@@ -88,7 +118,10 @@ pub(crate) async fn connect(
     let headers = request.headers_mut();
     headers.insert(header::COOKIE, cookie.parse()?);
     headers.insert(header::ORIGIN, format!("http://{host}").parse()?);
-    Ok(connect_async(request).await?.0)
+    let stream = TcpStream::connect(via).await?;
+    Ok(client_async(request, MaybeTlsStream::Plain(stream))
+        .await?
+        .0)
 }
 
 /// Follows the link and returns the cookie it gives.

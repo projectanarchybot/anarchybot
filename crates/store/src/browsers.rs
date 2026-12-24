@@ -79,7 +79,8 @@ impl Store {
         expired: i64,
     ) -> Result<Option<(Browser, Role, bool)>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT b.id, b.name, b.seen_at, b.person_id, p.role, p.answers
+            let sql = "SELECT b.id, b.name, b.seen_at, b.person_id,
+                    iif(p.guest_of IS NULL, p.role, 'guest'), p.answers
                 FROM browsers b JOIN people p ON p.id = b.person_id
                 WHERE b.token_hash = ?1 AND b.seen_at > ?2 AND p.removed_at IS NULL";
             let mut query = connection.prepare_cached(sql)?;

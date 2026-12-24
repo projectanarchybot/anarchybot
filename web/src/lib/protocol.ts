@@ -162,7 +162,8 @@ export type Spend = { usedUsd: number; limitUsd?: number; estimated?: true }
  * Each may do all of the one before it: only read, give orders to the team, also see to the people
  * and the bots, or decide everything.
  */
-export type Role = 'viewer' | 'member' | 'admin' | 'owner'
+/** A guest is let into one group and sees nothing else. */
+export type Role = 'guest' | 'viewer' | 'member' | 'admin' | 'owner'
 
 /** Who is at this tab. */
 export type Me = { id: string; role: Role }
@@ -295,6 +296,25 @@ export type ReadyBot = {
   shelf?: Shelf
 }
 
+/** One bot of a ready team. Its name and job are words of the screen. */
+export type TeamBot = { key: string; shape: AgentShape; color: AgentColor; on: boolean }
+
+/** A team offered ready. The first of its bots conducts. */
+export type ReadyTeam = {
+  key: 'shop' | 'company' | 'course' | 'home' | 'event' | 'content' | 'works'
+  icon: string
+  color: AgentColor
+  bots: TeamBot[]
+  /** The keys of the numbers its panel begins with. */
+  numbers: string[]
+}
+
+/** How the system the person already uses is reached. */
+export type Linked = 'app' | 'key' | 'file'
+
+/** A team in the list of conversations: its conversation and what is kept of it. */
+export type Team = { conversationId: string; ready?: ReadyTeam['key']; icon: string; color: AgentColor; pageId: string; linked?: Linked }
+
 /** How one person has the program. Whoever is not listed has the simple screens. */
 export type Mode = {
   personId: string
@@ -340,6 +360,8 @@ export type Workspace = {
   conversations: ConversationSummary[]
   /** Of every project. Absent while there is none. */
   groups?: Group[]
+  /** The teams whose conversation is in the list. */
+  teams?: Team[]
   /** Of every project, by name. */
   folders?: ConversationFolder[]
   /** Who has a calendar linked, and who an e-mail account. Absent while nobody does. */
@@ -383,7 +405,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details' | 'confirm'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details' | 'location' | 'confirm'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -471,6 +493,8 @@ export type AccountLimit = {
   name: string
   plan?: string
   inUse: boolean
+  /** It came with the server. */
+  included?: true
   windows: LimitWindow[]
   /** The last question was not answered: what is shown was seen before it. */
   stale?: true
@@ -524,7 +548,22 @@ export type Home = {
   coming: { agentId: string; name: string; at: number }[]
   /** Present while the question about keeping the routines on waits: after `days` with nobody there. */
   away?: { days: number; routines: number; pausesAt: number }
+  /** What the main bot offers to help with. */
+  help?: HelpOffer
+  /** A linked app that waits for the person to sign in again. */
+  stopped?: StoppedApp
+  /** What makes their week a good one. */
+  week?: WeekNumber[]
 }
+
+/** One thing offered, with one button. */
+export type HelpOffer = { id: string; agentId: string; title: string; detail: string; button: string }
+export type StoppedApp = { key: string; app: 'mail' | 'calendar'; name: string; at: number }
+/** `done` is absent while there is nothing to count by. Money is in cents of `currency`. */
+export type WeekNumber = { label: string; done?: number; of: number; currency?: string }
+/** How much the main bot looks for the person. */
+export type Often = 'calm' | 'normal' | 'active'
+export type Offering = { on: boolean; reach: Often }
 
 /** A piece an answer was read from, as the one looking may see it now. */
 export type AnswerSource = {
@@ -617,7 +656,7 @@ export type Switched = { account: string; why: 'limit' | 'changed' | 'spare' | '
 
 export type Chosen = { agentId: string; why: 'last' | 'role' | 'only' }
 
-export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'unasked' | 'other'
+export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'unasked' | 'off' | 'other'
 
 /** What one agent is doing in a conversation. An agent with nothing to show has no activity. */
 export type Activity = { agentId: string } & (
@@ -633,7 +672,8 @@ export type Activity = { agentId: string } & (
   | { state: 'paused'; until: number; down?: true; kept?: true }
   /** `message` is technical, shown only when the kind says nothing. */
   | { state: 'failed'; kind: FailureKind; message: string; resetsAt?: number }
-  | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all'; estimated?: true; day?: true }
+  /** The amounts are not told to who only looks. */
+  | { state: 'limit'; usedUsd?: number; limitUsd?: number; of: 'agent' | 'all'; estimated?: true; day?: true }
 )
 
 export type DiffLine = { number: number; kind: 'same' | 'added' | 'removed'; text: string }
@@ -758,6 +798,8 @@ export type MeetingPoint = {
   kind: 'decided' | 'task' | 'open'
   text: string
   agentId?: string
+  /** The name of the person from outside it was given to. */
+  person?: string
   /** `YYYY-MM-DD`. */
   due?: string
   topic: string
@@ -778,6 +820,8 @@ export type Meeting = {
   byVoice: boolean
   /** Began by the clock, without the person. */
   alone: boolean
+  /** Taken by a person of a meeting of people, not held by bots. */
+  noted: boolean
   toBoard: boolean
   every: Every
   /** Monday is 1. */
@@ -890,8 +934,12 @@ export type BlockBody =
   | { kind: 'text'; title?: string; text: string }
   | { kind: 'table'; title?: string; columns: string[]; rows: string[][] }
   | { kind: 'chart'; title: string; unit?: string; points: [string, number][] }
-  | { kind: 'numbers'; items: { label: string; value: string; note?: string; tone?: 'good' | 'attention' }[] }
+  | { kind: 'numbers'; items: { label: string; value: string; note?: string; tone?: 'good' | 'attention' | 'urgent' }[] }
   | { kind: 'checklist'; title?: string; items: { text: string; done: boolean }[] }
+  /** Something that left what is usual, with what its bot needs from the person. */
+  | { kind: 'alert'; title: string; text: string; bot?: string; label?: string; ask?: string }
+  | { kind: 'dates'; title: string; items: { day: string; title: string; note?: string; bot?: string }[] }
+  | { kind: 'progress'; title: string; items: { label: string; done: number; of: number }[] }
   /** `at` is `HH:MM`, for when it is asked every day. */
   | { kind: 'button'; label: string; does: string; ask: string; question?: string; minutes?: number; at?: string }
   /** `data` in place of `file` in the copy of a link, which has no other way to a picture. */
@@ -1297,7 +1345,9 @@ export type Finding = {
   suggestion: string
 }
 
-export type Findings = { list: Finding[]; off: boolean }
+/** How often the memory of a person is tidied. */
+export type TidyEvery = 'never' | 'week' | 'month'
+export type Findings = { list: Finding[]; every: TidyEvery }
 
 /** A page with the words searched for, and the piece of it around them. */
 export type PageFound = { id: string; title: string; before: string; match: string; after: string }
@@ -1471,7 +1521,7 @@ export type EngineInfo = {
   engine: CliEngine
   installed: boolean
   version?: string
-  account?: 'login' | 'key'
+  account?: AccountInfo['account']
   /** The last characters of the key in use. */
   keyEnd?: string
 }
@@ -1483,7 +1533,8 @@ export type AccountInfo = {
   /** Empty while the person has given it none. */
   name: string
   chosen?: true
-  account?: 'login' | 'key'
+  /** `included` came with the server, and is neither changed nor taken away. */
+  account?: 'login' | 'key' | 'included'
   keyEnd?: string
   /** What the person types in a terminal to sign it in. Absent where only API keys are taken. */
   command?: string
@@ -1570,7 +1621,7 @@ export type Terminals = { on: boolean; list: string[]; opened?: string }
 export type PreviewPorts = { on: boolean; ports: number[] }
 
 /** What the agent did in the browser. */
-export type BrowserDeed = 'open' | 'look' | 'click' | 'type' | 'choose' | 'key' | 'scroll' | 'back' | 'wait' | 'picture' | 'download' | 'handOver'
+export type BrowserDeed = 'open' | 'look' | 'click' | 'type' | 'choose' | 'key' | 'scroll' | 'back' | 'wait' | 'picture' | 'download' | 'handOver' | 'locate'
 
 /** The browser of a conversation, as it is now. Sizes and places are in the pixels of the page. */
 export type BrowserState = {
@@ -1591,9 +1642,43 @@ export type BrowserState = {
   /** Where the agent last acted. */
   mark: { x: number; y: number; width: number; height: number } | null
   log: { deed: BrowserDeed; on: string; ok: boolean | null; afterMs: number }[]
+  tabs: BrowserTab[]
+  /** Everything is fetched at the site shown, advertising included. */
+  whole: boolean
+  /** What is being repeated here. */
+  replay: BrowserReplay | null
 }
 
-export type BrowserTold = BrowserState | { type: 'text'; text: string } | { type: 'notAddress' } | { type: 'refused' }
+export type BrowserTab = { id: string; title: string; url: string; shown: boolean }
+
+/** Something taught being repeated: the step it is at, from 1, and what it waits for. */
+export type BrowserReplay = { name: string; step: number; total: number; waiting: { for: 'yes'; on: string } | { for: 'you' } | null }
+
+/** A thing of a page, by what it is, never by where it is. */
+export type StepTarget = { role: string; name: string; url: string; near: string }
+
+/** One thing the person did while showing. `yours`: done by them each time, such as a password. */
+export type TaughtStep =
+  | { do: 'open'; url: string }
+  | { do: 'click'; target: StepTarget; signsIn: boolean; passing: boolean }
+  | { do: 'type'; target: StepTarget; text: string }
+  | { do: 'choose'; target: StepTarget; option: string }
+  | { do: 'press' | 'yours'; target: StepTarget | null }
+  | { do: 'back' }
+
+export type Taught = { id: string; name: string; steps: TaughtStep[] }
+
+export type BrowserTold =
+  | BrowserState
+  | { type: 'text'; text: string }
+  /** What was noted of what is being shown; null once it ends. */
+  | { type: 'teaching'; steps: TaughtStep[] | null }
+  /** What the person taught the bot of the page shown. */
+  | { type: 'learned'; agentId: string; learned: Taught[] }
+  | { type: 'copied'; text: string }
+  | { type: 'tooManyTabs' }
+  | { type: 'notAddress' }
+  | { type: 'refused' }
 
 /** What the person does with the mouse, the keyboard or the clipboard. */
 export type BrowserInput =
@@ -1603,7 +1688,13 @@ export type BrowserInput =
 
 export type BrowserCommand =
   | { type: 'size'; width: number; height: number; scale: number }
-  | { type: 'take' | 'give' | 'back' | 'forward' | 'reload' | 'read' }
+  | { type: 'take' | 'give' | 'back' | 'forward' | 'reload' | 'read' | 'copy' | 'newTab' | 'teach' | 'stopRepeat' }
+  | { type: 'switchTab' | 'closeTab' | 'repeat' | 'forget'; id: string }
+  /** Ends a showing: kept under a name, or thrown away without one. */
+  | { type: 'taught'; name?: string }
+  /** Fetches everything at the site shown, or no longer. */
+  | { type: 'whole'; on: boolean }
+  | { type: 'allow'; yes: boolean }
   | { type: 'go'; url: string }
   | { type: 'input'; input: BrowserInput }
 
@@ -1842,7 +1933,14 @@ export type Look = {
 export type Adjustment = { id: string; setting: string; name?: string; before?: string; after?: string; undone: boolean }
 
 /** A change that waits for a yes. */
-export type Proposed = { setting: string; name?: string; before: string; after: string }
+export type Proposed = {
+  setting: string
+  name?: string
+  before: string
+  after: string
+  /** The other lines of a card that changes more than one thing. */
+  also?: Proposed[]
+}
 
 /** What can be put in order. */
 export type Arrangeable = 'bot' | 'group' | 'app' | 'made' | 'unread'
@@ -1930,7 +2028,15 @@ export type TeamCareQuestion =
   | { type: 'changeBots'; projectId: string; changes: BotChange[] }
   | { type: 'boardLine' }
 
+/** Notes of a meeting of people. The sound goes apart, by `Connection.notePiece`. */
+export type NotingQuestion =
+  /** Only a touch of the person leads to this. */
+  | { type: 'notingStart'; conversationId: string; title: string }
+  /** `today` is the day where the person is, `YYYY-MM-DD`. Answers whether anything was heard. */
+  | { type: 'notingFinish'; id: string; today: string }
+
 export type Question =
+  | NotingQuestion
   /** A piece of an answer goes to a side subject, a new conversation. */
   | { type: 'takeAside'; conversationId: string; messageId: string; newConversationId: string }
   /** What a side subject found goes back to the conversation it left. */
@@ -1989,16 +2095,35 @@ export type Question =
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
+  /** Where the person is, told by their browser to the request that asked. */
+  | { type: 'shareLocation'; approvalId: string; latitude: number; longitude: number }
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
   /** What is written in the form of a request goes to the page, never to the conversation. */
   | { type: 'writeSignIn'; approvalId: string; user: string; password: string; keep: boolean }
   /** The yes to a purchase, with the code on the back of the card, which is not kept. */
   | { type: 'writePayment'; approvalId: string; code: string }
+  | BrowserQuestion
   | KeptQuestion
   | { type: 'home' }
   | { type: 'persona' }
   | { type: 'readyBots' }
+  | { type: 'readyTeams' }
+  | {
+      type: 'makeTeam'
+      conversationId: string
+      messageId: string
+      /** Absent where no folder was chosen yet: the bots go to their own. */
+      projectId: string | null
+      ready: ReadyTeam['key'] | null
+      name: string
+      greeting: string
+      bots: { agentId: string; ready: null; area: string | null; name: string; role: string; instructions: string; shape: AgentShape; color: AgentColor }[]
+      numbers: string[]
+      meeting: boolean
+      zone: string
+    }
+  | { type: 'linkTeam'; conversationId: string; linked: Linked; app: string | null }
   /** Makes a bot without asking about engines: a ready one, or one the person described. */
   | { type: 'addBot'; agentId: string; ready?: string; name: string; role: string; instructions: string; shape: AgentShape; color: AgentColor }
   /** The first bot of whoever asks, and the conversation where it greets them. */
@@ -2155,7 +2280,7 @@ export type ToolTrial = { answered: boolean; signedIn: boolean; asks?: boolean }
 export type PeopleQuestion =
   | { type: 'people' }
   /** With `places` and `endsAt`, a link for that many people. */
-  | { type: 'invite'; label: string; role: Role; places?: number; endsAt?: number }
+  | { type: 'invite'; label: string; role: Role; conversationId?: string; places?: number; endsAt?: number }
   /** Another link for an invitation that waits, which ends the older one. */
   | { type: 'inviteLink'; id: string }
   | { type: 'removeInvite'; id: string }
@@ -2352,6 +2477,10 @@ export type ItemQuestion =
   | { type: 'revealItemField'; id: string; field: string }
   /** Reads the quiet hours of the person, or sets them when `set` is given. */
   | { type: 'quiet'; set?: Quiet }
+  /** Reads whether the main bot offers help, or sets it when `set` is given. */
+  | { type: 'offering'; set?: Offering }
+  /** `id` of an offer, or `key` of an app that stopped. */
+  | { type: 'answerOffer'; id: string; yes: boolean }
 
 /** How the bots go about their work, as picked for the whole installation. */
 export type Pace = {
@@ -2360,6 +2489,8 @@ export type Pace = {
   planFirst: boolean
   learns: boolean
   outsideOnTouch: boolean
+  /** The simplest requests are done without any bot. */
+  shortcuts: boolean
 }
 
 export type FileUse = 'none' | 'read' | 'careful' | 'ask' | 'act'
@@ -2532,7 +2663,7 @@ export type KnownQuestion =
   | { type: 'memoryFindings' }
   /** `join` takes the suggestion, `one` or `other` the one that holds. */
   | { type: 'answerFinding'; id: string; verdict: 'join' | 'one' | 'other' | 'neither' }
-  | { type: 'setTidying'; off: boolean }
+  | { type: 'setTidying'; every: TidyEvery }
   | { type: 'keepDocument'; attachmentId: string; title?: string }
   | { type: 'documentFiles' }
 
@@ -2633,6 +2764,27 @@ export type Order =
   /** The person began to write: whoever is going to answer gets ready. */
   | { type: 'typing'; conversationId: string; text: string }
 
+/** A profile of the browser of the bots. The first has all the bots that use no other. */
+export type BrowserProfile = {
+  id: string
+  /** Empty in the first until a person names it. */
+  name: string
+  color: AgentColor
+  owner: string
+  private: boolean
+  /** The other address it goes out by. */
+  proxy: string | null
+  proxyUser: string | null
+  hasPassword: boolean
+  agentIds: string[]
+}
+
+/** Each of these is answered with the profiles of the browser after it. */
+export type BrowserQuestion =
+  | { type: 'browserProfiles' }
+  | { type: 'putBrowserProfile'; id: string; name: string; color: AgentColor; private: boolean; proxy?: string; proxyUser?: string; password?: string; agentIds: string[] }
+  | { type: 'removeBrowserProfile'; id: string }
+
 /** Who could keep the routines of a bot that is retired, and how many there are. */
 export type Retiring = { routines: number; heirs: { agentId: string; lacks: string[] }[] }
 
@@ -2662,6 +2814,7 @@ type ReplyData = {
   home: Home
   persona: Persona
   readyBots: ReadyBot[]
+  readyTeams: ReadyTeam[]
   botDownload: BotDownload
   botsRead: BotsRead
   learnedSkill: LearnedSkill
@@ -2677,6 +2830,7 @@ type ReplyData = {
   found: Found[]
   usage: MonthUsage
   accountLimits: AccountLimit[]
+  browserProfiles: BrowserProfile[]
   flows: Flow[]
   routines: Routines
   livePages: LivePageLine[]
@@ -2708,6 +2862,7 @@ type ReplyData = {
   filledForm: FilledForm
   /** Null when the person has none. */
   quiet: Quiet | null
+  offering: Offering
   callAddress: CallAddress
   terminals: Terminals
   preview: PreviewPorts
@@ -2745,6 +2900,8 @@ type ReplyData = {
   tools: ToolsStatus
   toolTrial: ToolTrial
   callId: string
+  notingId: string
+  noted: boolean
   said: 'allowed' | 'refused' | 'needsTouch' | 'unsure'
   listening: Listening
   changedSince: string
@@ -2779,6 +2936,8 @@ export const ANSWERED_IN = {
   saveTool: 'tools',
   setNewBot: 'tools',
   callStart: 'callId',
+  notingStart: 'notingId',
+  notingFinish: 'noted',
   answerSaid: 'said',
   listening: 'listening',
   callAnswer: 'callId',
@@ -2793,6 +2952,7 @@ export const ANSWERED_IN = {
   home: 'home',
   persona: 'persona',
   readyBots: 'readyBots',
+  readyTeams: 'readyTeams',
   botFile: 'botDownload',
   readBots: 'botsRead',
   learnFrom: 'learnedSkill',
@@ -2921,8 +3081,12 @@ export const ANSWERED_IN = {
   itemChanges: 'itemChanges',
   revealItemField: 'revealed',
   quiet: 'quiet',
+  offering: 'offering',
   newCallAddress: 'callAddress',
   setTerminal: 'settings',
+  browserProfiles: 'browserProfiles',
+  putBrowserProfile: 'browserProfiles',
+  removeBrowserProfile: 'browserProfiles',
   keptForPages: 'kept',
   putSitePassword: 'kept',
   removeSitePassword: 'kept',
@@ -3036,6 +3200,8 @@ export interface Connection {
   device?(look: Look): void
   attach?(conversationId: string, files: File[]): void
   removeAttachment?(conversationId: string, id: string): void
+  /** Sends one piece of what is noted, and answers with the status of the server. Fails when it cannot be reached. */
+  notePiece?(id: string, number: number, sound: Blob): Promise<number>
   /** What was said in a recording, written down. */
   hear?(recording: File, keep?: Keep): Promise<string>
   /** The samples of something that can be listened to, as they arrive. */

@@ -83,7 +83,7 @@ class AnswerReceiver : BroadcastReceiver() {
         answer: String,
     ) {
         val reply = CompletableDeferred<String?>()
-        session.answer(approvalId, answer, reply::complete)
+        session.answer(approvalId, answer, done = reply::complete)
         val failed = withTimeoutOrNull(PATIENCE_MS) { reply.await() ?: "" }
         if (failed == "") {
             Notices.cancel(context, notice.tag)

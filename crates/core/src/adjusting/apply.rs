@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use anarchy_store::{
-    Agent, AgentId, AnswerLength, AutomationId, FlowId, Manner, NoticeKinds, NoticeWay, PersonId,
-    Persona, Quiet, Removable, Routine, RoutineId, When,
+    Agent, AgentId, AnswerLength, AutomationId, FlowId, ItemId, Manner, NoticeKinds, NoticeWay,
+    PersonId, Persona, Quiet, Removable, Routine, RoutineId, StoreError, When,
 };
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -146,7 +146,7 @@ impl Inner {
 
     /// What a setting is now.
     pub(crate) async fn current(
-        &self,
+        self: &Arc<Self>,
         setting: Setting,
         of: &Of,
         target: Option<&str>,
@@ -275,6 +275,36 @@ impl Inner {
                     ..Current::of(switched(hidden.contains(&id.to_string())))
                 }
             }
+            Setting::Silence | Setting::RoutineSkip => self.quiet_now(setting, of, target).await?,
+            Setting::NewBot
+            | Setting::BotName
+            | Setting::BotModel
+            | Setting::BotEffort
+            | Setting::BotTools => self.bot_now(setting, target).await?,
+            Setting::Service => {
+                let name = match target {
+                    Some(target) => Some(self.service_name(target).await?),
+                    None => None,
+                };
+                self.service_now(target, name).await?
+            }
+            Setting::AccountInUse => self.account_in_use(target).await?,
+            Setting::LimitMonth | Setting::LimitDay | Setting::KeptPart | Setting::Reserve => {
+                self.spending_now(setting).await?
+            }
+            Setting::Shortcuts => Current::of(switched(self.store.pace().await?.shortcuts)),
+            Setting::Listed | Setting::Ticked | Setting::Reminded => {
+                let id: ItemId = id_of(target)?;
+                let item = self.store.item(Some(of.person.clone()), id).await;
+                match item {
+                    Ok(item) => Current {
+                        name: Some(item.title),
+                        ..Current::of(item.version.to_string())
+                    },
+                    Err(StoreError::NotFound(_)) => Current::of(REMOVED),
+                    Err(error) => return Err(error.into()),
+                }
+            }
             _ => return Err(CoreError::Invalid("only the person does this")),
         })
     }
@@ -399,14 +429,34 @@ impl Inner {
                 let zone = (value != AUTO).then(|| value.to_owned());
                 core.set_time_zone(person, zone).await?;
             }
-            Setting::AtOnce | Setting::PlanFirst | Setting::Learns => {
+            Setting::AtOnce | Setting::PlanFirst | Setting::Learns | Setting::Shortcuts => {
                 let mut pace = self.store.pace().await?;
                 match setting {
                     Setting::AtOnce => pace.at_once = value.parse().ok(),
                     Setting::PlanFirst => pace.plan_first = value == "on",
+                    Setting::Shortcuts => pace.shortcuts = value == "on",
                     _ => pace.learns = value == "on",
                 }
                 core.set_pace(pace).await?;
+            }
+            Setting::Silence | Setting::RoutineSkip => {
+                self.set_quiet_until(setting, of, target, value).await?;
+            }
+            Setting::NewBot
+            | Setting::BotName
+            | Setting::BotModel
+            | Setting::BotEffort
+            | Setting::BotTools => self.set_bot(of, setting, target, value, kept).await?,
+            Setting::Service => self.set_service(target, value, kept).await?,
+            Setting::AccountInUse => {
+                let (id, _) = self.account_named(target, value).await?;
+                core.use_account(id).await?;
+            }
+            Setting::LimitMonth | Setting::LimitDay | Setting::KeptPart | Setting::Reserve => {
+                self.set_spending(setting, value).await?;
+            }
+            Setting::Listed | Setting::Ticked | Setting::Reminded => {
+                core.undo_item(person, id_of(target)?).await?;
             }
             _ => return Err(CoreError::Invalid("only the person does this")),
         }

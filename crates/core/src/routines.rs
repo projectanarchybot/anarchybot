@@ -434,6 +434,14 @@ impl Inner {
     /// otherwise what was found. Costs no model.
     async fn check_first(&self, routine: &Routine, at: i64) -> Result<Option<Found>, CoreError> {
         let plan = &routine.plan;
+        if let Some(look) = self.offering_look(routine, at).await? {
+            if look.is_none() {
+                // The time moves with the run that starts, and none does.
+                let next = self.next_of(plan, at);
+                self.store.set_next_run(plan.id.clone(), next).await?;
+            }
+            return Ok(look);
+        }
         if plan.rules.watch.is_some() {
             return self.look_at_watch(routine, at).await;
         }
@@ -525,10 +533,13 @@ impl Inner {
     ) -> Result<Fired, CoreError> {
         let plan = &routine.plan;
         self.check_still_possible(routine).await?;
-        let task = match &found.data {
+        let mut task = match &found.data {
             Some(data) => with_data(&task, data.as_bytes()),
             None => task,
         };
+        if let Some(opening) = self.week_opening(routine).await? {
+            task.push_str(&opening);
+        }
         let firing = firing(routine, task, next, delivery, runner, found.news);
         let message = firing.message.clone();
         let order = self.order.lock().await;

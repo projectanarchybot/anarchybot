@@ -1,3 +1,11 @@
+<script module lang="ts">
+  import { lazy } from '../lib/lazy'
+
+  // Only for who has something offered or numbers chosen.
+  const helpCard = lazy(() => import('./HelpCard.svelte'))
+  const weekCard = lazy(() => import('./WeekCard.svelte'))
+</script>
+
 <script lang="ts">
   import { tick } from 'svelte'
   import { stripOf } from '../flows/flow'
@@ -40,11 +48,14 @@
   let field = $state<HTMLTextAreaElement>()
   let heading = $state<HTMLElement>()
   let asking = $state<HTMLElement>()
+  // Asked again after an answer, so that what was answered leaves at once.
+  let answered = $state(0)
 
   // Anything that happens may have changed it, and so may midnight.
   $effect(() => {
     const project = workspace.project?.id
     const day = today
+    void answered
     Promise.all([app.ask({ type: 'home' }), app.ask({ type: 'items', from: day, to: day, done: false })]).then(
       ([latest, things]) => {
         home = latest
@@ -114,11 +125,20 @@
     {#each workspace.requests as request, index (request.approval.id)}
       <RequestCard {request} first={index === 0} />
     {/each}
+    {#if main && (home?.stopped || home?.help)}
+      {#await helpCard() then { default: HelpCard }}
+        {#if home.help}<HelpCard help={home.help} main={main.id} onanswered={() => answered++} />{/if}
+        {#if home.stopped}<HelpCard stopped={home.stopped} main={main.id} onanswered={() => answered++} />{/if}
+      {/await}
+    {/if}
   </div>
 {/snippet}
 
 <!-- What is over and what comes by itself. -->
 {#snippet around()}
+  {#if home?.week && main}
+    {#await weekCard() then { default: WeekCard }}<WeekCard week={home.week} onchange={app.participates ? () => suggest(t.offering.changeAsk) : undefined} />{/await}
+  {/if}
   {#if home && home.ready.length > 0}
     <section class="flex flex-col gap-1 rounded-3xl surface p-4" aria-labelledby="ready">
       <h2 class="text-16 font-semibold" id="ready">{t.homePage.ready}</h2>

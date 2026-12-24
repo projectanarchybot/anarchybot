@@ -241,7 +241,7 @@
       {#if asked?.approval && answered === asked.approval.id && app.participates}
         <div class="w-full">
           {#key asked.approval.id}
-            <ApprovalCard approval={asked.approval} agentName={app.agent(asked.agentId ?? speaker).name} onleave={() => (answered = undefined)} />
+            <ApprovalCard approval={asked.approval} agent={app.agent(asked.agentId ?? speaker)} onleave={() => (answered = undefined)} />
           {/key}
         </div>
       {/if}

@@ -4,8 +4,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Browser, BrowserId, InvitationId, PersonId, Role, RoleId, Store, StoreError, audience,
-    browsers, chats, named_roles,
+    Browser, BrowserId, ConversationId, InvitationId, PersonId, Role, RoleId, Store, StoreError,
+    audience, browsers, chats, named_roles,
 };
 
 /// Invitations waiting at the same time.
@@ -50,6 +50,8 @@ pub struct PersonTime {
     /// The one they picked. Absent follows the browser.
     pub fixed: Option<String>,
     pub quiet: Option<Quiet>,
+    /// Until when everything is kept for later, in Unix milliseconds. It may be in the past.
+    pub silent_until: Option<i64>,
 }
 
 /// A link waiting to be used.
@@ -58,6 +60,8 @@ pub struct Invitation {
     pub id: InvitationId,
     pub label: String,
     pub role: Role,
+    /// The one group a guest is invited to.
+    pub conversation_id: Option<ConversationId>,
     pub ends_at: i64,
     /// How many it lets in: more than one is a link for several.
     pub places: u32,
@@ -107,8 +111,8 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn people(&self, at: i64) -> Result<(Vec<Person>, Vec<Invitation>), StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT id, name, role, seen_at, role_id FROM people WHERE removed_at IS NULL
-                ORDER BY joined_at, id";
+            let sql = "SELECT id, name, iif(guest_of IS NULL, role, 'guest'), seen_at, role_id
+                FROM people WHERE removed_at IS NULL ORDER BY joined_at, id";
             let people = connection
                 .prepare_cached(sql)?
                 .query_map([], |row| {
@@ -121,7 +125,8 @@ impl Store {
                     })
                 })?
                 .collect::<Result<_, _>>()?;
-            let sql = "SELECT id, label, role, ends_at, places, used FROM invitations
+            let sql = "SELECT id, label, iif(conversation_id IS NULL, role, 'guest'), ends_at,
+                    places, used, conversation_id FROM invitations
                 WHERE ends_at > ?1 ORDER BY ends_at, id";
             let invitations = connection
                 .prepare_cached(sql)?
@@ -133,10 +138,38 @@ impl Store {
                         ends_at: row.get(3)?,
                         places: row.get(4)?,
                         used: row.get(5)?,
+                        conversation_id: row.get(6)?,
                     })
                 })?
                 .collect::<Result<_, _>>()?;
             Ok((people, invitations))
+        })
+        .await
+    }
+
+    /// The one group a person is a guest of, when they are one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn guest_of(&self, id: PersonId) -> Result<Option<ConversationId>, StoreError> {
+        self.read(move |connection| Ok(guest_of(connection, &id)?))
+            .await
+    }
+
+    /// Whether someone who is not of the house reads a conversation: what is done in it reaches
+    /// nothing of anybody's.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn has_guest(&self, id: ConversationId) -> Result<bool, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM people
+                WHERE guest_of = ?1 AND removed_at IS NULL)";
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_row([&id], |row| row.get(0))?)
         })
         .await
     }
@@ -148,8 +181,8 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn person_time(&self, id: PersonId) -> Result<PersonTime, StoreError> {
         self.read(move |connection| {
-            let sql =
-                "SELECT zone, quiet, fixed_zone FROM people WHERE id = ?1 AND removed_at IS NULL";
+            let sql = "SELECT zone, quiet, fixed_zone, silent_until FROM people
+                WHERE id = ?1 AND removed_at IS NULL";
             let kept = connection
                 .prepare_cached(sql)?
                 .query_row([id], |row| {
@@ -165,6 +198,7 @@ impl Store {
                             ..quiet
                         }),
                         fixed,
+                        silent_until: row.get(3)?,
                     })
                 })
                 .optional()?;
@@ -217,6 +251,21 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// # Errors
+    ///
+    /// Fails when there is no such person, or the database cannot be written.
+    pub async fn set_silent_until(
+        &self,
+        id: PersonId,
+        until: Option<i64>,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE people SET silent_until = ?2 WHERE id = ?1 AND removed_at IS NULL";
+            found(connection.execute(sql, params![id, until])?, "person")
+        };
+        self.writer.write(change).await
+    }
+
     /// Keeps an invitation, and forgets the ones that ended before `at`.
     ///
     /// # Errors
@@ -235,8 +284,9 @@ impl Store {
             if waiting >= MOST_INVITATIONS {
                 return Err(StoreError::NoRoom("invitations"));
             }
-            let sql = "INSERT INTO invitations (id, label, role, token_hash, ends_at, places)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+            let sql = "INSERT INTO invitations
+                    (id, label, role, token_hash, ends_at, places, conversation_id)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
             let Invitation {
                 id,
                 label,
@@ -244,8 +294,19 @@ impl Store {
                 ends_at,
                 places,
                 used: _,
+                conversation_id,
             } = invitation;
-            let kept = params![id, label, role, token_hash, ends_at, places];
+            // A guest is kept as a viewer of one group.
+            let role = role.max(Role::Viewer);
+            let kept = params![
+                id,
+                label,
+                role,
+                token_hash,
+                ends_at,
+                places,
+                conversation_id
+            ];
             connection.execute(sql, kept)?;
             Ok(())
         };
@@ -306,17 +367,20 @@ impl Store {
             // Writes go one at a time, so no two take the last place.
             let sql = "UPDATE invitations SET used = used + 1
                 WHERE token_hash = ?1 AND ends_at > ?2 AND used < places
-                RETURNING role";
-            let role: Option<Role> = connection
-                .query_row(sql, params![invited, at], |row| row.get(0))
+                RETURNING role, conversation_id";
+            let found: Option<(Role, Option<ConversationId>)> = connection
+                .query_row(sql, params![invited, at], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
                 .optional()?;
-            let Some(role) = role else {
+            let Some((role, guest_of)) = found else {
                 return Ok(false);
             };
             connection.execute("DELETE FROM invitations WHERE used >= places", [])?;
-            let sql = "INSERT INTO people (id, name, role, joined_at, seen_at)
-                VALUES (?1, ?2, ?3, ?4, ?4)";
-            connection.execute(sql, params![browser.person_id, name, role, at])?;
+            let sql = "INSERT INTO people (id, name, role, joined_at, seen_at, guest_of)
+                VALUES (?1, ?2, ?3, ?4, ?4, ?5)";
+            let kept = params![browser.person_id, name, role, at, guest_of];
+            connection.execute(sql, kept)?;
             browsers::add(connection, token_hash, &browser, expired)?;
             Ok(true)
         };
@@ -370,6 +434,18 @@ impl Store {
     }
 }
 
+pub(crate) fn guest_of(
+    connection: &Connection,
+    id: &PersonId,
+) -> rusqlite::Result<Option<ConversationId>> {
+    let sql = "SELECT guest_of FROM people WHERE id = ?1";
+    let found = connection
+        .prepare_cached(sql)?
+        .query_row([id], |row| row.get(0))
+        .optional()?;
+    Ok(found.flatten())
+}
+
 /// Holds a person other than the owner to a role.
 pub(crate) fn held_to(
     connection: &Connection,
@@ -379,7 +455,7 @@ pub(crate) fn held_to(
     named: Option<&RoleId>,
 ) -> Result<(), StoreError> {
     let sql = "UPDATE people SET role = ?2, answers = ?3, role_id = ?4
-        WHERE id = ?1 AND role <> 'owner' AND removed_at IS NULL";
+        WHERE id = ?1 AND role <> 'owner' AND removed_at IS NULL AND guest_of IS NULL";
     found(
         connection.execute(sql, params![id, role, answers, named])?,
         "person",

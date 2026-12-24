@@ -1,7 +1,7 @@
-// A big file sent in pieces, each with its place: it goes on from where the server has it after the
-// network falls or the page is loaded again.
-import { Refusal } from './protocol'
-import { KEPT, PIECE, refusalOf } from './server'
+// What goes on by itself after the page is loaded again: a big file sent in pieces, each with its
+// place, which also goes on after the network falls, and what was said while files were on the way.
+import { Refusal, type Order } from './protocol'
+import { KEPT, PIECE, WAITING, refusalOf } from './server'
 
 /** The longest wait between tries while the network is away. */
 const LONGEST_WAIT_MS = 15_000
@@ -82,6 +82,60 @@ export async function keptSendings(): Promise<KeptSending[]> {
       if (!response) return undefined
       const to = JSON.parse(decodeURIComponent(response.headers.get('x-to') ?? '')) as Destination
       return { id: new URL(request.url).pathname.split('/').pop()!, file: await response.blob(), to }
+    }),
+  )
+  return found.filter((one) => one !== undefined)
+}
+
+export type KeptWaiting = { by?: string; commands: Order[]; files: File[] }
+
+/** Lets go of each conversation this tab holds, so that no other tab says its messages meanwhile. */
+const owned = new Map<string, () => void>()
+const lockOf = (conversationId: string) => `${WAITING}:${conversationId}`
+const waitingAt = (conversationId: string) => `/${WAITING}/${conversationId}`
+/** One write after the other, so that the last one is what stays. */
+let written: Promise<unknown> = Promise.resolve()
+
+/** Keeps what a conversation waits with; without a message in it, forgets. */
+export function keepWaiting(conversationId: string, waiting?: KeptWaiting): void {
+  written = written
+    .then(async () => {
+      const cache = await caches.open(WAITING)
+      if (!waiting?.commands.length) {
+        await cache.delete(waitingAt(conversationId))
+        owned.get(conversationId)?.()
+        owned.delete(conversationId)
+        return
+      }
+      if (!owned.has(conversationId)) {
+        await new Promise<void>((taken) => {
+          void navigator.locks.request(lockOf(conversationId), () => new Promise<void>((release) => {
+            owned.set(conversationId, release)
+            taken()
+          }))
+        })
+      }
+      const form = new FormData()
+      form.append('said', JSON.stringify({ by: waiting.by, commands: waiting.commands }))
+      for (const file of waiting.files) form.append('file', file)
+      await cache.put(waitingAt(conversationId), new Response(form))
+    })
+    // No room to keep it is no reason to stop sending.
+    .catch(() => undefined)
+}
+
+/** What was left waiting by a page that is gone. */
+export async function keptWaiting(): Promise<(KeptWaiting & { conversationId: string })[]> {
+  const cache = await caches.open(WAITING)
+  const held = new Set((await navigator.locks.query()).held?.map((lock) => lock.name))
+  const found = await Promise.all(
+    (await cache.keys()).map(async (request) => {
+      const conversationId = new URL(request.url).pathname.split('/').pop()!
+      if (held.has(lockOf(conversationId))) return undefined
+      const form = await (await cache.match(request))?.formData()
+      if (!form) return undefined
+      const said = JSON.parse(form.get('said') as string) as Omit<KeptWaiting, 'files'>
+      return { ...said, conversationId, files: form.getAll('file') as File[] }
     }),
   )
   return found.filter((one) => one !== undefined)

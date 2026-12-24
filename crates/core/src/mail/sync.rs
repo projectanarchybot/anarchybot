@@ -96,7 +96,7 @@ impl Inner {
                     CoreError::Invalid(_) => SourceError::Refused,
                     _ => SourceError::Unreadable,
                 };
-                if self.store.fail_mail_account(&account, kept).await? {
+                if self.store.fail_mail_account(&account, kept, now()).await? {
                     self.tell(Event::Mail);
                 }
                 return Ok(());

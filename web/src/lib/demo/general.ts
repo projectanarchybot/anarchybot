@@ -28,7 +28,7 @@ export class DemoGeneral {
     this.#now = {
       time: { zone: 'America/Sao_Paulo' },
       program: { version: '1.4', lookedAt: at(6, 0), selfUpdate: true, contained: false },
-      pace: { atOnce: null, automatic: 4, planFirst: true, learns: true, outsideOnTouch: true },
+      pace: { atOnce: null, automatic: 4, planFirst: true, learns: true, outsideOnTouch: true, shortcuts: true },
       defaults: counted(DEFAULTS, drawnBots(second), false),
       atWork: [{ agentId: 'tobias', title: 'conferindo os preços' }],
       running: [

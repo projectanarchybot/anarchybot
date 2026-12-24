@@ -56,7 +56,7 @@ fun RecordCard(
     val title = w.meetings_recordShort(minutes)
     val tasks = meeting.points.filter { it.kind == "task" }
     val chosen = tasks.count { !it.confirmed && it.kept }
-    val confirms = meeting.toBoard && state.participates
+    val confirms = meeting.toBoard && !state.watches
 
     Card(Modifier.testTag("record").semantics { paneTitle = title }) {
         CardTop(title, began)

@@ -283,6 +283,11 @@ impl Turn<'_> {
                 "report_call",
                 json!({"summary": "Falaram da conta de luz."}),
             )
+        } else if offered.iter().any(|name| name == "report_meeting") {
+            let tasks = json!([{"text": "Marina: levar o lanche", "due": "2026-12-26"}]);
+            let came = json!({"summary": "Combinaram o passeio de sábado.",
+                "decisions": ["Sair às 8"], "tasks": tasks});
+            ("report_meeting", came)
         } else if data.contains("Bot: ") {
             let skill = json!({"name": "Conferir a conta de luz", "about": "Confere a conta",
                 "steps": ["Entrar na página da luz", "Comparar com os três últimos meses"]});
@@ -1061,7 +1066,11 @@ fn claude_turn(
                 .to_string(),
         );
     };
-    let key = std::env::var("ANTHROPIC_API_KEY").ok();
+    // A token goes with another address than the tool's own, which then counts instead.
+    let key = std::env::var("ANTHROPIC_AUTH_TOKEN")
+        .or_else(|_| std::env::var("ANTHROPIC_API_KEY"))
+        .ok();
+    let service = std::env::var("ANTHROPIC_BASE_URL").unwrap_or_else(|_| "own".to_owned());
     let end = Turn {
         prompt,
         day,
@@ -1071,7 +1080,7 @@ fn claude_turn(
         key: key.as_deref(),
         read_also: given.read_also,
         told: given.told,
-        service: "own",
+        service: &service,
         model: given.model,
         effort: given.effort,
         say: &say,

@@ -18,6 +18,7 @@ impl Session {
             Command::Invite {
                 label,
                 role,
+                conversation_id,
                 places,
                 ends_at,
             } => {
@@ -27,7 +28,10 @@ impl Session {
                     _ => return Err(CoreError::Invalid("say how many and until when")),
                 };
                 let (link, token_hash) = access::invitation(app)?;
-                core.invite(&label, role, several, token_hash).await?;
+                match conversation_id {
+                    Some(group) => core.invite_guest(&label, group, token_hash).await?,
+                    None => core.invite(&label, role, several, token_hash).await?,
+                }
                 return Ok(Some(Payload::Link(link)));
             }
             Command::InviteLink { id } => {

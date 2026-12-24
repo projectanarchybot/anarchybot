@@ -3,14 +3,11 @@
 use std::sync::{Arc, PoisonError};
 
 use anarchy_store::{
-    AgentId, Audience, BotUsers, Browser, BrowserId, Invitation, InvitationId, NamedRole, Person,
-    PersonId, PersonName, Role, RoleId, Share, UsesBot,
+    AgentId, Audience, BotUsers, Browser, BrowserId, ConversationId, Invitation, InvitationId,
+    NamedRole, Person, PersonId, PersonName, Role, RoleId, Share, UsesBot,
 };
 
-use crate::{
-    CallControl, Core, CoreError, Event, IDLE_END, Inner, LONGEST_TITLE, calls::Order, forges,
-    named, now, trimmed,
-};
+use crate::{Core, CoreError, Event, IDLE_END, Inner, LONGEST_TITLE, forges, named, now, trimmed};
 
 /// How long the link of an invitation is good.
 const INVITED_FOR: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -86,8 +83,47 @@ impl Core {
             id: InvitationId::random(),
             label,
             role,
+            conversation_id: None,
             ends_at,
             places,
+            used: 0,
+        };
+        Ok(self
+            .inner
+            .store
+            .add_invitation(invitation, token_hash, at)
+            .await?)
+    }
+
+    /// The one group a person is a guest of, when they are one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn guest_of(&self, id: PersonId) -> Result<Option<ConversationId>, CoreError> {
+        Ok(self.inner.store.guest_of(id).await?)
+    }
+
+    /// Makes an invitation for one person from outside to take part in one group, and nothing
+    /// else.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the label cannot be used or too many invitations wait.
+    pub async fn invite_guest(
+        &self,
+        label: &str,
+        conversation_id: ConversationId,
+        token_hash: [u8; 32],
+    ) -> Result<(), CoreError> {
+        let at = now();
+        let invitation = Invitation {
+            id: InvitationId::random(),
+            label: trimmed(label, LONGEST_TITLE)?,
+            role: Role::Guest,
+            conversation_id: Some(conversation_id),
+            ends_at: at + INVITED_FOR,
+            places: 1,
             used: 0,
         };
         Ok(self
@@ -148,6 +184,8 @@ impl Core {
             .accept_invitation(invited, name, token_hash, browser, now() - IDLE_END)
             .await?;
         if accepted {
+            // What waits ready for a conversation was made before anybody from outside read it.
+            self.inner.engines.forget_warm();
             self.inner.read_people().await?;
         }
         Ok(accepted)
@@ -263,7 +301,7 @@ impl Core {
         let ended = self.inner.store.remove_person(id.clone(), now()).await?;
         self.inner.stop_barred().await?;
         // What they signed in to goes with them.
-        self.inner.forget_browsers(|pair| pair.person == id).await?;
+        self.inner.sweep_browsers().await?;
         self.forget_heard(&id).await?;
         Ok(ended)
     }
@@ -284,14 +322,21 @@ impl Inner {
     /// Stops at once what bots do for who may no longer have them do it: the answers, the
     /// calls and the browsers.
     async fn stop_barred(&self) -> Result<(), CoreError> {
-        for (conversation_id, agent_id) in self.store.barred_turns().await? {
-            self.stop_agent(conversation_id, agent_id).await?;
+        for turn in self.store.barred_turns().await? {
+            self.stop_agent(turn.barred.conversation_id.clone(), turn.agent_id)
+                .await?;
+            if let Some(run) = turn.run {
+                self.store.stop_path(run, now()).await?;
+                self.stopped_without_access(turn.barred).await;
+            }
         }
         let pairs = self.store.bots_by_person().await?;
-        for orders in self.calls.of_those_kept_from(&pairs) {
-            // Failing means it has just ended.
-            let _ = orders.send(Order::Control(CallControl::HangUp)).await;
-        }
+        self.hang_up(|person, agent_id| {
+            pairs
+                .iter()
+                .any(|pair| pair.kept_from && pair.person == *person && pair.agent_id == *agent_id)
+        })
+        .await;
         self.close_browsers(&pairs).await;
         Ok(())
     }
@@ -310,6 +355,7 @@ fn given(role: Role) -> Result<Role, CoreError> {
     match role {
         Role::Viewer | Role::Member | Role::Admin => Ok(role),
         Role::Owner => Err(CoreError::Invalid("there is only one owner")),
+        Role::Guest => Err(CoreError::Invalid("a guest is invited to a group")),
     }
 }
 

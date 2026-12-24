@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +29,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -106,10 +108,10 @@ fun Button(
     val ink =
         when (look) {
             Look.Strong -> colors.onStrong
+            Look.Danger -> colors.redInk
             Look.Quiet -> colors.muted
             Look.Outline -> colors.ink
             Look.Light -> colors.pill
-            Look.Danger -> colors.redInk
         }
     Box(
         modifier
@@ -120,9 +122,9 @@ fun Button(
                 when (look) {
                     Look.Strong -> Modifier.background(colors.strong)
                     Look.Outline -> Modifier.background(colors.panel).border(1.dp, colors.line, CircleShape)
+                    Look.Danger -> Modifier.background(colors.redSoft)
                     Look.Quiet -> Modifier
                     Look.Light -> Modifier.background(Color.White)
-                    Look.Danger -> Modifier.background(colors.redSoft)
                 },
             ).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 8.dp),
@@ -186,6 +188,8 @@ fun Input(
     keyboard: KeyboardType = KeyboardType.Text,
     onDone: (() -> Unit)? = null,
     filter: InputTransformation? = null,
+    /** What is written is not shown, as a password. */
+    hidden: Boolean = false,
     decorator: TextFieldDecorator,
 ) {
     val colors = LocalColors.current
@@ -207,17 +211,33 @@ fun Input(
             }
         }
     }
-    BasicTextField(
-        field,
-        modifier,
-        inputTransformation = filter,
-        textStyle = LetterSizes.s16.style(colors.ink),
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = if (onDone == null) ImeAction.Default else ImeAction.Done),
-        onKeyboardAction = onDone?.let { done -> KeyboardActionHandler { done() } },
-        lineLimits = if (lines == 1) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = lines),
-        cursorBrush = SolidColor(colors.blue),
-        decorator = decorator,
-    )
+    val style = LetterSizes.s16.style(colors.ink)
+    val options = KeyboardOptions(keyboardType = keyboard, imeAction = if (onDone == null) ImeAction.Default else ImeAction.Done)
+    val action = onDone?.let { done -> KeyboardActionHandler { done() } }
+    if (hidden) {
+        BasicSecureTextField(
+            field,
+            modifier,
+            inputTransformation = filter,
+            textStyle = style,
+            keyboardOptions = options,
+            onKeyboardAction = action,
+            cursorBrush = SolidColor(colors.blue),
+            decorator = decorator,
+        )
+    } else {
+        BasicTextField(
+            field,
+            modifier,
+            inputTransformation = filter,
+            textStyle = style,
+            keyboardOptions = options,
+            onKeyboardAction = action,
+            lineLimits = if (lines == 1) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = lines),
+            cursorBrush = SolidColor(colors.blue),
+            decorator = decorator,
+        )
+    }
 }
 
 /** A field of one or more lines in a pill, as the search and the box of the web. */
@@ -232,10 +252,12 @@ fun Field(
     onDone: (() -> Unit)? = null,
     leading: Art? = null,
     ring: Color = LocalColors.current.outline,
+    hidden: Boolean = false,
 ) {
     val colors = LocalColors.current
     val shape = RoundedCornerShape(24.dp)
-    Input(value, onChange, modifier.fillMaxWidth().semantics { contentDescription = hint }, lines, keyboard, onDone) { field ->
+    val named = modifier.fillMaxWidth().semantics { contentDescription = hint }
+    Input(value, onChange, named, lines, keyboard, onDone, hidden = hidden) { field ->
         Row(
             Modifier
                 .background(colors.panel, shape)
@@ -254,12 +276,13 @@ fun Field(
     }
 }
 
-/** The bar on top of a screen that was opened from another. */
+/** The bar on top of a screen that was opened from another. `section`: one with the tabs under it. */
 @Composable
 fun Header(
     title: String,
     onBack: () -> Unit,
     under: String = "",
+    section: Boolean = false,
     actions: @Composable () -> Unit = {},
 ) {
     Row(
@@ -269,7 +292,8 @@ fun Header(
     ) {
         IconButton(Icons.chevronLeft, LocalWords.current.back, onBack, size = 44.dp, drawn = 22.dp)
         Column(Modifier.weight(1f)) {
-            Say(title, Modifier.semantics { heading() }, LetterSizes.s16, weight = FontWeight.SemiBold, lines = 2)
+            val size = if (section) LetterSizes.s22 else LetterSizes.s16
+            Say(title, Modifier.semantics { heading() }, size, weight = FontWeight.SemiBold, lines = 2)
             if (under.isNotEmpty()) Say(under, size = LetterSizes.s13, color = LocalColors.current.muted, lines = 1)
         }
         actions()
@@ -295,47 +319,14 @@ fun Count(
     }
 }
 
-/** As web/src/ui/Segmented.svelte: one soft pill, the chosen one raised. */
-@Composable
-fun Segmented(
-    options: List<Pair<String, String>>,
-    chosen: String,
-    choose: (String) -> Unit,
-) {
-    val colors = LocalColors.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(colors.field, CircleShape)
-            .padding(4.dp)
-            .selectableGroup(),
-        Arrangement.spacedBy(2.dp),
-    ) {
-        options.forEach { (value, label) ->
-            val on = value == chosen
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .then(if (on) Modifier.shadow(1.dp, CircleShape).background(colors.thumb, CircleShape) else Modifier)
-                    .clip(CircleShape)
-                    .selectable(on, role = Role.RadioButton) { choose(value) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                Alignment.Center,
-            ) {
-                val ink = if (on) colors.ink else colors.muted
-                Say(label, size = LetterSizes.s13, color = ink, weight = FontWeight.Medium, align = TextAlign.Center)
-            }
-        }
-    }
-}
-
-/** A line that is on or off, the whole of it to touch. `content` takes the place of the label. */
+/** A line that is on or off, the whole of it to touch. `note` says what it means, under it; `content` takes the place of both. */
 @Composable
 fun Switch(
     label: String,
     on: Boolean,
     enabled: Boolean = true,
+    note: String = "",
+    lead: @Composable () -> Unit = {},
     content: (@Composable RowScope.() -> Unit)? = null,
     change: (Boolean) -> Unit,
 ) {
@@ -345,7 +336,15 @@ fun Switch(
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        if (content == null) Say(label, Modifier.weight(1f)) else content()
+        lead()
+        if (content == null) {
+            Column(Modifier.weight(1f)) {
+                Say(label)
+                if (note.isNotEmpty()) Say(note, size = LetterSizes.s13, color = colors.muted)
+            }
+        } else {
+            content()
+        }
         Box(
             Modifier
                 .alpha(if (enabled) 1f else 0.6f)
@@ -354,5 +353,75 @@ fun Switch(
                 .padding(3.dp),
             if (on) Alignment.CenterEnd else Alignment.CenterStart,
         ) { Box(Modifier.size(22.dp).background(colors.thumb, CircleShape)) }
+    }
+}
+
+/** A few choices drawn as one control, as web/src/ui/Segmented.svelte: they share the width. */
+@Composable
+fun <T> Segmented(
+    label: String,
+    options: List<Pair<T, String>>,
+    chosen: T,
+    choose: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalColors.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(colors.field, CircleShape)
+            .padding(4.dp)
+            .selectableGroup()
+            .semantics { contentDescription = label },
+        Arrangement.spacedBy(2.dp),
+    ) {
+        options.forEach { (value, name) ->
+            val on = value == chosen
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .clip(CircleShape)
+                    .background(if (on) colors.thumb else Color.Transparent)
+                    .selectable(on, role = Role.RadioButton) { choose(value) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                Alignment.Center,
+            ) { Say(name, color = if (on) colors.ink else colors.muted, weight = FontWeight.Medium, align = TextAlign.Center) }
+        }
+    }
+}
+
+/** One of a list, with the mark of the chosen one. */
+@Composable
+fun Option(
+    text: String,
+    on: Boolean,
+    choose: () -> Unit,
+    modifier: Modifier = Modifier,
+    lead: @Composable () -> Unit = {},
+) {
+    val colors = LocalColors.current
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(on, role = Role.RadioButton, onClick = choose),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(20.dp).border(2.dp, if (on) colors.blue else colors.outline, CircleShape).padding(5.dp),
+        ) { if (on) Box(Modifier.size(10.dp).background(colors.blue, CircleShape)) }
+        lead()
+        Say(text, Modifier.weight(1f), lines = 2)
+    }
+}
+
+/** Bars side by side, as web/src/ui/Segments.svelte. It says nothing: what it shows is written beside it. */
+@Composable
+fun Segments(
+    lit: List<Boolean>,
+    tone: Color,
+) {
+    val line = LocalColors.current.line
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(3.dp)) {
+        lit.forEach { reached -> Box(Modifier.weight(1f).height(6.dp).background(if (reached) tone else line, CircleShape)) }
     }
 }

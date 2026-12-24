@@ -29,7 +29,7 @@ impl Who {
     /// What they see of what is a person's own: whoever only reads has nothing of their own.
     #[must_use]
     pub fn sight(&self) -> Sight {
-        (self.role != Role::Viewer).then(|| self.person.clone())
+        (self.role > Role::Viewer).then(|| self.person.clone())
     }
 
     /// Whose spending they are shown: all of it, without one, for who takes care of the

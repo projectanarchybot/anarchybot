@@ -14,13 +14,14 @@ import { problemsOf } from './problems'
 import { publicCopy } from './publicCopy'
 import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
+import { sharedScreen } from './sharedScreen'
 import { shareBill } from './sharing'
 import { keepServer } from './keptServers'
 import { connectAccount, toStep, turnOnHouse } from './preparing'
 import { PASSWORDS } from './sitesFile'
 import { composer, QUIET, say } from './steer'
 import { chooseIn, messageOf } from './talk'
-import { answeredAloud, holdMic, recorded, TALK, VOICE } from './talking'
+import { answeredAloud, filled, holdMic, listening, notingCard, recorded, SPEAKING_VOLUME, takeNotes, TALK, VOICE } from './talking'
 import { SHEET } from './madeFile'
 
 const phone = { width: 390, height: 844 }
@@ -54,7 +55,7 @@ const goUp = async (page: Page) => {
   }).toPass()
 }
 
-const appears = (role: 'dialog' | 'textbox' | 'heading' | 'link', name: string | RegExp) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
+const appears = (role: 'button' | 'dialog' | 'textbox' | 'heading' | 'link', name: string | RegExp) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
 const inTheFolderOfTheTrip = async (page: Page) => page.getByRole('button', { name: /^Viagem/ }).click()
 const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
@@ -329,6 +330,13 @@ const signingIn = async (page: Page) => {
 
 const adjustmentsLoaded = async (page: Page) => expect(page.getByRole('button', { name: 'Abrir: Conta de e-mail' })).toBeVisible()
 
+const changingLoaded = async (page: Page) => expect(page.getByRole('region', { name: 'Modo férias' })).toBeVisible()
+const seekingSetting = async (page: Page) => {
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('letra')
+  await expect(page.getByRole('button', { name: 'Mudar: Letras: grandes' })).toBeVisible()
+}
+
 const callInDialog = async (page: Page) => {
   await page.getByRole('textbox', { name: 'O que você precisa' }).fill('Avisar o cliente um dia antes da consulta, @')
 }
@@ -454,11 +462,74 @@ const watched = async (page: Page) => {
   await pictureFillsRoom(page)
 }
 
-const browsing = (prefix: string, size?: Screen['size']): Screen[] =>
-  [
-    { name: 'navegador', prepare: watched },
-    { name: 'navegador-assumido', prepare: takeOver },
-  ].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, path: '/?scene=still#/navegador/pix', size }))
+/** A phone has the page over the whole screen, and what was beside it behind a button. */
+const watchedOnPhone = async (page: Page) => {
+  await appears('button', 'Como usar')(page)
+  await pictureFillsRoom(page)
+}
+
+const pressed =
+  (...names: (string | RegExp)[]) =>
+  async (page: Page) => {
+    for (const name of names) await press(page, name)
+  }
+
+const teaching = async (page: Page) => {
+  await press(page, 'Ensinar mostrando')
+  await expect(page.getByRole('region', { name: 'Mostre para Nina' })).toBeVisible()
+}
+
+const repeating = async (page: Page) => {
+  await press(page, 'Repetir Baixar a conta de luz')
+  await expect(page.getByRole('region', { name: 'Baixar a conta de luz' })).toBeVisible()
+}
+
+/** Apart from the account of the same word, which the side of the screen lists. */
+const workProfile = (page: Page) => page.getByRole('region', { name: 'Navegador dos bots' }).getByRole('button', { name: /Trabalho/ })
+
+const profileOpened = async (page: Page) => {
+  await workProfile(page).click()
+  await expect(page.getByRole('dialog', { name: 'Trabalho' })).toBeVisible()
+}
+
+/** Offered only where a screen can be shared, which a phone does not. */
+const piece: Screen = {
+  name: 'recorte',
+  path: '/?scene=still#/conversa/pix',
+  setup: (page) => page.addInitScript(sharedScreen, false),
+  prepare: async (page) => {
+    await page.getByRole('button', { name: 'Anexar arquivo' }).first().click()
+    await page.getByRole('button', { name: 'Pedaço da tela' }).click()
+    await expect(page.getByRole('dialog', { name: 'Mostrar um pedaço da tela' }).getByRole('button', { name: 'Usar' })).toBeEnabled()
+  },
+}
+
+const browsing = (prefix: string, size?: Screen['size']): Screen[] => {
+  const onPhone = size?.width === phone.width
+  const own: Screen[] = [
+    { name: 'navegador', path: '', prepare: onPhone ? watchedOnPhone : watched },
+    { name: 'navegador-assumido', path: '', prepare: takeOver },
+    ...(onPhone
+      ? [
+          { name: 'navegador-abas', path: '', prepare: pressed('Assumir', '2 abas') },
+          { name: 'navegador-como-usar', path: '', prepare: pressed('Como usar') },
+          { name: 'navegador-mais', path: '', prepare: pressed('Mais') },
+        ]
+      : [
+          { name: 'navegador-abas', path: '', prepare: pressed('2 abas') },
+          { name: 'navegador-ensinando', path: '', prepare: teaching },
+          { name: 'navegador-repetindo', path: '', prepare: repeating },
+        ]),
+  ].map((screen) => ({ ...screen, path: '/?scene=still#/navegador/pix' }))
+  const nearby: Screen[] = [
+    // Its buttons come after the card, with their own code.
+    { name: 'localizacao', path: '/?scene=nearby#/conversa/farmacia', prepare: (page) => expect(page.getByRole('button', { name: 'Só desta vez' })).toBeVisible() },
+    // Far down the page of the passwords.
+    { name: 'perfis', path: '/?scene=nearby#/configuracoes/senhas', prepare: (page) => workProfile(page).scrollIntoViewIfNeeded() },
+    { name: 'perfil', path: '/?scene=nearby#/configuracoes/senhas', prepare: profileOpened },
+  ]
+  return [...own, ...nearby, ...(onPhone ? [] : [piece])].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, size }))
+}
 
 const limitsWindow = async (page: Page) => {
   await press(page, 'Limites das contas')
@@ -599,6 +670,27 @@ function voiceScreens(): Screen[] {
     { name: 'share', path: '/?scene=still', prepare: shareBill },
   ]
   return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
+}
+
+/** A meeting being noted, at the time and loudness of its drawing. */
+function notingScreens(): Screen[] {
+  const noting: Screen = {
+    name: 'noting',
+    path: VOICE,
+    setup: async (page) => {
+      await page.clock.install()
+      await page.addInitScript(TALK.hum, SPEAKING_VOLUME)
+      await page.addInitScript(TALK.noScreen)
+    },
+    prepare: async (page) => {
+      await takeNotes(page)
+      await listening(page)
+      await expect(filled(page)).toBeVisible()
+      await page.clock.fastForward('24:10')
+      await expect(notingCard(page)).toContainText('24:1')
+    },
+  }
+  return [noting, { ...noting, name: 'tablet-noting', size: tablet }, { ...noting, name: 'celular-noting', size: phone }]
 }
 
 /** Each state of a call, on a computer and on a phone, and what is left of one in its conversation. */
@@ -808,6 +900,11 @@ function botlessScreens(): Screen[] {
 }
 
 const screens: Screen[] = [
+  // What is offered, with the numbers of a week, and how often the bot comes.
+  ...[
+    { name: 'oferecer-inicio', path: '/?scene=offers', prepare: showing('Uma boa semana é') },
+    { name: 'oferecer-config', path: '/?scene=offers#/configuracoes/avisos', prepare: showing('Oferecer ajuda') },
+  ].flatMap(atEverySize),
   // The day of the drawings, to be compared with them.
   ...[
     { name: 'dia-inicio', path: '/?scene=day' },
@@ -852,6 +949,7 @@ const screens: Screen[] = [
   ]),
   { name: 'celular-compras', path: '/?scene=things#/listas/Compras', size: phone, setup: atDrawingHour, prepare: (page) => expect(page.getByText('Tomate')).toBeVisible() },
   { name: 'contatos', path: '/?scene=things#/listas/@contact', setup: atDrawingHour, prepare: appears('heading', 'Contatos') },
+  { name: 'carro-e-casa', path: '/?scene=things#/listas/@upkeep', setup: atDrawingHour, prepare: appears('heading', 'Carro e casa') },
   { name: 'encomendas', path: '/?scene=things#/listas/@parcel', setup: atDrawingHour, prepare: appears('heading', 'Encomendas') },
   { name: 'habitos', path: '/?scene=things#/listas/@habit', setup: atDrawingHour, prepare: appears('heading', 'Hábitos') },
   { name: 'gasto-novo', path: '/?scene=things#/dinheiro', setup: atDrawingHour, prepare: opening('Anotar um gasto') },
@@ -906,6 +1004,11 @@ const screens: Screen[] = [
   { name: 'ajustes', path: '/?scene=still#/conversa/ajustes', size: { width: 1440, height: 1700 }, prepare: adjustmentsLoaded },
   { name: 'celular-ajustes', path: '/?scene=still#/conversa/ajustes', size: { width: 390, height: 1900 }, prepare: adjustmentsLoaded },
   { name: 'celular-ajustes-fim', path: '/?scene=still#/conversa/ajustes', size: phone, prepare: adjustmentsLoaded },
+  { name: 'mudar', path: '/?scene=still#/conversa/mudar', size: { width: 1440, height: 1200 }, prepare: changingLoaded },
+  { name: 'tablet-mudar', path: '/?scene=still#/conversa/mudar', size: tablet, prepare: changingLoaded },
+  { name: 'celular-mudar', path: '/?scene=still#/conversa/mudar', size: { width: 390, height: 1500 }, prepare: changingLoaded },
+  { name: 'busca-mudar', path: '/?scene=still#/conversas', prepare: seekingSetting },
+  { name: 'celular-busca-mudar', path: '/?scene=still#/conversas', size: phone, prepare: seekingSetting },
   // The main pages with the letters at their two larger sizes.
   ...['large', 'larger'].flatMap((letters) =>
     [
@@ -1155,6 +1258,7 @@ const screens: Screen[] = [
   ...anywhereScreens(),
   ...careScreens(),
   ...voiceScreens(),
+  ...notingScreens(),
   ...siteScreens(),
   ...bookingScreens(),
   ...callScreens(),
@@ -1164,6 +1268,7 @@ const screens: Screen[] = [
       { name: 'tablet-sobre', path: '', size: tablet, prepare: aboutLoaded },
       { name: 'celular-sobre', path: '', size: phone, prepare: aboutLoaded },
       { name: 'celular-sobre-menu', path: '', size: phone, prepare: rowMenu('Prefere hotel perto da praia') },
+      { name: 'sobre-arrumar', path: '', prepare: pressed('Mais', 'Arrumar a memória') },
       { name: 'sobre-corrigir', path: '', prepare: correcting },
       { name: 'celular-sobre-corrigir', path: '', size: phone, prepare: correcting },
       { name: 'sobre-trazer', path: '', prepare: pasting },
@@ -1412,6 +1517,28 @@ async function looked(page: Page, name: string, problems: string[], expected?: R
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing overflows sideways').toBeLessThanOrEqual(0)
   expect(problems.filter((problem) => !expected?.test(problem))).toEqual([])
 }
+
+const shopChosen = async (page: Page) => page.getByRole('button', { name: /^Loja na internet/ }).click()
+const panelShown = appears('heading', 'Faculdade')
+const linkingSystem = async (page: Page) => {
+  await press(page, 'Mais opções')
+  await press(page, 'Ligar um sistema')
+  await expect(page.getByRole('dialog', { name: 'Ligar um sistema' })).toBeVisible()
+}
+screens.push(
+  ...[
+    { name: '', size: undefined },
+    { name: 'tablet-', size: tablet },
+    { name: 'celular-', size: phone },
+  ].flatMap(({ name, size }): Screen[] => [
+    { name: `${name}equipes`, size, path: '/?scene=nobody#/equipe', prepare: shopChosen },
+    { name: `${name}painelequipe`, size, path: '/?scene=teams#/equipe/faculdade', setup: atDrawingHour, prepare: panelShown },
+  ]),
+  { name: 'equipe-conversa', path: '/?scene=teams#/conversa/faculdade', setup: atDrawingHour },
+  { name: 'equipe-convidado', path: '/?scene=guest', setup: atDrawingHour },
+  { name: 'celular-equipe-convidado', size: phone, path: '/?scene=guest', setup: atDrawingHour },
+  { name: 'equipe-ligar', path: '/?scene=teams#/conversa/faculdade', setup: atDrawingHour, prepare: linkingSystem },
+)
 
 for (const theme of ['light', 'dark'] as const) {
   for (const screen of screens) {

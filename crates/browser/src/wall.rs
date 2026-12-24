@@ -31,7 +31,11 @@ use tokio::{
 };
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use crate::address::{Place, place};
+use crate::{
+    address::{Place, place},
+    adverts::{Whole, unwanted},
+    profile::{Proxy, Reached},
+};
 
 const RESOLVE_WITHIN: Duration = Duration::from_secs(10);
 const CONNECT_WITHIN: Duration = Duration::from_secs(10);
@@ -55,6 +59,11 @@ pub(crate) struct Rule {
     /// The folders whose apps are reached: those the agent worked in with this browser.
     folders: std::sync::Mutex<BTreeSet<String>>,
     seen: Mutex<Option<(Instant, Vec<u16>)>>,
+    pub(crate) whole: Arc<Whole>,
+    /// The other address everything public goes out by.
+    way: Option<Proxy>,
+    /// The tabs now at a site where everything is fetched. While there is one, all is.
+    through: std::sync::Mutex<BTreeSet<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -66,12 +75,34 @@ pub(crate) enum Unreached {
 }
 
 impl Rule {
-    pub(crate) fn new(closed: Vec<String>, ports: LocalPorts) -> Self {
+    pub(crate) fn new(
+        closed: Vec<String>,
+        ports: LocalPorts,
+        whole: Arc<Whole>,
+        way: Option<Proxy>,
+    ) -> Self {
         Self {
             closed,
             ports,
             folders: std::sync::Mutex::default(),
             seen: Mutex::default(),
+            whole,
+            through: std::sync::Mutex::default(),
+            way,
+        }
+    }
+
+    fn through(&self) -> std::sync::MutexGuard<'_, BTreeSet<String>> {
+        // Nothing done under this lock can panic halfway.
+        self.through.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A tab is now at this site, or is gone when there is none.
+    pub(crate) fn at(&self, tab: &str, site: Option<&str>) {
+        if site.is_some_and(|site| self.whole.has(site)) {
+            self.through().insert(tab.to_owned());
+        } else {
+            self.through().remove(tab);
         }
     }
 
@@ -88,7 +119,7 @@ impl Rule {
     pub(crate) async fn check(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, Unreached> {
         let bare = host.trim_start_matches('[').trim_end_matches(']');
         let name = bare.trim_end_matches('.').to_ascii_lowercase();
-        if self.closed.contains(&name) {
+        if self.closed.contains(&name) || (unwanted(&name) && self.through().is_empty()) {
             return Err(Unreached::Forbidden);
         }
         let found = timeout(RESOLVE_WITHIN, lookup_host((bare, port))).await;
@@ -128,10 +159,21 @@ impl Rule {
         found
     }
 
-    async fn reach(&self, host: &str, port: u16) -> Result<TcpStream, Unreached> {
+    async fn reach(&self, host: &str, port: u16) -> Result<Reached, Unreached> {
         for address in self.check(host, port).await? {
-            if let Ok(Ok(stream)) = timeout(CONNECT_WITHIN, TcpStream::connect(address)).await {
-                return Ok(stream);
+            // The apps of the project are on this computer, which no other address reaches.
+            match &self.way {
+                Some(way) if place(address.ip()) == Place::Public => {
+                    if let Some(stream) = way.tunnel(address).await {
+                        return Ok(stream);
+                    }
+                }
+                _ => {
+                    let connecting = TcpStream::connect(address);
+                    if let Ok(Ok(stream)) = timeout(CONNECT_WITHIN, connecting).await {
+                        return Ok(Box::new(stream));
+                    }
+                }
             }
         }
         Err(Unreached::Unreachable)
@@ -252,4 +294,102 @@ async fn pass(
     let (mut parts, body) = answer.into_parts();
     drop_hop_by_hop(&mut parts.headers);
     Ok(Response::from_parts(parts, Either::Left(body)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{net::Ipv4Addr, sync::Arc};
+
+    use anyhow::{Result, ensure};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
+    use super::{LocalPorts, Rule, Unreached};
+    use crate::{adverts::Whole, profile::Proxy};
+
+    /// One no page of the tests is ever connected to: only what a proxy answers is heard.
+    const PUBLIC: &str = "93.184.215.14";
+
+    fn rule(way: Option<Proxy>) -> Rule {
+        let ports: LocalPorts = Arc::new(|_| Box::pin(async { Vec::new() }));
+        Rule::new(Vec::new(), ports, Arc::new(Whole::default()), way)
+    }
+
+    /// Another address on this machine, which lets in who says `ana` and `s3cret`, or answers
+    /// nobody.
+    async fn proxy(silent: bool) -> Result<u16> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let port = listener.local_addr()?.port();
+        tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((mut stream, _)) = listener.accept().await {
+                if silent {
+                    held.push(stream);
+                    continue;
+                }
+                let mut asked = Vec::new();
+                while !asked.ends_with(b"\r\n\r\n") {
+                    let Ok(byte) = stream.read_u8().await else {
+                        break;
+                    };
+                    asked.push(byte);
+                }
+                let right = String::from_utf8_lossy(&asked)
+                    .contains("Proxy-Authorization: Basic YW5hOnMzY3JldA==");
+                let answer = if right {
+                    "HTTP/1.1 200 Connection established\r\n\r\n"
+                } else {
+                    "HTTP/1.1 407 Proxy Authentication Required\r\n\r\n"
+                };
+                // Failing means who asked went away.
+                let _ = stream.write_all(answer.as_bytes()).await;
+                held.push(stream);
+            }
+        });
+        Ok(port)
+    }
+
+    fn way(port: u16, password: &str, local: bool) -> Option<Proxy> {
+        Some(Proxy {
+            address: format!("http://127.0.0.1:{port}"),
+            user: Some("ana".into()),
+            password: Some(password.into()),
+            local,
+        })
+    }
+
+    #[tokio::test]
+    async fn when_the_other_address_fails_nothing_goes_out_by_the_normal_way() -> Result<()> {
+        let (answering, silent) = (proxy(false).await?, proxy(true).await?);
+        let right = rule(way(answering, "s3cret", true));
+        ensure!(right.reach(PUBLIC, 80).await.is_ok(), "the right password");
+        let gone = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let down = gone.local_addr()?.port();
+        drop(gone);
+        for (why, way) in [
+            ("a wrong password", way(answering, "other", true)),
+            ("nobody there", way(down, "s3cret", true)),
+            ("no answer", way(silent, "s3cret", true)),
+            ("on this machine, unasked", way(answering, "s3cret", false)),
+        ] {
+            let reached = rule(way).reach(PUBLIC, 80).await;
+            ensure!(matches!(reached, Err(Unreached::Unreachable)), "{why}");
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn advertising_is_refused_unless_the_person_wants_the_whole_site() -> Result<()> {
+        let rule = rule(None);
+        let asked = async |rule: &Rule| rule.check("stats.doubleclick.net", 443).await;
+        ensure!(asked(&rule).await == Err(Unreached::Forbidden));
+        rule.whole.set("shop.example", true);
+        rule.at("tab", Some("shop.example"));
+        ensure!(asked(&rule).await != Err(Unreached::Forbidden));
+        rule.at("tab", None);
+        ensure!(asked(&rule).await == Err(Unreached::Forbidden));
+        Ok(())
+    }
 }

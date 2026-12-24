@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::{Address, Fetcher, text::is_hidden};
+use crate::{Address, Fetcher, text::clean};
 
 /// For the whole look, redirects apart.
 const PATIENCE: Duration = Duration::from_secs(6);
@@ -109,11 +109,7 @@ fn shown(text: &str, most: usize) -> String {
         text.replace(entity, said)
     });
     let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    words
-        .chars()
-        .filter(|c| !is_hidden(*c))
-        .take(most)
-        .collect()
+    clean(&words).chars().take(most).collect()
 }
 
 #[cfg(test)]

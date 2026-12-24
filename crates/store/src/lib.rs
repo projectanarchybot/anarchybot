@@ -20,6 +20,7 @@ mod automations;
 mod away;
 mod backup;
 mod board;
+mod bot_browser;
 mod bot_tables;
 mod briefing;
 mod browsers;
@@ -64,6 +65,8 @@ mod moments;
 mod moving;
 mod named_roles;
 mod notices;
+mod off;
+mod offers;
 mod overview;
 mod people;
 mod pins;
@@ -88,6 +91,7 @@ mod spending;
 mod steering;
 mod steps;
 mod team;
+mod teams;
 mod tidying;
 mod together;
 mod trust;
@@ -110,18 +114,18 @@ use std::{
 };
 
 use anarchy_platform::files::private_options;
-use rusqlite::Connection;
+use rusqlite::{Connection, types::FromSql};
 
 pub use access::{BotLimits, BotList, May, Named};
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use acp_tools::{AcpRelease, AcpTool};
-pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable};
+pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable, Under};
 pub use answer_sources::{AnswerSource, ShownSource};
 pub use approvals::{Ask, Settled};
 pub use apps::{AppAnswer, AppAsk, AppKey};
 pub use arrangement::{Arrangeable, Arrangement, Move, Placed};
 pub use asked::counting;
-pub use audience::{Barred, BotUsers, Paired, UsesBot};
+pub use audience::{Barred, BarredTurn, BotUsers, Paired, UsesBot};
 pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,
     CALLED, Compared, Condition, EVENT_CHANGED, EVENT_SOON, FILE_ARRIVED, HOURLY, Happening,
@@ -130,6 +134,7 @@ pub use automations::{
 };
 pub use backup::{Backup, back_up, backups, restore};
 pub use board::Start;
+pub use bot_browser::{BrowserProfile, Taught};
 pub use bot_tables::{BotRow, BotTable, Column, ColumnKind, MOST_ROWS, MOST_TABLES, RowChange};
 pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;
@@ -167,14 +172,15 @@ pub use kept_servers::KeptServer;
 pub use limits::{LimitChoices, Spare, Spent};
 pub use listening::Hearable;
 pub use live_pages::{
-    Block, Body, CheckLine, LinkRow, LinkState, LivePage, LivePageChange, LivePageLine, Made,
-    MadeKind, NewLivePage, Number, Opened as OpenedLink, Tone,
+    Block, Body, CheckLine, Dated, LinkRow, LinkState, LivePage, LivePageChange, LivePageLine,
+    Made, MadeKind, NewLivePage, Number, Opened as OpenedLink, Part, Tone,
 };
 pub use long::{LongView, Recap, SoFar, Topic};
 pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};
 pub use meetings::{
     Agreed, AgreedState, Confirmed, Meeting, MeetingBot, MeetingBrief, MeetingEdit, MeetingPoint,
-    MeetingStart, MeetingTopic, NewMeeting, NewPoint, NewTopic, Noted, TopicEdit, TopicState,
+    MeetingStart, MeetingTopic, NewMeeting, NewPoint, NewTopic, Noted, NotedPoint, Noting,
+    TopicEdit, TopicState,
 };
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use model_changes::ModelChange;
@@ -182,6 +188,7 @@ pub use moments::moments_folder;
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use named_roles::NamedRole;
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
+pub use offers::{HelpKept, HelpOffer, NewHelpOffer, Offering, Stopped, StoppedApp, WeekNumber};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use pins::{MOST_PINS, Pin};
@@ -209,7 +216,8 @@ pub use skills::{
 };
 pub use spending::{AgentSpending, Over, Spending};
 pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
-pub use tidying::{Finding, Look, Matched, NewFinding, Sentence, Side, Verdict};
+pub use teams::{Linked, NewTeam, Team};
+pub use tidying::{Finding, Matched, NewFinding, Sentence, Side, TidyEvery, Verdict};
 pub use trust::{Area, Level, Reach, Rule, Trust};
 pub use turns::Next;
 pub use types::{
@@ -221,12 +229,12 @@ pub use types::{
     Errand, Every, Exact, FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind,
     FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId,
     Language, Learned, Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId,
-    MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
-    PageId, PersonId, Persona, Place, PointKind, Profile, Project, ProjectId, ProposalId, Proposed,
-    ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
-    SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, StartedTurn, Step,
-    StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId,
-    TurnResult, TurnState, Usage, Voice, WaitId, Why,
+    MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often,
+    Page, PageId, PersonId, Persona, Place, PointKind, Profile, ProfileId, Project, ProjectId,
+    ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState,
+    SecretId, Shape, Site, SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage,
+    StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork,
+    Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
@@ -294,6 +302,19 @@ impl Store {
         tokio::task::spawn_blocking(move || readers.read(query))
             .await
             .map_err(|_| StoreError::Stopped)?
+    }
+
+    /// The first column of every row of a query that asks nothing.
+    async fn column<T: FromSql + Send + 'static>(
+        &self,
+        sql: &'static str,
+    ) -> Result<Vec<T>, StoreError> {
+        self.read(move |connection| {
+            let mut query = connection.prepare_cached(sql)?;
+            let found = query.query_map([], |row| row.get(0))?;
+            Ok(found.collect::<Result<_, _>>()?)
+        })
+        .await
     }
 }
 

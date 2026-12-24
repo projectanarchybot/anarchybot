@@ -4,7 +4,7 @@
 use std::{path::Component, path::Path, time::Duration, time::UNIX_EPOCH};
 
 use anarchy_store::{ConversationId, ItemId, PersonId, ProjectId};
-use anarchy_tools::{Address, Reach, text::clean};
+use anarchy_tools::{Address, Reach, unseen::in_page};
 use sha2::{Digest, Sha256};
 
 use crate::{CoreError, Inner, vault::hex};
@@ -222,7 +222,14 @@ impl Inner {
         let mut mark = Sha256::new_with_prefix(status.to_be_bytes());
         mark.update(&body);
         let text = String::from_utf8_lossy(&body);
-        let told = clean(&text).chars().take(PAGE_TOLD).collect();
+        let mut looked = in_page(&text);
+        looked.text = looked
+            .text
+            .chars()
+            .take(PAGE_TOLD)
+            .collect::<String>()
+            .into();
+        let told = looked.noted().into_owned();
         (
             (200..300).contains(&status),
             Some(hex(&mark.finalize())),

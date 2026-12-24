@@ -65,7 +65,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlin.math.min
 
-private const val SECOND_MS = 1_000L
 private const val LARGEST_NAMES = 1.25f
 
 /** The time, counted by the second. */
@@ -78,14 +77,6 @@ fun rememberNow(): Long {
         }
     }
     return now
-}
-
-/** 0:42, 12:05, 1:02:33. */
-fun stopwatch(ms: Long): String {
-    val total = (ms / SECOND_MS).coerceAtLeast(0)
-    val hours = total / 3600
-    val rest = "%02d".format(total % 60)
-    return if (hours > 0) "$hours:%02d:$rest".format(total / 60 % 60) else "${total / 60}:$rest"
 }
 
 /** Drawn this often while the bot speaks, and while it listens. */

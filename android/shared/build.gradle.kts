@@ -89,6 +89,7 @@ dependencies {
     api(libs.serialization)
     api(libs.okhttp)
     implementation(libs.core)
+    implementation(libs.play.wearable)
 
     testImplementation(libs.junit)
 }

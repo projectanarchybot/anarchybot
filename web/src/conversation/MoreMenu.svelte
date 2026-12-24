@@ -3,6 +3,7 @@
 
   const confirm = later(() => import('../ui/Confirm.svelte'))
   const renameDialog = later(() => import('./RenameDialog.svelte'))
+  const guestDialog = later(() => import('./GuestDialog.svelte'))
   const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
   const apartSheet = lazy(() => import('../inside/ApartSheet.svelte'))
   // The drawings of two of its lines, which the first screen does not download.
@@ -32,6 +33,7 @@
   // Whoever only reads knows a bot browses, and neither opens nor receives the page.
   const browses = $derived(app.participates && app.workspace?.browser && app.agentsOf(conversation.agentIds).some((agent) => agent.browses))
   const id = $props.id()
+  const team = $derived(app.workspace?.teams?.some((one) => one.conversationId === conversation.id))
 
   let menu = $state<HTMLElement>()
   let opener = $state<HTMLElement>()
@@ -45,6 +47,7 @@
   let extra = $state.raw<Awaited<ReturnType<typeof moreIcons>>['more']>()
   // One that keeps nothing leaves no list behind to go back to.
   const pinnable = $derived(conversation.title !== '' && (app.participates || conversation.pins.length > 0))
+  let inviting = $state(false)
 
   /** The menu goes first, so that the focus is back on its button before anything else opens. */
   function choose(then: () => void) {
@@ -94,6 +97,12 @@
     {#if !unsent(conversation)}
       <MenuItem name={t.conversationMenu.jump} icon="chevronsUpDown" ruled={!onattachments} onclick={() => choose(() => (jumping = true))} />
     {/if}
+    {#if app.manages && !unsent(conversation)}
+      <MenuItem name={t.inviteGuest} icon="userPlus" onclick={() => choose(() => (inviting = true))} />
+    {/if}
+    {#if team && app.owns}
+      <MenuItem name={t.linkSystem} icon="plug" onclick={() => choose(() => (app.linking = conversation.id))} />
+    {/if}
     {#if app.participates}
       <MenuItem name={t.conversationMenu.rename} icon="pencil" onclick={() => choose(() => (renaming = true))} />
       {#if folders.length > 0}<MenuItem name={t.conversationMenu.keepIn} icon="folder" onclick={() => choose(() => (moving = true))} />{/if}
@@ -109,6 +118,11 @@
 {/if}
 {#if apart}
   {#await apartSheet() then { default: ApartSheet }}<ApartSheet {conversation} onclose={() => (apart = false)} />{/await}
+{/if}
+{#if inviting}
+  {#await guestDialog() then { default: GuestDialog }}
+    <GuestDialog {conversation} onclose={() => (inviting = false)} />
+  {/await}
 {/if}
 {#if renaming}
   {#await renameDialog() then { default: RenameDialog }}

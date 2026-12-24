@@ -1,5 +1,7 @@
 //! The whole server, with a real socket and the fake command line tool.
 
+#[path = "server/access.rs"]
+mod access;
 #[path = "server/assistant.rs"]
 mod assistant;
 #[path = "server/backups.rs"]
@@ -38,6 +40,8 @@ mod memory;
 mod moving;
 #[path = "server/notices.rs"]
 mod notices;
+#[path = "server/noting.rs"]
+mod noting;
 #[path = "server/oauth.rs"]
 mod oauth;
 #[path = "server/pages.rs"]
@@ -173,6 +177,7 @@ impl Folders {
             accounts: None,
             sign_in_with: None,
             keys_only: false,
+            included_ai: None,
             tools: None,
             tool_runner: None,
             tool_bridge: None,

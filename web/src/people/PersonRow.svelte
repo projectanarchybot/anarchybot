@@ -51,15 +51,22 @@
     <span class="truncate leading-5 font-medium">{name}</span>
     <span class="text-13 text-muted mid:truncate">{detail}</span>
   </span>
+  {#snippet menu()}
+    <RowMenu label={t.people.more(name)} items={[{ name: t.people.remove, danger: true, chosen: () => (removing = true) }]} />
+  {/snippet}
   {#if person.role === 'owner'}
     <Tag>{t.people.roles.owner}</Tag>
     {#if you}<IconButton icon="pencil" label={t.people.rename} onclick={onrename} />{/if}
+  {:else if person.role === 'guest'}
+    <!-- Let in to one group: the role of one is not changed, only taken out. -->
+    <Tag>{t.people.roles.guest}</Tag>
+    {@render menu()}
   {:else}
     <!-- On a phone it grows past its width only for a role whose name would be cut. -->
     <Select class="w-37.5 flex-none max-mid:w-auto max-mid:max-w-37.5 max-mid:min-w-30 [&>select]:h-10 [&>select]:w-full max-mid:[&>select]:field-sizing-content max-mid:[&>select]:h-11 max-mid:[&>select]:pr-8 max-mid:[&>select]:pl-3" aria-label={t.people.roleOf(name)} value={person.roleId ? `role:${person.roleId}` : person.role} onchoose={give}>
       <RoleOptions named={roles} />
     </Select>
-    <RowMenu label={t.people.more(name)} items={[{ name: t.people.remove, danger: true, chosen: () => (removing = true) }]} />
+    {@render menu()}
   {/if}
 </li>
 

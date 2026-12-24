@@ -6,8 +6,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     AgentId, ApprovalId, AttachmentId, BotTableId, ConversationId, FlowRunId, FolderId, GroupId,
-    PageId, PersonId, ProposalId, RoleId, RoutineId, SecretId, Sight, SitePasswordId, SkillId,
-    Store, StoreError,
+    PageId, PersonId, ProfileId, ProposalId, RoleId, RoutineId, SecretId, Sight, SitePasswordId,
+    SkillId, Store, StoreError, people::guest_of,
 };
 
 /// The one rule of what has an owner, for a query of one table: theirs, or of everybody. The
@@ -39,6 +39,9 @@ pub(crate) fn used(table: &str, person: &str) -> String {
         "(({table}.owner = {person} OR {table}.audience = 'everybody'
             OR ({table}.audience = 'chosen' AND EXISTS (SELECT 1 FROM agent_people chosen
                 WHERE chosen.agent_id = {table}.id AND chosen.person_id = {person})))
+        AND NOT EXISTS (SELECT 1 FROM people guest WHERE guest.id = {person}
+            AND guest.guest_of IS NOT NULL AND {table}.id NOT IN (SELECT agent_id
+                FROM participants WHERE conversation_id = guest.guest_of))
         AND NOT EXISTS (SELECT 1 FROM people held JOIN roles named ON named.id = held.role_id
             WHERE held.id = {person} AND named.bots IS NOT NULL
                 AND {table}.id NOT IN (SELECT value FROM json_each(named.bots))))"
@@ -173,6 +176,7 @@ pub enum BotList {
     SitePassword(SitePasswordId),
     Group(GroupId),
     Role(RoleId),
+    BrowserProfile(ProfileId),
 }
 
 impl Store {
@@ -208,6 +212,10 @@ impl Store {
                     "SELECT j.value FROM roles r, json_each(r.bots) j WHERE r.id = ?1",
                     id.as_str(),
                 ),
+                BotList::BrowserProfile(id) => (
+                    "SELECT agent_id FROM browser_profile_agents WHERE profile_id = ?1",
+                    id.as_str(),
+                ),
             };
             let used = used("a", "?2");
             let sql = format!("SELECT a.id FROM agents a WHERE a.id IN ({of}) AND NOT {used}");
@@ -230,6 +238,11 @@ fn changes(table: &str, at: u32) -> String {
 }
 
 fn may(connection: &Connection, person: &PersonId, thing: &Named) -> rusqlite::Result<May> {
+    // A guest has one group, and nothing else that could be named.
+    if let Some(theirs) = guest_of(connection, person)? {
+        let theirs = matches!(thing, Named::Conversation(id) if *id == theirs);
+        return Ok(if theirs { May::Use } else { May::Nothing });
+    }
     let of_conversation = |table: &str| {
         let seen = seen("c", 2);
         format!(

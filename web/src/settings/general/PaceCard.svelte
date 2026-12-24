@@ -20,7 +20,7 @@
   let changing = $state(false)
   let picked = $state(AUTOMATIC)
 
-  const pace = $derived<Pace>({ atOnce: shown.atOnce, planFirst: shown.planFirst, learns: shown.learns, outsideOnTouch: shown.outsideOnTouch })
+  const pace = $derived<Pace>({ atOnce: shown.atOnce, planFirst: shown.planFirst, learns: shown.learns, outsideOnTouch: shown.outsideOnTouch, shortcuts: shown.shortcuts })
   /** One picked by talking is among them too. */
   const counts = $derived([...new Set([...COUNTS, ...(shown.atOnce === null ? [] : [shown.atOnce])])].sort((a, b) => a - b))
   const options = $derived([
@@ -60,6 +60,8 @@
       on={shown.outsideOnTouch}
       set={(on) => void set({ outsideOnTouch: on }).then((done) => done && location.reload())}
     />
+    <Rule />
+    <SwitchRow title={t.general.shortcuts} help={t.general.shortcutsHelp} on={shown.shortcuts} set={(on) => void set({ shortcuts: on })} />
   </ul>
 </SettingsCard>
 

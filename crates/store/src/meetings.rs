@@ -5,11 +5,13 @@
 
 mod brief;
 mod flow;
+mod noting;
 mod order;
 
 pub(crate) use brief::brief;
 pub use brief::{Agreed, AgreedState, MeetingBrief, Noted};
 pub(crate) use flow::{keep_notes, settle, take_up};
+pub use noting::{NotedPoint, Noting};
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
@@ -64,6 +66,8 @@ pub struct Meeting {
     /// Put on the screen by the latest who showed something.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shown: Vec<Body>,
+    /// Taken by a person of a meeting of people, not held by bots.
+    pub noted: bool,
     /// What was said last to close it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
@@ -127,6 +131,9 @@ pub struct MeetingPoint {
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<AgentId>,
+    /// The name of the person from outside it was given to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     /// `YYYY-MM-DD`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub due: Option<String>,
@@ -522,8 +529,11 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn confirm_tasks(&self, id: MeetingId) -> Result<Vec<Confirmed>, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT p.id, p.text, a.name, p.due FROM meeting_points p
+            // A task of a person from outside goes to the board under their name.
+            let sql = "SELECT p.id, ifnull(who.name || ': ', '') || p.text, a.name, p.due
+                FROM meeting_points p
                 LEFT JOIN agents a ON a.id = p.agent_id
+                LEFT JOIN people who ON who.id = p.person_id
                 WHERE p.meeting_id = ?1 AND p.kind = 'task' AND p.kept AND NOT p.confirmed
                 ORDER BY p.seq";
             let tasks = connection
@@ -790,13 +800,13 @@ fn read(connection: &Connection, id: &MeetingId) -> Result<Meeting, StoreError> 
             m.first_message, m.last_message, m.started_at, m.ended_at,
             (SELECT next_at FROM routines r WHERE r.id = m.routine_id AND r.enabled),
             EXISTS (SELECT 1 FROM meetings p WHERE p.conversation_id = m.conversation_id
-                AND p.state = 'ended' AND p.id <> m.id),
+                AND p.state = 'ended' AND p.id <> m.id AND p.noted IS NULL),
             (SELECT t.agent_id FROM turns t WHERE t.meeting = m.id AND t.meeting_part <> 'prepare'
                 AND t.state IN ('queued', 'running')),
-            (SELECT msg.text FROM turns t JOIN messages msg ON msg.seq = t.answer
+            ifnull(m.noted, (SELECT msg.text FROM turns t JOIN messages msg ON msg.seq = t.answer
                 WHERE t.meeting = m.id AND t.meeting_part = 'close' AND t.state = 'done'
-                ORDER BY t.id DESC LIMIT 1),
-            m.routine_id IS NOT NULL, m.zone, m.person_id
+                ORDER BY t.id DESC LIMIT 1)),
+            m.routine_id IS NOT NULL, m.zone, m.person_id, m.noted IS NOT NULL
         FROM meetings m WHERE m.id = ?1";
     let found = connection
         .prepare_cached(sql)?
@@ -855,6 +865,7 @@ fn read_row(connection: &Connection, row: &Row<'_>) -> rusqlite::Result<Meeting>
         topics,
         speaker: row.get(21)?,
         shown: shown.unwrap_or_default(),
+        noted: row.get(26)?,
         summary: row.get(22)?,
         first_message,
         last_message,
@@ -920,7 +931,8 @@ fn read_topics(
 }
 
 fn read_points(connection: &Connection, id: &MeetingId) -> rusqlite::Result<Vec<MeetingPoint>> {
-    let sql = "SELECT id, kind, text, agent_id, due, topic, options, kept, confirmed
+    let sql = "SELECT id, kind, text, agent_id, due, topic, options, kept, confirmed,
+            (SELECT name FROM people WHERE people.id = person_id)
         FROM meeting_points WHERE meeting_id = ?1 ORDER BY seq LIMIT ?2";
     connection
         .prepare_cached(sql)?
@@ -935,6 +947,7 @@ fn read_points(connection: &Connection, id: &MeetingId) -> rusqlite::Result<Vec<
                 options: json(row, 6)?.unwrap_or_default(),
                 kept: row.get(7)?,
                 confirmed: row.get(8)?,
+                person: row.get(9)?,
             })
         })?
         .collect()

@@ -1,31 +1,36 @@
-//! The weekly look over what is known of each person: what fades goes to the archive, and what
-//! says the same or the opposite is put to the person, who alone changes it.
+//! The look over what is known of each person, every week or every month: what fades goes to the
+//! archive, and what says the same or the opposite is put to the person, who alone changes it.
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     FactSubject, FindingId, FindingKind, Learned, NoteId, PersonId, Store, StoreError,
     facts::{self, archive_unused, keep_former},
 };
 
-const WEEK: i64 = 7 * 24 * 60 * 60 * 1000;
+const DAY: i64 = 24 * 60 * 60 * 1000;
+const WEEK: i64 = 7 * DAY;
+const MONTH: i64 = 30 * DAY;
 /// What a comparison is about a note.
 const NOTE: &str = "note:";
 
-/// The people with memories, each with when the last look was, or the first memory, and whether
-/// they turned the tidying off.
-const LOOKS: &str = "SELECT m.person, max(ifnull(t.at, 0), m.first) + ?1 AS due,
-        ifnull(t.off, 0) AS off
+/// The people with memories who did not turn the tidying off, each with when the next look is
+/// due.
+const LOOKS: &str = "SELECT m.person,
+        max(ifnull(t.at, 0), m.first) + iif(ifnull(t.monthly, 0), ?2, ?1) AS due
     FROM (SELECT ifnull(owner, 'owner') AS person, min(at) AS first FROM memory_notes GROUP BY 1) m
-    LEFT JOIN memory_tidying t ON t.person = m.person";
+    LEFT JOIN memory_tidying t ON t.person = m.person
+    WHERE NOT ifnull(t.off, 0)";
 
-/// A look that is due.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Look {
-    pub person: PersonId,
-    /// The person wants repeated and clashing sentences judged.
-    pub judge: bool,
+/// How often the memory of a person is tidied.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TidyEvery {
+    Never,
+    #[default]
+    Week,
+    Month,
 }
 
 /// Two things found to say the same, or the opposite, about to be kept.
@@ -108,19 +113,23 @@ pub struct Sentence {
 }
 
 impl Store {
-    /// Whether the tidying of a person's memory is off.
+    /// How often a person's memory is tidied.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn tidying_off(&self, person: PersonId) -> Result<bool, StoreError> {
+    pub async fn tidy_every(&self, person: PersonId) -> Result<TidyEvery, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT off FROM memory_tidying WHERE person = ?1";
-            let off = connection
+            let sql = "SELECT off, monthly FROM memory_tidying WHERE person = ?1";
+            let chosen = connection
                 .prepare_cached(sql)?
-                .query_row([&person], |row| row.get(0))
+                .query_row([&person], |row| Ok((row.get(0)?, row.get(1)?)))
                 .optional()?;
-            Ok(off.unwrap_or(false))
+            Ok(match chosen {
+                Some((true, _)) => TidyEvery::Never,
+                Some((false, true)) => TidyEvery::Month,
+                Some((false, false)) | None => TidyEvery::Week,
+            })
         })
         .await
     }
@@ -128,11 +137,16 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn set_tidying_off(&self, person: PersonId, off: bool) -> Result<(), StoreError> {
+    pub async fn set_tidy_every(
+        &self,
+        person: PersonId,
+        every: TidyEvery,
+    ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "INSERT INTO memory_tidying (person, off) VALUES (?1, ?2)
-                ON CONFLICT (person) DO UPDATE SET off = excluded.off";
-            connection.execute(sql, params![person, off])?;
+            let sql = "INSERT INTO memory_tidying (person, off, monthly) VALUES (?1, ?2, ?3)
+                ON CONFLICT (person) DO UPDATE SET off = excluded.off, monthly = excluded.monthly";
+            let (off, monthly) = (every == TidyEvery::Never, every == TidyEvery::Month);
+            connection.execute(sql, params![person, off, monthly])?;
             Ok(())
         };
         self.writer.write(change).await
@@ -148,39 +162,60 @@ impl Store {
             let sql = format!("SELECT min(due) FROM ({LOOKS})");
             Ok(connection
                 .prepare_cached(&sql)?
-                .query_row([WEEK], |row| row.get(0))?)
+                .query_row([WEEK, MONTH], |row| row.get(0))?)
         })
         .await
     }
 
-    /// Takes the looks due at `at`, so that none is taken twice in a week, and archives what was
-    /// not used for too long.
+    /// Takes the looks due at `at`, so that none is taken twice in its time, and archives what of
+    /// theirs was not used for too long. Returns whose they are.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn take_due_tidying(&self, at: i64) -> Result<Vec<Look>, StoreError> {
+    pub async fn take_due_tidying(&self, at: i64) -> Result<Vec<PersonId>, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = format!("SELECT person, off FROM ({LOOKS}) WHERE due <= ?2");
-            let looks = connection
+            let sql = format!("SELECT person FROM ({LOOKS}) WHERE due <= ?3");
+            let due = connection
                 .prepare_cached(&sql)?
-                .query_map(params![WEEK, at], |row| {
-                    Ok(Look {
-                        person: row.get(0)?,
-                        judge: !row.get::<_, bool>(1)?,
-                    })
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            if looks.is_empty() {
-                return Ok(looks);
-            }
+                .query_map(params![WEEK, MONTH, at], |row| row.get(0))?
+                .collect::<rusqlite::Result<Vec<PersonId>>>()?;
             let sql = "INSERT INTO memory_tidying (person, at) VALUES (?1, ?2)
                 ON CONFLICT (person) DO UPDATE SET at = excluded.at";
-            for look in &looks {
-                connection.execute(sql, params![look.person, at])?;
+            for person in &due {
+                connection.execute(sql, params![person, at])?;
+                archive_unused(connection, person, at)?;
             }
-            archive_unused(connection, at)?;
-            Ok(looks)
+            Ok(due)
+        };
+        self.writer.write(change).await
+    }
+
+    /// The fingerprint of what was last compared for a person.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn compared(&self, person: PersonId) -> Result<Option<Vec<u8>>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT compared FROM memory_tidying WHERE person = ?1";
+            let compared = connection
+                .prepare_cached(sql)?
+                .query_row([&person], |row| row.get(0))
+                .optional()?;
+            Ok(compared.flatten())
+        })
+        .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_compared(&self, person: PersonId, print: Vec<u8>) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE memory_tidying SET compared = ?2 WHERE person = ?1";
+            connection.execute(sql, params![person, print])?;
+            Ok(())
         };
         self.writer.write(change).await
     }

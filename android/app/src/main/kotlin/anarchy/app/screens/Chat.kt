@@ -11,6 +11,7 @@ import anarchy.app.ui.Header
 import anarchy.app.ui.IconButton
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
+import anarchy.app.ui.Strip
 import anarchy.shared.contract.Message
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
@@ -61,9 +62,20 @@ fun ChatScreen(
     val agents = agentIds.map(state::agent)
     val activities = conversation?.activities.orEmpty()
     val working = activities.firstOrNull { it.state == "working" }
-    var draft by rememberSaveable(id) { mutableStateOf("") }
+    // One still to be begun has its id at once, for a picture taken before the first message.
+    val early = rememberSaveable(place) { newId() }
+    val target = id ?: early
+    val photo = id == null && place.start == "foto"
+    val begun =
+        when (place.start) {
+            "gasto" -> w.app_draftExpense
+            "tarefa" -> w.app_draftTask
+            "lista" -> w.app_draftList
+            else -> ""
+        }
+    var draft by rememberSaveable(id) { mutableStateOf(if (id == null) begun else "") }
     var after by rememberSaveable(id) { mutableStateOf(false) }
-    var attaching by rememberSaveable(id) { mutableStateOf(false) }
+    var attaching by rememberSaveable(id) { mutableStateOf(photo) }
     var listing by rememberSaveable(id) { mutableStateOf(false) }
     // The cards of calls and meetings whose words are shown.
     var opened by rememberSaveable(id) { mutableStateOf(emptyList<String>()) }
@@ -72,13 +84,18 @@ fun ChatScreen(
 
     // What the server does not give without being asked, and who is looking.
     DisposableEffect(id) {
+        // The sound stops with the conversation.
+        val player = graph.player
         if (id != null) {
             graph.tell {
                 open(id)
                 watching(id)
             }
         }
-        onDispose { graph.tell { watching(null) } }
+        onDispose {
+            player.stop()
+            graph.tell { watching(null) }
+        }
     }
 
     // A refused message gives its text back to be changed.
@@ -92,12 +109,26 @@ fun ChatScreen(
         if (text.isEmpty()) return
         draft = ""
         if (id == null) {
-            val made = newId()
-            graph.tell { create(agentIds, text, made) }
-            way.replace(Place.Chat(made))
+            graph.tell { create(agentIds, text, early) }
+            way.replace(Place.Chat(early))
         } else {
             val steer = working?.agentId?.takeUnless { after }
             graph.tell { send(id, text, steer) }
+        }
+    }
+
+    // What was said aloud is kept already, and goes as a message of its words.
+    fun said(
+        conversationId: String,
+        messageId: String,
+        text: String,
+    ) {
+        if (id == null) {
+            graph.tell { create(agentIds, text, conversationId, id = messageId) }
+            way.replace(Place.Chat(conversationId))
+        } else {
+            val steer = working?.agentId?.takeUnless { after }
+            graph.tell { send(conversationId, text, steer, messageId) }
         }
     }
 
@@ -105,7 +136,7 @@ fun ChatScreen(
         val names = agents.joinToString(", ") { it.name }
         val attachments = conversation?.attachments.orEmpty()
         Header(conversation?.title?.ifEmpty { null } ?: names.ifEmpty { w.newConversation }, way::back, under = names) {
-            if (id != null && state.participates) {
+            if (id != null && !state.watches) {
                 val calls = state.workspace?.calls == true
                 when {
                     agentIds.size == 1 -> {
@@ -138,6 +169,18 @@ fun ChatScreen(
 
         val messages = conversation?.messages.orEmpty()
         val rows = conversation?.rows(opened.toSet()).orEmpty()
+        val recordings = attachments.mapNotNull { file -> file.saidIn?.let { it to file } }.toMap()
+        // The answers to what was asked aloud show their button to be heard.
+        val answeringAloud =
+            remember(messages, attachments) {
+                var aloud = false
+                messages
+                    .filter { one ->
+                        if (one.agentId == null) aloud = one.id in recordings
+                        one.agentId != null && aloud
+                    }.map { it.id }
+                    .toSet()
+            }
 
         fun toggle(card: String) {
             opened = if (card in opened) opened - card else opened + card
@@ -157,12 +200,29 @@ fun ChatScreen(
         }
         FollowTheEnd(list, messages)
 
+        // What the search found is shown, loading what came before it until it is there.
+        var sought by rememberSaveable(id) { mutableStateOf(place.seek) }
+        LaunchedEffect(sought, messages.firstOrNull()?.id, messages.size) {
+            val wanted = sought ?: return@LaunchedEffect
+            val at = messages.asReversed().indexOfFirst { it.id == wanted }
+            if (at >= 0) {
+                list.scrollToItem(at)
+                sought = null
+            } else if (id != null && conversation?.hasOlder == true) {
+                graph.tell { loadOlder(id) }
+            }
+        }
+
+        state.workspace?.runs?.filter { it.conversationId == id && it.state == "running" }?.forEach { run ->
+            Strip(state, run, Modifier.padding(horizontal = 16.dp))
+        }
+
         // Laid from the end, so that an answer that grows pushes what is above it.
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth().testTag("messages"),
             list,
             reverseLayout = true,
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Top),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.Bottom),
             contentPadding = PaddingValues(16.dp),
         ) {
             items(
@@ -177,7 +237,16 @@ fun ChatScreen(
             ) { row ->
                 when (row) {
                     is Told.Said -> {
-                        MessageRow(activity, state, row.message, queued = row.message.id in state.queued)
+                        val message = row.message
+                        MessageRow(
+                            activity,
+                            state,
+                            id.orEmpty(),
+                            message,
+                            queued = message.id in state.queued,
+                            recording = recordings[message.id],
+                            spoken = message.id in answeringAloud,
+                        )
                     }
 
                     is Told.Stood -> {
@@ -193,7 +262,7 @@ fun ChatScreen(
         }
 
         Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
-            state.sending.filter { it.conversationId == id }.forEach { file ->
+            state.sending.filter { it.conversationId == target }.forEach { file ->
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     Say(file.name, Modifier.weight(1f), LetterSizes.s13, LocalColors.current.muted, lines = 1)
                     if (file.failed != null) {
@@ -211,10 +280,14 @@ fun ChatScreen(
                     Button(w.sayAfter, { after = true }, look = if (after) Look.Strong else Look.Outline, height = 40.dp)
                 }
             }
-            if (attaching && id != null) {
-                AttachMenu(activity, id) { attaching = false }
+            val attaches = id != null || photo
+            if (attaching && attaches) {
+                AttachMenu(activity, { files -> graph.tell { attach(target, files) } }) { attaching = false }
             }
-            AskBox(draft, { draft = it }, attach = id?.let { { attaching = !attaching } }, onSend = ::send)
+            Talk(activity, state, id ?: early.takeIf { photo }, { draft = dictated(draft, it) }, ::said) { mic ->
+                val plus = (w.attach to { attaching = !attaching }).takeIf { attaches }
+                AskBox(draft, { draft = it }, plus = plus, mic = mic, onSend = ::send)
+            }
         }
     }
 }

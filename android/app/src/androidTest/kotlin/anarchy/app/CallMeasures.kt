@@ -5,12 +5,17 @@ package anarchy.app
 
 import anarchy.shared.link.Address
 import anarchy.shared.link.Entry
+import anarchy.testing.argument
+import anarchy.testing.outputs
+import anarchy.testing.shell
+import anarchy.testing.until
 import android.Manifest
 import android.os.Debug
 import android.os.Process
 import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
@@ -27,7 +32,7 @@ private const val SPOKEN_PATIENCE_MS = 20_000L
 private const val SOON_MS = 10L
 
 @RunWith(AndroidJUnit4::class)
-class CallMeasures : Reaching() {
+class CallMeasures : Reaching {
     @get:Rule
     val permissions: GrantPermissionRule =
         GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO)
@@ -35,9 +40,9 @@ class CallMeasures : Reaching() {
     private fun elapsed(since: Long) = SystemClock.elapsedRealtime() - since
 
     private fun comeIn() {
-        val entry = graph.door().enter(Address.Good("http://127.0.0.1:$port", ""), code)
+        val entry = graph.door().enter(Address.Good(address, ""), argument("code"))
         val server = (entry as Entry.In).server
-        instrumentation.runOnMainSync { graph.enter(server) }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { graph.enter(server) }
         until("not in") { state?.workspace != null }
     }
 
@@ -68,7 +73,7 @@ class CallMeasures : Reaching() {
             button.click()
             listening()
             measure(elapsed(pressed))
-            instrumentation.runOnMainSync { graph.leave() }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { graph.leave() }
             microphoneClosed()
         }
     }
