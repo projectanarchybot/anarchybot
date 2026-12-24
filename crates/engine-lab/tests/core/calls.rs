@@ -796,7 +796,7 @@ async fn a_bot_calls_two_people_of_the_house_each_on_their_own() -> Result<()> {
 #[tokio::test]
 async fn a_ring_taken_that_cannot_be_made_stops_ringing_everywhere() -> Result<()> {
     let (team, ringing) = rung(CallTimes::default()).await?;
-    team.core.pause(vec![ringing.agent_id], None).await?;
+    care::pause(&team, &ringing.agent_id).await?;
     let mut events = team.core.watch();
     let taken = team
         .core
