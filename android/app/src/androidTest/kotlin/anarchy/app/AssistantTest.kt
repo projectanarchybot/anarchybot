@@ -122,7 +122,8 @@ class AssistantTest : Walking("assist") {
         val field = requireNotNull(device.wait(Until.findObject(pin), SHOWN_MS)) { "the phone did not ask to be unlocked" }
         // Nothing of the app is over the lock.
         assertFalse(device.hasObject(By.pkg(app)))
-        keepScreen("assistente-bloqueado")
+        // The screen is the one of the system: there is nothing of ours to take a picture of.
+        keep("assistente-bloqueado", instrumentation.uiAutomation.takeScreenshot())
         field.text = PIN
         device.pressEnter()
         await(tag("recorder"))
