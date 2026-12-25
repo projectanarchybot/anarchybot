@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.android.ComposeNotIdleException
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -48,14 +49,21 @@ abstract class Walk(
 
     /**
      * With the app in sight: what a screen itself launched goes on only while Compose is asked, so
-     * what comes of it is waited for here and not by [until].
+     * what comes of it is waited for here and not by [until]. A screen that a slow machine is still
+     * drawing has not answered yet, which is not the same as a no.
      */
     protected fun waitOnScreen(
         otherwise: String,
         holds: () -> Boolean,
     ) {
         try {
-            compose.waitUntil(PATIENCE_MS, holds)
+            compose.waitUntil(PATIENCE_MS) {
+                try {
+                    holds()
+                } catch (busy: ComposeNotIdleException) {
+                    false
+                }
+            }
         } catch (never: ComposeTimeoutException) {
             stuck()
             compose.onAllNodes(isRoot()).printToLog("stuck")
@@ -63,12 +71,14 @@ abstract class Walk(
         }
     }
 
+    /** Between two screens there may be none for a moment. */
     protected fun await(matcher: SemanticsMatcher) =
-        waitOnScreen("never ${matcher.description}") { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        waitOnScreen("never ${matcher.description}") {
+            compose.onAllNodes(matcher).fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
 
-    protected fun awaitGone(matcher: SemanticsMatcher) {
-        compose.waitUntil(PATIENCE_MS) { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
-    }
+    protected fun awaitGone(matcher: SemanticsMatcher) =
+        waitOnScreen("still ${matcher.description}") { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
 
     protected fun node(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).also { await(matcher) }.onFirst()
 
@@ -79,7 +89,7 @@ abstract class Walk(
     protected fun tap(matcher: SemanticsMatcher) {
         val button = node(matcher and isEnabled())
         var before: Rect? = null
-        compose.waitUntil(PATIENCE_MS) {
+        waitOnScreen("never still: ${matcher.description}") {
             val now = button.fetchSemanticsNode().boundsInRoot
             val still = now == before
             before = now

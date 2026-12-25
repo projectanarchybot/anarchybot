@@ -44,9 +44,11 @@ abstract class Walking(
     override val address get() = "http://127.0.0.1:$port"
     protected val pages get() = pageWordsOf(graph.language())
 
+    /** Also when a step failed: the next walk starts at the screen that asks for a server. */
     @After
-    fun unlock() {
+    fun leaveAsFound() {
         shell("locksettings clear --old $PIN")
+        instrumentation.runOnMainSync { graph.leave() }
     }
 
     /** Types the address of the server of this walk and its code, on the screen that asks for them. */
