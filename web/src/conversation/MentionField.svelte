@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { HTMLTextareaAttributes, KeyboardEventHandler } from 'svelte/elements'
   import { touch, useApp } from '../lib/app.svelte'
-  import { choices, mentionAt, offersEveryone } from '../lib/mention'
+  import { choices, EVERYONE_ID, mentionAt, offersEveryone, optionId } from '../lib/mention'
   import type { Activity, Agent } from '../lib/protocol'
   import { newAgentHref } from '../lib/route'
   import { t } from '../lib/texts'
   import MessageField from '../ui/MessageField.svelte'
-  import MentionMenu, { EVERYONE_ID, optionId } from './MentionMenu.svelte'
+  import { loadConversing } from './loadConversing'
 
   type Props = Omit<HTMLTextareaAttributes, 'value'> & {
     value: string
@@ -108,18 +108,20 @@
   {...rest}
 />
 {#if menu}
-  <MentionMenu
-    {id}
-    agents={menu.agents}
-    query={menu.query}
-    {at}
-    {presentIds}
-    {activities}
-    {inline}
-    onpick={pick}
-    everyone={menu.everyone === true}
-    oneveryone={() => write(t.everyone)}
-    oncreate={() => (location.hash = newAgentHref(menu?.query))}
-    onblur={leave}
-  />
+  {#await loadConversing() then { MentionMenu }}
+    <MentionMenu
+      {id}
+      agents={menu.agents}
+      query={menu.query}
+      {at}
+      {presentIds}
+      {activities}
+      {inline}
+      onpick={pick}
+      everyone={menu.everyone === true}
+      oneveryone={() => write(t.everyone)}
+      oncreate={() => (location.hash = newAgentHref(menu?.query))}
+      onblur={leave}
+    />
+  {/await}
 {/if}

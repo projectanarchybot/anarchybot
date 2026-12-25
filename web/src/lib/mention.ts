@@ -2,6 +2,11 @@ import type { Agent } from './protocol'
 
 export type Mention = { start: number; query: string }
 
+/** Where the text field points a screen reader to while the arrows move in the list of who to call. */
+export const optionId = (agentId: string): string => `call-${agentId}`
+/** Stands for everyone among the ids of the agents, which are never this. */
+export const EVERYONE_ID = '@'
+
 /** What is being typed after an @, right before the caret. An e-mail address is not a call. */
 export function mentionAt(text: string, caret: number): Mention | undefined {
   const query = /(?<![\p{L}\p{N}_.-])@([\p{L}\p{N}_-]*)$/u.exec(text.slice(0, caret))?.[1]

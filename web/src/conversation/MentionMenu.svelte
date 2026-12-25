@@ -1,11 +1,5 @@
-<script module lang="ts">
-  /** Where the text field points a screen reader to while the arrows move. */
-  export const optionId = (agentId: string): string => `call-${agentId}`
-  /** Stands for everyone among the ids of the agents, which are never this. */
-  export const EVERYONE_ID = '@'
-</script>
-
 <script lang="ts">
+  import { EVERYONE_ID, optionId } from '../lib/mention'
   import type { Activity, Agent } from '../lib/protocol'
   import { t } from '../lib/texts'
   import Bot from '../ui/Bot.svelte'
