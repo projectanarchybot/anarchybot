@@ -8,13 +8,15 @@
     wrong?: boolean
     /** A sentence that is read whole, on as many lines as it takes. */
     wrap?: boolean
+    /** Something more to read about it, under the detail. Not of one that opens. */
+    link?: { label: string; act: () => void }
     /** Opens the item, to change it. */
     onopen?: () => void
     /** A drawing of what it is, before the words. */
     start?: Snippet
     end: Snippet
   }
-  let { title, detail, wrong = false, wrap = false, onopen, start, end }: Props = $props()
+  let { title, detail, wrong = false, wrap = false, link, onopen, start, end }: Props = $props()
 </script>
 
 {#snippet words()}
@@ -28,7 +30,10 @@
   {#if onopen}
     <button type="button" class="min-h-11 min-w-0 flex-1 rounded-lg text-left" onclick={onopen}>{@render words()}</button>
   {:else}
-    <div class="min-w-0 flex-1">{@render words()}</div>
+    <div class="min-w-0 flex-1">
+      {@render words()}
+      {#if link}<button type="button" class="block min-h-6 rounded-md text-13 leading-6 font-medium text-blue-ink" onclick={link.act}>{link.label}</button>{/if}
+    </div>
   {/if}
   {@render end()}
 </li>

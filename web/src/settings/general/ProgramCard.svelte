@@ -13,10 +13,12 @@
   import Tag from '../../ui/Tag.svelte'
   import ItemRow from '../ItemRow.svelte'
   import SettingsCard from '../SettingsCard.svelte'
+  import ChangesDialog from './ChangesDialog.svelte'
   import type { GeneralSettings } from './general.svelte'
   import RestartDialog from './RestartDialog.svelte'
   import Rule from './Rule.svelte'
   import SwitchRow from './SwitchRow.svelte'
+  import UpdatesDialog from './UpdatesDialog.svelte'
   import UsageMapRows from './UsageMapRows.svelte'
 
   /** Without the program, for who only takes care of what the server says of itself. */
@@ -30,6 +32,8 @@
   /** What the preparing of the server asked about, changed here afterwards. */
   let upkeep = $state.raw<Upkeep>()
   let choosing = $state(false)
+  /** The window of the program that is open. */
+  let opened = $state<'updates' | 'changes'>()
   // Apart from the changes of the other cards, which are dropped while one of their asking is on its way.
   const looking = new Asking()
   onMount(() => {
@@ -38,13 +42,22 @@
 
   const updating = $derived(program?.busy === 'updating')
   const restarting = $derived(program?.busy === 'restarting')
+  const wentBack = $derived(program?.wentBack)
+  /** A newer one, apart from the one that was just gone back from, which is no news. */
+  const news = $derived(program?.latest === wentBack?.version ? undefined : program?.latest)
   const detail = $derived.by(() => {
-    if (!program) return ''
-    const when = program.lookedAt === undefined ? undefined : dayAndTime(program.lookedAt, clock())
-    if (program.problem) return t.general.problems[program.problem]
-    if (program.contained) return t.general.contained
-    if (program.latest) return t.general.ready(program.latest)
-    return when ? t.general.lookedAt(when) : t.general.neverLooked
+    if (!program) return { text: '', wrong: false }
+    const said = (text: string, wrong = false) => ({ text, wrong })
+    if (program.problem) return said(t.general.problems[program.problem], true)
+    if (program.contained) return said(t.general.contained)
+    if (news) return said(t.general.ready(news))
+    if (wentBack) {
+      const { version, apartSince } = wentBack
+      const apart = apartSince === undefined ? undefined : t.general.keptApart(version, dayAndTime(apartSince, clock()))
+      return said(apart ?? t.general.wentBack(version), true)
+    }
+    if (program.stopped) return said(t.general.stopped(program.stopped, program.selfUpdate))
+    return said(program.lookedAt === undefined ? t.general.neverLooked : t.general.lookedAt(dayAndTime(program.lookedAt, clock())))
   })
 
   function restart() {
@@ -62,9 +75,9 @@
   {#snippet action()}
     {#if updating}
       <Tag tone="blue">{t.general.updating}</Tag>
-    {:else if program?.latest}
+    {:else if news}
       <Tag tone="orange">{t.general.newVersion}</Tag>
-    {:else if program?.lookedAt !== undefined && !program.problem}
+    {:else if program?.lookedAt !== undefined && !program.problem && !wentBack}
       <Tag tone="green"><span class="size-2 flex-none rounded-full bg-green" aria-hidden="true"></span>{t.general.upToDate}</Tag>
     {/if}
   {/snippet}
@@ -78,6 +91,9 @@
           on={program.selfUpdate}
           set={(on) => void general.change({ type: 'setSelfUpdate', on })}
         />
+        <ItemRow title={t.general.updates.row} detail={t.general.updates.chosen(program.atNight, program.test)} wrap>
+          {#snippet end()}{@render small(words.change, () => (opened = 'updates'), false, t.general.updates.change)}{/snippet}
+        </ItemRow>
         <Rule />
       {/if}
       {#if upkeep}
@@ -92,7 +108,13 @@
         </ItemRow>
         <Rule />
       {/if}
-      <ItemRow title={t.general.version(program.version)} {detail} wrong={program.problem !== undefined} wrap>
+      <ItemRow
+        title={t.general.version(program.version)}
+        detail={detail.text}
+        wrong={detail.wrong}
+        wrap
+        link={!program.contained && program.changes ? { label: t.general.changed, act: () => (opened = 'changes') } : undefined}
+      >
         {#snippet end()}
           {#if program.contained}
             <!-- The image of the container is changed where it is run. -->
@@ -127,4 +149,10 @@
 
 {#if asking}
   <RestartDialog {general} onclose={() => (asking = false)} />
+{/if}
+
+{#if opened === 'updates' && program}
+  <UpdatesDialog {general} {program} onclose={() => (opened = undefined)} />
+{:else if opened === 'changes' && program?.changes}
+  <ChangesDialog {general} {program} changes={program.changes} onclose={() => (opened = undefined)} />
 {/if}

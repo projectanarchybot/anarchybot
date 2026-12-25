@@ -1,5 +1,5 @@
-import type { BotDefaults, BotWays, General, GeneralQuestion } from '../protocol'
-import { at } from './data'
+import type { BotDefaults, BotWays, General, GeneralQuestion, ProgramState } from '../protocol'
+import { address, at } from './data'
 
 const DEFAULTS: BotWays = { account: { engine: 'claude', model: 'Opus 5.6' }, web: true, files: 'act' }
 const OTHER_ACCOUNT: BotWays['account'] = { engine: 'codex', model: 'GPT-5.6' }
@@ -19,6 +19,39 @@ function counted(current: BotWays, bots: BotDefaults['bots'], canUndo: boolean):
   return { current, follow, bots, canUndo }
 }
 
+const BROUGHT: Pick<NonNullable<ProgramState['changes']>, 'pt' | 'en'> = {
+  pt: [
+    { icon: 'calendar', title: 'Aviso de horários que se chocam', text: 'O bot avisa antes e sugere outro horário.' },
+    { icon: 'file', title: 'Formulário por link', text: 'Quem responde não precisa de conta.' },
+    { icon: 'shield', title: 'Consertos', text: 'O microfone volta sozinho depois de uma ligação.' },
+  ],
+  en: [
+    { icon: 'calendar', title: 'Warning of clashing times', text: 'The bot says so beforehand and offers another time.' },
+    { icon: 'file', title: 'A form by link', text: 'Whoever answers needs no account.' },
+    { icon: 'shield', title: 'Fixes', text: 'The microphone comes back by itself after a call.' },
+  ],
+}
+
+/** The card of the program as the drawing shows it, and each of its other states, picked by the address. */
+function drawnProgram(state: string | null | undefined): ProgramState {
+  const running: ProgramState = { version: '1.4', lookedAt: at(6, 0), selfUpdate: true, contained: false, atNight: false, test: false, changes: { version: '1.4', ...BROUGHT } }
+  const back = { ...running, version: '1.4.2' }
+  switch (state) {
+    case 'new':
+      return { ...back, latest: '1.5', changes: { version: '1.5', ...BROUGHT } }
+    case 'back':
+      return { ...back, changes: undefined, wentBack: { version: '1.5' } }
+    case 'apart':
+      return { ...back, changes: undefined, wentBack: { version: '1.5', apartSince: at(9, 12) } }
+    case 'stopped':
+      return { ...running, changes: undefined, stopped: '1.5' }
+    case 'contained':
+      return { ...running, contained: true, changes: undefined }
+    default:
+      return running
+  }
+}
+
 /** The general settings of the drawing, kept and changed as the server would. */
 export class DemoGeneral {
   #now: Required<General>
@@ -27,7 +60,7 @@ export class DemoGeneral {
   constructor(second: string) {
     this.#now = {
       time: { zone: 'America/Sao_Paulo' },
-      program: { version: '1.4', lookedAt: at(6, 0), selfUpdate: true, contained: false },
+      program: drawnProgram(address?.get('program')),
       map: { on: true, sentAt: at(9, 12), next: { version: '1.4.1', system: 'linux', first: { day: true, week: false, month: false, ever: false } } },
       pace: { atOnce: null, automatic: 4, planFirst: true, learns: true, outsideOnTouch: true, shortcuts: true },
       defaults: counted(DEFAULTS, drawnBots(second), false),
@@ -59,6 +92,9 @@ export class DemoGeneral {
         break
       case 'setSelfUpdate':
         now.program = { ...now.program!, selfUpdate: question.on }
+        break
+      case 'setUpdates':
+        now.program = { ...now.program!, atNight: question.atNight, test: question.test }
         break
       case 'setUsageMap':
         now.map = { ...now.map!, on: question.on }

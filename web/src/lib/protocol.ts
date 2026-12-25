@@ -2798,6 +2798,23 @@ export type ProgramState = {
   contained: boolean
   busy?: 'looking' | 'updating' | 'restarting'
   problem?: 'unreachable' | 'checksum' | 'start' | 'write'
+  /** Taken only between 2:00 and 5:00 of the house. */
+  atNight: boolean
+  /** The versions still being tried are taken too. */
+  test: boolean
+  /** What changed in the newer one when there is one, and otherwise in the one that runs. */
+  changes?: { version: string; pt: ChangeNote[]; en: ChangeNote[] }
+  /** A version that was shown and was stopped before being taken. */
+  stopped?: string
+  /** The newer version that did not do well and was gone back from. */
+  wentBack?: { version: string; apartSince?: number }
+}
+
+/** One thing a version brought, in the words the release was signed with. */
+export type ChangeNote = {
+  icon: 'bell' | 'calendar' | 'chat' | 'clock' | 'file' | 'folder' | 'globe' | 'image' | 'lock' | 'mail' | 'mic' | 'phone' | 'shield' | 'users' | 'other'
+  title: string
+  text: string
 }
 
 /** A program a bot started that is still running. */
@@ -2839,6 +2856,7 @@ export type GeneralQuestion =
   | { type: 'lookProgram' }
   | { type: 'updateProgram' }
   | { type: 'setSelfUpdate'; on: boolean }
+  | { type: 'setUpdates'; atNight: boolean; test: boolean }
   | { type: 'setUsageMap'; on: boolean }
   | { type: 'restart'; atOnce: boolean }
   | { type: 'stopProgram'; pid: number }

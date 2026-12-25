@@ -20,9 +20,15 @@ test('the general settings are kept by the server, and a plan is a request like 
   await web.getByRole('button', { name: 'Igualar Nina' }).click()
   await web.getByRole('button', { name: 'Mudar 1' }).click()
   await expect(web).toHaveCount(0)
+  await press(page, 'Mudar horário e tipo de versão')
+  const updates = page.getByRole('dialog', { name: 'Atualizações' })
+  await updates.getByRole('radio', { name: /Só de madrugada/ }).check()
+  await updates.getByRole('button', { name: 'Salvar' }).click()
+  await expect(updates).toHaveCount(0)
 
   await page.reload()
   await expect(card('Ritmo dos bots')).toContainText('2 de cada vez')
+  await expect(card('O programa')).toContainText('Só de madrugada, só as estáveis')
   await expect(card('Horário').getByRole('combobox', { name: 'Fuso' })).toHaveValue('Asia/Tokyo')
   await expect(card('Padrão dos bots').getByRole('button', { name: 'Desfazer a última mudança' })).toBeVisible()
 

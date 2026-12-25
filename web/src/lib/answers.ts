@@ -51,6 +51,7 @@ export const ANSWERED_IN = {
   lookProgram: 'general',
   updateProgram: 'general',
   setSelfUpdate: 'general',
+  setUpdates: 'general',
   setUsageMap: 'general',
   restart: 'general',
   stopProgram: 'general',

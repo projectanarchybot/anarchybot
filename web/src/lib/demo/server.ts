@@ -1055,6 +1055,7 @@ export class DemoServer implements Connection {
       case 'lookProgram':
       case 'updateProgram':
       case 'setSelfUpdate':
+      case 'setUpdates':
       case 'setUsageMap':
       case 'restart':
       case 'stopProgram':
