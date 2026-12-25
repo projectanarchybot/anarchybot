@@ -21,6 +21,8 @@ final class FlowsTests: XCTestCase {
     private lazy var app = XCUIApplication()
     private lazy var system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     private let said = words(for: "pt")
+    /// What has no name or is too small for a finger, on every screen of the walk.
+    private var nameless: [String] = []
 
     private func server() throws -> (port: UInt16, code: String) {
         let environment = ProcessInfo.processInfo.environment
@@ -44,9 +46,11 @@ final class FlowsTests: XCTestCase {
         try answering()
         try fallingAndComingBack(wall)
         turning()
+        inTheDark()
         try largeLetters()
         try answeringFromANotice(port: port, code: code)
         try leaving()
+        XCTAssertEqual(nameless, [])
     }
 
     /// Runs after the walk, on the bot it made: how long the app takes to open, and what a long conversation
@@ -136,20 +140,29 @@ final class FlowsTests: XCTestCase {
         tap(button(said.back))
     }
 
-    /// Light and dark, beside which the pictures of the web at the same width are looked at.
+    /// Beside which the picture of the web at the same width is looked at.
     private func picture(_ name: String) {
-        for (theme, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
-            XCUIDevice.shared.appearance = appearance
-            let taken = XCTAttachment(screenshot: app.screenshot())
-            taken.name = "\(name)-\(theme)"
-            taken.lifetime = .keepAlways
-            add(taken)
-        }
+        let taken = XCTAttachment(screenshot: app.screenshot())
+        taken.name = name
+        taken.lifetime = .keepAlways
+        add(taken)
     }
 
-    /// Whatever can be touched says what it is, and is large enough for a finger.
-    private func everythingIsNamed() throws {
-        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .elementDetection, .trait, .hitRegion])
+    /// Whatever can be touched says what it is, and is large enough for a finger. What does not is kept for the end:
+    /// a walk that ended at the first of them would tell nothing of the screens after it.
+    private func everythingIsNamed(on screen: String = #function) throws {
+        let keyboard = app.keyboards.firstMatch
+        // The bar of suggestions stands on the keys, and it is of the system.
+        let keys = keyboard.exists ? keyboard.frame.minY - 60 : .infinity
+        try app.performAccessibilityAudit(
+            for: [.sufficientElementDescription, .elementDetection, .trait, .hitRegion]
+        ) { issue in
+            let element = issue.element
+            if let element, element.elementType == .other, element.frame.minY >= keys { return true }
+            let place = element.map { "\($0.elementType.rawValue) \"\($0.label)\" \($0.frame)" } ?? "?"
+            self.nameless.append("\(screen): \(issue.compactDescription) \(place)")
+            return true
+        }
     }
 
     private func comingIn(_ code: String) throws {
@@ -251,6 +264,28 @@ final class FlowsTests: XCTestCase {
             seen(element("ask"))
             XCTAssertEqual(element("ask").value as? String, "rascunho")
         }
+    }
+
+    /// The screens again in the dark theme. The app is asked for it as it opens: the simulator does not change its
+    /// own from a test.
+    private func inTheDark() {
+        app.terminate()
+        start(["-theme", "dark"])
+        seen(element("ask"))
+        picture("inicio-escuro")
+        tap(tab("conversas"))
+        seen(text(said.yourBots))
+        picture("conversas-escuro")
+        tap(contact("Nina"))
+        seen(text("depois"))
+        picture("conversa-escuro")
+        back()
+        tap(tab("apps"))
+        seen(text(said.appsPage_work))
+        picture("apps-escuro")
+        tap(button(said.settings))
+        seen(element("leave"))
+        picture("configuracoes-escuro")
     }
 
     /// The largest letters the system has, those of who sees little.

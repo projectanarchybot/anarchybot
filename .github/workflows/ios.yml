@@ -173,6 +173,16 @@ jobs:
       - name: The pictures
         if: ${{ !cancelled() }}
         run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/result.xcresult" --output-path "$RUNNER_TEMP/pictures"
+      # With nothing chosen in it, the app takes the theme of the system.
+      - name: The app where the system is dark
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: |
+          mkdir -p "$RUNNER_TEMP/pictures"
+          xcrun simctl ui "$DEVICE" appearance dark
+          xcrun simctl launch "$DEVICE" anarchy.app
+          sleep 10
+          xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/pictures/system-dark.png"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
