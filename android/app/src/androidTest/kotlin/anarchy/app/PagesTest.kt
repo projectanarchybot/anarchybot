@@ -4,9 +4,7 @@ package anarchy.app
 
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.SettingsCommands
-import anarchy.shared.link.Address
-import anarchy.shared.link.Entry
-import anarchy.shared.link.addressOf
+import anarchy.shared.link.Server
 import anarchy.shared.state.newId
 import anarchy.shared.things.dollars
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,15 +22,14 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,26 +123,6 @@ class PagesTest : Walking("pages") {
             session.keepDocument("Pousadas em Recife.csv", "Nome,Diária".toRequestBody())
         }
     }
-
-    private fun thing(
-        kind: String,
-        title: String,
-        day: LocalDate? = null,
-        list: String = "",
-        everybody: Boolean = false,
-        data: JsonObjectBuilder.() -> Unit = {},
-    ) = Commands.saveItem(
-        buildJsonObject {
-            put("id", newId())
-            put("version", 0)
-            put("kind", kind)
-            put("title", title)
-            day?.let { put("date", it.toString()) }
-            if (list.isNotEmpty()) put("list", list)
-            if (everybody) put("everybody", true)
-            putJsonObject("data", data)
-        },
-    )
 
     private fun arrangingTheMenu() {
         picture("apps-todos")
@@ -410,11 +387,20 @@ class PagesTest : Walking("pages") {
         await(hasText(words.enter_title))
     }
 
-    /** By the link of an invitation, as after it is scanned: who takes care of the server has no such card. */
+    /**
+     * A member who was invited, with the session of a member: who takes care of the server has no
+     * such card. The app has no screen that takes an invitation, so the test takes it for the phone.
+     */
     private fun comingAsAGuestOfTheHouseAndErasingTheAccount() {
-        val link = addressOf("$address/enter?${invitation.substringAfter("/enter?")}") as Address.Good
-        val entry = runBlocking(Dispatchers.IO) { graph.door().follow(link) } as Entry.In
-        instrumentation.runOnMainSync { graph.enter(entry.server) }
+        val token = invitation.substringAfter("#invite=")
+        val asked =
+            graph
+                .door()
+                .request(address, "/session")
+                .post("""{"invite":"$token","name":"Carla"}""".toRequestBody("application/json".toMediaType()))
+                .build()
+        val cookie = OkHttpClient().newCall(asked).execute().use { it.headers("Set-Cookie").first().substringBefore(';') }
+        instrumentation.runOnMainSync { graph.enter(Server(address, cookie)) }
         tap(hasContentDescription(words.settings))
         node(tag("eraseAccount")).performScrollTo()
         picture("apagar-conta")

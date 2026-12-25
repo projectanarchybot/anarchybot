@@ -558,6 +558,10 @@ impl Turn<'_> {
         if let Some(prompt) = self.prompt.strip_prefix("Nesta aba: ") {
             return Turn { prompt, ..*self }.run();
         }
+        if let Some((_, answer)) = SHOWN.iter().find(|(asked, _)| *asked == self.prompt) {
+            (self.say)(answer);
+            return End::Completed;
+        }
         let (command, argument) = self
             .prompt
             .split_once(char::is_whitespace)
@@ -859,6 +863,19 @@ fn asked_by_name(prompt: &str) -> Option<&str> {
     let asked = matches!(text, "slow" | "tools") || used.iter().any(|tool| text.starts_with(tool));
     (name != "the person" && asked).then_some(text)
 }
+
+/// What the pictures of the app for the store show a bot answering, so that the question reads as a
+/// person's (android, StoreTest).
+const SHOWN: [(&str, &str); 2] = [
+    (
+        "Como está a minha semana?",
+        "Sua semana está tranquila:\n\n- **Quinta:** dentista às 15h.\n- **Sexta:** vence a conta de luz.\n\nPosso lembrar você na véspera de cada uma?",
+    ),
+    (
+        "How is my week looking?",
+        "Your week is calm:\n\n- **Thursday:** dentist at 3 pm.\n- **Friday:** the power bill is due.\n\nShall I remind you the day before each one?",
+    ),
+];
 
 /// What the first block of outside data in a prompt holds.
 fn outside(prompt: &str) -> Option<&str> {
