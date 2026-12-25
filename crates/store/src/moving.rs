@@ -54,6 +54,8 @@ pub struct TypedAgain {
     pub bot: Option<String>,
     /// The number on WhatsApp.
     pub number: Option<String>,
+    /// Where a copy was also kept: there it is off until it is set up again.
+    pub elsewhere: Option<String>,
     /// Calendars of the person who moves it: their address and password were sealed.
     pub calendars: Vec<String>,
     /// E-mail accounts of the person who moves it: their password was sealed.
@@ -149,6 +151,7 @@ pub fn to_move(database: &Path, forget: Forget) -> Result<ToMove, StoreError> {
             )?,
             bot: names("SELECT bot FROM telegram")?.pop(),
             number: names("SELECT number FROM whatsapp")?.pop(),
+            elsewhere: names("SELECT address FROM elsewhere WHERE sends = 1")?.pop(),
             calendars: names(
                 "SELECT name FROM calendar_sources WHERE person_id = 'owner' ORDER BY name",
             )?,

@@ -44,7 +44,8 @@ impl CopyKey {
             .bytes()
             .filter(|byte| !(byte.is_ascii_whitespace() || *byte == b'-'))
             .collect();
-        if letters.len() != BYTES * 2 {
+        // Checked here: reading a number also takes a sign.
+        if letters.len() != BYTES * 2 || !letters.iter().all(u8::is_ascii_hexdigit) {
             return None;
         }
         let mut key = Zeroizing::new([0; BYTES]);
@@ -222,6 +223,7 @@ mod tests {
         let key = CopyKey::read(&written).context("its own text")?;
         let typed = written.replace('-', " ").to_uppercase();
         assert!(CopyKey::read(&typed).is_some());
+        assert!(CopyKey::read(&"+f".repeat(BYTES)).is_none());
         for length in [0, 10, PIECE, PIECE * 2 + 5] {
             let plain: Vec<u8> = (0..=u8::MAX).cycle().take(length).collect();
             let locked = lock(&plain, &key)?;

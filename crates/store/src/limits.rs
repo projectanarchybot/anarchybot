@@ -110,7 +110,7 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn low_account(&self, id: AccountId, until: Option<i64>) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE accounts SET low_until = ?2 WHERE id = ?1";
+            let sql = "UPDATE accounts SET low_until = ?2 WHERE id = ?1 AND low_until IS NOT ?2";
             connection
                 .prepare_cached(sql)?
                 .execute(params![id, until])?;
@@ -126,7 +126,7 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn hold_account(&self, id: AccountId, until: Option<i64>) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE accounts SET held_until = ?2 WHERE id = ?1";
+            let sql = "UPDATE accounts SET held_until = ?2 WHERE id = ?1 AND held_until IS NOT ?2";
             connection
                 .prepare_cached(sql)?
                 .execute(params![id, until])?;

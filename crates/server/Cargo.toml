@@ -39,6 +39,7 @@ hyper-util = { workspace = true, features = ["server", "service"] }
 instant-acme.workspace = true
 jiff.workspace = true
 rcgen.workspace = true
+rpassword.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true

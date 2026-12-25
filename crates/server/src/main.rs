@@ -5,7 +5,7 @@ mod desktop;
 use std::{
     env,
     ffi::{OsStr, OsString},
-    io::{self, Write as _},
+    io::{self, IsTerminal as _, Write as _},
     net::{IpAddr, Ipv4Addr},
     path::{self, Path, PathBuf},
     process::ExitCode,
@@ -205,8 +205,14 @@ fn asked(variable: &str, what: &str) -> Result<Zeroizing<String>> {
         return Ok(Zeroizing::new(value));
     }
     eprint!("{what}: ");
-    let mut line = Zeroizing::new(String::new());
-    io::stdin().read_line(&mut line)?;
+    // Typed at a terminal, a key does not stay on the screen.
+    let line = if io::stdin().is_terminal() {
+        Zeroizing::new(rpassword::read_password()?)
+    } else {
+        let mut line = Zeroizing::new(String::new());
+        io::stdin().read_line(&mut line)?;
+        line
+    };
     Ok(Zeroizing::new(line.trim().to_owned()))
 }
 
@@ -260,7 +266,11 @@ fn say(plan: &Plan) {
     if let Some(tail) = &typed.card {
         println!("To type again. Card ending in: {tail}");
     }
-    for (what, name) in [("Telegram", &typed.bot), ("WhatsApp", &typed.number)] {
+    for (what, name) in [
+        ("Telegram", &typed.bot),
+        ("WhatsApp", &typed.number),
+        ("Copy kept elsewhere", &typed.elsewhere),
+    ] {
         if let Some(name) = name {
             println!("To connect again. {what}: {name}");
         }

@@ -1863,7 +1863,7 @@ export type MovePlan = {
   links: number
   unreadable: number
   /** The names of what was sealed with the key that stays. */
-  typedAgain: { secrets: string[]; passwords: string[]; card?: string | null; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; number?: string | null; items: string[]; calendars: string[]; mail: string[] }
+  typedAgain: { secrets: string[]; passwords: string[]; card?: string | null; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; number?: string | null; elsewhere?: string | null; items: string[]; calendars: string[]; mail: string[] }
   needsCode: boolean
 }
 
