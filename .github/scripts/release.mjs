@@ -1,6 +1,7 @@
 // What the Package workflow does for a release, apart from building it:
 //   tag <tag> < releases.json   refuses a tag that is not the number of Cargo.toml, or not above the last
-//   channel <folder>            writes the stable.json of the packages in the folder, to be signed
+//   channel <folder>            writes the stable.json of the packages in the folder and the
+//                               store-list.json of the services, to be signed
 //   record <folder>             writes what published/ becomes once this version is out
 //   jumps                       the published versions an update is tried from, a few per machine
 
@@ -62,6 +63,14 @@ export function channelOf(folder, version, contract, date) {
   return { channel: 'stable', version, contract, date, ...owners, packages }
 }
 
+/**
+ * The list of the store as a file of the release, to be signed with a key of its own. Between
+ * releases the owner changes it: words, the services `down` and the ones that `left`.
+ */
+export function storeListOf(table, version) {
+  return { list: 'store', format: 1, version, serial: 0, down: [], left: [], services: table.services }
+}
+
 /** The names of the steps of the database, in the order they are taken. */
 const steps = () => [...text('crates/store/src/schema.rs').matchAll(/include_str!\("\.\.\/migrations\/([^"]+)"\)/g)].map((found) => found[1])
 
@@ -104,8 +113,9 @@ const commands = {
     process.exitCode = refused.length ? 1 : 0
   },
   channel(folder) {
-    const channel = channelOf(folder, VERSION, constant(protocol(), 'CONTRACT'), today())
-    writeFileSync(join(folder, 'stable.json'), `${JSON.stringify(channel, null, 2)}\n`)
+    const write = (name, content) => writeFileSync(join(folder, name), `${JSON.stringify(content, null, 2)}\n`)
+    write('stable.json', channelOf(folder, VERSION, constant(protocol(), 'CONTRACT'), today()))
+    write('store-list.json', storeListOf(JSON.parse(text('crates/core/src/services.json')), VERSION))
   },
   record: (folder) => record(folder, VERSION, today()),
   jumps: () => console.log(JSON.stringify(jumps(published()))),

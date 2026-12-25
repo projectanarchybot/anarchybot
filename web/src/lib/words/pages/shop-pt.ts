@@ -39,6 +39,11 @@ export default {
   off: 'Desligado',
   enterAgain: 'Precisa entrar de novo',
   unfinished: 'Falta terminar de entrar',
+  listing: {
+    moved: 'O endereço mudou. Entre de novo para usar o novo.',
+    down: 'Fora do ar na lista da loja',
+    unchecked: 'A loja não confere mais este serviço',
+  },
   tryAsking: 'Experimente pedir',
   whose: 'De quem é a conta',
   onlyMine: 'Só minha',

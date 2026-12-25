@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { broken } from './contract.mjs'
-import { channelOf, jumps, record, refusedTag, sha256 } from './release.mjs'
+import { channelOf, jumps, record, refusedTag, sha256, storeListOf } from './release.mjs'
 
 const temporary = () => mkdtempSync(join(tmpdir(), 'release-'))
 const release = (tagName, isDraft = false) => ({ tagName, isDraft, isPrerelease: false })
@@ -39,6 +39,15 @@ test('the file of a release names each package by its size and sum, for the owne
   assert.deepEqual(channel.packages[2], { name: 'one.tar.gz', size: 3, sha256: sha256('abc') })
   assert.deepEqual([channel.channel, channel.serial, channel.share, channel.stopped], ['stable', 0, 100, []])
   assert.deepEqual(channel.changes, { pt: [], en: [] })
+})
+
+test('the list of the store holds the table as it is, numbered when it is signed', () => {
+  const table = { services: [{ key: 'one' }] }
+
+  const list = storeListOf(table, '1.0.0')
+
+  assert.deepEqual([list.list, list.format, list.version, list.serial], ['store', 1, '1.0.0', 0])
+  assert.deepEqual([list.down, list.left, list.services], [[], [], table.services])
 })
 
 test('the record of a version keeps its line, each step of the database and the contract', () => {

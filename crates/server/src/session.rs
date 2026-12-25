@@ -29,7 +29,9 @@ use crate::{
     hub::{Moment, Tab},
     inside::InsideCommand,
     named::{self, Thing},
-    oauth, roles, settings,
+    oauth,
+    programs::ProgramsPlace,
+    roles, settings,
     shelf::{self, FilesCommand},
     talking, team_care, tools,
     wire::{
@@ -378,9 +380,24 @@ impl Session {
                 key,
                 on,
                 by_key,
+                command,
+                agreed,
             } => {
                 let app = Arc::clone(&self.app);
+                let here = self.at.here;
+                let person = self.who.person.clone();
                 let put = async move {
+                    if let Some(command) = command {
+                        if app.programs.asked(here) != ProgramsPlace::Here {
+                            return Err(CoreError::Invalid(
+                                "a program is added at the computer it runs on",
+                            ));
+                        }
+                        let core = &app.core;
+                        return core
+                            .put_program_connector(id, &name, &command, on, &person, agreed)
+                            .await;
+                    }
                     match by_key {
                         Some(by_key) => {
                             app.core

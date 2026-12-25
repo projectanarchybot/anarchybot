@@ -3,36 +3,14 @@
  */
 import table from '../../../crates/core/src/services.json' with { type: 'json' }
 import { plain } from '../lib/mention'
-import type { Connector, Registrable, Settings } from '../lib/protocol'
+import type { Connector, ListedService, Settings } from '../lib/protocol'
+import { t } from '../lib/texts'
 import { s, said } from './words'
 
 export const SUBJECTS = ['tasks', 'money', 'design', 'meetings', 'files', 'home', 'work', 'data', 'sites'] as const
 export type Subject = (typeof SUBJECTS)[number]
 
-export type Service = {
-  key: string
-  name: string
-  address: string
-  /**
-   * By its page in the browser, without entering anywhere, or by a key that is typed. Or: by its
-   * parts, one by one (`parts`); by an app of ours (`app`); by a bot people talk to (`chat`); or by
-   * the password vault its program reads (`vault`).
-   */
-  enters: 'browser' | 'open' | 'key' | 'parts' | 'app' | 'chat' | 'vault'
-  /** What is typed once before anyone uses it. */
-  registration?: Registrable
-  /** The service this one is a part of, which is the only one listed. */
-  part?: string
-  /** What the bots read and write through it passes through its company. */
-  middle?: boolean
-  subject: Subject
-  site: string
-  privacy?: string
-  money?: boolean
-  brazil?: boolean
-  /** Only for who makes programs. */
-  dev?: boolean
-}
+export type Service = Omit<ListedService, 'subject'> & { subject: Subject }
 
 /** Read by its key, as the server offers it ready: nothing of it goes in the table of what is entered. */
 const ASAAS: Service = {
@@ -52,6 +30,20 @@ export const SERVICES: Service[] = [...listed.slice(0, beside), ASAAS, ...listed
 
 export const partsOf = (service: Service): Service[] => SERVICES.filter((one) => one.part === service.key)
 
+let listedFrom: Settings['store']
+let inUse = SERVICES
+
+/** The table of the program with what a list of the releases changed in it and added to it. */
+export function servicesOf(store: Settings['store']): Service[] {
+  if (store === listedFrom) return inUse
+  const told = new Map((store?.services as Service[] | undefined)?.map((one) => [one.key, one]))
+  const kept = SERVICES.map((one) => told.get(one.key) ?? one)
+  const added = [...told.values()].filter((one) => !SERVICES.some((own) => own.key === one.key))
+  listedFrom = store
+  inUse = [...kept, ...added]
+  return inUse
+}
+
 /** Whether a connector is of a service: by the key it was linked with, or by where it is. */
 function isOf(connector: Connector, service: Service): boolean {
   if (service.enters === 'key') return connector.byKey !== undefined && connector.address === service.address
@@ -64,8 +56,11 @@ export function linkOf(service: Service, connectors: Connector[]): Connector | u
   return linked.find((one) => one.mine) ?? linked[0]
 }
 
+/** Addresses of this computer that are of the store: what is added with one is of its service. */
+const OF_THIS_COMPUTER = new Set(SERVICES.filter((one) => one.enters === 'local').map((one) => one.address))
+
 /** Those the person added by hand, which are of no service of the store. */
-export const ownOf = (connectors: Connector[]): Connector[] => connectors.filter((one) => one.service === undefined)
+export const ownOf = (connectors: Connector[]): Connector[] => connectors.filter((one) => one.service === undefined && !OF_THIS_COMPUTER.has(one.address))
 
 /** How a service stands: linked, waiting for the person to enter, or not linked. */
 export type Standing = 'off' | 'linked' | 'unfinished' | 'ended' | 'wrong'
@@ -96,15 +91,20 @@ export function standingIn(service: Service, settings: Settings | undefined): St
   }
 }
 
-let haystacks: Map<Service, string> | undefined
+/** What is said of a service: by the list that brought it, or else by the program. */
+export const wordsOf = (service: Service): string[] => service.words?.[t.language.startsWith('pt') ? 'pt' : 'en'] ?? said[service.key]!
+
+const haystacks = new WeakMap<Service, string>()
 
 /** Whether a service is what was typed, by its name, what it is for or its subject. */
 export function matches(service: Service, wanted: string): boolean {
-  haystacks ??= new Map(
-    SERVICES.map((one) => [one, plain([one.name, ...partsOf(one).map((part) => part.name), ...(said[one.key] ?? []).slice(0, 2), s.subjects[one.subject]].join(' '))]),
-  )
-  return haystacks.get(service)!.includes(wanted)
+  let text = haystacks.get(service)
+  if (text === undefined) {
+    text = plain([service.name, ...partsOf(service).map((part) => part.name), ...wordsOf(service).slice(0, 2), s.subjects[service.subject]].join(' '))
+    haystacks.set(service, text)
+  }
+  return text.includes(wanted)
 }
 
 /** What it is for, in a few words. */
-export const shortOf = (service: Service): string => said[service.key]![0]!
+export const shortOf = (service: Service): string => wordsOf(service)[0]!

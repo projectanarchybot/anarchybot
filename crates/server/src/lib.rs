@@ -48,6 +48,7 @@ mod oauth;
 mod people;
 mod places;
 mod preview;
+mod programs;
 mod public;
 mod pulse;
 mod roles;
@@ -239,6 +240,8 @@ pub struct Updates {
     pub releases: Option<String>,
     /// The public keys that sign those, in the place of the ones the program carries.
     pub keys: Option<String>,
+    /// The same for the list of the store.
+    pub list_keys: Option<String>,
     /// Inside a container the program is changed with its image.
     pub contained: bool,
 }
@@ -283,6 +286,8 @@ pub(crate) struct App {
     internet: Vec<String>,
     /// Inside a container.
     contained: bool,
+    /// Whether programs of this computer may be added.
+    programs: programs::ProgramsPlace,
     /// Pictures from outside are loaded without a touch.
     loads_outside: AtomicBool,
     seen: general::Seen,
@@ -410,6 +415,13 @@ impl Server {
         if let Some(tools) = config.tools {
             settings.tools = tools;
         }
+        // A server that keeps the agents apart, or is reached from the web, is not the person's
+        // computer.
+        let programs = programs::ProgramsPlace::of_the_server(
+            contained,
+            config.tool_runner.is_some() || access.is_public(),
+        );
+        settings.programs_here = programs == programs::ProgramsPlace::Here;
         settings.tool_runner = config.tool_runner;
         settings.tool_bridge = config.tool_bridge;
         settings.keys_only = config.keys_only;
@@ -471,10 +483,12 @@ impl Server {
             program,
             config.updates.releases,
             config.updates.keys,
+            config.updates.list_keys,
             config.updates.contained,
             data.join(updating::FOLDER),
             attachments,
         )?;
+        program.restore_store_list(&core);
         let mut usage_map = usage_map::UsageMap::new(&config.usage_map, contained)?;
         let first_start = core.usage_map_start(now(), config.usage_map.off).await?;
         if first_start && usage_map.exists() && core.usage_map().await?.on {
@@ -550,6 +564,7 @@ impl Server {
             awake: config.awake.map(awake::Keeper::new),
             internet: config.internet,
             contained,
+            programs,
         });
         let keeping = tokio::spawn(workspace::keep_current(
             Arc::clone(&app),

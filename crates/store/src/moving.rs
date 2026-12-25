@@ -69,6 +69,8 @@ pub struct TypedAgain {
 /// conversation changed (kept beside the database, not in it) and everything sealed. A secret
 /// keeps its name and who may use it, so that only its value has to be typed.
 const LEFT_HERE: &str = "
+    -- A program was agreed to on this machine, and is of it.
+    DELETE FROM connectors WHERE program IS NOT NULL;
     DELETE FROM changes;
     DELETE FROM sessions;
     DELETE FROM transcripts;

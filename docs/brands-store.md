@@ -135,6 +135,7 @@ without a ground, put on a white one, and goes with its line here when it is tak
 | `netlify` | Netlify | netlify.com |
 | `northbeam` | Northbeam | northbeam.io |
 | `notion` | Notion | App Store |
+| `obsidian` | Obsidian | App Store |
 | `omneky` | Omneky | omneky.com |
 | `onepassword` | 1Password | App Store |
 | `openart` | OpenArt | openart.ai |

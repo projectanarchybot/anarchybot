@@ -15,7 +15,7 @@ use anarchy_store::{
 };
 
 use crate::{
-    App, named,
+    App, named, tools,
     wire::{
         Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BotLevel, BrowserSession,
         ChatInfo, ConnectorInfo, EngineInfo, NoticeInfo, NumberInfo, NumberSetup, ProviderInfo,
@@ -95,6 +95,8 @@ pub(crate) async fn read(
         spare: limits.spare,
         spare_at: limits.spare_at,
         link_cards: app.core.link_cards().await?,
+        store: app.core.store_changes(),
+        programs: Some(app.programs.asked(here)),
     })
 }
 
@@ -155,6 +157,8 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
         spare: None,
         spare_at: 0,
         link_cards: false,
+        store: app.core.store_changes(),
+        programs: None,
     })
 }
 
@@ -305,8 +309,10 @@ async fn apps(
         .filter(|one| one.reached_by(&who.person))
         .map(|one| {
             let bots = used(&one.id);
+            let listing = app.core.store_listing(&one);
             ConnectorInfo {
                 bots,
+                listing,
                 ..connector(one, who)
             }
         })
@@ -346,9 +352,15 @@ fn connector(connector: Connector, who: &Who) -> ConnectorInfo {
             .filter(|_| owner)
             .and_then(|by_key| serde_json::from_str(&by_key).ok()),
         service: connector.service,
+        command: connector
+            .program
+            .filter(|_| owner)
+            .and_then(|words| serde_json::from_str::<Vec<String>>(&words).ok())
+            .map(|words| tools::written(&words)),
         mine,
         icon: connector.icon,
         bots: Vec::new(),
+        listing: None,
     }
 }
 
@@ -392,6 +404,7 @@ mod tests {
             owner: None,
             service: None,
             icon: false,
+            program: None,
         };
         let owner = asking(PersonId::owner(), Role::Owner);
         assert!(connector(kept.clone(), &owner).by_key.is_some());

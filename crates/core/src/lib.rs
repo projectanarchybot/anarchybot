@@ -67,6 +67,7 @@ mod limits;
 mod linking;
 mod listening;
 mod live_pages;
+mod local_programs;
 mod locating;
 mod logins;
 mod long;
@@ -211,6 +212,7 @@ pub use calls::{
     CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Ongoing, Phone, Ringing, Spoken,
 };
 pub use care::{Change, Heir, Retiring};
+pub use catalogue::{StoreChanges, StoreList, StoreListing};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
 pub use contacts::MuteSpan;
@@ -388,6 +390,8 @@ pub struct Settings {
     pub keyed_origin: Option<String>,
     /// An address of this machine taken for every service of the store, to test linking one.
     pub store_address: Option<String>,
+    /// The server runs on the person's own computer, where programs of theirs may be added.
+    pub programs_here: bool,
 }
 
 /// Where the attached files are kept when no other folder is given, inside the data folder.
@@ -449,6 +453,7 @@ impl Settings {
             watched_origin: None,
             keyed_origin: None,
             store_address: None,
+            programs_here: false,
         }
     }
 }
@@ -534,6 +539,10 @@ struct Inner {
     watched_origin: Option<String>,
     /// See [`Settings::store_address`].
     store_address: Option<String>,
+    /// The services of the store, which a list of the releases may change while it runs.
+    catalogue: catalogue::Catalogue,
+    /// See [`Settings::programs_here`].
+    programs_here: bool,
     /// Held from a change until it is told, so that events come in the order things happened.
     order: Mutex<()>,
     /// Held while the order of a person is changed or read and then told, so that what is told
@@ -667,6 +676,8 @@ impl Core {
             server_id,
             watched_origin: settings.watched_origin,
             store_address: settings.store_address,
+            catalogue: catalogue::Catalogue::default(),
+            programs_here: settings.programs_here,
             store,
             people,
             faces,

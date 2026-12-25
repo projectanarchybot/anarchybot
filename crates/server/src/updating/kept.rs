@@ -27,6 +27,8 @@ pub(crate) struct Kept {
     pub(crate) notes: Option<Noted>,
     /// How long a version has waited for a night when nobody uses the server.
     pub(crate) nights: Nights,
+    /// When the list of the store is asked for next.
+    pub(crate) store_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

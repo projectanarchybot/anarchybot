@@ -217,7 +217,11 @@ impl Inner {
         }
         match &tokens.refresh {
             Some(refresh) => {
-                let oauth = Oauth::new(self.connectors.guarded.clone(), link.address.clone());
+                // Only one that leads somewhere has a sign-in.
+                let Some(address) = link.address.clone() else {
+                    return;
+                };
+                let oauth = Oauth::new(self.connectors.guarded.clone(), address);
                 let asked = oauth
                     .refresh(&login.server, &login.client, refresh, &login.resource)
                     .await;

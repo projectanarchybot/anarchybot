@@ -177,7 +177,7 @@ impl Inner {
 
 /// The program and its words, separated by spaces, where quotes keep spaces in a word. Nothing
 /// else is special, so that the paths of Windows are read as written.
-fn words(command: &str) -> Option<Vec<String>> {
+pub(crate) fn words(command: &str) -> Option<Vec<String>> {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut quote = None;

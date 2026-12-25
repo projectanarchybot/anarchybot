@@ -1245,6 +1245,17 @@ const en: PageWords = {
     removeText: 'The bots stop using its tools.',
     needAttention: (n) => (n === 1 ? 'One needs attention' : `${n} need attention`),
     count: (n) => (n === 1 ? '1 connector' : `${n} connectors`),
+    program: {
+      kind: 'Program',
+      command: 'Command',
+      example: 'program-name --option',
+      yes: 'It runs as you, with access to your files',
+      elsewhere: {
+        away: 'A program is only added at the computer anarchy-bot runs on.',
+        docker: 'In Docker, anarchy-bot does not reach the programs of your computer.',
+        server: 'On a server, the programs of your computer are out of reach.',
+      },
+    },
     keyed: {
       loading: 'Finding the services',
       kind: 'Kind of connector',

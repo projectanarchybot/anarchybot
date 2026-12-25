@@ -40,6 +40,11 @@ const words: ShopWords = {
   off: 'Off',
   enterAgain: 'Needs signing in again',
   unfinished: 'The sign-in is not finished',
+  listing: {
+    moved: 'Its address changed. Sign in again to use the new one.',
+    down: 'Marked as down in the list of the store',
+    unchecked: 'The store no longer checks this service',
+  },
   tryAsking: 'Try asking',
   whose: 'Whose account',
   onlyMine: 'Only mine',

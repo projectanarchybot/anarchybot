@@ -5,6 +5,9 @@ use std::ffi::OsString;
 
 pub use crate::system::env::{GIT, GIT_SETTINGS, moved_home, own_home};
 
+/// Of those, the ones that hold nothing: where programs are and how the person writes.
+const PLAIN: &[&str] = &["PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ"];
+
 /// What means the same on every system.
 const COMMON: &[&str] = &[
     "PATH",
@@ -25,6 +28,13 @@ const COMMON: &[&str] = &[
 /// What anything started on behalf of the person inherits from the server, and nothing else.
 pub fn inherited() -> impl Iterator<Item = (&'static str, OsString)> {
     present(COMMON.iter().chain(crate::system::env::OWN))
+}
+
+/// What a program of the person that is none of ours gets: where it finds its things and speaks
+/// its language, and nothing of what the server or its tools hold.
+pub fn of_a_program() -> impl Iterator<Item = (&'static str, OsString)> {
+    present(PLAIN.iter().chain(crate::system::env::OWN))
+        .filter(|(name, _)| !name.starts_with("CLAUDE"))
 }
 
 /// Those of `names` that are set, with their values.

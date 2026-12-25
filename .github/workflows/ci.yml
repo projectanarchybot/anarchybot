@@ -128,6 +128,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'it was not turned off' }
           if (Get-ItemProperty $run -Name anarchy-bot -ErrorAction SilentlyContinue) { throw 'still on' }
 
+  # A program of the person is started, spoken to and ended as macOS does it.
+  programs:
+    name: Programs on macOS
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --locked -p engine-lab --test core programs
+
   # The sleep of the computer, held by the program itself and listed by the system, and let go by the system when the program is killed.
   awake:
     name: Awake on ${{ matrix.os }}

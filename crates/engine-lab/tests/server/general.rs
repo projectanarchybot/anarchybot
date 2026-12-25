@@ -74,6 +74,8 @@ fn signed(told: &Value, key: &Ed25519KeyPair) -> (Vec<u8>, Vec<u8>) {
 /// A page of releases of this machine, with one release.
 struct Releases {
     address: String,
+    /// The key of the list of the store, apart from those of the releases.
+    list: Ed25519KeyPair,
     /// The public keys the program is to take as ours.
     keys: String,
     main: Ed25519KeyPair,
@@ -202,6 +204,7 @@ impl Releases {
         });
         Ok(Self {
             address,
+            list: key()?,
             keys: format!("{}\n{}\n", public(&main), public(&spare)),
             main,
             told,
@@ -245,6 +248,30 @@ impl Releases {
         );
     }
 
+    /// Serves once the list of the store made by `change`, signed by `signer`.
+    fn keeps_the_list(&self, signer: &Ed25519KeyPair, serial: u64, change: Value) {
+        let mut list = json!({
+            "list": "store", "format": 1, "version": env!("CARGO_PKG_VERSION"), "serial": serial,
+            "services": [{"key": "todoist", "name": "Todoist", "subject": "tasks",
+                "address": "https://ai.todoist.net/mcp", "enters": "browser",
+                "site": "https://todoist.com"}],
+        });
+        if let (Some(list), Some(change)) = (list.as_object_mut(), change.as_object()) {
+            list.extend(change.clone());
+        }
+        let (list, signature) = signed(&list, signer);
+        let files = [
+            ("store-list.json", list),
+            ("store-list.json.sig", signature),
+        ];
+        let mut others = self.others.lock().unwrap_or_else(PoisonError::into_inner);
+        others.extend(
+            files
+                .into_iter()
+                .map(|(name, content)| (format!("/latest/download/{name}"), content)),
+        );
+    }
+
     /// Serves `test.json` too, of this version.
     fn tries(&self, version: &str) {
         let tried = self.changed(|told| {
@@ -271,6 +298,7 @@ async fn updating_over(folders: Folders, releases: &Releases) -> Result<(Running
         program: Some(program.clone()),
         releases: Some(releases.address.clone()),
         keys: Some(releases.keys.clone()),
+        list_keys: Some(public(&releases.list)),
         contained: false,
     };
     let running = Running::configured(folders, config).await?;
@@ -339,6 +367,31 @@ async fn an_older_release_or_a_stopped_one_is_not_taken() -> Result<()> {
         );
         assert!(told["lookedAt"].is_i64());
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_list_of_the_store_is_taken_only_signed_by_its_own_key() -> Result<()> {
+    let releases = Releases::serving(Flaw::Stuck).await?;
+    let (running, mut tab, _) = updating(&releases).await?;
+    let out = |settings: &Value| settings["store"]["gone"].clone();
+
+    // The key of the releases does not sign the list, and an older number is not taken again.
+    for (signer, serial, gone) in [
+        (&releases.main, 5, Value::Null),
+        (&releases.list, 5, json!(["notion"])),
+        (&releases.list, 4, json!(["notion"])),
+    ] {
+        let change = match serial {
+            5 => json!({"left": ["notion"]}),
+            _ => json!({"down": ["todoist"]}),
+        };
+        releases.keeps_the_list(signer, serial, change);
+        tab.looked().await?;
+        let settings = tab.settings(json!({"type": "settings"})).await?;
+        assert_eq!(out(&settings), gone, "{settings}");
+    }
+    running.server.shutdown().await;
     Ok(())
 }
 

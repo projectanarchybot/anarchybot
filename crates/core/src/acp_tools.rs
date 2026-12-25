@@ -18,6 +18,7 @@ use anarchy_store::{AcpRelease, AcpTool, Engine, ProviderId, Via};
 
 pub use install::{InstallFailure, InstallStep, Installation};
 pub use trial::ToolTrial;
+pub(crate) use trial::words;
 
 use self::list::Listed;
 use crate::{

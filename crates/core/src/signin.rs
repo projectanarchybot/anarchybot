@@ -14,7 +14,7 @@ use anarchy_tools::{
 };
 
 use crate::{
-    Core, CoreError, Event, Inner, catalogue,
+    Core, CoreError, Event, Inner,
     google::Part,
     logins::{Login, Tokens},
     registrations::Provider,
@@ -261,7 +261,11 @@ impl Core {
         let redirect = format!("{origin}{RETURN_PATH}");
         let id = connector.id.clone();
         // A service whose client the house registered signs in where it documents, with it.
-        let service = connector.service.as_deref().and_then(catalogue::service);
+        let table = inner.catalogue.now();
+        let service = connector
+            .service
+            .as_deref()
+            .and_then(|key| table.service(key));
         let registered = service.and_then(|service| {
             let provider = Provider::parse(service.registration.as_deref()?)?;
             Some((provider, service.scopes.clone()))

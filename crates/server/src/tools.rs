@@ -56,7 +56,7 @@ fn added(one: AddedTool) -> wire::ToolInfo {
 }
 
 /// The words of a command as they are typed back.
-fn written(words: &[String]) -> String {
+pub(crate) fn written(words: &[String]) -> String {
     let quoted = |word: &String| {
         if !word.is_empty() && !word.contains(char::is_whitespace) && !word.contains(['"', '\'']) {
             word.clone()

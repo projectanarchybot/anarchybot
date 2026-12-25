@@ -31,7 +31,6 @@ use crate::{
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     calls::{END_CALL, end_call_tool},
     cards::{CARD, CardRequest, card_tool},
-    catalogue,
     connectors::Link,
     family_note::{Messenger, NoteRequest, note_tool},
     flows::tools::{StepRequest, Stepping, step_tools},
@@ -1713,7 +1712,8 @@ impl Inner {
                 brief.extend(self.signed_out_brief(&app.id));
                 continue;
             };
-            let service = catalogue::of(link.service.as_deref(), &link.written);
+            let table = self.catalogue.now();
+            let service = table.of(link.service.as_deref(), &link.written);
             // One kept to reading is not even told of what changes.
             let only_reads = app.level == Some(ServiceLevel::Reads);
             let room = MOST_TOOLS.saturating_sub(offered.len());

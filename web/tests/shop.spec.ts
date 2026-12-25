@@ -3,6 +3,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
+import { photographed } from './photos'
 import { problemsOf } from './problems'
 import { card, dialog } from './regions'
 
@@ -202,4 +203,52 @@ test('on a phone the store and a service are read whole', async ({ page }) => {
   await tile(page, 'Notion').click()
   await expect(dialog(page, 'Notion')).toContainText('Quem pode usar')
   await accessible(page)
+})
+
+photographed('Obsidian, of this computer', 'shop-obsidian', async (page) => {
+  await open(page, '/servicos')
+  await tile(page, 'Obsidian').click()
+  await expect(dialog(page, 'Obsidian').getByRole('button', { name: 'Ligar', exact: true })).toBeVisible()
+})
+
+/** The form of a program of this computer, open over the store. */
+async function addProgram(page: Page) {
+  await open(page, '/servicos')
+  await page.getByRole('main').getByRole('button', { name: 'Adicionar o seu' }).click()
+  const adding = dialog(page, 'Adicionar o seu')
+  await adding.getByRole('radio', { name: 'Programa' }).check()
+  return { adding, command: adding.getByRole('textbox', { name: 'Comando' }), yes: adding.getByRole('checkbox', { name: /Roda como você/ }) }
+}
+
+photographed('a program of this computer, with its yes', 'shop-program', async (page) => {
+  const { command, yes } = await addProgram(page)
+  await command.fill('minha-agenda --so-ler')
+  await yes.check()
+  // Three kinds are as wide as the dialog of a phone, and nothing of it goes out sideways.
+  const sideways = await dialog(page, 'Adicionar o seu').evaluate((box) => [box, ...box.querySelectorAll('*')].filter((one) => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).overflowX === 'auto').length)
+  expect(sideways).toBe(0)
+})
+
+for (const [name, shot, told] of [
+  ['Notion', 'shop-moved', 'O endereço mudou. Entre de novo para usar o novo.'],
+  ['Canva', 'shop-down', 'Fora do ar na lista da loja'],
+] as const)
+  photographed(`${name} as a list of the releases says it`, shot, async (page) => {
+    await open(page, '/servicos', 'listed')
+    await tile(page, name).click()
+    await expect(dialog(page, name)).toContainText(told)
+  })
+
+test('what runs as the person is added only after their yes to the command shown', async ({ page }) => {
+  const { adding, command, yes } = await addProgram(page)
+  await adding.getByRole('textbox', { name: 'Nome' }).fill('Minha agenda')
+  await command.fill('minha-agenda')
+  await expect(adding.getByRole('button', { name: 'Salvar' })).toHaveCount(0)
+  await yes.check()
+  await command.fill('minha-agenda --tudo')
+  await expect(yes).not.toBeChecked()
+  await yes.check()
+  await adding.getByRole('button', { name: 'Salvar' }).click()
+  await expect(adding).toHaveCount(0)
+  await expect(page.getByRole('main')).toContainText('Minha agenda')
 })

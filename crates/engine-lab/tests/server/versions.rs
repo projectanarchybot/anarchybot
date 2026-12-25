@@ -81,6 +81,7 @@ async fn unsigned(contained: bool) -> Result<Running> {
         program: None,
         releases: Some("http://127.0.0.1:1".to_owned()),
         keys: Some(String::new()),
+        list_keys: Some(String::new()),
         contained,
     };
     Running::configured(folders, config).await

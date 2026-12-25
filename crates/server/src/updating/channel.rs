@@ -81,6 +81,14 @@ pub(crate) struct Offer {
     pub(crate) share: u8,
 }
 
+/// Whether one of `keys` signed exactly these bytes.
+pub(crate) fn signed_by(keys: &[Key], bytes: &[u8], signature: &[u8]) -> bool {
+    keys.iter().any(|key| {
+        let key = UnparsedPublicKey::new(&ED25519, key.0);
+        key.verify(bytes, signature).is_ok()
+    })
+}
+
 /// A file that one of `keys` signed and that says what such a file of `channel` says.
 pub(crate) fn signed(
     bytes: &[u8],
@@ -88,10 +96,7 @@ pub(crate) fn signed(
     keys: &[Key],
     channel: &str,
 ) -> Option<Channel> {
-    let by_one = keys.iter().any(|key| {
-        let key = UnparsedPublicKey::new(&ED25519, key.0);
-        key.verify(bytes, signature).is_ok()
-    });
+    let by_one = signed_by(keys, bytes, signature);
     let told: Channel = by_one.then(|| serde_json::from_slice(bytes).ok())??;
     (told.channel == channel && told.share <= 100).then_some(told)
 }
@@ -179,7 +184,7 @@ pub(crate) fn is_newer(found: &str, ours: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use anyhow::anyhow;
     use ring::{
         rand::SystemRandom,
@@ -189,7 +194,7 @@ mod tests {
     use super::*;
 
     /// A pair made for one test, and the line of its public key.
-    fn pair() -> Result<(Ed25519KeyPair, String)> {
+    pub(crate) fn pair() -> Result<(Ed25519KeyPair, String)> {
         let made = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
             .map_err(|_| anyhow!("no key was made"))?;
         let pair = Ed25519KeyPair::from_pkcs8(made.as_ref()).map_err(|_| anyhow!("no pair"))?;
