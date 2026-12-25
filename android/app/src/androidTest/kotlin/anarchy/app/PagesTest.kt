@@ -383,7 +383,8 @@ class PagesTest : Walking("pages") {
     /** With two in the house, what is divided and what each role may do are on the page. */
     private fun dividingWithAnother() {
         invited("Marina", "member")
-        val divided = listOf(pages.divides_shopping_name, pages.divides_bills_name)
+        // The two that start off: the shopping list and the calendar are divided from the start.
+        val divided = listOf(pages.divides_bills_name, pages.divides_spending_name)
         val shown = { matcher: SemanticsMatcher ->
             waitOnScreen("never ${matcher.description}") {
                 runCatching { compose.onNode(tag("peoplePage")).performScrollToNode(matcher) }.isSuccess
