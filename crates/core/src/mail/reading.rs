@@ -5,6 +5,7 @@ use std::borrow::Cow;
 
 use anarchy_store::{MailAccount, MailAccountId, PersonId, StoreError};
 use anarchy_tools::{Criterion, Imap, MailBytes, text::seen, unseen::in_page};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use mail_parser::{Mailbox, Message, MessageParser, PartKind, decoders::html::html_to_text};
 use serde::Serialize;
 
@@ -29,11 +30,13 @@ pub(super) const MOST_FOUND: usize = 30;
 pub(super) const INBOX: &str = "INBOX";
 
 /// A folder that is read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) enum Place {
     #[default]
     Inbox,
     Sent,
+    /// A folder of the server, by the name a person reads.
+    Folder(String),
 }
 
 /// What is looked for.
@@ -45,6 +48,8 @@ pub(super) struct Query<'a> {
     pub(super) subject: Option<&'a str>,
     pub(super) text: Option<&'a str>,
     pub(super) unread: bool,
+    /// Only those with a star, wherever the server keeps them.
+    pub(super) starred: bool,
 }
 
 /// What tells a message from every other: its account, folder, numbering and number.
@@ -58,9 +63,10 @@ pub(super) struct Reference {
 
 impl Reference {
     pub(super) fn written(&self) -> String {
-        let place = match self.place {
-            Place::Inbox => "i",
-            Place::Sent => "s",
+        let place = match &self.place {
+            Place::Inbox => "i".to_owned(),
+            Place::Sent => "s".to_owned(),
+            Place::Folder(name) => format!("f~{}", URL_SAFE_NO_PAD.encode(name)),
         };
         format!(
             "{}.{place}.{}.{}",
@@ -75,7 +81,10 @@ impl Reference {
             let place = match parts.next()? {
                 "i" => Place::Inbox,
                 "s" => Place::Sent,
-                _ => return None,
+                folder => {
+                    let name = URL_SAFE_NO_PAD.decode(folder.strip_prefix("f~")?).ok()?;
+                    Place::Folder(String::from_utf8(name).ok()?)
+                }
             };
             let uid_validity = parts.next()?.parse().ok()?;
             let uid = parts.next()?.parse().ok()?;
@@ -137,7 +146,7 @@ pub(super) struct Headers {
 }
 
 /// Bounded, so that a message made to be hard costs little.
-pub(super) fn parser() -> MessageParser {
+pub(crate) fn parser() -> MessageParser {
     MessageParser::new()
         .max_depth(24)
         .max_parts(200)
@@ -300,6 +309,7 @@ pub struct MailHead {
     pub subject: String,
     pub at: i64,
     pub seen: bool,
+    pub starred: bool,
     pub newsletter: bool,
     /// Whether its list can be left from here.
     pub unsubscribe: bool,
@@ -333,7 +343,12 @@ pub struct MailMessage {
     pub left_out: bool,
 }
 
-fn head(account: &MailAccount, reference: &Reference, seen: bool, read: &Headers) -> MailHead {
+fn head(
+    account: &MailAccount,
+    reference: &Reference,
+    (seen, starred): (bool, bool),
+    read: &Headers,
+) -> MailHead {
     MailHead {
         id: reference.written(),
         account_id: account.id.clone(),
@@ -342,6 +357,7 @@ fn head(account: &MailAccount, reference: &Reference, seen: bool, read: &Headers
         subject: read.subject.clone(),
         at: read.at,
         seen,
+        starred,
         newsletter: read.newsletter,
         unsubscribe: read.one_click.is_some(),
     }
@@ -359,13 +375,25 @@ pub(super) async fn folder_for(
     }))
 }
 
+/// The name a person reads of a folder the server writes so.
+async fn shown_name(imap: &mut Imap, name: &str) -> Result<String, CoreError> {
+    let folders = imap.folders().await.map_err(refused)?;
+    let found = folders.iter().find(|one| one.name == name);
+    Ok(found.ok_or(StoreError::NotFound("folder"))?.shown())
+}
+
 /// The name of a folder of an account.
-pub(super) async fn name_of_place(imap: &mut Imap, place: Place) -> Result<String, CoreError> {
+pub(super) async fn name_of_place(imap: &mut Imap, place: &Place) -> Result<String, CoreError> {
     Ok(match place {
         Place::Inbox => INBOX.to_owned(),
         Place::Sent => folder_for(imap, &["\\Sent"])
             .await?
             .unwrap_or_else(|| "Sent".to_owned()),
+        Place::Folder(name) => {
+            let folders = imap.folders().await.map_err(refused)?;
+            let found = folders.into_iter().find(|one| one.shown() == *name);
+            found.ok_or(StoreError::NotFound("folder"))?.name
+        }
     })
 }
 
@@ -384,7 +412,7 @@ impl Inner {
             .find(|one| one.id.to_string() == reference.account)
             .ok_or(StoreError::NotFound("message"))?;
         let mut session = self.session(&account).await?;
-        let folder = name_of_place(&mut session, reference.place).await?;
+        let folder = name_of_place(&mut session, &reference.place).await?;
         let selected = session.select(&folder, change).await.map_err(refused)?;
         if selected.uid_validity != reference.uid_validity {
             return Err(StoreError::NotFound("message").into());
@@ -411,28 +439,57 @@ impl Inner {
         query: &Query<'_>,
     ) -> Result<Vec<MailHead>, CoreError> {
         let mut session = self.session(account).await?;
-        let folder = name_of_place(&mut session, query.place).await?;
+        let mut place = query.place.clone();
+        let mut starred = query.starred;
+        // Some servers keep what has a star in a folder of its own.
+        if starred && let Some(name) = folder_for(&mut session, &["\\Flagged"]).await? {
+            place = Place::Folder(shown_name(&mut session, &name).await?);
+            starred = false;
+        }
+        // An account without this folder has nothing in it.
+        let folder = match name_of_place(&mut session, &place).await {
+            Ok(folder) => folder,
+            Err(CoreError::Store(StoreError::NotFound(_))) => {
+                session.done(self);
+                return Ok(Vec::new());
+            }
+            Err(error) => return Err(error),
+        };
         let selected = session.select(&folder, false).await.map_err(refused)?;
         let mut criteria = Vec::new();
         criteria.extend(query.from.map(Criterion::From));
         criteria.extend(query.subject.map(Criterion::Subject));
         criteria.extend(query.text.map(Criterion::Text));
         criteria.extend(query.unread.then_some(Criterion::Unseen));
-        let uids = session.search(&criteria).await.map_err(refused)?;
-        let newest = &uids[uids.len().saturating_sub(MOST_FOUND)..];
-        let found = session.headers(newest).await.map_err(refused)?;
+        criteria.extend(starred.then_some(Criterion::Flagged));
+        let found = if criteria.is_empty() {
+            let most = u32::try_from(MOST_FOUND).unwrap_or(u32::MAX);
+            session.latest(selected.exists, most).await
+        } else {
+            let uids = session.search(&criteria).await.map_err(refused)?;
+            let newest = &uids[uids.len().saturating_sub(MOST_FOUND)..];
+            session.headers(newest).await
+        };
+        let found = found.map_err(refused)?;
         session.done(self);
         Ok(found
             .iter()
-            .map(|MailBytes { uid, seen, bytes }| {
-                let reference = Reference {
-                    account: account.id.to_string(),
-                    place: query.place,
-                    uid_validity: selected.uid_validity,
-                    uid: *uid,
-                };
-                head(account, &reference, *seen, &headers(bytes))
-            })
+            .map(
+                |MailBytes {
+                     uid,
+                     seen,
+                     flagged,
+                     bytes,
+                 }| {
+                    let reference = Reference {
+                        account: account.id.to_string(),
+                        place: place.clone(),
+                        uid_validity: selected.uid_validity,
+                        uid: *uid,
+                    };
+                    head(account, &reference, (*seen, *flagged), &headers(bytes))
+                },
+            )
             .collect())
     }
 
@@ -500,7 +557,7 @@ impl Inner {
         let read = headers_of(&parsed);
         let body = body(&parsed);
         Ok(MailMessage {
-            head: head(&account, &reference, found.seen, &read),
+            head: head(&account, &reference, (found.seen, found.flagged), &read),
             to: read.to,
             cc: read.cc,
             text: body.text,
@@ -536,6 +593,27 @@ impl Core {
         self.inner.find_mail(person, query).await
     }
 
+    /// The latest messages of a folder of the person's, by its name, or those with a star.
+    ///
+    /// # Errors
+    ///
+    /// As [`Core::mail_list`].
+    pub async fn mail_in(
+        &self,
+        person: PersonId,
+        account: Option<String>,
+        folder: Option<String>,
+        starred: bool,
+    ) -> Result<MailList, CoreError> {
+        let query = Query {
+            account: account.as_deref(),
+            place: folder.map_or(Place::Inbox, Place::Folder),
+            starred,
+            ..Query::default()
+        };
+        self.inner.find_mail(person, query).await
+    }
+
     /// # Errors
     ///
     /// Fails when the person has no such message, or the server does not answer.
@@ -560,6 +638,11 @@ mod tests {
         };
 
         assert_eq!(Reference::parse(&reference.written())?, reference);
+        let kept = Reference {
+            place: Place::Folder("Escola.1".to_owned()),
+            ..reference.clone()
+        };
+        assert_eq!(Reference::parse(&kept.written())?, kept);
         for broken in ["", "abc.i.1", "abc.x.1.2", "abc.i.1.2.3"] {
             assert!(Reference::parse(broken).is_err(), "{broken}");
         }

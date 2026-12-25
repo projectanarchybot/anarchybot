@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use anarchy_store::{
-    Browser, BrowserId, Face, InitialColor, Invitation, InvitationId, Me, PersonId, PhotoChange,
-    Role, Store, backups,
+    Browser, BrowserId, Face, InitialColor, Invitation, InvitationId, MailRule, MailRuleId, Me,
+    PersonId, PhotoChange, Role, Store, backups,
 };
 use anyhow::{Context as _, Result};
 use tempfile::TempDir;
@@ -148,5 +148,43 @@ async fn a_photo_goes_in_the_copy_and_leaves_with_the_person() -> Result<()> {
     store.remove_person(bia.clone(), 11).await?;
     assert_eq!(face(store.faces().await?), None);
     assert_eq!(store.person_photo(bia, 8).await?, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn who_leaves_takes_their_rules_of_the_mail_and_who_was_told_when_they_are_free() -> Result<()>
+{
+    let (_folder, store) = invited_store().await?;
+    let entered = browser(99);
+    store
+        .accept_invitation([1; 32], "Bia".to_owned(), [2; 32], entered.clone(), 0)
+        .await?;
+    let bia = entered.person_id;
+    let names = store.person_names().await?;
+    let owner = names.into_iter().find(|one| one.id != bia);
+    let owner = owner.context("there is no owner")?.id;
+
+    let rule = MailRule {
+        id: MailRuleId::random(),
+        person_id: bia.clone(),
+        sender: "loja@exemplo.com".to_owned(),
+        word: String::new(),
+        folder: "Compras".to_owned(),
+        created_at: 1,
+    };
+    store.add_mail_rule(rule.clone(), 5).await?;
+    store
+        .set_free_busy(bia.clone(), owner.clone(), true)
+        .await?;
+    store
+        .set_free_busy(owner.clone(), bia.clone(), true)
+        .await?;
+    assert_eq!(store.mail_rules(bia.clone()).await?, [rule]);
+    assert_eq!(store.free_busy_viewers(bia.clone()).await?, [owner.clone()]);
+
+    store.remove_person(bia.clone(), 101).await?;
+    assert!(store.mail_rules(bia.clone()).await?.is_empty());
+    assert!(store.free_busy_viewers(bia).await?.is_empty());
+    assert!(store.free_busy_viewers(owner).await?.is_empty());
     Ok(())
 }

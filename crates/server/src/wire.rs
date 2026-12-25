@@ -3,8 +3,9 @@
 use std::collections::BTreeMap;
 
 use anarchy_core::{
-    Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, GoogleApps, Models, Offers, Pace,
-    Provider as Registrable, RegistrationStatus, Retiring, SendCopies, Way, now,
+    Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Busy as BusyTime, FreeBusyChoices,
+    GoogleApps, Models, Offers, Pace, Provider as Registrable, RegistrationStatus, Retiring,
+    SendCopies, Way, now,
 };
 
 use crate::programs::ProgramsPlace;
@@ -14,11 +15,11 @@ use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
     FilledForm, FoundSkill, ItemInput, ItemSource, JoinedText, Kept, KeyedProblem, LearnedSkill,
-    LinkCard, Listened, Look, MailAccountSummary, MailList, MailMessage, Make, MuteSpan, NewBot,
-    NewCalendar, NewMailAccount, Offer, OfferingState, Performance, Phone, ProofCost, Proved,
-    ProviderProblem, ReadyBot, ReadyService, ReadyTeam, Secret, ServiceProblem, SheetView,
-    SkillVerdict, Sources, Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest,
-    TextView, VoiceStatus,
+    LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
+    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, Performance, Phone,
+    ProofCost, Proved, ProviderProblem, ReadyBot, ReadyService, ReadyTeam, RuleInput, RuleShown,
+    Secret, ServiceProblem, SheetView, SkillVerdict, Sources, Spoken, SpokenLanguage, StoreChanges,
+    StoreListing, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
@@ -30,17 +31,17 @@ use anarchy_store::{
     Flow, FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group,
     GroupId, Handoff, Home, InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer,
     KindCount, Language, Leaving, Linked, ListChange, LivePage, LivePageId, LivePageLine, Made,
-    MailAccountId, MailAwaited, MailDraft, MailDraftId, MarkedPlace, Meeting, MeetingEdit,
-    MeetingId, MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money,
-    MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay,
-    Often, OnFail, PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId,
-    PersonName, Persona, PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId,
-    ProviderId, QueueChange, Quiet, Quote, Reaction, ReportReason, Role, RoleId, Routine,
-    RoutineId, RoutinePlan, Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel,
-    ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
-    SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
-    Watched,
+    MailAccountId, MailAwaited, MailDraft, MailDraftId, MailRuleId, MarkedPlace, Meeting,
+    MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode,
+    ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
+    NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId, PageVersion,
+    PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId, Profile,
+    ProfileId, ProjectId, ProposalId, ProviderId, QueueChange, Quiet, Quote, Reaction,
+    ReportReason, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry,
+    Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share, ShelfChange, ShownSource, Sign,
+    SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding, SkillId,
+    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork, TidyEvery,
+    Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1207,6 +1208,50 @@ pub(crate) enum Command {
         sent: bool,
         #[serde(default)]
         unread: bool,
+        /// One of the person's folders, by its name, in the place of the inbox.
+        folder: Option<String>,
+        #[serde(default)]
+        starred: bool,
+    },
+    /// The folders of the server of the mail, counted.
+    MailFolders {
+        account: Option<String>,
+    },
+    StarMail {
+        id: String,
+        on: bool,
+    },
+    /// The rules that separate what arrives. Each command that changes them answers with the list.
+    MailRules,
+    /// How many of the last days a rule would take.
+    TryMailRule {
+        rule: RuleInput,
+    },
+    SaveMailRule {
+        rule: RuleInput,
+    },
+    RemoveMailRule {
+        id: MailRuleId,
+    },
+    /// Three short answers to a message, to choose from.
+    MailReplies {
+        id: String,
+    },
+    /// Invites people to an event and sends them the invitation.
+    InviteToEvent {
+        id: String,
+        guests: Vec<String>,
+    },
+    /// Who is told whether the person is free, and who tells them.
+    FreeBusyChoices,
+    SetFreeBusy {
+        person: PersonId,
+        on: bool,
+    },
+    /// What another person has taken on a day, when they let the asker know.
+    FreeBusy {
+        person: PersonId,
+        day: String,
     },
     MailMessage {
         id: String,
@@ -2042,6 +2087,12 @@ pub(crate) enum Payload {
     MailDrafts(Vec<MailDraft>),
     MailDraft(Box<MailDraft>),
     MailAwaited(Vec<MailAwaited>),
+    MailFolders(MailFolders),
+    MailRules(Vec<RuleShown>),
+    MailRuleCount(usize),
+    MailReplies(Vec<String>),
+    FreeBusyChoices(FreeBusyChoices),
+    Busy(Vec<BusyTime>),
     Agenda(Box<Agenda>),
     /// Told once: only what proves it is kept.
     CalendarAddress(String),

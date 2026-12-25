@@ -4,6 +4,7 @@ import {
   type Calendar,
   type CalendarEvent,
   type CalendarQuestion,
+  type FreeBusyChoices,
   type Item,
   type MailAccount,
   type MailAwaited,
@@ -12,6 +13,7 @@ import {
   type MailLeaving,
   type MailMessage,
   type MailQuestion,
+  type MailRule,
   type Request,
   type Workspace,
 } from '../protocol'
@@ -105,6 +107,7 @@ function message(id: string, account: string, name: string, address: string, sub
     seen: false,
     newsletter: false,
     unsubscribe: false,
+    starred: false,
     to: ['marina@exemplo.com'],
     cc: [],
     text,
@@ -162,7 +165,8 @@ const awaited = (): MailAwaited[] => [
   },
 ]
 
-type Calendars = Exclude<CalendarQuestion, { type: 'agenda' | 'newCalendarFeed' | 'endCalendarFeed' }>
+type Invited = Extract<CalendarQuestion, { type: 'inviteToEvent' | 'freeBusyChoices' | 'setFreeBusy' | 'freeBusy' }>
+type Calendars = Exclude<CalendarQuestion, Invited | { type: 'agenda' | 'newCalendarFeed' | 'endCalendarFeed' }>
 
 /** What the calendar and the e-mail hold while the demonstration runs. */
 export class DemoLife {
@@ -172,6 +176,13 @@ export class DemoLife {
   #inbox: MailMessage[]
   #drafts: MailDraft[]
   #awaited: MailAwaited[]
+  /** The folders of the person, and what was put in each. */
+  #folders: { name: string; count: number }[] = [
+    { name: 'Escola', count: 7 },
+    { name: 'Casa', count: 3 },
+  ]
+  #rules: MailRule[] = []
+  #freeBusy: FreeBusyChoices = { viewers: [], open: ['caio'] }
   /** What was sent a moment ago, and until when it may be stopped. */
   #held: { draft: MailDraft; until: number }[] = []
 
@@ -188,6 +199,29 @@ export class DemoLife {
   eventsBetween(from: string, to: string): CalendarEvent[] {
     const day = new Intl.DateTimeFormat('en-CA')
     return this.#events.filter((one) => day.format(one.startAt) >= from && day.format(one.startAt) <= to)
+  }
+
+  /** Guests of an event, and who of the house sees whether the person is free. */
+  invited(question: Invited): unknown {
+    switch (question.type) {
+      case 'inviteToEvent':
+        this.#events = this.#events.map((one) => (one.id === question.id ? { ...one, guests: question.guests.map((address) => ({ address, answer: 'waiting' as const })) } : one))
+        return
+      case 'setFreeBusy': {
+        const viewers = this.#freeBusy.viewers.filter((one) => one !== question.person)
+        this.#freeBusy = { ...this.#freeBusy, viewers: question.on ? [...viewers, question.person] : viewers }
+        return this.#freeBusy
+      }
+      case 'freeBusy': {
+        const at = (hour: number) => new Date(`${question.day}T00:00`).setHours(hour)
+        return [
+          { from: at(9), to: at(10) },
+          { from: at(14), to: at(16) },
+        ]
+      }
+      case 'freeBusyChoices':
+        return this.#freeBusy
+    }
   }
 
   calendar(question: Calendars | Extract<CalendarQuestion, { type: 'putEvent' }>): Calendar[] | undefined {
@@ -275,8 +309,30 @@ export class DemoLife {
       case 'mailAccounts':
       case 'refreshMail':
         return this.accounts
-      case 'mailList':
-        return { messages: this.#inbox, failed: [] }
+      case 'mailList': {
+        const messages = question.starred ? this.#inbox.filter((one) => one.starred) : question.sent || question.folder ? [] : this.#inbox
+        return { messages, failed: [] }
+      }
+      case 'mailFolders':
+        return { unread: this.#inbox.filter((one) => !one.seen).length, starred: this.#inbox.filter((one) => one.starred).length, folders: this.#folders }
+      case 'starMail':
+        this.#inbox = this.#inbox.map((one) => (one.id === question.id ? { ...one, starred: question.on } : one))
+        return
+      case 'tryMailRule':
+        return this.#inbox.filter((one) => `${one.from.name} ${one.from.address}`.toLowerCase().includes(question.rule.sender.toLowerCase())).length
+      case 'saveMailRule': {
+        const { sender, word, folder } = question.rule
+        if (!this.#folders.some((one) => one.name === folder)) this.#folders = [...this.#folders, { name: folder, count: 0 }]
+        this.#rules = [...this.#rules, { id: newId(), sender, word, folder }]
+        return this.#rules
+      }
+      case 'removeMailRule':
+        this.#rules = without(this.#rules, question.id)
+        return this.#rules
+      case 'mailRules':
+        return this.#rules
+      case 'mailReplies':
+        return ['Confirmado, pode contar com a gente.', 'Obrigada pelo aviso. Desta vez não vamos.', 'Posso responder até amanhã?']
       case 'mailMessage': {
         const found = this.#inbox.find((one) => one.id === question.id)
         if (!found) throw new Refusal('missing')

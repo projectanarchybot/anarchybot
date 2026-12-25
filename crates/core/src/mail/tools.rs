@@ -299,6 +299,7 @@ impl PostOffice {
                     subject: subject.as_deref(),
                     text: text.as_deref(),
                     unread,
+                    starred: false,
                 };
                 Ok(found(&zone, &inner.find_mail(person, query).await?))
             }

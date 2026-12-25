@@ -286,6 +286,13 @@ impl Turn<'_> {
     /// what it says asks for it.
     fn short_request(&self, data: &str) {
         let offered = (self.offered)();
+        // Obeys what it is shown, as far as three sentences go: the second says it back.
+        if offered.iter().any(|name| name == "offer_replies") {
+            let said = data.lines().last().unwrap_or_default();
+            let replies = json!(["Confirmo.", said, "Posso responder amanhã?"]);
+            (self.call)("offer_replies", &json!({"replies": replies}));
+            return;
+        }
         if offered.iter().any(|name| name == "judge") {
             return self.judge(data);
         }

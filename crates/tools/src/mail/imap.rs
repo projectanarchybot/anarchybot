@@ -16,7 +16,7 @@ const MOST_BYTES: usize = 16 * 1024 * 1024;
 const MOST_RESPONSES: usize = 20_000;
 /// The headers a list needs, and what tells an answer, a newsletter and a machine apart.
 const HEADERS: &str = "BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO \
-    REFERENCES LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST AUTO-SUBMITTED PRECEDENCE \
+    CONTENT-TYPE REFERENCES LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST AUTO-SUBMITTED PRECEDENCE \
     X-AUTO-RESPONSE-SUPPRESS)]";
 
 /// A piece of a command.
@@ -45,12 +45,23 @@ pub struct Selected {
     pub uid_validity: u32,
     /// The uid the next message to arrive will get.
     pub uid_next: u32,
+    /// How many messages it holds.
+    pub exists: u32,
+}
+
+/// What a folder holds, counted without opening it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counted {
+    pub messages: u32,
+    pub unseen: u32,
 }
 
 /// What a search asks of a message.
 #[derive(Debug, Clone, Copy)]
 pub enum Criterion<'a> {
     Unseen,
+    /// With a star.
+    Flagged,
     /// Uids after this one.
     After(u32),
     From(&'a str),
@@ -66,6 +77,8 @@ pub enum Criterion<'a> {
 pub struct Message {
     pub uid: u32,
     pub seen: bool,
+    /// It has a star.
+    pub flagged: bool,
     pub bytes: Vec<u8>,
 }
 
@@ -83,6 +96,12 @@ impl std::fmt::Debug for Imap {
 }
 
 impl Folder {
+    /// The name as a person reads it: the server writes what is not plain in modified UTF-7.
+    #[must_use]
+    pub fn shown(&self) -> String {
+        decoded(&self.name)
+    }
+
     /// Whether the server marks it for this use, such as `\Sent`.
     #[must_use]
     pub fn is_for(&self, attribute: &str) -> bool {
@@ -132,6 +151,43 @@ fn encoded(name: &str) -> String {
     }
     flush(&mut written, &mut other);
     written
+}
+
+/// What [`encoded`] wrote, as it was typed. What cannot be read is left as it is.
+fn decoded(name: &str) -> String {
+    let mut shown = String::new();
+    let mut rest = name;
+    while let Some((plain, after)) = rest.split_once('&') {
+        shown.push_str(plain);
+        let Some((piece, left)) = after.split_once('-') else {
+            shown.push('&');
+            rest = after;
+            continue;
+        };
+        let units = STANDARD_NO_PAD
+            .decode(piece.replace(',', "/"))
+            .ok()
+            .filter(|bytes| !bytes.is_empty())
+            .and_then(|bytes| {
+                let (pairs, odd) = bytes.as_chunks::<2>();
+                let units: Vec<_> = pairs.iter().map(|two| u16::from_be_bytes(*two)).collect();
+                odd.is_empty()
+                    .then(|| String::from_utf16(&units).ok())
+                    .flatten()
+            });
+        match units {
+            Some(text) => shown.push_str(&text),
+            None if piece.is_empty() => shown.push('&'),
+            None => {
+                shown.push('&');
+                shown.push_str(piece);
+                shown.push('-');
+            }
+        }
+        rest = left;
+    }
+    shown.push_str(rest);
+    shown
 }
 
 /// The folder of a `LIST` line.
@@ -343,6 +399,10 @@ impl Imap {
             if let Some(found) = number_after(&response.text, "[UIDNEXT") {
                 selected.uid_next = found;
             }
+            let exists = response.text.strip_suffix(" EXISTS");
+            if let Some(found) = exists.and_then(|line| line.strip_prefix("* ")) {
+                selected.exists = found.parse().unwrap_or(0);
+            }
         }
         Ok(selected)
     }
@@ -366,6 +426,7 @@ impl Imap {
         for (criterion, atom) in criteria.iter().zip(&atoms) {
             let (name, value) = match *criterion {
                 Criterion::Unseen => ("UNSEEN", None),
+                Criterion::Flagged => ("FLAGGED", None),
                 Criterion::After(_) | Criterion::Since(_) => (atom.as_str(), None),
                 Criterion::From(value) => ("FROM", Some(value)),
                 Criterion::Subject(value) => ("SUBJECT", Some(value)),
@@ -399,21 +460,79 @@ impl Imap {
         }
         let set: Vec<_> = uids.iter().map(u32::to_string).collect();
         let command = format!("UID FETCH {} (UID FLAGS {what})", set.join(","));
-        let responses = self.run(&[Arg::Plain(&command)]).await?;
+        self.fetched(&command).await
+    }
+
+    /// The messages a command that fetches brings, by their number.
+    async fn fetched(&mut self, command: &str) -> Result<Vec<Message>, MailError> {
+        let responses = self.run(&[Arg::Plain(command)]).await?;
         let mut messages: Vec<_> = responses
             .into_iter()
             .filter_map(|response| {
                 let uid = number_after(&response.text, "UID ")?;
                 let flags = response.text.split_once("FLAGS (");
-                let seen = flags
-                    .and_then(|(_, rest)| rest.split_once(')'))
-                    .is_some_and(|(flags, _)| flags.contains("\\Seen"));
+                let flags = flags.and_then(|(_, rest)| Some(rest.split_once(')')?.0));
+                let has = |flag: &str| flags.is_some_and(|flags| flags.contains(flag));
+                let (seen, flagged) = (has("\\Seen"), has("\\Flagged"));
                 let bytes = response.literals.into_iter().next()?;
-                Some(Message { uid, seen, bytes })
+                Some(Message {
+                    uid,
+                    seen,
+                    flagged,
+                    bytes,
+                })
             })
             .collect();
         messages.sort_unstable_by_key(|one| one.uid);
         Ok(messages)
+    }
+
+    /// The headers of the latest `most` messages of the open folder, the oldest first, found by
+    /// their place in it: a search of all of them would bring every number there is.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server does not answer.
+    pub async fn latest(&mut self, exists: u32, most: u32) -> Result<Vec<Message>, MailError> {
+        if exists == 0 || most == 0 {
+            return Ok(Vec::new());
+        }
+        let first = exists.saturating_sub(most - 1).max(1);
+        let command = format!("FETCH {first}:{exists} (UID FLAGS {HEADERS})");
+        self.fetched(&command).await
+    }
+
+    /// How much a folder holds, without opening it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such folder.
+    pub async fn status(&mut self, folder: &str) -> Result<Counted, MailError> {
+        let args = [
+            Arg::Plain("STATUS"),
+            Arg::Literal(folder.as_bytes()),
+            Arg::Plain("(MESSAGES UNSEEN)"),
+        ];
+        let responses = self.run(&args).await?;
+        let line = responses
+            .iter()
+            .find(|one| one.text.starts_with("* STATUS"));
+        let line = line.ok_or(MailError::Unreadable)?;
+        Ok(Counted {
+            messages: number_after(&line.text, "MESSAGES").unwrap_or(0),
+            unseen: number_after(&line.text, "UNSEEN").unwrap_or(0),
+        })
+    }
+
+    /// Gives a message of the open folder a star, or takes it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server does not take it.
+    pub async fn star(&mut self, uid: u32, on: bool) -> Result<(), MailError> {
+        let sign = if on { '+' } else { '-' };
+        let command = format!("UID STORE {uid} {sign}FLAGS.SILENT (\\Flagged)");
+        self.run(&[Arg::Plain(&command)]).await.map(drop)
     }
 
     /// The headers of these messages of the open folder, the oldest first. None is marked read.
@@ -569,6 +688,9 @@ mod tests {
             Some(4392)
         );
         assert_eq!(encoded("Trabalho & Família"), "Trabalho &- Fam&AO0-lia");
+        for name in ["Trabalho & Família", "Escola", "a-b", "Ações &-", "日本"] {
+            assert_eq!(decoded(&encoded(name)), name);
+        }
         for (line, name) in [
             (
                 r#"* LIST (\HasNoChildren \Sent) "/" "Itens enviados""#,

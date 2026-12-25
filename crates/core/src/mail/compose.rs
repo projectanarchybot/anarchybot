@@ -17,9 +17,9 @@ const BASE64_LINE: usize = 76;
 
 /// Who a message goes to or comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Mailbox {
-    pub(super) name: String,
-    pub(super) address: String,
+pub(crate) struct Mailbox {
+    pub(crate) name: String,
+    pub(crate) address: String,
 }
 
 fn wrong() -> CoreError {
@@ -27,7 +27,7 @@ fn wrong() -> CoreError {
 }
 
 /// An address alone, such as `ana@example.com`.
-pub(super) fn plain_address(typed: &str) -> Result<String, CoreError> {
+pub(crate) fn plain_address(typed: &str) -> Result<String, CoreError> {
     let typed = typed.trim();
     let forbidden = |one: char| !one.is_ascii_graphic() || "<>()[],;:\"\\".contains(one);
     let parts = typed
@@ -40,7 +40,7 @@ pub(super) fn plain_address(typed: &str) -> Result<String, CoreError> {
 }
 
 /// `ana@example.com` or `Ana <ana@example.com>`.
-pub(super) fn mailbox(typed: &str) -> Result<Mailbox, CoreError> {
+pub(crate) fn mailbox(typed: &str) -> Result<Mailbox, CoreError> {
     let typed = typed.trim();
     let (name, address) = match typed.strip_suffix('>').and_then(|one| one.rsplit_once('<')) {
         Some((name, address)) => (name.trim().trim_matches('"'), address),
@@ -109,17 +109,19 @@ pub(super) fn usable_id(id: &str) -> bool {
 
 /// What a message is made of.
 #[derive(Debug, Clone)]
-pub(super) struct Letter {
-    pub(super) from: Mailbox,
-    pub(super) to: Vec<Mailbox>,
-    pub(super) cc: Vec<Mailbox>,
-    pub(super) bcc: Vec<Mailbox>,
-    pub(super) subject: String,
-    pub(super) text: String,
-    pub(super) in_reply_to: Option<String>,
-    pub(super) references: Vec<String>,
+pub(crate) struct Letter {
+    pub(crate) from: Mailbox,
+    pub(crate) to: Vec<Mailbox>,
+    pub(crate) cc: Vec<Mailbox>,
+    pub(crate) bcc: Vec<Mailbox>,
+    pub(crate) subject: String,
+    pub(crate) text: String,
+    pub(crate) in_reply_to: Option<String>,
+    pub(crate) references: Vec<String>,
     /// The names and sizes of its files, which the person reads before it goes.
-    pub(super) files: Vec<(String, i64)>,
+    pub(crate) files: Vec<(String, i64)>,
+    /// The invitation that goes with the text, as iCalendar.
+    pub(crate) calendar: Option<String>,
 }
 
 /// The type a file is said to be of, by how its name ends.
@@ -174,17 +176,36 @@ fn encoded(message: &mut String, bytes: &[u8]) {
 }
 
 const TEXT_TYPE: &str = "text/plain; charset=utf-8";
+const INVITATION_TYPE: &str = "text/calendar; method=REQUEST; charset=utf-8";
+
+/// A part of a message of several, its bytes written as base64.
+fn piece(message: &mut String, more: &str, bytes: &[u8]) {
+    // Writing to a string never fails.
+    let _ = write!(message, "{more}Content-Transfer-Encoding: base64\r\n\r\n");
+    encoded(message, bytes);
+}
+
+/// The same words twice: as text and as the calendar a program of e-mail answers.
+fn invitation(mut message: String, boundary: &str, text: &str, calendar: &str) -> String {
+    for (kind, words) in [(TEXT_TYPE, text), (INVITATION_TYPE, calendar)] {
+        let more = format!("\r\n--{boundary}\r\nContent-Type: {kind}\r\n");
+        piece(&mut message, &more, words.as_bytes());
+    }
+    // Writing to a string never fails.
+    let _ = write!(message, "--{boundary}--\r\n");
+    message
+}
 
 impl Letter {
     /// Everyone it is delivered to.
-    pub(super) fn recipients(&self) -> Vec<String> {
+    pub(crate) fn recipients(&self) -> Vec<String> {
         let all = self.to.iter().chain(&self.cc).chain(&self.bcc);
         all.map(|one| one.address.clone()).collect()
     }
 
     /// The whole message as it goes, with lines that end in CRLF. The hidden recipients are only
     /// in the envelope. `files` are the names and bytes of what goes with it.
-    pub(super) fn message(
+    pub(crate) fn message(
         &self,
         message_id: &str,
         at: &ZonedDateTime,
@@ -220,6 +241,13 @@ impl Letter {
         let local = message_id.split('@').next().unwrap_or_default();
         let boundary = format!("=_{local}");
         let text = self.text.replace("\r\n", "\n").replace('\n', "\r\n");
+        if let Some(calendar) = &self.calendar {
+            header(
+                "Content-Type",
+                &format!("multipart/alternative;\r\n boundary=\"{boundary}\""),
+            );
+            return invitation(message, &boundary, &text, calendar);
+        }
         if files.is_empty() {
             header("Content-Type", TEXT_TYPE);
         } else {
@@ -228,11 +256,6 @@ impl Letter {
                 &format!("multipart/mixed;\r\n boundary=\"{boundary}\""),
             );
         }
-        let piece = |message: &mut String, more: &str, bytes: &[u8]| {
-            // Writing to a string never fails.
-            let _ = write!(message, "{more}Content-Transfer-Encoding: base64\r\n\r\n");
-            encoded(message, bytes);
-        };
         if files.is_empty() {
             piece(&mut message, "", text.as_bytes());
             return message;
@@ -311,6 +334,7 @@ mod tests {
             in_reply_to: Some("a@b".to_owned()),
             references: vec!["a@b".to_owned(), "x>\r\nBcc: z@z".to_owned()],
             files: Vec::new(),
+            calendar: None,
         })
     }
 

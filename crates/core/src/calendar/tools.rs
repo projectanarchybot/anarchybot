@@ -1,10 +1,13 @@
 //! The calendar as the agents reach it: finding events and free time, which only reads, and
 //! writing one, which always asks the person.
 
-use std::{fmt::Write, sync::Arc};
+use std::{
+    fmt::Write,
+    sync::{Arc, PoisonError},
+};
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::{AgentId, Cause, ConversationId, PersonId, StoreError, TurnId};
+use anarchy_store::{AgentId, CalendarId, Cause, ConversationId, PersonId, StoreError, TurnId};
 use anarchy_tools::{text::LEFT_OUT, unseen::in_page};
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
 use serde::Deserialize;
@@ -54,6 +57,7 @@ pub(crate) fn calendar_tools() -> Vec<OfferedTool> {
                 ("minutes", json!({"type": "integer"})),
                 ("after", text_property("HH:MM, default 08:00")),
                 ("before", text_property("HH:MM, default 20:00")),
+                ("person", text_property("Another's: only when free")),
             ],
             &["from"],
         ),
@@ -93,6 +97,7 @@ pub(crate) enum CalendarRequest {
         minutes: Option<u32>,
         after: Option<String>,
         before: Option<String>,
+        person: Option<String>,
     },
     #[serde(rename = "calendar_put")]
     Put(EventInput),
@@ -143,6 +148,44 @@ impl Diary {
     async fn person(&self) -> Result<PersonId, CoreError> {
         let nothing = "there is no calendar to reach here";
         asker_of(&self.inner, self.turn, nothing).await
+    }
+
+    /// The time another person has taken, as events that say nothing but when.
+    async fn taken_of(
+        &self,
+        asker: PersonId,
+        name: &str,
+        span: (i64, i64),
+    ) -> Result<Vec<CalendarEvent>, CoreError> {
+        let open = self.inner.store.free_busy_owners(asker.clone()).await?;
+        let names = self.inner.people.read();
+        let owner = names
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .find(|one| open.contains(&one.id) && one.name.eq_ignore_ascii_case(name.trim()))
+            .map(|one| one.id.clone());
+        let owner = owner.ok_or(CoreError::Invalid(
+            "that person does not tell you when they are free",
+        ))?;
+        let busy = self.inner.busy_of(asker, owner, span).await?;
+        Ok(busy
+            .into_iter()
+            .map(|one| CalendarEvent {
+                id: String::new(),
+                calendar_id: CalendarId::random(),
+                calendar: String::new(),
+                title: String::new(),
+                place: String::new(),
+                notes: String::new(),
+                start_at: one.from,
+                end_at: one.to,
+                day: None,
+                until: None,
+                repeats: false,
+                editable: false,
+                guests: Vec::new(),
+            })
+            .collect())
     }
 
     /// What a use that writes would write, when it can be done at all.
@@ -220,10 +263,14 @@ impl Diary {
                 minutes,
                 after,
                 before,
+                person: other,
             } => {
                 let to = to.unwrap_or_else(|| from.clone());
                 let (start, end) = days(&zone, &from, &to)?;
-                let events = self.inner.events_between(person, &zone, start, end).await?;
+                let events = match other {
+                    Some(name) => self.taken_of(person, &name, (start, end)).await?,
+                    None => self.inner.events_between(person, &zone, start, end).await?,
+                };
                 let hour = |text: Option<String>, usual: &str| {
                     let text = text.unwrap_or_else(|| usual.to_owned());
                     time_of_day(&text).ok_or(CoreError::Invalid("hours are HH:MM"))
@@ -389,7 +436,6 @@ fn free(
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::CalendarId;
     use anyhow::{Context, Result};
 
     use super::*;
@@ -417,6 +463,7 @@ mod tests {
                 until: None,
                 repeats: false,
                 editable: true,
+                guests: Vec::new(),
             })
         };
         let events = [

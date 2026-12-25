@@ -4,10 +4,13 @@
 mod arriving;
 mod compose;
 mod drafts;
+mod folders;
 mod machine;
 mod outbox;
 mod reading;
 mod received;
+mod replies;
+mod rules;
 mod sorting;
 mod sync;
 pub(crate) mod tools;
@@ -31,9 +34,13 @@ use zeroize::Zeroizing;
 use crate::{Core, CoreError, Event, Inner, named, vault::Secret};
 
 pub(crate) use arriving::InboxEnd;
+pub(crate) use compose::{Letter, Mailbox, plain_address};
 pub use drafts::DraftInput;
+pub use folders::{MailFolder, MailFolders};
+pub(crate) use reading::parser;
 pub use reading::{Contact, MailHead, MailList, MailMessage};
 pub use received::MailFile;
+pub use rules::{RuleInput, RuleShown};
 
 /// How long a connection that is not used is kept.
 const IDLE: Duration = Duration::from_secs(30);
@@ -332,7 +339,7 @@ impl Inner {
     }
 
     /// The accounts of a person, or the one they name by its id or name.
-    async fn mail_accounts_of(
+    pub(crate) async fn mail_accounts_of(
         &self,
         person: PersonId,
         named: Option<&str>,
@@ -446,7 +453,7 @@ impl Core {
         }
         let mut other = kept(other.trim().to_owned(), &account.other_address);
         if !other.is_empty() {
-            other = compose::plain_address(&other)?;
+            other = plain_address(&other)?;
         }
         let use_other = use_other && !other.is_empty();
         if use_other && !(account.use_other && other == account.other_address) {
@@ -483,7 +490,7 @@ impl Core {
         new: NewMailAccount,
     ) -> Result<(), CoreError> {
         let inner = &self.inner;
-        let address = compose::plain_address(&new.address)?;
+        let address = plain_address(&new.address)?;
         let (imap, smtp) = servers(&new)?;
         let user = new.user.as_deref().map(str::trim).unwrap_or_default();
         let user = if user.is_empty() { &address } else { user };

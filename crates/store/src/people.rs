@@ -492,6 +492,9 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM calendar_feeds WHERE person_id = ?1", [id])?;
     // Its drafts, what it waited for and what it moved go with it.
     connection.execute("DELETE FROM mail_accounts WHERE person_id = ?1", [id])?;
+    connection.execute("DELETE FROM mail_rules WHERE person_id = ?1", [id])?;
+    let sql = "DELETE FROM free_busy WHERE owner_id = ?1 OR viewer_id = ?1";
+    connection.execute(sql, [id])?;
     // And the access they gave to a password vault of theirs.
     connection.execute("DELETE FROM registrations WHERE owner = ?1", [id])?;
     connection.execute("DELETE FROM google_logins WHERE person_id = ?1", [id])?;

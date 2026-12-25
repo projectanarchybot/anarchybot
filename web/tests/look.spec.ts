@@ -656,6 +656,22 @@ function trustScreens(): Screen[] {
 const agendaLoaded = async (page: Page) => expect(page.getByRole('button', { name: /Dentista/ })).toBeVisible()
 const mailLoaded = async (page: Page) => expect(page.getByRole('link', { name: 'Correios', exact: true })).toBeVisible()
 
+const newRule = async (page: Page) => {
+  await press(page, 'Todas')
+  await press(page, 'Regras de separar')
+  await press(page, 'Nova regra')
+  const form = page.getByRole('dialog', { name: 'Nova regra' })
+  await form.getByLabel('Quando vier de').fill('escola')
+  await form.getByLabel('Com a palavra').focus()
+  await expect(form.getByText('dos últimos 30 dias')).toBeVisible()
+}
+
+const inviteToDentist = async (page: Page) => {
+  await press(page, /Dentista/)
+  await press(page, 'Convidar')
+  await expect(page.getByRole('dialog', { name: 'Convidar' }).getByRole('button', { name: 'Enviar convite' })).toBeVisible()
+}
+
 /** The sheet, its card and the last button, as the drawing of the deliveries has them. */
 function bookingScreens(): Screen[] {
   const path = '/?scene=booking#/conversa/recife'
@@ -1243,6 +1259,17 @@ const screens: Screen[] = [
   { name: 'celular-carta', path: '/?scene=life#/email/escola', size: phone, setup: atDrawingHour, prepare: appears('heading', 'Confirmação do passeio') },
   { name: 'agenda-marcar', path: '/?scene=life#/agenda', setup: atDrawingHour, prepare: opening('Marcar algo') },
   { name: 'correio-escrever', path: '/?scene=life#/email', setup: atDrawingHour, prepare: opening('Escrever') },
+  ...[
+    { name: '', size: undefined },
+    { name: 'celular-', size: phone },
+  ].flatMap(({ name, size }): Screen[] => [
+    { name: `${name}f458-pastas`, size, path: '/?scene=life#/email', setup: atDrawingHour, prepare: async (page) => press(page, 'Todas') },
+    { name: `${name}f459-regra`, size, path: '/?scene=life#/email', setup: atDrawingHour, prepare: newRule },
+    { name: `${name}f461-respostas`, size, path: '/?scene=life#/email/p.i.1.2', setup: atDrawingHour, prepare: async (page) => press(page, 'Respostas prontas') },
+    { name: `${name}f464-mes`, size, path: '/?scene=life#/agenda', setup: atDrawingHour, prepare: async (page) => page.getByRole('radio', { name: 'Mês' }).check() },
+    { name: `${name}f394-convite`, size, path: '/?scene=life#/agenda', setup: atDrawingHour, prepare: inviteToDentist },
+    { name: `${name}f465-livre`, size, path: house, setup: atDrawingHour, prepare: async (page) => press(page, 'Ver horário') },
+  ]),
   { name: 'celular-automacoes-frase', path: '/?scene=board#/automacoes/escola', size: phone, setup: atDrawingHour },
   { name: 'tablet-dia-rotinas', path: '/?scene=hours#/rotinas', size: tablet, setup: atDrawingHour },
   { name: 'tablet-dia-fluxos', path: '/?scene=paths#/fluxos/viagem', size: tablet, setup: atDrawingHour, prepare: choosingLastStep },

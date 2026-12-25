@@ -19,8 +19,14 @@ pub(super) const ARCHIVE: &str = "archive";
 /// What a server empties by itself.
 const EMPTIED: [&str; 2] = ["\\Trash", "\\Junk"];
 
+/// A folder name that can be typed: not empty, not long, and nothing a server reads as a pattern.
+pub(super) fn usable_folder(name: &str) -> bool {
+    (1..=LONGEST_FOLDER).contains(&name.chars().count())
+        && !name.contains(|one: char| one.is_control() || "*%".contains(one))
+}
+
 /// The folder of the archive, or the one the person names, made when there is none.
-async fn destination(imap: &mut Imap, to: &str) -> Result<String, CoreError> {
+pub(super) async fn destination(imap: &mut Imap, to: &str) -> Result<String, CoreError> {
     if to.eq_ignore_ascii_case(ARCHIVE) {
         // Some keep everything in one folder, and archiving is leaving the inbox.
         if let Some(found) = folder_for(imap, &["\\Archive", "\\All"]).await? {
@@ -49,9 +55,7 @@ impl Inner {
         to: &str,
     ) -> Result<(usize, Vec<(MailAccountId, MailMove)>), CoreError> {
         let to = to.trim();
-        let usable = (1..=LONGEST_FOLDER).contains(&to.chars().count())
-            && !to.contains(|one: char| one.is_control() || "*%".contains(one));
-        if !usable || ids.is_empty() || ids.len() > MOST_AT_ONCE {
+        if !usable_folder(to) || ids.is_empty() || ids.len() > MOST_AT_ONCE {
             return Err(CoreError::Invalid("these cannot be moved there"));
         }
         let mut references: Vec<_> = ids

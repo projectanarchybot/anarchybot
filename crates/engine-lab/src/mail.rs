@@ -30,6 +30,8 @@ const UID_VALIDITY: u32 = 7;
 struct Stored {
     uid: u32,
     seen: bool,
+    /// It has a star.
+    flagged: bool,
     /// With lines that end in CRLF.
     text: String,
 }
@@ -53,7 +55,12 @@ impl Kept {
         self.last_uid += 1;
         let uid = self.last_uid;
         let folder = self.folders.entry(folder.to_owned()).or_default();
-        folder.push(Stored { uid, seen, text });
+        folder.push(Stored {
+            uid,
+            seen,
+            flagged: false,
+            text,
+        });
     }
 }
 
@@ -87,6 +94,9 @@ async fn listen(kept: Shared, speaks: Speaks) -> Result<(u16, JoinHandle<()>)> {
     let port = listener.local_addr()?.port();
     let task = tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
+            // Each line is written alone; held back to be joined, each would cost a round trip
+            // that a real server does not.
+            stream.set_nodelay(true).ok();
             let kept = Arc::clone(&kept);
             tokio::spawn(async move {
                 let mut lines = Lines(BufReader::new(stream));
@@ -159,6 +169,15 @@ impl FakeMail {
     #[must_use]
     pub fn sent(&self) -> Vec<(Vec<String>, String)> {
         locked(&self.kept).sent.clone()
+    }
+
+    /// Puts many messages in a folder, at once.
+    pub fn fill(&self, folder: &str, count: u32, message: impl Fn(u32) -> String) {
+        let mut kept = locked(&self.kept);
+        for number in 0..count {
+            let text = message(number).replace('\n', "\r\n");
+            kept.add(folder, true, text);
+        }
     }
 
     /// From now on it takes a message and hangs up without a word.
@@ -271,9 +290,10 @@ fn respond(
             .collect(),
         "SELECT" | "EXAMINE" => {
             let name = literals.first()?;
-            kept.folders.get(name)?;
+            let exists = kept.folders.get(name)?.len();
             open.clone_from(name);
             vec![
+                format!("* {exists} EXISTS"),
                 format!("* OK [UIDVALIDITY {UID_VALIDITY}] numbered"),
                 format!("* OK [UIDNEXT {}] next", kept.last_uid + 1),
             ]
@@ -281,6 +301,30 @@ fn respond(
         "CREATE" => {
             kept.folders.entry(literals.first()?.clone()).or_default();
             Vec::new()
+        }
+        "STATUS" => {
+            let name = literals.first()?;
+            let folder = kept.folders.get(name)?;
+            let unseen = folder.iter().filter(|one| !one.seen).count();
+            let messages = folder.len();
+            vec![format!(
+                "* STATUS \"{name}\" (MESSAGES {messages} UNSEEN {unseen})"
+            )]
+        }
+        // By their place in the folder, the first being 1.
+        "FETCH" => {
+            let folder = kept.folders.get(open)?;
+            let (first, last) = words.get(1)?.split_once(':')?;
+            let first: usize = first.parse().ok()?;
+            let last: usize = last.parse().ok()?;
+            let some = folder.get(first.checked_sub(1)?..last.min(folder.len()))?;
+            let uids: Vec<_> = some.iter().map(|one| one.uid.to_string()).collect();
+            let uids = uids.join(",");
+            let asked: Vec<_> = ["UID", "FETCH", &uids]
+                .into_iter()
+                .chain(words.iter().skip(2).copied())
+                .collect();
+            fetch(some, &asked)?
         }
         "APPEND" => {
             let [folder, message] = literals else {
@@ -291,6 +335,15 @@ fn respond(
         }
         "UID" => match *words.get(1)? {
             "SEARCH" => vec![search(kept.folders.get(open)?, &words, literals)],
+            "STORE" => {
+                let uid = numbers(words.get(2)?);
+                let on = words.get(3)?.starts_with('+');
+                let folder = kept.folders.get_mut(open)?;
+                for one in folder.iter_mut().filter(|one| uid.contains(&one.uid)) {
+                    one.flagged = on;
+                }
+                Vec::new()
+            }
             "FETCH" => fetch(kept.folders.get(open)?, &words)?,
             "MOVE" => {
                 let uids = numbers(words.get(2)?);
@@ -300,9 +353,13 @@ fn respond(
                 let (moved, left): (Vec<_>, _) =
                     from.drain(..).partition(|one| uids.contains(&one.uid));
                 *from = left;
-                // Moved ones are numbered anew.
+                // Moved ones are numbered anew, and keep their star.
                 for one in moved {
                     kept.add(to, one.seen, one.text);
+                    let added = kept.folders.get_mut(to).and_then(|all| all.last_mut());
+                    if let Some(added) = added {
+                        added.flagged = one.flagged;
+                    }
                 }
                 Vec::new()
             }
@@ -346,6 +403,7 @@ fn search(folder: &[Stored], words: &[&str], literals: &[String]) -> String {
         };
         match *word {
             "UNSEEN" => found.retain(|one| !one.seen),
+            "FLAGGED" => found.retain(|one| one.flagged),
             "UID" => {
                 let first = words.next().and_then(|range| range.strip_suffix(":*"));
                 let first: u32 = first.and_then(|first| first.parse().ok()).unwrap_or(0);
@@ -465,14 +523,18 @@ fn fetch(folder: &[Stored], words: &[&str]) -> Option<Vec<String>> {
                 let told = structure(parsed.root_part());
                 return Some(format!("* 1 FETCH (UID {} BODYSTRUCTURE {told})", one.uid));
             }
+            let flags = [(one.seen, "\\Seen"), (one.flagged, "\\Flagged")];
+            let flags: Vec<_> = flags
+                .iter()
+                .filter_map(|(on, flag)| on.then_some(*flag))
+                .collect();
+            let flags = flags.join(" ");
             if !only_headers {
                 let told = pieces(&one.text, words)?;
-                let flags = if one.seen { "\\Seen" } else { "" };
                 return Some(format!("* 1 FETCH (UID {} FLAGS ({flags}){told})", one.uid));
             }
             let head = one.text.split("\r\n\r\n").next().unwrap_or_default();
             let body = format!("{head}\r\n\r\n");
-            let flags = if one.seen { "\\Seen" } else { "" };
             Some(format!(
                 "* 1 FETCH (UID {} FLAGS ({flags}) BODY[] {{{}}}\r\n{body})",
                 one.uid,

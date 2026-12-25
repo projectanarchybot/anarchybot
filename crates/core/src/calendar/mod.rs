@@ -3,7 +3,9 @@
 
 mod event;
 mod feed;
+mod free_busy;
 mod ical;
+mod invite;
 mod repeat;
 mod source;
 mod sync;
@@ -11,6 +13,8 @@ pub(crate) mod tools;
 mod write;
 mod zones;
 
+pub use free_busy::{Busy, FreeBusyChoices};
+pub use invite::Guest;
 pub use write::EventInput;
 
 use std::{
@@ -117,6 +121,9 @@ pub struct CalendarEvent {
     pub repeats: bool,
     /// Whether it may be changed here.
     pub editable: bool,
+    /// Who was invited from here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub guests: Vec<Guest>,
 }
 
 /// What a page of a day, a week or a month shows.
@@ -160,6 +167,7 @@ pub(crate) fn events_of(
                 until: one.last_day.map(|day| day.to_string()),
                 repeats: one.slot.is_some(),
                 editable: kept.kind == CalendarKind::Caldav,
+                guests: invite::guests(one.event),
             }
         })
         .collect()

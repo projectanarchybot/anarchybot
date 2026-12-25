@@ -469,26 +469,37 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::ItemHistory { .. }
         | Command::ItemLists
         | Command::KeepPage { .. }
+        | Command::InviteToEvent { .. }
         | Command::KeepRoutines { .. }
         | Command::LeaveOld { .. }
         | Command::Leaving
         | Command::LinkPage { .. }
         | Command::LivePage { .. }
         | Command::LivePages
+        | Command::MailRules
+        | Command::TryMailRule { .. }
         | Command::MailAccounts
+        | Command::MailFolders { .. }
+        | Command::StarMail { .. }
         | Command::MailAwaited
         | Command::MailDrafts
         | Command::MailList { .. }
         | Command::MailMessage { .. }
         | Command::MailSeen
+        | Command::SaveMailRule { .. }
+        | Command::RemoveMailRule { .. }
         | Command::UnsendMail { .. }
+        | Command::MailReplies { .. }
         | Command::SaveMailIdentity { .. }
         | Command::AttachMailFile { .. }
         | Command::RemoveMailDraftFile { .. }
         | Command::KeepMailFile { .. }
         | Command::Memory
+        | Command::FreeBusyChoices
+        | Command::SetFreeBusy { .. }
         | Command::MemoryFindings
         | Command::Money { .. }
+        | Command::FreeBusy { .. }
         | Command::MoveItem { .. }
         | Command::NewCalendarFeed
         | Command::NewCode
@@ -795,6 +806,10 @@ mod tests {
         "undoItem",
         "revealItemField",
         "removeCalendar",
+        "inviteToEvent",
+        "starMail",
+        "removeMailRule",
+        "mailReplies",
         "removeMailAccount",
         "mailMessage",
         "removeMailDraft",
@@ -863,6 +878,9 @@ mod tests {
         "automationRuns",
         "undoRun",
         "removePlace",
+        // Of a person of the house, whom the core asks whether they let the asker know.
+        "freeBusy",
+        "setFreeBusy",
         // Made anew.
         "createAgent",
         "addBot",

@@ -48,8 +48,8 @@ pub use fetch::{FetchError, Fetched, Fetcher, Login};
 pub use http::{Address, BadAddress, Http, provider, web_encryption};
 pub use keyed::{ByKey, KeyedProblem, KeyedRead, KeyedServer};
 pub use mail::{
-    Criterion, Endpoint, Envelope, Folder, Imap, MailError, Message as MailBytes, Part as MailPart,
-    Password, Selected, SignIn, Token, keeps_sent, known_servers, submit,
+    Counted, Criterion, Endpoint, Envelope, Folder, Imap, MailError, Message as MailBytes,
+    Part as MailPart, Password, Selected, SignIn, Token, keeps_sent, known_servers, submit,
 };
 pub use mcp::{McpError, McpServer, McpTool};
 pub use oauth::{

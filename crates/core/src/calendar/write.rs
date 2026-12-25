@@ -57,6 +57,23 @@ pub(super) struct Planned {
 }
 
 impl Planned {
+    /// A write that puts a calendar in the place of what was there, with nothing to show.
+    pub(super) fn replacing(
+        source: CalendarSource,
+        href: String,
+        etag: String,
+        calendar: Component,
+    ) -> Self {
+        Self {
+            source,
+            href,
+            etag: Some(etag),
+            before: None,
+            calendar: Some(calendar),
+            shown: String::new(),
+        }
+    }
+
     pub(super) fn source_id(&self) -> CalendarId {
         self.source.id.clone()
     }
@@ -116,7 +133,7 @@ fn typed(
 }
 
 /// When a component begins and ends, when it says.
-fn times_of(event: &Component, zone: &TimeZone) -> Option<(Moment, Moment)> {
+pub(super) fn times_of(event: &Component, zone: &TimeZone) -> Option<(Moment, Moment)> {
     let (start, ..) = moment(event, "DTSTART", zone)?;
     let calendar = Component {
         inner: vec![Component {
@@ -199,7 +216,7 @@ fn shown(what: &str, calendar: &str, event: &Component, zone: &TimeZone) -> Stri
 
 /// The id of an event shown: the number of its object and, for one of a repeating one, the moment
 /// it was to happen.
-fn parse_id(id: &str, zone: &TimeZone) -> Option<(i64, Option<Moment>)> {
+pub(super) fn parse_id(id: &str, zone: &TimeZone) -> Option<(i64, Option<Moment>)> {
     let (number, slot) = match id.split_once('-') {
         Some((number, slot)) => (number, Some(slot)),
         None => (id, None),

@@ -1131,6 +1131,15 @@ export class DemoServer implements Connection {
         if (question.type !== 'calendars' && question.type !== 'refreshCalendars') this.#lifeChanged('calendar')
         return calendars
       }
+      case 'freeBusyChoices':
+      case 'freeBusy':
+        return this.#life.invited(question)
+      case 'inviteToEvent':
+      case 'setFreeBusy': {
+        const answer = this.#life.invited(question)
+        this.#lifeChanged('calendar')
+        return answer
+      }
       case 'agenda':
         return { items: this.#board.dated(question.from, question.to), events: this.#life.eventsBetween(question.from, question.to) }
       case 'mailSeen':
@@ -1140,6 +1149,13 @@ export class DemoServer implements Connection {
       case 'removeMailAccount':
       case 'refreshMail':
       case 'mailList':
+      case 'mailFolders':
+      case 'starMail':
+      case 'mailRules':
+      case 'tryMailRule':
+      case 'saveMailRule':
+      case 'removeMailRule':
+      case 'mailReplies':
       case 'mailMessage':
       case 'mailDrafts':
       case 'putMailDraft':
@@ -1156,7 +1172,7 @@ export class DemoServer implements Connection {
       case 'removeMailDraftFile':
       case 'keepMailFile': {
         const answer = this.#life.mail(question)
-        if (!/^mail(Accounts|List|Message|Drafts|Awaited)$/.test(question.type)) this.#lifeChanged('mail')
+        if (!/^(mail(Accounts|List|Folders|Rules|Replies|Message|Drafts|Awaited)|tryMailRule)$/.test(question.type)) this.#lifeChanged('mail')
         return answer
       }
       case 'newCalendarFeed':

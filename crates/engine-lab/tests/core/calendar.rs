@@ -46,7 +46,7 @@ pub(super) fn feed(calendar: &FakeCalendar) -> NewCalendar {
     }
 }
 
-fn account(calendar: &FakeCalendar, password: &str) -> NewCalendar {
+pub(super) fn account(calendar: &FakeCalendar, password: &str) -> NewCalendar {
     NewCalendar {
         kind: CalendarKind::Caldav,
         address: Secret::new(calendar.account_address()),

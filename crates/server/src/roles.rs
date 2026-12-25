@@ -208,6 +208,17 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::KeepRoutines { .. }
         | Command::MoveConversation { .. }
         | Command::MailAwaited
+        | Command::MailFolders { .. }
+        | Command::StarMail { .. }
+        | Command::MailRules
+        | Command::TryMailRule { .. }
+        | Command::SaveMailRule { .. }
+        | Command::RemoveMailRule { .. }
+        | Command::MailReplies { .. }
+        | Command::InviteToEvent { .. }
+        | Command::FreeBusyChoices
+        | Command::SetFreeBusy { .. }
+        | Command::FreeBusy { .. }
         | Command::MailDrafts
         | Command::MailList { .. }
         | Command::MailMessage { .. }
@@ -505,7 +516,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 439);
+        assert_eq!(kinds.len(), 450);
         Ok(())
     }
 

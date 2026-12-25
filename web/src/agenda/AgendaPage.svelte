@@ -5,7 +5,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { roughNow } from '../lib/clock.svelte'
   import { startOfDay } from '../lib/format'
-  import { dateOf } from '../lib/page-format'
+  import { dateOf, monthTitle } from '../lib/page-format'
   import { latest } from '../lib/latest.svelte'
   import { t } from '../lib/page-texts'
   import type { Workspace } from '../lib/protocol'
@@ -21,14 +21,18 @@
   import IconButton from '../ui/IconButton.svelte'
   import Modal from '../ui/Modal.svelte'
   import { more } from '../ui/moreIcons'
+  import Segmented from '../ui/Segmented.svelte'
   import Calendars from './Calendars.svelte'
   import DayList from './DayList.svelte'
   import EventCard from './EventCard.svelte'
   import EventDialog from './EventDialog.svelte'
+  import InviteDialog from './InviteDialog.svelte'
+  import Month from './Month.svelte'
+  import MoveDialog from './MoveDialog.svelte'
   import Proposal from './Proposal.svelte'
   import Week from './Week.svelte'
-  import { weekTitle } from './when'
-  import { calendarTone, entriesOf, mondayOf, proposalOf, weekDays, type Entry } from './week'
+  import { clockOf, dayTitle, weekTitle } from './when'
+  import { calendarTone, entriesOf, mondayOf, monthDays, monthStart, proposalOf, weekDays, type Entry } from './week'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -45,12 +49,30 @@
   const itemsRev = $derived(workspace.itemsRev)
   const linked = $derived(app.linked.calendar)
 
-  let weeks = $state(0)
-  const monday = $derived(mondayOf(roughNow(), weeks))
-  const days = $derived(weekDays(monday))
-  /** The day the list of a phone begins at: today, or the Monday of another week. */
+  let view = $state<'day' | 'week' | 'month'>('week')
+  /** How many days, weeks or months from now what is shown is. */
+  let turned = $state(0)
+  const monday = $derived(mondayOf(roughNow(), view === 'week' ? turned : 0))
+  const month = $derived(monthStart(roughNow(), view === 'month' ? turned : 0))
+  const days = $derived.by(() => {
+    if (view === 'month') return monthDays(month)
+    if (view === 'week') return weekDays(monday)
+    return [new Date(startOfDay(roughNow())).setDate(new Date(roughNow()).getDate() + turned)]
+  })
+  /** The day chosen on a list or a month: where the list of a phone begins, and where something new is put. */
   let from = $state<number>()
-  const listedFrom = $derived(from !== undefined && days.includes(from) ? from : weeks === 0 ? startOfDay(roughNow()) : monday)
+  const listedFrom = $derived(from !== undefined && days.includes(from) ? from : turned === 0 ? startOfDay(roughNow()) : view === 'month' ? month : days[0]!)
+  const title = $derived.by(() => {
+    if (view === 'month') return monthTitle(new Date(month), roughNow())
+    return view === 'week' ? weekTitle(days[0]!, days[6]!) : dayTitle(days[0]!)
+  })
+  const steps = $derived(
+    {
+      day: [t.agendaPage.previousDay, t.agendaPage.nextDay],
+      week: [t.agendaPage.previous, t.agendaPage.next],
+      month: [t.agendaPage.previousMonth, t.agendaPage.nextMonth],
+    }[view] as [string, string],
+  )
 
   const calendars = latest(() => {
     void calendarRev
@@ -60,7 +82,7 @@
     void calendarRev
     void itemsRev
     if (!linked) return undefined
-    const [first, last] = [dateOf(days[0]!), dateOf(days[6]!)]
+    const [first, last] = [dateOf(days[0]!), dateOf(days.at(-1)!)]
     return () => app.ask({ type: 'agenda', from: first, to: last })
   })
 
@@ -82,6 +104,9 @@
   /** `null` is something new. */
   let writing = $state.raw<Entry | null>()
   let removing = $state.raw<Entry>()
+  let moving = $state.raw<Entry>()
+  let inviting = $state<string>()
+  const invited = $derived(entries.find((one) => one.id === inviting)?.event)
   /** A calendar was just linked, and what bots can do with it is offered this once. */
   let offering = $state(false)
 
@@ -111,18 +136,82 @@
   }
 
   function turn(by: number) {
-    weeks += by
+    turned += by
     from = undefined
+  }
+
+  function look(next: typeof view) {
+    view = next
+    turned = 0
+    from = undefined
+  }
+
+  /** It keeps its hours and how long it lasts. */
+  async function move(entry: Entry, day: string) {
+    moving = undefined
+    if (day === entry.day) return
+    const at = entry.allDay ? day : `${day}T${clockOf(entry.startAt)}`
+    const { item } = entry
+    const question = item
+      ? { type: 'saveItem' as const, item: { id: item.id, version: item.version, title: item.title, date: at } }
+      : { type: 'putEvent' as const, event: { id: entry.event!.id, start: at } }
+    await changing.run(() => app.ask(question))
   }
 </script>
 
 {#snippet card(entry: Entry)}
   {const change = $derived(canChange(entry))}
-  <EventCard {entry} onchange={change ? () => (writing = entry) : undefined} onremove={change ? () => (removing = entry) : undefined} />
+  <EventCard
+    {entry}
+    onchange={change ? () => (writing = entry) : undefined}
+    onremove={change ? () => (removing = entry) : undefined}
+    oninvite={change && entry.event && !entry.event.repeats ? () => (inviting = entry.id) : undefined}
+  />
 {/snippet}
 
 {#snippet failures()}
   {#if answer.failure || changing.failure}<Alert>{answer.failure ?? changing.failure}</Alert>{/if}
+{/snippet}
+
+{#snippet stepper()}
+  <IconButton icon="chevronLeft" label={steps[0]} size={44} look="outline" onclick={() => turn(-1)} />
+  <span class="text-15 font-semibold" aria-live="polite">{title}</span>
+  <IconButton icon={more.chevronRight} label={steps[1]} size={44} look="outline" onclick={() => turn(1)} />
+{/snippet}
+
+{#snippet views()}
+  <div class="flex flex-none">
+    <Segmented
+      label={t.agendaPage.views.label}
+      options={(['day', 'week', 'month'] as const).map((value) => ({ value, label: t.agendaPage.views[value] }))}
+      bind:value={() => view, look}
+    />
+  </div>
+{/snippet}
+
+{#snippet asked()}
+  {#each proposals as { request, proposed } (request.approval.id)}<Proposal {request} {proposed} />{/each}
+{/snippet}
+
+{#snippet grid()}
+  <Week {days} {entries} proposals={proposals.map((one) => one.proposed)} chosen={chosenId} onchoose={open} />
+{/snippet}
+
+{#snippet monthly()}
+  <Month
+    {days}
+    {month}
+    {entries}
+    picked={listedFrom}
+    onpick={(day) => (from = day)}
+    onchoose={open}
+    movable={canChange}
+    ondrop={(id, day) => {
+      const entry = entries.find((one) => one.id === id)
+      if (entry) void move(entry, day)
+    }}
+    onmove={(entry) => (moving = entry)}
+  />
 {/snippet}
 
 {#snippet actions()}
@@ -130,9 +219,7 @@
     {#if app.participates}<IconButton icon="plus" label={t.agendaPage.add} size={44} look="strong" onclick={() => (writing = null)} />{/if}
   {:else}
     <div class="flex items-center gap-3">
-      <IconButton icon="chevronLeft" label={t.agendaPage.previous} size={44} look="outline" onclick={() => turn(-1)} />
-      <span class="text-15 font-semibold" aria-live="polite">{weekTitle(days[0]!, days[6]!)}</span>
-      <IconButton icon={more.chevronRight} label={t.agendaPage.next} size={44} look="outline" onclick={() => turn(1)} />
+      {@render stepper()}
       {#if app.participates && !wide.current}
         <IconButton icon="plus" label={t.agendaPage.add} size={44} look="strong" onclick={() => (writing = null)} />
       {:else if app.participates}
@@ -151,9 +238,20 @@
   <SectionPage app="agenda" back={APPS} aside={actions}>
     <div class="flex flex-col gap-3.5">
       {@render failures()}
-      <DayList {days} {entries} from={listedFrom} onfrom={(day) => (from = day)} onchoose={(id) => (chosenId = id)} onweek={turn}>
-        {#each proposals as { request, proposed } (request.approval.id)}<Proposal {request} {proposed} />{/each}
-      </DayList>
+      {@render views()}
+      {#if view === 'week'}
+        <DayList {days} {entries} from={listedFrom} onfrom={(day) => (from = day)} onchoose={(id) => (chosenId = id)} onweek={turn}>
+          {@render asked()}
+        </DayList>
+      {:else}
+        <div class="flex items-center justify-between gap-2">{@render stepper()}</div>
+        {@render asked()}
+        {#if view === 'month'}
+          {@render monthly()}
+        {:else}
+          <div class="flex h-[60vh] flex-col">{@render grid()}</div>
+        {/if}
+      {/if}
       <Calendars calendars={list} {hidden} ours={OURS} onshow={show} />
     </div>
   </SectionPage>
@@ -161,14 +259,19 @@
   <SectionPage app="agenda" note={wide.current ? undefined : ''} aside={actions} close>
     <div class="flex h-full flex-col gap-2">
       {@render failures()}
-      <Week {days} {entries} proposals={proposals.map((one) => one.proposed)} chosen={chosenId} onchoose={open} />
+      <div class="flex flex-none mid:justify-center">{@render views()}</div>
+      {#if view === 'month'}
+        {@render monthly()}
+      {:else}
+        {@render grid()}
+      {/if}
     </div>
   </SectionPage>
   {#if offering}
     <LinkedOffers app="agenda" {workspace} class="w-72 wide:w-90" ondone={() => (offering = false)} />
   {:else}
     <aside class="flex min-h-0 w-72 flex-none flex-col gap-3 overflow-y-auto wide:w-90" aria-label={t.agendaPage.details}>
-      {#each proposals as { request, proposed } (request.approval.id)}<Proposal {request} {proposed} />{/each}
+      {@render asked()}
       {#if chosen}
         <div class="flex-none rounded-[24px] surface p-4.5">{@render card(chosen)}</div>
       {/if}
@@ -193,6 +296,15 @@
 
 {#if writing !== undefined}
   <EventDialog calendars={list} entry={writing ?? undefined} day={dateOf(listedFrom)} onclose={() => (writing = undefined)} />
+{/if}
+
+{#if moving}
+  {const entry = $derived(moving)}
+  <MoveDialog {entry} onclose={() => (moving = undefined)} onsave={(day) => void move(entry, day)} />
+{/if}
+
+{#if invited}
+  <InviteDialog event={invited} onclose={() => (inviting = undefined)} />
 {/if}
 
 {#if removing}

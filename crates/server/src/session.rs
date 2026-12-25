@@ -1582,9 +1582,54 @@ impl Session {
                 account,
                 sent,
                 unread,
+                folder,
+                starred,
             } => {
-                let list = core.mail_list(self.who.person.clone(), account, sent, unread);
-                return Ok(Some(Payload::Mail(list.await?)));
+                let person = self.who.person.clone();
+                let list = if starred || folder.is_some() {
+                    core.mail_in(person, account, folder, starred).await?
+                } else {
+                    core.mail_list(person, account, sent, unread).await?
+                };
+                return Ok(Some(Payload::Mail(list)));
+            }
+            Command::MailFolders { account } => {
+                let folders = core.mail_folders(self.who.person.clone(), account).await?;
+                return Ok(Some(Payload::MailFolders(folders)));
+            }
+            Command::StarMail { id, on } => {
+                core.star_mail(self.who.person.clone(), &id, on).await?;
+            }
+            Command::MailRules => return self.mail_rules().await,
+            Command::TryMailRule { rule } => {
+                let count = core.try_mail_rule(self.who.person.clone(), rule).await?;
+                return Ok(Some(Payload::MailRuleCount(count)));
+            }
+            Command::SaveMailRule { rule } => {
+                core.add_mail_rule(self.who.person.clone(), rule).await?;
+                return self.mail_rules().await;
+            }
+            Command::RemoveMailRule { id } => {
+                core.remove_mail_rule(self.who.person.clone(), id).await?;
+                return self.mail_rules().await;
+            }
+            Command::MailReplies { id } => {
+                let replies = core.mail_replies(self.who.person.clone(), &id).await?;
+                return Ok(Some(Payload::MailReplies(replies)));
+            }
+            Command::InviteToEvent { id, guests } => {
+                core.invite_to_event(self.who.person.clone(), &id, &guests)
+                    .await?;
+            }
+            Command::FreeBusyChoices => return self.free_busy_choices().await,
+            Command::SetFreeBusy { person, on } => {
+                core.set_free_busy(self.who.person.clone(), person, on)
+                    .await?;
+                return self.free_busy_choices().await;
+            }
+            Command::FreeBusy { person, day } => {
+                let busy = core.free_busy(self.who.person.clone(), person, &day);
+                return Ok(Some(Payload::Busy(busy.await?)));
             }
             Command::MailMessage { id } => {
                 let message = core.mail_message(self.who.person.clone(), &id).await?;
@@ -2158,6 +2203,16 @@ impl Session {
     async fn mail_accounts(&self) -> Result<Option<Payload>, CoreError> {
         let accounts = self.app.core.mail_accounts(self.who.person.clone()).await?;
         Ok(Some(Payload::MailAccounts(accounts)))
+    }
+
+    async fn mail_rules(&self) -> Result<Option<Payload>, CoreError> {
+        let rules = self.app.core.mail_rules(self.who.person.clone()).await?;
+        Ok(Some(Payload::MailRules(rules)))
+    }
+
+    async fn free_busy_choices(&self) -> Result<Option<Payload>, CoreError> {
+        let choices = self.app.core.free_busy_choices(self.who.person.clone());
+        Ok(Some(Payload::FreeBusyChoices(choices.await?)))
     }
 
     async fn mail_drafts(&self) -> Result<Option<Payload>, CoreError> {
