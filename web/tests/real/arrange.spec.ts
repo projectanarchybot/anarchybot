@@ -29,7 +29,7 @@ test('what is pinned in one tab is seen in the other, and a move asked in words 
   await botList(page).getByRole('link', { name: /^Lia/ }).click()
   // The first turn reads the greeting too; after it a message is read by itself.
   await say(page, 'echo oi')
-  await expect(page.locator('article').last()).toContainText('echo oi </message>')
+  await expect(page.locator('article').last()).toContainText(/echo oi\s*<\/message>/)
   await say(page, 'tool settings_change {"what":"pin","to":"on","which":"Nina"}')
   await expect(page.getByText('Era o terceiro da lista')).toBeVisible()
   await inOrder(botList(other), ['Lia', 'Tobias', 'Nina'])

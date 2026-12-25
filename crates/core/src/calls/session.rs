@@ -438,7 +438,8 @@ impl Session {
             .find(|(number, _)| *number == self.heard)
             .map(|(_, text)| text.clone());
         self.inner.calls.interrupted(&self.id, heard);
-        if self.working {
+        // One that waits for a yes has nothing to stop: stopping it would drop what it asked.
+        if self.working && self.asked.is_none() {
             let (conversation, agent) = (self.conversation_id.clone(), self.agent_id.clone());
             // Speaking over it stops what it says, not what it left to be done beside.
             let stopped = match self.sitting {
