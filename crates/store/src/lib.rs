@@ -57,6 +57,7 @@ mod hidden_words;
 mod items;
 mod kept_servers;
 mod limits;
+mod line;
 mod listening;
 mod live_pages;
 mod logins;
@@ -121,7 +122,7 @@ use std::{
     ffi::OsString,
     fs::{File, TryLockError},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -232,7 +233,8 @@ pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;
 pub use routines::{
-    Check, Fired, Firing, Routine, RoutineModel, RoutinePlan, RoutineRun, Rules, Unattended, When,
+    Check, Fired, Firing, MOST_MINUTES, Routine, RoutineModel, RoutinePlan, RoutineRun, Rules,
+    Unattended, When,
 };
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Transcript, Within};
@@ -257,7 +259,7 @@ pub use teams::{Linked, NewTeam, Team};
 pub use tidying::{Finding, Matched, NewFinding, Sentence, Side, TidyEvery, Verdict};
 pub use transcript::Written;
 pub use trust::{Area, Level, Reach, Rule, Trust};
-pub use turns::Next;
+pub use turns::{ASK_AFTER_MS, Next};
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, AnswerTimes, Answered, Approval,
     ApprovalId, AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind,
@@ -293,6 +295,7 @@ pub struct Store {
     readers: Arc<Readers>,
     /// The words hidden, read at once by all that shows text.
     hidden: hidden_words::Hidden,
+    served: Arc<Mutex<line::Served>>,
 }
 
 impl Store {
@@ -321,6 +324,7 @@ impl Store {
             hidden,
             writer: Writer::start(connection, guard)?,
             readers: Arc::new(Readers::new(path.to_owned())),
+            served: Arc::default(),
         })
     }
 

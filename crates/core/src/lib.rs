@@ -92,6 +92,7 @@ mod recipes;
 mod repeating;
 mod reports;
 mod resting;
+mod rounds;
 mod routines;
 mod second_look;
 mod secrets;

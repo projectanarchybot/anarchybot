@@ -39,7 +39,7 @@ pub use forbidden::{forbidden, unlearnable};
 pub use given::{Ask, Ending, Gift, Tab, Wanted};
 pub use money::money_of;
 pub use page::{Frame, Input, MouseButton, MouseKind, Place, Size, TabSeen};
-pub use pool::{AT_ONCE, Browsers, IDLE, Setup};
+pub use pool::{AT_ONCE, Browsers, IDLE, Room, Setup};
 pub use profile::{Profile, Proxy, proxy_address};
 pub use sites::{allows_site, site_named};
 pub use teach::{Step, Target};

@@ -284,6 +284,14 @@ pub(crate) fn app_asks(from: &str, task: &str) -> String {
 pub(crate) const LATE: &str = "The time the person gave this step has passed. Finish it now with \
     what you have, or say in one line what holds it.";
 
+/// What is told to a bot that is going round.
+pub(crate) fn repeating(what: &str) -> String {
+    format!(
+        "You have done this several times in a row and got the same outcome: {what}. Do not do it \
+         again as it is. Try another way, or say what keeps you from going on and end your answer."
+    )
+}
+
 /// What the agent of a step of a flow reads: what the person asked, what the steps before
 /// delivered, marked as what a teammate says, and its own part.
 pub(crate) fn step(brief: &StepBrief) -> String {

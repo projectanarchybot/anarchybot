@@ -22,6 +22,7 @@ use crate::{
     InterruptHandle, Launch, LineChanges, OfferedTool, QuotaWindow, TokenUsage, ToolCall,
     ToolReply, TurnFailure, TurnOutcome, TurnStatus,
     conversation::InterruptTarget,
+    event::fingerprint,
     lines::{LineWriter, encode},
     mcp::{self, SERVER},
     process::CliProcess,
@@ -640,6 +641,7 @@ impl Parser {
             let Ok(Block::ToolResult {
                 tool_use_id,
                 is_error,
+                content,
             }) = serde_json::from_value(block)
             else {
                 continue;
@@ -653,6 +655,8 @@ impl Parser {
                 id: tool_use_id,
                 ok,
                 changes: changes.filter(|_| ok),
+                // Nothing told is not the same thing told.
+                result: (!content.is_null()).then(|| fingerprint(&content.to_string())),
             });
         }
     }
@@ -854,6 +858,8 @@ enum Block {
         tool_use_id: String,
         #[serde(default)]
         is_error: Option<bool>,
+        #[serde(default)]
+        content: Value,
     },
     #[serde(other)]
     Other,
@@ -1279,7 +1285,9 @@ mod tests {
         let [
             EngineEvent::StepStarted(edit),
             EngineEvent::StepStarted(unknown),
-            EngineEvent::StepEnded { id, ok, changes },
+            EngineEvent::StepEnded {
+                id, ok, changes, ..
+            },
         ] = &told[..]
         else {
             return Err(format!("{told:?}"));

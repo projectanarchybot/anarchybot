@@ -530,6 +530,8 @@ fn why(went: &Went, name: &str) -> String {
                 FailureKind::Silent => "stopped answering",
                 FailureKind::Unasked => "acted without asking, and was stopped",
                 FailureKind::Off => "cannot answer: what it works with is switched off",
+                FailureKind::Overtime => "took more than the time it had",
+                FailureKind::Repeating => "kept repeating the same step",
                 FailureKind::ServerStopped | FailureKind::Kept | FailureKind::Other => "failed",
             };
             format!("{name} {what}, and did not answer.")

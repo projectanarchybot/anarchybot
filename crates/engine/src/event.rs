@@ -1,3 +1,5 @@
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use crate::{LineChanges, ToolCall};
 
 /// Something that happened during a turn, in the order the engine reported it.
@@ -17,6 +19,9 @@ pub enum EngineEvent {
         id: String,
         ok: bool,
         changes: Option<LineChanges>,
+        /// A mark of what came back, the same for the same outcome. Absent when the engine
+        /// does not tell what did.
+        result: Option<u64>,
     },
     /// A tool changed something with no request for it.
     Unasked(ToolCall),
@@ -123,4 +128,11 @@ pub struct AccountLimits {
     /// The name the provider gives to what the person pays for.
     pub plan: Option<String>,
     pub windows: Vec<QuotaWindow>,
+}
+
+/// The mark of what came back from a use of a tool, which tells it apart without keeping it.
+pub(crate) fn fingerprint(result: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    result.hash(&mut hasher);
+    hasher.finish()
 }

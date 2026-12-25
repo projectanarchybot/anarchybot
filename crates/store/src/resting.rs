@@ -21,6 +21,11 @@ const ASKED: &str = "FROM sessions s INDEXED BY sessions_asked_to_summarize
         WHERE conversation_id = s.conversation_id
             AND state IN ('queued', 'running', 'waiting', 'paused'))";
 
+/// How long one that was left for later is left.
+const LOOK_AGAIN_MS: i64 = 60_000;
+/// The part of a limit past which nothing is summarized unasked.
+const NEAR_LIMIT: f64 = 0.9;
+
 /// A session of a conversation, taken to be summarized or to be copied.
 #[derive(Debug)]
 pub struct Resting {
@@ -117,7 +122,8 @@ impl Store {
     /// Takes a summary that was asked for, or the conversation that rested the longest, once:
     /// whatever happens to the summary, it is not tried again before the conversation goes on.
     /// Nothing is given when someone works or waits in it, a limit keeps the agent from
-    /// spending, or, of one nobody asked for, when it is too late.
+    /// spending, or, of one nobody asked for, when it is too late or a limit is near. One nobody
+    /// asked for is left for later while something waits for a place, or for its account.
     ///
     /// # Errors
     ///
@@ -135,6 +141,11 @@ impl Store {
             if let Some((conversation_id, agent_id)) = asked {
                 return resting(connection, conversation_id, agent_id, at, Looked::Asked);
             }
+            let sql = "UPDATE sessions SET quiet_at = ?1 + ?2
+                WHERE quiet_at <= ?1 AND (EXISTS (SELECT 1 FROM turns WHERE state = 'queued')
+                    OR EXISTS (SELECT 1 FROM turns t
+                        WHERE t.state = 'paused' AND t.account = sessions.account))";
+            connection.execute(sql, [at, LOOK_AGAIN_MS])?;
             let sql = "UPDATE sessions SET quiet_at = NULL
                 WHERE (conversation_id, agent_id) = (SELECT conversation_id, agent_id
                     FROM sessions INDEXED BY sessions_to_summarize
@@ -314,8 +325,10 @@ fn resting(
     let fits = matches!(&via, Via::Account(one)
         if one.id.as_str() == account && (late.is_none() || one.key.is_none()));
     // A question apart is of a moment: what keeps a turn from starting was looked at before.
+    // One nobody asked for is not worth what is left of a limit that is near.
+    let part = if late.is_some() { NEAR_LIMIT } else { 1.0 };
     let held = !apart
-        && (spending::over(connection, Some(&agent_id), at)?.is_some()
+        && (spending::reached(connection, Some(&agent_id), at, part)?.is_some()
             || limits::held(connection, &conversation_id, &agent_id, at)?.is_some());
     if !fits || held {
         return Ok(None);

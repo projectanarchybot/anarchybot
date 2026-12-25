@@ -8,7 +8,9 @@ use std::{
     time::Duration,
 };
 
-use anarchy_browser::{Browsers, IDLE, LocalPorts, Profile, Proxy, Request, Setup, Use, Viewer};
+use anarchy_browser::{
+    Browsers, IDLE, LocalPorts, Profile, Proxy, Request, Room, Setup, Use, Viewer,
+};
 use anarchy_engine::{Deed, LastPress, Needs, ToolReply};
 use anarchy_store::{
     AgentId, Answer, BrowserProfile, ConversationId, Language, Paired, PersonId, ProfileId,
@@ -72,6 +74,8 @@ impl Browsing {
             closed: self.closed_hosts,
             ports,
             idle: self.idle,
+            // The one place the memory of the machine is read for this.
+            room: Room::of(anarchy_platform::machine::memory_left),
         }))
     }
 }
@@ -127,6 +131,22 @@ impl BrowserOf {
 }
 
 impl Inner {
+    /// Closes what was left alone, and with little memory left in the machine what is at rest.
+    pub(crate) async fn tidy_browsers(&self) {
+        self.browsers.tidy().await;
+        match self.store.waiting_requests().await {
+            Ok(waiting) => {
+                let asking = waiting
+                    .into_iter()
+                    .map(|one| one.conversation_id.to_string())
+                    .collect();
+                self.browsers.make_room(&asking).await;
+            }
+            // Without knowing what waits for the person, nothing is closed for room.
+            Err(error) => log("could not read what waits for the person", &error),
+        }
+    }
+
     /// The name under which the browser keeps the profile of a bot for one person.
     pub(crate) async fn browser_profile(
         &self,

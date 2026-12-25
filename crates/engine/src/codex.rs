@@ -697,9 +697,16 @@ impl CodexConversation {
                     item => item.started().map(EngineEvent::StepStarted),
                 }
             }
-            NoteKind::ItemEnded(item) => item
-                .ended()
-                .map(|(id, ok, changes)| EngineEvent::StepEnded { id, ok, changes }),
+            NoteKind::ItemEnded(item) => {
+                let result = item.result();
+                item.ended()
+                    .map(|(id, ok, changes)| EngineEvent::StepEnded {
+                        id,
+                        ok,
+                        changes,
+                        result,
+                    })
+            }
             NoteKind::Asked { id, ask } => Some(self.asked(id, ask)),
             NoteKind::Ended(turn) => {
                 let status = match turn.status.as_str() {

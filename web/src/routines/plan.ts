@@ -5,11 +5,11 @@ import type { Routine, RoutinePlan, When, Workspace } from '../lib/protocol'
  * A plan with a place for each rule, so that one turned on and off again leaves it as it was:
  * what is absent is not sent.
  */
-export const withRules = (plan: RoutinePlan): RoutinePlan => ({ ...plan, until: plan.until, onlyNews: plan.onlyNews, check: plan.check, watch: plan.watch, model: plan.model })
+export const withRules = (plan: RoutinePlan): RoutinePlan => ({ ...plan, until: plan.until, onlyNews: plan.onlyNews, check: plan.check, watch: plan.watch, model: plan.model, maxMinutes: plan.maxMinutes })
 
 /** What of a routine the person decides, as it is sent back. */
-export function planOf({ id, name, agentId, flowId, task, on, when, zone, where, until, onlyNews, ring, check, watch, model }: Routine): RoutinePlan {
-  const rules = { ...(until && { until }), ...(onlyNews && { onlyNews }), ...(ring && { ring }), ...(check && { check }), ...(watch && { watch }), ...(model && { model }) }
+export function planOf({ id, name, agentId, flowId, task, on, when, zone, where, until, onlyNews, ring, check, watch, model, maxMinutes }: Routine): RoutinePlan {
+  const rules = { ...(until && { until }), ...(onlyNews && { onlyNews }), ...(ring && { ring }), ...(check && { check }), ...(watch && { watch }), ...(model && { model }), ...(maxMinutes && { maxMinutes }) }
   return { id, name, agentId, ...(flowId && { flowId }), task, on, when, zone, where, ...rules }
 }
 

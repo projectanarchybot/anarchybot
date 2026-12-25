@@ -30,6 +30,8 @@ const LONGEST_NAME: usize = 80;
 /// Shorter intervals would spend without anyone noticing.
 const SHORTEST_INTERVAL: u32 = 5;
 const LONGEST_INTERVAL: u32 = 31 * 24 * 60;
+/// The most minutes a routine may give a run of it.
+pub(crate) const LONGEST_RUN: u32 = 600;
 const LONGEST_DELIVERY: usize = 200;
 /// Stands in for the secret of a routine that does not exist, so that the answer takes as long.
 const NOBODY: &str = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -730,6 +732,12 @@ pub(crate) fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), 
     }
     if plan.task.trim().is_empty() || plan.task.chars().count() > LONGEST_TASK {
         return Err(CoreError::Invalid("say what to do, in fewer words"));
+    }
+    let most = plan.rules.max_minutes;
+    if most.is_some_and(|most| !(1..=LONGEST_RUN).contains(&most)) {
+        return Err(CoreError::Invalid(
+            "a run may take from 1 minute to 10 hours",
+        ));
     }
     let possible = match &mut plan.when {
         When::Call => true,

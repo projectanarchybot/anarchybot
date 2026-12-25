@@ -88,7 +88,8 @@ export function describe(
         activity.resetsAt === undefined
           ? t.pill.failure[activity.kind](engineName(agent, workspace), activity.message)
           : t.pill.limitBackAt(comingAt(activity.resetsAt, now()))
-      return { title: t.pill.failed(name), detail }
+      // One that went round had already answered part of it.
+      return { title: (activity.kind === 'repeating' ? t.pill.stopped : t.pill.failed)(name), detail }
     }
     case 'limit': {
       const ofMonth = activity.of === 'all' ? t.pill.limitOfAll : t.pill.limit

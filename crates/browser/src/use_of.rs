@@ -84,7 +84,14 @@ impl Browsers {
             return found;
         }
         let window = self.window(&using.conversation);
-        let shown = window.shown_to(using);
+        let mut shown = window.shown_to(using);
+        if shown.is_none() && using.request.deed() != Deed::Open {
+            // It cannot be judged without the page: one closed to make room is opened again.
+            match self.come_back(&window, using).await {
+                Ok(back) => shown = back,
+                Err(error) => tracing::warn!(%error, "could not open a page again"),
+            }
+        }
         if let Some(shown) = &shown
             && !window.is_held()
         {
@@ -135,7 +142,10 @@ impl Browsers {
         let shown = match window.shown_to(using) {
             Some(shown) => shown,
             None if deed == Deed::Open => self.open_window(window, using).await?,
-            None => return Ok(Done::failed(NO_PAGE)),
+            None => match self.come_back(window, using).await? {
+                Some(shown) => shown,
+                None => return Ok(Done::failed(NO_PAGE)),
+            },
         };
         let leaves = matches!(deed, Deed::Open | Deed::Back | Deed::Picture);
         if (leaves || deed.changes()) && window.asks_proof(&shown.page) {
@@ -234,6 +244,20 @@ impl Browsers {
         };
         window.end(done.ok, mark);
         Ok(done)
+    }
+
+    /// Opens again where it was a page whose browser was closed to make room.
+    async fn come_back(&self, window: &Window, using: &Use) -> Result<Option<Shown>, BrowserError> {
+        let Some(url) = window.place_left(using) else {
+            return Ok(None);
+        };
+        let shown = self.open_window(window, using).await?;
+        let folder = using.folder.to_string_lossy();
+        shown.running.rule.serve_folder(&folder);
+        shown.page.keep_to(using.sites.as_deref()).await?;
+        // What did not open is seen on the page itself.
+        shown.page.go(&url).await?;
+        Ok(Some(shown))
     }
 
     async fn open_window(&self, window: &Window, using: &Use) -> Result<Shown, BrowserError> {

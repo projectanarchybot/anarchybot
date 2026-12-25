@@ -71,7 +71,7 @@
       {@render action(t.pill.seeRequest, 'hand', onsee, '@max-[360px]:bg-pill-orange-soft @max-[360px]:text-pill-orange')}
     {:else if activity.state === 'done'}
       <IconTile icon="check" tone="pillGreen" size={40} />
-    {:else if activity.state === 'stopped'}
+    {:else if activity.state === 'stopped' || (activity.state === 'failed' && activity.kind === 'repeating')}
       {@render action(t.pill.resume, 'play', app.participates ? resume : undefined)}
     {:else if activity.state === 'paused' || activity.state === 'held'}
       {@render action(t.pill.cancel, 'x', app.participates ? stop : undefined)}

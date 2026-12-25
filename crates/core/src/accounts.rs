@@ -341,7 +341,10 @@ impl Core {
             inner.quotas.forget(&id);
         }
         match given {
-            Some(true) => inner.own_first(engine, &id).await?,
+            Some(true) => {
+                inner.own_first(engine, &id).await?;
+                inner.signed_in_again(id).await;
+            }
             Some(false) => inner.fall_back(engine).await?,
             None => {}
         }
@@ -398,6 +401,16 @@ impl Core {
         let inner = &self.inner;
         let accounts = inner.store.accounts().await?;
         let probes = inner.probes(&accounts, ask_again).await;
+        // One signed in outside the program is found when the person looks.
+        if ask_again {
+            for (account, _) in accounts
+                .iter()
+                .zip(&probes)
+                .filter(|(_, one)| one.signed_in)
+            {
+                inner.signed_in_again(account.id.clone()).await;
+            }
+        }
         let statuses = accounts.into_iter().zip(probes).map(|(account, probe)| {
             let signs_in = !inner.accounts.keys_only && !account.id.is_included();
             let command = signs_in.then(|| inner.sign_in_command(&account));
@@ -444,7 +457,11 @@ impl Core {
         // The next turn starts over, with the account there is now.
         self.inner.engines.discard(engine, first.as_str()).await;
         match ended {
-            Ok(output) if output.success => self.inner.own_first(engine, &first).await,
+            Ok(output) if output.success => {
+                self.inner.own_first(engine, &first).await?;
+                self.inner.signed_in_again(first).await;
+                Ok(())
+            }
             Err(EngineError::Spawn { .. }) => Err(CoreError::NotInstalled),
             _ => Err(CoreError::NotSignedIn),
         }

@@ -1,16 +1,18 @@
+use std::sync::{Arc, PoisonError};
+
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
-    Agent, AgentId, AgentTurn, Asked, Barred, ConversationId, CutBy, Down, Engine, Failure,
-    FailureKind, Interrupted, KeptBriefing, Line, MeetingPart, Message, MessageId, PersonId,
-    ReadyToStart, Recalled, RoutineModel, StartedTurn, StepStatus, Store, StoreError, SwitchWhy,
-    Switched, TurnEnd, TurnId, TurnResult, TurnState, Via,
+    AccountId, Agent, AgentId, AgentTurn, Asked, Barred, ConversationId, CutBy, Down, Engine,
+    Failure, FailureKind, Interrupted, KeptBriefing, Line, MeetingPart, Message, MessageId,
+    PersonId, ReadyToStart, Recalled, RoutineModel, StartedTurn, StepStatus, Store, StoreError,
+    SwitchWhy, Switched, TurnEnd, TurnId, TurnResult, TurnState, Via,
     accounts::{self, model_of},
     agents::agent,
     approvals, apps, asker, attachments, audience, automations, board, briefing, care,
     conversations::{is_removed, touch},
-    conversing, flows, limits, meetings, resting, routines, seen_folders, spending, steering, team,
-    together, watches,
+    conversing, flows, limits, line, meetings, resting, routines, seen_folders, spending, steering,
+    team, together, watches,
 };
 
 /// Times a turn cut by the server going down goes on by itself.
@@ -19,6 +21,8 @@ const RESUMES: u32 = 2;
 const RESUME_WITHIN: i64 = 6 * 60 * 60 * 1000;
 /// Between turns that come back together, so that they do not all start at once.
 const APART: i64 = 5_000;
+/// What has waited this long to go on by itself asks the person instead.
+pub const ASK_AFTER_MS: i64 = 24 * 60 * 60 * 1000;
 /// Messages an agent receives at most when it has to catch up.
 const CATCH_UP: u32 = 40;
 /// Times a turn may begin before a server that keeps going down is no longer an excuse.
@@ -35,9 +39,29 @@ pub enum Next {
 }
 
 impl Store {
-    /// Takes the next turn out of the queue: the most urgent, then the oldest, whose conversation
-    /// is free and whose bot has not as many running as `of_one`, not counting those that wait for
-    /// the person nor what a teammate waits for.
+    /// The conversation whose turn would be taken next, without taking it: what saying who goes
+    /// costs, apart from what starting does.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn next_in_line(
+        &self,
+        at: i64,
+        of_one: u32,
+    ) -> Result<Option<ConversationId>, StoreError> {
+        let change = move |connection: &Connection| {
+            let chosen = line::choose(connection, at, of_one, &mut line::Served::default())?;
+            Ok(chosen.map(|chosen| chosen.conversation_id))
+        };
+        self.writer.write(change).await
+    }
+
+    /// Takes the next turn out of the queue: what was asked in a call, then in a conversation, then
+    /// by flows and automations, then by routines, what waited long going up; inside each, the
+    /// people in turn, the urgent task and arrival. Only one whose conversation is free and whose
+    /// bot has not as many running as `of_one`, not counting those that wait for the person nor
+    /// what a teammate waits for.
     ///
     /// # Errors
     ///
@@ -50,50 +74,24 @@ impl Store {
         codex_models: Option<Vec<String>>,
     ) -> Result<Option<Next>, StoreError> {
         let mask = self.mask();
+        let served = Arc::clone(&self.served);
         let change = move |connection: &Connection| {
-            // What a teammate waits for starts beside it, but never beside who is speaking. What
-            // was left to be done beside a talk starts at once, and so does a step of a flow beside
-            // one of the same run that another bot is on.
-            let sql = "SELECT id, conversation_id, agent_id, asked FROM turns t
-                WHERE state = 'queued' AND (t.aside = 2 OR NOT EXISTS (
-                    SELECT 1 FROM turns r
-                    WHERE r.conversation_id = t.conversation_id AND r.state = 'running'
-                        AND r.aside < 2
-                        AND NOT (t.run IS NOT NULL AND r.run IS t.run AND r.agent_id <> t.agent_id)
-                        AND (r.aside = 0 OR r.agent_id = t.agent_id OR t.asked = 0)))
-                    AND (t.resets_at IS NULL OR t.resets_at <= ?1)
-                    AND (t.asked = 1 OR (SELECT count(*) FROM turns b
-                        WHERE b.agent_id = t.agent_id AND b.state = 'running' AND b.aside < 2
-                            AND NOT EXISTS (
-                            SELECT 1 FROM approvals a
-                            WHERE a.turn = b.id AND a.answer IS NULL)) < ?2)
-                    -- The one place that says whether a bot may start: not while it is paused or
-                    -- retired, nor a step of a mission that is held.
-                    AND NOT EXISTS (SELECT 1 FROM agents g WHERE g.id = t.agent_id
-                        AND (g.paused_until > ?1 OR g.retired_at IS NOT NULL))
-                    AND NOT EXISTS (SELECT 1 FROM flow_runs f WHERE f.id = t.run AND f.paused)
-                    -- It waits to be answered with another, for as long as that one does.
-                    AND NOT EXISTS (
-                        SELECT 1 FROM turns l WHERE l.id = t.joined AND l.state = 'queued')
-                -- The urgent task first, then the rest, then what has no hurry.
-                ORDER BY ifnull((SELECT max(c.priority) FROM items c
-                        WHERE c.conversation_id = t.conversation_id AND c.working), 'normal')
-                    DESC, id LIMIT 1";
-            let next = connection
-                .prepare_cached(sql)?
-                .query_row(params![at, of_one], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-                })
-                .optional()?;
-            let Some((id, conversation_id, agent_id, asked)): Option<(_, _, _, bool)> = next else {
+            let mut served = served.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(line::Chosen {
+                id,
+                conversation_id,
+                agent_id,
+                asked,
+            }) = line::choose(connection, at, of_one, &mut served)?
+            else {
                 return Ok(None);
             };
-            if let Some(barred) = audience::bar(connection, TurnId(id), at)? {
+            if let Some(barred) = audience::bar(connection, id, at)? {
                 return Ok(Some(Next::Barred(barred)));
             }
             if spending::over(connection, Some(&agent_id), at)?.is_some() {
                 let sql = "UPDATE turns SET state = 'limit' WHERE id = ?1";
-                connection.prepare_cached(sql)?.execute([TurnId(id).0])?;
+                connection.prepare_cached(sql)?.execute([id.0])?;
                 meetings::settle(connection, at)?;
                 return Ok(Some(Next::OverLimit(conversation_id)));
             }
@@ -103,17 +101,15 @@ impl Store {
             {
                 let sql = "UPDATE turns SET state = 'paused', failure = ?2, failure_message = '',
                     resets_at = ?3 WHERE id = ?1";
-                connection.prepare_cached(sql)?.execute(params![
-                    TurnId(id).0,
-                    FailureKind::Kept,
-                    until
-                ])?;
+                connection
+                    .prepare_cached(sql)?
+                    .execute(params![id.0, FailureKind::Kept, until])?;
                 meetings::settle(connection, at)?;
                 return Ok(Some(Next::OverLimit(conversation_id)));
             }
             let mut turn = begin(
                 connection,
-                TurnId(id),
+                id,
                 conversation_id,
                 agent_id,
                 answer_id,
@@ -416,23 +412,63 @@ impl Store {
                         .prepare_cached(sql)?
                         .execute(params![id, state])?;
                 } else if is_latest {
-                    team::again(connection, TurnId(id), &conversation_id, &agent_id)?;
-                    if down {
-                        let sql = "UPDATE turns SET (down_since, down_tries, resumes, cut_since) =
+                    come_back(connection, TurnId(id), &conversation_id, &agent_id, at)?;
+                    let sql = if down {
+                        "UPDATE turns SET (down_since, down_tries, resumes, cut_since) =
                                 (SELECT down_since, down_tries, resumes, cut_since
-                                    FROM turns WHERE id = ?3),
-                                resets_at = ?4
+                                    FROM turns WHERE id = ?3)
                             WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'queued'
-                                AND asked = 0";
-                        let not_before = slot(connection, at)?;
-                        connection.prepare_cached(sql)?.execute(params![
-                            conversation_id,
-                            agent_id,
-                            id,
-                            not_before
-                        ])?;
-                    }
+                                AND asked = 0"
+                    } else {
+                        // Since when it has been waiting, whatever limit it meets next.
+                        "UPDATE turns SET held_since =
+                                (SELECT ifnull(held_since, ended_at) FROM turns WHERE id = ?3)
+                            WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'queued'
+                                AND asked = 0"
+                    };
+                    connection.prepare_cached(sql)?.execute(params![
+                        conversation_id,
+                        agent_id,
+                        id
+                    ])?;
                 }
+                changed.push(conversation_id);
+            }
+            board::settle(connection, at)?;
+            Ok(changed)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Puts back in line what stopped because this account was signed out, now that it is in
+    /// again: only what nothing was asked after, and of the last day, past which the person says.
+    /// Returns the conversations that changed.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn signed_in_again(
+        &self,
+        account: AccountId,
+        at: i64,
+    ) -> Result<Vec<ConversationId>, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "SELECT id, conversation_id, agent_id FROM turns t
+                WHERE ended_at > ?3 AND state = 'failed' AND failure = ?1 AND account = ?2
+                    AND asked = 0 AND meeting IS NULL AND id = (SELECT max(id) FROM turns x
+                        WHERE x.conversation_id = t.conversation_id AND x.agent_id = t.agent_id
+                            AND x.asked = 0)";
+            let mut query = connection.prepare_cached(sql)?;
+            let since = at.saturating_sub(ASK_AFTER_MS);
+            let stopped = query
+                .query_map(
+                    params![FailureKind::SignedOut, account.as_str(), since],
+                    |row| Ok((TurnId(row.get(0)?), row.get(1)?, row.get(2)?)),
+                )?
+                .collect::<rusqlite::Result<Vec<(TurnId, ConversationId, AgentId)>>>()?;
+            let mut changed = Vec::with_capacity(stopped.len());
+            for (turn, conversation_id, agent_id) in stopped {
+                come_back(connection, turn, &conversation_id, &agent_id, at)?;
                 changed.push(conversation_id);
             }
             board::settle(connection, at)?;
@@ -634,16 +670,14 @@ fn cut_turns(connection: &Connection, at: i64) -> rusqlite::Result<Vec<CutTurn>>
 }
 
 fn go_on(connection: &Connection, cut: &CutTurn, at: i64) -> rusqlite::Result<()> {
-    team::again(connection, cut.id, &cut.conversation_id, &cut.agent_id)?;
-    let sql = "UPDATE turns SET resumes = ?3, cut_since = ?4, resets_at = ?5
+    come_back(connection, cut.id, &cut.conversation_id, &cut.agent_id, at)?;
+    let sql = "UPDATE turns SET resumes = ?3, cut_since = ?4
         WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'queued' AND asked = 0";
-    let not_before = slot(connection, at)?;
     connection.prepare_cached(sql)?.execute(params![
         cut.conversation_id,
         cut.agent_id,
         cut.resumes + 1,
-        cut.since,
-        not_before
+        cut.since
     ])?;
     Ok(())
 }
@@ -658,6 +692,24 @@ fn slot(connection: &Connection, at: i64) -> rusqlite::Result<i64> {
     Ok(last.map_or(at, |last| last.saturating_add(APART).max(at)))
 }
 
+/// Takes a turn up again by itself, a little apart from others that come back with it.
+fn come_back(
+    connection: &Connection,
+    turn: TurnId,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+    at: i64,
+) -> rusqlite::Result<()> {
+    team::again(connection, turn, conversation_id, agent_id)?;
+    let not_before = slot(connection, at)?;
+    let sql = "UPDATE turns SET resets_at = ?3
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'queued' AND asked = 0";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![conversation_id, agent_id, not_before])?;
+    Ok(())
+}
+
 /// An agent already waiting stays where it is: its turn will cover the new message too.
 pub(crate) fn enqueue(
     connection: &Connection,
@@ -669,7 +721,7 @@ pub(crate) fn enqueue(
     let sql = "INSERT INTO turns (conversation_id, agent_id, state, asker)
         VALUES (?1, ?2, 'queued', ?3)
         ON CONFLICT DO UPDATE SET asker = iif(asker = excluded.asker, asker, ''),
-            resets_at = NULL";
+            resets_at = NULL, rank = NULL";
     connection
         .prepare_cached(sql)?
         .execute(params![conversation_id, agent_id, asker])?;
@@ -753,6 +805,8 @@ pub(crate) fn begin(
         resumes,
         cut_since,
         down,
+        held_since,
+        max_minutes,
     } = began(connection, id)?;
     let cut_by = match &before {
         _ if down.is_some() => down.map(|down| (CutBy::ServiceDown, down.since)),
@@ -820,6 +874,9 @@ pub(crate) fn begin(
         only_news,
         id,
         routine,
+        alone: unattended || step.is_some(),
+        held_since,
+        max_minutes,
         files,
         news,
         recalled,
@@ -857,14 +914,23 @@ struct Began {
     resumes: u32,
     cut_since: Option<i64>,
     down: Option<Down>,
+    held_since: Option<i64>,
+    max_minutes: Option<u32>,
 }
 
 fn began(connection: &Connection, id: TurnId) -> rusqlite::Result<Began> {
     let sql = "SELECT wake, EXISTS (SELECT 1 FROM routine_runs r
             JOIN routines o ON o.id = r.routine_id WHERE r.turn = turns.id AND o.only_news),
-            resumes, cut_since, down_since, down_tries
+            resumes, cut_since, down_since, down_tries, held_since,
+            -- A run of a routine, by itself or through its flow, has a time it may take.
+            (SELECT ifnull(o.max_minutes, ?2) FROM routines o WHERE o.id = coalesce(
+                (SELECT routine_id FROM flow_runs WHERE id = turns.run),
+                (SELECT r.routine_id FROM routine_runs r WHERE r.message =
+                    (SELECT max(m.seq) FROM messages m
+                        WHERE m.conversation_id = turns.conversation_id AND m.agent_id IS NULL))))
         FROM turns WHERE id = ?1";
-    connection.prepare_cached(sql)?.query_row([id.0], |row| {
+    let params = params![id.0, routines::MOST_MINUTES];
+    connection.prepare_cached(sql)?.query_row(params, |row| {
         let tries = row.get(5)?;
         Ok(Began {
             wake: row.get(0)?,
@@ -874,6 +940,8 @@ fn began(connection: &Connection, id: TurnId) -> rusqlite::Result<Began> {
             down: row
                 .get::<_, Option<i64>>(4)?
                 .map(|since| Down { since, tries }),
+            held_since: row.get(6)?,
+            max_minutes: row.get(7)?,
         })
     })
 }

@@ -753,6 +753,9 @@ impl Turn<'_> {
                 (self.say)("back");
             }
             "signed-out" => return End::SignedOut,
+            // Signed out until the file of this name is there.
+            "locked" if !self.folder.join(argument).exists() => return End::SignedOut,
+            "locked" => (self.say)("in"),
             // The provider of this model fails, and any other answers with its own name:
             // `down <model> <command>`, where the command is done before failing.
             "down" | "spent" => {
@@ -1027,7 +1030,13 @@ fn claude_use(answers: &Answers, kind: &str, target: &str) -> bool {
     });
     let asked = json!({"type": "control_request", "request_id": id, "request": request});
     let allowed = answers.ask(&id, &asked)["behavior"] == "allow";
-    let result = json!({"type": "tool_result", "tool_use_id": id, "is_error": !allowed});
+    // What was read comes back, so that a file that grew reads differently.
+    let content = (kind == "read")
+        .then(|| fs::read_to_string(target).ok())
+        .flatten();
+    let result = json!({
+        "type": "tool_result", "tool_use_id": id, "is_error": !allowed, "content": content,
+    });
     let patch = json!({"structuredPatch": [{"lines": ["-old", "+new", "+more"]}]});
     emit(
         &json!({

@@ -4,8 +4,9 @@
 use std::sync::Arc;
 
 use anarchy_store::{
-    Agent, AgentId, AnswerLength, AutomationId, FlowId, ItemId, Manner, NoticeKinds, NoticeWay,
-    PersonId, Persona, Quiet, Removable, Routine, RoutineId, RoutineModel, StoreError, When,
+    Agent, AgentId, AnswerLength, AutomationId, FlowId, ItemId, MOST_MINUTES, Manner, NoticeKinds,
+    NoticeWay, PersonId, Persona, Quiet, Removable, Routine, RoutineId, RoutineModel, StoreError,
+    When,
 };
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -197,11 +198,7 @@ impl Inner {
                     _ => persona.calls_me,
                 })
             }
-            Setting::Routine
-            | Setting::RoutineTime
-            | Setting::RoutineDays
-            | Setting::RoutineBot
-            | Setting::RoutineModel => {
+            setting if setting.of_a_routine() => {
                 let Some(routine) = self.routine_of(of, target).await? else {
                     return match setting {
                         Setting::Routine => Ok(Current::of(REMOVED)),
@@ -212,6 +209,9 @@ impl Inner {
                 let value = match (setting, &plan.when) {
                     (Setting::Routine, _) => switched(plan.on).to_owned(),
                     (Setting::RoutineBot, _) => self.bot_name(&plan.agent_id).await?,
+                    (Setting::RoutineLimit, _) => {
+                        plan.rules.max_minutes.unwrap_or(MOST_MINUTES).to_string()
+                    }
                     (Setting::RoutineModel, _) => plan.rules.model.map_or_else(
                         || THE_BOTS.to_owned(),
                         |own| written(own.engine, &own.model),
@@ -371,11 +371,7 @@ impl Inner {
                 }
                 core.set_persona(person, persona).await?;
             }
-            Setting::Routine
-            | Setting::RoutineTime
-            | Setting::RoutineDays
-            | Setting::RoutineBot
-            | Setting::RoutineModel => {
+            setting if setting.of_a_routine() => {
                 let Some(routine) = self.routine_of(of, target).await? else {
                     return self.put_back(Removable::Routine, kept).await.map(|()| None);
                 };
@@ -387,6 +383,7 @@ impl Inner {
                     }
                     Setting::Routine => plan.on = value == "on",
                     Setting::RoutineBot => plan.agent_id = self.bot_named(&person, value).await?,
+                    Setting::RoutineLimit => plan.rules.max_minutes = value.parse().ok(),
                     Setting::RoutineModel if value == THE_BOTS => plan.rules.model = None,
                     Setting::RoutineModel => {
                         if plan.flow_id.is_some() {

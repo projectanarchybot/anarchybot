@@ -159,6 +159,7 @@ pub(super) async fn restless(name: &str, after_ms: u64) -> Result<(Team, AgentId
     let team = Team::start_with(fake(), 4, |settings| {
         settings.summaries = Summaries {
             after: Duration::from_millis(after_ms),
+            due_after: Duration::from_millis(after_ms),
             too_late: Duration::from_secs(60 * 60),
             least_tokens: 1_000,
         };

@@ -2,7 +2,7 @@
 //! left alone.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io,
     path::PathBuf,
     sync::{
@@ -38,6 +38,35 @@ const CLOSE_WITHIN: Duration = Duration::from_secs(2);
 /// Of its first answer: a machine that just started reads the program from the disk, and an
 /// antivirus all of it.
 const START_WITHIN: Duration = Duration::from_secs(90);
+/// Under this much memory left in the machine, browsers at rest are closed.
+const LEAST_MEMORY: u64 = 512 * 1024 * 1024;
+/// One used this long ago is at rest: in between two uses it may hold what is half done.
+const REST: Duration = Duration::from_secs(30);
+
+/// When the machine is short of memory.
+pub struct Room {
+    /// The memory the machine still has to give, `None` where it cannot be told.
+    pub left: Arc<dyn Fn() -> Option<u64> + Send + Sync>,
+    /// Under this much, browsers at rest are closed.
+    pub least: u64,
+    /// How long one must have been left to be at rest.
+    pub rest: Duration,
+}
+
+impl Room {
+    /// As a server is run, by a reading of the memory of its machine.
+    pub fn of(left: impl Fn() -> Option<u64> + Send + Sync + 'static) -> Self {
+        Self {
+            left: Arc::new(left),
+            least: LEAST_MEMORY,
+            rest: REST,
+        }
+    }
+
+    fn is_short(&self) -> bool {
+        (self.left)().is_some_and(|left| left < self.least)
+    }
+}
 
 /// What the browsers are run with.
 pub struct Setup {
@@ -54,6 +83,7 @@ pub struct Setup {
     /// The ports listened on by the apps of a project.
     pub ports: LocalPorts,
     pub idle: Duration,
+    pub room: Room,
 }
 
 pub(crate) struct Running {
@@ -179,12 +209,9 @@ impl Browsers {
     }
 
     fn is_watched(&self, running: &Arc<Running>) -> bool {
-        self.windows().iter().any(|window| {
-            (window.is_watched() || window.is_held())
-                && window
-                    .shown()
-                    .is_some_and(|shown| Arc::ptr_eq(&shown.running, running))
-        })
+        self.windows()
+            .iter()
+            .any(|window| (window.is_watched() || window.is_held()) && window.shows(running))
     }
 
     /// Starts the browser of an agent before it is asked for, when it used one in this
@@ -331,6 +358,38 @@ impl Browsers {
                 self.end(&one).await;
             }
         }
+    }
+
+    /// With little memory left, closes browsers at rest, the longest left first, until there is
+    /// room, keeping where their pages were. One being watched or in use is never closed, nor
+    /// one of a conversation in `asking`, where a request waits for the person.
+    pub async fn make_room(&self, asking: &HashSet<String>) {
+        let mut running = self.running.lock().await;
+        while self.setup.room.is_short() {
+            let oldest = running
+                .iter()
+                .filter(|(_, one)| {
+                    one.is_free()
+                        && one.idle_for() >= self.setup.room.rest
+                        && !self.is_watched(one)
+                        && !self.is_asked_in(one, asking)
+                })
+                .max_by_key(|(_, one)| one.idle_for())
+                .map(|(key, _)| key.clone());
+            let Some(one) = oldest.and_then(|key| running.remove(&key)) else {
+                break;
+            };
+            for window in self.windows() {
+                window.keep_place(&one).await;
+            }
+            self.end(&one).await;
+        }
+    }
+
+    fn is_asked_in(&self, running: &Arc<Running>, asking: &HashSet<String>) -> bool {
+        lock(&self.windows)
+            .iter()
+            .any(|(conversation, window)| asking.contains(conversation) && window.shows(running))
     }
 
     pub async fn shutdown(&self) {

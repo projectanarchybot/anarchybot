@@ -94,6 +94,8 @@ mod teams;
 mod together;
 #[path = "core/trust.rs"]
 mod trust;
+#[path = "core/under_load.rs"]
+mod under_load;
 #[path = "core/video.rs"]
 mod video;
 #[path = "core/waits.rs"]
