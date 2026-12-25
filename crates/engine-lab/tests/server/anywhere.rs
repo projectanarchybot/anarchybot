@@ -219,6 +219,13 @@ impl Browser {
         Ok(held)
     }
 
+    /// A ticket the door does not take: nothing is given to hold.
+    async fn turned_away(&self, ticket: &str) -> Result<()> {
+        let answer = self.get(&format!("/enter?ticket={ticket}"), "").await?;
+        assert!(!answer.head.contains("set-cookie"), "{}", answer.head);
+        Ok(())
+    }
+
     /// Arrives, and the person says it is them: the cookie of the session.
     async fn enters(&self, world: &World, owner: &mut Tab) -> Result<String> {
         let held = self.arrives(world).await?;
@@ -248,6 +255,15 @@ impl Browser {
             .begun(json!({"type": "start", "open": []}))
             .await
     }
+}
+
+/// A home in the account of a world of its own, and a browser that comes by its name.
+async fn joined() -> Result<(World, Running, Tab, String, Browser)> {
+    let world = World::new().await?;
+    let (running, mut owner) = world.home(|_| {}).await?;
+    let name = world.join(&mut owner).await?;
+    let browser = world.browser(&name).await?;
+    Ok((world, running, owner, name, browser))
 }
 
 #[tokio::test]
@@ -345,10 +361,7 @@ async fn a_computer_of_an_account_is_used_whole_from_anywhere() -> Result<()> {
 
 #[tokio::test]
 async fn the_person_says_who_gets_in_and_a_ticket_is_good_once() -> Result<()> {
-    let world = World::new().await?;
-    let (running, mut owner) = world.home(|_| {}).await?;
-    let name = world.join(&mut owner).await?;
-    let browser = world.browser(&name).await?;
+    let (world, running, mut owner, name, browser) = joined().await?;
 
     // Once, on time, and of this home.
     let ticket = world.bridge.ticket(&name)?;
@@ -387,9 +400,7 @@ async fn the_person_says_who_gets_in_and_a_ticket_is_good_once() -> Result<()> {
         .says(arrival["id"].as_str().context("no id")?, false)
         .await?;
     assert_eq!(browser.stands(&held).await?["arrival"], "refused");
-    let ticket = world.bridge.ticket(&name)?;
-    let answer = browser.get(&format!("/enter?ticket={ticket}"), "").await?;
-    assert!(!answer.head.contains("set-cookie"), "{}", answer.head);
+    browser.turned_away(&world.bridge.ticket(&name)?).await?;
     running.server.shutdown().await;
     Ok(())
 }
@@ -418,9 +429,7 @@ async fn two_homes_share_a_bridge_and_nothing_else() -> Result<()> {
     let forged = format!("{name}={token}");
     assert_eq!(two.get("/session", &forged).await?.status, 401);
     // A ticket of one opens nothing at the other.
-    let ticket = world.bridge.ticket(&one.name)?;
-    let answer = two.get(&format!("/enter?ticket={ticket}"), "").await?;
-    assert!(!answer.head.contains("set-cookie"), "{}", answer.head);
+    two.turned_away(&world.bridge.ticket(&one.name)?).await?;
     // Nor does a home answer to the name of the other.
     let asked = [("Host", one.name.as_str())];
     let answer = exchange(&two.host, "GET", "/session", &asked, b"").await?;
@@ -432,10 +441,7 @@ async fn two_homes_share_a_bridge_and_nothing_else() -> Result<()> {
 
 #[tokio::test]
 async fn a_bridge_that_falls_lies_or_crawls_takes_nothing_but_the_way() -> Result<()> {
-    let mut world = World::new().await?;
-    let (running, mut owner) = world.home(|_| {}).await?;
-    let name = world.join(&mut owner).await?;
-    let browser = world.browser(&name).await?;
+    let (mut world, running, mut owner, name, browser) = joined().await?;
     let session = browser.enters(&world, &mut owner).await?;
 
     world.bridge.down().await;
@@ -474,18 +480,14 @@ async fn a_bridge_that_falls_lies_or_crawls_takes_nothing_but_the_way() -> Resul
     let late = world
         .bridge
         .ticket_until(&name, world.bridge.time() - 3540)?;
-    let answer = browser.get(&format!("/enter?ticket={late}"), "").await?;
-    assert!(!answer.head.contains("set-cookie"), "{}", answer.head);
+    browser.turned_away(&late).await?;
     running.server.shutdown().await;
     Ok(())
 }
 
 #[tokio::test]
 async fn leaving_the_account_ends_the_name_from_either_side() -> Result<()> {
-    let world = World::new().await?;
-    let (running, mut owner) = world.home(|_| {}).await?;
-    let name = world.join(&mut owner).await?;
-    let browser = world.browser(&name).await?;
+    let (world, running, mut owner, name, browser) = joined().await?;
     let session = browser.enters(&world, &mut owner).await?;
 
     owner.places(json!({"type": "leaveAccount"})).await?;

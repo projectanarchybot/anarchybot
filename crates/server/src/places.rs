@@ -14,7 +14,7 @@ use crate::{
     https::Report,
     session::{Session, reply},
     tailnet::{PrivateNetwork, Trouble},
-    wire::{Command, Payload, Reason},
+    wire::{AccountCommand, Command, Payload, Reason},
 };
 
 #[derive(Debug, Serialize)]
@@ -64,20 +64,26 @@ impl Session {
             Command::SetPrivate { on, code } => self.turn(request, Address::Private, on, code),
             Command::SetNetwork { on, code } => self.turn(request, Address::House, on, code),
             Command::Pair => self.answer(request, self.pair().map(Some).map_err(Into::into)),
-            Command::JoinAccount { code } => self.join_account(request, code),
-            Command::CancelJoin => {
+            Command::Account(command) => self.account(request, command),
+            // The connection brings no other here.
+            _ => {}
+        }
+    }
+
+    fn account(&self, request: u64, command: AccountCommand) {
+        match command {
+            AccountCommand::JoinAccount { code } => self.join_account(request, code),
+            AccountCommand::CancelJoin => {
                 self.app.anywhere.cancel();
                 self.places_later(request, None);
             }
-            Command::LeaveAccount { code } => self.leave_account(request, code),
-            Command::AnswerArrival { id, yes } => {
+            AccountCommand::LeaveAccount { code } => self.leave_account(request, code),
+            AccountCommand::AnswerArrival { id, yes } => {
                 // Already gone is as good as answered.
                 self.app.anywhere.door.answer(&id, yes, Instant::now());
                 anywhere::changed(&self.app);
                 self.answer(request, Ok(None));
             }
-            // The connection brings no other here.
-            _ => {}
         }
     }
 

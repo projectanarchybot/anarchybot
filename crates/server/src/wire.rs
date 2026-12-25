@@ -627,21 +627,6 @@ pub(crate) enum Command {
     },
     /// A code and a link that bring another device in, once.
     Pair,
-    /// Makes the code that puts this computer in an account, to be compared on the site.
-    JoinAccount {
-        /// The code in the window of the program.
-        code: Option<String>,
-    },
-    CancelJoin,
-    LeaveAccount {
-        /// The code in the window of the program.
-        code: Option<String>,
-    },
-    /// What the person says of who waits at the door of the account.
-    AnswerArrival {
-        id: String,
-        yes: bool,
-    },
     /// Asks for the code that links the extension of the browser of whoever asks.
     LinkExtension,
     /// What the computer of the server has, for the preparing.
@@ -1390,6 +1375,9 @@ pub(crate) enum Command {
     Rename {
         name: String,
     },
+    /// Reaching this computer with an account of the service.
+    #[serde(untagged)]
+    Account(AccountCommand),
     /// The general settings, apart so that they are one everywhere else.
     #[serde(untagged)]
     General(GeneralCommand),
@@ -1508,6 +1496,31 @@ pub(crate) enum NotingCommand {
     /// `today` is the day where the person is, `YYYY-MM-DD`.
     #[serde(rename = "notingFinish")]
     Finish { id: MeetingId, today: String },
+}
+
+/// What is asked about the account this computer is reached with.
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum AccountCommand {
+    /// Makes the code that puts this computer in an account, to be compared on the site.
+    JoinAccount {
+        /// The code in the window of the program.
+        code: Option<String>,
+    },
+    CancelJoin,
+    LeaveAccount {
+        /// The code in the window of the program.
+        code: Option<String>,
+    },
+    /// What the person says of who waits at the door of the account.
+    AnswerArrival {
+        id: String,
+        yes: bool,
+    },
 }
 
 /// What the owner asks about the care of the server. Each is answered with

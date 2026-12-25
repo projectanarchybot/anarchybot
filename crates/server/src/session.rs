@@ -515,14 +515,11 @@ impl Session {
             } => return self.learn(request, conversation_id, message_id),
             Command::ProveSkill { proposal_id } => return self.try_change(request, proposal_id),
             Command::JoinSkills { id } => return self.join_skills(request, id),
-            command @ (Command::Places
+            command @ (Command::Account(_)
+            | Command::Places
             | Command::SetPrivate { .. }
             | Command::SetNetwork { .. }
-            | Command::Pair
-            | Command::JoinAccount { .. }
-            | Command::CancelJoin
-            | Command::LeaveAccount { .. }
-            | Command::AnswerArrival { .. }) => {
+            | Command::Pair) => {
                 return self.places(request, command);
             }
             Command::LinkExtension => return self.link_extension(request),
@@ -1764,15 +1761,12 @@ impl Session {
             | Command::SetPrivate { .. }
             | Command::SetNetwork { .. }
             | Command::Pair
-            | Command::JoinAccount { .. }
-            | Command::CancelJoin
-            | Command::LeaveAccount { .. }
-            | Command::AnswerArrival { .. }
             | Command::LinkExtension
             | Command::PreviewPorts
             | Command::OpenPreview { .. }
             | Command::ExportPlan
-            | Command::Export { .. } => {}
+            | Command::Export { .. }
+            | Command::Account(_) => {}
         }
         Ok(None)
     }

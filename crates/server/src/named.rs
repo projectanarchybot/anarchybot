@@ -347,6 +347,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         // made anew.
         // By name, so that a new one finds its place.
         Command::AcceptFlow { .. }
+        | Command::Account(_)
         | Command::AccountLimits
         | Command::AddBot { .. }
         | Command::AddCalendar { .. }
@@ -442,10 +443,6 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::OpenPreview { .. }
         | Command::OpenTerminal { .. }
         | Command::Pair
-        | Command::JoinAccount { .. }
-        | Command::CancelJoin
-        | Command::LeaveAccount { .. }
-        | Command::AnswerArrival { .. }
         | Command::LinkExtension
         | Command::People
         | Command::Persona

@@ -36,6 +36,8 @@ const BATCH: usize = 4 * MAX_PAYLOAD;
 const UNSAID: usize = 4096;
 /// Events the user of the line has not taken yet.
 const EVENTS: usize = 32;
+/// Room to read into while little comes: what a quiet line holds.
+const QUIET: usize = 1024;
 /// The most a side may be granted of one connection.
 const MOST_CREDIT: usize = 16 * 1024 * 1024;
 
@@ -253,14 +255,24 @@ async fn read(
     line: &Arc<Shared>,
 ) -> io::Result<()> {
     let mut held = BytesMut::new();
+    let mut busy = false;
     loop {
         while let Some(frame) = Frame::decode(&mut held)? {
             take(frame, &events, line).await?;
         }
-        held.reserve(MAX_PAYLOAD);
+        // While much comes, a whole frame is read at once. After it, the room is given back.
+        if busy {
+            held.reserve(MAX_PAYLOAD);
+        } else {
+            if held.is_empty() {
+                held = BytesMut::new();
+            }
+            held.reserve(QUIET);
+        }
         let read = timeout(line.limits.silence, from.read_buf(&mut held))
             .await
             .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+        busy = read >= QUIET;
         if read == 0 {
             return match line.closing.load(Ordering::Relaxed) {
                 true => Ok(()),
