@@ -93,7 +93,9 @@ class AssistantTest : Walking("assist") {
         picture("configuracoes-assistente-escolhido")
         // What writes down speech for the other apps stays as it was.
         assertEquals(recognizer, shell("settings get secure voice_recognition_service"))
+        // Back to the apps, where the settings were opened from.
         goBack()
+        tap(hasText(words.apps["inicio"]!!))
         await(tag("ask"))
     }
 
