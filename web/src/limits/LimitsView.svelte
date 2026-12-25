@@ -136,7 +136,7 @@
     {/if}
     {#if lines.resting.length > 0}
       {@render heading(t.limits.resting, t.limits.restingNote)}
-      <ul class="grid grid-cols-2 gap-2.5 max-[359px]:grid-cols-1">
+      <ul class="grid grid-cols-2 gap-2.5 max-mid:grid-cols-1">
         {#each lines.resting as account (account.id)}
           {const until = $derived(account.state === 'limited' ? account.until : undefined)}
           <li>

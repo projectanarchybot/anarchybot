@@ -94,6 +94,9 @@ for (const theme of ['light', 'dark'] as const) {
     await open(page, drawing, '/#/limites')
     await expect(page.getByRole('main')).toContainText('Descansando')
     expect(await sideways(page)).toBe(false)
+    // What is left of a window stays on one line with its name.
+    const week = page.getByRole('main').getByText(/^Sem\./).first()
+    expect((await week.boundingBox())!.height).toBeLessThan(24)
     await page.screenshot({ path: `shots/limits-line-390-${theme}.png` })
     await page.getByRole('button', { name: 'Adicionar conta' }).scrollIntoViewIfNeeded()
     await page.screenshot({ path: `shots/limits-line-390-end-${theme}.png` })

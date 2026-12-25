@@ -76,13 +76,13 @@
   })
 </script>
 
-<li bind:this={row} data-arrange={account.id} class="relative flex min-h-14 items-center gap-1">
+<li bind:this={row} data-arrange={account.id} class="relative flex min-h-14 items-center gap-1 max-mid:py-1">
   <button type="button" data-line class="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-[14px] px-2 text-left" onclick={onopen}>
     <span class="w-4 flex-none text-center text-13 font-semibold text-muted tabular-nums">{number}</span>
     <BrandMark src={markOf(engine)} size={24} />
     <span class="flex min-w-0 flex-1 items-center gap-3 max-mid:flex-col max-mid:items-start max-mid:gap-0">
       <span class="min-w-0 flex-1 truncate font-medium max-mid:w-full max-mid:flex-none"><span class="sr-only">{engineNames[engine]}, </span>{nameOf(account)}</span>
-      <span class="flex flex-none items-center gap-3 text-13 tabular-nums">
+      <span class="flex flex-none items-center gap-3 text-13 whitespace-nowrap tabular-nums max-mid:w-full max-mid:flex-wrap max-mid:gap-y-0">
         {#if account.state === 'signedOut'}
           <span class="text-muted">{t.accounts.noLogin}</span>
         {:else if isPaid(account)}
