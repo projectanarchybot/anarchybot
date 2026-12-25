@@ -126,6 +126,7 @@ test('who has a photo is drawn by it among the people', async ({ page }) => {
 test('the wave waits with what waits for the person, and stands still with less movement', async ({ page }) => {
   await page.goto('/?scene=day#/')
   await expect(wave(page)).toHaveClass(/\bwaiting\b/)
+  await expect(wave(page)).toHaveCSS('box-shadow', 'none')
   await page.goto('/?scene=hours#/')
   await expect(wave(page)).toHaveClass(/\bresting\b/)
   const turning = () => wave(page).evaluate((one) => one.getAnimations({ subtree: true }).filter((turn) => turn.playState === 'running').length)
