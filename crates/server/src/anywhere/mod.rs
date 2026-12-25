@@ -6,6 +6,7 @@ mod door;
 pub(crate) mod entering;
 mod kept;
 mod line;
+mod watch;
 
 use std::{
     net::SocketAddr,
@@ -15,8 +16,8 @@ use std::{
 };
 
 use anarchy_core::now;
-use anarchy_line::{Identity, Refusal, Ticket};
-use anyhow::{Result, ensure};
+use anarchy_line::{Identity, Refusal, Ticket, mark};
+use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use tokio::sync::Notify;
 
@@ -31,6 +32,11 @@ const DOMAIN: Option<&str> = None;
 /// Inside the data folder: in no backup and no export, and only the server reads it.
 const FOLDER: &str = "anywhere";
 const RETRY: Duration = Duration::from_secs(1);
+/// Where the public records of certificates are searched: the search of Cert Spotter, which asks
+/// for no account.
+const LOG: &str = "https://api.certspotter.com/v1/issuances";
+/// Between two reads of them, more or less: a few times a day.
+const WATCH: Duration = Duration::from_secs(6 * 60 * 60);
 /// The authority holds whoever fails to a few tries an hour.
 const CERTIFICATE_RETRY: Duration = Duration::from_secs(60);
 /// For the service to hear which account this home has at the authority, and to say in the DNS
@@ -62,6 +68,10 @@ pub struct TestService {
     pub port: u16,
     /// The first wait after the line falls, or a certificate is not had.
     pub retry: Duration,
+    /// The search of the public records of certificates, of this machine.
+    pub log: SocketAddr,
+    /// Between two reads of them.
+    pub watch: Duration,
 }
 
 struct Service {
@@ -74,6 +84,8 @@ struct Service {
     retry: Duration,
     certificate_retry: Duration,
     settle: Duration,
+    log: String,
+    watch: Duration,
 }
 
 /// What keeps the account from working, which the screen has words for.
@@ -90,6 +102,15 @@ pub(crate) enum Trouble {
     Refused,
 }
 
+/// What the public records of certificates say of the name.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Watched {
+    /// There is a certificate of the name that this computer did not ask for.
+    strange: bool,
+    /// They could not be read for days.
+    unchecked: bool,
+}
+
 /// What the screen shows of the account.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -103,6 +124,12 @@ pub(crate) struct AccountPlace {
     trouble: Option<Trouble>,
     #[serde(skip_serializing_if = "Option::is_none")]
     joining: Option<Joining>,
+    /// Someone may pretend to be this computer.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    strange: bool,
+    /// The public records of the name could not be read for days.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unchecked: bool,
     /// Where the accounts are.
     site: String,
 }
@@ -141,6 +168,8 @@ struct State {
     trouble: Option<Trouble>,
     /// A certificate is in use.
     certified: bool,
+    /// The name the public records were read for, and what they said.
+    watched: (String, Watched),
     /// How far the clock of the service is ahead of this one, in seconds.
     ahead: i64,
     rev: u32,
@@ -170,10 +199,12 @@ impl Anywhere {
                 retry: RETRY,
                 certificate_retry: CERTIFICATE_RETRY,
                 settle: SETTLE,
+                log: LOG.to_owned(),
+                watch: WATCH,
             }),
             Some(test) => {
                 ensure!(
-                    test.bridge.ip().is_loopback(),
+                    test.bridge.ip().is_loopback() && test.log.ip().is_loopback(),
                     "a service to test with is of this machine"
                 );
                 Some(Service {
@@ -185,6 +216,8 @@ impl Anywhere {
                     retry: test.retry,
                     certificate_retry: test.retry,
                     settle: Duration::ZERO,
+                    log: format!("http://{}/v1/issuances", test.log),
+                    watch: test.watch,
                 })
             }
         };
@@ -238,13 +271,29 @@ impl Anywhere {
         state
             .joining
             .take_if(|joining| joining.until.is_some_and(|until| until <= now));
+        let (watched, said) = &state.watched;
+        let said = if name.as_ref() == Some(watched) {
+            *said
+        } else {
+            Watched::default()
+        };
         Some(AccountPlace {
             preparing: name.is_some() && !state.certified,
             name,
             trouble: state.trouble,
             joining: state.joining.clone(),
+            strange: said.strange,
+            unchecked: said.unchecked,
             site,
         })
+    }
+
+    /// What the public records say of `name`. `true` when that is news.
+    fn watched(&self, name: &str, said: Watched) -> bool {
+        let mut state = self.state();
+        let news = state.watched.0 != name || state.watched.1 != said;
+        state.watched = (name.to_owned(), said);
+        news
     }
 
     pub(crate) fn shown(&self) -> Option<Shown> {
@@ -366,10 +415,12 @@ impl Anywhere {
         let service = self.service.as_ref();
         let domain = &service.ok_or_else(|| anyhow::anyhow!("no service"))?.domain;
         let code = code()?;
+        // The site links the code only to the key of this mark, so no bridge can give it another.
+        let mark = mark(&self.identity()?.public()).context("a key with no mark")?;
         let mut state = self.state();
         if state.linked.is_none() {
             state.joining = Some(Joining {
-                url: format!("https://{domain}/link#{code}"),
+                url: format!("https://{domain}/link#{code}.{mark}"),
                 code,
                 until: Some(Instant::now() + JOINING),
             });
@@ -426,6 +477,12 @@ impl Anywhere {
         // Nothing done under this lock can panic halfway.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// A length up to `most`, by chance, so that homes do not all ask at once.
+fn chance(most: Duration) -> Duration {
+    let chance = crate::access::random::<4>().map_or(0, u32::from_le_bytes);
+    most.mul_f64(f64::from(chance) / f64::from(u32::MAX))
 }
 
 /// A code of joining, each as likely as any other.

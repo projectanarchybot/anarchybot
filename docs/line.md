@@ -6,7 +6,7 @@ How a computer at home is reached from anywhere without opening a port in the ro
 
 ## Names
 
-The service has a domain. The bridge answers at `bridge.<domain>`, and every home that joined an account has a name of one label under the same domain, such as `q4x7.<domain>`. A label is 1 to 63 of `a-z`, `0-9` and `-`, neither starting nor ending in `-`, and is not `bridge`. A home refuses any other name given to it.
+The service has a domain. The bridge answers at `bridge.<domain>`, and every home that joined an account has a name of one label under the same domain, such as `q4x7.<domain>`. A label is 1 to 63 of `a-z`, `0-9` and `-`, neither starting nor ending in `-`, and is not `bridge`. A home refuses any other name given to it. A name is given to one home and never to another, even after it left.
 
 ## The bridge and the visitors
 
@@ -54,7 +54,7 @@ End closes one direction, as in TCP. A connection is over when both sides sent E
 
 The home sends a Ping every 45 seconds; the other side answers with a Pong. A side that hears nothing for 100 seconds lets the line go. A home whose line fell tries again after 1 second, then twice as long each time, up to 5 minutes, each wait shortened by chance by up to half. A line that lasted a minute starts the count again.
 
-A side that is leaving says `bye`: nothing new is opened, what is open ends, and then the connection closes.
+A side that is leaving says `bye`: nothing new is opened, what is open ends, and then the connection closes. Who hears it opens nothing more, and closes its end once nothing is open. Who said it goes on writing until the other side closed its end or said `bye` too, so that a connection opened while the `bye` was on its way is answered with a Reset and nobody is left waiting.
 
 ## Messages
 
@@ -90,7 +90,9 @@ A home of no account makes a code of 6 characters out of `23456789ABCDEFGHJKMNPQ
 { "type": "join", "code": "KD74MQ" }
 ```
 
-and opens `https://<domain>/link#KD74MQ` for the person, who signs in there and checks that the site shows the same code. The code goes in the fragment of the address, which browsers do not send to servers on their own. Once confirmed, the bridge sends `welcome` on the same line. A code is good for one line and for 10 minutes.
+and opens `https://<domain>/link#KD74MQ.Zmh6rfhivXdsj8GL` for the person, who signs in there and checks that the site shows the same code. Both go in the fragment of the address, which browsers do not send to servers on their own. Once confirmed, the bridge sends `welcome` on the same line. A code is good for one line and for 10 minutes.
+
+What follows the code is the **mark** of the home's key: the first 12 bytes of the SHA-256 of the 32 bytes of its public key, in base64url without padding (16 characters). The service of the accounts links a code only to a key of that mark. It compares them itself, with the key the bridge says is showing the code, and never takes the word of the bridge for it: so a bridge that was taken cannot link another computer in place of this one. A code that arrives without a mark, such as one typed by hand, is refused, since the bridge knows the code too and nothing else could tell whose it is.
 
 ### Leaving
 
@@ -129,3 +131,11 @@ base64url(json) "." base64url(signature)
 where `json` is `{"home": "<public key of the home>", "id": "<another every time>", "until": <seconds since 1970>, "near": "<city, optional>"}` and the signature is over `anarchy-line ticket\n` followed by the bytes of the JSON, with the key whose public half went in `ticketKey`.
 
 The home takes a ticket of its own key, not past `until` and with no more than 120 seconds left of it, once. A ticket brings a visitor to the door; who gets in is decided by the home, which asks the person on a device already in, or for the code of its window.
+
+## The public records
+
+The domain is of the service, so whoever took it could have an authority certify the name of a home. Every certificate browsers take is written in public logs. A home with a name reads, a few times a day and each at times of its own, what a public search of those logs has for its name, wildcards that cover it included: today the search of Cert Spotter, `GET /v1/issuances?domain=<name>&match_wildcards=true`, a page after another with `after`. It asks for no account, and nothing but the name goes in the request.
+
+The home writes down the SHA-256 of the public key of every certificate it asks for, before asking, and tells its owner when one with another key is there. None of this passes by the bridge.
+
+A service therefore never has a certificate made that covers the name of a home, such as one for `*.<domain>`: a home takes any it did not ask for as someone pretending to be it.

@@ -2119,6 +2119,10 @@ export type AccountPlace = {
   trouble?: 'offline' | 'clock' | 'certificate' | 'refused'
   /** A code to compare on the site of the account, at `url`. */
   joining?: { code: string; url: string }
+  /** There is a certificate of the name that this computer did not ask for. */
+  strange?: boolean
+  /** The public records of certificates could not be read for days. */
+  unchecked?: boolean
   /** Where the accounts are. */
   site: string
 }

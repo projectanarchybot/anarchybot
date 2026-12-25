@@ -195,9 +195,10 @@ impl Authority {
         if order.poll_ready(&patient).await? != OrderStatus::Ready {
             return Err(refusal(&mut order).await);
         }
-        let key = order.finalize().await?;
+        let (key, request) = certificates.asking()?;
+        order.finalize_csr(request.der()).await?;
         let chain = order.poll_certificate(&patient).await?;
-        Ok((key, chain))
+        Ok((key.serialize_pem(), chain))
     }
 
     async fn account(&self) -> Result<Account, Failure> {

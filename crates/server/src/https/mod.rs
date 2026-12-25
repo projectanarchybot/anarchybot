@@ -4,6 +4,7 @@
 mod authority;
 mod certificate;
 mod listen;
+mod record;
 
 use std::{
     net::IpAddr,
@@ -19,6 +20,7 @@ use rustls::pki_types::DnsName;
 pub(crate) use authority::trusted;
 pub(crate) use certificate::{Certificates, FOLDER, Report, current, keep};
 pub(crate) use listen::{Ports, Visitors, bind, everywhere};
+pub(crate) use record::read as recorded_keys;
 
 /// How soon a certificate that was not had is asked for again, and files are looked at again.
 const RETRY: Duration = Duration::from_secs(60);
@@ -36,6 +38,9 @@ pub struct Https {
     /// Between telling who asks the authority and asking it, for whoever publishes in the DNS
     /// that only that account may.
     pub settle: Duration,
+    /// The folder where the public key of every certificate asked for is written down before it
+    /// is asked, for whoever watches that no other was made for the name.
+    pub record: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -86,6 +91,7 @@ impl Https {
             },
             retry: RETRY,
             settle: Duration::ZERO,
+            record: None,
         })
     }
 

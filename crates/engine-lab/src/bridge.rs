@@ -7,14 +7,14 @@ use std::{
     net::{Ipv4Addr, SocketAddr},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicI64, AtomicU32, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use anarchy_line::{
     ALPN, EXPORTER, Event, Identity, Limits, Line, Message, Purpose, Refusal, Ticket, VERSION,
-    verify,
+    mark, verify,
 };
 use anarchy_tools::provider;
 use anyhow::{Context, Result, bail, ensure};
@@ -68,6 +68,8 @@ struct Shared {
     delay: AtomicU64,
     /// Given to the next homes that are welcomed, in the place of their own name.
     lie: Mutex<Option<String>>,
+    /// The service is given a key of the bridge for every code, as if it were the home's.
+    impostor: AtomicBool,
 }
 
 impl Shared {
@@ -146,6 +148,7 @@ impl Bridge {
             ahead: AtomicI64::new(0),
             delay: AtomicU64::new(0),
             lie: Mutex::default(),
+            impostor: AtomicBool::new(false),
         });
         let mut bridge = Self {
             port: 0,
@@ -191,12 +194,18 @@ impl Bridge {
         tasks.wait().await;
     }
 
-    /// The person compared the code on the site and confirmed: the name the home now has.
+    /// The person opened the link the home made, compared the code on the site and confirmed: the
+    /// name the home now has. The service takes only the key of the mark in the link.
     ///
     /// # Errors
     ///
-    /// Fails when no home comes to show this code.
-    pub async fn confirm(&self, code: &str, label: &str) -> Result<String> {
+    /// Fails when the link has no mark, when no home comes to show its code, or when the key the
+    /// bridge gives for the code is not the one of the mark.
+    pub async fn confirm(&self, link: &str, label: &str) -> Result<String> {
+        let written = link.rsplit_once('#').map_or(link, |(_, written)| written);
+        let (code, of_key) = written
+            .split_once('.')
+            .context("no mark: a code alone links nothing")?;
         let until = tokio::time::Instant::now() + PATIENCE;
         let key = loop {
             if let Some(key) = self
@@ -208,6 +217,15 @@ impl Bridge {
             ensure!(tokio::time::Instant::now() < until, "no home shows {code}");
             sleep(Duration::from_millis(20)).await;
         };
+        let given = if self.shared.impostor.load(Ordering::Relaxed) {
+            self.shared.tickets.public()
+        } else {
+            key.clone()
+        };
+        ensure!(
+            mark(&given).as_deref() == Some(of_key),
+            "the key is not the one of the link"
+        );
         let number = self.shared.names.fetch_add(1, Ordering::Relaxed) + 1;
         let name = format!("home{number}.{}", self.shared.domain);
         if let Some(home) = self.shared.homes().get_mut(&key) {
@@ -288,6 +306,11 @@ impl Bridge {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         *lie = name.map(str::to_owned);
+    }
+
+    /// Gives the service a key of the bridge's own for every code, or the homes' again.
+    pub fn set_impostor(&self, on: bool) {
+        self.shared.impostor.store(on, Ordering::Relaxed);
     }
 
     /// Everything the homes said, in order.

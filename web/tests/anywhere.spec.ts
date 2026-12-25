@@ -124,7 +124,7 @@ test('the computer joins the account by a code compared on its site, and leaves 
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('KD74MQ')
 
   const [site] = await Promise.all([page.waitForEvent('popup'), joining(page).getByRole('button', { name: 'Abrir o site' }).click()])
-  await expect(site).toHaveURL('https://exemplo.com/link#KD74MQ')
+  await expect(site).toHaveURL('https://exemplo.com/link#KD74MQ.Zmh6rfhivXdsj8GL')
   await site.close()
   // Confirmed there, the question leaves and the card has the address.
   await expect(joining(page)).toHaveCount(0)
@@ -173,6 +173,24 @@ test('a line that is down is said on its row, and the private network stays for 
   await offs.first().click()
   await expect(card(page)).not.toContainText('Nos seus aparelhos')
   await expect(card(page)).toContainText('casa-marina.exemplo.com')
+})
+
+test('who may pretend to be the computer is said with what to do, and records unread only quietly', async ({ page }) => {
+  const problems = problemsOf(page)
+  await open(page, 'pretender')
+  await expect(card(page).getByRole('alert')).toContainText('Desligue a entrada pela sua conta')
+  await expect(card(page)).toContainText('Alguém pode se passar por este computador')
+  await expect(card(page)).not.toContainText('Parado')
+  await expect(card(page).getByRole('button', { name: 'Copiar o endereço' })).toHaveCount(0)
+  await press(page, 'Desligar')
+  await expect(card(page)).toContainText('Sem instalar mais nada')
+  await expect(card(page).getByRole('alert')).toHaveCount(0)
+
+  await open(page, 'unchecked')
+  await expect(card(page)).toContainText('não dá para conferir os cadeados')
+  await expect(card(page).getByRole('alert')).toHaveCount(0)
+  await expect(card(page)).toContainText('casa-marina.exemplo.com')
+  expect(problems).toEqual([])
 })
 
 test('someone at the door is asked about, and no key answers by accident', async ({ page }) => {

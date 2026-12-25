@@ -5,10 +5,11 @@ import { Refusal, type Arrival, type Places, type PlacesQuestion, type ReplyTo, 
  * `on`: the private network and an address of its own. `failing`: both, and each with something
  * wrong. `missing`: a computer without the program of the private network. The others are of a program
  * with a service of accounts: `account` before joining it, `away` the same seen from another device,
- * `linked` in one, `offline` with the line down, `arrival` with someone at the door, and `both` in one
- * with the private network on too.
+ * `linked` in one, `offline` with the line down, `arrival` with someone at the door, `both` in one
+ * with the private network on too, `pretender` with a certificate of the name it did not ask for,
+ * and `unchecked` with the public records unread for days.
  */
-export const PLACES_STARTS = ['on', 'failing', 'missing', 'account', 'away', 'linked', 'offline', 'arrival', 'both'] as const
+export const PLACES_STARTS = ['on', 'failing', 'missing', 'account', 'away', 'linked', 'offline', 'arrival', 'both', 'pretender', 'unchecked'] as const
 export type PlacesStart = (typeof PLACES_STARTS)[number]
 
 const NAME = 'casa.rede-exemplo.ts.net'
@@ -18,6 +19,8 @@ export const WINDOW_CODE = '482917'
 const SITE = 'https://exemplo.com/'
 const ADDRESS = 'casa-marina.exemplo.com'
 const JOINING = 'KD74MQ'
+/** The mark of the key of the made-up computer, which its link carries after the code. */
+const MARK = 'Zmh6rfhivXdsj8GL'
 
 const account = { preparing: false, site: SITE }
 const linked = { ...account, name: ADDRESS }
@@ -32,6 +35,8 @@ const starts: Record<PlacesStart, Partial<Places>> = {
   offline: { account: { ...linked, trouble: 'offline' } },
   arrival: { account: linked },
   both: { account: linked, private: { on: true, name: NAME } },
+  pretender: { account: { ...linked, strange: true } },
+  unchecked: { account: { ...linked, unchecked: true } },
 }
 
 export class DemoPlaces {
@@ -67,7 +72,7 @@ export class DemoPlaces {
     }
     if (question.type === 'joinAccount') {
       this.#prove(question.code)
-      this.#places = { ...this.#places, account: { ...account, joining: { code: JOINING, url: `${SITE}link#${JOINING}` } } }
+      this.#places = { ...this.#places, account: { ...account, joining: { code: JOINING, url: `${SITE}link#${JOINING}.${MARK}` } } }
     } else if (question.type === 'cancelJoin') this.#places = { ...this.#places, account }
     else if (question.type === 'leaveAccount') {
       this.#prove(question.code)

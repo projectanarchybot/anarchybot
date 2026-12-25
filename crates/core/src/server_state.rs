@@ -1,6 +1,8 @@
 //! What the server asks of the team about itself: its database, what it keeps of its own
 //! settings and what it tells the owner.
 
+use std::time::Duration;
+
 use anarchy_store::AgentId;
 
 use crate::{
@@ -88,5 +90,15 @@ impl Core {
     /// Tells the owner that the memory of the machine is nearly full.
     pub fn memory_is_filling(&self, most: Most) {
         self.inner.notices.happened(Happened::MemoryFilling(most));
+    }
+
+    /// Tells the owner that the name of this computer has a certificate it did not ask for.
+    pub fn another_may_pretend(&self) {
+        self.inner.notices.happened(Happened::AnotherMayPretend);
+    }
+
+    /// Tells the owner's phone that someone waits at the door for `waits`.
+    pub fn someone_waits(&self, waits: Duration) {
+        self.inner.notices.happened(Happened::AtTheDoor(waits));
     }
 }
