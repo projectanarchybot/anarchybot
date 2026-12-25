@@ -3,6 +3,7 @@
 // where the server is.
 import AnarchyShared
 import XCTest
+import os
 
 private let patience: TimeInterval = 30
 private let wallPort: UInt16 = 4299
@@ -11,9 +12,8 @@ private let portuguese = ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
 
 private struct DidNotEnter: Error {}
 
-@MainActor
-private final class Outcome<Value> {
-    var value: Result<Value, any Error>?
+private final class Outcome<Value: Sendable>: Sendable {
+    let value = OSAllocatedUnfairLock<Result<Value, any Error>?>(initialState: nil)
 }
 
 @MainActor
@@ -285,7 +285,7 @@ final class FlowsTests: XCTestCase {
             else { throw DidNotEnter() }
             let other = await Session(door: door, server: server, store: Memory(), zone: "America/Sao_Paulo")
             await other.start()
-            return (other, try await self.firstConversation(of: other))
+            return (other, try await Self.firstConversation(of: other))
         }
 
         XCUIDevice.shared.press(.home)
@@ -296,32 +296,36 @@ final class FlowsTests: XCTestCase {
         seen(notice).press(forDuration: 1.2)
         tap(system.buttons[said.authorize].firstMatch)
         try finished {
-            try await self.answered(other)
+            try await Self.answered(other)
             await other.stop()
         }
         app.activate()
     }
 
-    /// Waits here for what another device does, without making the whole test async.
-    private func finished<Value>(_ work: @escaping @MainActor () async throws -> Value) throws -> Value {
+    /// Waits here for what another device does, without making the whole test async. The other device works away
+    /// from the main thread, which stands still meanwhile.
+    @discardableResult
+    private func finished<Value: Sendable>(_ work: @escaping @Sendable () async throws -> Value) throws -> Value {
         let outcome = Outcome<Value>()
         let done = expectation(description: "the other device")
-        Task {
-            do { outcome.value = .success(try await work()) } catch { outcome.value = .failure(error) }
+        Task.detached {
+            let result: Result<Value, any Error>
+            do { result = .success(try await work()) } catch { result = .failure(error) }
+            outcome.value.withLock { $0 = result }
             done.fulfill()
         }
         wait(for: [done], timeout: patience)
-        return try XCTUnwrap(outcome.value).get()
+        return try XCTUnwrap(outcome.value.withLock { $0 }).get()
     }
 
-    private func firstConversation(of session: Session) async throws -> String {
+    private nonisolated static func firstConversation(of session: Session) async throws -> String {
         for await state in await session.states() {
             if state.link == .online, let first = state.workspace?.conversations.first { return first.id }
         }
         throw CancellationError()
     }
 
-    private func answered(_ session: Session) async throws {
+    private nonisolated static func answered(_ session: Session) async throws {
         for await state in await session.states() {
             if state.workspace?.requests.isEmpty == true { return }
         }
