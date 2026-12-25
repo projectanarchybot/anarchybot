@@ -119,6 +119,7 @@ export const keysOnlySettings: Settings = {
 /** As the drawings of the store have it: two services linked and one whose entry ended. */
 export const storeSettings: Settings = {
   ...demoSettings,
+  programs: 'here',
   connectors: [
     // The one added by hand is at another address of GitHub, or it would count as the one of the store.
     ...demoSettings.connectors.map((one) => (one.id === 'github' ? { ...one, address: `${one.address}readonly` } : one)),
@@ -163,6 +164,13 @@ export const registeredSettings: Settings = {
     { id: 'composio', name: 'Composio', address: 'https://connect.composio.dev/mcp', service: 'composio', on: true, tools: 7, signedIn: true, mine: true, bots: [] },
     { id: 'zapier', name: 'Zapier', address: 'https://mcp.zapier.com/api/v1/connect', service: 'zapier', on: true, tools: 5, signedIn: true, mine: true, bots: [] },
   ],
+}
+
+/** After a list of the releases: one service moved, one does not answer and one left. */
+export const listedSettings: Settings = {
+  ...storeSettings,
+  store: { down: ['canva'], gone: ['mercado-pago'] },
+  connectors: storeSettings.connectors.map((one) => (one.id === 'notion' ? { ...one, listing: 'moved' } : one.id === 'mercado-pago' ? { ...one, listing: 'unchecked' } : one)),
 }
 
 /** The service of the demo that only takes programs it knows. */
@@ -351,7 +359,8 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
       const error = refused ? ('refused' as const) : address === TYPED_CLIENT_ADDRESS ? ('signIn' as const) : question.key && question.byKey ? undefined : before?.error
       const tools = error ? undefined : (before?.tools ?? 2)
       const byKey = question.byKey ?? before?.byKey
-      return { ...settings, connectors: replaced(settings.connectors, { id, name, address, on, tools, error, signedIn: before?.signedIn, byKey }) }
+      const command = question.command ?? before?.command
+      return { ...settings, connectors: replaced(settings.connectors, { id, name, address, on, tools, error, signedIn: before?.signedIn, byKey, command }) }
     }
     // The demo server knows which one is being signed in.
     case 'finishSignIn':

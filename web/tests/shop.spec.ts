@@ -3,6 +3,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
+import { photographed } from './photos'
 import { problemsOf } from './problems'
 import { card, dialog } from './regions'
 
@@ -202,4 +203,48 @@ test('on a phone the store and a service are read whole', async ({ page }) => {
   await tile(page, 'Notion').click()
   await expect(dialog(page, 'Notion')).toContainText('Quem pode usar')
   await accessible(page)
+})
+
+photographed('Obsidian, of this computer', 'shop-obsidian', async (page) => {
+  await open(page, '/servicos', 'store')
+  await tile(page, 'Obsidian').click()
+  await expect(dialog(page, 'Obsidian').getByRole('button', { name: 'Ligar', exact: true })).toBeVisible()
+})
+
+photographed('a program of this computer, with its yes', 'shop-program', async (page) => {
+  await open(page, '/servicos', 'store')
+  await page.getByRole('main').getByRole('button', { name: 'Adicionar o seu' }).click()
+  const adding = dialog(page, 'Adicionar o seu')
+  await adding.getByRole('radio', { name: 'Programa' }).check()
+  await adding.getByRole('textbox', { name: 'Comando' }).fill('minha-agenda --so-ler')
+  await adding.getByRole('checkbox', { name: /Roda como você/ }).check()
+})
+
+for (const [name, shot, told] of [
+  ['Notion', 'shop-moved', 'O endereço mudou. Entre de novo para usar o novo.'],
+  ['Canva', 'shop-down', 'Fora do ar na lista da loja'],
+] as const)
+  photographed(`${name} as a list of the releases says it`, shot, async (page) => {
+    await open(page, '/servicos', 'listed')
+    await tile(page, name).click()
+    await expect(dialog(page, name)).toContainText(told)
+  })
+
+test('what runs as the person is added only after their yes to the command shown', async ({ page }) => {
+  await open(page, '/servicos', 'store')
+  await page.getByRole('main').getByRole('button', { name: 'Adicionar o seu' }).click()
+  const adding = dialog(page, 'Adicionar o seu')
+  await adding.getByRole('radio', { name: 'Programa' }).check()
+  await adding.getByRole('textbox', { name: 'Nome' }).fill('Minha agenda')
+  const command = adding.getByRole('textbox', { name: 'Comando' })
+  await command.fill('minha-agenda')
+  const yes = adding.getByRole('checkbox', { name: /Roda como você/ })
+  await expect(adding.getByRole('button', { name: 'Salvar' })).toHaveCount(0)
+  await yes.check()
+  await command.fill('minha-agenda --tudo')
+  await expect(yes).not.toBeChecked()
+  await yes.check()
+  await adding.getByRole('button', { name: 'Salvar' }).click()
+  await expect(adding).toHaveCount(0)
+  await expect(page.getByRole('main')).toContainText('Minha agenda')
 })
