@@ -324,8 +324,7 @@ async fn a_service_is_given_up_entered_ended_entered_again_and_unlinked() -> Res
 
 #[tokio::test]
 async fn an_address_the_list_moved_is_only_taken_when_the_person_enters_again() -> Result<()> {
-    let shop = shop().await?;
-    let owner = PersonId::owner();
+    let (shop, owner) = (shop().await?, PersonId::owner());
     let id = linked(&shop, &owner, false, ServiceLevel::Asks).await?;
     let kept = |connectors: Vec<anarchy_store::Connector>| {
         let found = connectors.into_iter().find(|one| one.id == id);

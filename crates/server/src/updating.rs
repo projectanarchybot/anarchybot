@@ -168,6 +168,22 @@ pub(crate) struct Program {
     at_once: Mutex<CancellationToken>,
 }
 
+/// A file of a release and what proves it, both whole. `None` when the release has no such file.
+async fn with_signature(
+    http: &Http,
+    address: &str,
+    longest: usize,
+) -> Result<Option<(Vec<u8>, Vec<u8>)>, DownloadError> {
+    let bytes = match read(http, address, longest).await {
+        Err(DownloadError::Missing) => return Ok(None),
+        bytes => bytes?,
+    };
+    match read(http, &format!("{address}.sig"), LONGEST_SIGNATURE).await {
+        Err(DownloadError::Missing) => Err(DownloadError::Checksum),
+        signature => Ok(Some((bytes, signature?))),
+    }
+}
+
 impl Program {
     /// # Errors
     ///
@@ -316,15 +332,10 @@ impl Program {
         let http = Http::new().map_err(|_| DownloadError::Network)?;
         let file = channel::file(channel);
         let address = format!("{}/{release}/{file}", self.releases);
-        let bytes = match read(&http, &address, LONGEST_ANSWER).await {
-            // Nothing was released yet.
-            Err(DownloadError::Missing) => return Ok(None),
-            bytes => bytes?,
-        };
-        let address = format!("{address}.sig");
-        let signature = match read(&http, &address, LONGEST_SIGNATURE).await {
-            Err(DownloadError::Missing) => return Err(DownloadError::Checksum),
-            signature => signature?,
+        // Nothing was released yet.
+        let Some((bytes, signature)) = with_signature(&http, &address, LONGEST_ANSWER).await?
+        else {
+            return Ok(None);
         };
         let told = channel::signed(&bytes, &signature, &self.keys, channel)
             .ok_or(DownloadError::Checksum)?;

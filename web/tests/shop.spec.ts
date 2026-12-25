@@ -211,13 +211,19 @@ photographed('Obsidian, of this computer', 'shop-obsidian', async (page) => {
   await expect(dialog(page, 'Obsidian').getByRole('button', { name: 'Ligar', exact: true })).toBeVisible()
 })
 
-photographed('a program of this computer, with its yes', 'shop-program', async (page) => {
+/** The form of a program of this computer, open over the store. */
+async function addProgram(page: Page) {
   await open(page, '/servicos', 'store')
   await page.getByRole('main').getByRole('button', { name: 'Adicionar o seu' }).click()
   const adding = dialog(page, 'Adicionar o seu')
   await adding.getByRole('radio', { name: 'Programa' }).check()
-  await adding.getByRole('textbox', { name: 'Comando' }).fill('minha-agenda --so-ler')
-  await adding.getByRole('checkbox', { name: /Roda como você/ }).check()
+  return { adding, command: adding.getByRole('textbox', { name: 'Comando' }), yes: adding.getByRole('checkbox', { name: /Roda como você/ }) }
+}
+
+photographed('a program of this computer, with its yes', 'shop-program', async (page) => {
+  const { command, yes } = await addProgram(page)
+  await command.fill('minha-agenda --so-ler')
+  await yes.check()
 })
 
 for (const [name, shot, told] of [
@@ -231,14 +237,9 @@ for (const [name, shot, told] of [
   })
 
 test('what runs as the person is added only after their yes to the command shown', async ({ page }) => {
-  await open(page, '/servicos', 'store')
-  await page.getByRole('main').getByRole('button', { name: 'Adicionar o seu' }).click()
-  const adding = dialog(page, 'Adicionar o seu')
-  await adding.getByRole('radio', { name: 'Programa' }).check()
+  const { adding, command, yes } = await addProgram(page)
   await adding.getByRole('textbox', { name: 'Nome' }).fill('Minha agenda')
-  const command = adding.getByRole('textbox', { name: 'Comando' })
   await command.fill('minha-agenda')
-  const yes = adding.getByRole('checkbox', { name: /Roda como você/ })
   await expect(adding.getByRole('button', { name: 'Salvar' })).toHaveCount(0)
   await yes.check()
   await command.fill('minha-agenda --tudo')

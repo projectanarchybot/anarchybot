@@ -5,12 +5,12 @@
 use std::{fs, path::Path};
 
 use anarchy_core::{Core, StoreList, now};
-use anarchy_tools::{DownloadError, Http, read};
+use anarchy_tools::{DownloadError, Http};
 
 use super::{
-    LONGEST_SIGNATURE, VERSION,
+    VERSION,
     channel::{self, Key},
-    write_whole,
+    with_signature, write_whole,
 };
 use crate::App;
 
@@ -71,14 +71,8 @@ impl App {
         }
         let http = Http::new().map_err(|_| DownloadError::Network)?;
         let address = format!("{}/latest/download/{FILE}", program.releases);
-        let bytes = match read(&http, &address, LONGEST).await {
-            Err(DownloadError::Missing) => return Ok(()),
-            bytes => bytes?,
-        };
-        let address = format!("{address}.sig");
-        let signature = match read(&http, &address, LONGEST_SIGNATURE).await {
-            Err(DownloadError::Missing) => return Err(DownloadError::Checksum),
-            signature => signature?,
+        let Some((bytes, signature)) = with_signature(&http, &address, LONGEST).await? else {
+            return Ok(());
         };
         let folder = &program.folder;
         let Some(list) = taken(&bytes, &signature, &program.list_keys, seen(folder))? else {
