@@ -61,6 +61,7 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: 'Limites das con
 const foot = (page: Page) => page.getByRole('button', { name: /Limite do (Claude|Codex)/ })
 const sideways = (page: Page) => page.evaluate(() => [...document.querySelectorAll('dialog, main')].some((one) => one.scrollWidth > one.clientWidth))
 
+/** The accounts of the approved drawing, under invented names. */
 const drawing = (): AccountLimit[] => [
   account('Pessoal', { inUse: true, windows: [window(5, 20), { ...window(168, 75), runsOutAt: NOW + 24 * HOUR }] }),
   account('Trabalho', { engine: 'codex', inUse: true, plan: 'pro', windows: [window(5, 25), window(168, 10)] }),
