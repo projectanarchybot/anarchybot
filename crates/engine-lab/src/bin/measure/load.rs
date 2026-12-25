@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use anarchy_platform::{machine, probe};
 use anarchy_server::Server;
 use anyhow::{Context, Result, ensure};
-use engine_lab::{Browser, percentile, wire_profile};
+use engine_lab::{Browser, Door, percentile, wire_profile};
 use rusqlite::Connection;
 use serde_json::json;
 use tokio::{
@@ -87,8 +87,11 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
     let halfway = resident();
     let (mut starting, mut waits) = (Vec::new(), Vec::new());
     let mut all = Vec::new();
+    let mut firsts = Vec::new();
     while let Some(page) = asking.join_next().await {
-        for (asked, wait) in page?? {
+        let page = page??;
+        firsts.extend(page.first().map(|one| one.1));
+        for (asked, wait) in page {
             all.push((asked, wait));
             if asked < STARTING {
                 starting.push(wait);
@@ -140,6 +143,8 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
         waits.len()
     );
     println!("load: grew {} MB in the second half", grew >> 20);
+    firsts.sort_unstable();
+    super::report_percentiles("load: the first picture of a page", &firsts, &[50, 99, 100])?;
     starting.sort_unstable();
     super::report_percentiles("load: as everything starts", &starting, &[50, 99, 100])?;
     super::report_percentiles("load: a small command", &waits, &[50, 95, 99])?;
@@ -150,16 +155,16 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
 
 type Waits = Result<Vec<(Duration, Duration)>>;
 
-/// The pages of everybody: those of the owner and of each person invited. Each reads from the
-/// moment it is open, as a page does: one left unread would have all of it to go through first.
+/// The pages of everybody: those of the owner and of each person invited. They all come in at the
+/// instant the clock starts, as they do when the server is started again.
 async fn open_pages(
     owner: &mut Browser,
     begun: &watch::Receiver<Option<Instant>>,
 ) -> Result<JoinSet<Waits>> {
     let mut pages = JoinSet::new();
     for person in 0..PEOPLE {
-        let first = if person == 0 {
-            owner.again().await?
+        let door = if person == 0 {
+            owner.door()
         } else {
             let name = format!("Person{person}");
             let invite = json!({"type": "invite", "label": name, "role": "member"});
@@ -170,34 +175,30 @@ async fn open_pages(
             owner
                 .invited(token.context("no token in the link")?.1, &name)
                 .await?
+                .door()
         };
-        for _ in 1..PAGES_EACH {
-            pages.spawn(using(first.again().await?, begun.clone()));
+        for _ in 0..PAGES_EACH {
+            pages.spawn(using(door.clone(), begun.clone()));
         }
-        pages.spawn(using(first, begun.clone()));
     }
     Ok(pages)
 }
 
-/// Asks one small thing a second, reading all the time, and returns when and how long each took.
-async fn using(mut page: Browser, mut begun: watch::Receiver<Option<Instant>>) -> Waits {
-    let started = loop {
-        if let Some(started) = *begun.borrow_and_update() {
-            break started;
-        }
-        tokio::select! {
-            changed = begun.changed() => changed?,
-            frame = page.frame() => drop(frame?),
-        }
-    };
+/// Opens a page, asks one small thing a second, reading all the time, and returns when and how long
+/// each took. The first counts the opening too, which is over once the thing is answered.
+async fn using(door: Door, mut begun: watch::Receiver<Option<Instant>>) -> Waits {
+    let started = *begun.wait_for(Option::is_some).await?;
+    let started = started.context("the clock did not start")?;
     let mut waits = Vec::new();
+    let mut asked = Instant::now();
+    let mut page = timeout(PATIENCE, door.open()).await??;
     while started.elapsed() < LASTING {
-        let asked = Instant::now();
         timeout(PATIENCE, page.done(json!({"type": "rules"}))).await??;
         waits.push((asked - started, asked.elapsed()));
         while let Ok(frame) = timeout_at((asked + EVERY).into(), page.frame()).await {
             frame?;
         }
+        asked = Instant::now();
     }
     Ok(waits)
 }

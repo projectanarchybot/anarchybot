@@ -33,7 +33,10 @@ pub(crate) struct Readers {
 impl Readers {
     pub(crate) fn new(path: PathBuf) -> Self {
         let processors = thread::available_parallelism().map_or(1, usize::from);
-        let at_once = (processors * PER_PROCESSOR).clamp(FEWEST, MOST);
+        let mut at_once = (processors * PER_PROCESSOR).clamp(FEWEST, MOST);
+        if std::env::var_os("PROBE_OLD").is_some() {
+            at_once = 100_000;
+        }
         Self {
             path,
             idle: Mutex::default(),
@@ -77,7 +80,9 @@ impl Readers {
         let result = query(&moment);
         moment.finish()?;
         probe::note(if fresh { 2 } else { 3 }, running.elapsed());
-        if let Ok(mut idle) = self.idle.lock() {
+        if let Ok(mut idle) = self.idle.lock()
+            && (std::env::var_os("PROBE_OLD").is_none() || idle.len() < 4)
+        {
             idle.push(connection);
         }
         result
