@@ -5,7 +5,7 @@ use rusqlite::{Connection, params};
 use crate::{ApprovalId, Asked, Store, StoreError, approvals};
 
 /// How many times one request may be explained again.
-pub const MOST_EXPLAINED: usize = 2;
+pub const MOST_EXPLAINED: u16 = 2;
 
 impl Store {
     /// Keeps what was said of a request still waiting, and returns it as it now is, with the

@@ -59,7 +59,7 @@
   function subOf({ fact }: AnswerSource): string {
     if (!fact) return t.sources.kinds.page
     if (!fact.confirmed) return t.sources.supposed(app.agent(fact.agentId).name)
-    return fact.origin === 'told' && !fact.former ? t.sources.youSaid(longDay(fact.at)) : originOf(fact, app, now, true)
+    return fact.origin === 'told' && !fact.former && !fact.sourceTaken ? t.sources.youSaid(longDay(fact.at)) : originOf(fact, app, now, true)
   }
 
   function menuOf({ id, fact }: AnswerSource) {

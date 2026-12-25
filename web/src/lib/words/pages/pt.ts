@@ -42,6 +42,47 @@ const pt = {
     cards: 'Cartões de links',
     cardsNote: 'Busca o título e a descrição dos endereços que os bots escrevem.',
   },
+  said: {
+    edit: 'Editar',
+    erase: 'Apagar',
+    again: 'Mandar de novo',
+    field: 'Sua mensagem, para editar',
+    keptNote: 'A resposta antiga fica guardada. O que já foi enviado não volta.',
+    answerFirst: 'Responda o pedido antes de editar.',
+    versions: 'Versões da mensagem',
+    older: 'Versão anterior',
+    newer: 'Próxima versão',
+    version: (at: number, of: number) => `${at} de ${of}`,
+    eraseMessage: 'Apagar esta mensagem?',
+    eraseFile: (photo: boolean) => (photo ? 'Apagar esta foto?' : 'Apagar este arquivo?'),
+    erasing: (answered: boolean, along: 'photo' | 'file' | 'files' | undefined, bots: string, many: boolean) => {
+      const also = along && { photo: 'a foto junto', file: 'o arquivo junto', files: 'os arquivos junto' }[along]
+      const goes = answered
+        ? also
+          ? `A resposta dela e ${also} também saem.`
+          : 'A resposta dela também sai.'
+        : also
+          ? `${also.charAt(0).toUpperCase()}${also.slice(1)} também ${along === 'files' ? 'saem' : 'sai'}.`
+          : 'Ela some para todos que veem a conversa.'
+      return bots ? `${goes} ${bots} ${many ? 'deixam' : 'deixa'} de levar isso em conta.` : goes
+    },
+    notUnderstood: 'Não entendi',
+    explaining: 'Explicando…',
+    fromTaken: 'Veio de algo que foi apagado',
+  },
+  leaving: {
+    title: 'Apagar conversas paradas',
+    note: 'Fixadas e com tarefa aberta ficam',
+    after: 'Depois de',
+    months: { 6: '6 meses sem ninguém escrever', 12: '1 ano sem ninguém escrever', 24: '2 anos sem ninguém escrever' },
+    leaves: (count: number, day: string) => (count === 1 ? `1 sai no dia ${day}` : `${count} saem no dia ${day}`),
+    warned: 'Você é avisado 7 dias antes',
+    none: 'Nenhuma conversa vai sair agora',
+    see: 'Ver',
+    list: 'Conversas que vão sair',
+    on: (day: string) => `Sai no dia ${day}`,
+    keep: 'Ficar com ela',
+  },
   kept: {
     copyLink: 'Copiar link',
     linkCopied: 'Link copiado',
@@ -944,6 +985,7 @@ const pt = {
       extensao: 'No seu Chrome',
       lugar: 'Usar de qualquer lugar',
       aperto: 'Quando uma conta aperta',
+      antigas: 'Conversas antigas',
       fora: 'Cópia fora daqui',
       tema: 'Tema',
       fundo: 'Fundo',

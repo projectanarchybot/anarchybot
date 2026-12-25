@@ -58,7 +58,7 @@ impl Inner {
         let Some((_, asked)) = self.store.waiting_request(id.clone()).await? else {
             return Err(CoreError::Invalid("the request no longer waits"));
         };
-        if asked.approval.explained.len() >= MOST_EXPLAINED {
+        if asked.approval.explained.len() >= usize::from(MOST_EXPLAINED) {
             return Err(CoreError::Invalid("it was explained twice already"));
         }
         let agents = self.store.agents().await?;

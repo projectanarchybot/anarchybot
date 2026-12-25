@@ -221,7 +221,7 @@
       {#if message.approval && !joined}
         {#key message.approval.id}
           {#await approvalCard() then { default: ApprovalCard }}
-            {#if message.approval}<ApprovalCard approval={message.approval} {agent} onleave={forgetApproval} />{/if}
+            {#if message.approval}<ApprovalCard approval={message.approval} {agent} onleave={forgetApproval} explainable />{/if}
           {/await}
         {/key}
       {/if}
@@ -268,16 +268,23 @@
             {/if}
           </span>
         {/if}
-        <svelte:element
-          this={recording ? 'div' : 'p'}
-          class={[SAID, !recording && 'whitespace-pre-wrap', message.readBy ? 'bg-blue-soft' : SAID_PLAIN]}
-        >
-          {#if recording}
-            {#await audioMessage() then { default: AudioMessage }}<AudioMessage {recording} />{/await}
-            <p class="whitespace-pre-wrap">{message.plainText}</p>
-          {:else}{message.plainText}{/if}
-        </svelte:element>
+        {#if conversation.mending === message.id}
+          {#await loadConversing() then { MendBox }}<MendBox {conversation} {message} />{/await}
+        {:else}
+          <svelte:element
+            this={recording ? 'div' : 'p'}
+            class={[SAID, !recording && 'whitespace-pre-wrap', message.readBy ? 'bg-blue-soft' : SAID_PLAIN]}
+          >
+            {#if recording}
+              {#await audioMessage() then { default: AudioMessage }}<AudioMessage {recording} />{/await}
+              <p class="whitespace-pre-wrap">{message.plainText}</p>
+            {:else}{message.plainText}{/if}
+          </svelte:element>
+        {/if}
       </div>
+    {/if}
+    {#if message.versions}
+      {#await loadConversing() then { Versions }}<Versions {conversation} {message} />{/await}
     {/if}
     {#if files.length > 0}
       {#await loadConversing() then { SentFiles }}<SentFiles {files} />{/await}

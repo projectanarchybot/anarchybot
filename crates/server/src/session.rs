@@ -2321,6 +2321,7 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
             trips: beside.trips,
             model_changes: beside.model_changes,
             pins: beside.pins,
+            owned: beside.owned,
         },
     };
     frame(&Stamped {

@@ -32,6 +32,8 @@ pub struct LongView {
     /// The messages pinned in it, the latest said first.
     pub pins: Vec<MessageId>,
     pub model_changes: Vec<ModelChange>,
+    /// The conversation is this person's, who may then take away anything said in it.
+    pub owned: bool,
 }
 
 /// A place of a conversation one can jump to: what the person wrote after a pause.
@@ -78,7 +80,13 @@ impl Store {
                 .prepare_cached(sql)?
                 .query_row([&conversation_id], |row| Ok((row.get(0)?, row.get(1)?)))
                 .optional()?;
+            let sql = "SELECT EXISTS (SELECT 1 FROM conversations
+                WHERE id = ?1 AND ifnull(owner, 'owner') = ?2)";
+            let owned = connection
+                .prepare_cached(sql)?
+                .query_row(params![conversation_id, person], |row| row.get(0))?;
             Ok(LongView {
+                owned,
                 recap: recap(connection, &conversation_id, &person, quiet_since)?,
                 offer,
                 from,
