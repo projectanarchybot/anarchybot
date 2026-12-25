@@ -1645,7 +1645,17 @@ export type CalendarEvent = {
   until?: string
   repeats: boolean
   editable: boolean
+  /** Who was invited from here, and what each one answered by e-mail. */
+  guests?: Guest[]
 }
+
+export type Guest = { address: string; answer: 'waiting' | 'yes' | 'no' | 'maybe' }
+
+/** A stretch of time taken, and nothing of by what. */
+export type Busy = { from: number; to: number }
+
+/** Who is told whether the person is free, and who tells them. Ids of people. */
+export type FreeBusyChoices = { viewers: string[]; open: string[] }
 
 /** An event as it is written: what is left out stays as it was. */
 export type EventInput = {
@@ -1676,6 +1686,12 @@ export type CalendarQuestion =
   | { type: 'putEvent'; event: EventInput }
   /** The days from `from` to `to`, both included, as `YYYY-MM-DD`. */
   | { type: 'agenda'; from: string; to: string }
+  /** Invites people to an event and sends them the invitation by e-mail. */
+  | { type: 'inviteToEvent'; id: string; guests: string[] }
+  | { type: 'freeBusyChoices' }
+  | { type: 'setFreeBusy'; person: string; on: boolean }
+  /** What another person has taken on `day`, when they let the asker know. */
+  | { type: 'freeBusy'; person: string; day: string }
   /** Another address for a phone to subscribe to the things with a date. Told once. */
   | { type: 'newCalendarFeed' }
   | { type: 'endCalendarFeed' }
@@ -1710,7 +1726,20 @@ export type MailHead = {
   seen: boolean
   newsletter: boolean
   unsubscribe: boolean
+  starred: boolean
 }
+
+/** A folder the person made on the server of the mail, and how many messages it holds. */
+export type MailFolder = { name: string; count: number }
+
+/** What the folders hold, of one account or all. `unread` is of the inbox. */
+export type MailFolders = { unread: number; starred: number; folders: MailFolder[] }
+
+/** A rule that separates what arrives: who it is from and what it says, and where it goes. */
+export type MailRule = { id: string; sender: string; word: string; folder: string }
+
+/** `arrived`: also move what already came in the days the rule is tried on. */
+export type MailRuleInput = { sender: string; word: string; folder: string; arrived?: boolean }
 
 /** `failed` names the accounts that did not answer. */
 export type MailList = { messages: MailHead[]; failed: string[] }
@@ -1772,7 +1801,17 @@ export type MailQuestion =
   | { type: 'addMailAccount'; account: NewMailAccount }
   | { type: 'removeMailAccount'; id: string }
   | { type: 'refreshMail' }
-  | { type: 'mailList'; account?: string; sent?: boolean; unread?: boolean }
+  | { type: 'mailList'; account?: string; sent?: boolean; unread?: boolean; folder?: string; starred?: boolean }
+  | { type: 'mailFolders'; account?: string }
+  | { type: 'starMail'; id: string; on: boolean }
+  /** Each command that changes the rules is answered with them as they stand after it. */
+  | { type: 'mailRules' }
+  /** How many of the last days a rule would take. */
+  | { type: 'tryMailRule'; rule: MailRuleInput }
+  | { type: 'saveMailRule'; rule: MailRuleInput }
+  | { type: 'removeMailRule'; id: string }
+  /** Three short answers to a message, to choose from. */
+  | { type: 'mailReplies'; id: string }
   | { type: 'mailMessage'; id: string }
   | { type: 'mailDrafts' }
   | { type: 'putMailDraft'; draft: MailDraftInput }
@@ -3600,6 +3639,12 @@ type ReplyData = {
   mailDrafts: MailDraft[]
   mailDraft: MailDraft
   mailAwaited: MailAwaited[]
+  mailFolders: MailFolders
+  mailRules: MailRule[]
+  mailRuleCount: number
+  mailReplies: string[]
+  freeBusyChoices: FreeBusyChoices
+  busy: Busy[]
   waits: Wait[]
   items: Item[]
   item: Item

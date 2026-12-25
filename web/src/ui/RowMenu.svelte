@@ -9,7 +9,8 @@
   import Popover from './Popover.svelte'
 
   /** `checked` marks the one in use where the menu chooses among them. */
-  type Item = { name: string; icon?: IconSource; color?: AgentColor; /** Said at the end, quietly. */ detail?: string; checked?: boolean; danger?: boolean; chosen: () => void }
+  /** `key` tells apart two items that may have the same name. */
+  type Item = { name: string; key?: string; icon?: IconSource; color?: AgentColor; /** Said at the end, quietly. */ detail?: string; checked?: boolean; danger?: boolean; chosen: () => void }
   type Props = {
     label: string
     size?: number
@@ -101,7 +102,7 @@
   {#if header && narrow.current}<div class="px-3.5 pb-3">{@render header()}</div>{/if}
   {@render above?.(() => menu?.hidePopover())}
   <ul class="flex flex-col gap-1">
-    {#each items as item (item.name)}
+    {#each items as item (item.key ?? item.name)}
       <li>
         <button
           type="button"

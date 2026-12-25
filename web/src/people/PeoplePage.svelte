@@ -31,6 +31,7 @@
   import RoleOptions from './RoleOptions.svelte'
   import RolesCard from './RolesCard.svelte'
   import SeveralInvite from './SeveralInvite.svelte'
+  import FreeBusyCard from './FreeBusyCard.svelte'
   import SharingCard from './SharingCard.svelte'
 
   type Props = { workspace: Workspace }
@@ -108,6 +109,7 @@
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     {#if !app.manages}
       <SharingCard />
+      <FreeBusyCard />
     {:else if !report}
       {#if !asking.failure}<Spinner label={t.settingsPage.loading} />{/if}
     {:else}
@@ -173,7 +175,10 @@
             {/each}
           </ul>
         </section>
-        {#if report.people.length > 1}<SharingCard />{/if}
+        {#if report.people.length > 1}
+          <SharingCard />
+          <FreeBusyCard />
+        {/if}
         <NamedRolesCard roles={report.roles} people={report.people} agents={choosable(workspace.agents)} ask={change} />
         {#if !wide.current}<RolesCard />{/if}
       </div>

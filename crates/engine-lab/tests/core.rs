@@ -112,6 +112,8 @@ mod store_skills;
 mod team;
 #[path = "core/teams.rs"]
 mod teams;
+#[path = "core/tidy.rs"]
+mod tidy;
 #[path = "core/together.rs"]
 mod together;
 #[path = "core/trust.rs"]

@@ -22,10 +22,14 @@
   import NameDialog from '../ui/NameDialog.svelte'
   import WindowedList from '../ui/WindowedList.svelte'
   import Compose from './Compose.svelte'
+  import FolderMenu, { placeName, type Place } from './FolderMenu.svelte'
   import { groupMail, nameOf, type Ready } from './groups'
   import Letter from './Letter.svelte'
+  import ReadyReplies from './ReadyReplies.svelte'
   import Reply from './Reply.svelte'
   import Row from './Row.svelte'
+  import RuleDialog from './RuleDialog.svelte'
+  import Rules from './Rules.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -41,9 +45,18 @@
     void rev
     return linked ? () => app.ask({ type: 'mailAccounts' }) : undefined
   })
+  let place = $state<Place>('inbox')
   const inbox = latest(() => {
     void rev
-    return linked ? () => app.ask({ type: 'mailList' }) : undefined
+    const at = place
+    const question = {
+      type: 'mailList' as const,
+      // What is being written is shown beside what it answers, which is in the inbox.
+      ...(at === 'starred' && { starred: true }),
+      ...(at === 'sent' && { sent: true }),
+      ...(at.startsWith('folder:') && { folder: placeName(at) }),
+    }
+    return linked ? () => app.ask(question) : undefined
   })
   const drafts = latest(() => {
     void rev
@@ -61,6 +74,9 @@
   let composing = $state(false)
   let moving = $state(false)
   let leaving = $state.raw<MailHead[]>()
+  let ruling = $state(false)
+  /** The sender a new rule begins with. */
+  let newRule = $state<string>()
   /** What was just put away, while it can be undone. */
   let sorted = $state<string>()
   /** An account was just linked, and what bots can do with it is offered this once. */
@@ -69,10 +85,11 @@
   const list = $derived(accounts.value ?? [])
   const messages = $derived(inbox.value?.messages ?? [])
   const groups = $derived(groupMail(messages, drafts.value ?? [], awaited.value ?? [], { account, search }))
+  const inInbox = $derived(place === 'inbox')
 
   const routeId = $derived(app.route.page === 'email' ? app.route.id : undefined)
   /** On a wide screen, the first reply that waits is open until it is closed. */
-  const chosen = $derived(routeId ?? (narrow.current || closed || offering ? undefined : groups.ready[0]?.draft.id))
+  const chosen = $derived(routeId ?? (narrow.current || closed || offering || !inInbox ? undefined : groups.ready[0]?.draft.id))
   // What is new is seen by being here.
   $effect(() => {
     if (app.newMail) void app.ask({ type: 'mailSeen' }).catch(() => {})
@@ -106,8 +123,14 @@
     }
     group(
       'ready',
-      groups.ready.map((ready) => ({ id: `draft ${ready.draft.id}`, kind: 'ready', ready })),
+      (inInbox || place === 'drafts' ? groups.ready : []).map((ready) => ({ id: `draft ${ready.draft.id}`, kind: 'ready', ready })),
     )
+    if (place === 'drafts') return all
+    if (!inInbox) {
+      // Elsewhere nothing is folded away, and nothing is set apart.
+      const found = [...groups.arrived, ...groups.newsletters].sort((a, b) => b.at - a.at)
+      return found.map((one): Line => ({ id: one.id, kind: 'arrived', head: one }))
+    }
     group(
       'waiting',
       groups.waiting.map((one) => ({ id: `waiting ${one.accountId} ${one.messageId}`, kind: 'waiting', awaited: one })),
@@ -126,6 +149,8 @@
       ? [
           { name: t.mailPage.archive, chosen: () => void sort('archive') },
           { name: t.mailPage.move, chosen: () => (moving = true) },
+          { name: head.starred ? t.mailPage.unstar : t.mailPage.star, chosen: () => void star(head) },
+          { name: t.mailPage.separate, chosen: () => (newRule = head.from.address) },
           ...(head.unsubscribe ? [{ name: t.mailPage.leaveOne, chosen: () => (leaving = [head]) }] : []),
         ]
       : [],
@@ -143,6 +168,8 @@
     close()
   }
 
+  const star = (one: MailHead) => doing.run(() => app.ask({ type: 'starMail', id: one.id, on: !one.starred }))
+
   async function undo() {
     if (await doing.run(() => app.ask({ type: 'undoMailSort' }))) sorted = undefined
   }
@@ -155,7 +182,7 @@
   }
 
   /** Makes a draft and opens it. */
-  async function write(of: { replyTo: string } | { follows: string; text: string }) {
+  async function write(of: { replyTo: string; text?: string } | { follows: string; text: string }) {
     await doing.run(async () => {
       const made = await app.ask({ type: 'putMailDraft', draft: of })
       closed = false
@@ -248,7 +275,11 @@
   {#if draft}
     {#key draft.id}<Reply {draft} onsent={close} />{/key}
   {:else if head && app.participates}
-    <Button class="h-12 flex-none" onclick={() => void write({ replyTo: head.id })}>{t.mailPage.reply}</Button>
+    {#if choosable(workspace.agents).length > 0}
+      {#key head.id}<ReadyReplies id={head.id} onpick={(text) => void write({ replyTo: head.id, text })} />{/key}
+    {:else}
+      <Button class="h-12 flex-none" onclick={() => void write({ replyTo: head.id })}>{t.mailPage.reply}</Button>
+    {/if}
   {/if}
 {/snippet}
 
@@ -259,12 +290,20 @@
 {#snippet page()}
   <SectionPage app="email" back={narrow.current ? APPS : undefined} aside={actions} close>
     <div class="flex h-full flex-col gap-1.5 mid:-mx-3.5">
-      {#if list.length > 1}
-        <div class="flex flex-none gap-2 overflow-x-auto pb-1.5 mid:px-3.5" role="group" aria-label={t.mailPage.accounts}>
-          {@render pill(undefined, t.mailPage.all)}
+      <div class="flex flex-none gap-2 overflow-x-auto pb-1.5 mid:px-3.5" role="group" aria-label={t.mailPage.accounts}>
+        <FolderMenu
+          {place}
+          name={list.length > 1 ? t.mailPage.all : t.mailPage.inbox}
+          drafts={drafts.value?.length ?? 0}
+          all={account === undefined}
+          onall={() => (account = undefined)}
+          onchoose={(chosen) => ((place = chosen), close())}
+          onrules={() => (ruling = true)}
+        />
+        {#if list.length > 1}
           {#each list as one (one.id)}{@render pill(one.id, one.name)}{/each}
-        </div>
-      {/if}
+        {/if}
+      </div>
       {#if search !== undefined}
         <div class="flex-none mid:px-3.5">
           <!-- svelte-ignore a11y_autofocus (it was just asked for) -->
@@ -320,6 +359,20 @@
       void sort(folder)
     }}
   />
+{/if}
+
+{#if ruling}
+  <Rules
+    onnew={() => {
+      ruling = false
+      newRule = ''
+    }}
+    onclose={() => (ruling = false)}
+  />
+{/if}
+
+{#if newRule !== undefined}
+  <RuleDialog sender={newRule} onclose={() => (newRule = undefined)} />
 {/if}
 
 {#if leaving}

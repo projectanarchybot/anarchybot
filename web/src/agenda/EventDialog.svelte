@@ -12,6 +12,7 @@
   import Select from '../ui/Select.svelte'
   import SwitchLine from '../ui/SwitchLine.svelte'
   import type { Entry } from './week'
+  import { clockOf } from './when'
 
   /** `entry` is what is changed; without it something new is made, on `day` to begin with. */
   type Props = { calendars: Calendar[]; entry?: Entry; day: string; onclose: () => void }
@@ -24,14 +25,12 @@
   const start = untrack(() => entry)
   /** Only those that take events. */
   const writable = untrack(() => calendars.filter((one) => one.kind === 'caldav'))
-  const clock = (at: number) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at)
-
   let title = $state(start?.title ?? '')
   /** The name of a calendar, or nothing for a reminder kept here. */
   let where = $state(start ? (start.event?.calendar ?? '') : (writable[0]?.name ?? ''))
   let day = $state(start?.day ?? untrack(() => first))
-  let from = $state(start && !start.allDay ? clock(start.startAt) : '')
-  let to = $state(start?.event && !start.allDay ? clock(start.endAt) : '')
+  let from = $state(start && !start.allDay ? clockOf(start.startAt) : '')
+  let to = $state(start?.event && !start.allDay ? clockOf(start.endAt) : '')
   let place = $state(start?.event?.place ?? '')
   let notes = $state(start?.event?.notes ?? start?.item?.text ?? '')
   let ring = $state(start?.item?.ring !== undefined)

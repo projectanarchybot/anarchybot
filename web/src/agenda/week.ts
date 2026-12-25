@@ -74,6 +74,20 @@ export function mondayOf(at: number, weeks = 0): number {
 /** The seven days from a Monday, at midnight. */
 export const weekDays = (monday: number): number[] => Array.from({ length: 7 }, (_, index) => new Date(monday).setDate(new Date(monday).getDate() + index))
 
+/** The first of the month of an instant, `months` later. */
+export function monthStart(at: number, months = 0): number {
+  const day = new Date(startOfDay(at))
+  return day.setMonth(day.getMonth() + months, 1)
+}
+
+/** The days shown of a month: whole weeks, from the Monday before it begins. */
+export function monthDays(first: number): number[] {
+  const last = new Date(monthStart(first, 1) - 1).getTime()
+  const days: number[] = []
+  for (let monday = mondayOf(first); monday <= last; monday = mondayOf(monday, 1)) days.push(...weekDays(monday))
+  return days
+}
+
 /** The hour of the day of an instant, with its minutes as a fraction. */
 export const hourOf = (at: number): number => (at - startOfDay(at)) / HOUR
 

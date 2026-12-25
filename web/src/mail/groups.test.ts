@@ -12,6 +12,7 @@ const head = (id: string, more: Partial<MailHead> = {}): MailHead => ({
   seen: false,
   newsletter: false,
   unsubscribe: false,
+  starred: false,
   ...more,
 })
 
