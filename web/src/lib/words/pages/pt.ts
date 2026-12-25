@@ -820,7 +820,7 @@ const pt = {
       putKey: 'Pôr chave',
     },
     server: {
-      change: 'Mudar o nome do servidor',
+      change: 'Mudar nome do servidor',
       unnamed: 'Seu servidor',
       chosen: 'O nome que você escolheu',
       name: 'Nome do servidor',

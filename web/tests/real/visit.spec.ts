@@ -7,7 +7,7 @@ import { enter, go, press, PROGRAMS, test } from './server'
 test('everybody sees that somebody is helping, and ends it at once', async ({ page, server, browser }) => {
   await enter(page, server)
   await go(page, '#/configuracoes')
-  await page.getByRole('button', { name: 'Mudar o nome do servidor' }).click()
+  await page.getByRole('button', { name: 'Mudar nome do servidor' }).click()
   await page.getByRole('textbox', { name: 'Nome do servidor' }).fill('Casa')
   await press(page, 'Salvar')
   await expect(page.getByRole('dialog')).toHaveCount(0)

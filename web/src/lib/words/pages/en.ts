@@ -817,7 +817,7 @@ const en: PageWords = {
       putKey: 'Add a key',
     },
     server: {
-      change: 'Change the name of the server',
+      change: 'Change server name',
       unnamed: 'Your server',
       chosen: 'The name you chose',
       name: 'Name of the server',

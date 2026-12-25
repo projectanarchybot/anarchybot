@@ -307,7 +307,6 @@ async fn who_asks_at_the_start_to_stay_off_never_sends() -> Result<()> {
     let folders = Folders::new()?;
     let config = told_to(&receiver, true)(&folders);
     let running = Running::configured(folders, config).await?;
-    let mut tab = running.tab().await?;
     assert_eq!(running.server.usage_map_notice(), None);
     running.folders.a_day_passed()?;
     receiver.quiet().await?;

@@ -1021,8 +1021,8 @@ function preparingScreens(): Screen[] {
   }
   const renaming = async (page: Page) => {
     await card(page)
-    await press(page, 'Mudar o nome do servidor')
-    await appears('dialog', 'Mudar o nome do servidor')(page)
+    await press(page, 'Mudar nome do servidor')
+    await appears('dialog', 'Mudar nome do servidor')(page)
   }
   const larger = (page: Page) => page.addInitScript(() => localStorage.setItem('letters', 'larger'))
   const zoomed = { width: 720, height: 450 }
