@@ -255,7 +255,7 @@ impl Inner {
         let files = self.store.mail_file_contents(draft.id.clone()).await;
         let files = files.map_err(|error| refusing(error.into()))?;
         let recipients = letter.recipients();
-        let message_id = self.post(&account, &letter, &files).await?;
+        let message_id = self.hand_over(&account, &letter, &files).await?;
         let name = letter.to.first().map(|one| one.name.clone());
         let at = now();
         // What this one chases is waited for through it from now on, or not at all.
@@ -287,7 +287,7 @@ impl Inner {
 
     /// Hands a letter to the server of the account and keeps a copy among what was sent, and
     /// returns the name it went with. What failed says whether it may have gone.
-    pub(crate) async fn post(
+    pub(crate) async fn hand_over(
         self: &Arc<Self>,
         account: &MailAccount,
         letter: &Letter,

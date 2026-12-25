@@ -6,6 +6,7 @@ use std::{collections::HashSet, sync::Arc};
 
 use anarchy_store::{CalendarKind, PersonId, StoreError};
 use anarchy_tools::MailBytes;
+use jiff::Timestamp;
 use serde::Serialize;
 
 use super::{
@@ -14,9 +15,7 @@ use super::{
     write::{Planned, parse_id, times_of},
 };
 use crate::{
-    Core, CoreError, Inner,
-    items::schedule,
-    log,
+    Core, CoreError, Inner, log,
     mail::{Letter, Mailbox, parser, plain_address},
     now,
 };
@@ -106,10 +105,10 @@ fn words(event: &Component, zone: &jiff::tz::TimeZone) -> Option<String> {
     let (start, end) = times_of(event, zone)?;
     let written = |moment: Moment| match moment {
         Moment::Day(day) => day.to_string(),
-        Moment::At(at) => schedule::local(zone, at)
-            .and_then(|local| {
-                let zoned = local.to_zoned(zone.clone()).ok()?;
-                Some(zoned.strftime("%Y-%m-%d %H:%M %Z").to_string())
+        Moment::At(at) => Timestamp::from_millisecond(at)
+            .map(|at| {
+                let zoned = at.to_zoned_datetime(zone.clone());
+                zoned.strftime("%Y-%m-%d %H:%M %Z").to_string()
             })
             .unwrap_or_default(),
     };
@@ -224,7 +223,7 @@ impl Core {
             calendar: Some(ics),
         };
         inner
-            .post(&account, &letter, &[])
+            .hand_over(&account, &letter, &[])
             .await
             .map_err(|(_, error)| error)?;
         Ok(())

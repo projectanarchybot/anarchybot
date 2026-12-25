@@ -4,26 +4,26 @@
 
 use std::time::Instant;
 
-use anarchy_core::{NewCalendar, RuleInput, Secret};
-use anarchy_store::CalendarKind;
+use anarchy_core::RuleInput;
 use anyhow::Context;
 use engine_lab::{FakeCalendar, FakeMail};
 use serde_json::json;
 
 use super::{
-    calendar::{day, feed, meeting},
+    calendar::{account, day, feed, meeting},
     items::tool,
-    mail::{account, message},
+    mail::{account as mail_account, message},
     *,
 };
 
-/// An account of the owner, looked at once, so that what arrives next is news.
-async fn linked(team: &Team) -> Result<FakeMail> {
+/// A team with an account of the owner, looked at once, so that what arrives next is news.
+async fn linked(engine: Engine) -> Result<(Team, AgentId, FakeMail)> {
+    let (team, nina) = team_of_one(engine, 4).await?;
     let server = FakeMail::start().await?;
-    let new = account(&server, FakeMail::PASSWORD);
+    let new = mail_account(&server, FakeMail::PASSWORD);
     team.core.add_mail_account(PersonId::owner(), new).await?;
     team.core.refresh_mail(PersonId::owner()).await?;
-    Ok(server)
+    Ok((team, nina, server))
 }
 
 fn school(number: u32) -> String {
@@ -46,9 +46,8 @@ fn rule(sender: &str, folder: &str, arrived: bool) -> RuleInput {
 
 #[tokio::test]
 async fn a_rule_is_tried_applied_once_and_never_erases() -> Result<()> {
-    let (team, _) = team_of_one(Engine::Claude, 4).await?;
+    let (team, _, server) = linked(Engine::Claude).await?;
     let owner = PersonId::owner;
-    let server = linked(&team).await?;
     server.arrives(&school(1));
     server.arrives(&message("carla@exemplo.com", "Jantar", "", "Sábado?"));
     team.core.refresh_mail(owner()).await?;
@@ -91,9 +90,8 @@ async fn a_rule_is_tried_applied_once_and_never_erases() -> Result<()> {
 
 #[tokio::test]
 async fn a_star_is_kept_by_the_server_of_the_mail() -> Result<()> {
-    let (team, _) = team_of_one(Engine::Claude, 4).await?;
+    let (team, _, server) = linked(Engine::Claude).await?;
     let owner = PersonId::owner;
-    let server = linked(&team).await?;
     server.arrives(&school(1));
     server.arrives(&school(2));
     let list = team.core.mail_list(owner(), None, false, false).await?;
@@ -112,9 +110,8 @@ async fn a_star_is_kept_by_the_server_of_the_mail() -> Result<()> {
 #[tokio::test]
 async fn ready_answers_are_offered_and_nothing_is_sent() -> Result<()> {
     for engine in ENGINES {
-        let (team, _) = team_of_one(engine, 4).await?;
+        let (team, _, server) = linked(engine).await?;
         let owner = PersonId::owner;
-        let server = linked(&team).await?;
         server.arrives(&message(
             "x@exemplo.com",
             "Urgente",
@@ -152,18 +149,11 @@ async fn answers(team: &Team) -> Result<Vec<&'static str>> {
 
 #[tokio::test]
 async fn an_invitation_goes_with_a_yes_and_only_its_guest_answers_it() -> Result<()> {
-    let (team, _) = team_of_one(Engine::Claude, 4).await?;
+    let (team, _, server) = linked(Engine::Claude).await?;
     let owner = PersonId::owner;
-    let server = linked(&team).await?;
     let calendar = FakeCalendar::start().await?;
-    let caldav = NewCalendar {
-        kind: CalendarKind::Caldav,
-        address: Secret::new(calendar.account_address()),
-        name: None,
-        user: Some(FakeCalendar::USER.to_owned()),
-        password: Some(Secret::new(FakeCalendar::PASSWORD.to_owned())),
-    };
     calendar.put("jantar", &meeting("jantar", "Jantar", 1)?);
+    let caldav = account(&calendar, FakeCalendar::PASSWORD);
     team.core.add_calendar(owner(), caldav).await?;
     let agenda = team.core.agenda(Some(owner()), &day(0)?, &day(3)?).await?;
     let event = agenda.events.first().context("no event")?;
@@ -245,9 +235,8 @@ async fn best_of_five<T>(mut asked: impl AsyncFnMut() -> Result<T>) -> Result<(u
 
 #[tokio::test]
 async fn fifty_thousand_mails_and_five_thousand_appointments_stay_quick() -> Result<()> {
-    let (team, _) = team_of_one(Engine::Claude, 4).await?;
+    let (team, _, server) = linked(Engine::Claude).await?;
     let owner = PersonId::owner;
-    let server = linked(&team).await?;
     server.fill("INBOX", 50_000, school);
     server.fill("Escola", 500, school);
     let calendar = FakeCalendar::start().await?;

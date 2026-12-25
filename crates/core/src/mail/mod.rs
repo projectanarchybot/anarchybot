@@ -34,7 +34,7 @@ use zeroize::Zeroizing;
 use crate::{Core, CoreError, Event, Inner, named, vault::Secret};
 
 pub(crate) use arriving::InboxEnd;
-pub(crate) use compose::{Letter, Mailbox, mailbox, plain_address};
+pub(crate) use compose::{Letter, Mailbox, plain_address};
 pub use drafts::DraftInput;
 pub use folders::{MailFolder, MailFolders};
 pub(crate) use reading::parser;
@@ -453,7 +453,7 @@ impl Core {
         }
         let mut other = kept(other.trim().to_owned(), &account.other_address);
         if !other.is_empty() {
-            other = compose::plain_address(&other)?;
+            other = plain_address(&other)?;
         }
         let use_other = use_other && !other.is_empty();
         if use_other && !(account.use_other && other == account.other_address) {
@@ -490,7 +490,7 @@ impl Core {
         new: NewMailAccount,
     ) -> Result<(), CoreError> {
         let inner = &self.inner;
-        let address = compose::plain_address(&new.address)?;
+        let address = plain_address(&new.address)?;
         let (imap, smtp) = servers(&new)?;
         let user = new.user.as_deref().map(str::trim).unwrap_or_default();
         let user = if user.is_empty() { &address } else { user };

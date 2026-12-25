@@ -83,9 +83,10 @@ impl Inner {
                 .map_err(refused)?
                 .messages;
             let name = folder.shown();
+            let room = all.folders.len() < MOST_FOLDERS;
             match all.folders.iter_mut().find(|one| one.name == name) {
                 Some(one) => one.count += count,
-                None if all.folders.len() < MOST_FOLDERS => {
+                None if room => {
                     all.folders.push(MailFolder { name, count });
                 }
                 None => {}
