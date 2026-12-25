@@ -64,7 +64,7 @@ struct EntrySheet: View {
 }
 
 /// What a form of an event holds while it is filled in.
-private struct Draft {
+struct Draft {
     var title = ""
     /// The name of a calendar, or nothing for a reminder kept here.
     var calendar = ""

@@ -14,7 +14,8 @@ private func columnInk(_ stage: String) -> Color {
     }
 }
 
-private enum Open: Identifiable {
+/// Which sheet of the board is open.
+enum BoardSheet: Identifiable {
     /// Nothing for a new task, which an example may begin.
     case editing(String?, String)
     case menu(String)
@@ -37,7 +38,7 @@ struct BoardScreen: View {
     let graph: Graph
     let way: Way
     @State var chosen: String?
-    @State var open: Open?
+    @State var open: BoardSheet?
     /// A card that comes back by itself is not started from here.
     @State var repeats = false
 
@@ -146,7 +147,7 @@ struct BoardScreen: View {
     }
 
     @ViewBuilder
-    private func sheet(_ open: Open, _ cards: [Item], _ columns: [String: [Item]], _ line: [String]) -> some View {
+    private func sheet(_ open: BoardSheet, _ cards: [Item], _ columns: [String: [Item]], _ line: [String]) -> some View {
         switch open {
         case .editing(let id, let example):
             TaskSheet(graph: graph, item: cards.first { $0.id == id }, title: example)

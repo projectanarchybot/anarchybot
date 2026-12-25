@@ -5,8 +5,8 @@ import AnarchyShared
 import XCTest
 import os
 
-private let patience: TimeInterval = 30
-private let wallPort: UInt16 = 4299
+let patience: TimeInterval = 30
+let wallPort: UInt16 = 4299
 /// The language of the pictures of the web, beside which these are looked at.
 private let portuguese = ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
 
@@ -18,13 +18,13 @@ private final class Outcome<Value: Sendable>: Sendable {
 
 @MainActor
 final class FlowsTests: XCTestCase {
-    private lazy var app = XCUIApplication()
-    private lazy var system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    private let said = words(for: "pt")
+    lazy var app = XCUIApplication()
+    lazy var system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let said = words(for: "pt")
     /// What has no name or is too small for a finger, on every screen of the walk.
-    private var nameless: [String] = []
+    var nameless: [String] = []
 
-    private func server() throws -> (port: UInt16, code: String) {
+    func server() throws -> (port: UInt16, code: String) {
         let environment = ProcessInfo.processInfo.environment
         let port = try XCTUnwrap(environment["ANARCHY_PORT"].flatMap { UInt16($0) }, "give the port of the server")
         return (port, try XCTUnwrap(environment["ANARCHY_CODE"], "give the code"))
@@ -97,48 +97,48 @@ final class FlowsTests: XCTestCase {
         }
     }
 
-    private func start(_ more: [String] = []) {
+    func start(_ more: [String] = []) {
         app.launchArguments = portuguese + more
         app.launch()
     }
 
-    private func element(_ identifier: String) -> XCUIElement {
+    func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    private func text(_ label: String) -> XCUIElement {
+    func text(_ label: String) -> XCUIElement {
         app.staticTexts[label].firstMatch
     }
 
     @discardableResult
-    private func seen(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+    func seen(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         XCTAssertTrue(element.waitForExistence(timeout: patience), "never \(element)", file: file, line: line)
         return element
     }
 
-    private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         seen(element, file: file, line: line).tap()
     }
 
-    private func button(_ label: String) -> XCUIElement {
+    func button(_ label: String) -> XCUIElement {
         app.buttons[label].firstMatch
     }
 
-    private func tab(_ key: String) -> XCUIElement {
+    func tab(_ key: String) -> XCUIElement {
         button(said.apps[key] ?? key)
     }
 
     /// A line of the list of conversations, which is read together with what stands under the name.
-    private func contact(_ name: String) -> XCUIElement {
+    func contact(_ name: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
     }
 
-    private func write(_ words: String, in identifier: String) {
+    func write(_ words: String, in identifier: String) {
         tap(element(identifier))
         element(identifier).typeText(words)
     }
 
-    private func say(_ words: String) {
+    func say(_ words: String) {
         write(words, in: "ask")
         // A slow simulator goes on writing after it says that it wrote.
         let whole = XCTNSPredicateExpectation(
@@ -147,12 +147,12 @@ final class FlowsTests: XCTestCase {
         tap(element("send"))
     }
 
-    private func back() {
+    func back() {
         tap(button(said.back))
     }
 
     /// Beside which the picture of the web at the same width is looked at.
-    private func picture(_ name: String) {
+    func picture(_ name: String) {
         let taken = XCTAttachment(screenshot: app.screenshot())
         taken.name = name
         taken.lifetime = .keepAlways
@@ -161,7 +161,7 @@ final class FlowsTests: XCTestCase {
 
     /// Whatever can be touched says what it is, and is large enough for a finger. What does not is kept for the end:
     /// a walk that ended at the first of them would tell nothing of the screens after it.
-    private func everythingIsNamed(on screen: String = #function) throws {
+    func everythingIsNamed(on screen: String = #function) throws {
         let keyboard = app.keyboards.firstMatch
         // The bar of suggestions stands on the keys, and it is of the system.
         let keys = keyboard.exists ? keyboard.frame.minY - 60 : .infinity
@@ -178,15 +178,20 @@ final class FlowsTests: XCTestCase {
         }
     }
 
-    private func comingIn(_ code: String) throws {
+    func comingIn(_ code: String) throws {
         seen(text(said.enter_title))
         picture("entrar")
         try everythingIsNamed()
+        enterThroughTheWall(code)
+        seen(text(said.app_noBots))
+        picture("inicio-sem-bots")
+    }
+
+    /// Through the wall, so that the test can take the network away.
+    func enterThroughTheWall(_ code: String) {
         write("http://127.0.0.1:\(wallPort)", in: "address")
         write(code, in: "code")
         tap(element("enter"))
-        seen(text(said.app_noBots))
-        picture("inicio-sem-bots")
     }
 
     private func makingABot() throws {
@@ -348,7 +353,7 @@ final class FlowsTests: XCTestCase {
     }
 
     /// Another device of the person, already in, and the conversation the walk began.
-    private func another(port: UInt16, code: String) throws -> (Session, String) {
+    func another(port: UInt16, code: String) throws -> (Session, String) {
         try finished {
             let door = Door(device: "anarchy-ios (iPhone; test)")
             guard case .good(let place) = address(of: "http://127.0.0.1:\(port)"),
@@ -363,7 +368,7 @@ final class FlowsTests: XCTestCase {
     /// Waits here for what another device does, without making the whole test async. The other device works away
     /// from the main thread, which stands still meanwhile.
     @discardableResult
-    private func finished<Value: Sendable>(
+    func finished<Value: Sendable>(
         within time: TimeInterval = patience, _ work: @escaping @Sendable () async throws -> Value
     ) throws -> Value {
         let outcome = Outcome<Value>()
@@ -399,7 +404,7 @@ final class FlowsTests: XCTestCase {
         }
     }
 
-    private func leaving() throws {
+    func leaving() throws {
         seen(element("leave"))
         tap(element("leave"))
         tap(element("leaveNow"))

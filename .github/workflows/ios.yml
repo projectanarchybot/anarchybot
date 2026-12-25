@@ -123,6 +123,13 @@ jobs:
             echo "TEST_RUNNER_ANARCHY_PORT=4211"
             echo "TEST_RUNNER_ANARCHY_CODE=$(android/ci/serve 4211 --address http://127.0.0.1:4299 --voice "$voice")"
           } >> "$GITHUB_ENV"
+          # The calendar the walk links, which says where it is once it listens.
+          nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &
+          for _ in $(seq 50); do
+            grep -q '^calendar ' "$RUNNER_TEMP/fakes" && break
+            sleep 0.2
+          done
+          echo "TEST_RUNNER_ANARCHY_CALENDAR=$(sed -n 's/^calendar //p' "$RUNNER_TEMP/fakes")" >> "$GITHUB_ENV"
           # A certificate of the server's own, tried by this machine's address and by its address at home.
           nohup ios/ci/tls 4221 127.0.0.1 "$(ipconfig getifaddr en0)" > "$RUNNER_TEMP/tls" 2>&1 < /dev/null &
           for _ in $(seq 50); do
