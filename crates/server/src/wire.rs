@@ -2995,7 +2995,8 @@ impl From<Activity> for Doing {
 )]
 pub(crate) enum Change {
     Conversation {
-        conversation: Conversation,
+        /// Boxed for the same reason as a message below: far larger than the other changes.
+        conversation: Box<Conversation>,
     },
     Team {
         conversation_id: ConversationId,

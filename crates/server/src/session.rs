@@ -2388,7 +2388,7 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
     } = open;
     moment.settle(&mut latest.messages);
     let change = Change::Conversation {
-        conversation: Conversation {
+        conversation: Box::new(Conversation {
             id: conversation.id,
             title: conversation.title,
             agent_ids: conversation.agent_ids,
@@ -2412,7 +2412,7 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
             waiting,
             favourites: beside.favourites,
             scheduled: beside.scheduled,
-        },
+        }),
     };
     frame(&Stamped {
         seq: moment.seq,
