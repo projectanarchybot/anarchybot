@@ -38,11 +38,13 @@ import anarchy.shared.state.Session
 import anarchy.shared.state.TeamState
 import anarchy.shared.things.CHASE_DAYS
 import anarchy.shared.things.addressOf
+import anarchy.shared.things.fileSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -101,6 +103,7 @@ fun LetterScreen(
     way: Way,
     id: String,
 ) {
+    val w = LocalWords.current
     val pages = pageWords()
     val colors = LocalColors.current
     val mail = mailOf(activity, state)
@@ -142,11 +145,7 @@ fun LetterScreen(
                 }
                 item { Say(read.text, size = LetterSizes.s16) }
                 if (read.cut) item { Say(pages.mailPage_cut, size = LetterSizes.s13, color = colors.muted) }
-                if (read.attachments.isNotEmpty()) {
-                    item {
-                        Say(pages.mailPage_files(read.attachments.joinToString(", ")), size = LetterSizes.s13, color = colors.muted)
-                    }
-                }
+                items(read.files) { Say("${it.name}, ${w.fileSize(it.bytes)}", size = LetterSizes.s13, color = colors.muted) }
             }
             if (draft != null) {
                 item(key = draft.id) { Reply(activity, state, draft, way::back) }

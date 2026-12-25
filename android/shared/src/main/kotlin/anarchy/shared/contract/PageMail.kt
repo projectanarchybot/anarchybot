@@ -47,7 +47,14 @@ data class MailMessage(
     val at: Long = 0,
     val text: String = "",
     val cut: Boolean = false,
-    val attachments: List<String> = emptyList(),
+    val files: List<MailFile> = emptyList(),
+)
+
+/** A file that came with a message. */
+@Serializable
+data class MailFile(
+    val name: String = "",
+    val bytes: Long = 0,
 )
 
 /** A message being written. It goes to no server before the person sends it. */
