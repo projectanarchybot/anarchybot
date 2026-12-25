@@ -209,7 +209,10 @@ const typeOf = (name) => (NUMBERS.has(name) ? 'number' : BOOLEANS.has(name) ? 'b
 /** The colours and the sizes of the letters of the web. */
 function readColors() {
   const css = read('src/app.css')
-  const block = css.slice(css.indexOf(':root,\n.always-dark {'), css.indexOf('/* What is drawn dark in both themes'))
+  // That one rule alone: the menu gives the same names other colours, which are of it only.
+  const start = css.indexOf(':root,\n.always-dark {')
+  if (start < 0) throw new Error('the colours of the design system are not where they were')
+  const block = css.slice(start, css.indexOf('\n}', start))
   const light = {}
   const dark = {}
   for (const [, name, value] of block.matchAll(/--([a-z-]+):\s*(light-dark\(([^)]*)\)|#[0-9a-f]+);/g)) {
