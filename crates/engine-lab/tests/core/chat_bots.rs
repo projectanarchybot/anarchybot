@@ -5,7 +5,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anarchy_core::Provider;
-use anarchy_store::{ConnectorError, Engine, NoticeWay, PersonId};
+use anarchy_store::{BrowserId, ConnectorError, Engine, NoticeWay, PersonId};
 use anyhow::{Context, Result, bail};
 use engine_lab::{FakeAway, Team};
 use serde_json::{Value, json};
@@ -20,6 +20,8 @@ const PATIENCE: Duration = Duration::from_secs(20);
 struct House {
     team: Team,
     away: FakeAway,
+    /// The one a screen of the owner looks at the notices from.
+    browser: BrowserId,
 }
 
 async fn house() -> Result<House> {
@@ -31,18 +33,19 @@ async fn house() -> Result<House> {
     })
     .await?;
     team.agent("Nina", Engine::Claude).await?;
-    Ok(House { team, away })
+    let browser = team.core.add_browser([9; 32], "test".to_owned()).await?;
+    Ok(House {
+        team,
+        away,
+        browser,
+    })
 }
 
 impl House {
     /// How the bot of a way stands for the owner: the code to type, and what is wrong.
     async fn standing(&self, way: NoticeWay) -> Result<(Option<String>, Option<ConnectorError>)> {
-        let browser = self
-            .team
-            .core
-            .add_browser([9; 32], "test".to_owned())
-            .await?;
-        let notices = self.team.core.notices(&browser, &PersonId::owner()).await?;
+        let owner = PersonId::owner();
+        let notices = self.team.core.notices(&self.browser, &owner).await?;
         let bot = match way {
             NoticeWay::Slack => notices.slack,
             _ => notices.discord,
@@ -60,11 +63,11 @@ impl House {
         self.away.called(method, nth).await
     }
 
-    /// Waits for a message of Slack that says this.
-    async fn told(&self, text: &str) -> Result<Value> {
+    /// Waits for a call of a method that is like this, whatever was sent before it.
+    async fn sent_like(&self, method: &str, like: impl Fn(&Value) -> bool) -> Result<Value> {
         for nth in 1.. {
-            let message = self.sent("chat.postMessage", nth).await?;
-            if says(&message, text) {
+            let message = self.sent(method, nth).await?;
+            if like(&message) {
                 return Ok(message);
             }
         }
@@ -209,15 +212,16 @@ async fn only_who_may_says_yes_to_what_is_asked_in_a_thread() -> Result<()> {
     let thread = stamp(10, 2)?;
     let asked = mention("Ev1", "U1", &thread, None, "use bash make");
     house.away.on_slack("events_api", &asked);
-    let request = house.sent("chat.postMessage", 2).await?;
-    assert_eq!(request["thread_ts"], thread.as_str());
+    let in_the_thread = |it: &Value| it["thread_ts"] == thread.as_str();
+    let request = house.sent_like("chat.postMessage", in_the_thread).await?;
     let yes = first_button(&request)?;
 
     let of_a_stranger = pressed("T1", "U9", &thread, &yes);
     house.away.on_slack("interactive", &of_a_stranger);
     // Asked for in the chat of the owner, to know the press before it was looked at.
     house.away.on_slack("events_api", &direct("Ev2", "/lista")?);
-    house.told("nothing left").await?;
+    let listed = |it: &Value| says(it, "nothing left");
+    house.sent_like("chat.postMessage", listed).await?;
     assert_eq!(house.away.calls("chat.update"), Vec::<Value>::new());
 
     let of_the_owner = pressed("T2", "U1", &thread, &yes);
@@ -268,7 +272,10 @@ async fn a_bot_of_discord_answers_in_a_thread_and_only_who_may_presses() -> Resu
     house.away.on_discord("MESSAGE_CREATE", &asked);
     house.away.on_discord("MESSAGE_CREATE", &asked);
     house.sent("discord.threads", 1).await?;
-    let request = house.sent("discord.messages", 2).await?;
+    let in_the_thread = |it: &Value| {
+        it["path"] != "channels/30/messages" && it["body"]["components"][0].is_object()
+    };
+    let request = house.sent_like("discord.messages", in_the_thread).await?;
     let thread = request["path"].as_str().context("no path")?.to_owned();
     let thread = thread.split('/').nth(1).context("no channel")?;
     let yes = request["body"]["components"][0]["components"][0]["custom_id"].clone();

@@ -174,11 +174,23 @@ UPDATE main.flow_forms SET person_id = n.person_id, receiving = n.receiving,
     FROM today.flow_forms n WHERE n.flow_id = main.flow_forms.flow_id;
 DELETE FROM main.calendar_feeds WHERE hash NOT IN (SELECT hash FROM today.calendar_feeds);
 DELETE FROM main.calendar_sources WHERE id NOT IN (SELECT id FROM today.calendar_sources);
-UPDATE main.calendar_sources SET password_nonce = n.password_nonce, password = n.password
+-- Whether it signs in with Google goes with what it keeps of a password.
+UPDATE main.calendar_sources SET password_nonce = n.password_nonce, password = n.password,
+        google = n.google
     FROM today.calendar_sources n WHERE n.id = main.calendar_sources.id;
 DELETE FROM main.mail_accounts WHERE id NOT IN (SELECT id FROM today.mail_accounts);
-UPDATE main.mail_accounts SET password_nonce = n.password_nonce, password = n.password
+UPDATE main.mail_accounts SET password_nonce = n.password_nonce, password = n.password,
+        google = n.google
     FROM today.mail_accounts n WHERE n.id = main.mail_accounts.id;
+DELETE FROM main.google_logins WHERE person_id NOT IN (SELECT person_id FROM today.google_logins);
+UPDATE main.google_logins SET email = n.email, nonce = n.nonce, value = n.value
+    FROM today.google_logins n WHERE n.person_id = main.google_logins.person_id;
+-- What was registered at a service, and which bots use a password vault.
+DELETE FROM main.registrations WHERE (provider, owner) NOT IN
+    (SELECT provider, owner FROM today.registrations);
+UPDATE main.registrations SET shown = n.shown, agents = n.agents, nonce = n.nonce, value = n.value
+    FROM today.registrations n
+    WHERE n.provider = main.registrations.provider AND n.owner = main.registrations.owner;
 
 UPDATE main.routines SET secret_nonce = NULL, secret = NULL
     WHERE id NOT IN (SELECT id FROM today.routines);
