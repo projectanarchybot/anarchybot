@@ -648,6 +648,55 @@ function bookingScreens(): Screen[] {
   ).flatMap(atEverySize)
 }
 
+/** The copy kept elsewhere, the windows it opens and the other new pieces, on a computer and a phone. */
+function elsewhereScreens(): Screen[] {
+  const at = (state: string) => `/?scene=still${state}#/configuracoes`
+  const card = (page: Page) => page.getByRole('region', { name: 'Cópia fora daqui' })
+  const shown = (text: string, open?: (page: Page) => Promise<void>) => async (page: Page) => {
+    await expect(card(page)).toContainText(text)
+    await card(page).evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await open?.(page)
+    if (open) await expect(page.getByRole('dialog')).toBeVisible()
+  }
+  const turnOn = (page: Page) => card(page).getByRole('switch').click()
+  const chooseBucket = async (page: Page) => void (await card(page).getByLabel('Onde').selectOption('bucket'))
+  const newKey = async (page: Page) => {
+    await chooseBucket(page)
+    await press(page, 'Trocar a chave das cópias')
+    await expect(page.getByRole('checkbox', { name: 'Guardei a chave' })).toBeInViewport()
+  }
+  const receive = (page: Page) => press(page, 'Receber a cópia de outro servidor')
+  const views = [
+    { name: 'fora', state: '', prepare: shown('Última cópia') },
+    { name: 'fora-desligada', state: '&copies=off', prepare: shown('Guardar também em outro lugar') },
+    { name: 'fora-falha', state: '&copies=failed', prepare: shown('A última cópia não chegou lá') },
+    { name: 'fora-servidor', state: '&copies=off', prepare: shown('Guardar também', turnOn) },
+    { name: 'fora-s3', state: '', prepare: shown('Última cópia', chooseBucket) },
+    { name: 'fora-chave', state: '', prepare: shown('Última cópia', newKey) },
+    { name: 'fora-receber', state: '', prepare: shown('Última cópia', receive) },
+  ]
+  const spending = async (page: Page) => {
+    await page.getByRole('switch', { name: /^GitHub/ }).check()
+    await press(page, 'Gastam créditos')
+    await page.getByRole('switch', { name: 'generate_image' }).evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  }
+  const everyone = async (page: Page) => {
+    await press(page, 'Chamar bot')
+    await expect(page.getByRole('option', { name: /@todos/ })).toBeVisible()
+  }
+  return [
+    ...views.flatMap(({ name, state, prepare }): Screen[] => [
+      { name: `config-${name}`, path: at(state), prepare, setup: atCareHour },
+      { name: `celular-config-${name}`, path: `${at(state)}/backup`, size: phone, prepare, setup: atCareHour },
+    ]),
+    { name: 'celular-config-reserva', path: '/?scene=still#/configuracoes/limite', size: phone, prepare: opening('Mudar a reserva'), setup: limitsDay },
+    { name: 'gastam-creditos', path: '/?scene=still#/agentes/ivo', prepare: spending },
+    { name: 'celular-gastam-creditos', path: '/?scene=still#/agentes/ivo', size: phone, prepare: spending },
+    { name: 'chamar-todos', path: '/?scene=still#/conversas', prepare: everyone },
+    { name: 'celular-chamar-todos', path: '/?scene=still#/conversa/pix', size: phone, prepare: everyone },
+  ]
+}
+
 /** The screens of the passwords, on a computer and on a phone. */
 function siteScreens(): Screen[] {
   const settings = '/?scene=sites#/configuracoes'
@@ -1356,6 +1405,7 @@ const screens: Screen[] = [
   ].map((screen): Screen => ({ ...screen, path: '/?scene=sources#/conversa/pix', setup: atDrawingHour, prepare: (page) => expect(page.getByText('Reajuste do aluguel')).toBeVisible() })),
   ...anywhereScreens(),
   ...careScreens(),
+  ...elsewhereScreens(),
   ...voiceScreens(),
   ...notingScreens(),
   ...siteScreens(),

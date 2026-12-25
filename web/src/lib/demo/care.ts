@@ -19,6 +19,9 @@ const asks: AppAsk[] = [
   { number: 1, at: at(9, 42), text: 'Conferir um texto', bot: 'ivo', refused: false, tookMs: 60_000 },
 ]
 
+/** How the card of the copy kept elsewhere starts, when the address asks. */
+export type CopiesStart = 'off' | 'failed'
+
 export class DemoCare {
   #space: Space = { total: 120 * GB, used: 38 * GB, files: 21 * GB, backups: 9 * GB, voice: 5 * GB, cleanable: 3 * GB }
   #checkup: Checkup = { ok: 11, problems: [{ kind: 'backup', days: 3 }] }
@@ -40,6 +43,11 @@ export class DemoCare {
   ]
   /** As the drawing shows it: sent to another server. */
   #copies: Copies = { sends: true, kind: 'server', address: 'https://exemplo.com', sentAt: at(3, 10), sentBytes: 412_000_000, failed: false, takes: false }
+
+  constructor(start?: CopiesStart) {
+    if (start === 'off') this.#copies = { sends: false, kind: 'server', address: '', failed: false, takes: false }
+    if (start === 'failed') this.#copies.failed = true
+  }
   /** The moment gone back to, which the made-up server only says it took. */
   #went: { at: number; failed: boolean } | undefined
 

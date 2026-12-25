@@ -54,11 +54,12 @@
   <p class="text-13 text-muted">{t.elsewhere.about}</p>
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
   {#if copies}
+    <!-- On while its window is open, so that closing it turns the switch back off. -->
     <ul>
       <SwitchRow
         title={t.elsewhere.also}
         help={t.elsewhere.locked}
-        on={copies.sends}
+        on={copies.sends || setting !== undefined}
         set={(on) => (on ? (setting = copies?.kind) : void ask({ type: 'stopCopies' }))}
       />
     </ul>
