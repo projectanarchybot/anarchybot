@@ -19,6 +19,7 @@ use crate::{
     apps, attachments, backgrounds, browsing, calls, connection, contract, elsewhere, entry,
     extension, faces, figures, files,
     form_page::{self, FORMS},
+    mail,
     moving::{self, EXPORT},
     noting, oauth,
     preview::Preview,

@@ -1140,6 +1140,7 @@ pub(crate) enum Command {
     /// The new e-mail was looked at.
     MailSeen,
     /// What still waits for an answer.
+    MailAwaited,
     StopAwaitingMail {
         account_id: MailAccountId,
         message_id: String,
