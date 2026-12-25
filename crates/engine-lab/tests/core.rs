@@ -82,6 +82,8 @@ mod permissions;
 mod recall;
 #[path = "core/recipes.rs"]
 mod recipes;
+#[path = "core/registered.rs"]
+mod registered;
 #[path = "core/routines.rs"]
 mod routines;
 #[path = "core/sharing.rs"]

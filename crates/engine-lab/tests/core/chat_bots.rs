@@ -2,19 +2,16 @@
 //! services, that naming a bot gets its answer where it was asked, that each message counts once,
 //! and that only who may says yes.
 
-use std::{
-    collections::BTreeMap,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use anarchy_core::{Provider, Registering, Secret};
-use anarchy_store::{AgentId, ConnectorError, Engine, Language, NoticeWay, PersonId};
+use anarchy_core::Provider;
+use anarchy_store::{ConnectorError, Engine, NoticeWay, PersonId};
 use anyhow::{Context, Result, bail};
 use engine_lab::{FakeAway, Team};
 use serde_json::{Value, json};
 use tokio::time::sleep;
 
-use super::{fake, linking::changer};
+use super::{fake, registered::register};
 
 /// Where the ids of Discord start counting, in milliseconds.
 const DISCORD_EPOCH: u64 = 1_420_070_400_000;
@@ -38,22 +35,6 @@ async fn house() -> Result<House> {
 }
 
 impl House {
-    async fn register(&self, provider: Provider, values: &[(&str, &str)]) -> Result<()> {
-        let values: BTreeMap<_, _> = values
-            .iter()
-            .map(|(name, value)| ((*name).to_owned(), Secret::new((*value).to_owned())))
-            .collect();
-        let new = Registering {
-            provider,
-            values,
-            house: true,
-            agents: Vec::<AgentId>::new(),
-            language: Language::En,
-        };
-        let owner = PersonId::owner();
-        Ok(self.team.core.register(changer(&owner), new).await?)
-    }
-
     /// How the bot of a way stands for the owner: the code to type, and what is wrong.
     async fn standing(&self, way: NoticeWay) -> Result<(Option<String>, Option<ConnectorError>)> {
         let browser = self
@@ -94,9 +75,8 @@ impl House {
     async fn slack() -> Result<Self> {
         let house = house().await?;
         let (bot, app) = FakeAway::slack_tokens();
-        house
-            .register(Provider::SlackChat, &[("botToken", bot), ("appToken", app)])
-            .await?;
+        let tokens = [("botToken", bot), ("appToken", app)];
+        register(&house.team, Provider::SlackChat, &tokens).await?;
         let code = house.code(NoticeWay::Slack).await?;
         house.away.on_slack("events_api", &direct("Ev0", &code)?);
         house.sent("chat.postMessage", 1).await?;
@@ -107,9 +87,7 @@ impl House {
     async fn discord() -> Result<Self> {
         let house = house().await?;
         let token = FakeAway::discord_token();
-        house
-            .register(Provider::Discord, &[("botToken", token)])
-            .await?;
+        register(&house.team, Provider::Discord, &[("botToken", token)]).await?;
         let code = house.code(NoticeWay::Discord).await?;
         house
             .away

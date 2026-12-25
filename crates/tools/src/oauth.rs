@@ -585,7 +585,8 @@ impl Oauth {
     ) -> Result<Granted, OauthError> {
         let endpoint = self.permitted(&server.token_endpoint)?;
         let (request, body) = authenticated(server, client, &endpoint, pairs)?;
-        let answer: TokenAnswer = self.answer(request, body).await?;
+        let read = self.send(request, body).await?;
+        let answer: TokenAnswer = serde_json::from_slice(&read).map_err(|_| no_tokens(&read))?;
         let fits = |token: &str| token.len() <= LONGEST_TOKEN && is_visible(token);
         let bearer = answer.token_type.eq_ignore_ascii_case("bearer");
         let refresh_fits = answer.refresh_token.as_deref().is_none_or(fits);
@@ -670,6 +671,27 @@ impl Oauth {
     }
 }
 
+/// Why an answer with no tokens came. Slack refuses with a success, and says so in it.
+fn no_tokens(read: &[u8]) -> OauthError {
+    #[derive(Deserialize)]
+    struct Said {
+        ok: bool,
+        error: String,
+    }
+    let Ok(Said { ok: false, error }) = serde_json::from_slice(read) else {
+        return OauthError::Unreadable;
+    };
+    match error.as_str() {
+        // These may pass, and end nothing.
+        "internal_error"
+        | "fatal_error"
+        | "service_unavailable"
+        | "request_timeout"
+        | "ratelimited" => OauthError::Unreachable,
+        _ => OauthError::Refused,
+    }
+}
+
 fn named(resource: &str) -> Option<&str> {
     Some(resource).filter(|resource| !resource.is_empty())
 }
@@ -726,6 +748,25 @@ mod tests {
     fn oauth(connector: &str) -> Result<Oauth> {
         let connector = Address::parse(connector).context("an address")?;
         Ok(Oauth::new(Http::guarded()?, connector))
+    }
+
+    #[test]
+    fn a_refusal_inside_a_success_ends_the_sign_in_unless_it_may_pass() {
+        let said = |text: &str| no_tokens(text.as_bytes());
+        for (answer, meant) in [
+            (
+                r#"{"ok":false,"error":"invalid_refresh_token"}"#,
+                OauthError::Refused,
+            ),
+            (
+                r#"{"ok":false,"error":"internal_error"}"#,
+                OauthError::Unreachable,
+            ),
+            (r#"{"ok":true}"#, OauthError::Unreadable),
+            ("<html>", OauthError::Unreadable),
+        ] {
+            assert_eq!(said(answer), meant, "{answer}");
+        }
     }
 
     #[test]
