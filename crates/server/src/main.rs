@@ -36,7 +36,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--voice <program>] [--tailscale <program>]
                    [--tools <folder>] [--run-tools-with <program>]
                    [--domain team.example.com|203.0.113.5 [--certificate <file> --certificate-key <file>]]
-       anarchy-bot start|open|stop|code [the options above]
+       anarchy-bot start|open|stop|code|setup [the options above]
        anarchy-bot autostart on|off [the options above]
        anarchy-bot health [--port 4317]
        anarchy-bot link [--data <folder>] [--address http://127.0.0.1:4317]

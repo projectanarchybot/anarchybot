@@ -474,6 +474,8 @@ export type Workspace = {
   anywhere?: {
     /** Another one means `places` is to be asked for again. */
     rev: number
+    /** This computer is of an account. */
+    joined?: boolean
     /** Who came with a ticket and waits to be let in, oldest first. */
     arrivals: Arrival[]
   }
@@ -1796,7 +1798,14 @@ export type MailQuestion =
 export type CallAddress = { url: string; secret: string }
 
 /** How a browser stands at the door of the account, as `GET /session` says it there, and of which computer. */
-export type Door = { door: 'account'; arrival: 'none' | 'waiting' | 'refused'; computer: string; site: string }
+export type Door = {
+  door: 'account'
+  arrival: 'none' | 'waiting' | 'refused'
+  computer: string
+  site: string
+  /** Where on the site who waits asks for the e-mail, while the computer takes it. */
+  sure?: string
+}
 
 /** `signedOut` asks for the code of the program, or waits at `door`. `expired` says this browser was in before. */
 export type Link =
@@ -2152,8 +2161,15 @@ export type AccountPlace = {
   /** There is no certificate for the name yet. */
   preparing: boolean
   trouble?: 'offline' | 'clock' | 'certificate' | 'refused'
-  /** A code to compare on the site of the account, at `url`. */
-  joining?: { code: string; url: string }
+  /**
+   * This page asked to join: it goes to `url`, on the site of the account, which brings it back to
+   * `#/joined/<grant>`. `code`, to be compared there, only in a server of before that way.
+   */
+  joining?: { url: string; code?: string }
+  /** The e-mail of the account, with its middle left out. */
+  account?: string
+  /** Who the person confirmed by e-mail gets in without being asked about. */
+  sure?: boolean
   /** There is a certificate of the name that this computer did not ask for. */
   strange?: boolean
   /** The public records of certificates could not be read for days. */
@@ -2183,13 +2199,32 @@ export type Places = {
 /** What brings another device in, once. `url` only when it can reach the server. */
 export type Pairing = { code: string; seconds: number; url?: string }
 
+/** What asks whether the person is there: its command then takes the confirmation as `code`. */
+export type Sensitive =
+  | 'setTerminal'
+  | 'setPrivate'
+  | 'setNetwork'
+  | 'leaveAccount'
+  | 'setAutostart'
+  | 'setAwake'
+  | 'export'
+  | 'setAccountSure'
+
 /** Turning the private network or the one of the house on takes the code of the program, always. */
 export type PlacesQuestion =
   | { type: 'places' }
   | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string }
-  /** Away from the computer of the server, both take the code of the program. */
+  /**
+   * Where the computer is open to others besides, `joinAccount` takes the code of the program.
+   * Away from it, `leaveAccount` and `setAccountSure` take that code or a confirmation of the site.
+   */
   | { type: 'joinAccount' | 'leaveAccount'; code?: string }
+  /** What the site gave the page that asked to join. */
+  | { type: 'joinedAccount'; grant: string }
   | { type: 'cancelJoin' }
+  /** The page goes to the address answered, and the site brings back `#/confirmed/<confirmation>`. */
+  | { type: 'confirmPerson'; action: Sensitive }
+  | { type: 'setAccountSure'; on: boolean; code?: string }
   /** Whether who waits at the door is the person. */
   | { type: 'answerArrival'; id: string; yes: boolean }
   | { type: 'pair' }

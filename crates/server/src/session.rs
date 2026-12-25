@@ -2142,7 +2142,7 @@ impl Session {
         let automations = AutomationsShown {
             listed: Listed {
                 list: core.automations(self.who.sight()).await?,
-                public: self.app.access.is_public(),
+                public: self.app.access.web_address().is_some(),
             },
             watches,
             places,
@@ -2182,7 +2182,7 @@ impl Session {
         }
         let routines = Listed {
             list,
-            public: self.app.access.is_public(),
+            public: self.app.access.web_address().is_some(),
         };
         Ok(Some(Payload::Routines(routines)))
     }

@@ -137,7 +137,7 @@ impl Session {
                 })
                 .collect(),
             roles,
-            public: self.app.access.is_public(),
+            public: self.app.access.web_address().is_some(),
         })
     }
 }

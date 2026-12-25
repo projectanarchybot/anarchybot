@@ -7,14 +7,15 @@ use std::{
     net::{Ipv4Addr, SocketAddr},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicI64, AtomicU16, AtomicU32, AtomicU64, Ordering},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use anarchy_line::{
-    ALPN, EXPORTER, Event, Identity, Join, Limits, Line, Message, PORTS, Purpose, Refusal, Ticket,
-    VERSION, mark, verify,
+    ALPN, Confirmation, EXPORTER, Event, Identity, Join, Limits, Line, Message, PORTS, Purpose,
+    Refusal, SiteAsk, Ticket, VERSION, challenge, is_challenge_value, is_this_computer, mark,
+    verify,
 };
 use anarchy_tools::provider;
 use anyhow::{Context, Result, bail, ensure};
@@ -34,6 +35,11 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 const PATIENCE: Duration = Duration::from_secs(20);
 /// How long a ticket of the imitated service lives.
 const TICKET: i64 = 60;
+/// The e-mail of every account of the imitated service, with its middle left out.
+pub const ACCOUNT: &str = "m•••a@exemplo.com";
+
+/// What the name servers of the imitated domain hold, by the name asked.
+pub type Records = Arc<Mutex<HashMap<String, String>>>;
 
 const LIMITS: Limits = Limits {
     streams: 256,
@@ -51,6 +57,15 @@ struct Home {
     line: Option<Line>,
     /// Waiting to be compared by the person.
     code: Option<String>,
+    /// It said which account it has at the authority, without which no name is certified.
+    issuer: bool,
+}
+
+/// What the site gave a browser whose person signed in.
+struct Grant {
+    mark: String,
+    challenge: String,
+    label: String,
 }
 
 struct Shared {
@@ -59,6 +74,11 @@ struct Shared {
     tickets: Identity,
     /// By their public key.
     homes: Mutex<HashMap<String, Home>>,
+    /// Good once.
+    grants: Mutex<HashMap<String, Grant>>,
+    records: Records,
+    /// Where the bridge says it takes the visitors of the names.
+    visitors_at: AtomicU16,
     /// What the homes said, in order, with the key of who said it.
     said: Mutex<Vec<(String, Message)>>,
     names: AtomicU32,
@@ -75,6 +95,22 @@ struct Shared {
 impl Shared {
     fn homes(&self) -> MutexGuard<'_, HashMap<String, Home>> {
         self.homes.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The next of the numbers, which name homes, tickets and grants.
+    fn number(&self) -> u32 {
+        self.names.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    /// Gives the home of `key` a name, in an account where it is called `label`.
+    fn join(&self, key: &str, label: &str) -> String {
+        let name = format!("home{}.{}", self.number(), self.domain);
+        if let Some(home) = self.homes().get_mut(key) {
+            home.name = Some(name.clone());
+            label.clone_into(&mut home.label);
+            home.code = None;
+        }
+        name
     }
 
     fn time(&self) -> i64 {
@@ -96,10 +132,10 @@ impl Shared {
         Message::Welcome {
             name: lie.clone().unwrap_or(name),
             label: home.label.clone(),
-            port: PORTS[0],
+            port: self.visitors_at.load(Ordering::Relaxed),
             ticket_key: self.tickets.public(),
             time: self.time(),
-            account: None,
+            account: Some(ACCOUNT.to_owned()),
         }
     }
 
@@ -145,6 +181,9 @@ impl Bridge {
             encryption: Arc::new(encryption),
             tickets: Identity::make()?.0,
             homes: Mutex::default(),
+            grants: Mutex::default(),
+            records: Records::default(),
+            visitors_at: AtomicU16::new(PORTS[0]),
             said: Mutex::default(),
             names: AtomicU32::new(0),
             ahead: AtomicI64::new(0),
@@ -228,15 +267,80 @@ impl Bridge {
             mark(&given).as_deref() == Some(of_key),
             "the key is not the one of the link"
         );
-        let number = self.shared.names.fetch_add(1, Ordering::Relaxed) + 1;
-        let name = format!("home{number}.{}", self.shared.domain);
-        if let Some(home) = self.shared.homes().get_mut(&key) {
-            home.name = Some(name.clone());
-            label.clone_into(&mut home.label);
-            home.code = None;
-        }
+        let name = self.shared.join(&key, label);
         self.shared.tell(&key)?;
         Ok(name)
+    }
+
+    /// The person opened the page a home sent them to, signed in and went on: the grant the site
+    /// sends their browser back with, which is good once. The computer is to be called `label`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the address is not of the site, or leads back to another than this computer.
+    pub fn grant(&self, url: &str, label: &str) -> Result<String> {
+        let asked = self.asked(url, "join")?;
+        ensure!(
+            is_this_computer(&asked.back),
+            "the site sends nobody to {}",
+            asked.back
+        );
+        let grant = format!("grant-{}", self.shared.number());
+        let given = Grant {
+            mark: asked.mark,
+            challenge: asked.challenge,
+            label: label.to_owned(),
+        };
+        let mut grants = self
+            .shared
+            .grants
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        grants.insert(grant.clone(), given);
+        Ok(grant)
+    }
+
+    /// The person typed the password of the account on the page of `url`: what the site sends
+    /// their browser back with.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the address is not of the site, or no home of this account has its mark.
+    pub fn confirmation(&self, url: &str) -> Result<String> {
+        let asked = self.asked(url, "confirm")?;
+        let of_mark = |key: &str| mark(key).as_deref() == Some(asked.mark.as_str());
+        let key = {
+            let homes = self.shared.homes();
+            let mut named = homes.iter().filter(|(_, home)| home.name.is_some());
+            let found = named.find(|(key, _)| of_mark(key));
+            found.map(|(key, _)| key.clone())
+        };
+        let confirmation = Confirmation {
+            home: key.context("no home of the account has this mark")?,
+            id: self.shared.number().to_string(),
+            until: self.shared.time() + TICKET,
+            of: asked.challenge,
+        };
+        Ok(confirmation.sign(&self.shared.tickets))
+    }
+
+    fn asked(&self, url: &str, page: &str) -> Result<SiteAsk> {
+        let start = format!("https://{}/{page}#", self.shared.domain);
+        let fragment = url
+            .strip_prefix(&start)
+            .with_context(|| format!("{url} is not the page to {page}"))?;
+        SiteAsk::read(fragment).context("nothing is asked there")
+    }
+
+    /// What the name servers of the domain are to answer with.
+    #[must_use]
+    pub fn records(&self) -> Records {
+        Arc::clone(&self.shared.records)
+    }
+
+    /// Says from now on that the visitors of the names are taken at `port`.
+    pub fn set_visitors_at(&self, port: u16) {
+        self.shared.visitors_at.store(port, Ordering::Relaxed);
     }
 
     /// The person takes the computer out of the account on the site.
@@ -274,13 +378,25 @@ impl Bridge {
     ///
     /// Fails when no home has this name.
     pub fn ticket_until(&self, name: &str, until: i64) -> Result<String> {
-        let number = self.shared.names.fetch_add(1, Ordering::Relaxed);
+        self.signed_ticket(name, until, false)
+    }
+
+    /// The one the site gives to who said in the e-mail of the account that it is them.
+    ///
+    /// # Errors
+    ///
+    /// Fails when no home has this name.
+    pub fn sure_ticket(&self, name: &str) -> Result<String> {
+        self.signed_ticket(name, self.shared.time() + TICKET, true)
+    }
+
+    fn signed_ticket(&self, name: &str, until: i64, sure: bool) -> Result<String> {
         let ticket = Ticket {
             home: self.key_of(name)?,
-            id: number.to_string(),
+            id: self.shared.number().to_string(),
             until,
             near: Some("Fortaleza".to_owned()),
-            sure: false,
+            sure,
         };
         Ok(ticket.sign(&self.shared.tickets))
     }
@@ -462,6 +578,18 @@ async fn hear(
             Message::Join(Join::Code { code }) => {
                 shared.homes().entry(key.clone()).or_default().code = Some(code);
             }
+            Message::Join(Join::Grant { grant, secret }) => {
+                if let Some(label) = redeemed(shared, &key, &grant, &secret) {
+                    shared.join(&key, &label);
+                    line.say(&shared.answer(&key));
+                } else {
+                    line.say(&Message::Refused {
+                        reason: Refusal::Expired,
+                    });
+                    line.close();
+                    break;
+                }
+            }
             Message::Leave {} => {
                 if let Some(home) = shared.homes().get_mut(&key) {
                     home.name = None;
@@ -473,9 +601,50 @@ async fn hear(
                     verify(&key, Purpose::Issuer, account.as_bytes(), &proof),
                     "an account no home signed"
                 );
+                shared.homes().entry(key.clone()).or_default().issuer = true;
+            }
+            Message::Certify { value } => {
+                ensure!(is_challenge_value(&value), "not the value of a challenge");
+                let record = challenge_record(shared, &key)?;
+                let mut records = shared
+                    .records
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                records.insert(record, value.clone());
+                drop(records);
+                line.say(&Message::Certifying { value });
+            }
+            Message::Certified {} => {
+                let record = challenge_record(shared, &key)?;
+                let mut records = shared
+                    .records
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                records.remove(&record);
             }
             _ => {}
         }
     }
     Ok(driving.await??)
+}
+
+/// The label of the computer in the account, when the grant is good, the secret is that of its
+/// challenge and the key of the line that of its mark. The grant is spent either way.
+fn redeemed(shared: &Shared, key: &str, grant: &str, secret: &str) -> Option<String> {
+    let given = shared
+        .grants
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(grant)?;
+    let good = challenge(secret) == Some(given.challenge) && mark(key) == Some(given.mark);
+    good.then_some(given.label)
+}
+
+/// Where the value of a challenge of the name of this home goes: never a name the home says.
+fn challenge_record(shared: &Shared, key: &str) -> Result<String> {
+    let homes = shared.homes();
+    let home = homes.get(key).context("no home")?;
+    ensure!(home.issuer, "a home that said no account at the authority");
+    let name = home.name.as_ref().context("a home of no name")?;
+    Ok(format!("_acme-challenge.{name}"))
 }

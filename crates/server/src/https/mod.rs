@@ -3,6 +3,7 @@
 
 mod authority;
 mod certificate;
+mod dns;
 mod listen;
 mod record;
 
@@ -19,6 +20,7 @@ use rustls::pki_types::DnsName;
 
 pub(crate) use authority::trusted;
 pub(crate) use certificate::{Certificates, FOLDER, Report, current, keep};
+pub(crate) use dns::{Dns, Step};
 pub(crate) use listen::{Ports, Visitors, bind, everywhere};
 pub(crate) use record::read as recorded_keys;
 
@@ -41,6 +43,9 @@ pub struct Https {
     /// The folder where the public key of every certificate asked for is written down before it
     /// is asked, for whoever watches that no other was made for the name.
     pub record: Option<PathBuf>,
+    /// Who puts in the DNS what an authority checks the name by. Without one, the authority
+    /// checks it over port 443.
+    pub(crate) dns: Option<Dns>,
 }
 
 #[derive(Debug, Clone)]
@@ -92,6 +97,7 @@ impl Https {
             retry: RETRY,
             settle: Duration::ZERO,
             record: None,
+            dns: None,
         })
     }
 

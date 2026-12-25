@@ -13,7 +13,7 @@ use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock},
     time::{Duration, Instant},
 };
 
@@ -140,6 +140,8 @@ pub(crate) enum Happened {
     AnotherMayPretend,
     /// Someone with a ticket waits at the door of this computer for this long.
     AtTheDoor(Duration),
+    /// Someone got in by the name of the account, with this browser and system.
+    GotIn(String),
     /// Somebody reported an answer of a bot.
     AnswerReported,
     /// Something on the panel of a team left what is usual.
@@ -211,6 +213,8 @@ enum Kind {
     AnotherMayPretend,
     /// Someone at the door, who waits this long.
     AtTheDoor(Duration),
+    /// Someone got in by the name of the account.
+    GotIn,
     OutOfUsual,
     /// What quiet hours held, told once: how many.
     Held(u32),
@@ -241,8 +245,8 @@ impl Kind {
             | Self::UpdateWaiting => kinds.limit,
             Self::Reminder | Self::Leaving(_) => kinds.reminders,
             // Each of them was wanted when it was held, a call by who marked it, and no
-            // choice hides that someone may pretend to be this computer.
-            Self::Held(_) | Self::Calling | Self::AnotherMayPretend => true,
+            // choice hides that someone may pretend to be this computer, nor who got in.
+            Self::Held(_) | Self::Calling | Self::AnotherMayPretend | Self::GotIn => true,
         }
     }
 
@@ -372,6 +376,8 @@ impl Notice {
                 ("pretender".to_owned(), "#/configuracoes/lugar".to_owned())
             }
             (None, Kind::AtTheDoor(_)) => ("door".to_owned(), "#/".to_owned()),
+            // Where a device is told to leave.
+            (None, Kind::GotIn) => ("got-in".to_owned(), "#/configuracoes/acesso".to_owned()),
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::SignInEnded) => ("store".to_owned(), "#/prontos".to_owned()),
             (None, Kind::UpdateWaiting) => ("program".to_owned(), "#/configuracoes".to_owned()),
@@ -460,7 +466,7 @@ pub(crate) struct Notices {
     public_only: Http,
     pub(crate) apis: ChatApis,
     /// Where the screen is, when the server has an address.
-    address: Option<String>,
+    address: RwLock<Option<String>>,
     /// An origin taken for a push service besides those of the browsers, for tests.
     push_service: Option<String>,
 }
@@ -486,7 +492,7 @@ impl Notices {
             http,
             public_only,
             apis,
-            address,
+            address: RwLock::new(address),
             push_service,
         };
         (notices, receiver)
@@ -499,6 +505,16 @@ impl Notices {
             NoticeWay::Discord => discord,
             _ => telegram,
         }
+    }
+
+    pub(crate) fn address(&self) -> Option<String> {
+        // What is kept under it is whole at every moment.
+        let address = self.address.read().unwrap_or_else(PoisonError::into_inner);
+        address.clone()
+    }
+
+    pub(crate) fn set_address(&self, address: Option<String>) {
+        *self.address.write().unwrap_or_else(PoisonError::into_inner) = address;
     }
 
     /// Never waits: what tells is in the middle of something.
@@ -699,6 +715,10 @@ impl Inner {
             },
             // Only to the phone: the question is on the screens already.
             Happened::AtTheDoor(waits) => return self.push_door(waits).await,
+            Happened::GotIn(device) => Notice {
+                person: Some(PersonId::owner()),
+                ..Notice::of(Kind::GotIn, device)
+            },
             Happened::DiskFilling => Notice::of(Kind::DiskFilling, PROGRAM),
             Happened::SignInEnded { name, person } => Notice {
                 person: Some(person),
@@ -877,7 +897,11 @@ impl Inner {
     ) -> Result<bool, CoreError> {
         let urgent = matches!(
             notice.kind,
-            Kind::Request | Kind::SignInCall | Kind::AtTheDoor(_) | Kind::AnotherMayPretend
+            Kind::Request
+                | Kind::SignInCall
+                | Kind::AtTheDoor(_)
+                | Kind::AnotherMayPretend
+                | Kind::GotIn
         ) || notice.item.as_ref().is_some_and(|item| item.urgent);
         if urgent {
             return Ok(false);
@@ -1156,6 +1180,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::Calling => words.calling,
         Kind::AnotherMayPretend => words.another_may_pretend,
         Kind::AtTheDoor(_) => words.at_the_door,
+        Kind::GotIn => words.got_in,
         Kind::OutOfUsual => words.out_of_usual,
         Kind::Held(count) => return words.held_back(count),
     };

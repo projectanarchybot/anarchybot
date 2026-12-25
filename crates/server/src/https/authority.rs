@@ -1,5 +1,6 @@
 //! The certificate from an authority of the ACME protocol (RFC 8555), which checks the name over
-//! the port that serves HTTPS itself (TLS-ALPN-01, RFC 8737).
+//! the port that serves HTTPS itself (TLS-ALPN-01, RFC 8737), or by a record of the DNS (DNS-01)
+//! when someone can write it.
 
 use std::{
     fs,
@@ -240,10 +241,22 @@ async fn prove(order: &mut Order, certificates: &Certificates) -> Result<(), Fai
         if authorization.status == AuthorizationStatus::Valid {
             continue;
         }
-        let mut challenge = authorization
-            .challenge(ChallengeType::TlsAlpn01)
-            .context("the authority does not check names over HTTPS")?;
-        certificates.prove(challenge.key_authorization().digest().as_ref())?;
+        let mut challenge = match &certificates.dns {
+            Some(dns) => {
+                let challenge = authorization
+                    .challenge(ChallengeType::Dns01)
+                    .context("the authority does not check names by the DNS")?;
+                dns.publish(challenge.key_authorization().dns_value()).await;
+                challenge
+            }
+            None => {
+                let challenge = authorization
+                    .challenge(ChallengeType::TlsAlpn01)
+                    .context("the authority does not check names over HTTPS")?;
+                certificates.prove(challenge.key_authorization().digest().as_ref())?;
+                challenge
+            }
+        };
         challenge.set_ready().await?;
     }
     Ok(())

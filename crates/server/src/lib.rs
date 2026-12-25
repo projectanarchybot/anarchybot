@@ -96,7 +96,7 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
-pub use anywhere::{AnywhereSetting, TestService};
+pub use anywhere::{AnywhereSetting, Setup, TestService, set_up};
 pub use awake::{Awake, LOOK_EVERY};
 pub use elsewhere::CopyFrom;
 pub use figures::Figures;
@@ -467,7 +467,7 @@ impl Server {
             .flatten()
             .collect();
         own_ports.extend(ports.iter().flat_map(https::Ports::numbers));
-        own_ports.extend(anywhere.port());
+        own_ports.extend(anywhere.ports());
         settings.browsing.own_ports.clone_from(&own_ports);
         settings.browsing.closed_hosts = closed_hosts;
         let vault = Vault::open(&config.data.join(VAULT_KEY))

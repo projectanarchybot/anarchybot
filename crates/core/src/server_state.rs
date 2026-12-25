@@ -101,4 +101,14 @@ impl Core {
     pub fn someone_waits(&self, waits: Duration) {
         self.inner.notices.happened(Happened::AtTheDoor(waits));
     }
+
+    /// Tells the owner that `device` got into this computer by the name of the account.
+    pub fn someone_got_in(&self, device: String) {
+        self.inner.notices.happened(Happened::GotIn(device));
+    }
+
+    /// Where services of the internet reach the server from now on, when they do.
+    pub fn set_address(&self, address: Option<String>) {
+        self.inner.notices.set_address(address);
+    }
 }

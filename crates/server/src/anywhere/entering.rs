@@ -1,5 +1,5 @@
-//! The door of the account as the browser sees it: the ticket it arrives with, and then asking,
-//! again and again, how it stands.
+//! The door of the account as a browser or an app sees it: the ticket it arrives with, and then
+//! asking, again and again, how it stands.
 
 use std::{net::IpAddr, sync::Arc, time::Instant};
 
@@ -27,6 +27,9 @@ struct Standing {
     /// What the person calls this computer.
     computer: String,
     site: String,
+    /// Where on the site who waits asks for the e-mail, when the home takes it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sure: Option<String>,
 }
 
 fn cookie(app: &App, token: &str, seconds: u64) -> String {
@@ -34,28 +37,62 @@ fn cookie(app: &App, token: &str, seconds: u64) -> String {
     format!("{name}={token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age={seconds}")
 }
 
-/// Spends the ticket and has the browser wait. Whatever comes of it, the page says how it stands.
-pub(crate) fn arrive(app: &App, headers: &HeaderMap, from: IpAddr, ticket: &str) -> Response {
+/// Spends the ticket and has its bearer wait. The key it is waiting under and the cookie that
+/// holds it; `None` when the ticket is not good or there is no room.
+fn come(
+    app: &App,
+    headers: &HeaderMap,
+    from: IpAddr,
+    ticket: &str,
+) -> Result<Option<([u8; 32], String)>, Response> {
     let Some(ticket) = app.anywhere.ticket(ticket) else {
-        return Redirect::to("/").into_response();
+        return Ok(None);
     };
     let tokens = access::random_hex::<16>().and_then(|id| Ok((id, access::random_hex::<32>()?)));
-    let (id, token) = match tokens {
-        Ok(tokens) => tokens,
-        Err(error) => return failed(error.as_ref()),
-    };
+    let (id, token) = tokens.map_err(|error| failed(error.as_ref()))?;
+    let key = access::hash(&token);
     let arriving = Arriving {
         id,
-        key: access::hash(&token),
+        key,
         from,
         device: access::described(headers),
         at: now(),
     };
-    if !app.anywhere.door.arrive(ticket, arriving, Instant::now()) {
-        return Redirect::to("/").into_response();
+    let came = app.anywhere.arrive(ticket, arriving);
+    Ok(came.then(|| (key, cookie(app, &token, WAITS.as_secs()))))
+}
+
+/// A browser following the address the site sent it to. Whatever comes of it, the page says how
+/// it stands.
+pub(crate) fn arrive(app: &App, headers: &HeaderMap, from: IpAddr, ticket: &str) -> Response {
+    match come(app, headers, from, ticket) {
+        Ok(Some((_, held))) => ([(header::SET_COOKIE, held)], Redirect::to("/")).into_response(),
+        Ok(None) => Redirect::to("/").into_response(),
+        Err(response) => response,
     }
-    let held = cookie(app, &token, WAITS.as_secs());
-    ([(header::SET_COOKIE, held)], Redirect::to("/")).into_response()
+}
+
+/// An app sending its ticket, which is answered how it stands at once.
+pub(crate) async fn arrive_app(
+    app: &Arc<App>,
+    at: &Place,
+    headers: &HeaderMap,
+    from: IpAddr,
+    ticket: &str,
+) -> Response {
+    match come(app, headers, from, ticket) {
+        Ok(Some((key, held))) => {
+            let stands = stands_of(app, at, headers, [key]).await;
+            // Let in at once, there is nothing left to wait under.
+            if stands.status() == StatusCode::NO_CONTENT {
+                stands
+            } else {
+                (AppendHeaders([(header::SET_COOKIE, held)]), stands).into_response()
+            }
+        }
+        Ok(None) => stands_of(app, at, headers, []).await,
+        Err(response) => response,
+    }
 }
 
 /// The keys of who waits that the browser holds.
@@ -72,8 +109,9 @@ pub(crate) fn waiting(app: &App, headers: &HeaderMap) -> Option<[u8; 32]> {
 }
 
 /// Who waited got in with a code.
-pub(crate) fn got_in(app: &App, key: &[u8; 32]) {
+pub(crate) fn got_in(app: &App, headers: &HeaderMap, key: &[u8; 32]) {
     app.anywhere.door.leave(key, Instant::now());
+    app.core.someone_got_in(access::described(headers));
     changed(app);
 }
 
@@ -93,13 +131,22 @@ fn forgotten(app: &Arc<App>) {
         .spawn(app.stop.clone().run_until_cancelled_owned(later));
 }
 
-/// Lets in who the person said is them, and says how the others stand.
+/// Lets in who is to get in, and says how the others stand.
 pub(crate) async fn stands(app: &Arc<App>, at: &Place, headers: &HeaderMap) -> Response {
+    stands_of(app, at, headers, keys(app, headers)).await
+}
+
+async fn stands_of(
+    app: &Arc<App>,
+    at: &Place,
+    headers: &HeaderMap,
+    keys: impl IntoIterator<Item = [u8; 32]>,
+) -> Response {
     let Some((computer, site)) = app.anywhere.greeting() else {
         return CLOSED.into_response();
     };
     let mut arrival = "none";
-    for key in keys(app, headers) {
+    for key in keys {
         match app.anywhere.door.ask(&key, Instant::now()) {
             Waits::Not => continue,
             Waits::Still { first } => {
@@ -112,16 +159,21 @@ pub(crate) async fn stands(app: &Arc<App>, at: &Place, headers: &HeaderMap) -> R
                 arrival = "waiting";
             }
             Waits::Refused => arrival = "refused",
-            Waits::LetIn => {
+            Waits::LetIn { device } => {
                 return match access::admit(app, headers, at).await {
-                    Ok(session) => (
-                        StatusCode::NO_CONTENT,
-                        AppendHeaders([
-                            (header::SET_COOKIE, session),
-                            (header::SET_COOKIE, cookie(app, "", 0)),
-                        ]),
-                    )
-                        .into_response(),
+                    Ok(session) => {
+                        // The others are told, whichever way got this one in.
+                        app.core.someone_got_in(device);
+                        changed(app);
+                        (
+                            StatusCode::NO_CONTENT,
+                            AppendHeaders([
+                                (header::SET_COOKIE, session),
+                                (header::SET_COOKIE, cookie(app, "", 0)),
+                            ]),
+                        )
+                            .into_response()
+                    }
                     Err(error) => failed(error.as_ref()),
                 };
             }
@@ -133,6 +185,7 @@ pub(crate) async fn stands(app: &Arc<App>, at: &Place, headers: &HeaderMap) -> R
         arrival,
         computer,
         site,
+        sure: app.anywhere.sure_page(),
     };
     (StatusCode::UNAUTHORIZED, Json(standing)).into_response()
 }

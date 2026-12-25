@@ -7,7 +7,7 @@ use anarchy_line::{
     ALPN, EXPORTER, Event, Identity, Join, Limits, Line, Message, Purpose, Stream, VERSION,
 };
 use anarchy_tools::{Http, provider};
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use axum::Extension;
 use rustls::{CertificateError, ClientConfig, pki_types::ServerName};
 use tokio::{
@@ -17,12 +17,12 @@ use tokio::{
 use tokio_rustls::{TlsConnector, client::TlsStream};
 use tokio_util::sync::CancellationToken;
 
-use super::{Owes, Service, chance, watch};
+use super::{Owes, Service, Setup, chance, kept::Linked, terminal, watch};
 use crate::{
     App,
     access::Door,
     house, http,
-    https::{self, CertificateSource, Certificates, Https, Visitors},
+    https::{self, CertificateSource, Certificates, Https, Step, Visitors},
 };
 
 const LIMITS: Limits = Limits {
@@ -47,14 +47,23 @@ pub(crate) fn changed(app: &App) {
     app.hub.mark_changed();
 }
 
+/// Where the name of the account is reached, or nowhere once it has none: the server answers to
+/// it, and links that have to work from outside are written with it.
+pub(crate) fn reached_at(app: &App, origin: Option<String>) {
+    app.access.set_account(origin);
+    app.core.set_address(app.access.web_address());
+}
+
 /// The name of the account while it is served: its certificate, kept current, and who comes
 /// straight to this computer. Dropped, all of it stops.
 struct Served {
     name: String,
+    /// Where the bridge takes the visitors of the name.
+    port: u16,
     visitors: Visitors,
     certificates: Arc<Certificates>,
-    /// Someone may come straight to this computer.
-    direct: bool,
+    /// Where someone may come straight to this computer.
+    direct: Option<u16>,
     stop: CancellationToken,
 }
 
@@ -65,9 +74,12 @@ impl Drop for Served {
 }
 
 impl Served {
-    fn start(app: &Arc<App>, service: &Service, name: String) -> Result<Self> {
+    fn start(app: &Arc<App>, service: &Service, name: String, port: u16) -> Result<Self> {
         let stop = app.stop.child_token();
         let mut https = Https::new(&name, None)?;
+        https.port = port;
+        // It takes no port, so it is the same wherever the bridge is.
+        https.dns = Some(app.anywhere.dns.clone());
         https.certificate = CertificateSource::Authority {
             directory: service.authority.clone(),
             root: service.root.clone(),
@@ -93,21 +105,13 @@ impl Served {
         );
         app.tasks
             .spawn(stop.clone().run_until_cancelled_owned(watching));
-        app.access.set_account(Some(https.origin()));
+        reached_at(app, Some(https.origin()));
         let router = http::router(Arc::clone(app)).layer(Extension(Door::Anywhere));
         let visitors = Visitors::new(router, Arc::clone(&certificates), stop.clone());
-        // Another program may have the port: then all come by the bridge.
-        let listeners = https::everywhere(service.port)
-            .inspect_err(|error| tracing::info!(%error, "nobody comes straight to this computer"))
-            .unwrap_or_default();
-        let direct = !listeners.is_empty();
-        for listener in listeners {
-            let visitors = visitors.clone();
-            app.tasks
-                .spawn(async move { visitors.accept(listener).await });
-        }
+        let direct = listen(app, &visitors, &service.ports, port);
         Ok(Self {
             name,
+            port,
             visitors,
             certificates,
             direct,
@@ -124,16 +128,41 @@ impl Served {
     }
 }
 
+/// Listens for who comes straight to this computer, at the first of `ports` that can be had, the
+/// one of the name before the others: an address of the internet published for the name is
+/// reached there. Another program may have them all: then all come by the bridge.
+fn listen(app: &App, visitors: &Visitors, ports: &[u16], name: u16) -> Option<u16> {
+    let mut ports = ports.to_vec();
+    ports.sort_by_key(|port| *port != name);
+    for port in ports {
+        match https::everywhere(port) {
+            Ok(listeners) => {
+                for listener in listeners {
+                    let visitors = visitors.clone();
+                    app.tasks
+                        .spawn(async move { visitors.accept(listener).await });
+                }
+                return Some(port);
+            }
+            Err(error) => tracing::info!(%error, port, "nobody comes straight to this port"),
+        }
+    }
+    None
+}
+
 /// Serves the name of the account, and stops serving one no longer ours.
 fn follow(app: &Arc<App>, service: &Service, served: &mut Option<Served>) {
-    let name = app.anywhere.name();
-    if served.as_ref().map(|served| &served.name) == name.as_ref() {
+    let account = app.anywhere.account();
+    let now = account.as_ref().map(|linked| (&linked.name, linked.port));
+    if served.as_ref().map(|served| (&served.name, served.port)) == now {
         return;
     }
     *served = None;
-    app.access.set_account(None);
-    if let Some(name) = name {
-        match Served::start(app, service, name) {
+    // What was asked of the DNS for the one before is over with it.
+    app.anywhere.dns.over();
+    reached_at(app, None);
+    if let Some(Linked { name, port, .. }) = account {
+        match Served::start(app, service, name, port) {
             Ok(started) => *served = Some(started),
             Err(error) => tracing::warn!(error = %format!("{error:#}"), "the name is not served"),
         }
@@ -145,8 +174,14 @@ pub(crate) async fn run(app: Arc<App>, stop: CancellationToken) {
     let Some(service) = &app.anywhere.service else {
         return;
     };
+    app.tasks.spawn(
+        stop.clone()
+            .run_until_cancelled_owned(terminal::heed(Arc::clone(&app))),
+    );
     let mut served = None;
     let mut failed = 0;
+    // Which port of the bridge answered last.
+    let mut bridge = 0;
     while !stop.is_cancelled() {
         follow(&app, service, &mut served);
         if !app.anywhere.wanted() {
@@ -155,7 +190,8 @@ pub(crate) async fn run(app: Arc<App>, stop: CancellationToken) {
             continue;
         }
         let began = Instant::now();
-        let ended = keep(&app, service, &mut served, &stop).await;
+        let ended = keep(&app, service, &mut served, &mut bridge, &stop).await;
+        app.anywhere.line_gone();
         if began.elapsed() >= LASTED {
             failed = 0;
         }
@@ -202,9 +238,39 @@ fn of_the_clock(error: &anyhow::Error) -> bool {
     )
 }
 
-/// The connection to the bridge, and what only it exports, for the home to sign.
-async fn connect(service: &Service) -> Result<(TlsStream<TcpStream>, [u8; 32])> {
-    let connection = TcpStream::connect(&service.bridge).await?;
+/// The connection to the bridge at the first of its ports that answers well, from the one at
+/// `bridge` on, which is left pointing at it, and what only the connection exports, for the home
+/// to sign.
+async fn connect(
+    service: &Service,
+    bridge: &mut usize,
+) -> Result<(TlsStream<TcpStream>, [u8; 32])> {
+    let mut failed: Option<anyhow::Error> = None;
+    for step in 0..service.bridges.len() {
+        let at = (*bridge + step) % service.bridges.len();
+        let opened = match timeout(CONNECT, open(service, &service.bridges[at])).await {
+            Ok(opened) => opened,
+            Err(late) => Err(late.into()),
+        };
+        match opened {
+            Ok(opened) => {
+                *bridge = at;
+                return Ok(opened);
+            }
+            // A wrong clock is told, whatever the ports after answer.
+            Err(error) => {
+                if !failed.as_ref().is_some_and(of_the_clock) {
+                    failed = Some(error);
+                }
+            }
+        }
+    }
+    Err(failed.context("there is no bridge to reach")?)
+}
+
+/// One port of the bridge, with a good certificate and speaking the line.
+async fn open(service: &Service, at: &str) -> Result<(TlsStream<TcpStream>, [u8; 32])> {
+    let connection = TcpStream::connect(at).await?;
     connection.set_nodelay(true)?;
     let mut config = ClientConfig::builder_with_provider(Arc::new(provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])?
@@ -215,10 +281,12 @@ async fn connect(service: &Service) -> Result<(TlsStream<TcpStream>, [u8; 32])> 
     let connection = TlsConnector::from(Arc::new(config))
         .connect(name, connection)
         .await?;
-    let session = connection
-        .get_ref()
-        .1
-        .export_keying_material([0; 32], EXPORTER, None)?;
+    let tls = connection.get_ref().1;
+    ensure!(
+        tls.alpn_protocol() == Some(ALPN),
+        "what answers there is no bridge"
+    );
+    let session = tls.export_keying_material([0; 32], EXPORTER, None)?;
     Ok((connection, session))
 }
 
@@ -227,10 +295,11 @@ async fn keep(
     app: &Arc<App>,
     service: &Service,
     served: &mut Option<Served>,
+    bridge: &mut usize,
     stop: &CancellationToken,
 ) -> Result<()> {
     let identity = app.anywhere.identity()?;
-    let (connection, session) = timeout(CONNECT, connect(service)).await??;
+    let (connection, session) = connect(service, bridge).await?;
     let (line, mut events, driving) = anarchy_line::run(connection, LIMITS);
     let mut driving = pin!(driving);
     line.say(&Message::Hello {
@@ -247,7 +316,9 @@ async fn keep(
         joining: None,
         reach: None,
         issuer: None,
+        certifying: None,
     };
+    let mut steps = app.anywhere.dns.subscribe();
     let mut look = interval(LOOK_EVERY);
     let mut first = pin!(sleep(CONNECT));
     loop {
@@ -261,6 +332,10 @@ async fn keep(
             }
             Some(event) = events.recv() => talk.hear(event, served)?,
             () = app.anywhere.asked.notified() => talk.pay(served),
+            Ok(()) = steps.changed() => {
+                talk.certify(served);
+                true
+            }
             _ = look.tick() => talk.look(served),
             () = &mut first, if !talk.answered => bail!("the bridge did not answer"),
             () = stop.cancelled() => false,
@@ -282,9 +357,12 @@ struct Talk<'a> {
     identity: Identity,
     /// The bridge said who this home is to it.
     answered: bool,
-    joining: Option<String>,
+    /// What the bridge was asked to join with.
+    joining: Option<Join>,
     reach: Option<Message>,
     issuer: Option<String>,
+    /// The value the bridge was asked to put in the DNS.
+    certifying: Option<String>,
 }
 
 impl Talk<'_> {
@@ -294,11 +372,24 @@ impl Talk<'_> {
             Event::Said(Message::Welcome {
                 name,
                 label,
+                port,
                 ticket_key,
                 time,
-                ..
+                account,
             }) => {
-                anywhere.welcomed(name, label, ticket_key, time)?;
+                let said = Linked {
+                    name,
+                    label,
+                    ticket_key,
+                    port,
+                    account,
+                    leaving: false,
+                };
+                anywhere.welcomed(said, time)?;
+            }
+            Event::Said(Message::Certifying { value }) => {
+                anywhere.dns.published(&value);
+                return Ok(true);
             }
             Event::Said(Message::Unlinked { time }) => anywhere.unlinked(time)?,
             Event::Said(Message::Refused { reason }) => {
@@ -330,18 +421,52 @@ impl Talk<'_> {
             Owes::Leave => {
                 self.line.say(&Message::Leave {});
             }
-            Owes::Join(code) if self.joining.as_ref() != Some(&code) => {
-                let asked = Join::Code { code: code.clone() };
-                self.line.say(&Message::Join(asked));
-                self.joining = Some(code);
+            Owes::Join(join) if self.joining.as_ref() != Some(&join) => {
+                self.line.say(&Message::Join(join.clone()));
+                self.joining = Some(join);
+                self.answer_terminal();
             }
             Owes::Join(_) => {}
             Owes::Nothing => {
+                self.certify(served);
                 self.look(served);
             }
             Owes::Goodbye => return false,
         }
         true
+    }
+
+    /// Where the terminal is told to go, once the bridge has its code.
+    fn answer_terminal(&self) {
+        let Some((url, code)) = self.app.anywhere.sent() else {
+            return;
+        };
+        let said = self.app.anywhere.tell_terminal(&Setup::Join { url, code });
+        if let Err(error) = said {
+            tracing::warn!(error = %format!("{error:#}"), "the terminal was not answered");
+        }
+    }
+
+    /// Asks the bridge for what the authority checks the name by, and says when it looked.
+    fn certify(&mut self, served: &mut Option<Served>) {
+        if !self.answered {
+            return;
+        }
+        let step = self.app.anywhere.dns.subscribe().borrow().clone();
+        match step {
+            Step::Wanted(value) if self.certifying.as_ref() != Some(&value) => {
+                // The account at the authority goes first: no name is certified without it.
+                self.look(served);
+                self.line.say(&Message::Certify {
+                    value: value.clone(),
+                });
+                self.certifying = Some(value);
+            }
+            Step::Over if self.certifying.take().is_some() => {
+                self.line.say(&Message::Certified {});
+            }
+            _ => {}
+        }
     }
 
     /// Tells the bridge what changed of where this computer is, and the screens what changed of
@@ -351,10 +476,13 @@ impl Talk<'_> {
         let Some(served) = served.as_ref().filter(|_| self.answered) else {
             return wanted;
         };
+        let house = served.direct.and_then(|_| house::address());
+        // Published in the DNS of the name, it is reached at the port of the name alone.
+        let internet = served.direct.filter(|port| *port == served.port);
         let reach = Message::Reach {
-            house: served.direct.then(house::address).flatten(),
-            house_port: None,
-            internet: served.direct.then(house::internet_address).flatten(),
+            house,
+            house_port: served.direct.filter(|_| house.is_some()),
+            internet: internet.and_then(|_| house::internet_address()),
         };
         if self.reach.as_ref() != Some(&reach) {
             self.line.say(&reach);

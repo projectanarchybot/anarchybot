@@ -140,7 +140,7 @@ impl Inner {
         may: bool,
     ) -> Result<(String, Vec<Button>), CoreError> {
         let words = words::of(language);
-        let screen = by_hand.map(|screen| match &self.notices.address {
+        let screen = by_hand.map(|screen| match self.notices.address() {
             Some(address) => format!("{address}/#/{screen}/{conversation_id}"),
             None => words.open_the_program.to_owned(),
         });

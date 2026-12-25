@@ -36,9 +36,11 @@
 {#if accounting.open === 'join' && account && !account.name}
   <Window title={t.places.turning.account.on} onclose={() => accounting.notNow()} onsubmit={go}>
     <p class="text-15 leading-[22px] text-muted">{t.places.turning.account.text}</p>
-    {#if joining}
+    {#if joining?.code}
       <CopyField value="{joining.code.slice(0, 3)} {joining.code.slice(3)}" text={joining.url} label={t.people.copyLink} aria-label={t.places.joinCode} />
       <p class="text-13 text-muted">{t.places.joinCheck}</p>
+    {:else if joining}
+      <CopyField value={joining.url} text={joining.url} label={t.people.copyLink} aria-label={t.people.copyLink} />
     {:else if places?.needsCode}
       <CodeField bind:code label={t.places.windowCode} />
       <p class="text-13 text-muted">{t.places.noWindow}</p>
