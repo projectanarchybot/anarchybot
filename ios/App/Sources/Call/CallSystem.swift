@@ -39,7 +39,7 @@ final class CallSystem: NSObject {
     /// A bot calls: the system rings, over the lock too.
     func ringing(_ call: LiveCall, name: String) {
         let uuid = take(call)
-        provider.reportNewIncomingCall(with: uuid, update: update(name)) { _ in }
+        provider.reportNewIncomingCall(with: uuid, update: update(name)) { @Sendable _ in }
     }
 
     func answer() {

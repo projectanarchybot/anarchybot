@@ -17,7 +17,7 @@ private let turn = 2.4
 
 /// The light that turns around who is working, of which only the rim shows (web/src/ui/Light.svelte).
 struct Lit: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.accessibilityReduceMotion) var still
     /// Without one, the ends are round.
     var radius: Double?
 
@@ -27,7 +27,7 @@ struct Lit: ViewModifier {
             .background {
                 TimelineView(.animation(paused: still)) { time in
                     let part = (time.date.timeIntervalSinceReferenceDate / turn).truncatingRemainder(dividingBy: 1)
-                    AnyShape(radius.map { AnyShape(RoundedRectangle(cornerRadius: $0)) } ?? AnyShape(Capsule()))
+                    (radius.map { AnyShape(RoundedRectangle(cornerRadius: $0)) } ?? AnyShape(Capsule()))
                         .fill(AngularGradient(stops: turningStops, center: .center, angle: .degrees(part * 360)))
                 }
                 .shadow(color: turningStops[turningStops.count / 2].color.opacity(0.4), radius: 8)

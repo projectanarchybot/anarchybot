@@ -57,7 +57,7 @@ struct TaskSheet: View {
             PillField(hint: words.board_notes, text: $notes, lines: 4)
             WhoDoes(bots: graph.team.bots, chosen: $bot, none: words.board_later)
             DayField(label: words.board_when, value: $day, clearable: true)
-            Submit(text: words.form_save, action: save)
+            Submit(text: words.form_save) { save() }
                 .disabled(name.allSatisfy(\.isWhitespace))
                 .accessibilityIdentifier("saveTask")
         }

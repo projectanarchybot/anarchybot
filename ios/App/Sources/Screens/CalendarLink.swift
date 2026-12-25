@@ -107,7 +107,7 @@ struct CalendarLink: View {
         put(.addCalendar(calendar), then: done)
     }
 
-    private func put(_ command: Command, then: @escaping @MainActor () -> Void = {}) {
+    private func put(_ command: Command, then: @escaping () -> Void = {}) {
         guard let session = graph.session else { return }
         busy = true
         failed = ""

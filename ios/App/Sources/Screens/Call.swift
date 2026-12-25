@@ -46,7 +46,7 @@ private struct CallScreen: View {
             header(agent)
             GeometryReader { room in
                 let share = letters.isAccessibilitySize ? 0.4 : 0.7
-                let side = min(widest, room.size.width - 56, max(smallest, room.size.height * share))
+                let side = min(widest, Double(room.size.width) - 56, max(smallest, Double(room.size.height) * share))
                 ScrollView {
                     VStack(spacing: 20) {
                         VStack(spacing: 20) {
