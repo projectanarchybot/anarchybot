@@ -242,13 +242,18 @@ async fn a_person_who_saves_a_page_read_with_a_mask_keeps_the_word_under_it() ->
     Ok(())
 }
 
-#[tokio::test]
-async fn a_bot_that_rewrites_a_page_it_read_with_a_mask_keeps_the_word_under_it() -> Result<()> {
-    let (team, nina, id) = hiding_on_a_page(Autonomy::Act).await?;
+/// A bot that sends its own rewrite of that page, as it read it.
+async fn rewritten_by_a_bot(autonomy: Autonomy) -> Result<(Team, PageId)> {
+    let (team, nina, id) = hiding_on_a_page(autonomy).await?;
     let text = "Senha do banco: ••••.\nTrocar em junho.";
     let say = propose(json!({"title": "Banco", "text": text, "version": 1}));
-
     converse_and_wait(&team, &nina, &say).await?;
+    Ok((team, id))
+}
+
+#[tokio::test]
+async fn a_bot_that_rewrites_a_page_it_read_with_a_mask_keeps_the_word_under_it() -> Result<()> {
+    let (team, id) = rewritten_by_a_bot(Autonomy::Act).await?;
 
     let kept = as_kept(&team, id).await?;
     assert_eq!(kept, "Senha do banco: abacaxi.\nTrocar em junho.");
@@ -257,10 +262,7 @@ async fn a_bot_that_rewrites_a_page_it_read_with_a_mask_keeps_the_word_under_it(
 
 #[tokio::test]
 async fn a_proposal_answered_with_a_text_read_with_a_mask_keeps_the_word_under_it() -> Result<()> {
-    let (team, nina, id) = hiding_on_a_page(Autonomy::Ask).await?;
-    let text = "Senha do banco: ••••.\nTrocar em junho.";
-    let say = propose(json!({"title": "Banco", "text": text, "version": 1}));
-    converse_and_wait(&team, &nina, &say).await?;
+    let (team, id) = rewritten_by_a_bot(Autonomy::Ask).await?;
     let proposal = waiting(&team).await?.pop().context("nothing waits")?;
 
     let answer = ProposalAnswer {
