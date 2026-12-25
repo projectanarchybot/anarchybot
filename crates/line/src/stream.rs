@@ -38,6 +38,15 @@ pub(crate) struct Flow {
 }
 
 impl Flow {
+    /// Of a new connection, which may take `allowed` bytes before they are read.
+    pub(crate) fn new(allowed: usize) -> Self {
+        Self {
+            allowed,
+            credit: INITIAL_WINDOW,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn wake_reader(&mut self) {
         if let Some(waker) = self.reader.take() {
             waker.wake();

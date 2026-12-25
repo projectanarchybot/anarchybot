@@ -1,6 +1,7 @@
 //! Helpers shared by the tests and by the `measure` program.
 
 mod away;
+pub mod bridge;
 mod browser;
 mod bucket;
 mod calendar;

@@ -123,11 +123,7 @@ impl Shared {
 
     /// A connection in the table, which `None` says there is no room for.
     fn connection(self: &Arc<Self>, id: u32) -> Option<Stream> {
-        let flow = Arc::new(Mutex::new(Flow {
-            allowed: self.window(),
-            credit: INITIAL_WINDOW,
-            ..Flow::default()
-        }));
+        let flow = Arc::new(Mutex::new(Flow::new(self.window())));
         {
             let mut streams = self.streams();
             if self.closing.load(Ordering::Relaxed) || streams.len() >= self.limits.streams {

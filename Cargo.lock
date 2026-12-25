@@ -747,6 +747,7 @@ dependencies = [
  "anarchy-browser",
  "anarchy-core",
  "anarchy-engine",
+ "anarchy-line",
  "anarchy-platform",
  "anarchy-server",
  "anarchy-store",

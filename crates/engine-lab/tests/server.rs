@@ -2,6 +2,8 @@
 
 #[path = "server/access.rs"]
 mod access;
+#[path = "server/anywhere.rs"]
+mod anywhere;
 #[path = "server/assistant.rs"]
 mod assistant;
 #[path = "server/automations.rs"]
@@ -418,13 +420,18 @@ impl Tab {
         let origin = format!("http://{host}");
         let request = upgrade(host, &[("cookie", cookie), ("origin", &origin)])?;
         let (socket, _) = connect_async(request).await?;
-        Ok(Self {
+        Ok(Self::over(socket))
+    }
+
+    /// A tab over a socket already open, which has not said `start`.
+    fn over(socket: WebSocketStream<MaybeTlsStream<TcpStream>>) -> Self {
+        Self {
             socket,
             requests: 0,
             run: String::new(),
             seen: HashMap::new(),
             workspace: Value::Null,
-        })
+        }
     }
 
     /// Says `start` and reads the greeting.
