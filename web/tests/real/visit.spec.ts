@@ -23,6 +23,7 @@ test('everybody sees that somebody is helping, and ends it at once', async ({ pa
 
   // On a phone the title takes two lines, and the button stays in reach.
   await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('button', { name: 'Encerrar', exact: true })).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: 'shots/visita-celular.png' })
 
   await press(page, 'Encerrar')
