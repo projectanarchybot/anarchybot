@@ -88,8 +88,11 @@ extension FlowsTests {
         app.secureTextFields[said.linking_password].firstMatch.typeText("senha-do-app")
         tap(button(said.linking_link))
         seen(element("addEvent"))
+        notSavingThePassword()
         tap(element("addEvent"))
         write("Dentista", in: "eventName")
+        // With the keys up: what saves has to be reached all the same.
+        picture("agenda-escrevendo")
         tap(element("saveEvent"))
         seen(labelled("Dentista"))
         picture("agenda")
@@ -99,6 +102,16 @@ extension FlowsTests {
         try everythingIsNamed()
         tap(button(said.close))
         back()
+    }
+
+    /// The system offers to keep a password just typed, some seconds after its field is gone, over whatever is
+    /// on the screen by then. It is waited for, so that it does not take what is typed next.
+    private func notSavingThePassword() {
+        let notNow = app.buttons["Not Now"]
+        if notNow.waitForExistence(timeout: 2 * patience) {
+            notNow.tap()
+            XCTAssertTrue(notNow.waitForNonExistence(timeout: patience))
+        }
     }
 
     private func board(_ wall: Wall) throws {
@@ -147,11 +160,15 @@ extension FlowsTests {
         back()
     }
 
-    /// Asks for the call, and lets the app use the microphone when it is the first time.
+    /// Asks for the call, and lets the app use the microphone when it is the first time, which a slow machine
+    /// may take long to ask.
     private func call() {
         tap(element("call"))
         let allow = system.buttons["Allow"]
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        let until = Date() + patience
+        while !element("hangUp").exists && Date() < until {
+            if allow.exists { allow.tap() }
+        }
         seen(element("hangUp"))
     }
 

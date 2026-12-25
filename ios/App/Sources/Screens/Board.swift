@@ -138,7 +138,7 @@ struct BoardScreen: View {
                 Card(radius: 20) {
                     HStack(spacing: 12) {
                         Text(title).letters(Letters.s15, .medium).frame(maxWidth: .infinity, alignment: .leading)
-                        PillButton(text: words.use, height: 40) { open = .editing(nil, title) }
+                        PillButton(text: words.use, height: 44) { open = .editing(nil, title) }
                             .accessibilityLabel(words.useNamed(title))
                     }
                 }
@@ -317,7 +317,7 @@ private struct BoardCard: View {
             .buttonStyle(.plain)
             .disabled(press == nil)
             if under.isEmpty && !team.watches && !item.withBot {
-                PillButton(text: words.board_pick, fill: .quiet, height: 36, action: pick)
+                PillButton(text: words.board_pick, fill: .quiet, height: 44, action: pick)
             }
             if let progress = item.progress {
                 Segments(done: progress.done, total: progress.total, tone: Tint.green)

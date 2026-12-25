@@ -147,9 +147,10 @@ private struct Week: View {
                 Circle().fill(tone(tint)).frame(width: 10, height: 10)
                 Text(name).letters()
             }
+            // On the label, so that the whole switch is that tall to a finger.
+            .frame(minHeight: 48)
         }
         .tint(Tint.blue)
-        .frame(minHeight: 48)
     }
 
     @ViewBuilder
