@@ -372,6 +372,13 @@ text_enums! {
         Refused = "refused",
         Unreadable = "unreadable",
     }
+    /// Why somebody reported an answer of a bot.
+    ReportReason {
+        Offensive = "offensive",
+        Dangerous = "dangerous",
+        Wrong = "wrong",
+        Other = "other",
+    }
     /// From the one that may do least to the one that may do most.
     Role {
         /// Helps with the server for a while: no person, never kept, and reads nothing of anyone.

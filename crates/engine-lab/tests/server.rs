@@ -80,6 +80,8 @@ mod preview;
 mod projects;
 #[path = "server/refusals.rs"]
 mod refusals;
+#[path = "server/reports.rs"]
+mod reports;
 #[path = "server/routines.rs"]
 mod routines;
 #[path = "server/settings.rs"]

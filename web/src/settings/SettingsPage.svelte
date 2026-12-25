@@ -24,6 +24,7 @@
   import LinkRow from '../ui/LinkRow.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import AccessCard from './AccessCard.svelte'
+  import AccountCard from './AccountCard.svelte'
   import ExtensionCard from './ExtensionCard.svelte'
   import BackgroundCard from './BackgroundCard.svelte'
   import BackupCard from './BackupCard.svelte'
@@ -47,6 +48,7 @@
   import OfferCard from './OfferCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
   import ProfilesCard from './ProfilesCard.svelte'
+  import ReportsCard from './ReportsCard.svelte'
   import RulesCard from './RulesCard.svelte'
   import ServicesCard from './ServicesCard.svelte'
   import ToolsCard from './ToolsCard.svelte'
@@ -131,6 +133,7 @@
       {:else}
         <!-- Who has no "Usar de qualquer lugar" keeps their servers beside their devices. -->
         <ServersCard />
+        <AccountCard />
       {/if}
     {/if}
   {/if}
@@ -182,7 +185,10 @@
     {:else if alone}
       <div class="flex flex-col gap-3">{@render card(alone)}</div>
     {:else if narrow.current}
-      <div class="flex flex-col gap-3"><YouCard /><ModeCard /><GroupList {settings} {used} {estimated} general={allGeneral} /></div>
+      <div class="flex flex-col gap-3">
+        <YouCard /><ModeCard /><GroupList {settings} {used} {estimated} general={allGeneral} />
+        {#if app.manages}<ReportsCard />{/if}
+      </div>
     {:else}
       <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
         <div class="flex flex-col gap-3.5">
@@ -219,6 +225,7 @@
           {/if}
           {@render card('acesso')}
           {@render card('lugar')}
+          {#if app.manages}<ReportsCard />{/if}
           {#if app.owns}<CheckupCard />{/if}
         </div>
       </div>

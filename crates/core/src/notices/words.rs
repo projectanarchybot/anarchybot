@@ -60,6 +60,7 @@ pub(super) struct Words {
     /// By what takes most of the memory, in the order of [`Most`](super::Most).
     pub(super) memory_filling: [&'static str; 6],
     pub(super) tool_kept: &'static str,
+    pub(super) answer_reported: &'static str,
     pub(super) allow: &'static str,
     pub(super) refuse: &'static str,
     pub(super) allowed: &'static str,
@@ -277,6 +278,7 @@ const PT: Words = Words {
         "A memória do servidor está quase cheia.",
     ],
     tool_kept: "A versão nova falhou no teste. Segue a anterior.",
+    answer_reported: "Uma resposta de um bot foi denunciada. Veja em Configurações.",
     allow: "Autorizar uma vez",
     refuse: "Recusar",
     allowed: "Autorizado",
@@ -447,6 +449,7 @@ const EN: Words = Words {
         "The memory of the server is nearly full.",
     ],
     tool_kept: "The new version failed its trial. The one before goes on.",
+    answer_reported: "An answer of a bot was reported. See it in Settings.",
     allow: "Allow once",
     refuse: "Refuse",
     allowed: "Allowed",

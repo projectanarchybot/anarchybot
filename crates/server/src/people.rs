@@ -78,12 +78,18 @@ impl Session {
             }
             Command::RemovePerson { id } => {
                 let browsers = core.remove_person(id).await?;
-                app.hub.expel(&browsers);
-                for browser in &browsers {
-                    app.terminals.end_browser(browser);
-                    app.viewers.end_browser(browser);
-                    app.preview.end_browser(browser);
+                taken_out(app, &browsers);
+            }
+            Command::EraseAccount => {
+                // The owner is the server itself: there is no taking them out of it.
+                if self.who.person == PersonId::owner() {
+                    return Err(CoreError::Invalid(
+                        "the owner of the server cannot leave it",
+                    ));
                 }
+                let browsers = core.remove_person(self.who.person.clone()).await?;
+                taken_out(app, &browsers);
+                return Ok(None);
             }
             Command::Rename { name } => {
                 core.rename_person(self.who.person.clone(), &name).await?;
@@ -139,6 +145,16 @@ impl Session {
             roles,
             public: self.app.access.is_public(),
         })
+    }
+}
+
+/// Ends every tab of somebody who is no longer of this server.
+fn taken_out(app: &App, browsers: &[BrowserId]) {
+    app.hub.expel(browsers);
+    for browser in browsers {
+        app.terminals.end_browser(browser);
+        app.viewers.end_browser(browser);
+        app.preview.end_browser(browser);
     }
 }
 

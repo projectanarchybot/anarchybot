@@ -905,6 +905,24 @@ impl Session {
                 core.erase(conversation_id, message_id, attachment_id, person)
                     .await?;
             }
+            Command::ReportAnswer {
+                conversation_id,
+                message_id,
+                reason,
+                note,
+            } => {
+                let person = self.who.person.clone();
+                core.report_answer(conversation_id, message_id, person, reason, &note)
+                    .await?;
+            }
+            Command::AnswerReports => {
+                let reports = core.answer_reports().await?;
+                return Ok(Some(Payload::AnswerReports(reports)));
+            }
+            Command::CloseAnswerReport { id } => {
+                let reports = core.close_answer_report(id).await?;
+                return Ok(Some(Payload::AnswerReports(reports)));
+            }
             Command::Leaving => {
                 let leaving = core.leaving(self.who.person.clone()).await?;
                 return Ok(Some(Payload::Leaving(leaving)));
@@ -1767,6 +1785,7 @@ impl Session {
             | Command::Shares
             | Command::SetShare { .. }
             | Command::RemovePerson { .. }
+            | Command::EraseAccount
             | Command::Rename { .. }) => return self.people(command).await,
             command @ (Command::BrowserProfiles
             | Command::PutBrowserProfile { .. }

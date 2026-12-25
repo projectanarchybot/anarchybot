@@ -17,25 +17,25 @@ use anarchy_core::{
     SkillVerdict, Sources, Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
-    AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerTimes,
-    Approval, ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience,
-    Automation, AutomationId, AutomationPlan, Background, BackgroundChoice, Batch, BatchId,
-    BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Card, Chosen, Color,
-    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine,
-    ExampleId, Face, Fact, FactSubject, FileList, Filters, Finding, FindingId, Flow, FlowId,
-    FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group, GroupId, Handoff,
-    Home, InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language,
-    Leaving, Linked, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
+    AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
+    AnswerTimes, Approval, ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId,
+    Audience, Automation, AutomationId, AutomationPlan, Background, BackgroundChoice, Batch,
+    BatchId, BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Card,
+    Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document,
+    Engine, ExampleId, Face, Fact, FactSubject, FileList, Filters, Finding, FindingId, Flow,
+    FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group, GroupId,
+    Handoff, Home, InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount,
+    Language, Leaving, Linked, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
     MailAwaited, MailDraft, MailDraftId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
     MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
     MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail,
     PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName, Persona,
     PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId,
-    QueueChange, Quiet, Quote, Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule,
-    RunBack, RunEntry, Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share, ShelfChange,
-    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding,
-    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork,
-    TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
+    QueueChange, Quiet, Quote, Reaction, ReportReason, Role, RoleId, Routine, RoutineId,
+    RoutinePlan, Rule, RunBack, RunEntry, Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape,
+    Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample,
+    SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind,
+    Tally, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -1468,6 +1468,20 @@ pub(crate) enum Command {
     RemovePerson {
         id: PersonId,
     },
+    /// Reports an answer of a bot to who takes care of this server.
+    ReportAnswer {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        reason: ReportReason,
+        note: String,
+    },
+    /// The answers that were reported.
+    AnswerReports,
+    CloseAnswerReport {
+        id: i64,
+    },
+    /// Takes the person asking out of this server, with what was theirs.
+    EraseAccount,
     /// What the person asking is called.
     Rename {
         name: String,
@@ -1936,6 +1950,7 @@ pub(crate) enum Payload {
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
     Leaving(Leaving),
+    AnswerReports(Vec<AnswerReport>),
     Home(Home),
     ReadyBots(&'static [ReadyBot]),
     ReadyTeams(&'static [ReadyTeam]),

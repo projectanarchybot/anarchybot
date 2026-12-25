@@ -96,8 +96,8 @@
 
   // A thumbs up says yes to an e-mail about to be sent, so that request has the menu while it waits.
   const sends = $derived(app.participates && message.approval?.target === 'mail_send' && !message.approval.answer)
-  // Someone who only reads has it for listening, when that button is not already in sight.
-  const menuable = $derived(sends || (!message.open && message.blocks.length > 0 && (app.participates || (listens && !spoken))))
+  // Everybody who reads an answer may report it, so whoever only reads has the menu too.
+  const menuable = $derived(sends || (!message.open && message.blocks.length > 0))
   // The menu is only built once asked for: in every row it would weigh on long conversations.
   let asked = $state<'press' | 'hold'>()
   let menu = $state<{ open: () => void }>()

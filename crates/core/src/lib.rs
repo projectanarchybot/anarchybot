@@ -6,6 +6,7 @@ mod acp_tools;
 mod adjusting;
 mod agent_browser;
 mod alarms;
+mod answer_reports;
 mod apart;
 mod approvals;
 mod apps;

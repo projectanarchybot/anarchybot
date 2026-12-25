@@ -1,5 +1,7 @@
 {
   "viewer": [
+    {"type": "reportAnswer", "conversationId": "a", "messageId": "a", "reason": "wrong", "note": ""},
+    {"type": "eraseAccount"},
     {"type": "endVisit"},
     {"type": "files"},
     {"type": "putFileFolder", "id": "a", "name": "a"},
@@ -313,6 +315,8 @@
     {"type": "botLater"}
   ],
   "admin": [
+    {"type": "answerReports"},
+    {"type": "closeAnswerReport", "id": 1},
     {"type": "setPace", "pace": {"atOnce": null, "planFirst": true, "learns": true, "outsideOnTouch": true}},
     {"type": "setBotDefault", "way": "web", "value": true},
     {"type": "undoBotDefault"},

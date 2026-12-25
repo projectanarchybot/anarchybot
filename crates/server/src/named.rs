@@ -238,6 +238,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             conversation_id,
             id,
         } => vec![Conversation(conversation_id), Attachment(id)],
+        Command::ReportAnswer {
+            conversation_id, ..
+        } => vec![Conversation(conversation_id)],
         Command::Erase {
             conversation_id,
             attachment_id,
@@ -529,6 +532,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemoveMemoryNote { .. }
         | Command::RemovePage { .. }
         | Command::RemovePerson { .. }
+        | Command::AnswerReports
+        | Command::CloseAnswerReport { .. }
+        | Command::EraseAccount
         | Command::RemoveProvider { .. }
         | Command::RemoveRole { .. }
         | Command::RemoveRule { .. }

@@ -20,6 +20,8 @@ pub(crate) fn allows(role: Role, command: &Command) -> bool {
                 | Command::Send { .. }
                 | Command::Typing { .. }
                 | Command::Watching { .. }
+                | Command::ReportAnswer { .. }
+                | Command::EraseAccount
         ),
         // Looks after how the server works and reads nothing of anyone. What is not listed here
         // is refused, and a test has `visitor.json` say which of the two each command is.
@@ -142,7 +144,10 @@ pub(crate) fn least(command: &Command) -> Role {
         // Anyone of the house may send away whoever is helping.
         | Command::EndVisit
         | Command::KeepServer { .. }
-        | Command::ForgetServer { .. } => Role::Viewer,
+        | Command::ForgetServer { .. }
+        // Whoever reads an answer may say something is wrong with it, and anybody may leave.
+        | Command::ReportAnswer { .. }
+        | Command::EraseAccount => Role::Viewer,
         // Giving orders to the team.
         Command::AcceptFlow { .. }
         | Command::AddCalendar { .. }
@@ -336,6 +341,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::InviteLink { .. }
         | Command::People
         | Command::PutRole { .. }
+        | Command::AnswerReports
+        | Command::CloseAnswerReport { .. }
         | Command::RemoveInvite { .. }
         | Command::RemovePerson { .. }
         | Command::RemoveRole { .. }
@@ -487,7 +494,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 425);
+        assert_eq!(kinds.len(), 429);
         Ok(())
     }
 

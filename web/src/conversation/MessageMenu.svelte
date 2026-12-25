@@ -27,6 +27,7 @@
   // Only when asked to learn from an answer.
   const learnDialog = lazy(() => import('./LearnDialog.svelte'))
   const exampleDialog = lazy(() => import('./ExampleDialog.svelte'))
+  const reportDialog = lazy(() => import('./ReportDialog.svelte'))
 
   const app = useApp()
   let menu = $state<ReturnType<typeof RowMenu>>()
@@ -34,6 +35,7 @@
   let picking = $state<string[]>()
   let learning = $state(false)
   let sending = $state(false)
+  let reporting = $state(false)
   /** What was asked before this answer, while it is being kept as an example. */
   let example = $state<string>()
   /** What was selected when the menu opened: pressing its button lets go of it. */
@@ -105,6 +107,7 @@
     // What is not kept leaves nothing behind, so nothing is learned from it.
     ...(app.participates && conversation.title !== '' ? [{ name: t.sharing.learn, icon: 'bookOpen' as const, chosen: () => (learning = true) }] : []),
     ...(app.participates && conversation.title !== '' && asked() ? [{ name: t.skills.keepAsExample, icon: 'listChecks' as const, chosen: () => (example = asked()) }] : []),
+    ...(message.agentId !== undefined ? [{ name: t.report.menu, icon: more.triangleAlert, chosen: () => (reporting = true) }] : []),
   ])
 
   // What is still being written has nothing to reply to, quote or keep.
@@ -158,6 +161,11 @@
 {#if learning}
   {#await learnDialog() then { default: LearnDialog }}
     <LearnDialog {agent} conversationId={conversation.id} messageId={message.id} onclose={() => (learning = false)} />
+  {/await}
+{/if}
+{#if reporting}
+  {#await reportDialog() then { default: ReportDialog }}
+    <ReportDialog conversationId={conversation.id} messageId={message.id} onclose={() => (reporting = false)} />
   {/await}
 {/if}
 {#if example}

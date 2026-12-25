@@ -137,7 +137,16 @@ async fn each_role_is_refused_what_is_not_its_own() -> Result<()> {
 }
 
 /// All a guest may ask, which the rule of sight holds to their group.
-const OF_GUESTS: [&str; 6] = ["start", "open", "older", "send", "typing", "watching"];
+const OF_GUESTS: [&str; 8] = [
+    "start",
+    "open",
+    "older",
+    "send",
+    "typing",
+    "watching",
+    "reportAnswer",
+    "eraseAccount",
+];
 
 #[tokio::test]
 async fn a_guest_has_one_group_and_nothing_of_the_work_in_it() -> Result<()> {
