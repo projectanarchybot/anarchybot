@@ -2,10 +2,12 @@
   import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
   import type { AgentColor, Area, Autonomy, Connector, Level, Reach, Trust } from '../lib/protocol'
+  import PayAloneRow from './PayAloneRow.svelte'
+  import SitesField from './SitesField.svelte'
   import SpendingTools from './SpendingTools.svelte'
   import { why } from '../lib/refusal'
+  import { sitesIn } from '../sites/kept.svelte'
   import Alert from '../ui/Alert.svelte'
-  import Icon from '../ui/Icon.svelte'
   import type { IconSource } from '../ui/icons'
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
@@ -72,7 +74,7 @@
   }
 
   function chooseSites(typed: string) {
-    const sites = typed.split(/[\s,]+/).filter(Boolean)
+    const sites = sitesIn(typed)
     save({ ...trust!, sites: sites.length > 0 ? sites : undefined })
   }
 </script>
@@ -105,10 +107,7 @@
       {/each}
     </ul>
     <div class="h-px bg-line" aria-hidden="true"></div>
-    <div class="flex items-center gap-2.5 text-13 text-muted">
-      <Icon name="hand" size={18} />
-      <p class="flex-1">{t.trust.pay}</p>
-    </div>
+    <PayAloneRow {agentId} />
     {#if !alone}<p class="text-13 text-muted">{t.trust.stillAsks}</p>{/if}
   </section>
 
@@ -116,18 +115,7 @@
     <section class="card flex-none gap-3! rounded-3xl! p-5!" aria-labelledby="reach-title">
       <h3 class="text-16 font-semibold" id="reach-title">{t.trust.reachTitle}</h3>
       {#if browses}
-        <label class="flex flex-col gap-2 font-medium">
-          {t.trust.sites}
-          <textarea
-            class="control min-h-18 resize-y py-3 font-normal max-mid:text-16"
-            autocomplete="off"
-            spellcheck="false"
-            aria-describedby="sites-help"
-            value={trust.sites?.join('\n') ?? ''}
-            onchange={(event) => chooseSites(event.currentTarget.value)}
-          ></textarea>
-        </label>
-        <p class="text-13 text-muted" id="sites-help">{t.trust.sitesHelp}</p>
+        <SitesField label={t.trust.sites} value={trust.sites?.join('\n') ?? ''} onchange={(event) => chooseSites(event.currentTarget.value)} />
       {/if}
       {#each connectors as { id, name } (id)}
         <div class="flex flex-col gap-2">

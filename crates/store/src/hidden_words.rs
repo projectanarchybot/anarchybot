@@ -112,6 +112,9 @@ impl Mask {
     /// Takes the words out of what a bot put under an answer.
     pub fn card(&self, card: &mut Card) {
         card.steps.iter_mut().for_each(|step| self.hide(step));
+        card.paid
+            .iter_mut()
+            .for_each(|one| self.hide(&mut one.what));
         if let Some(ready) = &mut card.ready {
             self.hide(&mut ready.title);
             self.hide(&mut ready.text);

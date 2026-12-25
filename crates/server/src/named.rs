@@ -330,13 +330,15 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         } => vec![Made(Named::Agent(new_id.clone())), ChangedBot(agent_id)],
         Command::UpdateAgent { agent_id, .. }
         | Command::RemoveAgent { agent_id }
-        | Command::SetTrust { agent_id, .. } => vec![ChangedBot(agent_id)],
+        | Command::SetTrust { agent_id, .. }
+        | Command::SetPayAlone { agent_id, .. } => vec![ChangedBot(agent_id)],
         Command::Profile { agent_id }
         | Command::BotPeople { agent_id }
         | Command::SetBotPeople { agent_id, .. }
         | Command::MadeBy { agent_id }
         | Command::MemoryNotes { agent_id }
         | Command::Trust { agent_id }
+        | Command::PayAlone { agent_id }
         | Command::AppTools { agent_id, .. } => vec![Bot(agent_id)],
         Command::Performance {
             conversation_id, ..

@@ -16,10 +16,10 @@ use anarchy_core::{
     ByKey, CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput,
     FilledForm, FoundSkill, ItemInput, ItemSource, JoinedText, Kept, KeyedProblem, LearnedSkill,
     LinkCard, Listened, Look, MailAccountSummary, MailFolders, MailList, MailMessage, Make,
-    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, Performance, Phone,
-    ProofCost, Proved, ProviderProblem, ReadyBot, ReadyService, ReadyTeam, RuleInput, RuleShown,
-    Secret, ServiceProblem, SheetView, SkillVerdict, Sources, Spoken, SpokenLanguage, StoreChanges,
-    StoreListing, TeamRequest, TextView, VoiceStatus,
+    MuteSpan, NewBot, NewCalendar, NewMailAccount, Offer, OfferingState, PayChoice, Performance,
+    Phone, ProofCost, Proved, ProviderProblem, PutPayAlone, ReadyBot, ReadyService, ReadyTeam,
+    RuleInput, RuleShown, Secret, ServiceProblem, SheetView, SkillVerdict, Sources, Spoken,
+    SpokenLanguage, StoreChanges, StoreListing, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerReport,
@@ -918,6 +918,15 @@ pub(crate) enum Command {
     SetTrust {
         agent_id: AgentId,
         trust: Trust,
+    },
+    /// Up to where the person lets a bot pay without asking.
+    PayAlone {
+        agent_id: AgentId,
+    },
+    /// Turns it on or changes it; without a choice, turns it off.
+    SetPayAlone {
+        agent_id: AgentId,
+        choice: Option<PutPayAlone>,
     },
     /// The tools of a linked app of a bot, to be marked as spending or not.
     AppTools {
@@ -2163,6 +2172,9 @@ pub(crate) enum Payload {
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
     Trust(Trust),
+    PayAlone {
+        choice: Option<PayChoice>,
+    },
     AppTools(Vec<AppTool>),
     Rules(Vec<Rule>),
     KeptServers(Vec<KeptServer>),

@@ -5,6 +5,7 @@
   import { day, daysBetween, timeOfDay } from '../lib/format'
   import { t } from '../lib/page-texts'
   import type { Deed } from '../lib/protocol'
+  import { conversationHref } from '../lib/route'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
@@ -24,6 +25,9 @@
   let kept = $state<{ agentId?: string; undoable?: boolean }>({})
 
   const load = () => app.ask({ type: 'deeds', agentId }).then((told) => (deeds = told))
+
+  /** The bots whose leave to pay alone was taken back here. */
+  let stopped = $state<string[]>([])
 
   $effect(() => {
     // Asked again as the bots go on working.
@@ -68,10 +72,26 @@
     return t.deeds.kinds[kind]?.(named) ?? named
   }
 
-  function under({ agentId, at, cause }: Deed): string {
+  function under({ agentId, at, cause, kind }: Deed): string {
     // What no bot did is what a visit of help did.
     const by = !agentId ? t.deeds.help : cause === 'yes' || cause === 'routine' ? t.deeds.causes[cause] : undefined
-    return [timeOfDay(at), by].filter(Boolean).join(', ')
+    const off = kind === 'paid' && agentId && stopped.includes(agentId) ? t.payAlone.stopped : undefined
+    return [timeOfDay(at), by, off].filter(Boolean).join(', ')
+  }
+
+  /** Money paid does not come back: it can be looked at, and the bot stopped from doing it again. */
+  function ofPurchase({ agentId, conversationId }: Deed) {
+    return [
+      ...(conversationId ? [{ name: t.payAlone.view, chosen: () => void (location.hash = conversationHref(conversationId)) }] : []),
+      ...(agentId && !stopped.includes(agentId) ? [{ name: t.payAlone.stop, chosen: () => stopPaying(agentId) }] : []),
+    ]
+  }
+
+  function stopPaying(agentId: string) {
+    void changing.inTurn(agentId, async () => {
+      await app.ask({ type: 'setPayAlone', agentId })
+      stopped = [...stopped, agentId]
+    })
   }
 
   function takeBack(id: string) {
@@ -109,7 +129,9 @@
             <p class="line-clamp-2 leading-5 font-semibold @min-[22rem]:line-clamp-1" title={words}>{words}</p>
             <p class="truncate text-13 text-muted">{under(deed)}</p>
           </div>
-          {#if deed.back === 'never'}
+          {#if deed.kind === 'paid' && app.participates}
+            <RowMenu label={words} items={ofPurchase(deed)} />
+          {:else if deed.back === 'never'}
             <span class="text-13 text-muted">{t.deeds.noWayBack}</span>
           {:else if deed.back === 'undone'}
             <span class="text-13 text-muted">{t.deeds.undone}</span>

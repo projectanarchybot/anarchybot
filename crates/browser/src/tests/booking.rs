@@ -1,5 +1,10 @@
 //! The last button of a booking: what is asked, and what changes between the yes and the press.
 
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
 use anarchy_engine::{LastPress, Needs};
 use anyhow::{Context, Result, ensure};
 use axum::{
@@ -9,7 +14,7 @@ use axum::{
 };
 
 use super::{Ground, mark, serve};
-use crate::{Request, Use};
+use crate::{Paid, Request, Use};
 
 /// The second of two pages of a booking: the first one was sent with "Continuar".
 const DATES: &str = r#"<title>Room</title>
@@ -28,11 +33,19 @@ const GUESTS: &str = r#"<title>Guests</title>
 </form>
 <button type="button" onclick="total.textContent = 'R$ 1.780,00'">Raise</button>"#;
 
+/// A field only the person types, without which nothing keeps the sum from being paid alone.
+const SECRET_FIELD: &str =
+    r#"<label>Senha <input type="password" name="secret" value="hunter2"></label>"#;
+
 async fn site() -> Result<u16> {
     serve(
         Router::new()
             .route("/", get(|| async { Html(DATES) }))
             .route("/guests", post(|| async { Html(GUESTS) }))
+            .route(
+                "/plain",
+                get(|| async { Html(GUESTS.replace(SECRET_FIELD, "")) }),
+            )
             .route(
                 "/booked",
                 post(|| async { Html("<title>Done</title><p>Booked</p>") }),
@@ -113,6 +126,43 @@ async fn a_price_that_changed_after_the_yes_is_asked_again() -> Result<()> {
         .await;
     assert!(done.ok, "{}", done.text);
     assert!(ground.read("nina").await?.contains("Booked"));
+    ground.browsers.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_press_that_pays_with_no_yes_goes_only_for_the_sum_that_was_read() -> Result<()> {
+    let ground = Ground::on(site().await?).await?;
+    let page = ground.open("nina", "/plain").await?;
+    let button = mark(&page, "\"Reservar\"")?;
+    let raise = mark(&page, "\"Raise\"")?;
+    // The price is raised under the first press, and left alone under the second.
+    for raised in [true, false] {
+        let (using, at, last) = asked(&ground, button.clone()).await?;
+        let bill = last.bill.context("no sum was read")?;
+        let pressed = Arc::<AtomicBool>::default();
+        let paid = Paid {
+            bill,
+            pressed: Arc::clone(&pressed),
+        };
+        let using = Use {
+            paid: Some(paid),
+            ..using
+        };
+        if raised {
+            let raise = Request::Click {
+                r#ref: raise.clone(),
+            };
+            assert!(ground.run("nina", raise).await.ok);
+        }
+        let done = ground
+            .browsers
+            .act(using, Needs::Confirm, &at, Some(&last.stamp))
+            .await;
+        let went = (done.ok, pressed.load(Ordering::Acquire));
+        assert_eq!(went, (!raised, !raised), "{}", done.text);
+        assert_eq!(ground.read("nina").await?.contains("Booked"), !raised);
+    }
     ground.browsers.shutdown().await;
     Ok(())
 }

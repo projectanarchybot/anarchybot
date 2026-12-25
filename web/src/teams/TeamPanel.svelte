@@ -4,6 +4,7 @@
   import { useApp } from '../lib/app.svelte'
   import { roughNow } from '../lib/clock.svelte'
   import { latest } from '../lib/latest.svelte'
+  import { list } from '../lib/format'
   import { t } from '../lib/page-texts'
   import type { Area, Block, Team, Workspace } from '../lib/protocol'
   import { AGENDA, agentHref } from '../lib/route'
@@ -54,6 +55,13 @@
       ]),
     ),
   )
+  /** Those of the team let pay without asking, so that the panel does not say none pays. */
+  const botIds = $derived(bots.map((bot) => bot.id).join())
+  const payers = latest(() => {
+    const ids = botIds.split(',').filter(Boolean)
+    return () => Promise.all(ids.map(async (agentId) => (await app.ask({ type: 'payAlone', agentId })).choice && agentId))
+  })
+  const paying = $derived(bots.filter((bot) => payers.value?.includes(bot.id)).map((bot) => bot.name))
   const seenWhen = (at: number) => (roughNow() - at < 60_000 ? t.teams.now : changedWhen(at, roughNow()))
 </script>
 
@@ -85,7 +93,11 @@
               </li>
             {/each}
           </ul>
-          {#if [...limits.values()].some(Boolean)}<p class="text-13 text-muted">{t.trust.pay}</p>{/if}
+          {#if paying.length > 0}
+            <p class="text-13 text-muted">{t.payAlone.team(list(paying))}</p>
+          {:else if [...limits.values()].some(Boolean)}
+            <p class="text-13 text-muted">{t.trust.pay}</p>
+          {/if}
         </section>
       </div>
     </div>

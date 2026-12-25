@@ -1,5 +1,5 @@
-//! The ceilings of the card a person keeps, and what was paid with it. They only hold back: every
-//! payment is still asked.
+//! The ceilings of the card a person keeps, and what was paid with it. They only hold back: they
+//! never let a payment pass that would have been asked.
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -57,7 +57,7 @@ impl Ceilings {
     }
 }
 
-fn of(connection: &Connection, owner: &PersonId) -> rusqlite::Result<Option<Ceilings>> {
+pub(crate) fn of(connection: &Connection, owner: &PersonId) -> rusqlite::Result<Option<Ceilings>> {
     let sql = "SELECT currency, each_limit, day_limit FROM cards WHERE owner = ?1";
     let mut query = connection.prepare_cached(sql)?;
     query
@@ -73,12 +73,36 @@ fn of(connection: &Connection, owner: &PersonId) -> rusqlite::Result<Option<Ceil
 
 /// What was paid on a day. One whose amount was not read counts as the most it may have been, and
 /// never as nothing.
-fn spent(connection: &Connection, owner: &PersonId, day: &str) -> rusqlite::Result<i64> {
+pub(crate) fn spent(connection: &Connection, owner: &PersonId, day: &str) -> rusqlite::Result<i64> {
     let sql = "SELECT ifnull(sum(ifnull(s.cents, ifnull(c.each_limit, ifnull(c.day_limit, 0)))), 0)
         FROM card_spending s JOIN cards c ON c.owner = s.owner WHERE s.owner = ?1 AND s.day = ?2";
     connection
         .prepare_cached(sql)?
         .query_row(params![owner, day], |row| row.get(0))
+}
+
+/// Counts a purchase with the card of a person, unless it would pass a ceiling of it. Within the
+/// write that calls it, it is looked at and counted at once.
+pub(crate) fn count(
+    connection: &Connection,
+    ceilings: &Ceilings,
+    owner: &PersonId,
+    request: &ApprovalId,
+    day: &str,
+    cents: Option<i64>,
+) -> Result<Option<PastCeiling>, StoreError> {
+    if let Some(over) = ceilings.holds(spent(connection, owner, day)?, cents) {
+        return Ok(Some(over));
+    }
+    // What was paid on days gone by holds nothing back any more.
+    let sql = "DELETE FROM card_spending WHERE owner = ?1 AND day < ?2";
+    connection.execute(sql, params![owner, day])?;
+    let sql = "INSERT OR IGNORE INTO card_spending (approval_id, owner, day, cents)
+        VALUES (?1, ?2, ?3, ?4)";
+    match connection.execute(sql, params![request, owner, day, cents])? {
+        0 => Err(StoreError::Changed),
+        _ => Ok(None),
+    }
 }
 
 impl Store {
@@ -142,18 +166,7 @@ impl Store {
     ) -> Result<Option<PastCeiling>, StoreError> {
         let change = move |connection: &Connection| {
             let ceilings = of(connection, &owner)?.ok_or(StoreError::NotFound("card"))?;
-            if let Some(over) = ceilings.holds(spent(connection, &owner, &day)?, cents) {
-                return Ok(Some(over));
-            }
-            // What was paid on days gone by holds nothing back any more.
-            let sql = "DELETE FROM card_spending WHERE owner = ?1 AND day < ?2";
-            connection.execute(sql, params![owner, day])?;
-            let sql = "INSERT OR IGNORE INTO card_spending (approval_id, owner, day, cents)
-                VALUES (?1, ?2, ?3, ?4)";
-            match connection.execute(sql, params![request, owner, day, cents])? {
-                0 => Err(StoreError::Changed),
-                _ => Ok(None),
-            }
+            count(connection, &ceilings, &owner, &request, &day, cents)
         };
         self.writer.write(change).await
     }

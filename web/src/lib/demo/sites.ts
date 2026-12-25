@@ -62,6 +62,27 @@ export const sitesConversations: Conversation[] = requests.map(({ conversationId
   activities: [{ agentId, state: 'waiting', since: at(9, 41), messageId: `${id}-2`, approval }],
 }))
 
+/** A purchase a bot made without asking, as it is told in its conversation. */
+export const paidConversations: Conversation[] = [
+  {
+    id: 'racao',
+    title: 'Ração do Bidu',
+    agentIds: ['rui'],
+    hasOlder: false,
+    messages: [
+      { id: 'racao-1', at: at(9, 40), text: 'Compre a ração do Bidu.' },
+      {
+        id: 'racao-2',
+        agentId: 'rui',
+        at: at(9, 41),
+        text: 'Comprei. Chega na quinta.',
+        card: { paid: [{ agentId: 'rui', currency: 'BRL', cents: 18490, left: 31510, what: 'Ração do Bidu', site: 'https://mercado.exemplo.com' }] },
+      },
+    ],
+    activities: [],
+  },
+]
+
 /** A bot asking where the person is, and the profiles of the browser, as their drawing shows them. */
 const whereabouts: Approval = {
   id: 'farmacia-onde',
@@ -104,6 +125,12 @@ export const sitesWorkspace: Workspace = {
   conversations: requests.map(({ conversationId: id, title, agentId }) => ({ id, title, agentIds: [agentId], latest: title, waiting: 1 })),
   requests,
   live: [],
+}
+
+export const paidWorkspace: Workspace = {
+  ...sitesWorkspace,
+  requests: [],
+  conversations: paidConversations.map(({ id, title, agentIds }) => ({ id, title, agentIds, latest: title })),
 }
 
 export const nearbyWorkspace: Workspace = {

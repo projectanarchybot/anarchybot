@@ -20,7 +20,7 @@ use std::{
 use anarchy_store::{
     AgentId, ApprovalId, Asked, BrowserId, Chat, ConnectorError, ConversationId, FailureKind, Item,
     ItemId, Language, Named, NoticeKinds, NoticePreferences, NoticeWay, PersonId, Proposed,
-    PushSubscription, RoutineId, Sealed, StepKind,
+    PushSubscription, Receipt, RoutineId, Sealed, StepKind,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
@@ -28,7 +28,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc};
 
 pub(crate) use inbound::{listen, listen_line};
-pub(crate) use words::{CallWords, away_words, call_words, news_words, note_words};
+pub(crate) use words::{CallWords, away_words, call_words, money, news_words, note_words};
 
 use crate::{
     Core, CoreError, Inner, Limit,
@@ -142,6 +142,12 @@ pub(crate) enum Happened {
     AtTheDoor(Duration),
     /// Somebody reported an answer of a bot.
     AnswerReported,
+    /// A bot paid without asking, for this person.
+    Paid {
+        conversation_id: ConversationId,
+        person: PersonId,
+        receipt: Receipt,
+    },
     /// Something on the panel of a team left what is usual.
     OutOfUsual {
         name: String,
@@ -212,6 +218,8 @@ enum Kind {
     /// Someone at the door, who waits this long.
     AtTheDoor(Duration),
     OutOfUsual,
+    /// Money left without a yes: quiet hours hold it, and nothing turns it off.
+    Paid,
     /// What quiet hours held, told once: how many.
     Held(u32),
 }
@@ -242,7 +250,7 @@ impl Kind {
             Self::Reminder | Self::Leaving(_) => kinds.reminders,
             // Each of them was wanted when it was held, a call by who marked it, and no
             // choice hides that someone may pretend to be this computer.
-            Self::Held(_) | Self::Calling | Self::AnotherMayPretend => true,
+            Self::Held(_) | Self::Calling | Self::AnotherMayPretend | Self::Paid => true,
         }
     }
 
@@ -700,6 +708,21 @@ impl Inner {
             // Only to the phone: the question is on the screens already.
             Happened::AtTheDoor(waits) => return self.push_door(waits).await,
             Happened::DiskFilling => Notice::of(Kind::DiskFilling, PROGRAM),
+            Happened::Paid {
+                conversation_id,
+                person,
+                receipt,
+            } => {
+                let agent = self.store.agent(receipt.agent_id.clone()).await?;
+                let language = self.language_of(person.clone()).await?;
+                Notice {
+                    conversation_id: Some(conversation_id),
+                    agent_id: Some(receipt.agent_id.clone()),
+                    about: words::paid(language, &receipt),
+                    person: Some(person),
+                    ..Notice::of(Kind::Paid, agent.profile.name)
+                }
+            }
             Happened::SignInEnded { name, person } => Notice {
                 person: Some(person),
                 ..Notice::of(Kind::SignInEnded, name)
@@ -1158,6 +1181,14 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::AtTheDoor(_) => words.at_the_door,
         Kind::OutOfUsual => words.out_of_usual,
         Kind::Held(count) => return words.held_back(count),
+        // The sum is always told; what was bought and where, only with the text.
+        Kind::Paid => {
+            let told = notice.about.as_str();
+            return match told.split_once('\n') {
+                Some((sum, _)) if !with_text => sum.to_owned(),
+                _ => told.to_owned(),
+            };
+        }
     };
     let happened = match notice
         .item

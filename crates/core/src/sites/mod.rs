@@ -24,7 +24,7 @@ const LONGEST_PASSWORD: usize = 1_000;
 const LONGEST_DETAIL: usize = 200;
 const LONGEST_HOLDER: usize = 80;
 /// A hundred million of any currency: beyond it, a ceiling is a slip of the hand.
-const MOST_CENTS: i64 = 10_000_000_000;
+pub(crate) const MOST_CENTS: i64 = 10_000_000_000;
 /// More than any browser exports by far.
 const MOST_IMPORTED: usize = 5_000;
 
@@ -419,7 +419,7 @@ impl Inner {
     }
 
     /// The day it is for a person, by which the ceiling of a day counts.
-    async fn paying_day(&self, person: PersonId) -> Result<String, StoreError> {
+    pub(crate) async fn paying_day(&self, person: PersonId) -> Result<String, StoreError> {
         let (zone, _) = self.zone_of(Some(person)).await?;
         Ok(Timestamp::now().to_zoned_datetime(zone).date().to_string())
     }

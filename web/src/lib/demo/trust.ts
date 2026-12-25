@@ -1,9 +1,9 @@
-import type { Agent, Deed, FilledForm, Question, Rule, Trust } from '../protocol'
+import type { Agent, Deed, FilledForm, PayChoice, Question, Rule, Trust } from '../protocol'
 import { at, yesterday } from './data'
 
 type Asked = Extract<
   Question,
-  { type: 'trust' | 'setTrust' | 'appTools' | 'rules' | 'addRule' | 'removeRule' | 'deeds' | 'undoDeed' | 'writeFrom' }
+  { type: 'trust' | 'setTrust' | 'payAlone' | 'setPayAlone' | 'appTools' | 'rules' | 'addRule' | 'removeRule' | 'deeds' | 'undoDeed' | 'writeFrom' }
 >
 
 const MINUTE_MS = 60_000
@@ -26,12 +26,28 @@ export class DemoTrust {
   #rules: Rule[] = [{ id: 'boss', text: 'Pergunte antes de falar com o meu chefe' }]
   #deeds: Deed[] | undefined
   #ids = 0
+  #paying = new Map<string, PayChoice>()
+  /** Whether a purchase was paid alone, which is then among what the bots did. */
+  #bought: boolean
+
+  constructor(bought: boolean) {
+    this.#bought = bought
+  }
 
   respond(question: Asked, agents: Agent[]): unknown {
     const [first] = agents
     switch (question.type) {
       case 'trust':
         return this.#trust.get(question.agentId) ?? { areas: { calendar: 'does' }, apps: {} }
+      case 'payAlone':
+        return { choice: this.#paying.get(question.agentId) }
+      case 'setPayAlone': {
+        const { agentId, choice } = question
+        if (!choice) return void this.#paying.delete(agentId)
+        const { code: _, ...kept } = choice
+        this.#paying.set(agentId, kept)
+        return
+      }
       case 'appTools':
         return [
           { name: 'generate_image', spends: true },
@@ -64,7 +80,9 @@ export class DemoTrust {
   #done(agents: Agent[]): Deed[] {
     // Not every scene has every bot of the drawing.
     const bot = (id: string) => (agents.some((one) => one.id === id) ? id : (agents[0]?.id ?? ''))
+    const bought: Deed = { id: '0', agentId: bot('rui'), at: at(9, 41), kind: 'paid', title: 'R$ 184,90 · mercado.exemplo.com', cause: 'alone', back: 'never', conversationId: 'racao' }
     return (this.#deeds ??= [
+      ...(this.#bought ? [bought] : []),
       done('1', bot('ivo'), at(10, 42), 'Enviou a resposta à escola', 'never', 'yes'),
       done('2', bot('tobias'), at(9, 15), 'Anotou R$ 32,50 na padaria', 'undo'),
       done('3', bot('ivo'), at(9, 0), 'Arquivou 9 newsletters', 'undo', 'routine'),

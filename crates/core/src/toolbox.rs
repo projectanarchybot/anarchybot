@@ -43,6 +43,7 @@ use crate::{
     meetings::tools::{self as meeting, MeetingRequest, Minutes, meeting_tools},
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
     offering::tools::{OfferRequest, help_tool, later_tool, week_tool},
+    pay_alone::Alone,
     planning::{PLAN, PlanRequest, plan_tool},
     policy::{self, AppTool},
     prompt::marked,
@@ -392,6 +393,8 @@ pub(crate) enum Use {
         judged: Action,
         /// Set when the use ends with the person having to sign in themselves.
         called: Arc<OnceLock<PersonCall>>,
+        /// Set when it pays with no yes of the person, counted already.
+        alone: Option<Alone>,
     },
     EndCall {
         inner: Arc<Inner>,
@@ -528,7 +531,8 @@ impl Use {
                 desk,
                 judged,
                 called,
-            } => desk.run(request, judged, &called).await,
+                alone,
+            } => desk.run(request, judged, &called, alone).await,
             Self::Kept {
                 number,
                 wanted,
@@ -976,6 +980,7 @@ impl Toolbox {
                 at: at.clone(),
                 stamp: last.as_ref().map(|last| last.stamp.clone()),
                 readings: Arc::clone(&self.readings),
+                alone: None,
             })));
         }
         if let Some(envoy) = &self.envoy
@@ -1006,6 +1011,7 @@ impl Toolbox {
                 desk: Arc::clone(desk),
                 judged: call.action.clone(),
                 called: Arc::default(),
+                alone: None,
             });
         }
         if let Some(request) = own_use::<CardRequest>(&[CARD], &call.tool, &call.input) {
@@ -1376,6 +1382,7 @@ impl Inner {
         let whose_bots = sight.clone();
         let whose_bots_apps = sight.clone();
         let mut brief = desk.brief(sight.clone()).await + &skills.brief().await;
+        brief.push_str(&self.pays_brief(agent, sight.clone()).await);
         brief.push_str(&self.rules_brief(sight).await);
         brief.push_str(&self.panel_brief(conversation_id).await);
         self.store.mask().hide(&mut brief);

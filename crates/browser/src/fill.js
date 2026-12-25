@@ -76,11 +76,19 @@ function (spec, ...held) {
   const REFUSED =
     /(senha|usu[aá]rio|e-?mail|credenciais|password|credentials|login)[^.\n]{0,40}(incorret|inv[aá]lid|errad|n[aã]o (confere|reconhecid)|wrong|incorrect|invalid|not (match|recognized))|(incorrect|invalid|wrong) (password|credentials|login|e-?mail|username)/i
 
+  const labelOf = (button) => button.textContent.trim() || button.value
+  const submitOf = (form) =>
+    form && [...form.querySelectorAll('button, input[type=submit], input[type=image]')].find((one) => ['submit', 'image'].includes(one.type))
+  const moneyLines = () => document.body.innerText.split('\n').filter((line) => /(R\$|US\$|\$|€|£)\s*\d|\d\s*€/.test(line))
+  // All a form says, for what tells that a sum is not the whole of what is paid. Longer than this,
+  // it is not looked through, and nothing is sure.
+  const saidBy = (element) => (element.innerText.length > 20000 ? null : element.innerText)
+
   // The amount is what the buttons of the form and the lines of the total say.
   const amountTexts = (form) => {
     const buttons = [...form.querySelectorAll('button, input[type=submit]')]
       .filter((button) => button.checkVisibility())
-      .map((button) => button.textContent.trim() || button.value)
+      .map(labelOf)
     const total = (line) => /total|a pagar/i.test(line ?? '') && !/sub.?total/i.test(line)
     // The sum may be on the line after the one that says it is the total.
     const lines = [...new Set([document, form.ownerDocument])].flatMap((page) =>
@@ -104,8 +112,14 @@ function (spec, ...held) {
       [...(label?.childNodes ?? [])].filter((node) => node !== field && !node.contains(field)).map((node) => node.textContent).join(' ')
     const fields = []
     const sent = []
+    // Whether there is something only the person types still to be seen.
+    let asksSecret = false
     for (const field of form ? form.elements : document.querySelectorAll('input, select, textarea')) {
-      if (!field.matches('input, select, textarea') || ['submit', 'button', 'reset', 'image'].includes(field.type) || secret(field)) continue
+      if (!field.matches('input, select, textarea') || ['submit', 'button', 'reset', 'image'].includes(field.type)) continue
+      if (secret(field)) {
+        asksSecret ||= (typed(field) || field.type === 'password') && field.checkVisibility()
+        continue
+      }
       const chosen = ['checkbox', 'radio'].includes(field.type)
       const value = field.tagName === 'SELECT' ? [...field.selectedOptions].map((one) => one.label).join(', ') : field.value
       sent.push([field.name, value, field.checked])
@@ -116,9 +130,9 @@ function (spec, ...held) {
       else fields.push([own, field.type === 'checkbox' ? '✓' : value])
     }
     const page = form ?? document.body
-    const money = document.body.innerText.split('\n').filter((line) => /(R\$|US\$|\$|€|£)\s*\d|\d\s*€/.test(line))
+    const money = moneyLines()
     const totals = amountTexts(page)
-    return { fields, totals, state: JSON.stringify([sent, money, totals]) }
+    return { fields, totals, state: JSON.stringify([sent, money, totals]), money, said: saidBy(page), asksSecret }
   }
 
   if (!held.length) {
@@ -223,23 +237,27 @@ function (spec, ...held) {
     }
 
     const user = found[roles.indexOf('user')]?.value ?? ''
-    const texts = spec.want === 'card' && found.length ? amountTexts(found[0].form) : []
+    const paying = spec.want === 'card' && found.length ? found[0].form : null
+    const texts = paying ? amountTexts(paying) : []
+    const button = submitOf(paying)
+    const bill = paying ? { button: button ? labelOf(button) : '', money: moneyLines(), said: saidBy(paying) } : undefined
     // Whether the way in looks like one that did not take what was written.
     const password = found[roles.indexOf('password')]
     const wrong =
       spec.want === 'signIn' &&
       password !== undefined &&
       (password.value === '' || attribute(password, 'aria-invalid') === 'true' || REFUSED.test(password.ownerDocument.body.innerText))
-    return [JSON.stringify({ status: found.length ? 'found' : 'none', roles, user, texts, wrong }), ...found]
+    return [JSON.stringify({ status: found.length ? 'found' : 'none', roles, user, texts, wrong, ...bill }), ...found]
   }
 
   const form = held[0].form
   if (!held.every((field) => field.form === form && open(field))) return { status: 'moved' }
   const passwords = held.filter((_, at) => spec.roles[at] === 'password')
   if (!passwords.every((field) => field.type === 'password')) return { status: 'moved' }
-  if (spec.want === 'card' && JSON.stringify(amountTexts(form)) !== JSON.stringify(spec.texts)) return { status: 'amount' }
+  const sameAmount = () => spec.want !== 'card' || JSON.stringify(amountTexts(form)) === JSON.stringify(spec.texts)
+  if (!sameAmount()) return { status: 'amount' }
 
-  const button = form && [...form.querySelectorAll('button, input[type=submit], input[type=image]')].find((one) => ['submit', 'image'].includes(one.type))
+  const button = submitOf(form)
   // Where it would be sent, as it is right now.
   const safe = () => {
     if (!form) return true
@@ -276,6 +294,8 @@ function (spec, ...held) {
 
   if (!spec.submit || !form) return { status: 'filled' }
   if (!held.every((field) => field.form === form) || !safe()) return { status: 'insecure' }
+  // Without the person's yes, a page that changes the sum as the card is typed is not paid.
+  if (spec.alone && !sameAmount()) return { status: 'amount' }
   if (!HTMLFormElement.prototype.checkValidity.call(form)) return { status: 'filled' }
   // A form that would put what was written into the address is left unsent.
   let sent = true

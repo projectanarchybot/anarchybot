@@ -32,6 +32,8 @@ mod memory;
 mod offers;
 #[path = "store/parts.rs"]
 mod parts;
+#[path = "store/pay_alone.rs"]
+mod pay_alone;
 #[path = "store/sources.rs"]
 mod sources;
 #[path = "store/team.rs"]

@@ -4,12 +4,15 @@ use std::{
     collections::{HashMap, HashSet},
     mem::take,
     path::PathBuf,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
 use anarchy_browser::{
-    Browsers, IDLE, LocalPorts, Profile, Proxy, Request, Room, Setup, Use, Viewer,
+    Browsers, IDLE, LocalPorts, Paid, Profile, Proxy, Request, Room, Setup, Use, Viewer,
 };
 use anarchy_engine::{Deed, LastPress, Needs, ToolReply};
 use anarchy_store::{
@@ -17,7 +20,7 @@ use anarchy_store::{
     StepKind, TurnId,
 };
 
-use crate::{Core, CoreError, Inner, log, prompt, vault::Secret};
+use crate::{Core, CoreError, Inner, log, pay_alone::Alone, prompt, vault::Secret};
 
 const LONGEST_PROFILE_NAME: usize = 60;
 const LONGEST_PROXY_WORD: usize = 500;
@@ -126,6 +129,7 @@ impl BrowserOf {
             request,
             sites: None,
             profile,
+            paid: None,
         })
     }
 }
@@ -205,6 +209,8 @@ pub(crate) struct Browse {
     /// What the page held when the person was asked about a last button.
     pub(crate) stamp: Option<String>,
     pub(crate) readings: Arc<Readings>,
+    /// Set when the press pays with no yes of the person, counted already.
+    pub(crate) alone: Option<Alone>,
 }
 
 /// What each page read in a turn last said, so that reading it again tells only what changed.
@@ -273,6 +279,9 @@ impl Browse {
             Ok(using) => using,
             Err(error) => {
                 log("could not say whose browser a turn uses", &error);
+                if let Some(alone) = self.alone {
+                    self.of.inner.not_paid(alone).await;
+                }
                 return ToolReply::failed("The browser could not be used.");
             }
         };
@@ -286,6 +295,15 @@ impl Browse {
                 _ => "pt".to_owned(),
             };
         }
+        let paying = self.alone.map(|alone| {
+            let pressed = Arc::new(AtomicBool::new(false));
+            using.paid = Some(Paid {
+                bill: alone.bill.clone(),
+                pressed: Arc::clone(&pressed),
+            });
+            (alone, pressed)
+        });
+        let (conversation, profile) = (using.conversation.clone(), using.agent.clone());
         let stamp = self.stamp.as_deref();
         let mut done = self
             .of
@@ -304,6 +322,18 @@ impl Browse {
             };
             done.text.push('\n');
             done.text.push_str(&prompt::marked(&page));
+        }
+        if let Some((alone, pressed)) = paying {
+            let inner = &self.of.inner;
+            // Only what was certainly never pressed stops counting.
+            if !pressed.load(Ordering::Acquire) {
+                inner.not_paid(alone).await;
+            } else if let Some(told) = inner
+                .went(&self.of.conversation, &conversation, &profile, alone)
+                .await
+            {
+                done.text = format!("{told}\n{}", done.text);
+            }
         }
         ToolReply {
             text: done.text,

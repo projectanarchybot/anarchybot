@@ -1,8 +1,12 @@
 //! One use of the tools by an agent, from what it would take to what came of it.
 
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::{Arc, atomic::AtomicBool},
+    time::Duration,
+};
 
-use anarchy_engine::{Deed, Needs};
+use anarchy_engine::{Bill, Deed, Needs};
 use serde_json::json;
 use tokio::{sync::watch, time::sleep};
 
@@ -47,6 +51,15 @@ struct Allowed<'a> {
     stamp: Option<&'a str>,
 }
 
+/// A press that pays with no yes of the person: only the sum it was allowed for, read again right
+/// before it.
+#[derive(Debug, Clone)]
+pub struct Paid {
+    pub bill: Bill,
+    /// Set just before the press goes: unset after it all, nothing was pressed.
+    pub pressed: Arc<AtomicBool>,
+}
+
 /// One use of a tool of the browser.
 #[derive(Debug, Clone)]
 pub struct Use {
@@ -64,6 +77,8 @@ pub struct Use {
     pub sites: Option<Vec<String>>,
     /// Whose cookies it has, and the way it goes out.
     pub profile: Profile,
+    /// Present for a press that pays alone.
+    pub paid: Option<Paid>,
 }
 
 impl Browsers {
@@ -229,7 +244,7 @@ impl Browsers {
             sleep(POINTING).await;
         }
         let on = Surface::Own(&shown.page);
-        let performing = act::perform(on, &using.request, &using.folder);
+        let performing = act::perform(on, &using.request, &using.folder, using.paid.as_ref());
         let (done, area) = tokio::select! {
             done = performing => done?,
             // A picture hides fields while it is taken, so it is finished.
@@ -313,7 +328,8 @@ async fn on_tab(tab: &Arc<Tab>, using: &Use, allowed: Allowed<'_>) -> Done {
         if let Some(site) = now.site {
             tab.allow(site);
         }
-        let (done, _) = act::perform(on, &using.request, &using.folder).await?;
+        // A tab the person gave is never paid on alone.
+        let (done, _) = act::perform(on, &using.request, &using.folder, None).await?;
         Ok::<_, BrowserError>(done)
     };
     let done = performed.await;

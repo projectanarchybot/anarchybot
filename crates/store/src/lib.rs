@@ -88,6 +88,7 @@ mod off;
 mod offers;
 mod overview;
 mod parts;
+mod pay_alone;
 mod people;
 mod performance;
 mod pins;
@@ -254,6 +255,7 @@ pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
 pub use noticing::{Lesson, QUIET_AFTER, Quieted, READINGS_A_DAY, Typed, Unread};
 pub use offers::{HelpKept, HelpOffer, NewHelpOffer, Offering, Stopped, StoppedApp, WeekNumber};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
+pub use pay_alone::{CardCode, PayAlone, Paying};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use performance::{BotWork, Deliveries, Span, WorkDone};
 pub use pins::{MOST_PINS, Pin};
@@ -315,8 +317,8 @@ pub use types::{
     MailRuleId, Manner, MeetingId, MeetingPart, MeetingState, Message, MessageId, NewMessage,
     NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona, Place, PlaceId,
     PointKind, Priority, Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId,
-    ReadyText, ReadyToStart, Removal, ReportReason, Role, RoleId, RoutineId, RunState, Scene,
-    Scheduled, SecretId, SentFrom, ServiceLevel, Shape, Site, SitePasswordId, SkillFileId,
+    ReadyText, ReadyToStart, Receipt, Removal, ReportReason, Role, RoleId, RoutineId, RunState,
+    Scene, Scheduled, SecretId, SentFrom, ServiceLevel, Shape, Site, SitePasswordId, SkillFileId,
     SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step,
     StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd,
     TurnId, TurnResult, TurnState, Usage, Versions, Voice, WaitId, Why,

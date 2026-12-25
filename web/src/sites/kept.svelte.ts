@@ -16,5 +16,8 @@ export const kept = {
   },
 }
 
+/** The sites a person typed, one to a line or with commas. */
+export const sitesIn = (typed: string): string[] => typed.split(/[\s,]+/).filter(Boolean)
+
 /** A site as it is read: the address every one of them has is left out. */
 export const shortSite = (site: string): string => site.replace(/^https:\/\//, '')

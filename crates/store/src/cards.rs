@@ -2,11 +2,27 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{AgentId, Card, ConversationId, MessageId, Store, StoreError, TurnId};
+use crate::{AgentId, Card, ConversationId, MessageId, Receipt, Store, StoreError, TurnId, items};
+
+fn carded(
+    connection: &Connection,
+    sql: &str,
+    turn: TurnId,
+    json: &str,
+) -> Result<Option<(ConversationId, MessageId, Card)>, StoreError> {
+    Ok(connection
+        .prepare_cached(sql)?
+        .query_row(params![turn.0, json], |row| {
+            let card = items::json::<Card>(row, 2)?.unwrap_or_default();
+            Ok((row.get(0)?, row.get(1)?, card))
+        })
+        .optional()?)
+}
 
 impl Store {
-    /// Puts a card under the answer a turn is writing, in the place of one put before. Says where
-    /// that answer is, unless the turn no longer writes one.
+    /// Puts a card under the answer a turn is writing, in the place of one put before, keeping
+    /// what was paid under it. Says where that answer is and the card as it stands, unless the
+    /// turn no longer writes one.
     ///
     /// # Errors
     ///
@@ -15,18 +31,35 @@ impl Store {
         &self,
         turn: TurnId,
         card: &Card,
-    ) -> Result<Option<(ConversationId, MessageId)>, StoreError> {
-        let card = serde_json::to_string(card).map_err(|error| {
-            StoreError::Sqlite(rusqlite::Error::ToSqlConversionFailure(error.into()))
-        })?;
+    ) -> Result<Option<(ConversationId, MessageId, Card)>, StoreError> {
+        let card = items::written(card);
         let change = move |connection: &Connection| {
-            let sql = "UPDATE messages SET card = ?2
+            let sql = "UPDATE messages SET card = iif(card -> '$.paid' IS NULL, ?2,
+                    json_set(?2, '$.paid', card -> '$.paid'))
                 WHERE seq = (SELECT answer FROM turns WHERE id = ?1 AND state = 'running')
-                RETURNING conversation_id, id";
-            Ok(connection
-                .prepare_cached(sql)?
-                .query_row(params![turn.0, card], |row| Ok((row.get(0)?, row.get(1)?)))
-                .optional()?)
+                RETURNING conversation_id, id, card";
+            carded(connection, sql, turn, &card)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Adds a payment to the card under the answer of a turn.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn add_receipt(
+        &self,
+        turn: TurnId,
+        receipt: &Receipt,
+    ) -> Result<Option<(ConversationId, MessageId, Card)>, StoreError> {
+        let receipt = items::written(receipt);
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE messages SET card = json_set(ifnull(card, '{}'), '$.paid',
+                    json_insert(ifnull(card -> '$.paid', json('[]')), '$[#]', json(?2)))
+                WHERE seq = (SELECT answer FROM turns WHERE id = ?1)
+                RETURNING conversation_id, id, card";
+            carded(connection, sql, turn, &receipt)
         };
         self.writer.write(change).await
     }

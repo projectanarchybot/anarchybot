@@ -1,7 +1,7 @@
 //! What the notices and the chats say. A push service and a chat show text as it comes, so these
 //! are the only words the server writes for a person.
 
-use anarchy_store::{FailureKind, Language, News, Proposed};
+use anarchy_store::{FailureKind, Language, News, Price, Proposed, Receipt};
 
 use crate::watches::money_of;
 
@@ -110,6 +110,9 @@ pub(super) struct Words {
     pub(super) needs_you: &'static str,
     /// What a call for a proof of being human asks, whatever the bot wrote of it.
     pub(super) proof: &'static str,
+    /// Before what a bot paid, before the site alone, between what was bought and the site, and
+    /// before what is left of the day.
+    paid: [&'static str; 4],
     pub(super) open_the_program: &'static str,
     /// What opens a list of choices where the service shows one.
     pub(super) pick: &'static str,
@@ -345,6 +348,7 @@ const PT: Words = Words {
     all_marked: "Tudo marcado.",
     needs_you: "Isto precisa de você na tela.",
     proof: "Marque a caixinha e o trabalho continua.",
+    paid: ["Paguei", "Em", ", em", "Hoje ainda cabem"],
     open_the_program: "Abra o programa para continuar.",
     pick: "Ver opções",
     spoken: "resposta.wav",
@@ -520,6 +524,7 @@ const EN: Words = Words {
     all_marked: "All marked.",
     needs_you: "This needs you at the screen.",
     proof: "Tick the box and the work goes on.",
+    paid: ["I paid", "At", ", at", "Left for today:"],
     open_the_program: "Open the program to go on.",
     pick: "See options",
     spoken: "answer.wav",
@@ -590,6 +595,27 @@ const EN: Words = Words {
     ahead: "Ahead of ",
     days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
 };
+
+/// An amount of a currency, as it is read.
+pub(crate) fn money(currency: &str, cents: i64, language: Language) -> String {
+    let currency = currency.to_owned();
+    money_of(&Price { cents, currency }, language)
+}
+
+/// What is told of a payment made without asking: the sum on its own line, then what and where.
+pub(super) fn paid(language: Language, receipt: &Receipt) -> String {
+    let [paid, at, what_at, left] = of(language).paid;
+    let amount = |cents| money(&receipt.currency, cents, language);
+    let bought = match receipt.what.is_empty() {
+        true => format!("{at} {}", receipt.site),
+        false => format!("{}{what_at} {}", receipt.what, receipt.site),
+    };
+    format!(
+        "{paid} {}\n{bought}. {left} {}",
+        amount(receipt.cents),
+        amount(receipt.left)
+    )
+}
 
 pub(super) const fn of(language: Language) -> &'static Words {
     match language {

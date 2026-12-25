@@ -13,10 +13,11 @@
   import CopyButton from '../ui/CopyButton.svelte'
   import Icon from '../ui/Icon.svelte'
   import TextDialog from '../ui/TextDialog.svelte'
+  import PaidCard from './PaidCard.svelte'
 
   /**
-   * What a bot put under its answer: a proposal, next steps to tick, or a text ready to be sent
-   * somewhere. `row`: the message on screen.
+   * What a bot put under its answer: a proposal, next steps to tick, a text ready to be sent
+   * somewhere, or what it paid alone. `row`: the message on screen.
    */
   type Props = { conversation: ConversationView; message: MessageView; row: HTMLElement }
   let { conversation, message, row }: Props = $props()
@@ -65,6 +66,10 @@
     }
   }
 </script>
+
+{#each card.paid ?? [] as receipt, at (at)}
+  <PaidCard conversationId={conversation.id} {receipt} />
+{/each}
 
 {#if card.proposal && writes && waits}
   <div class="flex flex-wrap gap-2">

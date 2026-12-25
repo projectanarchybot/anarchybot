@@ -95,6 +95,8 @@ pub enum Action {
         ask: SiteAsk,
         /// Of a payment, as the page writes it.
         amount: Option<String>,
+        /// Of a payment whose sum leaves no doubt. Apart, so that every other use stays small.
+        bill: Option<Box<Bill>>,
     },
     /// Anything not known here.
     Other,
@@ -178,6 +180,18 @@ pub struct LastPress {
     pub stamp: String,
     /// The page as JPEG in base64, when one could be taken.
     pub picture: Option<String>,
+    /// Present when the press pays a sum that leaves no doubt.
+    pub bill: Option<Bill>,
+}
+
+/// What a press would pay, read by the server from an encrypted page of the bot's own browser.
+/// There is none when the page leaves any doubt: nothing the page or the bot says changes it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Bill {
+    /// Scheme, host and port of the page.
+    pub site: String,
+    pub currency: &'static str,
+    pub cents: u64,
 }
 
 /// What a tool did to the lines of a file, when the engine says.

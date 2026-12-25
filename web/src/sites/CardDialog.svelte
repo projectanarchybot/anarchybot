@@ -4,7 +4,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
   import type { KeptQuestion } from '../lib/protocol'
-  import { cents, homeCurrency, typedAmount } from '../things/money'
+  import { CARD_CURRENCIES, cents, homeCurrency, typedAmount } from '../things/money'
   import Alert from '../ui/Alert.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
@@ -15,14 +15,6 @@
   import TextField from './TextField.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
-
-  /** Those a card may be in, by their symbol. */
-  const CURRENCIES = [
-    ['BRL', 'R$'],
-    ['USD', 'US$'],
-    ['EUR', '€'],
-    ['GBP', '£'],
-  ] as const
 
   const app = useApp()
   const asking = new Asking()
@@ -70,7 +62,7 @@
     <Field label={t.sites.currency}>
       {#snippet children(field)}
         <Select class="w-full" {...field} value={currency} onchoose={(chosen) => (currency = chosen)}>
-          {#each CURRENCIES as [code, symbol] (code)}<option value={code}>{symbol}</option>{/each}
+          {#each CARD_CURRENCIES as [code, symbol] (code)}<option value={code}>{symbol}</option>{/each}
         </Select>
       {/snippet}
     </Field>
