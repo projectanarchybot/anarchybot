@@ -132,7 +132,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anarchy_core::{ActivityState, CoreError, Event, OpenConversation};
+use anarchy_core::{ActivityState, CoreError, Event, OpenConversation, Settings};
 use anarchy_store::{
     AgentId, Approval, Autonomy, ConversationId, Engine, FailureKind, Message, MessageId, PersonId,
     Role, StoreError,
@@ -151,6 +151,23 @@ fn fake() -> &'static Path {
 async fn team_of_one(engine: Engine, turns_at_once: usize) -> Result<(Team, AgentId)> {
     let team = Team::start(fake(), turns_at_once).await?;
     let nina = team.agent("Nina", engine).await?;
+    Ok((team, nina))
+}
+
+/// A team whose Nina goes ahead on her own, with a browser.
+async fn browsing_team(adjust: impl FnOnce(&mut Settings)) -> Result<(Team, AgentId)> {
+    let chrome = anarchy_browser::find(None).context("this test needs Chrome")?;
+    let team = Team::start_with(fake(), 4, |settings| {
+        settings.browsing.program = Some(chrome);
+        adjust(settings);
+    })
+    .await?;
+    let nina = team
+        .agent_with("Nina", Engine::Claude, |profile| {
+            profile.autonomy = Autonomy::Act;
+            profile.tools.browser = true;
+        })
+        .await?;
     Ok((team, nina))
 }
 

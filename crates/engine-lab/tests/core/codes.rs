@@ -131,19 +131,11 @@ async fn ended(team: &Team, events: &mut Receiver<Event>, id: &ConversationId) -
 impl Day {
     /// The shop, with `password` kept for it for the bot.
     async fn start(then: Then, password: &str, key: Option<&str>, by_mail: bool) -> Result<Self> {
-        let chrome = anarchy_browser::find(None).context("this test needs Chrome")?;
-        let team = Team::start_with(fake(), 4, |settings| {
-            settings.browsing.program = Some(chrome);
+        let (team, nina) = browsing_team(|settings| {
             settings.code_wait = CODE_WAIT;
             settings.approval_wait = GIVE_UP;
         })
         .await?;
-        let nina = team
-            .agent_with("Nina", Engine::Claude, |profile| {
-                profile.autonomy = Autonomy::Act;
-                profile.tools.browser = true;
-            })
-            .await?;
         let shop = FakeShop::start(&team.folder(), then).await?;
         let day = Self {
             team,

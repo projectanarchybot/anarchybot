@@ -68,17 +68,7 @@ struct Went {
 
 impl Checkout {
     async fn open() -> Result<Self> {
-        let chrome = anarchy_browser::find(None).context("this test needs Chrome")?;
-        let team = Team::start_with(fake(), 4, |settings| {
-            settings.browsing.program = Some(chrome);
-        })
-        .await?;
-        let nina = team
-            .agent_with("Nina", Engine::Claude, |profile| {
-                profile.autonomy = Autonomy::Act;
-                profile.tools.browser = true;
-            })
-            .await?;
+        let (team, nina) = browsing_team(|_| {}).await?;
         let sent: Arc<Mutex<Vec<String>>> = Arc::default();
         let kept = Arc::clone(&sent);
         let router = Router::new()
