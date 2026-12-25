@@ -129,14 +129,20 @@ impl Core {
         let same = kept.kind == to.kind
             && kept.address == address
             && kept.access_key == to.access_key.trim();
+        // A backup restored on a new machine brings what only the vault of the old one opens.
+        let opens = |id: &str, sealed: &Sealed| vault.unseal(id, sealed).is_ok();
         let secret = match &to.secret {
             Some(typed) => seal(SECRET, typed)?,
-            None => kept.secret.filter(|_| same).ok_or(TYPE_AGAIN)?,
+            None => kept
+                .secret
+                .filter(|one| same && opens(SECRET, one))
+                .ok_or(TYPE_AGAIN)?,
         };
         let locked_with = match &to.locked_with {
             Some(typed) => seal(LOCKED_WITH, typed)?,
             None => kept
                 .locked_with
+                .filter(|one| opens(LOCKED_WITH, one))
                 .ok_or(CoreError::Invalid("keep the key of the copies first"))?,
         };
         let (region, access_key) = match to.kind {

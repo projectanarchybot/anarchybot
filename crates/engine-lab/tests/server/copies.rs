@@ -39,8 +39,9 @@ async fn team_with_a_backup() -> Result<(Team, String, String)> {
     Ok((team, kept, locked_with))
 }
 
-/// Throws the data away and brings it back from the copy, which must hold `kept`.
-async fn thrown_away_and_back(team: Team, from: CopyFrom, kept: &str) -> Result<()> {
+/// Throws the data away and brings it back from the copy, which must hold `kept`. `again` turns
+/// the copies on with no key of theirs typed.
+async fn thrown_away_and_back(team: Team, from: CopyFrom, kept: &str, again: Value) -> Result<()> {
     let Team { running, tab, .. } = team;
     drop(tab);
     let Running {
@@ -54,8 +55,10 @@ async fn thrown_away_and_back(team: Team, from: CopyFrom, kept: &str) -> Result<
 
     assert!(aside.is_none(), "there was nothing to keep aside");
     let running = Running::over(folders, PING_EVERY).await?;
-    let tab = running.tab().await?;
+    let mut tab = running.tab().await?;
     assert_eq!(conversations_of(&tab), [kept]);
+    // The new machine cannot open what the old one sealed, and does not send with it.
+    tab.refused(again).await?;
     running.server.shutdown().await;
     Ok(())
 }
@@ -92,6 +95,8 @@ async fn a_copy_kept_by_another_server_brings_back_an_empty_one() -> Result<()> 
 
     assert_eq!(copies["failed"], false);
     assert_eq!(received(&keeper.folders.root.path().join("data"))?, 1);
+    let again = json!({"type": "setCopies", "kind": "server", "address": address,
+        "secret": server_key});
     let from = CopyFrom {
         address,
         region: String::new(),
@@ -99,7 +104,7 @@ async fn a_copy_kept_by_another_server_brings_back_an_empty_one() -> Result<()> 
         secret: server_key.into(),
         key: locked_with.into(),
     };
-    thrown_away_and_back(team, from, &kept).await?;
+    thrown_away_and_back(team, from, &kept, again).await?;
     keeper.server.shutdown().await;
     Ok(())
 }
@@ -137,6 +142,8 @@ async fn a_bucket_keeps_the_last_seven_and_a_cut_send_goes_on() -> Result<()> {
     assert_eq!(whole(), 7, "{:?}", bucket.names());
     assert_eq!(bucket.names().len(), 14);
 
+    let again = json!({"type": "setCopies", "kind": "bucket", "address": bucket.address(),
+        "accessKey": FakeBucket::ACCESS_KEY, "secret": FakeBucket::SECRET});
     let from = CopyFrom {
         address: bucket.address().to_owned(),
         region: "us-east-1".to_owned(),
@@ -144,5 +151,5 @@ async fn a_bucket_keeps_the_last_seven_and_a_cut_send_goes_on() -> Result<()> {
         secret: FakeBucket::SECRET.to_owned().into(),
         key: locked_with.into(),
     };
-    thrown_away_and_back(team, from, &kept).await
+    thrown_away_and_back(team, from, &kept, again).await
 }
