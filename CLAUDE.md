@@ -21,6 +21,15 @@ Decisão do usuário em 22/12/2026. Vale acima das skills, das referências e da
 4. **Tela nova** usa só o design system aprovado e entra em um lugar que já existe na casca.
 5. **Se a função não couber sem mudar algo travado,** parar essa parte, mostrar ao usuário o que precisaria mudar e esperar a resposta. Correção de defeito que faz a tela voltar ao desenho aprovado não precisa de pergunta.
 
+## Prioridade: ligar e usar, tudo pela conta
+
+Decisão do usuário em 25/12/2026. Vale para todas as telas, apps, instalação e funções novas.
+
+1. **A pessoa só entra na conta.** Nenhuma tela pede endereço, porta, IP, domínio, código para parear, desenho para a câmera nem "ligar" um aparelho ao outro.
+2. **O resto é automático:** achar o servidor, ligar de fora, certificado, porta, rede de casa e consertar quando cai.
+3. **Se uma função parece precisar de um desses campos,** o programa descobre ou escolhe sozinho. O que não der para descobrir fica só no terminal, para quem hospeda.
+4. O que já existe e ainda pede isso é para ser tirado.
+
 ## Código limpo, sem repetição
 
 1. **Procurar antes de criar.** Antes de escrever função, componente, tipo, cor ou texto, buscar no projeto se já existe algo que sirva.
