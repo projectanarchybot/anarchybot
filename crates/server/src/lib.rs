@@ -30,6 +30,7 @@ mod hub;
 mod inside;
 mod kept;
 mod links;
+mod listeners;
 mod live_pages;
 mod lockout;
 mod meetings;
@@ -308,8 +309,7 @@ impl Server {
         let (pulse, fell) = pulse::Pulse::read(&config.data);
         // Only now: what another server is making is its own.
         moving::clear_left_over(&config.data).context("could not clear the data")?;
-        let listener = TcpListener::bind((config.listen, config.port))
-            .await
+        let listener = listeners::listen(SocketAddr::new(config.listen, config.port))
             .with_context(|| format!("could not listen on port {}", config.port))?;
         let port = listener.local_addr()?.port();
         let preview_address = preview_address(address.as_deref(), config.preview_address)?;
@@ -323,7 +323,6 @@ impl Server {
         let ports = match &config.https {
             Some(https) => Some(
                 https::bind(https)
-                    .await
                     .with_context(|| format!("could not listen on port {}", https.port))?,
             ),
             None => None,

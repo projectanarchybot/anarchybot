@@ -130,7 +130,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_platform::{files::private_options, probe};
+use anarchy_platform::files::private_options;
 use rusqlite::{Connection, types::FromSql};
 
 pub use access::{BotLimits, BotList, May, Named};
@@ -354,11 +354,9 @@ impl Store {
     ) -> Result<T, StoreError> {
         let readers = Arc::clone(&self.readers);
         asked::note();
-        let waiting = Instant::now();
         let turn = self.readers.turn().await?;
         tokio::task::spawn_blocking(move || {
             let _turn = turn;
-            probe::note(0, waiting.elapsed());
             readers.read(query)
         })
         .await

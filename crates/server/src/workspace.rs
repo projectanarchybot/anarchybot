@@ -483,12 +483,7 @@ pub(crate) async fn switch(
     // So that no change is read between the choice and the tab being known to look there.
     let asked = Instant::now();
     let mut showing = app.showing.lock().await;
-    // What was read since this was asked is as good as reading it again.
-    let asked = if std::env::var_os("PROBE_SHARE_OFF").is_some() {
-        asked + Duration::from_secs(3600)
-    } else {
-        asked
-    };
+    // What was read from here on is as good as reading it again.
     let (began, common) = showing.common(app, asked).await?;
     let shown = common
         .projects
@@ -511,9 +506,8 @@ async fn refresh(app: &App) -> Result<(), CoreError> {
     if watched.is_empty() {
         return Ok(());
     }
-    let began = Instant::now();
-    let (read_from, common) = showing.common(app, began).await?;
-    anarchy_platform::probe::note(7, began.elapsed());
+    // Read anew: what changed is what brought it here.
+    let (read_from, common) = showing.common(app, Instant::now()).await?;
     for (project, who) in &watched {
         if let Some(shown) = common
             .projects
@@ -525,7 +519,6 @@ async fn refresh(app: &App) -> Result<(), CoreError> {
                 .show_workspace(project, &who.person, read_from, workspace);
         }
     }
-    anarchy_platform::probe::note(8, began.elapsed());
     Ok(())
 }
 

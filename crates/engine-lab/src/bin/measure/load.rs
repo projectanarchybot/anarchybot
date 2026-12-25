@@ -1,10 +1,11 @@
 //! Fifty people with two hundred open pages, and twenty bots answering at once, for one minute:
-//! small commands stay quick, memory does not keep growing and nothing is lost. What is asked in
-//! the first seconds, as every bot starts and every page asks at the same instant, is told apart.
+//! small commands stay quick, memory does not keep growing and nothing is lost. The pages all come
+//! in at the instant the bots start, as after the server starts again, and what is waited for in
+//! the first seconds is judged apart.
 
 use std::time::{Duration, Instant};
 
-use anarchy_platform::{machine, probe};
+use anarchy_platform::machine;
 use anarchy_server::Server;
 use anyhow::{Context, Result, ensure};
 use engine_lab::{Browser, Door, percentile, wire_profile};
@@ -23,6 +24,10 @@ const BOTS: usize = 20;
 const AT_ONCE: u8 = 16;
 /// Everything starting at the same instant, which no team does.
 const STARTING: Duration = Duration::from_secs(10);
+/// What the pages may wait while it starts: their first picture, and what they ask after it. A
+/// connection that is not heard at once tries again after a second, which this leaves no room for.
+const STARTING_P99: Duration = Duration::from_millis(500);
+const STARTING_WORST: Duration = Duration::from_secs(1);
 const LASTING: Duration = Duration::from_secs(70);
 /// How often each page asks for something.
 const EVERY: Duration = Duration::from_secs(1);
@@ -50,30 +55,6 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
     let (start, begun) = watch::channel(None);
     let mut asking = open_pages(&mut owner, &begun).await?;
 
-    probe::begin();
-    let ticking = tokio::spawn(async {
-        loop {
-            let began = Instant::now();
-            sleep(Duration::from_millis(10)).await;
-            probe::note(
-                11,
-                began.elapsed().saturating_sub(Duration::from_millis(10)),
-            );
-        }
-    });
-    let cpu = std::thread::spawn(|| {
-        for second in 0..16 {
-            let before = cpu_ticks();
-            std::thread::sleep(Duration::from_secs(1));
-            if let (Some(before), Some(after)) = (before, cpu_ticks()) {
-                let (busy, all) = (after.0 - before.0, after.1 - before.1);
-                println!(
-                    "probe: cpu second {second}: {}% busy",
-                    busy * 100 / all.max(1)
-                );
-            }
-        }
-    });
     let started = Instant::now();
     let end = started + LASTING;
     start.send_replace(Some(started));
@@ -86,13 +67,11 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
     sleep(STARTING + (LASTING - STARTING) / 2).await;
     let halfway = resident();
     let (mut starting, mut waits) = (Vec::new(), Vec::new());
-    let mut all = Vec::new();
     let mut firsts = Vec::new();
     while let Some(page) = asking.join_next().await {
         let page = page??;
         firsts.extend(page.first().map(|one| one.1));
         for (asked, wait) in page {
-            all.push((asked, wait));
             if asked < STARTING {
                 starting.push(wait);
             } else {
@@ -106,24 +85,6 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
         answered.push(bot??);
     }
     server.shutdown().await;
-    ticking.abort();
-    drop(cpu.join());
-    print!("{}", probe::report());
-    for second in 0..12 {
-        let mut of: Vec<_> = all
-            .iter()
-            .filter(|(asked, _)| asked.as_secs() == second)
-            .map(|one| one.1)
-            .collect();
-        of.sort_unstable();
-        if let (Some(p50), Some(worst)) = (percentile(&of, 50), percentile(&of, 100)) {
-            println!(
-                "probe: asked in second {second}: {} p50 {p50:?} worst {worst:?}",
-                of.len()
-            );
-        }
-    }
-
     let database = Connection::open(folder.path().join("data/anarchy.db"))?;
     let mut messages = 0;
     for (conversation, asked) in &answered {
@@ -147,9 +108,19 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
     super::report_percentiles("load: the first picture of a page", &firsts, &[50, 99, 100])?;
     starting.sort_unstable();
     super::report_percentiles("load: as everything starts", &starting, &[50, 99, 100])?;
+    let early = percentile(&starting, 99).context("no samples of the start")?;
+    let slowest = percentile(&starting, 100).context("no samples of the start")?;
     super::report_percentiles("load: a small command", &waits, &[50, 95, 99])?;
     ensure!(grew <= GROWTH, "the memory keeps growing");
     ensure!(p99 <= limit, "p99 of {p99:?} is above {limit:?}");
+    ensure!(
+        early <= STARTING_P99,
+        "as everything starts, p99 of {early:?} is above {STARTING_P99:?}"
+    );
+    ensure!(
+        slowest <= STARTING_WORST,
+        "as everything starts, somebody waited {slowest:?}"
+    );
     Ok(())
 }
 
@@ -226,20 +197,6 @@ async fn answering(mut page: Browser, bot: usize, end: Instant) -> Result<(Strin
         asked += 1;
     }
     Ok((conversation, asked))
-}
-
-/// Busy and all the time of the processors of the machine, where there is a file to read it from.
-fn cpu_ticks() -> Option<(u64, u64)> {
-    let stat = std::fs::read_to_string("/proc/stat").ok()?;
-    let ticks: Vec<u64> = stat
-        .lines()
-        .next()?
-        .split_whitespace()
-        .skip(1)
-        .filter_map(|one| one.parse().ok())
-        .collect();
-    let all: u64 = ticks.iter().take(8).sum();
-    Some((all - ticks.get(3)? - ticks.get(4)?, all))
 }
 
 /// The memory of the server, which runs here, and of the tools it started.

@@ -162,7 +162,6 @@ impl Follower {
 
     fn push(&self, frame: Utf8Bytes) {
         let frame = veil::veiled(frame, self.who.role);
-        anarchy_platform::probe::add(10, frame.len() as u64);
         self.unread.fetch_add(frame.len(), Ordering::Relaxed);
         // Failing means the connection is ending.
         let _ = self.out.send(Out::Frame(frame));

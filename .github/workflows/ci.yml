@@ -147,14 +147,10 @@ jobs:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --release --locked --package engine-lab --package anarchy-server
-      - name: Where the time of the first seconds goes
+      - name: Fifty people and twenty bots, three times
         shell: bash
         run: |
-          echo "run of the base"
-          PROBE_OLD=1 PROBE_SHARE_OFF=1 target/release/measure load 10000000
-          echo "run without sharing"
-          PROBE_SHARE_OFF=1 target/release/measure load 10000000
-          for run in 1 2; do
+          for run in 1 2 3; do
             echo "run $run"
-            target/release/measure load 1000000
+            target/release/measure load 100000
           done

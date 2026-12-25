@@ -4,9 +4,6 @@ use std::{
     thread,
 };
 
-use std::time::Instant;
-
-use anarchy_platform::probe;
 use rusqlite::{Connection, OpenFlags};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -33,10 +30,7 @@ pub(crate) struct Readers {
 impl Readers {
     pub(crate) fn new(path: PathBuf) -> Self {
         let processors = thread::available_parallelism().map_or(1, usize::from);
-        let mut at_once = (processors * PER_PROCESSOR).clamp(FEWEST, MOST);
-        if std::env::var_os("PROBE_OLD").is_some() {
-            at_once = 100_000;
-        }
+        let at_once = (processors * PER_PROCESSOR).clamp(FEWEST, MOST);
         Self {
             path,
             idle: Mutex::default(),
@@ -61,28 +55,21 @@ impl Readers {
     ) -> Result<T, StoreError> {
         // If the lock is poisoned, the idle connections are simply not used anymore.
         let idle = self.idle.lock().ok().and_then(|mut idle| idle.pop());
-        let fresh = idle.is_none();
         let connection = match idle {
             Some(connection) => connection,
             None => {
-                let opening = Instant::now();
                 let opened = Connection::open_with_flags(
                     &self.path,
                     OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
                 )?;
                 keep_prepared(&opened);
-                probe::note(1, opening.elapsed());
                 opened
             }
         };
-        let running = Instant::now();
         let moment = connection.unchecked_transaction()?;
         let result = query(&moment);
         moment.finish()?;
-        probe::note(if fresh { 2 } else { 3 }, running.elapsed());
-        if let Ok(mut idle) = self.idle.lock()
-            && (std::env::var_os("PROBE_OLD").is_none() || idle.len() < 4)
-        {
+        if let Ok(mut idle) = self.idle.lock() {
             idle.push(connection);
         }
         result

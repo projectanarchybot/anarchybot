@@ -15,4 +15,3 @@ mod apart;
 mod driven;
 pub mod env;
 mod listed;
-pub mod probe;
