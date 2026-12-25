@@ -196,11 +196,13 @@ test('a second window takes the tab from the first', async ({ page, server, brow
   await slowlyIn(panel)
   const session = await browser2.context.browser()!.newBrowserCDPSession()
   const opened = browser2.context.waitForEvent('page')
-  await session.send('Target.createTarget', { url: sites.other, newWindow: true })
-  const tab = await opened
-  // Opens in the window just made, which is the one in front.
-  const second = await browser2.context.newPage()
-  await second.goto(`chrome-extension://${browser2.id}/panel.html`)
+  await session.send('Target.createTarget', { url: `chrome-extension://${browser2.id}/panel.html`, newWindow: true })
+  const second = await opened
+  // From the new window, so that it opens there: one of the browser goes to the window in front, which may still be the first.
+  const beside = browser2.context.waitForEvent('page')
+  await second.evaluate((url) => void window.open(url), sites.other)
+  const tab = await beside
+  await tab.waitForURL(sites.other)
   await tab.bringToFront()
   await browser2.trigger(tab)
   await slowlyIn(second)
