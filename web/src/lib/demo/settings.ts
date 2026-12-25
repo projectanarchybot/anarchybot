@@ -41,6 +41,7 @@ const demoNotices: Notices = {
 }
 
 export const demoSettings: Settings = {
+  programs: 'here',
   engines: [
     { engine: 'claude', installed: true, version: '2.1.0', account: 'login' },
     { engine: 'codex', installed: true, version: '0.72.0', account: 'key', keyEnd: '4f2a' },
@@ -119,7 +120,6 @@ export const keysOnlySettings: Settings = {
 /** As the drawings of the store have it: two services linked and one whose entry ended. */
 export const storeSettings: Settings = {
   ...demoSettings,
-  programs: 'here',
   connectors: [
     // The one added by hand is at another address of GitHub, or it would count as the one of the store.
     ...demoSettings.connectors.map((one) => (one.id === 'github' ? { ...one, address: `${one.address}readonly` } : one)),

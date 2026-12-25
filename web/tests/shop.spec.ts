@@ -206,14 +206,14 @@ test('on a phone the store and a service are read whole', async ({ page }) => {
 })
 
 photographed('Obsidian, of this computer', 'shop-obsidian', async (page) => {
-  await open(page, '/servicos', 'store')
+  await open(page, '/servicos')
   await tile(page, 'Obsidian').click()
   await expect(dialog(page, 'Obsidian').getByRole('button', { name: 'Ligar', exact: true })).toBeVisible()
 })
 
 /** The form of a program of this computer, open over the store. */
 async function addProgram(page: Page) {
-  await open(page, '/servicos', 'store')
+  await open(page, '/servicos')
   await page.getByRole('main').getByRole('button', { name: 'Adicionar o seu' }).click()
   const adding = dialog(page, 'Adicionar o seu')
   await adding.getByRole('radio', { name: 'Programa' }).check()
