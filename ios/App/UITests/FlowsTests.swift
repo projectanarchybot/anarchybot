@@ -327,7 +327,9 @@ final class FlowsTests: XCTestCase {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
         try finished { await other.send(talk, "use bash make") }
 
-        let notice = system.otherElements.matching(NSPredicate(format: "label CONTAINS 'Nina'")).firstMatch
+        // Of whatever kind the system draws its notices with, which changes from one version of it to the next.
+        let ofNina = NSPredicate(format: "label CONTAINS 'Nina'")
+        let notice = system.descendants(matching: .any).matching(ofNina).firstMatch
         seen(notice).press(forDuration: 1.2)
         tap(system.buttons[said.authorize].firstMatch)
         try finished {
