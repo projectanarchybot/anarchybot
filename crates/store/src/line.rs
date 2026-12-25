@@ -43,7 +43,6 @@ struct Running {
 struct Holds {
     running: Vec<Running>,
     agents: HashSet<String>,
-    runs: HashSet<String>,
     /// Those waiting to be answered with another, for as long as that one waits.
     joined: HashSet<i64>,
 }
@@ -63,10 +62,10 @@ pub(crate) fn choose(
         "SELECT t.id, t.conversation_id, t.agent_id, t.asked, t.aside, t.rank,
             max(ifnull(t.queued_at, ?1), ifnull(t.resets_at, 0)),
             -- A step of a flow is asked for by who asked for the run.
-            iif(t.run IS NULL, t.asker, ifnull((SELECT {AUTHOR}
-                FROM flow_runs f JOIN messages m ON m.seq = f.request WHERE f.id = t.run), t.asker)),
-            t.run
-        FROM turns t INDEXED BY turns_in_line
+            iif(t.run IS NULL, t.asker,
+                ifnull((SELECT {AUTHOR} FROM messages m WHERE m.seq = f.request), t.asker)),
+            t.run, f.paused
+        FROM turns t INDEXED BY turns_in_line LEFT JOIN flow_runs f ON f.id = t.run
         WHERE t.state = 'queued' AND (t.resets_at IS NULL OR t.resets_at <= ?1)"
     );
     let mut query = connection.prepare_cached(&sql)?;
@@ -137,18 +136,11 @@ fn holds(connection: &Connection, at: i64) -> rusqlite::Result<Holds> {
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
-    // The one place that says whether a bot may start: not while it is paused or retired, nor a
-    // step of a mission that is held.
+    // The one place that says whether a bot may start: not while it is paused or retired.
     let sql = "SELECT id FROM agents WHERE paused_until > ?1 OR retired_at IS NOT NULL";
     let agents = connection
         .prepare_cached(sql)?
         .query_map(params![at], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    let sql = "SELECT f.id FROM turns t INDEXED BY turns_in_line JOIN flow_runs f ON f.id = t.run
-        WHERE t.state = 'queued' AND f.paused";
-    let runs = connection
-        .prepare_cached(sql)?
-        .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     let sql = "SELECT t.id FROM turns t INDEXED BY turns_joined JOIN turns l ON l.id = t.joined
         WHERE t.joined IS NOT NULL AND t.state = 'queued' AND l.state = 'queued'";
@@ -159,7 +151,6 @@ fn holds(connection: &Connection, at: i64) -> rusqlite::Result<Holds> {
     Ok(Holds {
         running,
         agents,
-        runs,
         joined,
     })
 }
@@ -176,7 +167,8 @@ impl Holds {
         let run = row.get_ref(8)?.as_str_or_null()?;
         if self.joined.contains(&row.get::<_, i64>(0)?)
             || self.agents.contains(agent)
-            || run.is_some_and(|run| self.runs.contains(run))
+            // A step of a mission that is held.
+            || row.get::<_, Option<bool>>(9)? == Some(true)
         {
             return Ok(false);
         }

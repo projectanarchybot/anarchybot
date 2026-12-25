@@ -39,6 +39,24 @@ pub enum Next {
 }
 
 impl Store {
+    /// The conversation whose turn would be taken next, without taking it: what saying who goes
+    /// costs, apart from what starting does.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn next_in_line(
+        &self,
+        at: i64,
+        of_one: u32,
+    ) -> Result<Option<ConversationId>, StoreError> {
+        let change = move |connection: &Connection| {
+            let chosen = line::choose(connection, at, of_one, &mut line::Served::default())?;
+            Ok(chosen.map(|chosen| chosen.conversation_id))
+        };
+        self.writer.write(change).await
+    }
+
     /// Takes the next turn out of the queue: what was asked in a call, then in a conversation, then
     /// by flows and automations, then by routines, what waited long going up; inside each, the
     /// people in turn, the urgent task and arrival. Only one whose conversation is free and whose

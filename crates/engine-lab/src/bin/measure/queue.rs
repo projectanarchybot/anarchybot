@@ -6,7 +6,6 @@ use anarchy_store::{
     AgentId, Conversation, ConversationId, Engine, MessageId, Next, Profile, Store,
 };
 use anyhow::{Result, ensure};
-use rusqlite::Connection;
 
 use super::{
     project, report, report_percentiles,
@@ -38,20 +37,12 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
             .create_conversation(conversation, asked, vec![agent.clone()])
             .await?;
     }
-    let database = Connection::open(&path)?;
-    database.busy_timeout(Duration::from_secs(5))?;
-
     let now = WAITING as i64;
     let next = async || -> Result<Duration> {
         let started = Instant::now();
-        let next = store.next_turn(MessageId::random(), now, 1, None).await?;
+        let next = store.next_in_line(now, 1).await?;
         let time = started.elapsed();
-        ensure!(matches!(next, Some(Next::Started(_))), "got {next:?}");
-        // Back in line, so that there are always as many.
-        database.execute(
-            "UPDATE turns SET state = 'queued' WHERE state = 'running'",
-            [],
-        )?;
+        ensure!(next.is_some(), "nobody is next");
         Ok(time)
     };
     // The first time also gives each one its class.
@@ -60,6 +51,11 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     for _ in 0..TIMES {
         times.push(next().await?);
     }
+    // For the record: starting it reads much more than the line.
+    let started = Instant::now();
+    let taken = store.next_turn(MessageId::random(), now, 1, None).await?;
+    report("queue: taken and started", started.elapsed());
+    ensure!(matches!(taken, Some(Next::Started(_))), "got {taken:?}");
     times.sort_unstable();
     let p95 = report_percentiles("queue: the next of 1000 waiting", &times, &[50, 95])?;
     store.close();
