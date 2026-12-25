@@ -426,10 +426,7 @@ class PagesTest : Walking("pages") {
         everythingIsNamed()
         choosingWhatItDoesAlone()
         takingItElsewhere()
-        for ((name, title) in listOf("bot-modelo-limite" to pages.form_limit, "bot-habilidades" to pages.skills_title)) {
-            node(hasText(title)).performScrollTo()
-            picture(name)
-        }
+        picturingWhatTheAdvancedModeAdds()
         node(tag("botDoes")).performScrollTo().performTextInput(" sempre")
         tap(hasText(words.form_save))
         await(hasText(pages.form_saved))
@@ -485,6 +482,18 @@ class PagesTest : Walking("pages") {
         goBack()
         goBack()
         await(hasText(words.appsPage_work))
+    }
+
+    /** The model, the limit and the skills are offered only to who turned the advanced mode on. */
+    private fun picturingWhatTheAdvancedModeAdds() {
+        val mode = { on: Boolean -> Command("setMode", buildJsonObject { put("advanced", on) }) }
+        elsewhere { tell(mode(true)) }
+        for ((name, title) in listOf("bot-modelo-limite" to pages.form_limit, "bot-habilidades" to pages.skills_title)) {
+            node(hasText(title)).performScrollTo()
+            picture(name)
+        }
+        elsewhere { tell(mode(false)) }
+        until("the advanced mode stayed on") { state?.advanced == false }
     }
 
     /** Two areas touched one right after the other are both kept, and are there on coming back. */

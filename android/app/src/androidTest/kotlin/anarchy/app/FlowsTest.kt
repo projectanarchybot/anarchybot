@@ -348,7 +348,7 @@ class FlowsTest : Walking() {
     private fun pickingItsVoice() {
         tap(hasText("Nina") and hasClickAction())
         await(tag("botForm"))
-        node(hasText(pages.form_voice)).performScrollTo()
+        node(hasContentDescription(pages.form_hearVoice)).performScrollTo()
         picture("bot-voz")
         everythingIsNamed()
         goBack()

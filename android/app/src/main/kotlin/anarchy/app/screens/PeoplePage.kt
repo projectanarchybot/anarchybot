@@ -4,17 +4,18 @@ package anarchy.app.screens
 
 import anarchy.app.MainActivity
 import anarchy.app.graph
+import anarchy.app.ui.Button
 import anarchy.app.ui.Card
 import anarchy.app.ui.Choice
 import anarchy.app.ui.Confirm
 import anarchy.app.ui.Field
 import anarchy.app.ui.IconButton
+import anarchy.app.ui.Look
 import anarchy.app.ui.Menu
 import anarchy.app.ui.NameSheet
 import anarchy.app.ui.Pick
 import anarchy.app.ui.Say
 import anarchy.app.ui.Segmented
-import anarchy.app.ui.Submit
 import anarchy.app.ui.Tag
 import anarchy.app.ui.Title
 import anarchy.app.ui.whenOf
@@ -35,6 +36,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +44,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -229,17 +232,28 @@ private fun Invite(
     val colors = LocalColors.current
     var name by rememberSaveable { mutableStateOf("") }
     var role by rememberSaveable { mutableStateOf("member") }
-    Field(name, { name = it.take(NAME_MOST) }, pages.people_who, Modifier.testTag("inviteName"))
-    Pick(pages.people_role, levels(w), role) { role = it }
-    Submit(
-        pages.people_create,
-        {
-            invite(name.trim(), role)
-            name = ""
-        },
-        Modifier.testTag("inviteCreate"),
-        enabled = name.isNotBlank(),
-    )
+    // Side by side while they fit, as the web breaks them.
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        Field(
+            name,
+            { name = it.take(NAME_MOST) },
+            pages.people_who,
+            Modifier.weight(1f).widthIn(min = 180.dp).testTag("inviteName"),
+            boxed = true,
+        )
+        Pick(pages.people_role, levels(w), role, Modifier.width(150.dp)) { role = it }
+        Button(
+            pages.people_create,
+            {
+                invite(name.trim(), role)
+                name = ""
+            },
+            Modifier.testTag("inviteCreate"),
+            Look.Strong,
+            enabled = name.isNotBlank(),
+            height = 48.dp,
+        )
+    }
     Say(pages.people_lasts, size = LetterSizes.s13, color = colors.muted)
     if (link.isNotEmpty()) {
         Say(link, Modifier.testTag("inviteLink"), size = LetterSizes.s13)

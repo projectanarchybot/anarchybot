@@ -34,8 +34,8 @@ class FormCardScreenTest {
         val state = TeamState(workspace = Workspace(agents = listOf(Agent("nina", "Nina", shape = "arch", color = "orange"))))
         val answers =
             listOf(
-                FormAnswer("Nome", "text", "Marina"),
-                FormAnswer("Quando", "date", "2026-12-28"),
+                FormAnswer("Nome", "short", "Marina"),
+                FormAnswer("Quando", "day", "2026-12-28"),
                 FormAnswer("O que precisa", "long", NEED),
             )
         val form = ArrivedForm("Pedido de orçamento", "Marina", "nina", answers)
