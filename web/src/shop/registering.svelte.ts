@@ -69,8 +69,8 @@ export class Registering {
   }
 
   async #register(): Promise<void> {
-    const values = Object.fromEntries(FIELDS[this.provider].map((field) => [field, (this.values[field] ?? '').trim()]))
-    if (Object.values(values).includes('')) return
+    // The server trims each one and refuses what is missing, which is then said over the fields.
+    const values = Object.fromEntries(FIELDS[this.provider].map((field) => [field, this.values[field] ?? '']))
     const agents = this.vault ? this.agents : undefined
     const done = await this.asking.run(() => this.#app.change({ type: 'register', provider: this.provider, values, house: this.#ofHouse, agents, language: window.language }))
     if (done) this.values = {}

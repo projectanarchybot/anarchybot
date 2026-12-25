@@ -63,9 +63,9 @@
         <Field label={words.fields[key]}>
           {#snippet children(field)}
             {#if key === 'clientId'}
-              <input class="control h-12 max-mid:text-16" autocomplete="off" autocapitalize="off" spellcheck="false" {...field} bind:value={() => form.values[key] ?? '', (value) => (form.values[key] = value)} />
+              <input class="control h-12 max-mid:text-16" autocomplete="off" autocapitalize="off" spellcheck="false" required {...field} bind:value={() => form.values[key] ?? '', (value) => (form.values[key] = value)} />
             {:else}
-              <SecretInput {field} bind:value={() => form.values[key] ?? '', (value) => (form.values[key] = value)} />
+              <SecretInput {field} required bind:value={() => form.values[key] ?? '', (value) => (form.values[key] = value)} />
             {/if}
           {/snippet}
         </Field>
