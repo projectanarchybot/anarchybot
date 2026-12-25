@@ -1,7 +1,7 @@
 /**
  * The services of the store, out of the table the server reads, and how each stands for the person.
  */
-import table from '../../../crates/core/src/services.json'
+import table from '../../../crates/core/src/services.json' with { type: 'json' }
 import { plain } from '../lib/mention'
 import type { Connector } from '../lib/protocol'
 import { s, said } from './words'

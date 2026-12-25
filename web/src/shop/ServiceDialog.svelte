@@ -6,11 +6,11 @@
   import { list } from '../lib/format'
   import { t } from '../lib/page-texts'
   import type { Connector, Flow, Routine, Workspace } from '../lib/protocol'
+  import StoppedField from '../settings/StoppedField.svelte'
   import { askHelper } from '../things/ask'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Dialog from '../ui/Dialog.svelte'
-  import Field from '../ui/Field.svelte'
   import Icon from '../ui/Icon.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Spinner from '../ui/Spinner.svelte'
@@ -162,11 +162,7 @@
           <p class="text-13 text-muted">{s.closed}</p>
           <Button class="h-11 self-start px-4.5" onclick={link}>{s.tryAgain}</Button>
         {/if}
-        <Field label={t.connectors.stopped}>
-          {#snippet children(field)}
-            <input class="control h-12 max-mid:text-16" autocomplete="off" spellcheck="false" placeholder={t.connectors.stoppedPlaceholder} {...field} bind:value={stopped} />
-          {/snippet}
-        </Field>
+        <StoppedField bind:value={stopped} />
       </div>
     {:else if standing === 'ended'}
       <p>{s.ended(service.name)}{#if without.length > 0}{' '}{s.without(list(without))}{/if}</p>
@@ -204,7 +200,7 @@
         {:else}
           {#if app.manages}
             <section class="flex flex-col gap-2">
-              <h3 class="font-semibold" aria-hidden="true">{s.whose}</h3>
+              <p class="font-semibold" aria-hidden="true">{s.whose}</p>
               <Segmented label={s.whose} fill options={[{ value: 'mine', label: s.onlyMine }, { value: 'house', label: s.house }]} bind:value={house} />
             </section>
           {/if}

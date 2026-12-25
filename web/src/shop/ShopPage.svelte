@@ -259,7 +259,7 @@
       {/if}
     {:else if view === 'bots' || view === 'routines'}
       {@render subjects()}
-      {@const list = readyOf(view === 'bots')}
+      {const list = $derived(readyOf(view === 'bots'))}
       {#if list.length > 0}
         {@render ready(list)}
       {:else}

@@ -231,7 +231,6 @@ fn provider(provider: Provider) -> ProviderInfo {
     }
 }
 
-/// The key stays in the server.
 /// The picture of the site of a connector `who` sees. Kept a day by the browser.
 pub(crate) async fn connector_icon(
     State(app): State<Arc<App>>,
@@ -295,8 +294,9 @@ fn followed(autonomy: Autonomy) -> ServiceLevel {
     }
 }
 
-/// Where a connector leads and what may be read there is told to the owner alone, and how it
-/// stands to who may do something about it: the owner, who runs the house, and whoever's it is.
+/// The key stays in the server. Where a connector leads and what may be read there is told to the
+/// owner alone, and how it stands to who may do something about it: the owner, who runs the house,
+/// and whoever's it is.
 fn connector(connector: Connector, who: &Who) -> ConnectorInfo {
     let owner = who.role == Role::Owner;
     let mine = connector.owner.as_ref() == Some(&who.person);

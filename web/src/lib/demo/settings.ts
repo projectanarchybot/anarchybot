@@ -1,5 +1,5 @@
 /** The settings of the made-up computer, changed as the server would change them. */
-import table from '../../../../crates/core/src/services.json'
+import table from '../../../../crates/core/src/services.json' with { type: 'json' }
 import {
   Refusal,
   type AccountInfo,

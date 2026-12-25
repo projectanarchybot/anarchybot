@@ -533,10 +533,12 @@ impl Inner {
                 link.install().await;
                 self.lost(&link, error).await
             }
-            None => Ok(self
-                .store
-                .note_connector(id.clone(), None, Some(error))
-                .await?),
+            None => {
+                self.store
+                    .note_connector(id.clone(), None, Some(error))
+                    .await?;
+                Ok(())
+            }
         }
     }
 
@@ -618,7 +620,7 @@ impl Inner {
             let name = link.name.clone();
             self.connectors.spawn(async move {
                 match inner.connector(&id).await {
-                    Ok(connector) => inner.happened(Happened::SignInEnded {
+                    Ok(connector) => inner.notices.happened(Happened::SignInEnded {
                         name,
                         person: connector.owner.unwrap_or_else(PersonId::owner),
                     }),
@@ -791,7 +793,8 @@ impl Core {
         let kept = connectors
             .iter()
             .any(|one| one.id == id && one.address == address.trim() && one.icon);
-        self.keep(id.clone(), name, address, asked).await?;
+        self.write_connector(id.clone(), name, address, asked)
+            .await?;
         if !kept {
             self.inner.fetch_icon(id, address.trim().to_owned());
         }
@@ -813,10 +816,10 @@ impl Core {
             whose,
             ..Asked::default()
         };
-        self.keep(id, name, address, asked).await
+        self.write_connector(id, name, address, asked).await
     }
 
-    async fn keep(
+    async fn write_connector(
         &self,
         id: ConnectorId,
         name: &str,

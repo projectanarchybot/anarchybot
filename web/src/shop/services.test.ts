@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import table from '../../../crates/core/src/services.json'
+import table from '../../../crates/core/src/services.json' with { type: 'json' }
 import en from '../lib/words/pages/services-en'
 import pt from '../lib/words/pages/services-pt'
 

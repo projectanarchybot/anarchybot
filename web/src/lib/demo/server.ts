@@ -292,6 +292,7 @@ export class DemoServer implements Connection {
         scene === 'day' || scene === 'store' || scene === 'offers' ? dayWorkspace : scene === 'asks' ? askingWorkspace : scene === 'parts' ? partsWorkspace() : boardWorkspace
       this.#flows = []
       this.#routines = dayRoutines
+      if (scene === 'store') this.#settings = storeSettings
       return
     }
     if (scene === 'inside') {
@@ -423,7 +424,6 @@ export class DemoServer implements Connection {
       this.#routines = scene === 'hours' ? drawnRoutines() : drawnMonthly
       return
     }
-    if (scene === 'store') this.#settings = storeSettings
     if (!isNew) {
       this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer), ...(scene === 'house' && asHouse), ...(scene === 'proof' && asProving) }
       return
