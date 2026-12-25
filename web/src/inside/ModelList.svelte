@@ -7,6 +7,8 @@
   import type { Engine, ModelOfRoutine, Profile } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import Alert from '../ui/Alert.svelte'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markAt, markOf } from '../ui/brands'
   import Segmented from '../ui/Segmented.svelte'
 
   /**
@@ -52,7 +54,10 @@
       const engine = group.options[0]?.engine
       if (!engine) return []
       const stands = group.own ? standing(engine) : undefined
-      return stands?.left && engine !== agent.engine ? [] : [{ ...group, note: stands?.note }]
+      // Another service goes by its address, which only who owns the server is told.
+      const service = app.settings?.providers.find((one) => one.id === group.id)
+      const mark = group.own || engine === 'acp' ? markOf(group.id) : service && markAt(service.address)
+      return stands?.left && engine !== agent.engine ? [] : [{ ...group, mark, note: stands?.note }]
     }),
   )
 
@@ -83,7 +88,7 @@
   <div class="flex flex-col" role="radiogroup" aria-label={t.inside.modelOf(agent.name)}>
     {#if own}{@render choice(t.inside.sameAsBot, undefined, own.model === undefined, () => own.onpick())}{/if}
     {#each groups as group (group.name)}
-      <h3 class="px-2.5 pt-3 pb-1 text-13 font-medium text-muted">{group.name}</h3>
+      <h3 class="flex items-center gap-2 px-2.5 pt-3 pb-1 text-13 font-medium text-muted"><BrandMark src={group.mark} size={18} />{group.name}</h3>
       {#if group.note}<p class="px-2.5 pb-1 text-13 text-muted">{group.note}</p>{/if}
       {#each group.options as option (option.model)}
         {const picks = $derived({ engine: option.engine, model: option.model })}

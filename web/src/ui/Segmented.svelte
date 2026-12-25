@@ -1,8 +1,12 @@
 <script lang="ts" generics="Value extends string">
+  import type { Snippet } from 'svelte'
+
   type Props = {
     /** Said by screen readers as the name of the group. */
     label: string
     options: { value: Value; label: string }[]
+    /** Drawn before the words of each choice. */
+    lead?: Snippet<[Value]>
     value: Value
     /** Shares the width given to it, instead of taking only what the words need. */
     fill?: boolean
@@ -11,7 +15,7 @@
     /** Four choices that fill the width go two by two where it is narrow. */
     wraps?: boolean
   }
-  let { label, options, value = $bindable(), fill = false, tight = false, wraps = false }: Props = $props()
+  let { label, options, lead, value = $bindable(), fill = false, tight = false, wraps = false }: Props = $props()
 
   const name = $props.id()
 </script>
@@ -22,7 +26,7 @@
     {#each options as option (option.value)}
       <label class={['relative flex h-9 items-center justify-center font-medium max-mid:h-10', tight ? 'px-2' : 'px-4', fill && 'flex-1', wraps && '@max-[30rem]:px-2']}>
         <input type="radio" class="absolute inset-0 cursor-pointer appearance-none rounded-full" {name} value={option.value} bind:group={value} />
-        <span class="pointer-events-none relative whitespace-nowrap">{option.label}</span>
+        <span class="pointer-events-none relative flex items-center gap-2 whitespace-nowrap">{@render lead?.(option.value)}{option.label}</span>
       </label>
     {/each}
   </div>

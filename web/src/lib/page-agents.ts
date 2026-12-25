@@ -66,19 +66,21 @@ export const modelName = (model: string): string => model.replace(/^@[^:]+:/, ''
 export const answersWith = (agent: Pick<Agent, 'engine' | 'model'>, workspace?: Pick<Workspace, 'models'>): string =>
   modelName(agent.model) || engineName(agent, workspace)
 
-export type ModelGroup = { name: string; own: boolean; options: { engine: Engine; model: string; label: string }[] }
+export type ModelGroup = { id: string; name: string; own: boolean; options: { engine: Engine; model: string; label: string }[] }
 
 /** Every model a bot may be given, by program, service of models and other tool. */
 export function modelGroups({ models }: Workspace): ModelGroup[] {
   const named = (engine: Engine, id: string, names: string[]) => names.map((one) => ({ engine, model: `@${id}:${one}`, label: one }))
   return [
     ...(['claude', 'codex'] as const).map((engine) => ({
+      id: engine,
       name: engineNames[engine],
       own: true,
       options: models[engine].map((one) => ({ engine, model: one, label: one })),
     })),
-    ...(models.providers ?? []).map(({ id, name, models: all }) => ({ name, own: false, options: named('codex', id, all) })),
+    ...(models.providers ?? []).map(({ id, name, models: all }) => ({ id, name, own: false, options: named('codex', id, all) })),
     ...(models.tools ?? []).map(({ id, name, models: all }) => ({
+      id,
       name,
       own: false,
       options: [{ engine: 'acp' as const, model: `@${id}:`, label: t.otherTools.ownChoice }, ...named('acp', id, all)],

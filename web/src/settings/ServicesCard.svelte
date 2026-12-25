@@ -2,6 +2,8 @@
   import { narrow } from '../lib/app.svelte'
   import type { ProviderInfo } from '../lib/protocol'
   import { t } from '../lib/page-texts'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markAt } from '../ui/brands'
   import IconButton from '../ui/IconButton.svelte'
   import Tag from '../ui/Tag.svelte'
   import ItemRow from './ItemRow.svelte'
@@ -29,6 +31,7 @@
   <ul class="flex flex-col gap-2">
     {#each providers as provider (provider.id)}
       <ItemRow title={provider.name} detail={detail(provider)} onopen={() => (editing = provider)}>
+        {#snippet start()}<BrandMark src={markAt(provider.address)} other={{ icon: 'globe', tone: 'blue' }} />{/snippet}
         {#snippet end()}
           <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.models.connected}</Tag>
         {/snippet}

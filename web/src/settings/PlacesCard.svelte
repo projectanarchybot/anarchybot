@@ -5,7 +5,10 @@
   import { pushSupport, subscribePush, unsubscribePush } from '../lib/push'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Button from '../ui/Button.svelte'
+  import IconTile from '../ui/IconTile.svelte'
   import Switch from '../ui/Switch.svelte'
   import Tag from '../ui/Tag.svelte'
   import ItemRow from './ItemRow.svelte'
@@ -52,8 +55,10 @@
   }
 </script>
 
-{#snippet chatRow(title: string, detail: string, link: { tied: boolean; error?: string } | undefined, onopen: () => void)}
+{#snippet chatRow(which: 'telegram' | 'whatsapp', title: string, detail: string, link: { tied: boolean; error?: string } | undefined)}
+  {const onopen = () => (connecting = which)}
   <ItemRow {title} {detail} wrong={link?.error !== undefined} {onopen}>
+    {#snippet start()}<BrandMark src={markOf(which)} />{/snippet}
     {#snippet end()}
       {#if link?.tied && !link.error}
         <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.models.connected}</Tag>
@@ -68,6 +73,7 @@
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
   <ul class="flex flex-col gap-2">
     <ItemRow title={t.notices.browser} detail={support === 'ready' ? here : t.notices[support]}>
+      {#snippet start()}<IconTile icon="appWindow" tone="violet" />{/snippet}
       {#snippet end()}
         <Switch
           aria-label={t.notices.browser}
@@ -78,10 +84,10 @@
     </ItemRow>
     <!-- Whoever is not the owner sees what is already connected, to tie their own chat. -->
     {#if app.owns || bot}
-      {@render chatRow('Telegram', botDetail, bot, () => (connecting = 'telegram'))}
+      {@render chatRow('telegram', 'Telegram', botDetail, bot)}
     {/if}
     {#if number || (app.owns && app.advanced)}
-      {@render chatRow('WhatsApp', numberDetail, number, () => (connecting = 'whatsapp'))}
+      {@render chatRow('whatsapp', 'WhatsApp', numberDetail, number)}
     {/if}
   </ul>
   {#if app.owns}<p class="text-13 text-muted">{t.notices.answerThere}</p>{/if}

@@ -42,7 +42,7 @@ export const demoSettings: Settings = {
   ],
   providers: [
     { id: 'llama', name: 'Llama local', address: 'http://localhost:11434/v1', models: ['llama4:8b'] },
-    { id: 'roteador', name: 'OpenRouter', address: 'https://models.example.com/v1', keyEnd: '7ae3', models: ['qwen-4', 'mistral-4'] },
+    { id: 'roteador', name: 'OpenRouter', address: 'https://openrouter.ai/api/v1', keyEnd: '7ae3', models: ['qwen-4', 'mistral-4'] },
   ],
   choices: { autoSwitch: false, autoWait: false },
   limitUsd: 50,
@@ -50,7 +50,7 @@ export const demoSettings: Settings = {
   keptPercent: 20,
   spare: { engine: 'codex', model: 'GPT-5.6' },
   connectors: [
-    { id: 'github', name: 'GitHub', address: 'https://mcp.example.com/github', on: true, tools: 14, signedIn: true },
+    { id: 'github', name: 'GitHub', address: 'https://api.githubcopilot.com/mcp/', on: true, tools: 14, signedIn: true },
     { id: 'agenda', name: 'Agenda', address: 'https://mcp.example.com/calendar', on: true, error: 'signInAgain' },
     { id: 'banco', name: 'Banco de teste', address: 'http://localhost:4000', on: true, tools: 3 },
   ],

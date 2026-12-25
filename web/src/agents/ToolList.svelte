@@ -1,9 +1,12 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import type { Connector, Profile } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import type { AgentColor } from '../lib/protocol'
   import AppIcon from '../ui/AppIcon.svelte'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markAt } from '../ui/brands'
   import type { IconSource } from '../ui/icons'
   import SwitchLine from '../ui/SwitchLine.svelte'
   import { more } from '../ui/moreIcons'
@@ -31,10 +34,9 @@
   }
 </script>
 
-{#snippet line(icon: IconSource, color: AgentColor | 'red', name: string, help: string, get: () => boolean, set: (on: boolean) => void, disabled = false)}
+{#snippet line(lead: Snippet, name: string, help: string, get: () => boolean, set: (on: boolean) => void, disabled = false)}
   <li>
-    <SwitchLine {name} {help} {get} {set} {disabled} roomy>
-      {#snippet lead()}<AppIcon app={{ icon, color }} size={40} />{/snippet}
+    <SwitchLine {name} {help} {get} {set} {disabled} {lead} roomy>
     </SwitchLine>
   </li>
 {/snippet}
@@ -44,9 +46,9 @@
   <ul class="flex flex-col">
     {#each shown as { key, icon, color } (key)}
       {const missing = $derived(key === 'browser' && !installed)}
+      {#snippet lead()}<AppIcon app={{ icon, color }} size={40} />{/snippet}
       {@render line(
-        icon,
-        color,
+        lead,
         t.form.toolNames[key],
         missing ? t.form.noBrowser : t.form.toolHelp[key],
         () => (tools[key] ?? false) && !missing,
@@ -55,10 +57,10 @@
       )}
     {/each}
     <!-- What is connected is set up with everything shown. A bot keeps what it was given either way. -->
-    {#each app.advanced ? connectors : [] as { id, name, on } (id)}
+    {#each app.advanced ? connectors : [] as { id, name, address, on } (id)}
+      {#snippet lead()}<BrandMark src={markAt(address)} other={{ icon: 'plug', tone: 'green' }} size={40} />{/snippet}
       {@render line(
-        'plug',
-        'green',
+        lead,
         name,
         on ? t.connectors.one : t.connectors.off,
         () => tools.connectors.includes(id),

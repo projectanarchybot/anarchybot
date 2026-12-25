@@ -6,6 +6,8 @@
   import { t } from '../lib/page-texts'
   import { engineNames, installCommands } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Button from '../ui/Button.svelte'
   import Command from '../ui/Command.svelte'
   import IconTile from '../ui/IconTile.svelte'
@@ -28,8 +30,6 @@
   const words = $derived(t.preparing.account)
   lookForTools(app)
 
-  const TONES = { claude: 'orange', codex: 'violet' } as const
-
   function situation({ engine, installed, account, keyEnd }: EngineInfo): string {
     if (!installed) return t.models.notInstalled
     if (account === 'included') return t.accounts.included
@@ -42,7 +42,7 @@
   {#each engines as info (info.engine)}
     {const asking = $derived(connecting[info.engine])}
     <PlaceRow tall title={engineNames[info.engine]} detail={situation(info)}>
-      {#snippet start()}<IconTile icon="squareTerminal" tone={TONES[info.engine]} />{/snippet}
+      {#snippet start()}<BrandMark src={markOf(info.engine)} />{/snippet}
       {#snippet end()}
         {#if info.account}
           <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.models.connected}</Tag>

@@ -5,6 +5,8 @@
   import { narrow } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
   import type { AgentColor } from '../lib/protocol'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import CopyButton from '../ui/CopyButton.svelte'
   import DoneMark from '../ui/DoneMark.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -49,7 +51,7 @@
     else switching.turn(next, marked(next))
   }
 
-  type Place = { icon: IconSource; tone: AgentColor; title: string; sub: string; note: string; short: string; fixed?: boolean; on?: boolean }
+  type Place = { icon: IconSource; tone: AgentColor; title: string; sub: string; note: string; short: string; mark?: string; fixed?: boolean; on?: boolean }
 </script>
 
 {#snippet face(place: Place)}
@@ -72,7 +74,7 @@
       <span class="truncate text-13 text-muted">{place.short}</span>
     {:else}
       <span class="text-14 wrap-anywhere">{place.sub}</span>
-      <span class="text-13 text-muted">{place.note}</span>
+      <span class="flex items-center gap-1.5 text-13 text-muted"><BrandMark src={place.mark} size={16} />{place.note}</span>
     {/if}
   </span>
 {/snippet}
@@ -123,6 +125,7 @@
           sub: places.private.on && places.private.name ? places.private.name : t.places.devicesNote,
           note: words.anywhereNote,
           short: places.private.on && places.private.name ? places.private.name : words.anywhereShort,
+          mark: markOf('tailscale'),
           on: marked('devices'),
         },
         {

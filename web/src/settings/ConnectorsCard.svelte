@@ -4,6 +4,8 @@
   import type { Connector } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markAt } from '../ui/brands'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Switch from '../ui/Switch.svelte'
@@ -49,6 +51,7 @@
   <ul class="flex flex-col gap-2">
     {#each connectors as connector (connector.id)}
       <ItemRow title={connector.name} detail={detail(connector)} wrong={connector.error !== undefined && !waits(connector)} onopen={() => (editing = connector)}>
+        {#snippet start()}<BrandMark src={markAt(connector.address)} other={{ icon: 'plug', tone: 'green' }} />{/snippet}
         {#snippet end()}
           {#if waits(connector)}
             <Button class="h-9 px-3.5 max-mid:h-11" aria-label={`${t.connectors.signIn}: ${connector.name}`} onclick={() => (signingIn = connector.id)}>{t.connectors.signIn}</Button>

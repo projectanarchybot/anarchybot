@@ -244,4 +244,6 @@ Copyright 2026 RFL. O código está sob a [FSL-1.1-ALv2](LICENSE.md) (Functional
 
 Isto é só um resumo: o que vale é o texto da licença. O nome e a marca não fazem parte dela.
 
+As logos de outras empresas aparecem só para dizer qual serviço é qual. Elas são das suas donas, não estão sob esta licença e não querem dizer que haja parceria ou apoio. De onde veio cada uma: [docs/brands.md](docs/brands.md).
+
 *Free to use, study, change and share, but not to offer a competing commercial product or service. Each version also becomes Apache 2.0 two years after it is released. The text of the license is what counts.*

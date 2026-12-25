@@ -4,9 +4,10 @@
   import type { AccountLimit } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { engineNames } from '../lib/texts'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
-  import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
   import Tag from '../ui/Tag.svelte'
   import WindowRow from './WindowRow.svelte'
@@ -33,11 +34,7 @@
 
 <section class="card gap-4! rounded-[22px]!" aria-labelledby={id}>
   <div class="flex min-h-11 items-center gap-3">
-    {#if paid}
-      <IconTile icon={more.key} tone="violet" size={40} />
-    {:else}
-      <IconTile icon={more.cpu} tone={engine === 'codex' ? 'blue' : 'orange'} size={40} />
-    {/if}
+    <BrandMark src={engine && markOf(engine)} other={{ icon: more.key, tone: 'violet' }} size={40} />
     <div class="min-w-0 flex-1">
       <h3 class="truncate text-15 leading-5 font-semibold" {id}>{title}</h3>
       <p class="truncate text-13 leading-[18px] text-muted">{under}</p>
