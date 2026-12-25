@@ -275,6 +275,7 @@ async fn read(
         calls: app.core.calls_on(),
         loads_outside: app.loads_outside.load(Ordering::Relaxed),
         visit: visit(app),
+        anywhere: app.anywhere.shown().filter(|_| who.role == Role::Owner),
         preparing: common.preparing,
         largest_file: common.largest_file,
         project: listing(shown).project,
@@ -406,6 +407,7 @@ async fn to_guest(
         loads_outside: false,
         // A guest is not of the house.
         visit: visit(app).filter(|_| who.role == Role::Visitor),
+        anywhere: None,
         preparing: None,
         largest_file: 0,
         project: project(),

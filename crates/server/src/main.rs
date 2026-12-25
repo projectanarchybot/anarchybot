@@ -15,10 +15,10 @@ use std::{
 use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
-    Autostart, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi, PING_EVERY, Plan,
-    Programs, SCHEMA_VERSION, Server, Updates, UsageMapSetting, back_up, check, end_visits, export,
-    guard, guard_if_watching, hand_over, link, restore, restore_elsewhere, try_out,
-    usage_map_choice, use_numbers, visit_link,
+    AnywhereSetting, Autostart, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi,
+    PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server, Updates, UsageMapSetting, back_up, check,
+    end_visits, export, guard, guard_if_watching, hand_over, link, restore, restore_elsewhere,
+    try_out, usage_map_choice, use_numbers, visit_link,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -531,6 +531,7 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             contained: in_a_container(),
             ..Updates::default()
         },
+        anywhere: AnywhereSetting::default(),
         usage_map: UsageMapSetting {
             off: env::var_os("ANARCHY_NO_MAP")
                 .is_some_and(|value| !value.is_empty() && value != "0"),

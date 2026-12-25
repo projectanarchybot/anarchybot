@@ -38,7 +38,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::inside::{Inside, InsideCommand};
 use crate::{
-    Plan,
+    Plan, anywhere,
     care::Care,
     checkup::Check,
     contract::{self, Numbers},
@@ -611,6 +611,21 @@ pub(crate) enum Command {
     },
     /// A code and a link that bring another device in, once.
     Pair,
+    /// Makes the code that puts this computer in an account, to be compared on the site.
+    JoinAccount {
+        /// The code in the window of the program.
+        code: Option<String>,
+    },
+    CancelJoin,
+    LeaveAccount {
+        /// The code in the window of the program.
+        code: Option<String>,
+    },
+    /// What the person says of who waits at the door of the account.
+    AnswerArrival {
+        id: String,
+        yes: bool,
+    },
     /// Asks for the code that links the extension of the browser of whoever asks.
     LinkExtension,
     /// What the computer of the server has, for the preparing.
@@ -2354,6 +2369,9 @@ pub(crate) struct Workspace<'a> {
     /// Somebody is helping with the server, which everybody of the house is told.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) visit: Option<Visit>,
+    /// The account of the service, for the owner of a program that has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) anywhere: Option<anywhere::Shown>,
     /// The step the preparing of the server is at, while it is not over.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) preparing: Option<u8>,

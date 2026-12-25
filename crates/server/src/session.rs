@@ -501,7 +501,11 @@ impl Session {
             command @ (Command::Places
             | Command::SetPrivate { .. }
             | Command::SetNetwork { .. }
-            | Command::Pair) => {
+            | Command::Pair
+            | Command::JoinAccount { .. }
+            | Command::CancelJoin
+            | Command::LeaveAccount { .. }
+            | Command::AnswerArrival { .. }) => {
                 return self.places(request, command);
             }
             Command::LinkExtension => return self.link_extension(request),
@@ -1714,6 +1718,10 @@ impl Session {
             | Command::SetPrivate { .. }
             | Command::SetNetwork { .. }
             | Command::Pair
+            | Command::JoinAccount { .. }
+            | Command::CancelJoin
+            | Command::LeaveAccount { .. }
+            | Command::AnswerArrival { .. }
             | Command::LinkExtension
             | Command::PreviewPorts
             | Command::OpenPreview { .. }

@@ -25,6 +25,7 @@ use rustls::{
     ClientConfig, RootCertStore,
     pki_types::{CertificateDer, pem::PemObject},
 };
+use serde::Deserialize;
 use tokio::time::{sleep, timeout};
 
 use super::certificate::{self, Certificates, Problem};
@@ -164,6 +165,7 @@ impl Authority {
     /// The key and the chain of a new certificate for the name, and no other.
     async fn order(&self, certificates: &Certificates) -> Result<(String, String), Failure> {
         let account = self.account().await?;
+        certificates.held_by(account.id());
         let (name, short) = match certificates.address {
             // An authority with no such kind is asked for what it gives.
             Some(address) => (
@@ -209,6 +211,16 @@ impl Authority {
     }
 }
 
+/// The address of the account kept in `folder`, which the authority calls it by.
+pub(super) fn kept_account(folder: &Path) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Kept {
+        id: String,
+    }
+    let text = fs::read(folder.join(ACCOUNT)).ok()?;
+    Some(serde_json::from_slice::<Kept>(&text).ok()?.id)
+}
+
 /// Answers the check of each name the authority has not checked yet.
 async fn prove(order: &mut Order, certificates: &Certificates) -> Result<(), Failure> {
     let mut authorizations = order.authorizations();
@@ -240,17 +252,21 @@ async fn refusal(order: &mut Order) -> Failure {
     Error::Str("the authority did not accept the answer").into()
 }
 
-/// Trusts the known authorities, and `root` when given.
-fn web(root: Option<&Path>) -> Result<Web> {
+/// The known authorities, and `root` when given.
+pub(crate) fn trusted(root: Option<&Path>) -> Result<RootCertStore> {
     let mut roots = RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
     if let Some(root) = root {
         roots.add(CertificateDer::from_pem_file(root).context("not a certificate")?)?;
     }
+    Ok(roots)
+}
+
+fn web(root: Option<&Path>) -> Result<Web> {
     let encryption = ClientConfig::builder_with_provider(Arc::new(provider()))
         .with_safe_default_protocol_versions()?
-        .with_root_certificates(roots)
+        .with_root_certificates(trusted(root)?)
         .with_no_client_auth();
     let connector = HttpsConnectorBuilder::new()
         .with_tls_config(encryption)

@@ -7,7 +7,7 @@ use anarchy_store::{ConversationId, Role};
 use axum::{
     Extension, Router,
     extract::{DefaultBodyLimit, Path, Request, State, WebSocketUpgrade},
-    http::{HeaderValue, Method, StatusCode, header},
+    http::{HeaderName, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -207,8 +207,14 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
     headers
         .entry(header::CACHE_CONTROL)
         .or_insert(HeaderValue::from_static("no-cache"));
-    if door == Some(Door::Encrypted) {
+    if matches!(door, Some(Door::Encrypted | Door::Anywhere)) {
         headers.insert(header::STRICT_TRANSPORT_SECURITY, KEEP_ENCRYPTED);
+    }
+    if door == Some(Door::Anywhere) {
+        headers.insert(
+            HeaderName::from_static("cross-origin-resource-policy"),
+            HeaderValue::from_static("same-origin"),
+        );
     }
     response
 }
@@ -304,8 +310,17 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     let from_page = headers
         .get(header::ORIGIN)
         .is_some_and(|origin| origin == at.origin.as_str());
+    // The computers of other people are under the same domain, which browsers take for the same
+    // site: their pages may not reach what is private here, not even to show it.
+    let from_beside = at.anywhere
+        && headers
+            .get("sec-fetch-site")
+            .is_some_and(|site| site == "same-site" || site == "cross-site");
+    if private && from_beside {
+        return refuse(StatusCode::FORBIDDEN, "Unknown origin.");
+    }
     if private {
-        let who = access::who(app, headers)
+        let who = access::who(app, headers, &at)
             .await
             .map_err(|error| entry::failed(&error))?;
         let Some(who) = who else {

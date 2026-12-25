@@ -373,6 +373,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetPrivate { .. }
         | Command::SetNetwork { .. }
         | Command::Pair
+        | Command::JoinAccount { .. }
+        | Command::CancelJoin
+        | Command::LeaveAccount { .. }
+        | Command::AnswerArrival { .. }
         | Command::SignIn { .. }
         | Command::SignOut { .. }
         | Command::SkillFolder { .. }
@@ -459,7 +463,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 400);
+        assert_eq!(kinds.len(), 404);
         Ok(())
     }
 

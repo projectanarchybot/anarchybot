@@ -68,7 +68,9 @@ use anarchy_engine::{
     claude::ClaudeConversation,
     codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
 };
-use anarchy_server::{Config, Figures, PING_EVERY, Server, Updates, UsageMapSetting};
+use anarchy_server::{
+    AnywhereSetting, Config, Figures, PING_EVERY, Server, Updates, UsageMapSetting,
+};
 use anarchy_store::{
     Agent, AgentId, Conversation as Stored, ConversationId, Engine, MessageId, NewMessage, Profile,
     Project, ProjectId, Store,
@@ -422,6 +424,7 @@ fn config(folder: &Path) -> Result<Config> {
     let fake = fake_cli()?;
     Ok(Config {
         port: 0,
+        anywhere: AnywhereSetting::default(),
         usage_map: UsageMapSetting::default(),
         listen: Ipv4Addr::LOCALHOST.into(),
         address: None,

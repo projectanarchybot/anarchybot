@@ -442,6 +442,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::OpenPreview { .. }
         | Command::OpenTerminal { .. }
         | Command::Pair
+        | Command::JoinAccount { .. }
+        | Command::CancelJoin
+        | Command::LeaveAccount { .. }
+        | Command::AnswerArrival { .. }
         | Command::LinkExtension
         | Command::People
         | Command::Persona

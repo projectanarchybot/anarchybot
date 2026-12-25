@@ -16,8 +16,9 @@ use anyhow::{Result, ensure};
 use instant_acme::LetsEncrypt;
 use rustls::pki_types::DnsName;
 
-pub(crate) use certificate::{Certificates, Report, current};
-pub(crate) use listen::{Ports, bind};
+pub(crate) use authority::trusted;
+pub(crate) use certificate::{Certificates, FOLDER, Report, current, keep};
+pub(crate) use listen::{Ports, Visitors, bind, everywhere};
 
 /// How soon a certificate that was not had is asked for again, and files are looked at again.
 const RETRY: Duration = Duration::from_secs(60);

@@ -28,7 +28,7 @@ use tokio_util::sync::CancellationToken;
 use super::{CertificateSource, Https, authority, numbers};
 
 /// Inside the data folder: in no backup and no export, and only the server reads it.
-const FOLDER: &str = "tls";
+pub(crate) const FOLDER: &str = "tls";
 /// The key and the chain an authority gave, in one file so that they are never apart.
 const KEPT: &str = "certificate.pem";
 /// The protocol of the check of a name by the certificate itself (RFC 8737).
@@ -95,6 +95,8 @@ pub(crate) struct Certificates {
     serving: RwLock<Option<Serving>>,
     proving: RwLock<Option<Arc<ServerConfig>>>,
     problem: RwLock<Option<Problem>>,
+    /// The account at the authority, once there is one.
+    account: RwLock<Option<String>>,
 }
 
 /// What is read or written under these locks is whole at every moment.
@@ -116,6 +118,14 @@ impl Certificates {
             Some(address) if proving => named(&backwards(address)),
             Some(_) => asked.is_none(),
         }
+    }
+
+    pub(crate) fn account(&self) -> Option<String> {
+        read(&self.account)
+    }
+
+    pub(super) fn held_by(&self, account: &str) {
+        write(&self.account, Some(account.to_owned()));
     }
 
     pub(super) fn serving(&self) -> Option<Arc<ServerConfig>> {
@@ -204,14 +214,15 @@ impl Certificates {
     }
 }
 
-/// The certificate for the name of `https`, kept current until `stop`.
+/// The certificate for the name of `https`, kept current until `stop`, with what is kept of it in
+/// `folder`.
 ///
 /// # Errors
 ///
 /// Fails when the files given cannot be used.
 pub(crate) fn current(
     https: &Https,
-    data: &Path,
+    folder: PathBuf,
     stop: CancellationToken,
 ) -> Result<(Arc<Certificates>, impl Future<Output = ()> + Send + use<>)> {
     let certificates = Arc::new(Certificates {
@@ -220,8 +231,8 @@ pub(crate) fn current(
         serving: RwLock::default(),
         proving: RwLock::default(),
         problem: RwLock::default(),
+        account: RwLock::default(),
     });
-    let folder = data.join(FOLDER);
     let authority = match &https.certificate {
         CertificateSource::Files { chain, key } => {
             load(&certificates, chain, key)?;
@@ -237,6 +248,9 @@ pub(crate) fn current(
                 && let Err(error) = certificates.install(&pem, &pem)
             {
                 tracing::warn!(%error, "the certificate kept cannot be used");
+            }
+            if let Some(account) = authority::kept_account(&folder) {
+                certificates.held_by(&account);
             }
             Some(authority::Authority::new(
                 directory,
@@ -315,7 +329,7 @@ async fn follow(certificates: &Certificates, chain: &Path, key: &Path, every: Du
 }
 
 /// Writes a file of `folder` only the server reads, in place of the old one at once.
-pub(super) fn keep(folder: &Path, name: &str, contents: &[u8]) -> Result<()> {
+pub(crate) fn keep(folder: &Path, name: &str, contents: &[u8]) -> Result<()> {
     let kept = folder.join(name);
     let new: PathBuf = folder.join(format!("{name}.new"));
     let mut file = files::private_options()
