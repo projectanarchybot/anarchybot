@@ -1,5 +1,6 @@
 //! Fifty people with two hundred open pages, and twenty bots answering at once, for one minute:
-//! small commands stay quick, memory does not keep growing and nothing is lost.
+//! small commands stay quick, memory does not keep growing and nothing is lost. What is asked in
+//! the first seconds, as every bot starts and every page asks at the same instant, is told apart.
 
 use std::time::{Duration, Instant};
 
@@ -20,7 +21,9 @@ const PAGES_EACH: usize = 4;
 const BOTS: usize = 20;
 /// As many as the program lets work at the same time: the others wait their turn.
 const AT_ONCE: u8 = 16;
-const LASTING: Duration = Duration::from_secs(60);
+/// Everything starting at the same instant, which no team does.
+const STARTING: Duration = Duration::from_secs(10);
+const LASTING: Duration = Duration::from_secs(70);
 /// How often each page asks for something.
 const EVERY: Duration = Duration::from_secs(1);
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -56,16 +59,15 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
     }
     // It would be closed for not reading.
     drop(owner);
-    sleep(LASTING / 2).await;
+    sleep(STARTING + (LASTING - STARTING) / 2).await;
     let halfway = resident();
-    let mut waits = Vec::new();
-    // How many took too long, by the ten seconds they were asked in.
-    let mut slow = [0; 7];
+    let (mut starting, mut waits) = (Vec::new(), Vec::new());
     while let Some(page) = asking.join_next().await {
         for (asked, wait) in page?? {
-            waits.push(wait);
-            if wait > limit {
-                slow[usize::try_from(asked.as_secs() / 10)?.min(6)] += 1;
+            if asked < STARTING {
+                starting.push(wait);
+            } else {
+                waits.push(wait);
             }
         }
     }
@@ -95,7 +97,8 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
         waits.len()
     );
     println!("load: grew {} MB in the second half", grew >> 20);
-    println!("load: above the limit, by ten seconds {slow:?}");
+    starting.sort_unstable();
+    super::report_percentiles("load: as everything starts", &starting, &[50, 99, 100])?;
     super::report_percentiles("load: a small command", &waits, &[50, 95, 99])?;
     ensure!(grew <= GROWTH, "the memory keeps growing");
     ensure!(p99 <= limit, "p99 of {p99:?} is above {limit:?}");
