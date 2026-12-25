@@ -618,7 +618,10 @@ async fn what_was_just_sent_is_stopped_and_is_a_draft_again() -> Result<()> {
     assert_eq!(team.core.held_mail().await?.len(), 1);
     team.core.unsend_mail(owner(), made.id.clone()).await?;
     assert!(team.core.held_mail().await?.is_empty());
-    assert_eq!(team.core.mail_drafts(owner()).await?, [made.clone()]);
+    assert_eq!(
+        team.core.mail_drafts(owner()).await?,
+        std::slice::from_ref(&made)
+    );
     assert!(team.core.unsend_mail(owner(), made.id).await.is_err());
     assert!(server.sent().is_empty());
     Ok(())

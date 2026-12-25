@@ -76,7 +76,6 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Items { .. }
         | Command::Money { .. }
         | Command::MailAccounts
-        | Command::MailSeen
         | Command::Memory
         | Command::MemoryNotes { .. }
         | Command::MemoryPage { .. }
@@ -247,6 +246,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SaveItem { .. }
         | Command::SendMailDraft { .. }
         | Command::UnsendMail { .. }
+        | Command::MailSeen
         | Command::SaveMailIdentity { .. }
         | Command::AttachMailFile { .. }
         | Command::RemoveMailDraftFile { .. }
