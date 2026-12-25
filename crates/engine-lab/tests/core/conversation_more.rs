@@ -98,9 +98,8 @@ async fn a_bot_puts_a_card_under_its_answer_and_the_next_words_answer_its_idea()
     team.core.update_agent(ivo.clone(), lawyer).await?;
     let asking = r#"tool answer_card {"proposal":true}"#;
     let mut events = team.core.watch();
-    let id = team
-        .converse(&[&nina, &ivo], &format!("@Nina {asking}"))
-        .await?;
+    // Who comes first answers what names nobody: the fake does only what begins a message.
+    let id = team.converse(&[&nina, &ivo], asking).await?;
     until_done(&mut events, &id, &nina).await?;
     let answer = messages(&team, &id).await?.pop().context("no answer")?;
     assert_eq!(

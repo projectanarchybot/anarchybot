@@ -127,7 +127,7 @@ async fn favourites_are_of_each_person_and_go_with_the_message() -> Result<()> {
         .favourite(id.clone(), kept.clone(), PersonId::owner(), true)
         .await?;
 
-    assert_eq!(of_owner, [kept.clone()]);
+    assert_eq!(of_owner, std::slice::from_ref(&kept));
     let view = fixture.store.long_view(id.clone(), bia.clone(), 0).await?;
     assert!(view.favourites.is_empty());
     let only = Filters {
@@ -267,7 +267,10 @@ async fn one_that_could_not_go_keeps_its_text_until_changed() -> Result<()> {
     assert!(of[0].failed);
     let again = Scheduled { at: 90, ..kept };
     fixture.store.reschedule(again.clone()).await?;
-    assert_eq!(fixture.store.due_scheduled(100).await?, [again.clone()]);
+    assert_eq!(
+        fixture.store.due_scheduled(100).await?,
+        std::slice::from_ref(&again)
+    );
     fixture
         .store
         .unschedule(id.clone(), PersonId::owner(), again.id)
