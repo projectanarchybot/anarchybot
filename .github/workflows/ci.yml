@@ -196,6 +196,9 @@ jobs:
         run: target/release/measure clashes 5000
       - name: What keeping every change, to go back to a moment, adds to a write
         run: target/release/measure moments
+      - name: What sending a copy of 1 GB elsewhere takes
+        if: runner.os == 'Linux'
+        run: target/release/measure copies
       - name: From a press on a page to its picture, through the browser and the server
         run: target/release/measure browser 150000
       - name: What the memory adds to each turn
