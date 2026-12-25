@@ -167,12 +167,13 @@ fn decoded(name: &str) -> String {
         let units = STANDARD_NO_PAD
             .decode(piece.replace(',', "/"))
             .ok()
-            .filter(|bytes| !bytes.is_empty() && bytes.len() % 2 == 0)
+            .filter(|bytes| !bytes.is_empty())
             .and_then(|bytes| {
-                let units = bytes
-                    .chunks_exact(2)
-                    .map(|two| u16::from_be_bytes([two[0], two[1]]));
-                String::from_utf16(&units.collect::<Vec<_>>()).ok()
+                let (pairs, odd) = bytes.as_chunks::<2>();
+                let units: Vec<_> = pairs.iter().map(|two| u16::from_be_bytes(*two)).collect();
+                odd.is_empty()
+                    .then(|| String::from_utf16(&units).ok())
+                    .flatten()
             });
         match units {
             Some(text) => shown.push_str(&text),

@@ -94,6 +94,9 @@ async fn listen(kept: Shared, speaks: Speaks) -> Result<(u16, JoinHandle<()>)> {
     let port = listener.local_addr()?.port();
     let task = tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
+            // Each line is written alone; held back to be joined, each would cost a round trip
+            // that a real server does not.
+            stream.set_nodelay(true).ok();
             let kept = Arc::clone(&kept);
             tokio::spawn(async move {
                 let mut lines = Lines(BufReader::new(stream));

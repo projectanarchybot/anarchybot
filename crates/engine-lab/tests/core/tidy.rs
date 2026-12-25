@@ -5,6 +5,7 @@
 use std::time::Instant;
 
 use anarchy_core::RuleInput;
+use anarchy_store::Tools;
 use anyhow::Context;
 use engine_lab::{FakeCalendar, FakeMail};
 use serde_json::json;
@@ -182,7 +183,15 @@ async fn an_invitation_goes_with_a_yes_and_only_its_guest_answers_it() -> Result
 
 #[tokio::test]
 async fn free_time_is_told_only_to_who_was_chosen_and_never_what_takes_it() -> Result<()> {
-    let (team, ana) = team_of_one(Engine::Claude, 4).await?;
+    let (team, _) = team_of_one(Engine::Claude, 4).await?;
+    let ana = team
+        .agent_with("Lia", Engine::Claude, |profile| {
+            profile.tools = Tools {
+                calendar: true,
+                ..profile.tools.clone()
+            };
+        })
+        .await?;
     let owner = PersonId::owner;
     let bia = joined(&team, "Bia").await?;
     let server = FakeCalendar::start().await?;
