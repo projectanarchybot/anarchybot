@@ -17,6 +17,8 @@ use tokio::{
 const PEOPLE: usize = 50;
 const PAGES_EACH: usize = 4;
 const BOTS: usize = 20;
+/// As many as the program lets work at the same time: the others wait their turn.
+const AT_ONCE: u8 = 16;
 const LASTING: Duration = Duration::from_secs(60);
 /// How often each page asks for something.
 const EVERY: Duration = Duration::from_secs(1);
@@ -29,7 +31,7 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
     let server = Server::start(super::config(folder.path())?).await?;
     let mut owner = Browser::open(&server).await?;
     let pace =
-        json!({"atOnce": BOTS + 4, "planFirst": true, "learns": false, "outsideOnTouch": true});
+        json!({"atOnce": AT_ONCE, "planFirst": true, "learns": false, "outsideOnTouch": true});
     owner.done(json!({"type": "setPace", "pace": pace})).await?;
     for bot in 0..BOTS {
         let profile = wire_profile(&format!("Bot{bot}"), "claude");

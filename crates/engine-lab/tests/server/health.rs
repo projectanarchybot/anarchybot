@@ -83,9 +83,12 @@ async fn tidying_waits_for_the_bots_and_keeps_what_was_said() -> Result<()> {
     let began = team.tab.done(create(&id, &team.nina, "nap 2000")).await?;
     view.take_all(&id, &began);
 
-    let (_, reason) = team.tab.refusal(tidy.clone()).await?;
+    // What is told of the answer meanwhile is kept too.
+    let frames = team.tab.answered(tidy.clone()).await?;
+    view.take_all(&id, &frames);
 
-    assert_eq!(reason, "busy");
+    let reply = frames.last().context("no reply")?;
+    assert_eq!(reply["reason"], "busy", "{reply}");
     team.tab
         .read_until(&id, &mut view, |view| {
             view.messages.len() == 2 && !view.messages[1].2

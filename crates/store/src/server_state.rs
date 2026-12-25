@@ -77,7 +77,8 @@ impl Store {
             let sql = "SELECT p.conversation_id, p.agent_id, (SELECT
                     ifnull(sum(length(CAST(m.text AS BLOB))), 0) FROM messages m
                     WHERE m.conversation_id = p.conversation_id)
-                FROM participants p WHERE p.position = 0";
+                FROM participants p WHERE p.position = (SELECT min(position) FROM participants
+                    WHERE conversation_id = p.conversation_id)";
             let mut query = connection.prepare(sql)?;
             let rows = query.query_map([], |row| {
                 let bytes = row.get::<_, i64>(2)?.unsigned_abs();

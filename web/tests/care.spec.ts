@@ -21,7 +21,7 @@ test('what fills the disk is shown, and what can be made again is cleaned', asyn
   const space = card(page, 'Espaço')
   await expect(space).toContainText('38 de 120 GB')
   await expect(space).toContainText('Só sai o que dá para fazer de novo.')
-  await expect(space.getByRole('listitem').filter({ hasText: 'Ivo' })).toContainText('12 GB')
+  await expect(space.getByRole('listitem').filter({ hasText: /^Ivo/ })).toContainText('12 GB')
   await space.getByRole('button', { name: 'Limpar 3 GB' }).click()
   await expect(space.getByRole('button', { name: /^Limpar/ })).toHaveCount(0)
   await expect(space).toContainText('35 de 120 GB')

@@ -79,7 +79,7 @@ const LEFT_HERE: &str = "
     DELETE FROM chat_messages;
     DELETE FROM chat_awaiting;
     DELETE FROM chat_seen;
-    UPDATE settings SET vapid_nonce = NULL, vapid_key = NULL;
+    UPDATE settings SET vapid_nonce = NULL, vapid_key = NULL, figures_key = NULL;
     UPDATE secrets SET nonce = x'', value = x'', tail = '';
     DELETE FROM site_passwords;
     DELETE FROM cards;
@@ -313,7 +313,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 40] = [
+    const LEFT: [&str; 41] = [
         "accounts.nonce",
         "accounts.value",
         "app_keys.token_hash",
@@ -344,6 +344,7 @@ mod tests {
         "routines.secret_nonce",
         "secrets.nonce",
         "secrets.value",
+        "settings.figures_key",
         "settings.vapid_key",
         "settings.vapid_nonce",
         "site_passwords.code_nonce",
