@@ -21,6 +21,10 @@ test('everybody sees that somebody is helping, and ends it at once', async ({ pa
     await page.screenshot({ path: `shots/visita-${colorScheme}.png` })
   }
 
+  // On a phone the title takes two lines, and the button stays in reach.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.screenshot({ path: 'shots/visita-celular.png' })
+
   await press(page, 'Encerrar')
   await expect(notice).toHaveCount(0)
   await expect.poll(async () => (await helper.request.get(`${origin}/session`)).status()).toBe(401)
