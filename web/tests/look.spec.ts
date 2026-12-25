@@ -678,10 +678,10 @@ function elsewhereScreens(): Screen[] {
   const spending = async (page: Page) => {
     await page.getByRole('switch', { name: /^GitHub/ }).check()
     await press(page, 'Gastam créditos')
-    await page.getByRole('switch', { name: 'generate_image' }).evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await page.getByText('não deixa apagar').scrollIntoViewIfNeeded()
   }
   const everyone = async (page: Page) => {
-    await press(page, 'Chamar bot')
+    await composer(page).pressSequentially('@')
     await expect(page.getByRole('option', { name: /@todos/ })).toBeVisible()
   }
   return [

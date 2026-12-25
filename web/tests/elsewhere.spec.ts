@@ -71,7 +71,7 @@ test('when the spare one comes in is chosen with it', async ({ page }) => {
   await page.goto('/?scene=still#/configuracoes')
   await page.getByRole('button', { name: 'Mudar a reserva' }).click()
   const spare = dialog(page, 'Reserva')
-  await spare.getByText('10%', { exact: true }).click()
+  await spare.getByRole('radio', { name: '10%' }).check()
   await spare.getByRole('button', { name: 'Salvar' }).click()
   await expect(spare).toHaveCount(0)
   await expect(page.getByText('Responde quando restar 10% da principal')).toBeVisible()
