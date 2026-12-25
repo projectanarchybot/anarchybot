@@ -164,11 +164,17 @@ base64url(json) "." base64url(signature)
 
 where `json` is `{"home": "<public key of the home>", "id": "<another every time>", "until": <seconds since 1970>, "near": "<city, optional>"}` and the signature is over `anarchy-line ticket\n` followed by the bytes of the JSON, with the key whose public half went in `ticketKey`.
 
-The home takes a ticket of its own key, not past `until` and with no more than 120 seconds left of it, once. A ticket brings a visitor to the door; who gets in is decided by the home, which asks the person on a device already in, or for the code of its window.
+The home takes a ticket of its own key, not past `until` and with no more than 120 seconds left of it, once. A ticket brings a visitor to the door; who gets in is decided by the home, as said below.
 
-### Who gets in without being asked
+### Who gets in
 
-A home that has just joined takes the first visitor with a good ticket without asking anybody, once, within 30 minutes of the joining: that is the telephone of who installed it. The time ends at that visitor, at a visitor the person says is not them, and when the program starts again. The devices already in are told who got in, with a way to take it back. In that time alone, who holds the account, or the service, could be that visitor; after it, every new device waits for the person to say "it is me" on one that is in.
+Nobody ever has to touch the computer of the home, which may have no screen. A visitor with a good ticket gets in in one of three ways, whichever comes first:
+
+- **It is the first.** A home that has just joined takes the first visitor without asking anybody, once, within 30 minutes of the joining: that is the telephone of who installed it. The time ends at that visitor, at a visitor the person says is not them, and when the program starts again.
+- **By the e-mail of the account.** As soon as a visitor waits, the site sends an e-mail that says which device, near where and into which computer, with a link to a page of the site with "it is me" and "it is not me". Opening the link is not enough, since programs that check e-mails open links too. Once the person says it is them, the site gives that same browser or app, and no other, a second ticket with `"sure": true` in its JSON, with which it gets in at once. The page is good once and for 15 minutes; "it is not me" ends the session of that device in the account and offers to change the password.
+- **On a device already in**, with a touch on the notice.
+
+The devices already in are always told who got in, with a way to take it back. So who holds both the password and the e-mail of the account gets in, as with any account, and the service could let itself in: a person who does not want that turns `sure` off for their home, on it, and is left with the other two ways.
 
 ### The person, again
 
@@ -184,6 +190,7 @@ The app of a telephone has the e-mail and the password typed in it and speaks wi
 | `POST /api/app/sign-out` | the token | nothing |
 | `GET /api/app/computers` | the token | `{ "computers": [{ "id", "label", "address", "online", "seenAt", "house"? }] }` |
 | `POST /api/app/ticket` | the token, `{ "id" }` | `{ "ticket" }` |
+| `POST /api/app/sure` | the token, `{ "id" }` | `{ "ticket" }` once the person said in the e-mail that it is them, `{ "waits": true }` until then; the first asking sends the e-mail |
 | `POST /api/app/confirm` | the token, `{ "id", "password", "of" }` | `{ "confirmation" }` |
 
 The token goes in `Authorization: Bearer`, is random, is kept by the site only as its hash, and is one of the devices of the account, which the person may end there. The app keeps it, and never the password, in the safe of the telephone. `address` is `https://<name>`, with the port when it is not 443, and `house` the address and port in its own network.
