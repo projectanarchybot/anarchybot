@@ -3,7 +3,7 @@
 //! take turns, so that a large file of one does not hold back a word of another.
 
 use std::{
-    collections::{HashMap, hash_map::Entry},
+    collections::{HashMap, VecDeque, hash_map::Entry},
     io,
     net::SocketAddr,
     pin::pin,
@@ -402,29 +402,43 @@ async fn write(
         .filter(|every| !every.is_zero())
         .map(|every| interval_at(Instant::now() + every, every));
     let mut out = BytesMut::new();
+    // Bytes taken from their queue that go after what was told before they were in it.
+    let mut held = VecDeque::new();
     loop {
-        let first = tokio::select! {
-            biased;
-            Some(frame) = told.recv() => frame,
-            Some(frame) = sent.recv() => frame,
-            () = beat(&mut pulse) => Frame::new(Kind::Ping, 0, Bytes::new()),
-            () = line.done.cancelled() => break,
+        let mut next = if held.is_empty() {
+            tokio::select! {
+                biased;
+                Some(frame) = told.recv() => Some(frame),
+                Some(frame) = sent.recv() => {
+                    held.push_back(frame);
+                    None
+                }
+                () = beat(&mut pulse) => Some(Frame::new(Kind::Ping, 0, Bytes::new())),
+                () = line.done.cancelled() => break,
+            }
+        } else {
+            None
         };
-        let mut next = Some(first);
-        while let Some(frame) = next {
-            // A reset may not pass the bytes of its connection that were queued before it.
+        while let Some(frame) = next
+            .take()
+            .or_else(|| following(&mut told, &mut sent, &mut held))
+        {
+            // A reset may not pass the bytes of its connection that were queued before it. Those of
+            // the others wait: the opening of theirs may still come behind the reset.
             if frame.kind == Kind::Reset {
-                for _ in 0..sent.len() {
-                    if let Ok(queued) = sent.try_recv() {
+                held.extend((0..sent.len()).map_while(|_| sent.try_recv().ok()));
+                held.retain(|queued: &Frame| {
+                    let its = queued.stream == frame.stream;
+                    if its {
                         queued.encode(&mut out);
                     }
-                }
+                    !its
+                });
             }
             frame.encode(&mut out);
             if out.len() >= BATCH {
                 break;
             }
-            next = told.try_recv().ok().or_else(|| sent.try_recv().ok());
         }
         line.unsaid.store(told.len(), Ordering::Relaxed);
         to.write_all(&out).await?;
@@ -436,6 +450,20 @@ async fn write(
         }
     }
     to.shutdown().await
+}
+
+/// The next frame to write. Bytes go once nothing told before them waits: a connection is told of
+/// before its first bytes are queued, and the other side drops those of one it was not told of.
+fn following(
+    told: &mut mpsc::UnboundedReceiver<Frame>,
+    sent: &mut mpsc::Receiver<Frame>,
+    held: &mut VecDeque<Frame>,
+) -> Option<Frame> {
+    if held.is_empty() {
+        // Taken before looking at what was told, so that all that came before it is seen.
+        held.extend(sent.try_recv());
+    }
+    told.try_recv().ok().or_else(|| held.pop_front())
 }
 
 async fn beat(pulse: &mut Option<Interval>) {
