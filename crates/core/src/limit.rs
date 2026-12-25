@@ -23,7 +23,9 @@ pub struct Limit {
     most: u32,
     span: Duration,
     hasher: RandomState,
-    counts: Mutex<[[Count; COUNTS]; ROWS]>,
+    /// On the heap: there are limits inside the things built as the program starts, and on
+    /// Windows the thread that builds them has little stack.
+    counts: Mutex<Box<[[Count; COUNTS]; ROWS]>>,
 }
 
 impl Limit {
@@ -40,7 +42,7 @@ impl Limit {
             most,
             span,
             hasher: RandomState::new(),
-            counts: Mutex::new([[None; COUNTS]; ROWS]),
+            counts: Mutex::new(Box::new([[None; COUNTS]; ROWS])),
         }
     }
 

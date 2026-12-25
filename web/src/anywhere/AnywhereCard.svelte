@@ -49,8 +49,9 @@
   })
   const trouble = $derived(network?.on ? network.trouble : undefined)
   const account = $derived(places?.account)
-  /** Of this computer in the account, and reached through it as far as is known. */
-  const reached = $derived(account?.name !== undefined && account.trouble !== 'offline')
+  /** Of this computer in the account, and reached through it as far as is known, or to be taken
+   * out of it since someone may pretend to be it. */
+  const reached = $derived(account?.name !== undefined && (account.trouble !== 'offline' || account.strange))
 
   /** The switch only moves once it is done: turning it on waits for the code. */
   function turnHouse(event: MouseEvent) {
@@ -72,6 +73,7 @@
 <SettingsCard group="lugar" wanted={wanted && (places !== undefined || asking.failure !== undefined)}>
   {#if asking.failure && switching.open !== 'on' && switching.open !== 'off'}<Alert>{asking.failure}</Alert>{/if}
   {#if accounting.asking.failure && !accounting.open}<Alert>{accounting.asking.failure}</Alert>{/if}
+  {#if account?.strange}<Alert>{t.places.strangeNote}</Alert>{/if}
   {#if !places || !network}
     {#if asking.busy}<Spinner label={t.settingsPage.loading} />{/if}
   {:else}
@@ -89,15 +91,30 @@
       {#if account}
         <PlaceRow
           title={t.places.account}
-          detail={account.trouble ? t.places.accountTrouble[account.trouble] : account.name ? (account.preparing ? t.places.preparing : account.name) : t.places.accountNote}
+          detail={account.strange
+            ? t.places.strange
+            : account.trouble
+              ? t.places.accountTrouble[account.trouble]
+              : account.name
+                ? account.preparing
+                  ? t.places.preparing
+                  : account.name
+                : t.places.accountNote}
         >
-          {#snippet start()}<IconTile icon={more.smartphone} tone="violet" />{/snippet}
+          {#snippet start()}
+            {#if account.strange}
+              <IconTile icon={more.warning} tone="orange" size={24} />
+            {:else}
+              <IconTile icon={more.smartphone} tone="violet" />
+            {/if}
+          {/snippet}
+          <!-- Of one that may not lead here there is nothing to copy: it is turned off below. -->
           {#snippet end()}
             {#if !account.name}
               <Button class="h-11 px-4" onclick={() => accounting.join()}>{t.places.turnOn}</Button>
-            {:else if account.trouble}
+            {:else if account.trouble && !account.strange}
               <Tag tone="orange">{t.places.stopped}</Tag>
-            {:else if !account.preparing}
+            {:else if !account.preparing && !account.strange}
               <CopyButton text="https://{account.name}" label={t.places.copyAddress} size={44} />
             {/if}
           {/snippet}
@@ -154,6 +171,8 @@
       <p class="text-13 text-muted">{t.places.workingNote}</p>
     {:else if account?.name && account.trouble}
       <p class="text-13 text-muted">{t.places.homeNote}</p>
+    {:else if account?.unchecked}
+      <p class="text-13 text-muted">{t.places.uncheckedNote}</p>
     {:else if !network.on && !house?.on && !places.own && !account?.name}
       <p class="text-13 text-muted">{t.places.closedNote}</p>
     {/if}

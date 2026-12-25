@@ -71,6 +71,9 @@ pub(super) struct Words {
     pub(super) no_conversation: &'static str,
     pub(super) reminder: &'static str,
     pub(super) calling: &'static str,
+    pub(super) another_may_pretend: &'static str,
+    /// What the screen asks of who waits at the door.
+    pub(super) at_the_door: &'static str,
     /// Before the time of one that went by.
     pub(super) was_due: &'static str,
     /// How a day and an hour are written.
@@ -288,6 +291,10 @@ const PT: Words = Words {
     no_conversation: "Ainda não há uma conversa para receber esta mensagem.",
     reminder: "Lembrete",
     calling: "Está ligando para você",
+    another_may_pretend: "Apareceu um cadeado que este computador não pediu: alguém pode se \
+        passar por ele. Desligue “De fora” em Configurações. O endereço deixa de trazer até \
+        aqui, e em casa continua funcionando.",
+    at_the_door: "É você entrando?",
     was_due: "Era para ",
     time: "%d/%m %H:%M",
     done: "Feito",
@@ -458,6 +465,10 @@ const EN: Words = Words {
     no_conversation: "There is no conversation to take this message yet.",
     reminder: "Reminder",
     calling: "Is calling you",
+    another_may_pretend: "A lock this computer did not ask for was made: someone may pretend to \
+        be it. Turn off “From outside” in Settings. The address stops leading here, and at home \
+        it goes on working.",
+    at_the_door: "Is that you coming in?",
     was_due: "It was due ",
     time: "%b %-d, %H:%M",
     done: "Done",

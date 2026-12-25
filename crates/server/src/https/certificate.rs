@@ -14,7 +14,10 @@ use anarchy_platform::files;
 use anarchy_tools::provider;
 use anyhow::{Context, Result};
 use jiff::{civil::DateTime, tz::TimeZone};
-use rcgen::{CertificateParams, CustomExtension, KeyPair};
+use rcgen::{
+    CertificateParams, CertificateSigningRequest, CustomExtension, DistinguishedName, KeyPair,
+    PKCS_ECDSA_P384_SHA384, PublicKeyData,
+};
 use rustls::{
     ServerConfig,
     client::verify_server_name,
@@ -25,7 +28,7 @@ use rustls::{
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
-use super::{CertificateSource, Https, authority, numbers};
+use super::{CertificateSource, Https, authority, numbers, record};
 
 /// Inside the data folder: in no backup and no export, and only the server reads it.
 pub(crate) const FOLDER: &str = "tls";
@@ -97,6 +100,8 @@ pub(crate) struct Certificates {
     problem: RwLock<Option<Problem>>,
     /// The account at the authority, once there is one.
     account: RwLock<Option<String>>,
+    /// Where every key asked for is written down, when someone watches.
+    record: Option<PathBuf>,
 }
 
 /// What is read or written under these locks is whole at every moment.
@@ -126,6 +131,19 @@ impl Certificates {
 
     pub(super) fn held_by(&self, account: &str) {
         write(&self.account, Some(account.to_owned()));
+    }
+
+    /// A new key for a certificate of the name, written down before the certificate is asked
+    /// for, and the request that asks for it.
+    pub(super) fn asking(&self) -> Result<(KeyPair, CertificateSigningRequest)> {
+        let mut params = CertificateParams::new([self.name.clone()])?;
+        params.distinguished_name = DistinguishedName::new();
+        let key = KeyPair::generate_for(&PKCS_ECDSA_P384_SHA384)?;
+        if let Some(folder) = &self.record {
+            record::add(folder, &key.subject_public_key_info())?;
+        }
+        let request = params.serialize_request(&key)?;
+        Ok((key, request))
     }
 
     pub(super) fn serving(&self) -> Option<Arc<ServerConfig>> {
@@ -232,6 +250,7 @@ pub(crate) fn current(
         proving: RwLock::default(),
         problem: RwLock::default(),
         account: RwLock::default(),
+        record: https.record.clone(),
     });
     let authority = match &https.certificate {
         CertificateSource::Files { chain, key } => {
@@ -436,6 +455,22 @@ mod tests {
         assert_eq!(
             backwards("2001:db8::1".parse()?),
             format!("1.{}8.b.d.0.1.0.0.2.ip6.arpa", "0.".repeat(23))
+        );
+        Ok(())
+    }
+
+    /// What the authority is asked and what the public records show name the key alike.
+    #[test]
+    fn a_key_is_named_the_same_from_the_pair_and_from_its_certificate() -> Result<()> {
+        let key = KeyPair::generate_for(&PKCS_ECDSA_P384_SHA384)?;
+        let params = CertificateParams::new(["team.example.com".to_owned()])?;
+        let certificate = params.self_signed(&key)?;
+
+        let parsed = ParsedCertificate::try_from(certificate.der())?;
+
+        assert_eq!(
+            record::digest(&parsed.subject_public_key_info()),
+            record::digest(&key.subject_public_key_info())
         );
         Ok(())
     }

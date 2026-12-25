@@ -6,19 +6,20 @@ use std::{net::SocketAddr, sync::Arc};
 
 use anarchy_line::Message as Said;
 use anarchy_server::{CertificateSource, TestService};
-use engine_lab::bridge::Bridge;
+use engine_lab::{FakeAway, FakeLog, bridge::Bridge, sha256_hex};
 use tokio::{
     io::copy_bidirectional,
     net::TcpListener,
     process::Child,
     time::{Instant, sleep},
 };
-use tokio_rustls::rustls::pki_types::CertificateDer;
+use tokio_rustls::rustls::{pki_types::CertificateDer, server::ParsedCertificate};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use super::{
     calls::{call, hang_up, say_something, told},
     https::{Authority, exported, free_port, greet, trusting},
+    notices::subscribe,
     *,
 };
 
@@ -26,11 +27,14 @@ const DOMAIN: &str = "lab.test";
 const COMPUTER: &str = "Casa";
 /// A file that takes many turns of the line.
 const BIG: usize = 8 * 1024 * 1024;
+/// Between two reads of the public records.
+const WATCH: Duration = Duration::from_millis(200);
 
 /// The service of the accounts and what stands around it.
 struct World {
     authority: Authority,
     bridge: Bridge,
+    log: FakeLog,
     /// What signs the certificates of the names.
     root: CertificateDer<'static>,
     _pebble: Child,
@@ -48,6 +52,7 @@ impl World {
         Ok(Self {
             authority,
             bridge,
+            log: FakeLog::start().await?,
             root,
             _pebble: pebble,
         })
@@ -55,10 +60,29 @@ impl World {
 
     /// A home of its own, in no account yet, and a tab of the person at its computer.
     async fn home(&self, tune: impl FnOnce(&mut Config)) -> Result<(Running, Tab)> {
+        let folders = Folders::new()?;
+        let mut config = self.config(&folders)?;
+        tune(&mut config);
+        let running = Running::configured(folders, config).await?;
+        let tab = running.tab().await?;
+        Ok((running, tab))
+    }
+
+    /// A home in the account whose owner is told on a phone, of a push service of its own.
+    async fn joined_with_a_phone(&self) -> Result<(FakeAway, Running, Tab, String)> {
+        let fake = FakeAway::start().await?;
+        let away = fake.origin().to_owned();
+        let (running, mut owner) = self.home(|config| config.push_service = Some(away)).await?;
+        owner.settings(subscribe(&fake.endpoint("ok"))).await?;
+        let name = self.join(&mut owner).await?;
+        Ok((fake, running, owner, name))
+    }
+
+    /// The settings of a home over `folders` that reaches what stands around the service.
+    fn config(&self, folders: &Folders) -> Result<Config> {
         let CertificateSource::Authority { directory, root } = self.authority.source() else {
             bail!("not an authority");
         };
-        let folders = Folders::new()?;
         let mut config = folders.config(PING_EVERY);
         config.anywhere.test = Some(TestService {
             domain: DOMAIN.to_owned(),
@@ -67,26 +91,74 @@ impl World {
             authority: directory,
             port: free_port()?,
             retry: Duration::from_millis(100),
+            log: self.log.address()?,
+            watch: WATCH,
         });
-        tune(&mut config);
+        Ok(config)
+    }
+
+    /// Shuts the home down, does `between` on its data and starts it over the same things.
+    async fn restarted(
+        &self,
+        running: Running,
+        push: Option<&FakeAway>,
+        between: impl FnOnce(&Path) -> Result<()>,
+    ) -> Result<(Running, Tab)> {
+        let Running {
+            server, folders, ..
+        } = running;
+        server.shutdown().await;
+        between(&folders.root.path().join("data"))?;
+        let mut config = self.config(&folders)?;
+        config.push_service = push.map(|fake| fake.origin().to_owned());
         let running = Running::configured(folders, config).await?;
         let tab = running.tab().await?;
         Ok((running, tab))
     }
 
+    /// The digest of the key in the certificate served for `name`, as the public records have it.
+    async fn key_served(&self, name: &str) -> Result<String> {
+        let client = trusting(&self.root)?;
+        let stream = greet(&client, self.bridge.port(), name).await?;
+        let chain = stream.get_ref().1.peer_certificates();
+        let first = chain.and_then(<[_]>::first).context("no certificate")?;
+        let certificate = ParsedCertificate::try_from(first)?;
+        Ok(sha256_hex(certificate.subject_public_key_info().as_ref()))
+    }
+
+    /// Waits for the records to be read whole, from their beginning, after this was called.
+    async fn read_again(&self) -> Result<()> {
+        // One may be half way through.
+        let after = self.log.reads() + 2;
+        let until = Instant::now() + PATIENCE;
+        while self.log.reads() < after {
+            ensure!(Instant::now() < until, "the records are not read");
+            sleep(Duration::from_millis(20)).await;
+        }
+        Ok(())
+    }
+
     /// Puts the home in the account and waits until it serves its name.
     async fn join(&self, owner: &mut Tab) -> Result<String> {
-        let places = owner.places(json!({"type": "joinAccount"})).await?;
-        let joining = &places["account"]["joining"];
-        let code = joining["code"].as_str().context("no code")?;
-        assert_eq!(joining["url"], format!("https://{DOMAIN}/link#{code}"));
-        let name = self.bridge.confirm(code, COMPUTER).await?;
+        let link = Self::link(owner).await?;
+        let name = self.bridge.confirm(&link, COMPUTER).await?;
         owner
             .account_where(|account| {
                 account["name"] == name.as_str() && account["preparing"] == false
             })
             .await?;
         Ok(name)
+    }
+
+    /// The link a home makes to be put in an account: of its code and the mark of its key.
+    async fn link(owner: &mut Tab) -> Result<String> {
+        let places = owner.places(json!({"type": "joinAccount"})).await?;
+        let joining = &places["account"]["joining"];
+        let code = joining["code"].as_str().context("no code")?;
+        let url = joining["url"].as_str().context("no link")?;
+        let start = format!("https://{DOMAIN}/link#{code}.");
+        ensure!(url.starts_with(&start), "{url} has no mark of the key");
+        Ok(url.to_owned())
     }
 
     /// What a browser does to reach `name`: TLS that asks for it, through the bridge.
@@ -512,6 +584,131 @@ async fn leaving_the_account_ends_the_name_from_either_side() -> Result<()> {
     owner
         .account_where(|account| account["name"].is_null())
         .await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_bridge_that_gives_another_key_for_the_code_links_nothing() -> Result<()> {
+    let world = World::new().await?;
+    let (running, mut owner) = world.home(|_| {}).await?;
+    let link = World::link(&mut owner).await?;
+
+    world.bridge.set_impostor(true);
+    ensure!(
+        world.bridge.confirm(&link, COMPUTER).await.is_err(),
+        "linked another"
+    );
+    world.bridge.set_impostor(false);
+    // Nor does a code alone, as typed by hand.
+    let typed = link.rsplit_once('.').context("no mark")?.0;
+    ensure!(world.bridge.confirm(typed, COMPUTER).await.is_err());
+
+    // The link as the home made it does.
+    let name = world.bridge.confirm(&link, COMPUTER).await?;
+    owner
+        .account_where(|account| account["name"] == name.as_str())
+        .await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_certificate_of_another_is_told_once_and_to_the_phone() -> Result<()> {
+    let world = World::new().await?;
+    let (fake, running, mut owner, name) = world.joined_with_a_phone().await?;
+
+    world.log.add(&name, &sha256_hex(b"someone else's"));
+
+    owner
+        .account_where(|account| account["strange"] == true)
+        .await?;
+    fake.first_push("ok").await?;
+    world.read_again().await?;
+    assert_eq!(fake.pushed("ok").len(), 1);
+    // Only the name of the computer went to the records.
+    let asked = format!("domain={name}&match_wildcards=true");
+    let next = format!("{asked}&after=1");
+    let queries = world.log.asked();
+    ensure!(
+        queries
+            .iter()
+            .all(|query| *query == asked || *query == next),
+        "{queries:?}"
+    );
+
+    // Started again, it is still said and not told again.
+    let (running, mut owner) = world.restarted(running, Some(&fake), |_| Ok(())).await?;
+    owner
+        .account_where(|account| account["strange"] == true)
+        .await?;
+    world.read_again().await?;
+    assert_eq!(fake.pushed("ok").len(), 1);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn certificates_of_its_own_never_alarm_renewed_or_not() -> Result<()> {
+    let (world, running, _, name, _) = joined().await?;
+    let first = world.key_served(&name).await?;
+    world.log.add(&name, &first);
+
+    // Without the certificate kept, another is asked for, with another key.
+    let (running, mut owner) = world
+        .restarted(running, None, |data| {
+            fs::remove_file(data.join("anywhere").join("tls").join("certificate.pem"))?;
+            Ok(())
+        })
+        .await?;
+    owner
+        .account_where(|account| account["name"] == name.as_str() && account["preparing"] == false)
+        .await?;
+    let second = world.key_served(&name).await?;
+    assert_ne!(first, second);
+    world.log.add(&name, &second);
+    world.read_again().await?;
+
+    let account = owner.account_where(Value::is_object).await?;
+    assert!(account["strange"].is_null(), "{account}");
+    assert!(account["unchecked"].is_null(), "{account}");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn records_that_cannot_be_read_are_said_quietly() -> Result<()> {
+    let world = World::new().await?;
+    world.log.set_down(true);
+    let (fake, running, mut owner, _) = world.joined_with_a_phone().await?;
+
+    let account = owner
+        .account_where(|account| account["unchecked"] == true)
+        .await?;
+
+    assert!(account["strange"].is_null(), "{account}");
+    assert_eq!(fake.pushed("ok").len(), 0);
+    world.log.set_down(false);
+    owner
+        .account_where(|account| account["unchecked"].is_null())
+        .await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn someone_at_the_door_is_told_to_the_phone_of_the_owner() -> Result<()> {
+    let world = World::new().await?;
+    let (fake, running, _owner, name) = world.joined_with_a_phone().await?;
+    let browser = world.browser(&name).await?;
+
+    let held = browser.arrives(&world).await?;
+    assert_eq!(browser.stands(&held).await?["arrival"], "waiting");
+
+    let pushed = fake.first_push("ok").await?;
+    let lasting = pushed.headers.get("ttl").context("no time")?;
+    // No longer than the wait at the door.
+    assert_eq!(lasting.to_str()?, "300");
     running.server.shutdown().await;
     Ok(())
 }

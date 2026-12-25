@@ -5,6 +5,7 @@ use std::io;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ring::{
+    digest::{SHA256, digest},
     rand::SystemRandom,
     signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey},
 };
@@ -29,6 +30,20 @@ impl Purpose {
         };
         [name, what].concat()
     }
+}
+
+/// How many bytes of the digest of a key go in its mark: 96 bits, so that no other key is made
+/// that has it.
+const MARK: usize = 12;
+
+/// The short mark of a public key, which the link that joins an account carries. Whoever links a
+/// code of joining does it only to the key of this mark, so that a bridge cannot put another
+/// computer in its place. `None` when `key` is not written as one.
+#[must_use]
+pub fn mark(key: &str) -> Option<String> {
+    let key = URL_SAFE_NO_PAD.decode(key).ok()?;
+    let digest = digest(&SHA256, &key);
+    Some(URL_SAFE_NO_PAD.encode(digest.as_ref().get(..MARK)?))
 }
 
 pub struct Identity(Ed25519KeyPair);
@@ -81,7 +96,7 @@ pub fn verify(key: &str, purpose: Purpose, what: &[u8], signature: &str) -> bool
 
 #[cfg(test)]
 mod tests {
-    use anyhow::Result;
+    use anyhow::{Context, Result};
 
     use super::*;
 
@@ -99,6 +114,21 @@ mod tests {
         assert!(!verify(&another, Purpose::Hello, b"session", &signed));
         assert!(!verify("not a key", Purpose::Hello, b"session", &signed));
         assert!(Identity::read(b"not a key").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_mark_is_of_its_key_alone_and_written_the_same_way_by_both_sides() -> Result<()> {
+        let key = Identity::make()?.0.public();
+        let marked = mark(&key).context("no mark")?;
+
+        assert_eq!(marked.len(), 16);
+        assert_eq!(mark(&key).as_deref(), Some(marked.as_str()));
+        assert_ne!(mark(&Identity::make()?.0.public()), Some(marked));
+        assert_eq!(mark("not a key"), None);
+        // SHA-256 of thirty-two zero bytes, so that another language can check its own.
+        let zeros = "A".repeat(43);
+        assert_eq!(mark(&zeros).as_deref(), Some("Zmh6rfhivXdsj8GL"));
         Ok(())
     }
 }

@@ -106,6 +106,7 @@ pub(crate) async fn stands(app: &Arc<App>, at: &Place, headers: &HeaderMap) -> R
                 // Now that someone is there to answer, the person is asked.
                 if first {
                     changed(app);
+                    app.core.someone_waits(WAITS);
                     forgotten(app);
                 }
                 arrival = "waiting";

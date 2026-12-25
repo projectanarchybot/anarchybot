@@ -12,7 +12,7 @@ mod ticket;
 pub use frame::{Frame, Kind, MAX_PAYLOAD};
 pub use line::{Event, Limits, Line, run};
 pub use message::{Message, Refusal};
-pub use proof::{Identity, Purpose, verify};
+pub use proof::{Identity, Purpose, mark, verify};
 pub use stream::{INITIAL_WINDOW, Stream};
 pub use ticket::Ticket;
 

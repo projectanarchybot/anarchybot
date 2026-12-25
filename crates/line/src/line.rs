@@ -71,6 +71,8 @@ pub(crate) struct Shared {
     limits: Limits,
     last: AtomicU32,
     closing: AtomicBool,
+    /// The other side opens nothing more: it said goodbye, or closed its end.
+    left: AtomicBool,
     /// Nothing more comes to be written: what waits is, and then the connection ends.
     done: CancellationToken,
     cut: CancellationToken,
@@ -112,19 +114,25 @@ impl Shared {
         self.finish_if_over();
     }
 
-    fn close(&self) {
+    /// Told of the goodbye of the other side.
+    fn leaves(&self) {
+        self.left.store(true, Ordering::Relaxed);
         self.closing.store(true, Ordering::Relaxed);
         self.finish_if_over();
     }
 
+    /// Who said goodbye first goes on writing until the other side has left too, to answer what it
+    /// opened before it heard.
     fn finish_if_over(&self) {
-        if self.closing.load(Ordering::Relaxed) && self.streams().is_empty() {
+        let both = self.closing.load(Ordering::Relaxed) && self.left.load(Ordering::Relaxed);
+        if both && self.streams().is_empty() {
             self.done.cancel();
         }
     }
 
-    /// A connection in the table, which `None` says there is no room for.
-    fn connection(self: &Arc<Self>, id: u32) -> Option<Stream> {
+    /// A connection in the table, which `None` says there is no room for. `announced` is sent for
+    /// it before a goodbye can be, so that nothing is opened after one.
+    fn connection(self: &Arc<Self>, id: u32, announced: Option<Frame>) -> Option<Stream> {
         let flow = Arc::new(Mutex::new(Flow::new(self.window())));
         {
             let mut streams = self.streams();
@@ -135,6 +143,9 @@ impl Shared {
                 Entry::Occupied(_) => return None,
                 Entry::Vacant(place) => place.insert(Arc::clone(&flow)),
             };
+            if let Some(frame) = announced {
+                self.tell(frame);
+            }
         }
         Some(Stream::new(id, flow, Arc::clone(self)))
     }
@@ -170,19 +181,24 @@ impl Line {
     #[must_use]
     pub fn open(&self, visitor: SocketAddr) -> Option<Stream> {
         let id = self.0.last.fetch_add(1, Ordering::Relaxed) + 1;
-        let stream = self.0.connection(id)?;
         let address = visitor.to_string().into_bytes();
-        self.0.tell(Frame::new(Kind::Open, id, address));
+        let stream = self
+            .0
+            .connection(id, Some(Frame::new(Kind::Open, id, address)))?;
         self.0.widen(id);
         Some(stream)
     }
 
     /// Says goodbye: nothing new is opened, and the line ends once what is open does.
     pub fn close(&self) {
-        if !self.0.closing.load(Ordering::Relaxed) {
-            self.say(&Message::Bye {});
+        {
+            // Held so that no connection is announced between the goodbye and what it says.
+            let _streams = self.0.streams();
+            if !self.0.closing.swap(true, Ordering::Relaxed) {
+                self.say(&Message::Bye {});
+            }
         }
-        self.0.close();
+        self.0.finish_if_over();
     }
 
     /// Ends it at once, with all that is open in it.
@@ -221,6 +237,7 @@ where
         limits,
         last: AtomicU32::new(0),
         closing: AtomicBool::new(false),
+        left: AtomicBool::new(false),
         done: CancellationToken::new(),
         cut: CancellationToken::new(),
     });
@@ -229,11 +246,18 @@ where
         let (from, to) = tokio::io::split(io);
         let both = async {
             let mut reading = pin!(read(from, events, &shared));
+            let mut writing = pin!(write(to, told, sent, &shared));
             tokio::select! {
-                ended = &mut reading => ended,
+                // The other side said all and closed: what waits goes out as far as it takes it,
+                // and that it does not is nothing wrong.
+                ended = &mut reading => {
+                    ended?;
+                    let _ = timeout(limits.silence, writing).await;
+                    Ok(())
+                }
                 // All was said: what the other side still has to say is heard before letting go,
                 // or closing could take from it what it has not read.
-                ended = write(to, told, sent, &shared) => match ended {
+                ended = &mut writing => match ended {
                     Ok(()) => reading.await,
                     error => error,
                 },
@@ -274,10 +298,11 @@ async fn read(
             .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
         busy = read >= QUIET;
         if read == 0 {
-            return match line.closing.load(Ordering::Relaxed) {
-                true => Ok(()),
-                false => Err(io::ErrorKind::UnexpectedEof.into()),
-            };
+            if !line.closing.load(Ordering::Relaxed) {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            line.done.cancel();
+            return Ok(());
         }
     }
 }
@@ -291,7 +316,7 @@ async fn take(frame: Frame, events: &mpsc::Sender<Event>, line: &Arc<Shared>) ->
                 .map_err(|_| broken("a message that is not one"))?;
             // Who said goodbye needs none back.
             if message == (Message::Bye {}) {
-                line.close();
+                line.leaves();
             }
             events
                 .send(Event::Said(message))
@@ -306,7 +331,7 @@ async fn take(frame: Frame, events: &mpsc::Sender<Event>, line: &Arc<Shared>) ->
             if flow(frame.stream).is_some() {
                 return Err(broken("a connection opened twice"));
             }
-            let Some(stream) = line.connection(frame.stream) else {
+            let Some(stream) = line.connection(frame.stream, None) else {
                 line.tell(Frame::new(Kind::Reset, frame.stream, Bytes::new()));
                 return Ok(());
             };

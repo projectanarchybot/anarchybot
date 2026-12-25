@@ -14,7 +14,7 @@ use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anarchy_store::{
@@ -49,6 +49,8 @@ const PHONE_TAG: &str = "phone";
 const LASTING: Duration = Duration::from_secs(24 * 60 * 60);
 /// The part of the limit of the month from which the person is told.
 const NEAR_LIMIT: f64 = 0.8;
+/// Pushes of someone at the door that may go in a minute, whatever comes to it.
+const DOOR_A_MINUTE: u32 = 3;
 /// A reminder this long after its time says when it was.
 const LATE: i64 = 5 * 60 * 1000;
 /// Who tells what no agent or routine does.
@@ -134,6 +136,10 @@ pub(crate) enum Happened {
     CameBack { from: i64, to: i64 },
     /// A newer version of this tool did not pass its trial.
     ToolKept(&'static str),
+    /// There is a certificate of the name of this computer that it did not ask for.
+    AnotherMayPretend,
+    /// Someone with a ticket waits at the door of this computer for this long.
+    AtTheDoor(Duration),
     /// Something on the panel of a team left what is usual.
     OutOfUsual {
         name: String,
@@ -198,6 +204,10 @@ enum Kind {
     Reminder,
     /// A bot rings for the person, who marked what it is about.
     Calling,
+    /// Someone may pretend to be this computer.
+    AnotherMayPretend,
+    /// Someone at the door, who waits this long.
+    AtTheDoor(Duration),
     OutOfUsual,
     /// What quiet hours held, told once: how many.
     Held(u32),
@@ -206,7 +216,7 @@ enum Kind {
 impl Kind {
     fn wanted(self, kinds: NoticeKinds) -> bool {
         match self {
-            Self::Request | Self::SignInCall => kinds.requests,
+            Self::Request | Self::SignInCall | Self::AtTheDoor(_) => kinds.requests,
             Self::Answered | Self::Failed | Self::OutOfUsual => kinds.answers,
             Self::RoutineFailed
             | Self::WatchStopped
@@ -226,8 +236,9 @@ impl Kind {
             | Self::ToolKept
             | Self::UpdateWaiting => kinds.limit,
             Self::Reminder | Self::Leaving(_) => kinds.reminders,
-            // Each of them was wanted when it was held, and a call by who marked it.
-            Self::Held(_) | Self::Calling => true,
+            // Each of them was wanted when it was held, a call by who marked it, and no
+            // choice hides that someone may pretend to be this computer.
+            Self::Held(_) | Self::Calling | Self::AnotherMayPretend => true,
         }
     }
 
@@ -353,6 +364,10 @@ impl Notice {
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
             (None, Kind::Leaving(_)) => ("leaving".to_owned(), "#/configuracoes/backup".to_owned()),
             (None, Kind::Calling) => ("calling".to_owned(), "#/".to_owned()),
+            (None, Kind::AnotherMayPretend) => {
+                ("pretender".to_owned(), "#/configuracoes/lugar".to_owned())
+            }
+            (None, Kind::AtTheDoor(_)) => ("door".to_owned(), "#/".to_owned()),
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::SignInEnded) => ("store".to_owned(), "#/prontos".to_owned()),
             (None, Kind::UpdateWaiting) => ("program".to_owned(), "#/configuracoes".to_owned()),
@@ -426,6 +441,8 @@ pub(crate) struct Notices {
     chats: Mutex<chats::State>,
     /// How much each person wrote in the chats lately.
     heard: Limit,
+    /// How much someone at the door was told of lately.
+    door: Limit,
     /// Held while what WhatsApp sent is done.
     incoming: tokio::sync::Mutex<()>,
     /// Held while a message of a chat is waited for and queued, and while a wait is settled: an
@@ -457,6 +474,7 @@ impl Notices {
             viewing: Mutex::default(),
             chats: Mutex::default(),
             heard: Limit::new(HEARD_A_MINUTE),
+            door: Limit::new(DOOR_A_MINUTE),
             incoming: tokio::sync::Mutex::default(),
             settling: tokio::sync::Mutex::default(),
             rewired: Default::default(),
@@ -670,6 +688,12 @@ impl Inner {
                 };
                 Notice::of(kind, PROGRAM)
             }
+            Happened::AnotherMayPretend => Notice {
+                person: Some(PersonId::owner()),
+                ..Notice::of(Kind::AnotherMayPretend, PROGRAM)
+            },
+            // Only to the phone: the question is on the screens already.
+            Happened::AtTheDoor(waits) => return self.push_door(waits).await,
             Happened::DiskFilling => Notice::of(Kind::DiskFilling, PROGRAM),
             Happened::SignInEnded { name, person } => Notice {
                 person: Some(person),
@@ -741,6 +765,23 @@ impl Inner {
     ) -> Result<(), CoreError> {
         let notice = Notice::of(Kind::Calling, self.agent_name(agent_id).await?);
         self.push(&notice, false, Some(person)).await
+    }
+
+    /// Tells the browsers of the owner that someone waits at the door, and nothing of who.
+    async fn push_door(self: &Arc<Self>, waits: Duration) -> Result<(), CoreError> {
+        // A stranger with tickets does not fill the phone.
+        if self.notices.door.admit("door", Instant::now()).is_err() {
+            return Ok(());
+        }
+        let notice = Notice {
+            person: Some(PersonId::owner()),
+            ..Notice::of(Kind::AtTheDoor(waits), PROGRAM)
+        };
+        let preferences = self.store.notice_preferences().await?;
+        if notice.kind.wanted(preferences.push) {
+            self.push(&notice, preferences.with_text, None).await?;
+        }
+        Ok(())
     }
 
     /// Sends a notice by every way it is wanted by, besides the chats that already got what it
@@ -825,8 +866,10 @@ impl Inner {
         person: PersonId,
         way: &'static str,
     ) -> Result<bool, CoreError> {
-        let urgent = matches!(notice.kind, Kind::Request | Kind::SignInCall)
-            || notice.item.as_ref().is_some_and(|item| item.urgent);
+        let urgent = matches!(
+            notice.kind,
+            Kind::Request | Kind::SignInCall | Kind::AtTheDoor(_) | Kind::AnotherMayPretend
+        ) || notice.item.as_ref().is_some_and(|item| item.urgent);
         if urgent {
             return Ok(false);
         }
@@ -946,6 +989,7 @@ impl Inner {
             let topic = topic(&notice.place().0);
             let lasting = match notice.kind {
                 Kind::Request | Kind::SignInCall => self.approval_lifetime,
+                Kind::AtTheDoor(waits) => waits,
                 _ => LASTING,
             };
             self.spawn(async move {
@@ -1100,6 +1144,8 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         }
         Kind::Reminder => words.reminder,
         Kind::Calling => words.calling,
+        Kind::AnotherMayPretend => words.another_may_pretend,
+        Kind::AtTheDoor(_) => words.at_the_door,
         Kind::OutOfUsual => words.out_of_usual,
         Kind::Held(count) => return words.held_back(count),
     };
@@ -1293,6 +1339,38 @@ mod tests {
 
         assert!(said.contains("Marque a caixinha"), "{said}");
         assert!(said.contains("#/navegador/"), "{said}");
+    }
+
+    #[test]
+    fn someone_at_the_door_is_told_with_the_question_of_the_screen_and_no_more() {
+        let notice = Notice::of(Kind::AtTheDoor(Duration::from_secs(300)), PROGRAM);
+
+        let said = payload(&notice, true, Language::Pt);
+
+        assert_eq!(
+            said,
+            serde_json::json!({
+                "title": PROGRAM, "body": "É você entrando?", "tag": "door", "url": "#/",
+            })
+            .to_string()
+        );
+    }
+
+    #[test]
+    fn a_pretender_is_told_with_what_to_do_and_no_choice_hides_it() {
+        let notice = Notice::of(Kind::AnotherMayPretend, PROGRAM);
+        let nothing = NoticeKinds {
+            requests: false,
+            answers: false,
+            routines: false,
+            limit: false,
+            reminders: false,
+        };
+
+        assert!(notice.kind.wanted(nothing));
+        let said = payload(&notice, false, Language::Pt);
+        assert!(said.contains("De fora"), "{said}");
+        assert!(said.contains("#/configuracoes/lugar"), "{said}");
     }
 
     #[test]
