@@ -1,0 +1,31 @@
+name: Meaning
+
+# Of an experiment alone, taken out after it: what looking by meaning would bring and cost.
+on:
+  push:
+    branches: [por-sentido]
+    paths: ['.github/meaning/**', '.github/workflows/meaning.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  weigh:
+    name: Weigh small models
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked --package engine-lab --package anarchy-server
+      - name: What the words find, case by case
+        run: RECALL_DUMP=$PWD/dump.jsonl target/release/measure recall > words.log && tail -n 8 words.log
+      - run: pip install --quiet numpy==2.2.6 onnxruntime==1.22.1 tokenizers==0.21.4
+      - run: python3 .github/meaning/weigh.py fetch
+      - run: python3 .github/meaning/weigh.py score dump.jsonl

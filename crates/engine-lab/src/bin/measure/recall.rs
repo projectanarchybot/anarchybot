@@ -353,7 +353,16 @@ pub(crate) async fn run(fake: &Path) -> Result<()> {
                     keys: keys(&set),
                 };
                 let mut own = Halves::default();
-                for case in &set.messages {
+                // Of the experiment with models alone, taken out with it.
+                let mut dump = std::env::var_os("RECALL_DUMP")
+                    .map(|path| {
+                        std::fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(path)
+                    })
+                    .transpose()?;
+                for (at, case) in set.messages.iter().enumerate() {
                     today.add(case, &briefed);
                     // With nothing held, so that the looking itself is what is judged.
                     let found = asked.looked(case, "").await?;
@@ -368,6 +377,14 @@ pub(crate) async fn run(fake: &Path) -> Result<()> {
                     own.add(case, &found);
                     with_message.add(case, &found);
                     let mut all = asked.looked(case, &told).await?;
+                    if let Some(dump) = &mut dump {
+                        let line = serde_json::json!({
+                            "set": number, "at": at, "apart": case.apart, "text": case.text,
+                            "before": case.before, "expected": case.expected,
+                            "briefed": briefed.keys, "with": found.keys, "told": all.keys,
+                        });
+                        std::io::Write::write_all(dump, format!("{line}\n").as_bytes())?;
+                    }
                     let new: Vec<String> = briefed
                         .keys
                         .iter()
