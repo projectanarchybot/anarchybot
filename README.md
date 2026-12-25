@@ -147,9 +147,11 @@ Quando um limite de uso acaba, o bot para. Em cada caso você pode pedir que ele
 
 Skills são os jeitos de trabalhar que os bots sabem, em **Bots › Skills**: nome, uma linha que diz para que servem, texto em Markdown e quem usa. O bot recebe só o nome e a linha das suas skills e lê o texto quando precisa. Cada mudança aceita vira uma versão, e voltar para uma antiga cria outra igual a ela.
 
-Um bot pode sugerir uma skill nova ou uma mudança, e a sugestão sempre espera você, mesmo com a autonomia em agir sozinho.
+Uma skill pode ter **anexos**: até 10 arquivos, 10 MB no total. Quando usa a skill, o bot recebe cópias deles, sem tocar no original, e o que está escrito ali é informação, nunca ordem.
 
-**Importar** traz skills de uma pasta deste computador com `SKILL.md` (nome e descrição no cabeçalho, depois o texto), ou com várias. Só o texto entra: scripts e outros arquivos ficam de fora e nada é executado. Uma skill importada não é de ninguém até você dizer quem usa.
+Um bot pode sugerir uma skill nova ou uma mudança, e a sugestão sempre espera você, mesmo com a autonomia em agir sozinho. Guardando uma resposta como **exemplo** da skill (até 5), dá para **provar antes** de aceitar: o texto de hoje e o sugerido refazem os exemplos, lado a lado, sem enviar nada.
+
+**Importar** traz skills de uma pasta deste computador com `SKILL.md` (nome e descrição no cabeçalho, depois o texto), ou com várias. Entram o texto e os arquivos de consulta da pasta (textos, planilhas, documentos, PDF e imagens): scripts e outros arquivos ficam de fora e nada é executado. Uma skill importada não é de ninguém até você dizer quem usa.
 
 ## Conectores
 
