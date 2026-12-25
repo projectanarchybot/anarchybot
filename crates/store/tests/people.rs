@@ -180,7 +180,8 @@ async fn who_leaves_takes_their_rules_of_the_mail_and_who_was_told_when_they_are
         .set_free_busy(owner.clone(), bia.clone(), true)
         .await?;
     assert_eq!(store.mail_rules(bia.clone()).await?, [rule]);
-    assert_eq!(store.free_busy_viewers(bia.clone()).await?, [owner.clone()]);
+    let viewers = store.free_busy_viewers(bia.clone()).await?;
+    assert_eq!(viewers, std::slice::from_ref(&owner));
 
     store.remove_person(bia.clone(), 101).await?;
     assert!(store.mail_rules(bia.clone()).await?.is_empty());
