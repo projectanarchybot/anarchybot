@@ -165,7 +165,7 @@ private fun AssistantCard(activity: MainActivity) {
     var chosen by remember { mutableStateOf(false) }
     // Looked at again when the person comes back from the page of Android. Not told by the focus of
     // the window: nothing is composed while the screen is away, so it would be seen as never lost.
-    LifecycleResumeEffect(activity) {
+    LifecycleResumeEffect(Unit) {
         chosen = VoiceInteractionService.isActiveService(activity, ComponentName(activity, AssistService::class.java))
         onPauseOrDispose {}
     }
