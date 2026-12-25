@@ -51,13 +51,20 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
     drop(owner);
     let mut asking = JoinSet::new();
     for page in pages {
-        asking.spawn(using(page, end));
+        asking.spawn(using(page, started));
     }
     sleep(LASTING / 2).await;
     let halfway = resident();
     let mut waits = Vec::new();
+    // How many took too long, by the ten seconds they were asked in.
+    let mut slow = [0; 7];
     while let Some(page) = asking.join_next().await {
-        waits.extend(page??);
+        for (asked, wait) in page?? {
+            waits.push(wait);
+            if wait > limit {
+                slow[usize::try_from(asked.as_secs() / 10)?.min(6)] += 1;
+            }
+        }
     }
     let grew = resident().saturating_sub(halfway);
     let mut answered = Vec::with_capacity(BOTS);
@@ -85,6 +92,7 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
         waits.len()
     );
     println!("load: grew {} MB in the second half", grew >> 20);
+    println!("load: above the limit, by ten seconds {slow:?}");
     super::report_percentiles("load: a small command", &waits, &[50, 95, 99])?;
     ensure!(grew <= GROWTH, "the memory keeps growing");
     ensure!(p99 <= limit, "p99 of {p99:?} is above {limit:?}");
@@ -114,13 +122,13 @@ async fn open_pages(owner: &mut Browser) -> Result<Vec<Browser>> {
     Ok(pages)
 }
 
-/// Asks one small thing a second, reading all the time, and returns how long each took.
-async fn using(mut page: Browser, end: Instant) -> Result<Vec<Duration>> {
+/// Asks one small thing a second, reading all the time, and returns when and how long each took.
+async fn using(mut page: Browser, started: Instant) -> Result<Vec<(Duration, Duration)>> {
     let mut waits = Vec::new();
-    while Instant::now() < end {
+    while started.elapsed() < LASTING {
         let asked = Instant::now();
         timeout(PATIENCE, page.done(json!({"type": "rules"}))).await??;
-        waits.push(asked.elapsed());
+        waits.push((asked - started, asked.elapsed()));
         while let Ok(frame) = timeout_at((asked + EVERY).into(), page.frame()).await {
             frame?;
         }
