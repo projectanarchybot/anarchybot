@@ -349,9 +349,9 @@ async fn an_address_the_list_moved_is_only_taken_when_the_person_enters_again() 
         shop.team.core.store_listing(&still),
         Some(StoreListing::Moved)
     );
-    // Entering again takes it to the new one, which nothing answers here.
+    // Entering again asks the new one, which nothing answers here: the account is not lost to it.
     assert!(link(&shop.team, &owner, false).await.is_err());
-    let moved = kept(shop.team.core.connectors().await?)?;
-    assert_eq!(moved.address, "https://moved.invalid/mcp");
+    let after = kept(shop.team.core.connectors().await?)?;
+    assert_eq!(after.address, before.address);
     Ok(())
 }
