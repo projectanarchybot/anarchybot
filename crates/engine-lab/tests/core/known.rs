@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use anarchy_core::SpokenLanguage;
-use anarchy_store::{Fact, Learned, PersonId, ProjectId, Sight, TidyEvery, Verdict};
+use anarchy_store::{Fact, Filters, Learned, PersonId, ProjectId, Sight, TidyEvery, Verdict};
 use anyhow::Context;
 use serde_json::json;
 
@@ -252,7 +252,7 @@ async fn a_conversation_that_keeps_nothing_leaves_no_trace() -> Result<()> {
 
     assert!(
         team.core
-            .search(secret, None, Some(PersonId::owner()))
+            .search(secret, None, Some(PersonId::owner()), Filters::default())
             .await?
             .is_empty()
     );
