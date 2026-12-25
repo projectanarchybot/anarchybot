@@ -117,6 +117,7 @@ text_ids!(
     CalendarId,
     MailAccountId,
     MailDraftId,
+    MailRuleId,
     WaitId,
     FileId,
     MeetingId,

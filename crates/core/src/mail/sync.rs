@@ -12,7 +12,7 @@ use anarchy_store::{
 use anarchy_tools::{Criterion, MailBytes};
 use jiff::Timestamp;
 
-use super::reading::{INBOX, Place, Reference, headers};
+use super::reading::{INBOX, MOST_BYTES, Place, Reference, headers};
 use crate::{
     CoreError, Event, Inner,
     items::{ItemInput, schedule},
@@ -30,15 +30,22 @@ const MOST_PAST: usize = 500;
 /// Characters of the title of a reminder.
 const TITLE: usize = 200;
 
-/// What an automation is told of a message.
-fn told(account: &MailAccount, uid_validity: u32, message: &MailBytes) -> (MailNews, Vec<String>) {
-    let read = headers(&message.bytes);
-    let reference = Reference {
+fn in_inbox(account: &MailAccount, uid_validity: u32, uid: u32) -> Reference {
+    Reference {
         account: account.id.to_string(),
         place: Place::Inbox,
         uid_validity,
-        uid: message.uid,
-    };
+        uid,
+    }
+}
+
+/// What an automation is told of a message.
+fn told(
+    account: &MailAccount,
+    reference: &Reference,
+    message: &MailBytes,
+) -> (MailNews, Vec<String>) {
+    let read = headers(&message.bytes);
     let data = fields([
         ("from", read.from.written()),
         ("subject", read.subject),
@@ -75,7 +82,8 @@ impl Inner {
             let found = session.headers(newest).await.map_err(super::refused)?;
             session.done(self);
             for message in &found {
-                let (news, _) = told(&account, selected.uid_validity, message);
+                let reference = in_inbox(&account, selected.uid_validity, message.uid);
+                let (news, _) = told(&account, &reference, message);
                 let at = headers(&message.bytes).at;
                 // The server looks by days; the moment is looked at here.
                 if at >= from {
@@ -89,8 +97,14 @@ impl Inner {
     /// What is new in the inbox since the last look. Nothing is news at the first one, nor when
     /// the server numbers the messages again.
     async fn look(self: &Arc<Self>, account: &MailAccount) -> Result<MailLook, CoreError> {
+        let rules = self.store.mail_rules(account.person_id.clone()).await?;
+        let answered = self.store.invites_any(account.person_id.clone()).await?;
         let mut session = self.session(account).await?;
-        let selected = session.select(INBOX, false).await.map_err(super::refused)?;
+        let change = !rules.is_empty();
+        let selected = session
+            .select(INBOX, change)
+            .await
+            .map_err(super::refused)?;
         let last = account
             .last_uid
             .filter(|_| account.uid_validity == Some(selected.uid_validity));
@@ -107,12 +121,31 @@ impl Inner {
             let newest = &uids[uids.len().saturating_sub(MOST_NEW)..];
             let found = session.headers(newest).await.map_err(super::refused)?;
             look.last_uid = uids.last().copied().unwrap_or(last).max(look.last_uid);
+            let mut replies = Vec::new();
+            if answered {
+                for message in &found {
+                    if self.may_answer_invite(message) {
+                        let whole = session.message(message.uid, MOST_BYTES).await;
+                        replies.extend(whole.map_err(super::refused)?);
+                    }
+                }
+            }
+            let moved = self.separate(account, &mut session, &rules, last).await;
             for message in &found {
-                let (news, answered) = told(account, selected.uid_validity, message);
+                let reference = moved.get(&message.uid).cloned();
+                let reference = reference
+                    .unwrap_or_else(|| in_inbox(account, selected.uid_validity, message.uid));
+                let (news, answered) = told(account, &reference, message);
                 look.unread |= !message.seen;
                 look.news.push(news);
                 look.answered.extend(answered);
             }
+            session.done(self);
+            for reply in replies {
+                self.take_invite_answer(account.person_id.clone(), &reply.bytes)
+                    .await;
+            }
+            return Ok(look);
         }
         session.done(self);
         Ok(look)

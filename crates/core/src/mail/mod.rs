@@ -4,10 +4,13 @@
 mod arriving;
 mod compose;
 mod drafts;
+mod folders;
 mod machine;
 mod outbox;
 mod reading;
 mod received;
+mod replies;
+mod rules;
 mod sorting;
 mod sync;
 pub(crate) mod tools;
@@ -31,9 +34,13 @@ use zeroize::Zeroizing;
 use crate::{Core, CoreError, Event, Inner, named, vault::Secret};
 
 pub(crate) use arriving::InboxEnd;
+pub(crate) use compose::{Letter, Mailbox, mailbox, plain_address};
 pub use drafts::DraftInput;
+pub use folders::{MailFolder, MailFolders};
+pub(crate) use reading::parser;
 pub use reading::{Contact, MailHead, MailList, MailMessage};
 pub use received::MailFile;
+pub use rules::{RuleInput, RuleShown};
 
 /// How long a connection that is not used is kept.
 const IDLE: Duration = Duration::from_secs(30);
@@ -332,7 +339,7 @@ impl Inner {
     }
 
     /// The accounts of a person, or the one they name by its id or name.
-    async fn mail_accounts_of(
+    pub(crate) async fn mail_accounts_of(
         &self,
         person: PersonId,
         named: Option<&str>,

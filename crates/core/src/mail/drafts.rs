@@ -93,6 +93,7 @@ pub(super) fn letter(account: &MailAccount, draft: &MailDraft) -> Result<Letter,
             .iter()
             .map(|file| (file.name.clone(), file.bytes))
             .collect(),
+        calendar: None,
     })
 }
 
@@ -254,41 +255,9 @@ impl Inner {
         let files = self.store.mail_file_contents(draft.id.clone()).await;
         let files = files.map_err(|error| refusing(error.into()))?;
         let recipients = letter.recipients();
-        let from = letter.from.address.clone();
-        let domain = from.rsplit_once('@').map_or("", |(_, one)| one);
-        let message_id = format!("{}@{domain}", uuid::Uuid::new_v4().simple());
-        let (zone, _) = self
-            .zone_of(Some(person.clone()))
-            .await
-            .map_err(|error| refusing(error.into()))?;
-        let at = now();
-        let zoned = Timestamp::from_millisecond(at)
-            .unwrap_or_default()
-            .to_zoned_datetime(zone);
-        let message = letter.message(&message_id, &zoned, &files);
+        let message_id = self.post(&account, &letter, &files).await?;
         let name = letter.to.first().map(|one| one.name.clone());
-        let key = self.mail_key(&account).await.map_err(refusing)?;
-        let envelope = Envelope {
-            from: &from,
-            to: &recipients,
-            message: Some(&message),
-        };
-        let smtp = endpoint(&account.smtp);
-        let sent = submit(&smtp, self.mail.public_only, &key, Some(envelope)).await;
-        if let Err(error) = sent {
-            let why = match error {
-                MailError::Unreachable => "offline",
-                MailError::Unsure => "unsure",
-                _ => "refused",
-            };
-            return Err((why, refused(error)));
-        }
-        if !keeps_sent(&account.smtp.host)
-            && let Err(error) = self.keep_sent(&account, &message).await
-        {
-            // It went all the same.
-            log("could not keep a copy of what was sent", &error);
-        }
+        let at = now();
         // What this one chases is waited for through it from now on, or not at all.
         if let Some(chased) = draft.in_reply_to.clone() {
             let chased = self
@@ -316,6 +285,52 @@ impl Inner {
         Ok(())
     }
 
+    /// Hands a letter to the server of the account and keeps a copy among what was sent, and
+    /// returns the name it went with. What failed says whether it may have gone.
+    pub(crate) async fn post(
+        self: &Arc<Self>,
+        account: &MailAccount,
+        letter: &Letter,
+        files: &[(String, Vec<u8>)],
+    ) -> Result<String, (&'static str, CoreError)> {
+        let refusing = |error: CoreError| ("refused", error);
+        let from = letter.from.address.clone();
+        let domain = from.rsplit_once('@').map_or("", |(_, one)| one);
+        let message_id = format!("{}@{domain}", uuid::Uuid::new_v4().simple());
+        let (zone, _) = self
+            .zone_of(Some(account.person_id.clone()))
+            .await
+            .map_err(|error| refusing(error.into()))?;
+        let zoned = Timestamp::from_millisecond(now())
+            .unwrap_or_default()
+            .to_zoned_datetime(zone);
+        let message = letter.message(&message_id, &zoned, files);
+        let recipients = letter.recipients();
+        let key = self.mail_key(account).await.map_err(refusing)?;
+        let envelope = Envelope {
+            from: &from,
+            to: &recipients,
+            message: Some(&message),
+        };
+        let smtp = endpoint(&account.smtp);
+        let sent = submit(&smtp, self.mail.public_only, &key, Some(envelope)).await;
+        if let Err(error) = sent {
+            let why = match error {
+                MailError::Unreachable => "offline",
+                MailError::Unsure => "unsure",
+                _ => "refused",
+            };
+            return Err((why, refused(error)));
+        }
+        if !keeps_sent(&account.smtp.host)
+            && let Err(error) = self.keep_sent(account, &message).await
+        {
+            // It went all the same.
+            log("could not keep a copy of what was sent", &error);
+        }
+        Ok(message_id)
+    }
+
     /// The account a draft goes from and the message it is, when it can be sent at all.
     pub(super) async fn ready_to_send(
         &self,
@@ -338,7 +353,7 @@ impl Inner {
     ) -> Result<(), CoreError> {
         let mut session = self.session(account).await?;
         let imap: &mut Imap = &mut session;
-        let folder = name_of_place(imap, Place::Sent).await?;
+        let folder = name_of_place(imap, &Place::Sent).await?;
         imap.append(&folder, message.as_bytes())
             .await
             .map_err(refused)?;

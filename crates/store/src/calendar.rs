@@ -226,6 +226,28 @@ impl Store {
         .await
     }
 
+    /// The object of this name in a calendar of the person.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person has no such object.
+    pub async fn calendar_object_at(
+        &self,
+        person: PersonId,
+        source: CalendarId,
+        href: String,
+    ) -> Result<KeptObject, StoreError> {
+        self.read(move |connection| {
+            let sql = format!("{KEPT} AND o.source_id = ?2 AND o.href = ?3");
+            connection
+                .prepare_cached(&sql)?
+                .query_row(params![person, source, href], kept_of)
+                .optional()?
+                .ok_or(StoreError::NotFound("event"))
+        })
+        .await
+    }
+
     /// Writes what changed in a calendar, noting what is news for the automations. A look that
     /// found nothing different writes nothing.
     ///

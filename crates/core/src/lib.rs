@@ -207,7 +207,9 @@ pub use attachments::{LARGEST_FILE, Upload};
 pub use backgrounds::MOST_PHOTO;
 pub use botfile::{BotSource, FileProblem, Warnings};
 pub use browsers::Who;
-pub use calendar::{Agenda, CalendarEvent, CalendarSummary, EventInput, NewCalendar};
+pub use calendar::{
+    Agenda, Busy, CalendarEvent, CalendarSummary, EventInput, FreeBusyChoices, Guest, NewCalendar,
+};
 pub use calls::{
     CallControl, CallEnd, CallNews, CallState, CallTimes, Caller, Ongoing, Phone, Ringing, Spoken,
 };
@@ -239,8 +241,8 @@ pub use listening::{ListenKind, Listened, ListenedGroup};
 pub use live_pages::Visit;
 pub use long::Offer;
 pub use mail::{
-    Contact, DraftInput, MailAccountSummary, MailFile, MailHead, MailList, MailMessage,
-    NewMailAccount,
+    Contact, DraftInput, MailAccountSummary, MailFile, MailFolder, MailFolders, MailHead, MailList,
+    MailMessage, NewMailAccount, RuleInput, RuleShown,
 };
 pub use models::{Models, Offers};
 pub use notices::{BotStatus, Most, NoticeStatus, WhatsappStatus};

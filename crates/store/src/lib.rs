@@ -59,6 +59,7 @@ mod fuzzy;
 mod general;
 mod going_back;
 mod groups;
+mod guests;
 mod health;
 mod hidden_words;
 mod items;
@@ -72,6 +73,7 @@ mod logins;
 mod long;
 mod mail;
 mod mail_outbox;
+mod mail_rules;
 mod meetings;
 mod memory;
 mod mending;
@@ -234,6 +236,7 @@ pub use mail::{
     MailAccount, MailAwaited, MailDraft, MailDraftFile, MailHeld, MailLook, MailMove, MailNews,
     MailServer,
 };
+pub use mail_rules::MailRule;
 pub use meetings::{
     Agreed, AgreedState, Confirmed, Meeting, MeetingBot, MeetingBrief, MeetingEdit, MeetingPoint,
     MeetingStart, MeetingTopic, NewMeeting, NewPoint, NewTopic, Noted, NotedPoint, Noting,
@@ -306,15 +309,15 @@ pub use types::{
     ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every, Exact, ExampleId,
     FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind, FlowId, FlowRunId, FolderId,
     Gather, GroupId, Guard, InitialColor, Interrupted, InvalidId, InvitationId, ItemId, Language,
-    Late, Learned, LearnedState, Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner,
-    MeetingId, MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay,
-    OffReason, Often, Page, PageId, PersonId, Persona, Place, PlaceId, PointKind, Priority,
-    Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyText,
-    ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom,
-    ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId,
-    SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject,
-    SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState,
-    Usage, Versions, Voice, WaitId, Why,
+    Late, Learned, LearnedState, Line, LivePageId, MadeFile, MailAccountId, MailDraftId,
+    MailRuleId, Manner, MeetingId, MeetingPart, MeetingState, Message, MessageId, NewMessage,
+    NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona, Place, PlaceId,
+    PointKind, Priority, Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId,
+    ReadyText, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, Scene, Scheduled,
+    SecretId, SentFrom, ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind,
+    SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind,
+    StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId,
+    TurnResult, TurnState, Usage, Versions, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

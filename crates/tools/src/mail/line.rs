@@ -17,7 +17,8 @@ use crate::{
 
 /// For one line or piece.
 const PATIENCE: Duration = Duration::from_secs(20);
-const LONGEST_LINE: u64 = 64 * 1024;
+/// A search of a large folder answers in one line.
+const LONGEST_LINE: u64 = 2 * 1024 * 1024;
 
 pub(super) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
 

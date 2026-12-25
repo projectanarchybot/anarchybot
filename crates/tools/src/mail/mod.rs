@@ -10,7 +10,7 @@ mod providers;
 mod smtp;
 mod structure;
 
-pub use imap::{Criterion, Folder, Imap, Message, Selected};
+pub use imap::{Counted, Criterion, Folder, Imap, Message, Selected};
 pub use providers::{keeps_sent, known_servers};
 pub use smtp::{Envelope, submit};
 pub use structure::Part;

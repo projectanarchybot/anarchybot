@@ -474,6 +474,17 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::LivePages
         | Command::MailAccounts
         | Command::MailAwaited
+        | Command::MailFolders { .. }
+        | Command::StarMail { .. }
+        | Command::MailRules
+        | Command::TryMailRule { .. }
+        | Command::SaveMailRule { .. }
+        | Command::RemoveMailRule { .. }
+        | Command::MailReplies { .. }
+        | Command::InviteToEvent { .. }
+        | Command::FreeBusyChoices
+        | Command::SetFreeBusy { .. }
+        | Command::FreeBusy { .. }
         | Command::MailDrafts
         | Command::MailList { .. }
         | Command::MailMessage { .. }
@@ -789,6 +800,10 @@ mod tests {
         "undoItem",
         "revealItemField",
         "removeCalendar",
+        "inviteToEvent",
+        "starMail",
+        "removeMailRule",
+        "mailReplies",
         "removeMailAccount",
         "mailMessage",
         "removeMailDraft",
@@ -857,6 +872,9 @@ mod tests {
         "automationRuns",
         "undoRun",
         "removePlace",
+        // Of a person of the house, whom the core asks whether they let the asker know.
+        "freeBusy",
+        "setFreeBusy",
         // Made anew.
         "createAgent",
         "addBot",
