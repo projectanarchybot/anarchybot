@@ -1,5 +1,5 @@
 /** What each browser chooses for itself. `public/theme.js` reads it before the first paint. */
-import type { Appearance, Look } from './protocol'
+import type { Appearance, BackgroundWay, Look } from './protocol'
 import { remembered } from './storage'
 
 export type Theme = Look['theme']
@@ -11,6 +11,7 @@ declare global {
     /** From `public/theme.js`. */
     showTheme(theme: Theme): void
     showLetters(letters: Letters): void
+    showBackdrop(look: { tone: 'dark' | 'light' | 'plain'; way: BackgroundWay; color?: string; end?: string; ink?: string }): void
     language: Language
   }
 }

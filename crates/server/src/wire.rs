@@ -16,22 +16,22 @@ use anarchy_core::{
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
     ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation,
-    AutomationId, AutomationPlan, Batch, BatchId, BotLimits, BotUsers, BrowserId, BrowserProfile,
-    CalendarId, Call, CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
-    ConversationId, Deed, Document, Engine, ExampleId, Fact, FactSubject, FileList, Finding,
-    FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found,
-    Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount,
-    Language, Linked, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
-    MailAwaited, MailDraft, MailDraftId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
-    MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
-    MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail,
-    PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName, Persona,
-    PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet,
-    Quote, Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry,
-    SecretId, Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft,
-    SkillExample, SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
-    Watched,
+    AutomationId, AutomationPlan, Background, BackgroundChoice, Batch, BatchId, BotLimits,
+    BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
+    ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, ExampleId, Fact,
+    FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion,
+    FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item,
+    ItemChange, ItemId, KeptServer, KindCount, Language, Linked, ListChange, LivePage, LivePageId,
+    LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, MarkedPlace, Meeting,
+    MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode,
+    ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
+    NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId, PageVersion,
+    PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId, Profile,
+    ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine,
+    RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, Shape, Share, ShelfChange,
+    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding,
+    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork,
+    TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -829,6 +829,9 @@ pub(crate) enum Command {
         agent_id: AgentId,
         folder_id: Option<FolderId>,
     },
+    /// How whoever asks wants the background of their menu.
+    SetBackground(BackgroundChoice),
+    RemoveBackgroundPhoto,
     /// The menu a browser already had, taken when whoever asks has none here.
     StartMenu {
         keys: Vec<String>,
@@ -1646,6 +1649,11 @@ pub(crate) enum Notice<'a> {
     /// The order of whoever the tab is: sent as it opens, and again when it changes.
     Arranged {
         order: &'a Arrangement,
+    },
+    /// The background of the menu of whoever the tab is: sent as it opens, and again when it
+    /// changes.
+    Background {
+        background: &'a Background,
     },
     /// How the calls of whoever the tab is stand: sent as it opens, and again when they change.
     Phone {
@@ -2962,6 +2970,7 @@ impl Change {
             | Event::Connectors
             | Event::Tables
             | Event::Arranged { .. }
+            | Event::Background { .. }
             | Event::Phone { .. }
             | Event::Appearance { .. } => return None,
             Event::Pins {

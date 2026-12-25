@@ -7,12 +7,13 @@
   import { refuseStrayFiles } from './lib/files'
   import { arrived, fetchRest, later, lazy } from './lib/lazy'
   import { panelPart } from './panels/load'
+  import { folded } from './lib/menu.svelte'
   import { conversationHref } from './lib/route'
   import { remembered } from './lib/storage'
   import { t } from './lib/texts'
   import { appOfPage } from './lib/apps'
-  import AppBar from './shell/AppBar.svelte'
-  import Contacts from './shell/Contacts.svelte'
+  import Menu from './shell/Menu.svelte'
+  import { backdrop } from './shell/parts'
   import Ongoing from './shell/Ongoing.svelte'
   import Logo from './ui/Logo.svelte'
 
@@ -30,6 +31,10 @@
   // Only for a new server, and until there is a bot.
   const preparing = lazy(() => import('./preparing/Preparing.svelte'))
   const firstBot = lazy(() => import('./preparing/FirstBot.svelte'))
+
+  // The menu folded, and on a phone the screen of the conversations: each only where it shows.
+  const appBar = lazy(() => import('./shell/AppBar.svelte'))
+  const conversations = lazy(() => import('./shell/Conversations.svelte'))
 
   // Not needed to show the first screen.
   const agentsPage = later(() => import('./agents/AgentsPage.svelte'))
@@ -121,12 +126,12 @@
   let visible = $state(document.visibilityState === 'visible')
   $effect(() => app.watching(visible ? app.currentId : undefined))
 
-  /** The pages that show whom to talk to beside them. */
+  /** The pages of a conversation, which is what their title names. */
   const talking = $derived(
     ['home', 'share', 'chats', 'conversation', 'browser', 'folder', 'subjects', 'pins', 'tables', 'table'].includes(app.route.page) ||
       (app.route.page === 'agents' && !app.advanced),
   )
-  /** On a phone the contacts are a screen of their own. */
+  /** On a phone the conversations are a screen of their own. */
   const listing = $derived(narrow.current && app.route.page === 'chats')
   const title = $derived.by(() => {
     if (app.route.page === 'settings') return t.settings
@@ -236,12 +241,23 @@
   {:else if starting}
     {#await firstBot() then { default: FirstBot }}<FirstBot {workspace} />{/await}
   {:else if listing}
-    <Contacts {workspace} />
+    {#await conversations() then { default: Conversations }}<Conversations {workspace} />{/await}
   {:else}
-    <div class="flex h-full gap-3 mid:p-3">
+    <div class="relative isolate flex h-full gap-3 mid:p-3">
+      {#if app.route.page === 'home' || app.route.page === 'share'}
+        {#await backdrop() then { default: Backdrop }}<Backdrop place="behind" />{/await}
+      {/if}
       {#if !narrow.current}
-        <AppBar />
-        {#if talking}<Contacts {workspace} />{/if}
+        {#if folded(talking)}
+          <!-- The room of the bar is kept while it comes. -->
+          {#await appBar()}
+            <div class="w-21 flex-none"></div>
+          {:then { default: AppBar }}
+            <AppBar />
+          {/await}
+        {:else}
+          <Menu {workspace} />
+        {/if}
       {/if}
       {#if app.route.page === 'home' || app.route.page === 'share'}
         {#await homePage() then { default: HomePage }}<HomePage {workspace} />{/await}

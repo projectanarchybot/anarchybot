@@ -18,6 +18,7 @@ mod attachments;
 mod audience;
 mod automations;
 mod away;
+mod backgrounds;
 mod backup;
 mod board;
 mod bot_browser;
@@ -152,6 +153,7 @@ pub use automations::{
     PRICE_UNDER, PastEntry, PastVerdict, Pending, RunBack, RunEntry, RunSpan, SPENT_OVER, TELEGRAM,
     Taken, Tally, Timed, UNDER, item_data,
 };
+pub use backgrounds::{Background, BackgroundChoice, BackgroundPhoto};
 pub use backup::{Backup, back_up, backups, restore};
 pub use board::Start;
 pub use bot_browser::{BrowserProfile, Taught};
@@ -270,20 +272,20 @@ pub use turns::{ASK_AFTER_MS, Next};
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, AnswerTimes, Answered, Approval,
     ApprovalId, AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind,
-    Audience, AutomationId, AutomationState, Autonomy, BatchId, BatchState, Before, BotTableId,
-    BrowserId, CalendarId, CalendarKind, CallId, Care, Cause, Ceiling, Changed, Chosen, Color,
-    ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST,
-    Down, Engine, Errand, Every, Exact, ExampleId, FactSubject, Failure, FailureKind, FileId,
-    FindingId, FindingKind, FlowId, FlowRunId, FolderId, Gather, GroupId, Guard, Interrupted,
-    InvalidId, InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, LivePageId,
-    MadeFile, MailAccountId, MailDraftId, Manner, MeetingId, MeetingPart, MeetingState, Message,
-    MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona,
-    Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId, ProposalId,
-    Proposed, ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId,
-    Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId, SourceError,
-    SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy,
-    Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
-    Voice, WaitId, Why,
+    Audience, AutomationId, AutomationState, Autonomy, BackgroundWay, BatchId, BatchState, Before,
+    BotTableId, BrowserId, CalendarId, CalendarKind, CallId, Care, Cause, Ceiling, Changed, Chosen,
+    Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy,
+    DEEPEST, Down, Engine, Errand, Every, Exact, ExampleId, FactSubject, Failure, FailureKind,
+    FileId, FindingId, FindingKind, FlowId, FlowRunId, FolderId, Gather, GroupId, Guard,
+    Interrupted, InvalidId, InvitationId, ItemId, Language, Late, Learned, LearnedState, Line,
+    LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId, MeetingPart, MeetingState,
+    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId,
+    Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId,
+    ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState,
+    Scene, SecretId, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon,
+    SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus,
+    Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult,
+    TurnState, Usage, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

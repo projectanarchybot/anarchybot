@@ -7,11 +7,12 @@
   import { roughNow } from '../lib/clock.svelte'
   import type { Agent, Workspace } from '../lib/protocol'
   import { conversationHref, newConversationHref } from '../lib/route'
-  import { STATE_TINTS } from '../lib/state'
   import { t } from '../lib/texts'
   import Bot from '../ui/Bot.svelte'
   import Count from '../ui/Count.svelte'
+  import Dots from '../ui/Dots.svelte'
   import ContactRow from './ContactRow.svelte'
+  import { botShadow } from './parts'
 
   type Props = { workspace: Workspace; agent: Agent; pinned: boolean }
   let { workspace, agent, pinned }: Props = $props()
@@ -21,16 +22,18 @@
   const conversation = $derived(conversationWith(workspace, agent.id))
   const waiting = $derived(workspace.requests.filter((one) => one.agentId === agent.id))
   const working = $derived(atWork(workspace, agent.id))
+  const main = $derived(agent.id === app.assistantId)
+  const role = $derived(agent.role || (main ? t.mainBot : ''))
 
-  /** What it does now, or what it last finished. Its role only where there is nothing to say. */
+  /** What it does now, or what it last finished. */
   const line = $derived.by(() => {
     if (waiting.length === 0 && (agent.pausedUntil ?? 0) > roughNow()) return t.pill.pausedLine(comingAt(agent.pausedUntil!, roughNow()))
-    const idle = state === 'listening' && agent.id === app.assistantId
-    return lineOf(workspace, agent.id, state, idle ? t.askMe : conversation?.title) ?? (agent.role || t.botState[state])
+    const idle = state === 'listening' && main
+    return lineOf(workspace, agent.id, state, idle ? t.askMe : conversation?.title)
   })
-  const when = $derived.by(() => {
+  const hint = $derived.by(() => {
     const at = waiting[0]?.at ?? agent.freeSince
-    return at === undefined ? undefined : since(at, roughNow())
+    return [line ?? t.botState[state], at === undefined ? undefined : since(at, roughNow())].filter(Boolean).join(' · ')
   })
 </script>
 
@@ -38,18 +41,24 @@
   href={conversation ? conversationHref(conversation.id) : newConversationHref(agent.id)}
   current={conversation !== undefined && conversation.id === app.currentId}
   name={agent.name}
-  {when}
-  answering={working !== undefined}
+  {hint}
   unread={app.order.unread?.includes(conversation?.id ?? '')}
   {pinned}
   muted={isMuted(app.order, agent.id, roughNow())}
 >
-  {#snippet lead()}<Bot {agent} size={44} {state} />{/snippet}
-  <span class={['min-w-0 flex-1 truncate text-13', STATE_TINTS[state]]}>
-    <span class="sr-only">{t.botState[state]}.</span>
-    {line}
-  </span>
+  {#snippet lead()}
+    <span class="relative flex flex-none">
+      {#await botShadow() then { default: BotShadow }}<BotShadow {agent} {state} />{/await}
+      <span class="relative flex"><Bot {agent} size={36} {state} /></span>
+    </span>
+  {/snippet}
+  <span class="sr-only">{t.botState[state]}. {line}</span>
   {#if waiting.length > 0}
     <Count value={waiting.length} solid /><span class="sr-only">{t.waitingForYou}</span>
+  {:else if working !== undefined}
+    <span class="flex-none" data-when><Dots size={5} class="py-1 text-green-ink" /></span>
+  {:else}
+    <!-- Gives way to the name, which is what tells one bot from another. -->
+    <span class="max-w-24 min-w-0 shrink-[100] truncate text-13 text-muted" data-when>{role}</span>
   {/if}
 </ContactRow>

@@ -3,7 +3,7 @@
   import type { BotState } from '../lib/state'
 
   /** The six bodies, drawn in a square of 40. */
-  const BODIES: Record<AgentShape, string> = {
+  export const BODIES: Record<AgentShape, string> = {
     petals:
       'M13.5 6.5A6.5 6.5 0 0 1 26.5 6.5A6.5 6.5 0 0 1 34.61 16.67A6.5 6.5 0 0 1 31.71 29.34A6.5 6.5 0 0 1 20 34.98A6.5 6.5 0 0 1 8.29 29.34A6.5 6.5 0 0 1 5.39 16.67A6.5 6.5 0 0 1 13.5 6.5Z',
     arch: 'M0 20A20 20 0 0 1 40 20V31A9 9 0 0 1 31 40H9A9 9 0 0 1 0 31Z',

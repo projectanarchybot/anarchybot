@@ -60,13 +60,15 @@ test('the memory is tidied as often as chosen', async ({ page }) => {
 
 test('what is known is searched, and what faded comes back', async ({ page }) => {
   await open(page)
-  await press(page, 'Buscar')
+  // The menu has a search of its own, of everything.
+  const search = page.getByRole('main').getByRole('button', { name: 'Buscar', exact: true })
+  await search.click()
   await page.getByRole('searchbox', { name: 'Procurar no que os bots sabem' }).fill('amendoim')
   await expect(said(page, 'Théo é seu filho e tem alergia a amendoim')).toBeVisible()
   await expect(said(page, 'Mora em Recife')).toHaveCount(0)
   await page.getByRole('searchbox', { name: 'Procurar no que os bots sabem' }).fill('violao')
   await expect(said(page, 'Queria aprender violão')).toBeVisible()
-  await press(page, 'Buscar')
+  await search.click()
 
   await part(page, 'Esquecidas')
   await press(page, 'Trazer de volta: Queria aprender violão')

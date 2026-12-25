@@ -3,6 +3,7 @@
 mod access;
 mod apps;
 mod attachments;
+mod backgrounds;
 mod backups;
 mod browsing;
 mod calls;

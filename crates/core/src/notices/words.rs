@@ -113,7 +113,7 @@ pub(super) struct Words {
     pub(super) template_language: &'static str,
     pub(super) templates: [(&'static str, &'static str); 2],
     /// The settings a bot shows before changing, each by its key.
-    settings: [(&'static str, &'static str); 32],
+    settings: [(&'static str, &'static str); 33],
     /// The values that are words, each as it is kept.
     values: [(&'static str, &'static str); 15],
     /// Ahead of the name of what something is taken to be before.
@@ -341,6 +341,7 @@ const PT: Words = Words {
         ("theme", "Tema"),
         ("language", "Idioma"),
         ("letters", "Letras"),
+        ("background", "Fundo"),
         ("mode", "Modo"),
         ("notices", "Aviso"),
         ("notice_text", "Texto nos avisos"),
@@ -501,6 +502,7 @@ const EN: Words = Words {
         ("theme", "Theme"),
         ("language", "Language"),
         ("letters", "Letters"),
+        ("background", "Background"),
         ("mode", "Mode"),
         ("notices", "Notice"),
         ("notice_text", "Text in notices"),

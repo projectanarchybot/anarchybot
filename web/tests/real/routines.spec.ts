@@ -57,7 +57,7 @@ test('a routine keeps its three rules after a reload, and what a bot left is can
   await page.getByRole('button', { name: 'Cancelar Ver se o boleto chegou' }).click()
   await expect(left).toHaveCount(0)
   await page.reload()
-  await expect(page.getByRole('link', { name: /Avisos/ })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('link', { name: /Avisos/ })).toBeVisible()
   await expect(left).toHaveCount(0)
   expect(problems).toEqual([])
 })

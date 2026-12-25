@@ -60,7 +60,8 @@ test('the list is narrowed by account and by words', async ({ page }) => {
   await expect(row(page, 'Banco')).toBeVisible()
   await expect(row(page, 'Correios')).toHaveCount(0)
   await press(page, 'Todas')
-  await press(page, 'Buscar')
+  // The menu has a search of its own, of everything.
+  await page.getByRole('main').getByRole('button', { name: 'Buscar', exact: true }).click()
   await page.getByRole('searchbox', { name: 'Buscar na lista' }).fill('fatura')
   await expect(row(page, 'Banco')).toBeVisible()
   await expect(row(page, 'Correios')).toHaveCount(0)

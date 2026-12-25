@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { folded } from './arranged'
 import { keepThirty, limitForDay, openLimit, saveForDay, tightCard } from './tight'
 
 /** The hour of the drawings, a Tuesday. */
@@ -53,6 +54,7 @@ test('the rings at the foot of the bar tell what is least left, and open the win
 })
 
 test('the way to every app stays whole in a low window, with the bar full and the rings under it', async ({ page }) => {
+  await folded(page)
   await page.setViewportSize({ width: 1024, height: 768 })
   await open(page, '/?scene=still#/')
   await expect(page.getByRole('button', { name: 'Codex: chegou no limite' })).toBeInViewport({ ratio: 1 })

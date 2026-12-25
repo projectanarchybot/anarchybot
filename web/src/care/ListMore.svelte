@@ -23,7 +23,7 @@
   ])
 </script>
 
-<!-- What is done to the bots together, beside the way to a new one. -->
-<RowMenu label={t.teamCare.together} size={32} iconSize={17} {items} />
+<!-- The team: what is done to the bots together, beside the way to a new one. -->
+<RowMenu icon="users" label={t.teamCare.together} size={32} iconSize={16} {items} />
 {#if open === 'pause'}<PauseDialog {workspace} onclose={() => (open = undefined)} />{/if}
 {#if open === 'change'}<ChangeDialog {workspace} onclose={() => (open = undefined)} />{/if}

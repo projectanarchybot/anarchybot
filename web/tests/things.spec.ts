@@ -271,7 +271,7 @@ test('on a phone the note opens from the lists, and a list from its line', async
 test('the three apps stay off the bar until the person puts them there', async ({ page }) => {
   await open(page, '#/apps')
   const bar = page.getByRole('navigation', { name: 'Seções' })
-  await expect(bar.getByRole('link', { name: 'Conversas' })).toBeVisible()
+  await expect(bar.getByRole('link', { name: 'Quadro' })).toBeVisible()
   for (const name of ['Dinheiro', 'Listas', 'Saúde']) await expect(bar.getByRole('link', { name })).toHaveCount(0)
   await press(page, 'Arrumar o menu')
   await press(page, 'Pôr Dinheiro no menu')

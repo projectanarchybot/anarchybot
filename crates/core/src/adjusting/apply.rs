@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use anarchy_store::{
     Agent, AgentId, AnswerLength, AutomationId, FlowId, ItemId, MOST_MINUTES, Manner, NoticeKinds,
-    NoticeWay, PersonId, Persona, Quiet, Removable, Routine, RoutineId, RoutineModel, StoreError,
-    When,
+    NoticeWay, PersonId, Persona, Quiet, Removable, Routine, RoutineId, RoutineModel, Scene,
+    StoreError, When,
 };
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -164,6 +164,18 @@ impl Inner {
             Setting::Theme => Current::of(device()?.theme),
             Setting::Language => Current::of(device()?.language),
             Setting::Letters => Current::of(device()?.letters),
+            Setting::Background => {
+                let choice = self.store.background(of.person.clone()).await?.choice;
+                let shown = if choice.plain {
+                    "off"
+                } else {
+                    choice.scene.as_str()
+                };
+                Current {
+                    kept: serde_json::to_value(choice).ok(),
+                    ..Current::of(shown)
+                }
+            }
             Setting::Mode => {
                 let modes = self.store.modes().await?;
                 let advanced = modes
@@ -348,6 +360,23 @@ impl Inner {
                     setting: setting.key(),
                     value,
                 }));
+            }
+            // Undone, the whole choice comes back as it was; asked for, a scene is what stays.
+            Setting::Background => {
+                let choice = match kept {
+                    Some(kept) => serde_json::from_value(kept.clone())
+                        .map_err(|_| CoreError::Invalid("it cannot be given back"))?,
+                    None => {
+                        let mut choice = self.store.background(person.clone()).await?.choice;
+                        choice.plain = value == "off";
+                        if !choice.plain {
+                            choice.scene = read::<Scene>(value)?;
+                            choice.daily = false;
+                        }
+                        choice
+                    }
+                };
+                core.set_background(person, choice).await?;
             }
             Setting::Mode => core.set_advanced(person, value == "complete").await?,
             Setting::Notices => {

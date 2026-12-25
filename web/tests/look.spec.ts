@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import type { Doing, Workspace } from '../src/lib/protocol'
-import { botList, contacts, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
+import { SCENES, type BackgroundWay, type Doing, type Scene, type Workspace } from '../src/lib/protocol'
+import { botList, contacts, folded, groupList, itemOf, lineOf, moreOf, openMore, unfolded } from './arranged'
 import { pictureFillsRoom } from './browserPicture'
+import { changeBackground } from './chooser'
 import { askApart, nameButton, openModels, openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
 import { givenAsDrawn, imitatedPanel } from './extensionPanel'
@@ -945,6 +946,8 @@ const SIZES = [
 function contactScreens(): Screen[] {
   const setup = async (page: Page) => {
     await atDrawingHour(page)
+    // On a tablet the menu may start folded: these are of one where it was opened.
+    await unfolded(page)
     // Seen after what it last finished, so that no bot says it is done, and one folder is shut.
     await page.addInitScript(() => {
       localStorage.setItem('anarchy.seen', JSON.stringify({ since: Date.parse('2026-12-22T09:00:00-03:00'), agents: [] }))
@@ -1492,7 +1495,7 @@ const screens: Screen[] = [
       { name: 'tablet-sobre', path: '', size: tablet, prepare: aboutLoaded },
       { name: 'celular-sobre', path: '', size: phone, prepare: aboutLoaded },
       { name: 'celular-sobre-menu', path: '', size: phone, prepare: rowMenu('Prefere hotel perto da praia') },
-      { name: 'sobre-arrumar', path: '', prepare: pressed('Mais', 'Arrumar a memória') },
+      { name: 'sobre-arrumar', path: '', prepare: pressed(/^Mais$/, 'Arrumar a memória') },
       { name: 'sobre-corrigir', path: '', prepare: correcting },
       { name: 'celular-sobre-corrigir', path: '', size: phone, prepare: correcting },
       { name: 'sobre-trazer', path: '', prepare: pasting },
@@ -1597,7 +1600,14 @@ screens.push(
     { name: 'celular-equipe', path: '#/conversas', size: phone, prepare: (page: Page) => expect(page.getByText('2 bots escondidos')).toBeVisible() },
     { name: 'celular-equipe-pausar', path: '#/conversas', size: phone, prepare: careMenu('Pausar') },
     { name: 'celular-equipe-aposentar', path: '#/agentes/rui', size: phone, prepare: retireDialog },
-  ].map((screen): Screen => ({ ...screen, path: `/?scene=care${screen.path}`, setup: atDrawingHour })),
+  ].map((screen): Screen => ({
+    ...screen,
+    path: `/?scene=care${screen.path}`,
+    setup: async (page) => {
+      await atDrawingHour(page)
+      await screen.setup?.(page)
+    },
+  })),
 )
 
 /** What is inside a conversation and what a bot keeps there, as their drawings show it. */
@@ -1740,6 +1750,38 @@ async function looked(page: Page, name: string, problems: string[], expected?: R
 
   await faultless(page, problems, expected)
 }
+
+/**
+ * The background as this device keeps it until the server says otherwise, by the theme of the
+ * picture, which waits for its scene and for the marks on the menu: both come after the screen.
+ */
+const behindTheMenu = (way: BackgroundWay, scene: Scene) => ({
+  setup: async (page: Page) => {
+    await atDrawingHour(page)
+    await page.addInitScript((kept) => localStorage.setItem('background', kept), JSON.stringify({ way, scene, hour: false, daily: false, plain: false }))
+  },
+  prepare: async (page: Page) => {
+    await expect(page.locator('[data-scene]').first()).toBeAttached()
+    await page.waitForFunction(() => [...document.images].every((one) => one.complete))
+  },
+})
+/** The menu as the boards of its drawings show it: each way, each scene, folded and with no bot. */
+screens.push(
+  ...SCENES.map((scene) => ({ name: `menu-topo-${scene}`, path: '/?scene=day#/', ...behindTheMenu('top', scene) })),
+  { name: 'menu-inteiro-sea', path: '/?scene=day#/', ...behindTheMenu('menu', 'sea') },
+  { name: 'menu-inicio-mountains', path: '/?scene=day#/', ...behindTheMenu('home', 'mountains') },
+  { name: 'celular-menu-conversas', path: '/?scene=day#/conversas', size: phone, ...behindTheMenu('top', 'garden') },
+  { name: 'menu-recolhido', path: '/?scene=day#/', setup: (page: Page) => atDrawingHour(page).then(() => folded(page)) },
+  { name: 'menu-sem-bot', path: '/?scene=nobody#/', ...behindTheMenu('top', 'garden') },
+  {
+    name: 'menu-escolher-fundo',
+    path: '/?scene=day#/configuracoes',
+    setup: atDrawingHour,
+    prepare: async (page: Page) => {
+      await expect(await changeBackground(page)).toBeVisible()
+    },
+  },
+)
 
 /** The automation of the receipts, or the school one, with what is opened over it. */
 const automationOpen = (name: string, ...presses: (string | RegExp)[]) => async (page: Page) => {

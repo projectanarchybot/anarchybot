@@ -65,7 +65,7 @@
     {/if}
     {#if settings}
       <PlaceRow tall {...said(words.notify)}>
-        {#snippet start()}<IconTile icon={more.bell} tone="orange" />{/snippet}
+        {#snippet start()}<IconTile icon="bell" tone="orange" />{/snippet}
         {#snippet end()}<Switch aria-label={words.notify.name} bind:checked={() => telling, tell} />{/snippet}
       </PlaceRow>
     {/if}

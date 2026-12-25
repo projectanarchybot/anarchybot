@@ -51,7 +51,7 @@ test('what the person has is told apart, and an app not linked does not keep a t
   await putReady(dialog, 'Vera')
   await expect(page.getByRole('textbox', { name: 'Nome' })).toHaveValue('Tobias')
   await go(page, '#/prontos')
-  await expect(page.getByRole('listitem').filter({ hasText: 'Contas do mês' })).toContainText('Você já tem')
+  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'Contas do mês' })).toContainText('Você já tem')
   await expect(page.getByRole('button', { name: 'Pôr Contas do mês' })).toHaveCount(0)
   expect(problems).toEqual([])
 })

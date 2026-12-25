@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { openConversation, type Server } from './imitated'
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import { openConversation, Server, showCart, workspace } from './imitated'
 import { said } from './longScene'
 import { composer } from './steer'
 
@@ -46,7 +46,7 @@ const watchTyping = (page: Page) =>
       true,
     )
   })
-const typingOf = (page: Page) => page.evaluate(() => (window as unknown as { typed: number[] }).typed)
+const typingOf = (page: Page) => page.evaluate(() => (window as unknown as { typed: number[] }).typed.splice(0))
 
 /** Reads what the browser counts of the page, by name. */
 async function metrics(page: Page) {
@@ -54,6 +54,13 @@ async function metrics(page: Page) {
   await inspector.send('Performance.enable')
   return async (name: string) =>
     (await inspector.send('Performance.getMetrics')).metrics.find((one) => one.name === name)?.value ?? Number.NaN
+}
+
+/** Follows the frames of the page from now on, and gives what the browser traced when asked. */
+async function traced(browser: Browser, page: Page) {
+  await browser.startTracing(page, { categories: ['-*', 'devtools.timeline', 'disabled-by-default-devtools.timeline.frame'] })
+  return async () =>
+    (JSON.parse((await browser.stopTracing()).toString()) as { traceEvents: { name: string; ts: number; args?: { data?: { message?: string } } }[] }).traceEvents
 }
 
 /** Two frames: what arrived is on screen and in its place, as whoever scrolls sees it. */
@@ -236,6 +243,57 @@ test('a conversation of 5,000 messages opens, scrolls up and is written in witho
   expect(median(typed)).toBeLessThan(SWITCH_MS)
 })
 
+/** What the shadows that turn behind sixty bots of the menu cost while the person types. */
+test('the shadows of sixty bots cost little while typing', async ({ page, browser }) => {
+  test.setTimeout(60_000)
+  const server = await Server.on(page)
+  await page.goto('/#/conversas')
+  // With Nina and Ivo, sixty of them: the one that was removed is in no list.
+  const more = Array.from({ length: 58 }, (_, n) => ({ ...workspace.agents[0]!, id: `bot${n}`, name: `Bot ${n}` }))
+  await server.welcome({ ...workspace, agents: [...workspace.agents, ...more] })
+  await showCart(server, page)
+  await expect(page.locator('.aura')).toHaveCount(60)
+
+  // Every process of the browser, for what turns is put together away from the page's own thread.
+  const inspector = await browser.newBrowserCDPSession()
+  const processor = async () =>
+    (await inspector.send('SystemInfo.getProcessInfo')).processInfo.reduce((sum, one) => sum + one.cpuTime, 0) * 1000
+  const shadows = (shown: boolean) =>
+    page.evaluate((rules) => {
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(rules)
+      document.adoptedStyleSheets = [sheet]
+    }, shown ? '' : '.aura { display: none }')
+  await composer(page).focus()
+  await watchTyping(page)
+
+  const metric = await metrics(page)
+  const without: { work: number; thread: number; key: number; drawn: number; dropped: number }[] = []
+  const withThem: typeof without = []
+  // One after the other, so that what else the machine does falls on both.
+  for (let run = 0; run < 6; run++) {
+    await shadows(run % 2 === 1)
+    await composer(page).fill('')
+    await painted(page)
+    const before = await processor()
+    const busy = await metric('TaskDuration')
+    const stop = await traced(browser, page)
+    await composer(page).pressSequentially('escrevo com os bots ao lado', { delay: 100 })
+    const events = await stop()
+    const work = (await processor()) - before
+    const thread = ((await metric('TaskDuration')) - busy) * 1000
+    const count = (name: string) => events.filter((one) => one.name === name).length
+    ;(run % 2 ? withThem : without).push({ work, thread, key: median(await typingOf(page)), drawn: count('DrawFrame'), dropped: count('DroppedFrame') })
+  }
+  for (const [name, rounds] of [['without the shadows', without], ['with the shadows', withThem]] as const) {
+    const of = (value: (one: (typeof rounds)[number]) => number) => median(rounds.map(value))
+    console.log(
+      `sixty bots ${name}: ${of((one) => one.work).toFixed(0)} ms of processor (${of((one) => one.thread).toFixed(0)} ms of them on the thread of the page), key to frame ${of((one) => one.key).toFixed(1)} ms, frames drawn ${of((one) => one.drawn)}, dropped ${of((one) => one.dropped)}`,
+    )
+  }
+  expect(median(withThem.map((one) => one.key))).toBeLessThan(SWITCH_MS)
+})
+
 /** From the first screen being ready to the whole of it seen, and the frames of the way. */
 test('the opening shows the whole app soon after it is ready', async ({ browser }) => {
   const times: number[] = []
@@ -260,13 +318,11 @@ test('the opening shows the whole app soon after it is ready', async ({ browser 
         return animate.call(this, frames, options)
       }
     })
-    await browser.startTracing(page, { categories: ['-*', 'devtools.timeline', 'disabled-by-default-devtools.timeline.frame'] })
+    const stop = await traced(browser, page)
     await page.goto('/?scene=still#/conversas')
     const opened = await page.waitForFunction(() => (window as unknown as { opened?: number }).opened)
     times.push((await opened.jsonValue())!)
-    const { traceEvents } = JSON.parse((await browser.stopTracing()).toString()) as {
-      traceEvents: { name: string; ts: number; args?: { data?: { message?: string } } }[]
-    }
+    const traceEvents = await stop()
     const start = traceEvents.find((one) => one.name === 'TimeStamp' && one.args?.data?.message === 'opening')?.ts ?? Number.NaN
     const within = (name: string) => traceEvents.filter((one) => one.name === name && one.ts >= start && one.ts <= start + 360_000).length
     drawn.push(within('DrawFrame'))

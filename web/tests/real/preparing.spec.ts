@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import { heading, makeBot, press, toStep } from '../preparing'
 import { bringIn, composer, enter, RealServer, test } from './server'
+import { botCard } from '../arranged'
 
 test('the preparing is where it was left, after closing and on a phone brought in', async ({ page, server, browser }) => {
   await page.goto(server.link)
@@ -50,7 +51,7 @@ test('a server somebody already uses has nothing to prepare', async ({ page, ser
   await page.evaluate(() => (location.hash = '#/agentes/novo'))
   await page.getByRole('textbox', { name: 'Nome' }).fill('Nina')
   await page.getByRole('button', { name: 'Salvar' }).click()
-  await expect(page.getByRole('link', { name: 'Nina' })).toHaveAttribute('aria-current', 'page')
+  await expect(botCard(page, 'Nina')).toHaveAttribute('aria-current', 'page')
   await page.goto(new URL(server.link).origin)
   await expect(composer(page)).toBeVisible()
 })

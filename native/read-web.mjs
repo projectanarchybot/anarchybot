@@ -238,7 +238,7 @@ function readTurning() {
 function fromComponent(path, names) {
   const script = /<script module lang="ts">([\s\S]*?)<\/script>/.exec(read(path))[1]
   const js = stripTypeScriptTypes(script.replace(/^\s*import .*$/gm, ''))
-  return new Function(`${js.replace(/^export .*$/gm, '')}\nreturn { ${names.join(', ')} }`)()
+  return new Function(`${js.replace(/^\s*export /gm, '')}\nreturn { ${names.join(', ')} }`)()
 }
 
 /** Each drawing of an icon, cut in the parts that take colours of their own. */

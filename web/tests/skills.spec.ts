@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { botCard } from './arranged'
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
 const field = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true })
@@ -76,9 +77,9 @@ test('the skills of an agent are chosen in its profile too', async ({ page }) =>
   await expect(skill).not.toBeChecked()
   await skill.check()
   await press(page, 'Salvar')
-  await page.getByRole('link', { name: /Ivo/ }).click()
+  await botCard(page, 'Ivo').click()
   await expect(skill).not.toBeChecked()
-  await page.getByRole('link', { name: /Nina/ }).click()
+  await botCard(page, 'Nina').click()
   await expect(skill).toBeChecked()
 })
 

@@ -10,7 +10,7 @@
   import { t } from '../lib/texts'
   import RowMenu from '../ui/RowMenu.svelte'
 
-  /** What can be added under the groups: a conversation among bots, or a folder to keep them in. */
+  /** What can be added under the channels: a conversation among bots, or a folder to keep them in. */
   type Props = { projectId: string }
   let { projectId }: Props = $props()
 

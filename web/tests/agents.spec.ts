@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { botCard } from './arranged'
 
 const name = (page: Page) => page.getByRole('textbox', { name: 'Nome' })
-const inList = (page: Page, agent: string) => page.getByRole('link', { name: new RegExp(`^${agent} |${agent}$`) })
 const save = (page: Page) => page.getByRole('button', { name: 'Salvar' }).click()
 
 async function openNina(page: Page) {
@@ -29,7 +29,7 @@ test('an agent is changed and saved', async ({ page }) => {
   await expect(page.getByRole('spinbutton', { name: 'Limite do mês' })).toHaveValue('25')
   await save(page)
   await expect(page.getByText('Salvo', { exact: true })).toBeVisible()
-  await expect(inList(page, 'Bia')).toHaveAttribute('aria-current', 'page')
+  await expect(botCard(page, /Bia/)).toHaveAttribute('aria-current', 'page')
 })
 
 test('a new agent is made with the keyboard and appears in the list', async ({ page }) => {
@@ -38,7 +38,7 @@ test('a new agent is made with the keyboard and appears in the list', async ({ p
   await expect(name(page)).toHaveValue('')
   await name(page).fill('Zeca')
   await name(page).press('Enter')
-  await expect(inList(page, 'Zeca')).toHaveAttribute('aria-current', 'page')
+  await expect(botCard(page, 'Zeca')).toHaveAttribute('aria-current', 'page')
   await expect(page).not.toHaveURL(/novo/)
   await expect(name(page)).toHaveValue('Zeca')
 })
@@ -46,7 +46,7 @@ test('a new agent is made with the keyboard and appears in the list', async ({ p
 test('what was not saved is only lost when the person says so', async ({ page }) => {
   await openNina(page)
   await page.getByRole('textbox', { name: 'Função' }).fill('Outra')
-  await inList(page, 'Tobias').click()
+  await botCard(page, 'Tobias').click()
   const question = page.getByRole('dialog', { name: 'Descartar as mudanças?' })
   await expect(question.getByRole('button', { name: 'Continuar editando' })).toBeFocused()
   await page.keyboard.press('Enter')
@@ -68,7 +68,7 @@ test('removing asks first', async ({ page }) => {
   await expect(question).toHaveCount(0)
   await page.getByRole('button', { name: 'Apagar' }).click()
   await question.getByRole('button', { name: 'Apagar Nina' }).click()
-  await expect(inList(page, 'Nina')).toHaveCount(0)
+  await expect(botCard(page, 'Nina')).toHaveCount(0)
   await expect(name(page)).toHaveValue('Ivo')
 })
 
@@ -97,9 +97,9 @@ test('on the phone, the list and the form are one screen each', async ({ page })
   await page.goto('/?scene=still#/apps')
   await page.getByRole('link', { name: 'Bots' }).click()
   await expect(name(page)).toHaveCount(0)
-  await inList(page, 'Nina').click()
+  await botCard(page, 'Nina').click()
   await expect(name(page)).toHaveValue('Nina')
-  await expect(inList(page, 'Tobias')).toHaveCount(0)
+  await expect(botCard(page, 'Tobias')).toHaveCount(0)
   await page.getByRole('link', { name: 'Voltar' }).click()
-  await expect(inList(page, 'Tobias')).toBeVisible()
+  await expect(botCard(page, 'Tobias')).toBeVisible()
 })

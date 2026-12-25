@@ -7,9 +7,12 @@
   import Icon from '../ui/Icon.svelte'
   import { ringsOf } from './limits'
 
-  /** One next to the other, where the bar is short of height. */
-  type Props = { beside: boolean }
-  let { beside }: Props = $props()
+  /**
+   * `beside`: one next to the other, where the bar is short of height. `low`: each one on a line of
+   * its own height, ring, name and number, in the row of the open menu.
+   */
+  type Props = { beside?: boolean; low?: boolean }
+  let { beside = false, low = false }: Props = $props()
 
   const app = useApp()
   /** The server is not asked again sooner than this. */
@@ -37,33 +40,46 @@
   const rings = $derived(ringsOf(app.limits ?? []))
 </script>
 
-<ul class={['mb-1.5 flex w-full flex-none', beside ? '' : 'flex-col gap-1']}>
+{#snippet circle(ring: (typeof rings)[number], width: string)}
+  <svg class="absolute inset-0 -rotate-90" viewBox="0 0 36 36" fill="none" stroke-width={width} aria-hidden="true">
+    <circle cx="18" cy="18" r="16" stroke={ring.left === 0 ? COLORS[ring.tone] : 'var(--line)'} />
+    {#if ring.left > 0}
+      <circle cx="18" cy="18" r="16" stroke={COLORS[ring.tone]} stroke-linecap="round" pathLength="100" stroke-dasharray="{ring.left} 100" />
+    {/if}
+  </svg>
+{/snippet}
+
+<ul class={['flex w-full flex-none', low ? 'gap-1 pb-1.5' : ['mb-1.5', beside ? '' : 'flex-col gap-1']]}>
   <!-- The name comes first in the page, so that what is said of the button begins with what is seen in it. -->
   {#each rings as ring (ring.engine)}
     {const name = $derived(engineNames[ring.engine])}
     <li class="min-w-0 flex-1">
       <button
         type="button"
-        class="flex h-16 w-full flex-col-reverse items-center justify-center gap-1 rounded-[18px]"
+        class={['flex w-full items-center justify-center', low ? 'h-9 gap-1.5 rounded-full' : 'h-16 flex-col-reverse gap-1 rounded-[18px]']}
         aria-label={ring.left === 0 ? t.limits.ringAtLimit(name) : t.limits.ring(name, ring.left)}
         onclick={() => app.showLimits()}
       >
-        <span class="flex items-center gap-1 text-12 font-medium text-muted">
+        {#if low}
+          <span class="relative size-5 flex-none">{@render circle(ring, '5')}</span>
+        {/if}
+        <span class="flex min-w-0 items-center gap-1 text-12 font-medium text-muted">
           {#if !beside}<BrandMark src={markOf(ring.engine)} size={14} />{/if}{name}
         </span>
-        <span class="relative flex size-9 items-center justify-center">
-          <svg class="absolute inset-0 -rotate-90" viewBox="0 0 36 36" fill="none" stroke-width="4" aria-hidden="true">
-            <circle cx="18" cy="18" r="16" stroke={ring.left === 0 ? COLORS[ring.tone] : 'var(--line)'} />
-            {#if ring.left > 0}
-              <circle cx="18" cy="18" r="16" stroke={COLORS[ring.tone]} stroke-linecap="round" pathLength="100" stroke-dasharray="{ring.left} 100" />
+        {#if low}
+          <span class="flex-none text-12 font-semibold tabular-nums">
+            {#if ring.left === 0}<span class="flex text-red-ink"><Icon name="clock" size={14} /></span>{:else}{ring.left}%{/if}
+          </span>
+        {:else}
+          <span class="relative flex size-9 items-center justify-center">
+            {@render circle(ring, '4')}
+            {#if ring.left === 0}
+              <span class="flex text-red-ink"><Icon name="clock" size={16} /></span>
+            {:else}
+              <span class="text-12 font-semibold tabular-nums">{ring.left}</span>
             {/if}
-          </svg>
-          {#if ring.left === 0}
-            <span class="flex text-red-ink"><Icon name="clock" size={16} /></span>
-          {:else}
-            <span class="text-12 font-semibold tabular-nums">{ring.left}</span>
-          {/if}
-        </span>
+          </span>
+        {/if}
       </button>
     </li>
   {/each}

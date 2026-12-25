@@ -142,7 +142,7 @@
       value: folders && (folders.length === 0 ? t.inside.anyFolder : folders.length === 1 ? t.inside.onlyFolder(lastPart(folders[0]!)) : t.inside.someFolders(folders.length)),
       onclick: app.owns && folders ? () => (choosing = 'folders') : undefined,
     },
-    { icon: more.bell, tone: 'orange', name: t.inside.about, value: about && t.inside.aboutNames[about], onclick: about ? () => (choosing = 'about') : undefined },
+    { icon: 'bell', tone: 'orange', name: t.inside.about, value: about && t.inside.aboutNames[about], onclick: about ? () => (choosing = 'about') : undefined },
     { icon: 'settings', tone: 'blue', name: t.inside.advanced, href: agentHref(agentId) },
   ])
   const groups = $derived<Group[]>([

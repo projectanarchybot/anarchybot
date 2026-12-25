@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { expect, type Page } from '@playwright/test'
 import { begin, enter, go, press, type RealServer } from './server'
+import { botCard } from '../arranged'
 
 /** Serves the page from a program of its own, and says at which port: as text, which the tests do not colour. */
 const SERVE = `require('node:http')
@@ -48,7 +49,7 @@ export async function withShop(
     await page.getByRole('switch', { name: /^Navegador próprio/ }).check()
     if (acts) await page.getByRole('radio', { name: 'Age', exact: true }).check()
     await press(page, 'Salvar')
-    await expect(page.getByRole('link', { name: 'Nina' })).toHaveAttribute('aria-current', 'page')
+    await expect(botCard(page, 'Nina')).toHaveAttribute('aria-current', 'page')
 
     await begin(page, `tool browser_open {"url":"${address}/"}`)
     if (!acts) await press(page, 'Autorizar')

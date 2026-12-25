@@ -54,6 +54,7 @@ settings! {
     Theme = "theme",
     Language = "language",
     Letters = "letters",
+    Background = "background",
     Mode = "mode",
     Notices = "notices",
     NoticeText = "notice_text",
@@ -172,6 +173,13 @@ impl Setting {
                 "normal|large|larger",
                 "letra letras fonte texto font letters size tamanho",
             ),
+            Self::Background => row(
+                Now,
+                Viewer,
+                "garden|sea|mountains|city|space|balls|balloons|photo|off",
+                "fundo do menu background wallpaper papel parede cenário jardim mar serra cidade \
+                 espaço balões foto garden sea mountains city space balloons",
+            ),
             Self::Mode => row(Now, Viewer, "simple|complete", "modo mode simples completo"),
             Self::Notices => row(
                 Now,
@@ -225,13 +233,13 @@ impl Setting {
                 Now,
                 Viewer,
                 "on|off; which: name of a bot or group",
-                "fixar fixa fixado desafixar topo pin unpin bot grupo group",
+                "fixar fixa fixado desafixar topo pin unpin bot grupo group canal channel",
             ),
             Self::Place => row(
                 Now,
                 Viewer,
                 "before <name>|last; which: name of a bot or group, or app of the menu",
-                "ordem lugar mover antes subir descer order move menu app bot grupo group",
+                "ordem lugar mover antes subir descer order move menu app bot grupo group canal channel",
             ),
             Self::Keys => on_screen("chave chaves senha senhas key password segredo"),
             Self::Accounts => on_screen("conta contas entrar login account sign"),

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test as base, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { botCard } from '../arranged'
 
 /** Where cargo leaves the programs. */
 export const PROGRAMS = resolve(process.env.PROGRAMS ?? '../target/debug')
@@ -227,7 +228,7 @@ export async function createAgent(page: Page, name: string, { program, web = fal
   if (web) await page.getByRole('switch', { name: /Abrir páginas/ }).check()
   if (calendar) await page.getByRole('switch', { name: /^Agenda/ }).check()
   await page.getByRole('button', { name: 'Salvar' }).click()
-  await expect(page.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
+  await expect(botCard(page, name)).toHaveAttribute('aria-current', 'page')
 }
 
 /** Opens the dialog of a new conversation, which is offered beside the contacts. */

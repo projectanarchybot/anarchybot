@@ -114,7 +114,7 @@
   })
 </script>
 
-<span bind:this={anchor} class={['absolute flex', hasButton ? 'top-[15px] right-2.5' : 'top-0 right-0']}>
+<span bind:this={anchor} class={['absolute flex', hasButton ? 'top-1/2 right-1.5 -mt-4' : 'top-0 right-0']}>
   <RowMenu bind:this={menu} label={t.arrange.more(name)} {items} onopen={fill} {place} stays={touch.current}>
     {#snippet trigger(menuId)}
       {#if hasButton}

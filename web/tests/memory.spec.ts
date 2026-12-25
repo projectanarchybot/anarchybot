@@ -58,7 +58,7 @@ test('an earlier version comes back, the memory is searched and a note is delete
   await page.getByRole('link', { name: /Por que SQLite/ }).click()
   await expect(heading(page, 'Por que SQLite')).toBeVisible()
 
-  await page.getByRole('link', { name: /Tobias/ }).click()
+  await page.getByRole('link', { name: /^Tobias \d/ }).click()
   await expect(page.getByRole('button', { name: 'Apagar nota' })).toHaveCount(2)
   await page.getByRole('button', { name: 'Apagar nota' }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Apagar' }).click()

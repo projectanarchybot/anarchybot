@@ -30,7 +30,12 @@ test('a task is written, given to a bot, finished and removed', async ({ page })
   await expect(column(page, 'Fazendo').getByRole('article').filter({ hasText: 'Ligar para a vó' })).toBeVisible()
 
   await on(page, 'Ligar para a vó', 'Parar o bot e marcar como pronta')
-  await expect(column(page, 'Pronto').getByRole('article').filter({ hasText: 'Ligar para a vó' })).toBeVisible()
+  // It is the last of the column, and only the cards near what is seen are drawn.
+  const done = column(page, 'Pronto')
+  await expect(async () => {
+    await done.getByRole('listitem').last().scrollIntoViewIfNeeded()
+    await expect(done.getByRole('article').filter({ hasText: 'Ligar para a vó' })).toBeVisible({ timeout: 500 })
+  }).toPass()
 
   await on(page, 'Ligar para a vó', 'Apagar')
   await page.getByRole('dialog').getByRole('button', { name: 'Apagar Ligar para a vó' }).click()

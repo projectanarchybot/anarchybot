@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { FINGER, appBar, botList, groupList, inOrder, itemOf, lineOf, moreOf, openMore, said, touch } from './arranged'
+import { FINGER, botList, folded, groupList, inOrder, itemOf, lineOf, movableApps, moreOf, openMore, said, touch } from './arranged'
 import { problemsOf } from './problems'
 
 const AS_MADE = ['Lia', 'Rui', 'Ivo', 'Tobias', 'Nina', 'Dora']
@@ -87,7 +87,7 @@ test('a bot is dragged to another place, among the pinned and out of them', asyn
   await inOrder(bots, ['Lia', 'Nina', 'Tobias', 'Dora', 'Rui', 'Ivo'])
   await expect(lineOf(bots, 'Nina')).toContainText('fixado')
 
-  await lineOf(bots, 'Nina').dragTo(lineOf(bots, 'Ivo'), { targetPosition: { x: 40, y: 56 } })
+  await lineOf(bots, 'Nina').dragTo(lineOf(bots, 'Ivo'), { targetPosition: { x: 40, y: 40 } })
   await inOrder(bots, ['Lia', 'Tobias', 'Dora', 'Rui', 'Ivo', 'Nina'])
   await expect(lineOf(bots, 'Nina')).not.toContainText('fixado')
   expect(problems).toEqual([])
@@ -137,10 +137,10 @@ test('groups are pinned in the order given, and the others keep theirs', async (
 
 test('the apps of the menu are moved, between home and the page of apps', async ({ page }) => {
   const problems = problemsOf(page)
-  await chats(page)
-  const bar = appBar(page)
-  const app = (name: string) => bar.getByRole('link', { name, exact: true })
-  await expect(bar.locator('li[data-arrange] [popover]').first()).toBeAttached()
+  await folded(page)
+  // The folded bar has no conversations beside it to wait for.
+  await page.goto('/?scene=day#/conversas')
+  const { bar, app } = await movableApps(page)
 
   await app('Rotinas').click({ button: 'right' })
   await expect(itemOf(page, PIN)).toHaveCount(0)

@@ -3,7 +3,7 @@ import { appOf, type AppKey } from '../lib/apps'
 import { usd } from '../lib/format'
 import { capitalized, shortDay } from '../lib/page-format'
 import { t } from '../lib/page-texts'
-import type { Adjustment, AgentColor, Proposed } from '../lib/protocol'
+import type { Adjustment, AgentColor, Proposed, Scene } from '../lib/protocol'
 import { AGENTS, EMAIL, SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
 import type { IconName } from '../ui/icons'
 
@@ -50,6 +50,7 @@ export function valueOf(setting: string, value: string): string {
   if (['bot_model', 'reserve_bot', 'routine_model'].includes(setting) && value.includes(':')) {
     return capitalized(rest!.replace(/^@[^:]*:/, '') || value.split(':').pop() || word)
   }
+  if (setting === 'background') return value === 'off' ? t.background.none : (t.background.scenes[value as Scene] ?? value)
   if (setting === 'bot_effort') return t.inside.careNames[value as keyof typeof t.inside.careNames] ?? value
   if (setting === 'limit_month' || setting === 'limit_day') return value === 'off' ? t.adjust.values.off! : usd(Number(value))
   if (setting === 'kept_part') return `${value}%`
@@ -72,6 +73,7 @@ export function lookOf(setting: string, name?: string): { icon: IconName; color:
   const app = appIn(name)
   if (app) return appOf(app)
   if (setting === 'pin' || setting === 'place') return { icon: 'messageCircle', color: 'green' }
+  if (setting === 'background') return { icon: 'image', color: 'blue' }
   if (setting === 'listed' || setting === 'ticked') return appOf('listas')
   if (['quiet', 'silence', 'reminded'].includes(setting) || setting.startsWith('routine')) return { icon: 'alarmClock', color: 'blue' }
   if (setting.startsWith('automation')) return { icon: 'zap', color: 'orange' }

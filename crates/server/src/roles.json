@@ -75,6 +75,8 @@
     {"type": "setDevice", "look": {"theme": "dark", "language": "pt", "letters": "normal"}},
     {"type": "arrange", "kind": "bot", "id": "a", "pinned": true},
     {"type": "startMenu", "keys": ["quadro"]},
+    {"type": "setBackground", "way": "home", "scene": "sea", "hour": true, "daily": false, "plain": false},
+    {"type": "removeBackgroundPhoto"},
     {"type": "undoAdjustment", "id": "a"},
     {"type": "flows"},
     {"type": "memory"},

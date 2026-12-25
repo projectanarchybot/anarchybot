@@ -97,6 +97,7 @@ import { carFacts } from './known'
 import { DemoSkills } from './skills'
 import { changeAutomations, demoAutomations, demoOwn, demoPast, demoRuns, drawnAutomations, takenBack } from './automations'
 import { arranged, muted, shelved } from './arranging'
+import { DemoBackground } from './background'
 import { contactsConversations, contactsOrder, contactsWorkspace } from './contacts'
 import { DemoPages, pagesConversations, pagesOrder, pagesWorkspace } from './pages'
 import { learnedConversations, learnedRoutines, learnedWorkspace } from './learned'
@@ -187,6 +188,7 @@ export class DemoServer implements Connection {
   /** The question about the routines, while it waits for an answer. */
   #away: Home['away']
   #desk = new DemoDesk()
+  #background = new DemoBackground((background) => this.#emit({ type: 'background', background }))
   #tools = new DemoTools()
   #care: DemoCare
   #computer = new DemoComputer()
@@ -724,6 +726,12 @@ export class DemoServer implements Connection {
         return this.#arrange(shelved(this.#order, question))
       case 'startMenu':
         return this.#order.apps.length ? undefined : this.#arrange({ ...this.#order, apps: question.keys })
+      case 'setBackground': {
+        const { way, scene, hour, daily, plain } = question
+        return this.#background.set({ way, scene, hour, daily, plain })
+      }
+      case 'removeBackgroundPhoto':
+        return this.#background.removePhoto()
       case 'setMode': {
         const personId = this.#workspace.me?.id ?? 'owner'
         return this.#setWorkspace({ modes: [{ personId, advanced: question.advanced }] })
@@ -1696,6 +1704,14 @@ export class DemoServer implements Connection {
     this.#emit({ type: 'meetings', conversationId: conversation.id, meetings })
     for (const message of said) this.#emit({ type: 'message', conversationId: conversation.id, message })
     if (question.type === 'meetingEnd') this.#call?.ask('callHangUp')
+  }
+
+  async keepPhoto(photo: Blob, color: string): Promise<void> {
+    this.#background.keepPhoto(photo, color)
+  }
+
+  photoAddress(): string {
+    return this.#background.address
   }
 
   #arrange(order: Arrangement): void {
