@@ -34,8 +34,16 @@ of each off this computer. Until the two public lines are there, no program take
    gh release download v1.4.2 --pattern stable.json --pattern SHA256SUMS
    ```
 
-5. **Say what changed** in `stable.json`, in `changes.pt` and `changes.en`. Leave `serial` as it is:
-   signing writes it.
+5. **Say what changed** in `stable.json`, in `changes.pt` and `changes.en`: up to five entries each,
+   like the one below. Leave `serial` as it is: signing writes it.
+
+   ```json
+   {"icon": "calendar", "title": "Warns of clashing times", "text": "The bot says so and offers another time."}
+   ```
+
+   `icon` is one of `bell`, `calendar`, `chat`, `clock`, `file`, `folder`, `globe`, `image`, `lock`,
+   `mail`, `mic`, `phone`, `shield` or `users`. A title takes up to 80 characters and a text up to
+   200, both plain text.
 6. **Sign and check** (from the folder `sign`):
 
    ```sh
@@ -61,13 +69,38 @@ of each off this computer. Until the two public lines are there, no program take
    The next tag is refused until this is done. From then on the tests fail if a step of the database
    that went out changes, and if the contract with the apps stops serving one that is out.
 
+## A version to be tried first
+
+Servers set to take test versions also read `test.json` of the newest release. To put a version
+there, tag it and sign it like any other, with these differences: the file is named `test.json` and
+says `"channel": "test"`, its release is published as a prerelease, and the file goes to the newest
+release that is not one.
+
+```sh
+gh release download v1.6.0 --pattern stable.json --pattern SHA256SUMS
+sed 's/"channel": "stable"/"channel": "test"/' stable.json >test.json
+# say what changed in test.json
+../release/sign.sh sign ~/anarchy-main.key test.json SHA256SUMS
+gh release upload v1.6.0 SHA256SUMS.sig --clobber
+gh release edit v1.6.0 --draft=false --prerelease
+gh release upload v1.5.0 test.json test.json.sig --clobber   # the newest that is not a prerelease
+```
+
+Record it as in step 8, so that the next one is numbered above it. While the test goes on, upload
+`test.json` again to each new release. A server that takes test versions also takes the stable ones
+that are above them; one that goes back to stable versions only keeps what it has until a stable one
+passes it.
+
 ## Stopping a version, or giving it to part of the servers
 
-Both are said in `stable.json` of the newest release, which is signed again:
+Both are said in `stable.json` of the newest release (or in its `test.json`, for a version being
+tried), which is signed again:
 
-- `stopped`: versions no server is to take, like `["1.4.2"]`.
-- `share`: of the servers, how many in a hundred are to take it on their own. It is written now and
-  obeyed by a later version.
+- `stopped`: versions no server is to take, like `["1.4.2"]`. A server that already runs one is not
+  taken back.
+- `share`: of the servers, how many in a hundred are to take it on their own, from 0 to 100. Each
+  server draws its own number for each version and tells it to nobody. Whoever presses the button to
+  look sees the version whatever the share is.
 
 ```sh
 gh release download --pattern stable.json --pattern stable.json.sig   # the newest

@@ -50,6 +50,7 @@ pub(super) struct Words {
     pub(super) near_limit: &'static str,
     pub(super) limit_reached: &'static str,
     pub(super) disk_filling: &'static str,
+    pub(super) update_waiting: &'static str,
     /// Before the time it stopped answering, and before the time it was back.
     pub(super) away_from_to: [&'static str; 2],
     /// By what takes most of the memory, in the order of [`Most`](super::Most).
@@ -253,6 +254,8 @@ const PT: Words = Words {
     near_limit: "O time já gastou 80% do limite do mês",
     limit_reached: "O limite do mês acabou. Ninguém começa outra resposta.",
     disk_filling: "O disco está quase cheio. Veja o que dá para limpar em Configurações.",
+    update_waiting: "Uma versão nova espera há 7 noites, porque o servidor estava em uso. \
+        Atualize em Configurações quando puder.",
     away_from_to: ["O servidor ficou fora de", "até"],
     memory_filling: [
         "A memória está quase cheia. O que mais ocupa: os bots no trabalho.",
@@ -414,6 +417,8 @@ const EN: Words = Words {
     near_limit: "The team already spent 80% of the limit of the month",
     limit_reached: "The limit of the month is over. Nobody starts another answer.",
     disk_filling: "The disk is nearly full. See in Settings what can be cleaned.",
+    update_waiting: "A new version has waited for 7 nights, as the server was in use. \
+        Update in Settings when you can.",
     away_from_to: ["The server was away from", "to"],
     memory_filling: [
         "The memory is nearly full. What takes most of it: the bots at work.",

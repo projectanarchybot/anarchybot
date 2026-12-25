@@ -3,7 +3,8 @@
 # A script of openssl and not a program of ours: signing never runs anything that GitHub built.
 #
 #   release/sign.sh keys <file>              makes a pair: the private key in <file>, and prints the public
-#   release/sign.sh sign <key> <file>...     writes <file>.sig beside each, giving stable.json its serial
+#   release/sign.sh sign <key> <file>...     writes <file>.sig beside each, giving stable.json and
+#                                            test.json their serial
 #   release/sign.sh check <file> [<keys>]    says whether <file>.sig is of one of the keys
 set -eu
 
@@ -54,14 +55,16 @@ sign)
         echo "sign.sh: this key is not in release-keys.txt: no program takes what it signs" >&2
     for file in "$@"; do
         [ -f "$file" ] || die "there is no file at $file"
-        if [ "$(basename "$file")" = stable.json ]; then
-            ! grep -qE '"(pt|en)": ""' "$file" || die "say in $file what changed, in pt and in en"
+        case $(basename "$file") in
+        stable.json | test.json)
+            ! grep -qE '"(pt|en)": *(""|\[\])' "$file" || die "say in $file what changed, in pt and in en"
             # Each signing is later than the one before, so that an older file is not taken again.
             numbered=$(mktemp)
             sed -E "s/(\"serial\": *)[0-9]+/\1$(date +%s)/" "$file" >"$numbered"
             cat "$numbered" >"$file"
             rm -f "$numbered"
-        fi
+            ;;
+        esac
         openssl pkeyutl -sign -inkey "$key" -rawin -in "$file" -out "$file.sig"
         echo "signed: $file.sig"
     done

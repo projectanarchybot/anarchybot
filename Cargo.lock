@@ -147,6 +147,7 @@ dependencies = [
  "rcgen",
  "rpassword",
  "ring",
+ "rusqlite",
  "rustls",
  "serde",
  "serde_json",

@@ -9,10 +9,18 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::Deserialize;
 
-/// The name of the file, under which the last good one is also kept.
-pub(crate) const FILE: &str = "stable.json";
-/// The channel this program takes. A file of another one signed by the same key is not it.
-const CHANNEL: &str = "stable";
+use super::notes::{self, WhatChanged};
+
+/// The channel of the versions that passed through who tests them first.
+pub(crate) const STABLE: &str = "stable";
+/// The channel of the ones still being tried.
+pub(crate) const TEST: &str = "test";
+
+/// The name of the file of a channel, under which its last good one is also kept.
+pub(crate) fn file(channel: &str) -> String {
+    format!("{channel}.json")
+}
+
 /// What comes before the key in a public key as `openssl pkey -pubout` writes it (RFC 8410).
 const ED25519_PUBLIC: [u8; 12] = [
     0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
@@ -50,8 +58,10 @@ pub(crate) struct Channel {
     /// Of the servers, how many in a hundred are to take it on their own.
     share: u8,
     /// Versions not to be taken.
-    stopped: Vec<String>,
+    pub(crate) stopped: Vec<String>,
     packages: Vec<Package>,
+    #[serde(default, deserialize_with = "notes::read")]
+    changes: WhatChanged,
 }
 
 #[derive(Debug, Deserialize)]
@@ -67,19 +77,41 @@ pub(crate) struct Offer {
     pub(crate) version: String,
     pub(crate) bytes: u64,
     pub(crate) sha256: String,
+    /// Of the servers, how many in a hundred are to take it on their own.
+    pub(crate) share: u8,
 }
 
-/// A file that one of `keys` signed and that says what such a file says.
-pub(crate) fn signed(bytes: &[u8], signature: &[u8], keys: &[Key]) -> Option<Channel> {
+/// A file that one of `keys` signed and that says what such a file of `channel` says.
+pub(crate) fn signed(
+    bytes: &[u8],
+    signature: &[u8],
+    keys: &[Key],
+    channel: &str,
+) -> Option<Channel> {
     let by_one = keys.iter().any(|key| {
         let key = UnparsedPublicKey::new(&ED25519, key.0);
         key.verify(bytes, signature).is_ok()
     });
     let told: Channel = by_one.then(|| serde_json::from_slice(bytes).ok())??;
-    (told.channel == CHANNEL && told.share <= 100).then_some(told)
+    (told.channel == channel && told.share <= 100).then_some(told)
 }
 
 impl Channel {
+    /// Whether this file names a later version than `other` does.
+    pub(crate) fn passes(&self, other: &Channel) -> bool {
+        is_newer(&self.version, &other.version)
+    }
+
+    /// What changed, when the file is of `version`.
+    pub(crate) fn changes_of(&self, version: &str) -> Option<&WhatChanged> {
+        (self.version == version && !self.changes.is_empty()).then_some(&self.changes)
+    }
+
+    /// The words on what changed in the newest release of the file.
+    pub(crate) fn changes(&self) -> &WhatChanged {
+        &self.changes
+    }
+
     /// The package `name` of a version that is newer than `current` and was not stopped, when the
     /// release has one of this computer. An error when what it says of it cannot be.
     pub(crate) fn offer(&self, current: &str, name: &str) -> Result<Option<Offer>, Impossible> {
@@ -98,6 +130,7 @@ impl Channel {
             version: self.version.clone(),
             bytes: package.size,
             sha256: sum.to_ascii_lowercase(),
+            share: self.share,
         }))
     }
 }
@@ -105,26 +138,24 @@ impl Channel {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Impossible;
 
-/// The number of the last good file, kept in `folder`; 0 before the first.
-pub(crate) fn seen(folder: &Path) -> u64 {
-    let kept = fs::read(folder.join(FILE)).ok();
+/// The number of the last good file of a channel, kept in `folder`; 0 before the first.
+pub(crate) fn seen(folder: &Path, channel: &str) -> u64 {
+    let kept = fs::read(folder.join(file(channel))).ok();
     let kept = kept.and_then(|bytes| serde_json::from_slice::<Channel>(&bytes).ok());
     kept.map_or(0, |kept| kept.serial)
 }
 
 /// Keeps a good file and its signature, whole or not at all.
-pub(crate) fn keep(folder: &Path, bytes: &[u8], signature: &[u8]) -> io::Result<()> {
-    fs::create_dir_all(folder)?;
-    for (name, content) in [(format!("{FILE}.sig"), signature), (FILE.to_owned(), bytes)] {
-        let unfinished = folder.join(format!("{name}.new"));
-        fs::write(&unfinished, content)?;
-        fs::rename(unfinished, folder.join(name))?;
+pub(crate) fn keep(folder: &Path, channel: &str, bytes: &[u8], signature: &[u8]) -> io::Result<()> {
+    let name = file(channel);
+    for (name, content) in [(format!("{name}.sig"), signature), (name.clone(), bytes)] {
+        super::write_whole(&folder.join(name), content)?;
     }
     Ok(())
 }
 
 /// `1.2.3` against `1.2.0`. What is not three numbers is never newer.
-fn is_newer(found: &str, ours: &str) -> bool {
+pub(crate) fn is_newer(found: &str, ours: &str) -> bool {
     let numbers = |version: &str| {
         let mut parts = version.split('.').map(|part| part.parse::<u64>().ok());
         let numbers = (parts.next()??, parts.next()??, parts.next()??);
@@ -175,7 +206,8 @@ mod tests {
         let file = told("stable", "2.0.0", 100);
 
         for good in [&main, &spare] {
-            let read = signed(&file, good.sign(&file).as_ref(), &keys).context("refused")?;
+            let read = signed(&file, good.sign(&file).as_ref(), &keys, STABLE);
+            let read = read.context("refused")?;
             assert_eq!(read.serial, 7);
         }
         let signature = main.sign(&file);
@@ -187,10 +219,10 @@ mod tests {
             (&changed, signature),
             (cut, main.sign(&file)),
         ] {
-            assert!(signed(file, signature.as_ref(), &keys).is_none());
+            assert!(signed(file, signature.as_ref(), &keys, STABLE).is_none());
         }
-        assert!(signed(&file, b"", &keys).is_none());
-        assert!(signed(&file, main.sign(&file).as_ref(), &[]).is_none());
+        assert!(signed(&file, b"", &keys, STABLE).is_none());
+        assert!(signed(&file, main.sign(&file).as_ref(), &[], STABLE).is_none());
         Ok(())
     }
 
@@ -202,7 +234,7 @@ mod tests {
         let file = br#"{"channel":"stable","version":"9.9.9","serial":1798135952,"share":100,"stopped":[],"changes":{"pt":"Exemplo","en":"Example"},"packages":[]}"#;
         let signature = STANDARD.decode("aWplz2wXr54sc0tLTP0jHiC2jrgi6hcQxcNPZbUrdgbBVUhsc8VruSclguE8hj5tKVVclvuG43i3icDnjpIcBw==")?;
 
-        let read = signed(file, &signature, &keys).context("refused")?;
+        let read = signed(file, &signature, &keys, STABLE).context("refused")?;
 
         assert_eq!(read.serial, 1_798_135_952);
         Ok(())
@@ -214,8 +246,10 @@ mod tests {
         let keys = keys(&line)?;
 
         for file in [told("test", "2.0.0", 100), told("stable", "2.0.0", 101)] {
-            assert!(signed(&file, main.sign(&file).as_ref(), &keys).is_none());
+            assert!(signed(&file, main.sign(&file).as_ref(), &keys, STABLE).is_none());
         }
+        let file = told("test", "2.0.0", 100);
+        assert!(signed(&file, main.sign(&file).as_ref(), &keys, TEST).is_some());
         Ok(())
     }
 
@@ -252,11 +286,13 @@ mod tests {
     fn the_number_of_the_last_good_file_is_kept() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let folder = temp.path().join("update");
-        assert_eq!(seen(&folder), 0);
+        assert_eq!(seen(&folder, STABLE), 0);
 
-        keep(&folder, &told("stable", "2.0.0", 100), b"signature")?;
+        keep(&folder, STABLE, &told("stable", "2.0.0", 100), b"signature")?;
 
-        assert_eq!(seen(&folder), 7);
+        assert_eq!(seen(&folder, STABLE), 7);
+        // Each channel counts its own.
+        assert_eq!(seen(&folder, TEST), 0);
         Ok(())
     }
 }

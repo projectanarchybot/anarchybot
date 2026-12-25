@@ -3,6 +3,7 @@
 
 use std::{
     fs::{self, File, OpenOptions},
+    future::pending,
     io::{self, Write},
     path::Path,
     process,
@@ -54,16 +55,28 @@ impl Stop {
         Ok(Self(file))
     }
 
-    /// Waits until the program is asked to end: `SIGINT` or `SIGTERM`.
+    /// Waits until the program is asked to end: `SIGINT`, `SIGTERM` or, unless it was started to
+    /// outlive it, the terminal it runs in being closed.
     ///
     /// # Errors
     ///
     /// Fails when they cannot be listened for.
     pub async fn asked(&mut self) -> io::Result<()> {
         let mut terminate = signal(SignalKind::terminate())?;
+        let mut hung_up = match outlives_terminal() {
+            true => None,
+            false => Some(signal(SignalKind::hangup())?),
+        };
+        let closed = async {
+            match &mut hung_up {
+                Some(hung_up) => hung_up.recv().await,
+                None => pending().await,
+            }
+        };
         tokio::select! {
             result = signal::ctrl_c() => result,
             _ = terminate.recv() => Ok(()),
+            _ = closed => Ok(()),
         }
     }
 
@@ -71,6 +84,29 @@ impl Stop {
     pub fn keep_until_exit(self) {
         std::mem::forget(self.0);
     }
+}
+
+/// Whether this program was started to go on without its terminal, as `nohup` does: listening for
+/// the signal would undo that.
+#[cfg(target_os = "linux")]
+fn outlives_terminal() -> bool {
+    fs::read_to_string("/proc/self/status").map_or(true, |status| ignores_hangup(&status))
+}
+
+/// The same where the system does not say: the signal is left to do what it would.
+#[cfg(not(target_os = "linux"))]
+fn outlives_terminal() -> bool {
+    true
+}
+
+/// Reads the signals a process ignores, of which this is the first bit.
+#[cfg(target_os = "linux")]
+fn ignores_hangup(status: &str) -> bool {
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("SigIgn:"))
+        .and_then(|set| u64::from_str_radix(set.trim(), 16).ok())
+        .is_none_or(|set| set & 1 == 1)
 }
 
 /// Asks the server of `data` to end and waits until it has. `false` when none is running.
@@ -118,5 +154,36 @@ mod tests {
 
         ensure!(!ask_to_stop(data.path()).await?, "the server is gone");
         Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn closing_the_terminal_asks_it_to_end() -> Result<()> {
+        if outlives_terminal() {
+            return Ok(());
+        }
+        let data = tempfile::tempdir()?;
+        let mut stop = Stop::listen(data.path())?;
+        let close = async {
+            sleep(LOOK_EVERY).await;
+            kill(Pid::this(), Signal::SIGHUP)?;
+            pending::<Result<()>>().await
+        };
+        tokio::select! {
+            // First, so that it listens before the terminal closes.
+            biased;
+            asked = stop.asked() => asked?,
+            closed = close => closed?,
+            () = sleep(Duration::from_secs(10)) => anyhow::bail!("it was not told"),
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn one_started_to_outlive_its_terminal_is_told_apart() {
+        assert!(ignores_hangup("Name:\tx\nSigIgn:\t0000000000001001\n"));
+        assert!(!ignores_hangup("Name:\tx\nSigIgn:\t0000000000001000\n"));
+        assert!(ignores_hangup("Name:\tx\n"));
     }
 }

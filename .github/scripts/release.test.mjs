@@ -37,6 +37,7 @@ test('the file of a release names each package by its size and sum, for the owne
   assert.deepEqual(channel.packages.map((one) => one.name), ['install-server.sh', 'one.tar.gz'])
   assert.deepEqual(channel.packages[1], { name: 'one.tar.gz', size: 3, sha256: sha256('abc') })
   assert.deepEqual([channel.channel, channel.serial, channel.share, channel.stopped], ['stable', 0, 100, []])
+  assert.deepEqual(channel.changes, { pt: [], en: [] })
 })
 
 test('the record of a version keeps its line, each step of the database and the contract', () => {

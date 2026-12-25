@@ -15,6 +15,7 @@ use tokio::time::timeout;
 
 use crate::{
     App,
+    updating::By,
     wire::{AtWork, General, GeneralCommand, PaceState, RunningProgram, TimeState},
 };
 
@@ -129,10 +130,10 @@ pub(crate) async fn change(
             app.core.set_time_zone(who.person.clone(), zone).await?;
         }
         GeneralCommand::LookProgram => {
-            app.look_for_program();
+            app.look_for_program(By::Person);
         }
         GeneralCommand::UpdateProgram => {
-            if !app.update_program() {
+            if !app.update_program(By::Person) {
                 return Err(CoreError::Busy);
             }
         }
@@ -145,6 +146,7 @@ pub(crate) async fn change(
                 })
                 .await?;
         }
+        GeneralCommand::SetUpdates { at_night, test } => app.set_updates(at_night, test).await?,
         GeneralCommand::SetUsageMap { on } => app.core.set_usage_map(on).await?,
         GeneralCommand::Restart { at_once } => app.restart(at_once),
         GeneralCommand::StopProgram { pid } => {

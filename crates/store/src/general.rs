@@ -33,6 +33,10 @@ pub struct Looking {
     /// It changes to a new one by itself when nobody uses it.
     pub self_update: bool,
     pub looked_at: Option<i64>,
+    /// By itself only between 2:00 and 5:00 of the house, instead of at any hour.
+    pub at_night: bool,
+    /// Versions still being tried, instead of only the stable ones.
+    pub test: bool,
 }
 
 /// What a bot has by default, and what the last change of it replaced, as the core writes them.
@@ -113,11 +117,14 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn looking(&self) -> Result<Looking, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT self_update, looked_at FROM settings";
+            let sql = "SELECT self_update, looked_at, update_at_night, test_versions
+                FROM settings";
             let looking = connection.prepare_cached(sql)?.query_row([], |row| {
                 Ok(Looking {
                     self_update: row.get(0)?,
                     looked_at: row.get(1)?,
+                    at_night: row.get(2)?,
+                    test: row.get(3)?,
                 })
             })?;
             Ok(looking)
@@ -131,8 +138,15 @@ impl Store {
     pub async fn set_looking(&self, looking: Looking) -> Result<(), StoreError> {
         self.writer
             .write(move |connection| {
-                let sql = "UPDATE settings SET self_update = ?1, looked_at = ?2";
-                connection.execute(sql, params![looking.self_update, looking.looked_at])?;
+                let sql = "UPDATE settings SET self_update = ?1, looked_at = ?2,
+                    update_at_night = ?3, test_versions = ?4";
+                let values = params![
+                    looking.self_update,
+                    looking.looked_at,
+                    looking.at_night,
+                    looking.test
+                ];
+                connection.execute(sql, values)?;
                 Ok(())
             })
             .await

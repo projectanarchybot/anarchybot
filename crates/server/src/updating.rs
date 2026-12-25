@@ -1,13 +1,20 @@
 //! The program itself: looking for a newer one in our page of releases, changing to it, and
 //! asking to be started again. What is run is only ever what matches the sum of the file a release
-//! is signed by (see [`channel`]), and it is tried against a copy of the database before it takes
-//! the place of this one.
+//! is signed by (see [`channel`]), it is tried against a copy of the database before it takes the
+//! place of this one, and it is watched over in its first minutes (see [`watch`]).
 
+mod back;
+mod calm;
 mod channel;
+mod kept;
+mod notes;
+mod watch;
 
 use std::{
     env::consts::EXE_SUFFIX,
-    fs, io,
+    ffi::OsString,
+    fs,
+    io::{self, Write as _},
     path::{Path, PathBuf},
     process::Stdio,
     sync::{Arc, Mutex, Once, PoisonError, atomic::AtomicU64},
@@ -15,14 +22,29 @@ use std::{
 };
 
 use anarchy_core::{Core, CoreError, now};
-use anarchy_store::{Looking, backups};
+use anarchy_platform::files::{create_private_folder, private_options};
+use anarchy_store::{Backup, Looking, backups};
 use anarchy_tools::{DownloadError, Http, Wanted, download, read};
 use anyhow::{Context, Result, bail, ensure};
 use axum::{extract, http::StatusCode};
 use tokio::{process::Command, time::timeout};
 use tokio_util::sync::CancellationToken;
 
-use crate::{App, DATABASE, usage_map, wire::ProgramState};
+use crate::{
+    App, DATABASE, usage_map,
+    wire::{ProgramChanges, ProgramState},
+};
+use kept::{Keeping, Noted};
+
+pub(crate) use back::WentBack;
+pub(crate) use notes::WhatChanged;
+use watch::start_guard;
+pub use watch::{Alive, GuardPace, guard};
+
+/// The number of this program.
+pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Where, inside the data folder, what a change needs is kept.
+pub(crate) const FOLDER: &str = "update";
 
 /// Where the releases are. Only a test takes another, and only of this machine.
 const RELEASES: &str = "https://github.com/projectanarchybot/anarchybot/releases";
@@ -60,7 +82,7 @@ pub(crate) const PATH: &str = "/program/update";
 
 /// Asks to update, as `updateProgram` does.
 pub(crate) async fn asked(extract::State(app): extract::State<Arc<App>>) -> StatusCode {
-    match app.update_program() {
+    match app.update_program(By::Person) {
         true => StatusCode::ACCEPTED,
         false => StatusCode::CONFLICT,
     }
@@ -95,6 +117,18 @@ struct Release {
     address: String,
     bytes: u64,
     sha256: String,
+    /// It may be taken without anyone asking: its turn came and it was not gone back from.
+    itself: bool,
+    changes: WhatChanged,
+}
+
+/// Who looks for a new version, or changes to one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum By {
+    /// Sees a version from the first day, and may take it.
+    Person,
+    /// Only takes, and by itself only shows, what reached this server's turn.
+    Itself,
 }
 
 #[derive(Debug, Default)]
@@ -112,6 +146,9 @@ pub(crate) struct Program {
     keys: Vec<channel::Key>,
     /// Where what a change needs is put, and the last good file of a release is kept.
     folder: PathBuf,
+    /// Where the attachments are, which going back needs.
+    files: PathBuf,
+    kept: Keeping,
     /// Said once: that with no key nothing is taken.
     unsigned: Once,
     /// Inside a container the program is changed with the image.
@@ -134,6 +171,7 @@ impl Program {
         keys: Option<String>,
         contained: bool,
         folder: PathBuf,
+        files: PathBuf,
     ) -> Result<Self> {
         let (releases, keys) = match releases {
             None => (RELEASES.to_owned(), KEYS.to_owned()),
@@ -149,7 +187,9 @@ impl Program {
             path,
             releases,
             keys: channel::keys(&keys)?,
+            kept: Keeping::open(&folder),
             folder,
+            files,
             unsigned: Once::new(),
             contained,
             state: Mutex::default(),
@@ -181,25 +221,41 @@ impl Program {
 
     pub(crate) async fn report(&self, core: &Core) -> Result<ProgramState, CoreError> {
         // Read first: once a look is over, when it was is already kept.
-        let (latest, busy, problem) = {
+        let (newer, busy, problem) = {
             let state = self.state();
-            let latest = state.newer.as_ref().map(|release| release.version.clone());
-            (latest, state.busy, state.problem)
+            (state.newer.clone(), state.busy, state.problem)
         };
         let looking = core.looking().await?;
+        let kept = self.kept.get();
+        let later = |version: &String| channel::is_newer(version, VERSION);
+        // Of the newer one when there is one, and otherwise of the one that runs.
+        let changes = match &newer {
+            Some(release) => Some((release.version.clone(), release.changes.clone())),
+            None => kept
+                .notes
+                .filter(|noted| noted.version == VERSION)
+                .map(|noted| (noted.version, noted.changes)),
+        };
         Ok(ProgramState {
-            version: env!("CARGO_PKG_VERSION"),
-            latest,
+            version: VERSION,
+            latest: newer.map(|release| release.version),
             looked_at: looking.looked_at,
             self_update: looking.self_update,
+            at_night: looking.at_night,
+            test: looking.test,
             contained: self.contained,
             busy,
             problem,
+            changes: changes
+                .filter(|(_, changes)| !changes.is_empty())
+                .map(|(version, changes)| ProgramChanges { version, changes }),
+            stopped: kept.stopped.filter(later),
+            went_back: back::went(&self.folder).filter(|went| later(&went.version)),
         })
     }
 
-    /// The release that is newer than this program and has a package of this computer.
-    async fn newer(&self) -> Result<Option<Release>, DownloadError> {
+    /// The file of the releases of a channel, when there is one that can be taken as true.
+    async fn told(&self, channel: &str) -> Result<Option<channel::Channel>, DownloadError> {
         if self.keys.is_empty() {
             self.unsigned.call_once(|| {
                 tracing::warn!("this program carries no key of releases: it takes no update");
@@ -207,56 +263,115 @@ impl Program {
             return Ok(None);
         }
         let http = Http::new().map_err(|_| DownloadError::Network)?;
-        let told = format!("{}/latest/download/{}", self.releases, channel::FILE);
-        let bytes = match read(&http, &told, LONGEST_ANSWER).await {
+        let file = channel::file(channel);
+        let address = format!("{}/latest/download/{file}", self.releases);
+        let bytes = match read(&http, &address, LONGEST_ANSWER).await {
             // Nothing was released yet.
             Err(DownloadError::Missing) => return Ok(None),
             bytes => bytes?,
         };
-        let signature = match read(&http, &format!("{told}.sig"), LONGEST_SIGNATURE).await {
+        let address = format!("{address}.sig");
+        let signature = match read(&http, &address, LONGEST_SIGNATURE).await {
             Err(DownloadError::Missing) => return Err(DownloadError::Checksum),
             signature => signature?,
         };
-        let told =
-            channel::signed(&bytes, &signature, &self.keys).ok_or(DownloadError::Checksum)?;
+        let told = channel::signed(&bytes, &signature, &self.keys, channel)
+            .ok_or(DownloadError::Checksum)?;
         // An older file than one already seen may name a version found to be bad since.
-        if told.serial < channel::seen(&self.folder) {
+        if told.serial < channel::seen(&self.folder, channel) {
             return Err(DownloadError::Checksum);
         }
-        channel::keep(&self.folder, &bytes, &signature)?;
+        channel::keep(&self.folder, channel, &bytes, &signature)?;
+        Ok(Some(told))
+    }
+
+    /// The file that names the newest version this server may hear of. Whoever takes the ones
+    /// still being tried takes the others too, once they pass those.
+    async fn newest(&self, test: bool) -> Result<Option<channel::Channel>, DownloadError> {
+        let stable = self.told(channel::STABLE).await?;
+        if !test {
+            return Ok(stable);
+        }
+        let tried = self.told(channel::TEST).await?;
+        Ok(match (stable, tried) {
+            (Some(stable), Some(tried)) if tried.passes(&stable) => Some(tried),
+            (stable, tried) => stable.or(tried),
+        })
+    }
+
+    /// The newer release this server is to know of, after a look by `by`.
+    async fn newer(&self, test: bool, by: By) -> Result<Option<Release>, DownloadError> {
+        let Some(told) = self.newest(test).await? else {
+            return Ok(None);
+        };
         let offer = told
-            .offer(env!("CARGO_PKG_VERSION"), package())
+            .offer(VERSION, package())
             .map_err(|_| DownloadError::Checksum)?;
-        Ok(offer.map(|offer| Release {
-            address: format!(
-                "{}/download/v{}/{}",
-                self.releases,
-                offer.version,
-                package()
-            ),
-            version: offer.version,
-            bytes: offer.bytes,
-            sha256: offer.sha256,
+        let went = back::went(&self.folder).map(|went| went.version);
+        Ok(self.kept.change(|kept| {
+            if let Some(changes) = told.changes_of(VERSION) {
+                kept.notes = Some(Noted {
+                    version: VERSION.to_owned(),
+                    changes: changes.clone(),
+                });
+            }
+            kept.stopped = kept
+                .shown
+                .clone()
+                .filter(|shown| told.stopped.contains(shown) && channel::is_newer(shown, VERSION));
+            let release = offer.and_then(|offer| {
+                let itself = offer.share >= kept.draw(&offer.version)
+                    && went.as_ref() != Some(&offer.version);
+                // One already shown stays, whatever the share says since.
+                let seen =
+                    by == By::Person || itself || kept.shown.as_ref() == Some(&offer.version);
+                seen.then(|| Release {
+                    address: format!(
+                        "{}/download/v{}/{}",
+                        self.releases,
+                        offer.version,
+                        package()
+                    ),
+                    bytes: offer.bytes,
+                    sha256: offer.sha256,
+                    version: offer.version,
+                    itself,
+                    changes: told.changes().clone(),
+                })
+            });
+            if let Some(release) = &release {
+                kept.shown = Some(release.version.clone());
+                kept.stopped = None;
+            }
+            release
         }))
     }
 }
 
 impl App {
     /// Looks for a newer program, in the background. Returns `false` when it is busy with itself.
-    pub(crate) fn look_for_program(self: &Arc<Self>) -> bool {
+    pub(crate) fn look_for_program(self: &Arc<Self>, by: By) -> bool {
         if !self.program.take(Busy::Looking) {
             return false;
         }
         let app = Arc::clone(self);
         self.spawn(async move {
-            let problem = app.looked().await.err();
+            let problem = app.looked(by).await.err();
             app.program.done(problem);
         });
         true
     }
 
-    async fn looked(&self) -> Result<(), Problem> {
-        let newer = self.program.newer().await.map_err(problem_of)?;
+    async fn looked(&self, by: By) -> Result<(), Problem> {
+        let looking = self.core.looking().await.map_err(|error| {
+            tracing::error!(%error, "could not read which versions are wanted");
+            Problem::Write
+        })?;
+        let newer = self
+            .program
+            .newer(looking.test, by)
+            .await
+            .map_err(problem_of)?;
         self.program.state().newer = newer;
         let looked = async {
             let looking = self.core.looking().await?;
@@ -276,14 +391,18 @@ impl App {
 
     /// Changes to the newer program, in the background, and asks to be started again. Returns
     /// `false` when it cannot be asked now.
-    pub(crate) fn update_program(self: &Arc<Self>) -> bool {
-        if self.program.contained || !self.program.take(Busy::Updating) {
+    pub(crate) fn update_program(self: &Arc<Self>, by: By) -> bool {
+        if self.program.contained
+            // The one that runs is still to prove itself, and is what going back would put back.
+            || watch::pending(&self.program.folder, now())
+            || !self.program.take(Busy::Updating)
+        {
             return false;
         }
         let app = Arc::clone(self);
         // Not given up halfway when the server stops: the files are changed whole or not at all.
         self.tasks.spawn(async move {
-            match app.updated().await {
+            match app.updated(by).await {
                 // The new one starts as any restart does: when no bot is at work.
                 Ok(true) => {
                     app.program.done(None);
@@ -297,9 +416,10 @@ impl App {
     }
 
     /// Whether the program was changed.
-    async fn updated(&self) -> Result<bool, Problem> {
-        self.looked().await?;
-        let Some(release) = self.program.state().newer.clone() else {
+    async fn updated(&self, by: By) -> Result<bool, Problem> {
+        self.looked(by).await?;
+        let newer = self.program.state().newer.clone();
+        let Some(release) = newer.filter(|release| by == By::Person || release.itself) else {
             return Ok(false);
         };
         let beside = &self.program.folder;
@@ -324,7 +444,7 @@ impl App {
             .await
             .map_err(|_| Problem::Unreachable)?
             .map_err(problem_of)?;
-        self.copy_database(&trial).await.map_err(|error| {
+        let copy = self.copy_database(&trial).await.map_err(|error| {
             tracing::error!(%error, "could not copy the database before the change");
             Problem::Write
         })?;
@@ -335,22 +455,27 @@ impl App {
             tracing::error!(error = %format!("{error:#}"), "the new version did not start");
             Problem::Start
         })?;
-        replace(&new, &self.program.path).map_err(|error| {
+        let changed = self
+            .program
+            .keep_the_one_there_is()
+            .and_then(|()| replace(&new, &self.program.path));
+        changed.map_err(|error| {
             tracing::error!(%error, "could not write the new version");
             Problem::Write
         })?;
+        self.program.changed_to(release, copy);
         Ok(true)
     }
 
     /// Makes a copy of the database, kept with the others, and another in `trial`.
-    async fn copy_database(&self, trial: &Path) -> Result<()> {
+    async fn copy_database(&self, trial: &Path) -> Result<Backup> {
         self.backups.make(&self.core).await;
         let folder = self.backups.folder().to_owned();
         let trial = trial.join(DATABASE);
         tokio::task::spawn_blocking(move || {
             let latest = backups(&folder)?.pop().context("no copy was made")?;
-            fs::copy(latest.path, trial)?;
-            Ok(())
+            fs::copy(&latest.path, trial)?;
+            Ok(latest)
         })
         .await?
     }
@@ -405,21 +530,147 @@ pub(crate) async fn by_itself(app: Arc<App>, stop: CancellationToken) {
         let Ok(looking) = app.core.looking().await else {
             continue;
         };
-        if looking.looked_at.is_none_or(|at| now() - at >= LOOK_AFTER) {
-            app.look_for_program();
-            continue;
+        if looking.looked_at.is_none_or(|at| now() - at >= LOOK_AFTER)
+            && app.program.take(Busy::Looking)
+        {
+            let problem = app.looked(By::Itself).await.err();
+            app.program.done(problem);
         }
-        let waiting = app.program.state().newer.is_some();
-        let unused = app.hub.present().is_empty()
-            && app
+        let waiting = app.program.state().newer.as_ref().is_some_and(|r| r.itself);
+        if looking.self_update && waiting && !app.program.contained {
+            app.take_when_calm(looking.at_night).await;
+        }
+    }
+}
+
+impl App {
+    async fn take_when_calm(self: &Arc<Self>, at_night: bool) {
+        let unused = self.hub.present().is_empty()
+            && self
                 .core
                 .at_work(None)
                 .await
                 .is_ok_and(|bots| bots.is_empty());
-        if looking.self_update && waiting && unused {
-            app.update_program();
+        let zone = match self.core.house_zone().await {
+            Ok(zone) => zone,
+            Err(error) => {
+                tracing::warn!(%error, "could not tell the hour of the house");
+                return;
+            }
+        };
+        let turn = self
+            .program
+            .kept
+            .change(|kept| calm::turn(&mut kept.nights, at_night, unused, now(), &zone));
+        match turn {
+            calm::Turn::Update => {
+                self.update_program(By::Itself);
+            }
+            calm::Turn::Tell => self.core.update_is_waiting(),
+            calm::Turn::Wait => {}
         }
     }
+
+    /// Changes which versions are taken and when.
+    pub(crate) async fn set_updates(
+        self: &Arc<Self>,
+        at_night: bool,
+        test: bool,
+    ) -> Result<(), CoreError> {
+        let looking = self.core.looking().await?;
+        self.core
+            .set_looking(Looking {
+                at_night,
+                test,
+                ..looking
+            })
+            .await?;
+        self.program.kept.change(|kept| {
+            kept.nights = calm::Nights::default();
+            // What was found is of the other channel, and going from the test one to the stable
+            // one takes nothing older: it waits for that one to pass it.
+            if test != looking.test {
+                (kept.shown, kept.stopped) = (None, None);
+            }
+        });
+        if test != looking.test {
+            self.program.state().newer = None;
+            self.look_for_program(By::Itself);
+        }
+        Ok(())
+    }
+}
+
+impl Program {
+    /// Keeps a copy of the program that runs, to watch over the one that takes its place.
+    fn keep_the_one_there_is(&self) -> io::Result<()> {
+        create_private_folder(&self.folder)?;
+        let kept = watch::guard_program(&self.folder, VERSION);
+        for entry in fs::read_dir(&self.folder)?.flatten() {
+            let name = entry.file_name();
+            // One that still runs stays.
+            if name.to_string_lossy().starts_with("guard-") && entry.path() != kept {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+        fs::copy(&self.path, kept)?;
+        Ok(())
+    }
+
+    /// Notes that the program was changed to `release`, over the database `copy` was made of.
+    fn changed_to(&self, release: Release, copy: Backup) {
+        self.kept.change(|kept| {
+            kept.notes = Some(Noted {
+                version: release.version.clone(),
+                changes: release.changes,
+            });
+            (kept.shown, kept.stopped) = (None, None);
+            kept.nights = calm::Nights::default();
+        });
+        let watched = watch::Watch {
+            from: VERSION.to_owned(),
+            to: release.version,
+            program: self.path.clone(),
+            files: self.files.clone(),
+            copy: Some((copy.path, copy.at)),
+            up: false,
+            up_since: None,
+            falls: 0,
+        };
+        if let Err(error) = watch::begin(&self.folder, &watched) {
+            tracing::error!(%error, "the new version is not watched over");
+        }
+    }
+}
+
+/// Starts the watcher over the version that runs, when it is still being tried out, as after the
+/// computer was turned off in its first minutes.
+pub fn guard_if_watching(data: &Path, args: &[OsString]) {
+    let watched = watch::read(&data.join(FOLDER));
+    if watched.is_some_and(|watch| watch.to == VERSION) {
+        start_guard(data, args);
+    }
+}
+
+/// Before the server is started again in the version just put in place: copies the database as it
+/// is at this moment, with no server using it, and starts the watcher over that version.
+pub fn hand_over(data: &Path, files: Option<&Path>, args: &[OsString]) {
+    let folder = data.join(FOLDER);
+    let change = watch::read(&folder).filter(|w| w.from == VERSION && w.up_since.is_none());
+    if change.is_none() {
+        return;
+    }
+    let copied =
+        crate::back_up(data, files).and_then(|()| Ok(backups(&data.join(crate::BACKUPS))?.pop()));
+    match copied {
+        // The one made before the change stays when no other can be made now.
+        Ok(Some(copy)) => {
+            watch::change(&folder, |watch| watch.copy = Some((copy.path, copy.at)));
+        }
+        Ok(None) => {}
+        Err(error) => tracing::error!(%error, "could not copy the data before the restart"),
+    }
+    start_guard(data, args);
 }
 
 fn problem_of(error: DownloadError) -> Problem {
@@ -464,24 +715,31 @@ async fn try_out(packed: &Path, new: &Path, trial: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Puts the programs of `new` where this one is, each written beside and then changed at once.
-/// The ones there were stay, with `.old` added. All change, or none.
-fn replace(new: &Path, program: &Path) -> io::Result<()> {
+/// The programs of a release, each with its name in a package and its place beside `program`,
+/// which is the server and keeps its name, whatever it is.
+fn places(program: &Path) -> io::Result<impl Iterator<Item = (String, PathBuf)>> {
     let folder = program
         .parent()
         .ok_or_else(|| io::Error::other("no folder"))?;
     let named = program
         .file_name()
         .ok_or_else(|| io::Error::other("no name"))?;
-    let mut changed: Vec<PathBuf> = Vec::new();
-    let put = PROGRAMS.iter().try_for_each(|name| {
+    Ok(PROGRAMS.iter().enumerate().map(move |(at, name)| {
         let name = format!("{name}{EXE_SUFFIX}");
-        let from = new.join(&name);
-        // The one that runs keeps its name, whatever it is.
-        let to = match changed.is_empty() {
-            true => folder.join(named),
-            false => folder.join(&name),
+        let place = match at {
+            0 => folder.join(named),
+            _ => folder.join(&name),
         };
+        (name, place)
+    }))
+}
+
+/// Puts the programs of `new` where this one is, each written beside and then changed at once.
+/// The ones there were stay, with `.old` added. All change, or none.
+fn replace(new: &Path, program: &Path) -> io::Result<()> {
+    let mut changed: Vec<PathBuf> = Vec::new();
+    let put = places(program)?.try_for_each(|(name, to)| {
+        let from = new.join(name);
         if !from.exists() {
             return Ok(());
         }
@@ -490,9 +748,9 @@ fn replace(new: &Path, program: &Path) -> io::Result<()> {
         if to.exists() {
             fs::rename(&to, with_end(&to, ".old"))?;
         }
-        fs::rename(&beside, &to)?;
-        changed.push(to);
-        Ok(())
+        // Before the new one is put there: were that to fail, there would be no program at all.
+        changed.push(to.clone());
+        fs::rename(beside, to)
     });
     if put.is_err() {
         for to in changed {
@@ -501,6 +759,36 @@ fn replace(new: &Path, program: &Path) -> io::Result<()> {
         }
     }
     put
+}
+
+/// Puts back the programs that [`replace`] kept, moving the ones in their place aside.
+fn restore_programs(program: &Path) -> io::Result<()> {
+    places(program)?.try_for_each(|(_, place)| {
+        let old = with_end(&place, ".old");
+        if !old.exists() {
+            return Ok(());
+        }
+        if place.exists() {
+            fs::rename(&place, with_end(&place, ".bad"))?;
+        }
+        fs::rename(old, place)
+    })
+}
+
+/// Writes a file of ours whole or not at all.
+fn write_whole(path: &Path, content: &[u8]) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        create_private_folder(folder)?;
+    }
+    let unfinished = with_end(path, ".new");
+    let mut file = private_options()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&unfinished)?;
+    file.write_all(content)?;
+    file.sync_all()?;
+    fs::rename(unfinished, path)
 }
 
 fn with_end(path: &Path, end: &str) -> PathBuf {
@@ -519,7 +807,8 @@ mod tests {
     fn releases_are_only_taken_from_github_or_this_machine() {
         let of = |releases: Option<&str>| {
             let releases = releases.map(str::to_owned);
-            Program::new(PathBuf::new(), releases, None, false, PathBuf::new())
+            let none = PathBuf::new();
+            Program::new(none.clone(), releases, None, false, none.clone(), none)
         };
 
         assert!(of(Some("https://example.com/releases")).is_err());
@@ -552,6 +841,14 @@ mod tests {
         assert_eq!(fs::read_to_string(temp.path().join(&voice))?, "new");
         let kept = fs::read_to_string(temp.path().join(format!("{server}.old")))?;
         assert_eq!(kept, "old");
+
+        restore_programs(&temp.path().join(&server))?;
+
+        for name in [&server, &voice] {
+            assert_eq!(fs::read_to_string(temp.path().join(name))?, "old");
+        }
+        let gone = fs::read_to_string(temp.path().join(format!("{server}.bad")))?;
+        assert_eq!(gone, "new");
         Ok(())
     }
 }

@@ -67,6 +67,7 @@ portable-pty = "0.9"
 win32job.workspace = true
 
 [dev-dependencies]
+rusqlite.workspace = true
 tempfile.workspace = true
 
 [lints]

@@ -615,6 +615,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             | GeneralCommand::LookProgram
             | GeneralCommand::UpdateProgram
             | GeneralCommand::SetSelfUpdate { .. }
+            | GeneralCommand::SetUpdates { .. }
             | GeneralCommand::SetUsageMap { .. }
             | GeneralCommand::Restart { .. }
             | GeneralCommand::StopProgram { .. }

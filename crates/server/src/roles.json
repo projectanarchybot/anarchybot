@@ -376,6 +376,7 @@
     {"type": "lookProgram"},
     {"type": "updateProgram"},
     {"type": "setSelfUpdate", "on": true},
+    {"type": "setUpdates", "atNight": true, "test": true},
     {"type": "restart", "atOnce": false},
     {"type": "stopProgram", "pid": 1},
     {"type": "connectTelegram", "token": "t", "language": "en"},

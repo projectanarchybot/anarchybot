@@ -115,6 +115,8 @@ pub(crate) enum Happened {
     Spent(f64),
     /// The disk of the server is nearly full.
     DiskFilling,
+    /// A new version waits, since somebody used the server every night it could be taken.
+    UpdateWaiting,
     /// The memory of the machine is nearly full.
     MemoryFilling(Most),
     /// The server is back from a stop nobody asked for.
@@ -171,6 +173,7 @@ enum Kind {
     NearLimit,
     LimitReached,
     DiskFilling,
+    UpdateWaiting,
     MemoryFilling(Most),
     CameBack {
         from: DateTime,
@@ -203,7 +206,8 @@ impl Kind {
             | Self::DiskFilling
             | Self::MemoryFilling(_)
             | Self::CameBack { .. }
-            | Self::ToolKept => kinds.limit,
+            | Self::ToolKept
+            | Self::UpdateWaiting => kinds.limit,
             Self::Reminder => kinds.reminders,
             // Each of them was wanted when it was held, and a call by who marked it.
             Self::Held(_) | Self::Calling => true,
@@ -332,6 +336,7 @@ impl Notice {
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
             (None, Kind::Calling) => ("calling".to_owned(), "#/".to_owned()),
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::UpdateWaiting) => ("program".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::MemoryFilling(_)) => ("memory".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::CameBack { .. }) => ("away".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::ToolKept) => ("tools".to_owned(), "#/configuracoes".to_owned()),
@@ -617,6 +622,7 @@ impl Inner {
                 Notice::of(kind, PROGRAM)
             }
             Happened::DiskFilling => Notice::of(Kind::DiskFilling, PROGRAM),
+            Happened::UpdateWaiting => Notice::of(Kind::UpdateWaiting, PROGRAM),
             Happened::MemoryFilling(most) => Notice::of(Kind::MemoryFilling(most), PROGRAM),
             Happened::CameBack { from, to } => {
                 let zone = self.zone_of(Some(PersonId::owner())).await?.0;
@@ -989,6 +995,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::NearLimit => words.near_limit,
         Kind::LimitReached => words.limit_reached,
         Kind::DiskFilling => words.disk_filling,
+        Kind::UpdateWaiting => words.update_waiting,
         Kind::MemoryFilling(most) => words.memory_filling[most as usize],
         Kind::ToolKept => words.tool_kept,
         Kind::CameBack { from, to } => {

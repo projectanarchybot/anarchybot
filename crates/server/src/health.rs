@@ -2,7 +2,7 @@
 
 use std::{
     io::{Read, Write},
-    net::{Ipv4Addr, TcpStream},
+    net::{Ipv4Addr, SocketAddr, TcpStream},
     time::Duration,
 };
 
@@ -20,13 +20,20 @@ const LONGEST: u64 = 4096;
 ///
 /// Fails when no healthy server answers on this port.
 pub fn check(port: u16) -> Result<Option<String>> {
-    let address = (Ipv4Addr::LOCALHOST, port);
-    let mut stream = TcpStream::connect(address).context("no server is listening")?;
+    check_at(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
+}
+
+/// The same for a server that listens at another address of this machine.
+pub(crate) fn check_at(address: SocketAddr) -> Result<Option<String>> {
+    let mut stream =
+        TcpStream::connect_timeout(&address, PATIENCE).context("no server is listening")?;
     stream.set_read_timeout(Some(PATIENCE))?;
     stream.set_write_timeout(Some(PATIENCE))?;
+    // By the name of this machine, which the server answers to wherever it listens.
+    let host = SocketAddr::from((Ipv4Addr::LOCALHOST, address.port()));
     write!(
         stream,
-        "GET {HEALTH} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+        "GET {HEALTH} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
     )?;
     let mut answer = String::new();
     stream

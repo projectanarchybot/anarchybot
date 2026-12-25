@@ -1025,6 +1025,38 @@ function preparingScreens(): Screen[] {
   ]
 }
 
+/** The card of the program in each state of its drawing, and its two windows. */
+function programScreens(): Screen[] {
+  const at = (state: string) => `/?scene=still${state && `&program=${state}`}#/configuracoes`
+  const card = (page: Page) => page.getByRole('region', { name: 'O programa' })
+  const shown = async (page: Page) => {
+    await expect(card(page)).toContainText('Versão 1.4')
+    await card(page).evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  }
+  const opened = (button: string, dialog: string) => async (page: Page) => {
+    await shown(page)
+    await card(page).getByRole('button', { name: button }).click()
+    await appears('dialog', dialog)(page)
+  }
+  const updates = opened('Mudar horário e tipo de versão', 'Atualizações')
+  const changes = opened('O que mudou', 'O que mudou na 1.5')
+  const larger = (page: Page) => page.addInitScript(() => localStorage.setItem('letters', 'larger'))
+  const each = SIZES.flatMap(({ prefix, size }) => [
+    ...['', 'new', 'back', 'apart', 'stopped'].map((state): Screen => ({ name: `${prefix}versoes-${state || 'em-dia'}`, path: at(state), size, prepare: shown })),
+    { name: `${prefix}versoes-janela`, path: at(''), size, prepare: updates },
+    { name: `${prefix}versoes-mudou`, path: at('new'), size, prepare: changes },
+  ])
+  return [
+    ...each,
+    { name: 'letras-larger-celular-versoes-janela', path: at(''), size: phone, setup: larger, prepare: updates },
+    { name: 'letras-larger-celular-versoes-mudou', path: at('new'), size: phone, setup: larger, prepare: changes },
+    { name: 'letras-larger-celular-versoes-voltou', path: at('apart'), size: phone, setup: larger, prepare: shown },
+    // At twice the zoom.
+    { name: 'zoom-versoes-janela', path: at(''), size: { width: 720, height: 450 }, prepare: updates },
+    { name: 'zoom-versoes-mudou', path: at('new'), size: { width: 720, height: 450 }, prepare: changes },
+  ]
+}
+
 /** Where the server telling that it exists is seen: the last step, the settings and what goes. */
 function mapScreens(): Screen[] {
   const rows = async (page: Page) => {
@@ -1223,7 +1255,7 @@ const screens: Screen[] = [
   ...browsing(''),
   ...browsing('tablet-', tablet),
   ...browsing('celular-', phone),
-  ...preparingScreens(), ...mapScreens(),
+  ...preparingScreens(), ...mapScreens(), ...programScreens(),
   ...botlessScreens(),
   ...contactScreens(),
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },

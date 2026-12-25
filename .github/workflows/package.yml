@@ -438,7 +438,8 @@ jobs:
         run: |
           cp -r files "$RUNNER_TEMP/rehearsal" && cd "$RUNNER_TEMP/rehearsal"
           sign=$GITHUB_WORKSPACE/release/sign.sh
-          sed -i 's/"pt": ""/"pt": "ensaio"/; s/"en": ""/"en": "rehearsal"/' stable.json
+          item='[{"icon": "shield", "title": "Ensaio", "text": "Rehearsal."}]'
+          sed -i "s/\"pt\": \[\]/\"pt\": $item/; s/\"en\": \[\]/\"en\": $item/" stable.json
           sh "$sign" keys "$RUNNER_TEMP/key" > keys
           sh "$sign" sign "$RUNNER_TEMP/key" stable.json SHA256SUMS
           sh "$sign" check stable.json keys
