@@ -283,6 +283,15 @@ mod tests {
         }
     }
 
+    /// A door with as many waiting as it holds.
+    fn full(now: Instant) -> Door {
+        let door = Door::default();
+        for number in 1..=4 {
+            assert!(door.arrive(ticket(number.into()), arriving(number), true, now));
+        }
+        door
+    }
+
     #[test]
     fn a_ticket_brings_one_to_the_door_once_and_the_person_lets_in() {
         let door = Door::default();
@@ -321,11 +330,8 @@ mod tests {
 
     #[test]
     fn the_door_holds_only_a_few_and_not_for_long() {
-        let door = Door::default();
         let now = Instant::now();
-        for number in 1..=4 {
-            assert!(door.arrive(ticket(number.into()), arriving(number), true, now));
-        }
+        let door = full(now);
         assert!(!door.arrive(ticket(5), arriving(5), true, now), "full");
         assert!(
             door.arrive(ticket(6), arriving(1), true, now),
@@ -422,11 +428,8 @@ mod tests {
 
     #[test]
     fn who_the_person_confirmed_by_e_mail_gets_in_while_the_home_takes_it() {
-        let door = Door::default();
         let now = Instant::now();
-        for number in 1..=4 {
-            assert!(door.arrive(ticket(number.into()), arriving(number), true, now));
-        }
+        let door = full(now);
         // Even with the door full, and only with the switch on.
         assert!(door.arrive(sure(5), arriving(5), true, now));
         assert_eq!(door.ask(&[5; 32], now), let_in());

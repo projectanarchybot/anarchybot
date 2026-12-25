@@ -21,6 +21,15 @@ const CODE_MARKS: &[u8; 31] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 /// Longer than anything the site would give.
 const LONGEST_GRANT: usize = 256;
 
+/// The way to a page of the site, and what stays behind.
+pub(super) struct SitePage {
+    pub(super) url: String,
+    /// Of the secret, which the site is told.
+    pub(super) challenge: String,
+    /// Made for this page alone.
+    secret: String,
+}
+
 pub(super) enum Joining {
     /// Asked by a page of this computer, which alone is shown where to go and brings back the
     /// grant of the site.
@@ -94,22 +103,35 @@ impl Anywhere {
     /// random numbers.
     pub(crate) fn join(&self, browser: &BrowserId, back: &str) -> Result<()> {
         ensure!(is_this_computer(back), "{back} is not of this computer");
+        let asked = self.site_page("join", back)?;
+        self.wait_for(Joining::Page {
+            browser: browser.clone(),
+            url: asked.url,
+            secret: asked.secret,
+            grant: None,
+            sent: false,
+            until: Instant::now() + SECRET_KEPT,
+        });
+        Ok(())
+    }
+
+    /// What a page goes to the site with, to `page`, which sends it back to `back`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no service, or the system gives no random numbers.
+    pub(super) fn site_page(&self, page: &str, back: &str) -> Result<SitePage> {
         let secret = URL_SAFE_NO_PAD.encode(crate::access::random::<32>()?);
         let asked = SiteAsk {
             mark: self.mark()?,
             challenge: challenge(&secret).context("a secret with no challenge")?,
             back: back.to_owned(),
         };
-        let url = format!("{}join#{}", self.asked_of()?, asked.fragment());
-        self.wait_for(Joining::Page {
-            browser: browser.clone(),
-            url,
+        Ok(SitePage {
+            url: format!("{}{page}#{}", self.asked_of()?, asked.fragment()),
+            challenge: asked.challenge,
             secret,
-            grant: None,
-            sent: false,
-            until: Instant::now() + SECRET_KEPT,
-        });
-        Ok(())
+        })
     }
 
     /// Makes a code to be compared on the site, and the address it is compared at.

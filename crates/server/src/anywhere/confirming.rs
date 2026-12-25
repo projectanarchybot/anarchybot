@@ -8,10 +8,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_line::{Confirmation, SiteAsk, challenge, is_this_computer};
+use anarchy_line::{Confirmation, is_this_computer};
 use anarchy_store::BrowserId;
 use anyhow::{Context, Result, bail};
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
 
 use super::Anywhere;
@@ -75,15 +74,9 @@ impl Anywhere {
         if back != ours && !is_this_computer(back) {
             bail!("{back} is not this computer");
         }
-        // Only its challenge matters: the site sends the confirmation to this very home, and the
-        // home takes it from this very page.
-        let secret = URL_SAFE_NO_PAD.encode(crate::access::random::<32>()?);
-        let asked = SiteAsk {
-            mark: self.mark()?,
-            challenge: challenge(&secret).context("a secret with no challenge")?,
-            back: back.to_owned(),
-        };
-        let url = format!("{}confirm#{}", self.asked_of()?, asked.fragment());
+        // Its secret is not kept: the site sends the confirmation to this very home, and the home
+        // takes it from this very page.
+        let asked = self.site_page("confirm", back)?;
         let now = Instant::now();
         let mut questions = self.questions.all();
         questions.retain(|_, one| now < one.until);
@@ -93,7 +86,7 @@ impl Anywhere {
             until: now + WAITS,
         };
         questions.insert(browser.clone(), question);
-        Ok(url)
+        Ok(asked.url)
     }
 
     /// Whether `written` says the person is there to do `action`, asked by this page. Once.

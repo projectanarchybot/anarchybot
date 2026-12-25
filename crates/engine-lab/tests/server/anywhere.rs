@@ -85,6 +85,13 @@ impl World {
         Ok((running, tab))
     }
 
+    /// A home of its own, already in the account under its name.
+    async fn joined_home(&self) -> Result<(Running, Tab, String)> {
+        let (running, mut owner) = self.home(|_| {}).await?;
+        let name = self.join(&mut owner).await?;
+        Ok((running, owner, name))
+    }
+
     /// A home in the account whose owner is told on a phone, of a push service of its own.
     async fn joined_with_a_phone(&self) -> Result<(FakeAway, Running, Tab, String)> {
         let fake = FakeAway::start().await?;
@@ -257,6 +264,17 @@ impl Tab {
         }
     }
 
+    /// Talks with a new bot: the conversation, once it answered.
+    async fn talks(&mut self) -> Result<String> {
+        let nina = self.new_agent("Nina").await?;
+        let conversation = new_id();
+        let mut view = View::default();
+        let said = create(&conversation, &nina, "echo oi");
+        self.converse(&conversation, &mut view, said, 2).await?;
+        assert_eq!(view.answer(), Some("oi"));
+        Ok(conversation)
+    }
+
     /// The first of who waits at the door, waited for.
     async fn arrival(&mut self) -> Result<Value> {
         let workspace = self
@@ -401,8 +419,7 @@ impl Browser {
 /// the first visitor has already come: from here on the home asks who gets in.
 async fn joined() -> Result<(World, Running, Tab, String, Browser)> {
     let world = World::new().await?;
-    let (running, mut owner) = world.home(|_| {}).await?;
-    let name = world.join(&mut owner).await?;
+    let (running, owner, name) = world.joined_home().await?;
     let browser = world.browser(&name).await?;
     browser.arrives(&world).await?;
     Ok((world, running, owner, name, browser))
@@ -453,12 +470,7 @@ async fn a_computer_of_an_account_is_used_whole_from_anywhere() -> Result<()> {
 
     // A conversation.
     let mut tab = browser.tab(&session).await?;
-    let nina = tab.new_agent("Nina").await?;
-    let conversation = new_id();
-    let mut view = View::default();
-    let said = create(&conversation, &nina, "echo oi");
-    tab.converse(&conversation, &mut view, said, 2).await?;
-    assert_eq!(view.answer(), Some("oi"));
+    let conversation = tab.talks().await?;
 
     // A large file, both ways.
     let file: Vec<u8> = (b'a'..=b'z').cycle().take(BIG).collect();
@@ -818,8 +830,7 @@ async fn the_first_to_come_gets_in_once_and_the_devices_in_are_told() -> Result<
 #[tokio::test]
 async fn of_two_who_come_at_once_only_one_is_the_first() -> Result<()> {
     let world = World::new().await?;
-    let (running, mut owner) = world.home(|_| {}).await?;
-    let name = world.join(&mut owner).await?;
+    let (running, _, name) = world.joined_home().await?;
     let browser = world.browser(&name).await?;
     let came = async |device: &str| {
         let ticket = world.bridge.ticket(&name)?;
@@ -839,8 +850,7 @@ async fn of_two_who_come_at_once_only_one_is_the_first() -> Result<()> {
 #[tokio::test]
 async fn the_time_of_the_first_ends_with_the_program() -> Result<()> {
     let world = World::new().await?;
-    let (running, mut owner) = world.home(|_| {}).await?;
-    let name = world.join(&mut owner).await?;
+    let (running, _, name) = world.joined_home().await?;
 
     let (running, mut owner) = world.restarted(running, None, |_| Ok(())).await?;
     World::serves(&mut owner).await?;
@@ -929,8 +939,7 @@ async fn the_site_says_the_person_is_there_for_one_thing_of_one_page_once() -> R
     let world = World::new().await?;
     // The clock of the service is what counts, whatever this computer's says.
     world.bridge.set_clock(-3600);
-    let (running, mut owner) = world.home(|_| {}).await?;
-    let name = world.join(&mut owner).await?;
+    let (running, _, name) = world.joined_home().await?;
     let browser = world.browser(&name).await?;
     let held = browser.arrives(&world).await?;
     let session = browser.let_in(&held).await?;
@@ -988,12 +997,7 @@ async fn a_bridge_at_port_4443_serves_the_name_whole() -> Result<()> {
     fake.first_push("ok").await?;
     // The socket, and what goes by it.
     let mut tab = browser.tab(&session).await?;
-    let nina = tab.new_agent("Nina").await?;
-    let conversation = new_id();
-    let mut view = View::default();
-    let said = create(&conversation, &nina, "echo oi");
-    tab.converse(&conversation, &mut view, said, 2).await?;
-    assert_eq!(view.answer(), Some("oi"));
+    tab.talks().await?;
     // What points back at the home carries the port.
     let ask = json!({"type": "confirmPerson", "action": "leaveAccount"});
     let url = tab.reply_to(ask, "link").await?;
