@@ -16,10 +16,14 @@
 
 /* The colours of the approved design system. Meaning, not decoration:
    blue is focus, choice and use; orange waits for the person; green went well; red failed or stops. */
-:root,
-.always-dark {
+:root {
   color-scheme: light dark;
+}
 
+/* The menu recolours what is written on it, and what opens over it from it takes these back. */
+:root,
+.always-dark,
+.menu-tone :is([popover], dialog) {
   --window: light-dark(#e9ebef, #08090a);
   --panel: light-dark(#ffffff, #111315);
   --card: light-dark(#ffffff, #181b1e);
@@ -40,6 +44,8 @@
   --red: light-dark(#db3226, #f2554a);
   --pink: light-dark(#d93a86, #f0609f);
   --yellow: light-dark(#e0a100, #f2bc33);
+  /* Behind the letter of the person, in both themes: white reads on it. */
+  --avatar: #c22f75;
   --blue-ink: light-dark(#1558c0, #84b6ff);
   --orange-ink: light-dark(#a33e08, #ffab75);
   --green-ink: light-dark(#0b6b40, #5fe0a8);
@@ -72,6 +78,82 @@
   /* The mark of an agent lies over a site, not over a screen of ours: the same in both themes. */
   --mark: #f06010;
   --mark-ink: #a33e08;
+}
+
+/*
+ * The menu over the background the person chose. `public/theme.js` says its colour and the tone of
+ * its words before the first paint; until a person chooses otherwise, those of the mountains.
+ */
+:root:not([data-menu='plain']) .menu-tone {
+  --menu: var(--backdrop-color, #1e2a3a);
+  --ink: #ffffff;
+  --muted: #c3cbd4;
+  --card: #ffffff24;
+  --field: #ffffff1f;
+  --panel: #ffffff14;
+  --line: #ffffff24;
+  --outline: #ffffff7a;
+  --blue: #6fa8ff;
+  --blue-soft: #3b82f640;
+  --blue-ink: #a9ccff;
+  --green-ink: #5fe0a8;
+  --orange-ink: #ffab75;
+  --red-ink: #ff9a91;
+  background: linear-gradient(to bottom, var(--menu) 50%, var(--backdrop-end, var(--menu)) 88%, var(--menu) 95%);
+  color: var(--ink);
+  scrollbar-color: #ffffff52 transparent;
+}
+
+:root[data-menu='light'] .menu-tone {
+  --ink: #101214;
+  --muted: #5a616b;
+  --card: #10121412;
+  --field: #1012140f;
+  --panel: #1012140a;
+  --line: #e0e3e8;
+  --outline: #858b94;
+  --blue: #1f6feb;
+  --blue-soft: #e5effe;
+  --blue-ink: #1558c0;
+  --green-ink: #0b6b40;
+  --orange-ink: #a33e08;
+  --red-ink: #b3261b;
+  box-shadow: inset 0 0 0 1px var(--line);
+  scrollbar-color: auto;
+}
+
+/* Over the scene that lies behind the page, the menu is glass. */
+:root[data-behind]:not([data-menu='plain']) .menu-tone {
+  background: color-mix(in srgb, var(--menu) 85%, transparent);
+}
+
+:root[data-behind][data-menu='light'] .menu-tone {
+  background: color-mix(in srgb, var(--menu) 92%, transparent);
+}
+
+/* What is read over the sky, at the top. */
+:root[data-way='top']:not([data-menu='plain']) .menu-top {
+  --ink: var(--backdrop-ink, #ffffff);
+  color: var(--ink);
+}
+
+.menu-vista {
+  height: 8px;
+}
+
+@media (height >= 700px) {
+  :root[data-way='top']:not([data-menu='plain']) .menu-vista {
+    height: 100px;
+  }
+}
+
+/* On a phone the first page has no card of its own: over a scene it gets one, under its head. */
+@media (width < 820px) {
+  :root[data-behind] .home-page {
+    margin-top: 112px;
+    border-radius: 24px 24px 0 0;
+    background: var(--panel);
+  }
 }
 
 /* What is drawn dark in both themes. The colours are declared on it too, so that they are read there. */
@@ -108,6 +190,7 @@
   --color-strong: var(--strong);
   --color-on-strong: var(--on-strong);
   --color-thumb: var(--thumb);
+  --color-avatar: var(--avatar);
   --color-veil: var(--veil);
   --color-white: #ffffff;
   /* The sheet that stands for a page of a PDF: paper in both themes. */

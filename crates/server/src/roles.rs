@@ -100,6 +100,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Mute { .. }
         | Command::Shelve { .. }
         | Command::StartMenu { .. }
+        | Command::SetBackground(_)
+        | Command::RemoveBackgroundPhoto
         // Whose change it is, and the role it takes, are looked at where it is done.
         | Command::UndoAdjustment { .. }
         | Command::Trust { .. }
@@ -426,7 +428,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 379);
+        assert_eq!(kinds.len(), 381);
         Ok(())
     }
 }

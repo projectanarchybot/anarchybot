@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { FINGER, appBar, botList, groupList, inOrder, itemOf, lineOf, moreOf, openMore, said, touch } from './arranged'
+import { FINGER, appBar, botList, folded, groupList, inOrder, itemOf, lineOf, moreOf, openMore, said, touch } from './arranged'
 import { problemsOf } from './problems'
 
 const AS_MADE = ['Lia', 'Rui', 'Ivo', 'Tobias', 'Nina', 'Dora']
@@ -137,6 +137,7 @@ test('groups are pinned in the order given, and the others keep theirs', async (
 
 test('the apps of the menu are moved, between home and the page of apps', async ({ page }) => {
   const problems = problemsOf(page)
+  await folded(page)
   await chats(page)
   const bar = appBar(page)
   const app = (name: string) => bar.getByRole('link', { name, exact: true })

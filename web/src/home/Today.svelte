@@ -16,7 +16,7 @@
     bill: { icon: more.receipt, tone: 'green' },
     subscription: { icon: more.receipt, tone: 'green' },
     contact: { icon: more.gift, tone: 'violet' },
-    reminder: { icon: more.bell, tone: 'violet' },
+    reminder: { icon: 'bell', tone: 'violet' },
   } as const
   const OTHERS = { icon: 'calendarClock', tone: 'field' } as const
 

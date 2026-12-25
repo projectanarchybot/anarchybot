@@ -111,6 +111,15 @@ impl Session {
         if let Err(error) = told.await {
             explain(&error);
         }
+        let told = self
+            .app
+            .core
+            .background(self.who.person.clone(), |background| {
+                tab.send(frame(&Notice::Background { background }));
+            });
+        if let Err(error) = told.await {
+            explain(&error);
+        }
         if let Err(error) = self.switch(project_id.as_ref()).await {
             explain(&error);
             return false;
@@ -944,6 +953,13 @@ impl Session {
             }
             Command::StartMenu { keys } => {
                 core.start_menu(self.who.person.clone(), keys).await?;
+            }
+            Command::SetBackground(choice) => {
+                core.set_background(self.who.person.clone(), choice).await?;
+            }
+            Command::RemoveBackgroundPhoto => {
+                core.remove_background_photo(self.who.person.clone())
+                    .await?;
             }
             Command::UndoAdjustment { id } => {
                 let changed = core.undo_adjustment(self.who.person.clone(), id).await?;

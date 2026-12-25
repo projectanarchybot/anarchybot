@@ -1,7 +1,7 @@
 use anarchy_store::{
-    Adjustment, AgentId, AgentTurn, AnswerTimes, Approval, Arrangement, Attachment, BrowserId,
-    Call, Chosen, ConversationId, Failure, FailureKind, Meeting, Message, MessageId, ModelChange,
-    PersonId, Reaction, Step, StepKind, Trip, TurnState,
+    Adjustment, AgentId, AgentTurn, AnswerTimes, Approval, Arrangement, Attachment, Background,
+    BrowserId, Call, Chosen, ConversationId, Failure, FailureKind, Meeting, Message, MessageId,
+    ModelChange, PersonId, Reaction, Step, StepKind, Trip, TurnState,
 };
 
 use crate::{Changes, Offer, Phone};
@@ -144,6 +144,11 @@ pub enum Event {
     Arranged {
         person: PersonId,
         arrangement: Arrangement,
+    },
+    /// A person chose another background for their menu, or another photo: for their tabs alone.
+    Background {
+        person: PersonId,
+        background: Background,
     },
     /// How the calls of a person stand, for their tabs alone.
     Phone { person: PersonId, phone: Phone },

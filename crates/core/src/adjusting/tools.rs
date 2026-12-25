@@ -501,6 +501,25 @@ impl Adjuster {
             Setting::Theme => one_of(&["light", "dark", "system"]),
             Setting::Language => one_of(&["pt", "en"]),
             Setting::Letters => one_of(&["normal", "large", "larger"]),
+            Setting::Background => {
+                let has = self.inner.store.background(person.clone()).await?;
+                if lower == "photo" && has.photo.is_none() {
+                    return Err(CoreError::Invalid(
+                        "there is no photo yet: it is chosen on the screen",
+                    ));
+                }
+                one_of(&[
+                    "garden",
+                    "sea",
+                    "mountains",
+                    "city",
+                    "space",
+                    "balls",
+                    "balloons",
+                    "photo",
+                    "off",
+                ])
+            }
             Setting::Mode => one_of(&["simple", "complete"]),
             Setting::Notices | Setting::NoticeText => one_of(&["on", "off"]),
             Setting::Manner => one_of(&["direct", "close", "formal"]),

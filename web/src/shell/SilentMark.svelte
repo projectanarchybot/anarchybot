@@ -1,11 +1,10 @@
 <script lang="ts">
   import { t } from '../lib/page-texts'
   import Icon from '../ui/Icon.svelte'
-  import { more } from '../ui/moreIcons'
 </script>
 
 <span class="relative flex flex-none text-muted">
-  <span class="cut flex"><Icon name={more.bell} size={15} /></span>
+  <span class="cut flex"><Icon name="bell" size={15} /></span>
   <span class="stroke" aria-hidden="true"></span>
   <span class="sr-only">{t.contacts.muted}</span>
 </span>

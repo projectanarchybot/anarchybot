@@ -7,7 +7,8 @@
 
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
-  import { inBar, marked } from '../lib/apps'
+  import { marked, shownApps } from '../lib/apps'
+  import { fold, takesFocus, toggle } from '../lib/menu.svelte'
   import { SETTINGS } from '../lib/route'
   import { t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
@@ -16,7 +17,7 @@
   import { arrange } from './arrange'
 
   const app = useApp()
-  const shown = $derived(inBar(app.advanced, app.bar).filter((one) => !one.needs || app.linked[one.needs]))
+  const shown = $derived(shownApps(app.advanced, app.bar, app.linked))
   const current = $derived(marked(app.route.page, shown.map((one) => one.key)))
   const me = $derived(app.myName || t.owner)
   /** More apps than a common screen has room for at the full size. */
@@ -25,9 +26,11 @@
 
 <!-- The bar is as wide as its longest name at the common letter size: with larger letters the names
      would be cut, so its own stay as they are. -->
+<!-- The menu folded. The conversations have no line here to go to, so theirs opens it. -->
 <nav class="flex w-21 flex-none flex-col items-center gap-1 py-1 [--text-12--line-height:17px] [--text-12:12px]" aria-label={t.sections}>
   <Logo size={40} />
-  <ul class="mt-3 flex w-full min-h-0 flex-col gap-1 overflow-y-auto">
+  <span class="contents" {@attach takesFocus}><IconButton icon="menu" label={t.unfoldMenu} size={44} iconSize={20} onclick={() => toggle(false)} /></span>
+  <ul class="mt-1 flex w-full min-h-0 flex-col gap-1 overflow-y-auto">
     {#each shown as one (one.key)}
       <!-- The way to every other app stays in view when the rest scrolls. -->
       {const moves = $derived(one.key !== 'inicio' && one.key !== 'apps')}
@@ -40,6 +43,7 @@
             one.key === current ? 'bg-card font-semibold shadow-[0_1px_3px_#0000001a]' : 'font-medium text-muted hover:text-ink',
           ]}
           aria-current={one.key === current ? 'page' : undefined}
+          onclick={one.key === 'conversas' ? () => fold(false) : undefined}
         >
           <Icon name={one.icon} size={22} color={one.key === current ? one.color : undefined} />{t.apps[one.key]}
           {#if one.key === 'inicio' && app.requestsWaiting > 0}

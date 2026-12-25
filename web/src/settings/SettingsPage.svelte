@@ -25,6 +25,7 @@
   import Spinner from '../ui/Spinner.svelte'
   import AccessCard from './AccessCard.svelte'
   import ExtensionCard from './ExtensionCard.svelte'
+  import BackgroundCard from './BackgroundCard.svelte'
   import BackupCard from './BackupCard.svelte'
   import ConnectorsCard from './ConnectorsCard.svelte'
   import DefaultsCard from './general/DefaultsCard.svelte'
@@ -195,6 +196,7 @@
         </div>
         <div class="flex flex-col gap-3.5">
           <ThemeCard />
+          <BackgroundCard />
           <ModeCard />
           {@render program()}
           {@render card('backup')}

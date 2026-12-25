@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, atomic::Ordering};
 
-use anarchy_core::{CLIENT_PATH, RETURN_PATH, Who};
+use anarchy_core::{CLIENT_PATH, MOST_PHOTO, RETURN_PATH, Who};
 use anarchy_store::{ConversationId, Role};
 use axum::{
     Extension, Router,
@@ -16,7 +16,7 @@ use axum::{
 use crate::{
     App,
     access::{self, Door, Place},
-    apps, attachments, browsing, calls, connection, contract, entry, extension, files,
+    apps, attachments, backgrounds, browsing, calls, connection, contract, entry, extension, files,
     form_page::{self, FORMS},
     moving::{self, EXPORT},
     noting, oauth,
@@ -54,6 +54,8 @@ const LISTEN: &str = "/listen/";
 /// The pieces of a meeting being noted.
 const NOTING: &str = "/noting/";
 const BROWSER: &str = "/browser/";
+/// The photo behind a person's menu.
+const BACKGROUND: &str = "/background";
 /// Where the extension of a person's browser speaks, with a key of its own.
 const EXTENSION: &str = "/extension";
 pub(crate) const HEALTH: &str = "/health";
@@ -113,6 +115,12 @@ pub(crate) fn router(app: Arc<App>) -> Router {
                 .delete(attachments::cancel),
         )
         .route("/uploads/{id}/done", post(attachments::done))
+        .route(
+            BACKGROUND,
+            get(backgrounds::photo)
+                .post(backgrounds::keep)
+                .layer(DefaultBodyLimit::max(MOST_PHOTO)),
+        )
         .route(HEAR, post(voice::hear))
         .route("/noting/{id}/{number}", post(noting::piece))
         .route("/speak/{id}", get(voice::speak))
@@ -213,7 +221,8 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         .strip_prefix(UPLOADS)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
     let changing = posting || matches!(*request.method(), Method::PUT | Method::DELETE);
-    let uploading = (([FILES, DOCUMENTS, HEAR].contains(&path) || path.starts_with(NOTING))
+    let uploading = (([FILES, DOCUMENTS, HEAR, BACKGROUND].contains(&path)
+        || path.starts_with(NOTING))
         && posting)
         || (in_pieces && changing);
     let reading = matches!(*request.method(), Method::GET | Method::HEAD);
@@ -250,6 +259,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || in_pieces
         || path.starts_with(APPROVALS)
         || path == HEAR
+        || path == BACKGROUND
         || path.starts_with(NOTING)
         || path.starts_with(SPEAK)
         || path.starts_with(LISTEN)
@@ -306,7 +316,11 @@ fn least(path: &str, uploading: bool) -> Role {
     {
         // As `updateProgram` asks on the socket.
         Role::Owner
-    } else if uploading || shows_a_page(path) || path.starts_with(form_page::PREVIEW) {
+    // Their own photo is theirs who only reads too.
+    } else if uploading && path != BACKGROUND
+        || shows_a_page(path)
+        || path.starts_with(form_page::PREVIEW)
+    {
         Role::Member
     } else {
         Role::Viewer

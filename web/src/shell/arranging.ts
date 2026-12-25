@@ -100,7 +100,7 @@ function pick(kind: Arrangeable, row: HTMLElement, event: DragEvent): void {
   Object.assign(ghost.style, { width: `${box.width}px`, height: `${box.height}px` })
   const spot = document.createElement('span')
   spot.dataset.spot = ''
-  spot.className = `block flex-none border-[1.5px] border-blue bg-blue-soft ${kind === 'app' ? 'rounded-[18px]' : 'rounded-[20px]'}`
+  spot.className = `block flex-none border-[1.5px] border-blue bg-blue-soft ${kind === 'app' ? 'rounded-[18px]' : 'rounded-[14px]'}`
   spot.style.height = `${box.height}px`
 
   const rows = movable(row.parentElement!)

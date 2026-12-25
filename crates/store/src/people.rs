@@ -494,6 +494,8 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM mail_accounts WHERE person_id = ?1", [id])?;
     // Nor do the apps it gave a key to go on asking.
     connection.execute("DELETE FROM app_keys WHERE person_id = ?1", [id])?;
+    connection.execute("DELETE FROM backgrounds WHERE person = ?1", [id])?;
+    connection.execute("DELETE FROM background_photos WHERE person = ?1", [id])?;
     chats::drop_chats(connection, "person_id = ?1", [id])?;
     Ok(ended)
 }

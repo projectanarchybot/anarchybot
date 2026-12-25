@@ -356,7 +356,9 @@ mod tests {
         "whatsapp.nonce",
     ];
     /// Named like them, and nothing to hide.
-    const GOES: [&str; 2] = [
+    const GOES: [&str; 3] = [
+        // The person's own photo behind their menu.
+        "background_photos.photo",
         // A hash of the pairs the tidying last compared.
         "memory_tidying.compared",
         "secret_agents.secret_id",

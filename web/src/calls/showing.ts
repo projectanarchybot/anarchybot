@@ -55,7 +55,7 @@ export class Showing {
     this.#looking = false
     if (!jpeg || this.stream.getVideoTracks()[0]?.readyState !== 'live') return
     this.#sent = seen
-    this.#send(jpeg)
+    this.#send(new Uint8Array(await jpeg.arrayBuffer()))
   }
 
   /** The next look sends, changed or not: the other side may have lost the last one. */

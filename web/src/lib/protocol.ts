@@ -2162,6 +2162,31 @@ export type Arrangement = {
 }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
+
+/** Where the background of the menu shows: at its top, in the whole of it, or behind the first page too. */
+export type BackgroundWay = 'top' | 'menu' | 'home'
+
+/** The scenes of the background, in the order in which they change by the day. */
+export const SCENES = ['garden', 'sea', 'mountains', 'city', 'space', 'balls', 'balloons', 'photo'] as const
+
+export type Scene = (typeof SCENES)[number]
+
+export type BackgroundChoice = {
+  way: BackgroundWay
+  scene: Scene
+  /** Day and night by the clock of the device, instead of by the theme. */
+  hour: boolean
+  /** The next scene each day. */
+  daily: boolean
+  /** No background: the menu is plain. */
+  plain: boolean
+}
+
+/** What one person chose, and the photo they gave, if they gave one: its colour and when it was kept. */
+export type Background = BackgroundChoice & { photo?: { color: string; taken: number } }
+
+/** Sent as a tab opens, and again when the person changes it. */
+export type BackgroundTold = { type: 'background'; background: Background }
 /** How the calls of whoever the tab is stand: sent as it opens, and again when they change. */
 export type Phoned = { type: 'phone'; phone: Phone }
 
@@ -2170,6 +2195,7 @@ export type Move = { pinned: boolean; before?: string }
 
 export type ServerEvent =
   | Arranged
+  | BackgroundTold
   | Phoned
   | { type: 'link'; link: Link }
   | { type: 'upload'; conversationId: string; upload: Upload }
@@ -2185,6 +2211,7 @@ export type ServerFrame =
   | WorkspaceEvent
   | CallNews
   | Arranged
+  | BackgroundTold
   | Phoned
   | Appearance
   | (ConversationEvent & { seq: number })
@@ -2283,6 +2310,8 @@ export type Question =
   | { type: 'shelve'; agentId: string; folderId?: string }
   /** The menu this browser already had, taken when the person has none on the server. */
   | { type: 'startMenu'; keys: string[] }
+  | ({ type: 'setBackground' } & BackgroundChoice)
+  | { type: 'removeBackgroundPhoto' }
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
@@ -3293,6 +3322,10 @@ export interface Connection {
   watching?(conversationId?: string): void
   device?(look: Look): void
   attach?(conversationId: string, files: File[]): void
+  /** Keeps the person's photo for the background, with the colour of the menu under it. */
+  keepPhoto?(photo: Blob, color: string): Promise<void>
+  /** Where the photo kept at `taken` is shown from. */
+  photoAddress?(taken: number): string
   removeAttachment?(conversationId: string, id: string): void
   /** Sends one piece of what is noted, and answers with the status of the server. Fails when it cannot be reached. */
   notePiece?(id: string, number: number, sound: Blob): Promise<number>

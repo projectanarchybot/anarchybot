@@ -73,7 +73,7 @@ export const SCREEN_KINDS = {
   appointment: { icon: 'calendar', tone: 'red', day: 'when', fields: [text('where'), text('bring')] },
   health: { icon: more.notebookPen, tone: 'field', day: 'when', fields: [text('measure'), { name: 'value', type: 'number' }] },
   entry: { icon: 'shoppingBasket', tone: 'violet', fields: [text('quantity')] },
-  reminder: { icon: more.bell, tone: 'blue', day: 'when', rings: true, fields: [] },
+  reminder: { icon: 'bell', tone: 'blue', day: 'when', rings: true, fields: [] },
   contact: {
     icon: more.contact,
     tone: 'blue',

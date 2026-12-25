@@ -13,6 +13,7 @@ import type {
   Agent,
   Arrangeable,
   Arrangement,
+  Background,
   BrowserEvents,
   BrowserLine,
   CallListener,
@@ -168,6 +169,8 @@ export class App {
   myName = $derived(this.#mode?.callsMe || this.workspace?.people?.find((one) => one.id === this.person)?.name || '')
   /** The order this person gave to their bots, groups and apps, as the server keeps it. */
   order = $state.raw<Arrangement>({ bots: [], groups: [], apps: [] })
+  /** What this person chose for the background of their menu, once the server told it. */
+  background = $state.raw<Background | undefined>()
   /** The menu as last seen on this device, so that it is drawn in place before the server says. */
   bar = $state.raw<string[] | undefined>(readBar())
   /** What this person has linked: the apps that need it are in the bar only then. */
@@ -366,6 +369,16 @@ export class App {
   /** Something happened in it since this device last showed it, or the person marked it unread. */
   hasNews({ id, updatedAt = 0 }: ConversationSummary): boolean {
     return (this.order.unread?.includes(id) ?? false) || updatedAt > (this.#seen.conversations.get(id) ?? this.#seen.since)
+  }
+
+  /** Keeps the person's photo for the background. Absent where the server cannot. */
+  keepPhoto(photo: Blob, color: string): Promise<void> | undefined {
+    return this.#connection.keepPhoto?.(photo, color)
+  }
+
+  /** Where the photo kept at `taken` is shown from. */
+  photoAddress(taken: number): string | undefined {
+    return this.#connection.photoAddress?.(taken)
   }
 
   /** What a visible tab shows, so that no notice is sent about it. */
@@ -684,6 +697,10 @@ export class App {
     }
     if (event.type === 'appearance') return wear(event)
     if (event.type === 'arranged') return this.#arranged(event.order)
+    if (event.type === 'background') {
+      this.background = event.background
+      return
+    }
     if (event.type === 'phone') {
       this.phone = event.phone
       return

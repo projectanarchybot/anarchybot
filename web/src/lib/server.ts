@@ -245,6 +245,15 @@ export class LiveServer implements Connection {
     return (await fetch(`/noting/${id}/${number}`, { method: 'POST', body: sound })).status
   }
 
+  async keepPhoto(photo: Blob, color: string): Promise<void> {
+    const response = await fetch(`/background?${new URLSearchParams({ color })}`, { method: 'POST', body: photo })
+    if (!response.ok) throw new Refusal(refusalOf(response.status), 'not kept')
+  }
+
+  photoAddress(taken: number): string {
+    return `/background?taken=${taken}`
+  }
+
   async hear(recording: File, keep?: Keep): Promise<string> {
     const release = keep && this.#hold(keep.conversationId)
     try {

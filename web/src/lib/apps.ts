@@ -89,6 +89,10 @@ export function inBar(advanced: boolean, chosen?: readonly string[]): AppEntry[]
   return held.toSorted((a, b) => rank(a) - rank(b))
 }
 
+/** The apps in view for a person: what needs something linked is there only once it is. */
+export const shownApps = (advanced: boolean, chosen: readonly string[] | undefined, linked: Record<'calendar' | 'mail', boolean>): AppEntry[] =>
+  inBar(advanced, chosen).filter((one) => !one.needs || linked[one.needs])
+
 /** The apps of the menu that can be moved, whether or not they are in view now. */
 export const menuOf = (chosen?: readonly string[]): AppKey[] =>
   inBar(true, chosen).flatMap(({ key }) => (key === 'inicio' || key === 'apps' ? [] : [key]))

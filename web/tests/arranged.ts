@@ -3,8 +3,10 @@ import { expect, type Locator, type Page } from '@playwright/test'
 
 export const contacts = (page: Page) => page.getByRole('navigation', { name: 'Conversas' })
 export const botList = (page: Page) => contacts(page).getByRole('list', { name: 'Seus bots' })
-export const groupList = (page: Page) => contacts(page).getByRole('list', { name: 'Grupos' })
+export const groupList = (page: Page) => contacts(page).getByRole('list', { name: 'Canais' })
 export const appBar = (page: Page) => page.getByRole('navigation', { name: 'Seções' })
+/** Opens with the menu folded into the bar of apps, as this device would have it. */
+export const folded = (page: Page) => page.addInitScript(() => localStorage.setItem('folded', 'yes'))
 
 export const lineOf = (list: Locator, name: string) => list.getByRole('link', { name: new RegExp(`^${name}`) })
 export const moreOf = (page: Page, name: string) => page.getByRole('button', { name: `Opções de ${name}` })

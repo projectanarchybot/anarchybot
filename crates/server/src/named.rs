@@ -542,6 +542,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Start { .. }
         | Command::StartItem { .. }
         | Command::StartMenu { .. }
+        | Command::SetBackground(_)
+        | Command::RemoveBackgroundPhoto
         | Command::StopAssembly
         | Command::StopAwaitingMail { .. }
         | Command::StopInstalling

@@ -216,6 +216,28 @@ impl Engine {
 }
 
 text_enums! {
+    /// Where the background of the menu shows.
+    #[derive(Default)]
+    BackgroundWay {
+        Top = "top",
+        Menu = "menu",
+        /// Behind the whole of the first page, and behind the whole menu on the others.
+        #[default]
+        Home = "home",
+    }
+    /// The scenes of the background, in the order in which they change by the day.
+    #[derive(Default)]
+    Scene {
+        Garden = "garden",
+        Sea = "sea",
+        #[default]
+        Mountains = "mountains",
+        City = "city",
+        Space = "space",
+        Balls = "balls",
+        Balloons = "balloons",
+        Photo = "photo",
+    }
     /// Where a routine is in learning to run without its bot.
     #[derive(Default)]
     LearnedState {

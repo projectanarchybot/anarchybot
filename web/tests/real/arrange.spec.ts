@@ -42,6 +42,8 @@ test('what is pinned in one tab is seen in the other, and a move asked in words 
 test('the menu a browser had chosen is kept for the person', async ({ page, context, server }) => {
   const problems = problemsOf(page)
   await page.addInitScript(() => localStorage.setItem('anarchy.bar', JSON.stringify(['conversas', 'fluxos', 'quadro'])))
+  // The bar of apps is the folded menu, in every tab of this browser.
+  await context.addInitScript(() => localStorage.setItem('folded', 'yes'))
   await meetAssistant(page, server)
   const chosen = ['Conversas', 'Fluxos', 'Quadro']
   await expect(appBar(page).locator('li > a')).toContainText(chosen)

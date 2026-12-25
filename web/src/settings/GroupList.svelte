@@ -11,6 +11,7 @@
   import { useApp } from '../lib/app.svelte'
   import DeedsCard from '../deeds/DeedsCard.svelte'
   import LinkRow from '../ui/LinkRow.svelte'
+  import BackgroundCard from './BackgroundCard.svelte'
   import { ADVANCED_GROUPS, groupLooks, hasGroup } from './groups'
   import LanguageCard from './LanguageCard.svelte'
   import RulesCard from './RulesCard.svelte'
@@ -70,6 +71,7 @@
 {@render group(['modelos', 'servicos', 'ferramentas', 'limite', 'avisos'])}
 {@render group(['conectores', 'cofre', 'senhas', 'dados', 'backup'])}
 <ThemeCard />
+<BackgroundCard />
 <LanguageCard />
 <VoiceCard />
 {@render general()}

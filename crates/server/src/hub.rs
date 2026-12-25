@@ -357,6 +357,10 @@ impl Hub {
                 let told = frame(&Notice::Arranged { order: arrangement });
                 state.send_where(&told, |tab| tab.who.person == *person);
             }
+            Event::Background { person, background } => {
+                let told = frame(&Notice::Background { background });
+                state.send_where(&told, |tab| tab.who.person == *person);
+            }
             Event::Phone { person, phone } => {
                 let told = frame(&Notice::Phone { phone });
                 state.send_where(&told, |tab| tab.who.person == *person);

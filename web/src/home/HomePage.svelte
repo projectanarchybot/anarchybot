@@ -168,7 +168,7 @@
   {/if}
 {/snippet}
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col max-mid:h-full">
+<div class="home-page flex min-h-0 min-w-0 flex-1 flex-col max-mid:h-full">
   <main class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface">
     <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-7 max-mid:gap-4 max-mid:px-4 max-mid:py-3">
       <header class="flex items-center gap-4.5 max-mid:gap-3">
