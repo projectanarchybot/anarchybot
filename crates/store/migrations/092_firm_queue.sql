@@ -8,4 +8,8 @@ ALTER TABLE turns ADD COLUMN held_since INTEGER;
 -- The most a run may take, in minutes; absent for the usual hour.
 ALTER TABLE routines ADD COLUMN max_minutes INTEGER;
 
-CREATE INDEX turns_in_line ON turns (rank) WHERE state = 'queued';
+-- All that says who goes next is in it, so that a long line is read without opening its turns.
+-- Only those in line are in it.
+CREATE INDEX turns_in_line ON turns (
+    rank, conversation_id, agent_id, asked, aside, queued_at, resets_at, asker, run, state
+) WHERE state = 'queued';

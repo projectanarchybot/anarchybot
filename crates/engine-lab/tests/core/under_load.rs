@@ -183,7 +183,7 @@ async fn a_file_that_grows_and_a_timer_are_not_going_round() -> Result<()> {
     fs::write(team.folder().join("log"), "one\n")?;
 
     converse_and_wait(&team, &nina, &reads(8, " && sh echo more >> log")).await?;
-    let timer = format!("use {}", vec!["bash sleep 0"; 8].join(" ; "));
+    let timer = format!("use {}", ["bash sleep 0"; 8].join(" ; "));
     converse_and_wait(&team, &nina, &timer).await?;
     Ok(())
 }
@@ -218,11 +218,13 @@ async fn a_run_past_its_time_is_ended_and_the_next_one_begins() -> Result<()> {
     let id = fired(&team, &routine).await?;
     until_state(&mut events, &id, &nina, over).await?;
 
+    // It is told what came before, which the fake tool says back and ends.
     let mut events = team.core.watch();
     team.core
         .run_routine(routine.id.clone(), PersonId::owner())
         .await?;
-    until_state(&mut events, &id, &nina, over).await?;
+    let done = |state: &ActivityState| matches!(state, ActivityState::Done { .. });
+    until_state(&mut events, &id, &nina, done).await?;
 
     assert_eq!(kept(&team).await?.runs.len(), 2);
     Ok(())
