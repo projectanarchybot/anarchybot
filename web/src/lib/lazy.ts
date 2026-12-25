@@ -42,8 +42,20 @@ export async function arrived(): Promise<void> {
   } while (coming.size > 0)
 }
 
+/**
+ * One part at a time, and always behind what the screen asks for: all of them at once, close to two hundred files, kept
+ * what the person was waiting for eight seconds away on a slow computer.
+ */
+async function bringRest(): Promise<void> {
+  for (const part of [...rest]) {
+    await arrived()
+    // Whoever opens one that did not come is told so there.
+    await part().catch(() => {})
+  }
+}
+
 export function fetchRest(): void {
-  const fetch = () => void Promise.all(rest.map((part) => part()))
+  const fetch = () => void bringRest()
   // Safari has no idle callback.
   if ('requestIdleCallback' in window) requestIdleCallback(fetch)
   else setTimeout(fetch, 1000)
