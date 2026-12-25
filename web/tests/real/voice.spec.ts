@@ -1,6 +1,13 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { recorded, speak } from '../talking'
 import { composer, RealServer, talkingTo } from './server'
+
+/** The imitated voice lasts half a second, less than a click on a slow machine: the page is watched from before it. */
+async function sounds(page: Page, button: string): Promise<void> {
+  const sounding = page.waitForFunction(() => document.querySelector('button[aria-label="Pausar"]') !== null)
+  await page.getByRole('button', { name: button }).click()
+  await sounding
+}
 
 test('the voice is turned on, something is said and the answer is listened to', async ({ page }) => {
   const server = await RealServer.start(undefined, { voice: true })
@@ -15,11 +22,9 @@ test('the voice is turned on, something is said and the answer is listened to', 
 
     await speak(page)
     await expect(page.getByText('Lembra de pagar a conta de luz sexta.')).toBeVisible()
-    await page.getByRole('button', { name: 'Ouvir' }).click()
-    await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible()
+    await sounds(page, 'Ouvir')
     await page.reload()
-    await page.getByRole('button', { name: 'Tocar o áudio' }).click()
-    await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible()
+    await sounds(page, 'Tocar o áudio')
   } finally {
     await server.remove()
   }
