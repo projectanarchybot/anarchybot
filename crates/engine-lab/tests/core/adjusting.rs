@@ -650,6 +650,8 @@ async fn a_model_and_how_hard_it_thinks_are_asked_by_talking() -> Result<()> {
         "applied": {"sonnet": {"effort": "medium"}},
     });
     using(&at.team, Engine::Claude, "One", &says).await?;
+    // Another account has no session of the conversation: this turn reads it whole.
+    at.say("oi").await?;
     let asked = several(&[
         json!({"what": "bot_model", "to": "Sonnet 5.6", "which": "Nina"}),
         json!({"what": "bot_effort", "to": "max", "which": "Nina"}),
