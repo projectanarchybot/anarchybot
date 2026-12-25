@@ -61,8 +61,11 @@ final class FlowsTests: XCTestCase {
         let (other, talk) = try another(port: port, code: code)
         try finished(within: 6 * patience) {
             await other.open(talk)
-            for number in 1...15 { await other.send(talk, "echo \(number)\numa linha\noutra linha") }
-            try await Self.said("15", in: talk, of: other)
+            // One at a time: what is said while a bot answers is all read by it in one turn.
+            for number in 1...15 {
+                await other.send(talk, "echo \(number)\numa linha\noutra linha")
+                try await Self.said("\(number)", in: talk, of: other)
+            }
             await other.stop()
         }
         start()
