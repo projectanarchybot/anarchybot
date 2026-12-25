@@ -12,6 +12,8 @@ async function open(page: Page, address: string) {
 
 const limitsWindow = (page: Page) => page.getByRole('dialog', { name: 'Limites das contas' })
 const account = (page: Page, name: string) => page.getByRole('region', { name })
+/** A line of the accounts that wait their turn. */
+const inLine = (page: Page, name: string) => limitsWindow(page).getByRole('button', { name: new RegExp(`\\d\\s*${name}`) })
 
 test('the window opens from the month, tells each account and lets another one be used', async ({ page }) => {
   await open(page, '/?scene=still#/uso')
@@ -21,15 +23,19 @@ test('the window opens from the month, tells each account and lets another one b
   await expect(main).toContainText('80% restante')
   await expect(main).toContainText('Renova hoje, 17:10')
   await expect(main).toContainText('Acaba antes, amanhã')
-  await expect(account(page, 'Claude, Trabalho')).toContainText('Renova quando você usar')
+  await expect(inLine(page, 'Claude, Trabalho')).toContainText('Ao usar')
   await expect(account(page, 'Codex, Pessoal')).toContainText('Volta às 16:40')
   await expect(account(page, 'Codex, Pessoal')).toContainText('Chegou no limite')
   await expect(account(page, 'Gemini')).toContainText(/US\$\s4,10\s*em dezembro/)
   await expect(limitsWindow(page)).toContainText('Visto agora')
 
-  await page.getByRole('button', { name: 'Usar esta: Claude, Trabalho' }).click()
-  await expect(account(page, 'Claude, Trabalho')).toContainText('Em uso')
-  await expect(page.getByRole('button', { name: 'Usar esta: Claude, Pessoal' })).toBeVisible()
+  await inLine(page, 'Claude, Trabalho').click()
+  const details = page.getByRole('dialog', { name: 'Trabalho' })
+  await expect(details).toContainText('Renova quando você usar')
+  await details.getByRole('button', { name: 'Usar esta: Claude, Trabalho' }).click()
+  await expect(details).toHaveCount(0)
+  await expect(account(page, 'Claude, Trabalho')).toContainText('100% restante')
+  await expect(inLine(page, 'Claude, Pessoal')).toBeVisible()
 
   await limitsWindow(page).getByRole('button', { name: 'Fechar' }).click()
   await expect(limitsWindow(page)).toHaveCount(0)
@@ -48,8 +54,8 @@ test('an account is added from the window, which stays open', async ({ page }) =
 
 test('the rings at the foot of the bar tell what is least left, and open the window', async ({ page }) => {
   await open(page, '/?scene=still#/')
-  await expect(page.getByRole('button', { name: 'Codex: chegou no limite' })).toBeVisible()
-  await page.getByRole('button', { name: 'Claude 25% restante do limite' }).click()
+  await expect(page.getByRole('button', { name: /Pessoal, No limite.*Limite do Codex/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Pessoal, 25% Depois, Trabalho Limite do Claude' }).click()
   await expect(limitsWindow(page)).toBeVisible()
 })
 
@@ -67,7 +73,7 @@ test('on the phone the limits are a screen of their own, with the way back to th
   await page.getByRole('button', { name: 'Limites das contas' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Limites das contas' })).toBeVisible()
   await expect(account(page, 'Claude, Pessoal')).toContainText('25% restante')
-  await expect(page.getByRole('button', { name: /restante do limite|chegou no limite/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /restante do limite|chegou no limite|Limite do (Claude|Codex)/ })).toHaveCount(0)
   await page.getByRole('link', { name: 'Voltar' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Uso' })).toBeVisible()
 })

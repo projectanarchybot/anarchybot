@@ -24,14 +24,14 @@ export class Server {
   #received: TabFrame[] = []
   #read = 0
   #seq = 0
-  #answering = false
+  #answering?: (frame: TabFrame) => Partial<Reply>
   run = 'first'
 
   static async on(page: Page): Promise<Server> {
     const server = new Server()
     await page.routeWebSocket('/live', (socket) => {
       server.#socket = socket
-      server.#answering = false
+      server.#answering = undefined
       socket.onMessage((data) => {
         const frame = JSON.parse(String(data)) as TabFrame
         server.#received.push(frame)
@@ -80,14 +80,14 @@ export class Server {
     return frame
   }
 
-  /** Answers, with nothing, all that was asked and what still is on this connection, so that the tab waits for nothing. */
-  answerAll(): void {
-    this.#answering = true
+  /** Answers, with nothing unless told otherwise, all that was asked and what still is on this connection, so that the tab waits for nothing. */
+  answerAll(said: (frame: TabFrame) => Partial<Reply> = () => ({})): void {
+    this.#answering = said
     for (const frame of this.#received) this.#answer(frame)
   }
 
   #answer(frame: TabFrame): void {
-    if ('request' in frame) this.send({ type: 'reply', request: frame.request })
+    if ('request' in frame) this.send({ ...this.#answering!(frame), type: 'reply', request: frame.request })
   }
 
   async drop(): Promise<void> {

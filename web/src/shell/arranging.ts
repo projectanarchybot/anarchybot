@@ -1,10 +1,17 @@
 /**
- * The lines of a list the person puts in order: the bots, the groups and the apps of the menu.
- * A list is read from the page: each line that moves is an `li` with its id in `data-arrange`,
- * and one without it, such as the main bot, never moves.
+ * The lines of a list the person puts in order: the bots, the groups and the apps of the menu, and
+ * the accounts that wait their turn. A list is read from the page: each line that moves is an `li`
+ * with its id in `data-arrange`, and one without it, such as the main bot, never moves. What is
+ * dragged of a line is its link, or what is marked `data-line`.
  */
 import { takesDrop } from '../lib/drop'
-import type { Arrangeable, Move } from '../lib/protocol'
+import type { Arrangeable, CliEngine, Move } from '../lib/protocol'
+import './held.css'
+
+/** The accounts of each tool are a list of their own: none is let go among those of the other. */
+export type Listed = Arrangeable | `account-${CliEngine}`
+
+const LINE = ':scope > :is(a, [data-line])'
 
 /** How long a finger holds a line before it opens what can be done with it. */
 const HOLD_MS = 500
@@ -21,7 +28,7 @@ const movable = (list: Element): HTMLElement[] => [...list.querySelectorAll<HTML
 const isPinned = (row: HTMLElement): boolean => row.dataset.pinned !== undefined
 
 /** What the menu of a line offers. One that would change nothing is left out. */
-export function movesOf(kind: Arrangeable, row: HTMLElement) {
+export function movesOf(kind: Listed, row: HTMLElement) {
   const rows = movable(row.parentElement!)
   const at = rows.indexOf(row)
   const others = rows.filter((one) => one !== row)
@@ -64,7 +71,7 @@ function listen(): void {
 }
 
 type Held = {
-  kind: Arrangeable
+  kind: Listed
   row: HTMLElement
   /** The row as it follows the pointer, and the blue place where it would land. */
   ghost: HTMLElement
@@ -76,7 +83,7 @@ type Held = {
 
 let held: Held | undefined
 
-const dataOf = (kind: Arrangeable): string => `application/x-anarchy-${kind}-order`
+const dataOf = (kind: Listed): string => `application/x-anarchy-${kind}-order`
 
 /** What a drag shows is drawn here, so the picture the browser would carry is an empty one. */
 const nothing = (): HTMLCanvasElement => Object.assign(document.createElement('canvas'), { width: 1, height: 1 })
@@ -87,8 +94,8 @@ function follow({ clientX, clientY }: DragEvent): void {
   held.ghost.style.top = `${clientY - held.grab.y}px`
 }
 
-function pick(kind: Arrangeable, row: HTMLElement, event: DragEvent): void {
-  const link = row.querySelector<HTMLElement>(':scope > a')!
+function pick(kind: Listed, row: HTMLElement, event: DragEvent): void {
+  const link = row.querySelector<HTMLElement>(LINE)!
   const box = link.getBoundingClientRect()
   event.dataTransfer!.setData(dataOf(kind), row.dataset.arrange!)
   event.dataTransfer!.setDragImage(nothing(), 0, 0)
@@ -153,7 +160,7 @@ function over(list: HTMLElement, event: DragEvent): void {
     land(row, others, ahead ? 0 : others.length, others.length > 0 || from.pinned)
     return
   }
-  const box = row.querySelector(':scope > a')!.getBoundingClientRect()
+  const box = row.querySelector(LINE)!.getBoundingClientRect()
   const upper = event.clientY < box.top + box.height / 2
   const index = others.indexOf(row) + (upper ? 0 : 1)
   if (kind !== 'group') {
@@ -176,14 +183,14 @@ const lists = new WeakSet<HTMLElement>()
 const taken = new WeakMap<HTMLElement, Pick<Line, 'moved' | 'shelved'>>()
 
 type Line = {
-  kind: Arrangeable
+  kind: Listed
   row: HTMLElement
   /** Whether it can be dragged: not on a phone, where the finger scrolls and holds. */
   drags: boolean
   open: (how: 'pointer' | 'keys') => void
   moved: (to: Place) => void
   /** Let go on the name of a folder, which only a bot can be. */
-  shelved: (folderId: string) => void
+  shelved?: (folderId: string) => void
 }
 
 /**
@@ -211,7 +218,7 @@ export function wire({ kind, row, drags, open, moved, shelved }: Line): () => vo
   const on = <K extends keyof HTMLElementEventMap>(type: K, listener: (event: HTMLElementEventMap[K]) => void, capture = false) =>
     row.addEventListener(type, listener, { signal, capture })
   const list = row.parentElement!
-  const link = row.querySelector<HTMLElement>(':scope > a')!
+  const link = row.querySelector<HTMLElement>(LINE)!
   link.draggable = drags
 
   taken.set(row, { moved, shelved })
@@ -286,7 +293,7 @@ function commit(): void {
 export function takesBot(folderId: string) {
   return (element: HTMLElement) => {
     const events = new AbortController()
-    takesDrop(element, dataOf('bot'), () => held && taken.get(held.row)?.shelved(folderId), events.signal)
+    takesDrop(element, dataOf('bot'), () => held && taken.get(held.row)?.shelved?.(folderId), events.signal)
     return () => events.abort()
   }
 }

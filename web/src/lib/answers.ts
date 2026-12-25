@@ -93,6 +93,7 @@ export const ANSWERED_IN = {
   connect: 'settings',
   putAccount: 'settings',
   useAccount: 'settings',
+  moveAccount: 'settings',
   removeAccount: 'settings',
   setAccountChoices: 'settings',
   putProvider: 'settings',

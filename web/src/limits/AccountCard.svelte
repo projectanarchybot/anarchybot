@@ -10,6 +10,8 @@
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
   import Tag from '../ui/Tag.svelte'
+  import { isPaid, nameOf, underOf } from './limits'
+  import { staleNote } from './when'
   import WindowRow from './WindowRow.svelte'
 
   type Props = { account: AccountLimit; onuse: (id: string) => void }
@@ -17,20 +19,10 @@
 
   const id = $props.id()
   const engine = $derived(account.engine)
-  const ownName = $derived(account.included ? t.accounts.included : account.name || t.accounts.mainName)
   const mark = $derived(engine ? markOf(engine) : account.address && markAt(account.address))
-  const title = $derived(engine ? `${engineNames[engine]}, ${ownName}` : account.name)
-  /** Charged by use: a key, of its own or of a service. */
-  const paid = $derived(!engine || account.keyEnd !== undefined || account.spentUsd !== undefined)
-  const under = $derived.by(() => {
-    if (account.included) return t.accounts.includedNote
-    if (account.keyEnd !== undefined) return t.services.keyEnding(account.keyEnd)
-    if (paid) return t.accounts.noKey
-    if (account.state === 'signedOut') return t.accounts.noLogin
-    return account.plan ? t.limits.plan(account.plan) : t.limits.noPlan
-  })
-  /** When the latest of what is shown was seen. */
-  const seenAt = $derived(Math.max(0, ...account.windows.map((one) => one.seenAt)))
+  const title = $derived(engine ? `${engineNames[engine]}, ${nameOf(account)}` : account.name)
+  const paid = $derived(isPaid(account))
+  const stale = $derived(staleNote(account, now()))
 </script>
 
 <section class="card gap-4! rounded-[22px]!" aria-labelledby={id}>
@@ -38,7 +30,7 @@
     <BrandMark src={mark} other={{ icon: more.key, tone: 'violet' }} size={40} />
     <div class="min-w-0 flex-1">
       <h3 class="truncate text-15 leading-5 font-semibold" {id}>{title}</h3>
-      <p class="truncate text-13 leading-[18px] text-muted">{under}</p>
+      <p class="truncate text-13 leading-[18px] text-muted">{underOf(account)}</p>
     </div>
     {#if account.state === 'limited'}
       <Tag tone="red">
@@ -52,9 +44,7 @@
       <Button class="h-11 px-4" aria-label={`${t.limits.useThis}: ${title}`} onclick={() => onuse(account.id)}>{t.limits.useThis}</Button>
     {/if}
   </div>
-  {#if account.stale}
-    <p class="text-13 text-muted">{seenAt === 0 ? t.limits.noAnswer : t.limits.noAnswerSince(comingAt(seenAt, now()))}</p>
-  {/if}
+  {#if stale}<p class="text-13 text-muted">{stale}</p>{/if}
   {#if paid}
     <div class="flex flex-col gap-1">
       {#if account.spentUsd !== undefined}

@@ -185,18 +185,4 @@
       -webkit-touch-callout: none;
     }
   }
-
-  :global(li[data-held] > :not([data-spot])) {
-    display: none;
-  }
-
-  :global([data-in-hand]) {
-    position: fixed;
-    z-index: 50;
-    margin: 0;
-    pointer-events: none;
-    background: var(--card);
-    color: var(--ink);
-    box-shadow: 0 14px 34px #0000002e;
-  }
 </style>
