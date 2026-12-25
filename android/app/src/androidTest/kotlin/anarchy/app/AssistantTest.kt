@@ -1,5 +1,6 @@
 // The app as the assistant of the phone, and the alarms a bot sets on it, on an emulator against
-// the real server with the imitated engine and voice. Its server is `assistPort`.
+// the real server with the imitated engine and voice. Its server is `assistPort`, and it runs apart
+// from the other walks (android/ci/emulator).
 package anarchy.app
 
 import anarchy.app.alarms.Alarms
