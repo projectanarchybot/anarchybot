@@ -374,6 +374,7 @@ impl Session {
                 return self.settings_later(request, false, made);
             }
             Command::EndSession { id } => return self.end_session(request, id).await,
+            Command::EraseAccount => return self.erase_account(request).await,
             Command::Subscribe {
                 endpoint,
                 p256dh,
@@ -1786,7 +1787,6 @@ impl Session {
             | Command::SetShare { .. }
             | Command::RemovePerson { .. }
             | Command::Rename { .. }) => return self.people(command).await,
-            Command::EraseAccount => return self.erase_account(request).await,
             command @ (Command::BrowserProfiles
             | Command::PutBrowserProfile { .. }
             | Command::RemoveBrowserProfile { .. }) => return self.profiles(command).await,
@@ -1871,6 +1871,7 @@ impl Session {
             | Command::BackUp
             | Command::StopInstalling
             | Command::EndSession { .. }
+            | Command::EraseAccount
             | Command::WholeFile { .. }
             | Command::Assemble { .. }
             | Command::LearnFrom { .. }
