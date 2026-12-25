@@ -122,6 +122,10 @@ jobs:
           {
             echo "TEST_RUNNER_ANARCHY_PORT=4211"
             echo "TEST_RUNNER_ANARCHY_CODE=$(android/ci/serve 4211 --address http://127.0.0.1:4299 --voice "$voice")"
+            # That address makes it one of the web, which fetches nothing of this machine. The walk links the
+            # calendar on a server with no address.
+            echo "TEST_RUNNER_ANARCHY_AGENDA_PORT=4231"
+            echo "TEST_RUNNER_ANARCHY_AGENDA_CODE=$(android/ci/serve 4231)"
           } >> "$GITHUB_ENV"
           # The calendar the walk links, which says where it is once it listens.
           nohup target/debug/fake-servers > "$RUNNER_TEMP/fakes" 2>&1 < /dev/null &

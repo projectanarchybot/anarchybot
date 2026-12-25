@@ -56,7 +56,8 @@ final class Graph {
     private var holds = 0
     private var seen: (() -> Void)?
     private let network = NWPathMonitor()
-    private let system = CallSystem()
+    /// Made at the first call: the system takes its time, which the opening of the app is spared.
+    @ObservationIgnored private lazy var system = CallSystem()
     /// The ring already shown, not to ring again while the server still says it.
     private var rung: String?
 

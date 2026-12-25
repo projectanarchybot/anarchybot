@@ -1,8 +1,8 @@
 import XCTest
 
-// The pages of the apps and the call with a bot, on the server and the bot of the walk, with their pictures
-// in the light, in the dark and with the largest letters. ANARCHY_CALENDAR is where the calendar that only
-// pretends is.
+// The pages of the apps and the call with a bot, with their pictures in the light, in the dark and with the
+// largest letters. The agenda has a server of its own (ANARCHY_AGENDA_PORT and ANARCHY_AGENDA_CODE), where
+// ANARCHY_CALENDAR, the calendar that only pretends, is linked; the rest is on the server of the walk.
 @testable import AnarchyShared
 
 extension FlowsTests {
@@ -15,22 +15,41 @@ extension FlowsTests {
         defer { wall.shut() }
         try turningTheVoiceOn(port: port, code: code)
         start()
+        goingOut()
+        try agenda()
+        inOtherLooks { look in
+            opening("agenda")
+            seen(element("addEvent"))
+            picture("agenda\(look)")
+        }
         // In again through the wall, to take the network away from the pages.
+        start()
+        goingOut()
+        enterThroughTheWall(code)
+        seen(element("ask"))
+
+        try board(wall)
+        try calling()
+        inOtherLooks { look in
+            tap(tab("quadro"))
+            seen(element("addTask"))
+            picture("quadro\(look)")
+            tap(tab("conversas"))
+            tap(contact("Nina"))
+            call()
+            picture("ligacao\(look)")
+            hangUp()
+        }
+        XCTAssertEqual(nameless, [])
+    }
+
+    /// Out of the server the app is in, to the screen that asks for another.
+    private func goingOut() {
         tap(tab("apps"))
         tap(button(said.settings))
         tap(element("leave"))
         tap(element("leaveNow"))
         seen(text(said.enter_title))
-        enterThroughTheWall(code)
-        seen(element("ask"))
-
-        try agenda()
-        try board(wall)
-        try calling()
-        lookingAgain("-escuro", ["-theme", "dark"])
-        lookingAgain(
-            "-letras-grandes", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
-        XCTAssertEqual(nameless, [])
     }
 
     private func turningTheVoiceOn(port: UInt16, code: String) throws {
@@ -48,8 +67,15 @@ extension FlowsTests {
         tap(button(said.apps[key] ?? key))
     }
 
+    /// On a server of its own, which no address of the web reaches.
     private func agenda() throws {
-        let address = try XCTUnwrap(ProcessInfo.processInfo.environment["ANARCHY_CALENDAR"], "give the calendar")
+        let environment = ProcessInfo.processInfo.environment
+        let port = try XCTUnwrap(environment["ANARCHY_AGENDA_PORT"], "give the port of the server of the agenda")
+        let code = try XCTUnwrap(environment["ANARCHY_AGENDA_CODE"], "give its code")
+        let address = try XCTUnwrap(environment["ANARCHY_CALENDAR"], "give the calendar")
+        write("http://127.0.0.1:\(port)", in: "address")
+        write(code, in: "code")
+        tap(element("enter"))
         opening("agenda")
         seen(element("calendarAddress"))
         picture("agenda-ligar")
@@ -134,21 +160,14 @@ extension FlowsTests {
         XCTAssertTrue(element("hangUp").waitForNonExistence(timeout: patience))
     }
 
-    private func lookingAgain(_ look: String, _ arguments: [String]) {
-        app.terminate()
-        start(arguments)
-        opening("agenda")
-        seen(element("addEvent"))
-        picture("agenda\(look)")
-        back()
-        tap(tab("quadro"))
-        seen(element("addTask"))
-        picture("quadro\(look)")
-        tap(tab("conversas"))
-        tap(contact("Nina"))
-        call()
-        picture("ligacao\(look)")
-        hangUp()
+    /// What `see` walks to, again in the dark and with the largest letters.
+    private func inOtherLooks(_ see: (String) -> Void) {
+        let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        for (look, arguments) in [("-escuro", ["-theme", "dark"]), ("-letras-grandes", largest)] {
+            app.terminate()
+            start(arguments)
+            see(look)
+        }
         app.terminate()
     }
 
