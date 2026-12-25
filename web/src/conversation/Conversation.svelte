@@ -22,6 +22,7 @@
   const cardThread = lazy(() => import('./CardThread.svelte'))
   // Only in a group, which is where meetings are held.
   const meetingButton = lazy(() => import('../meetings/MeetingButton.svelte'))
+  const moreMenu = lazy(() => import('./MoreMenu.svelte'))
   // Only once what was said is scrolled away from.
   const toEnd = later(() => import('./ToEnd.svelte'))
   // Only while a bot answers and something is being written.
@@ -64,7 +65,6 @@
   import { loadLong } from './loadLong'
   import { Follower, whenNear } from './follow.svelte'
   import MessageRow from './MessageRow.svelte'
-  import MoreMenu from './MoreMenu.svelte'
   import Pills from './Pills.svelte'
   import { requestCard } from './request'
 
@@ -290,7 +290,9 @@
       {#if app.participates && agents.length === 1 && agents[0] && !(narrow.current && only)}
         <IconButton icon="squarePen" label={t.newSubject} look="outline" href={newConversationHref(agents[0].id)} />
       {/if}
-      {#if !app.guest}<MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />{/if}
+      {#if !app.guest}
+        {#await moreMenu() then { default: MoreMenu }}<MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />{/await}
+      {/if}
       </div>
       {#if team && narrow.current}<div class="flex justify-center pb-2">{@render tabs()}</div>{/if}
       {#if run}
