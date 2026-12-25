@@ -127,6 +127,7 @@ async fn an_app_that_stopped_is_told_until_it_is_back_or_refused() -> Result<()>
         uid_validity: None,
         last_uid: None,
         error: None,
+        google: false,
     };
     store.add_mail_account(account.clone()).await?;
     let stopped = || async { store.stopped_apps(PersonId::owner()).await };

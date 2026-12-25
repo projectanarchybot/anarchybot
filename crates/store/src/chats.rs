@@ -1,4 +1,4 @@
-//! The chats of the people with the bot of the house, by Telegram or by WhatsApp: the services
+//! The chats of the people with the bot of the house, by each service that has one: the services
 //! that are connected, who tied which chat, what each message is about and what already arrived.
 //! Keys and tokens arrive here already encrypted.
 
@@ -61,6 +61,8 @@ pub struct ChatMessage {
 pub struct Awaiting {
     pub chat: Chat,
     pub voice: bool,
+    /// The channel or thread it was asked in; none for the person's own chat.
+    pub place: Option<String>,
 }
 
 const CHAT: &str = "c.way, c.person_id, c.chat, c.user, c.language, c.fresh, c.heard_at";
@@ -179,6 +181,17 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// Forgets every chat of a way, whose bot is no longer the one they were tied to.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn forget_chats(&self, way: NoticeWay) -> Result<(), StoreError> {
+        self.writer
+            .write(move |connection| forget(connection, way))
+            .await
+    }
+
     /// The chats of everybody who is in.
     ///
     /// # Errors
@@ -206,6 +219,27 @@ impl Store {
             Ok(connection
                 .prepare_cached(&sql)?
                 .query_row(params![way, chat], chat_of)
+                .optional()?)
+        })
+        .await
+    }
+
+    /// The chat of the person who is this `user` there, wherever they write from.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn chat_of_user(
+        &self,
+        way: NoticeWay,
+        user: String,
+    ) -> Result<Option<Chat>, StoreError> {
+        self.read(move |connection| {
+            let sql =
+                format!("SELECT {CHAT} FROM chats c {STILL_IN} WHERE c.way = ?1 AND c.user = ?2");
+            Ok(connection
+                .prepare_cached(&sql)?
+                .query_row(params![way, user], chat_of)
                 .optional()?)
         })
         .await
@@ -457,11 +491,13 @@ impl Store {
         person: PersonId,
         conversation_id: ConversationId,
         voice: bool,
+        place: Option<String>,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "INSERT OR REPLACE INTO chat_awaiting
-                (way, person_id, conversation_id, voice) VALUES (?1, ?2, ?3, ?4)";
-            connection.execute(sql, params![way, person, conversation_id, voice])?;
+                (way, person_id, conversation_id, voice, place) VALUES (?1, ?2, ?3, ?4, ?5)";
+            let place = place.unwrap_or_default();
+            connection.execute(sql, params![way, person, conversation_id, voice, place])?;
             Ok(())
         };
         self.writer.write(change).await
@@ -478,7 +514,7 @@ impl Store {
     ) -> Result<Vec<Awaiting>, StoreError> {
         self.read(move |connection| {
             let sql = format!(
-                "SELECT {CHAT}, a.voice FROM chat_awaiting a
+                "SELECT {CHAT}, a.voice, a.place FROM chat_awaiting a
                 JOIN chats c ON c.way = a.way AND c.person_id = a.person_id
                 {STILL_IN} WHERE a.conversation_id = ?1"
             );
@@ -487,6 +523,7 @@ impl Store {
                 Ok(Awaiting {
                     chat: chat_of(row)?,
                     voice: row.get(7)?,
+                    place: Some(row.get::<_, String>(8)?).filter(|place| !place.is_empty()),
                 })
             })?;
             Ok(awaiting.collect::<Result<_, _>>()?)

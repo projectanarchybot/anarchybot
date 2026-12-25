@@ -1501,6 +1501,29 @@ const screens: Screen[] = [
       { ...shot, name: `celular-${name}`, size: phone },
     ]
   }),
+  // Each service that asks for a registration, before it and once everything is linked.
+  ...[
+    { name: 'google', opened: /^Google/ },
+    { name: 'github', opened: /^GitHub/ },
+    { name: 'slack', opened: /^Slack/ },
+    { name: 'discord', opened: /^Discord/ },
+    { name: 'onepassword', opened: /^1Password/ },
+    { name: 'bitwarden', opened: /^Bitwarden/ },
+    { name: 'protonpass', opened: /^Proton Pass/ },
+    { name: 'composio', opened: /^Composio/ },
+    { name: 'zapier', opened: /^Zapier/ },
+  ].flatMap(({ name, opened }): Screen[] =>
+    [
+      { name: `loja-${name}-falta`, scene: 'store' },
+      { name: `loja-${name}-ligado`, scene: 'registered' },
+    ].flatMap((state): Screen[] => {
+      const shot = { path: `/?scene=${state.scene}#/prontos/servicos`, prepare: opening(opened), setup: atDrawingHour }
+      return [
+        { ...shot, name: state.name },
+        { ...shot, name: `celular-${state.name}`, size: phone },
+      ]
+    }),
+  ),
   { name: 'tablet-apps', path: '/?scene=still#/apps', size: tablet },
   { name: 'celular-apps', path: '/?scene=still#/apps', size: phone },
   { name: 'celular-conversas', path: '/?scene=still#/conversas', size: phone },

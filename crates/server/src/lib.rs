@@ -186,6 +186,14 @@ pub struct Config {
     pub telegram_api: Option<String>,
     /// Another address of the WhatsApp Cloud API, to test with.
     pub whatsapp_api: Option<String>,
+    /// Another address of the Slack API, to test with.
+    pub slack_api: Option<String>,
+    /// Another address of the Discord API, to test with.
+    pub discord_api: Option<String>,
+    /// Other places of Google, to test with.
+    pub google: Option<anarchy_core::GooglePlaces>,
+    /// Where the programs of the password vaults are, instead of `PATH`, to test with.
+    pub vault_programs: Option<PathBuf>,
     /// An origin taken for a push service besides those of the browsers, and for the address
     /// that waits for signs of life besides those of the web, to test with.
     pub push_service: Option<String>,
@@ -376,6 +384,16 @@ impl Server {
         if let Some(api) = config.whatsapp_api {
             settings.whatsapp_api = api;
         }
+        if let Some(api) = config.slack_api {
+            settings.slack_api = api;
+        }
+        if let Some(api) = config.discord_api {
+            settings.discord_api = api;
+        }
+        if let Some(places) = config.google {
+            settings.google = places;
+        }
+        settings.vault_programs = config.vault_programs;
         settings.push_service.clone_from(&config.push_service);
         settings.address = access.is_public().then(|| access.address().to_owned());
         if let Some(files) = config.files {

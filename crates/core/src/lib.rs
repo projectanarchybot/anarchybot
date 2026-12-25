@@ -45,6 +45,7 @@ mod flows;
 mod folders;
 mod gate;
 mod general;
+mod google;
 mod groups;
 mod hiding;
 mod history;
@@ -77,6 +78,7 @@ mod noticing;
 mod noting;
 mod offered;
 mod offering;
+mod outside_vaults;
 mod patience;
 mod people;
 mod performance;
@@ -97,6 +99,7 @@ mod ready_services;
 mod ready_teams;
 pub mod recall;
 mod recipes;
+mod registrations;
 mod repeating;
 mod reports;
 mod resting;
@@ -154,11 +157,13 @@ use std::{
 use anarchy_platform::files;
 use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Call, Chosen, Conversation,
-    ConversationId, ConversationSummary, DEEPEST, Engine, Meeting, MessageId, NewMessage, Page,
-    PersonId, PersonName, Picked, Profile, Project, ProjectId, Quote, Sent, Sight, Store,
-    StoreError, TurnId, model_of,
+    ConversationId, ConversationSummary, DEEPEST, Engine, Meeting, MessageId, NewMessage,
+    NoticeWay, Page, PersonId, PersonName, Picked, Profile, Project, ProjectId, Quote, Sent, Sight,
+    Store, StoreError, TurnId, model_of,
 };
-use anarchy_tools::{Fetcher, Http, TELEGRAM_API, WHATSAPP_API, text::is_hidden};
+use anarchy_tools::{
+    DISCORD_API, Fetcher, Http, SLACK_API, TELEGRAM_API, WHATSAPP_API, text::is_hidden,
+};
 use tokio::{
     sync::{Mutex, Notify, broadcast, oneshot, watch},
     task::JoinHandle,
@@ -209,6 +214,7 @@ pub use flows::form::{
     Closed, Filled, FormShown, LARGEST_PICTURE, LONGEST_LONG, LONGEST_NUMBER, LONGEST_SHORT,
     MOST_PICTURES, OpenForm, Submitted, Wrong,
 };
+pub use google::{GoogleAccount, GoogleApps, GooglePlaces};
 pub use in_day::ToolState;
 pub use included::Included;
 pub use items::{ItemInput, forget_sealed};
@@ -222,7 +228,7 @@ pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };
 pub use models::{Models, Offers};
-pub use notices::{Most, NoticeStatus, TelegramStatus, WhatsappStatus};
+pub use notices::{BotStatus, Most, NoticeStatus, WhatsappStatus};
 pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};
 pub use patience::{Patience, Retries, Summaries};
@@ -234,6 +240,7 @@ pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
 pub use ready_services::{READY_SERVICES, ReadyRead, ReadyService};
 pub use ready_teams::{READY_TEAMS, ReadyTeam, TeamBot};
+pub use registrations::{Provider, Registering, RegistrationStatus};
 pub use routines::Proof;
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
 pub use shelf::{
@@ -262,7 +269,7 @@ use browsers::IDLE_END;
 use changes::Tracking;
 use connectors::Connectors;
 use engines::{Engines, ToolsRun};
-use notices::Notices;
+use notices::{ChatApis, Notices};
 
 /// Events a watcher may leave unread before it loses the oldest and has to read everything again.
 const EVENT_QUEUE: usize = 4096;
@@ -330,6 +337,14 @@ pub struct Settings {
     pub telegram_api: String,
     /// Where the WhatsApp Cloud API is asked. Another only to test with.
     pub whatsapp_api: String,
+    /// Where the Slack API is asked. Another only to test with.
+    pub slack_api: String,
+    /// Where the Discord API is asked. Another only to test with.
+    pub discord_api: String,
+    /// Where the programs of the password vaults are looked for, instead of `PATH`.
+    pub vault_programs: Option<PathBuf>,
+    /// Where Google is. Another only to test with.
+    pub google: GooglePlaces,
     /// Where people open the screen, when the server has an address, for what a chat sends
     /// there.
     pub address: Option<String>,
@@ -398,6 +413,10 @@ impl Settings {
             connector_kept_for: Duration::from_secs(10 * 60),
             telegram_api: TELEGRAM_API.to_owned(),
             whatsapp_api: WHATSAPP_API.to_owned(),
+            slack_api: SLACK_API.to_owned(),
+            discord_api: DISCORD_API.to_owned(),
+            vault_programs: None,
+            google: GooglePlaces::default(),
             address: None,
             push_service: None,
             voice: None,
@@ -480,6 +499,9 @@ struct Inner {
     calls: calls::Calls,
     call_times: CallTimes,
     calendars: calendar::Calendars,
+    google: google::Google,
+    /// The password vaults of other programs.
+    vaults: outside_vaults::OutsideVaults,
     mail: mail::Mail,
     server_id: String,
     events: broadcast::Sender<Event>,
@@ -585,8 +607,12 @@ impl Core {
         let (notices, happened) = Notices::new(
             http.clone(),
             public_only.clone(),
-            settings.telegram_api,
-            settings.whatsapp_api,
+            ChatApis {
+                telegram: settings.telegram_api,
+                whatsapp: settings.whatsapp_api,
+                slack: settings.slack_api,
+                discord: settings.discord_api,
+            },
             settings.address,
             settings.push_service,
         );
@@ -599,6 +625,11 @@ impl Core {
             call_times: settings.call_times,
             mail: mail::Mail::new(settings.public_only, fetcher.without_redirects()),
             calendars: calendar::Calendars::new(fetcher),
+            google: google::Google::new(settings.google),
+            vaults: outside_vaults::OutsideVaults::new(
+                settings.vault_programs,
+                std::path::absolute(&settings.data)?.join("vaults"),
+            ),
             web: Fetcher::new(true).map_err(|_| CoreError::Crypto)?,
             server_id,
             watched_origin: settings.watched_origin,
@@ -690,6 +721,9 @@ impl Core {
         inner.spawn(items::keep_time(Arc::clone(&inner)));
         inner.spawn(notices::deliver(Arc::clone(&inner), happened));
         inner.spawn(notices::listen(Arc::clone(&inner)));
+        for way in [NoticeWay::Slack, NoticeWay::Discord] {
+            inner.spawn(notices::listen_line(Arc::clone(&inner), way));
+        }
         let asked = Arc::clone(&inner);
         inner.spawn(async move { asked.notice_voice().await });
         let core = Self {

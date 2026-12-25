@@ -148,6 +148,8 @@ pub struct Granted {
     pub refresh: Option<String>,
     /// Seconds from now.
     pub expires_in: Option<u64>,
+    /// Says who signed in, where that was asked for.
+    pub id_token: Option<String>,
 }
 
 impl fmt::Debug for Granted {
@@ -190,14 +192,23 @@ pub fn random_token() -> Result<String, OauthError> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
+/// What the address to sign in asks for, besides who asks and where the browser comes back.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Asked<'a> {
+    /// What the tokens are for; empty where a service takes no such word.
+    pub resource: &'a str,
+    pub scope: Option<&'a str>,
+    /// What a service takes besides the standard.
+    pub extra: &'a [(&'a str, &'a str)],
+}
+
 /// The address the browser is sent to, to sign in.
 #[must_use]
 pub fn authorize_url(
     server: &AuthServer,
     client_id: &str,
     redirect: &str,
-    resource: &str,
-    scope: Option<&str>,
+    asked: Asked<'_>,
     state: &str,
     pkce: &Pkce,
 ) -> String {
@@ -208,9 +219,10 @@ pub fn authorize_url(
         ("state", state),
         ("code_challenge", &pkce.challenge),
         ("code_challenge_method", "S256"),
-        ("resource", resource),
     ];
-    pairs.extend(scope.map(|scope| ("scope", scope)));
+    pairs.extend(named(asked.resource).map(|resource| ("resource", resource)));
+    pairs.extend(asked.scope.map(|scope| ("scope", scope)));
+    pairs.extend_from_slice(asked.extra);
     let endpoint = &server.authorization_endpoint;
     let join = if endpoint.contains('?') { '&' } else { '?' };
     format!("{endpoint}{join}{}", form(&pairs))
@@ -311,6 +323,7 @@ struct TokenAnswer {
     token_type: String,
     refresh_token: Option<String>,
     expires_in: Option<u64>,
+    id_token: Option<String>,
 }
 
 impl Oauth {
@@ -518,13 +531,13 @@ impl Oauth {
         redirect: &str,
         resource: &str,
     ) -> Result<Granted, OauthError> {
-        let pairs = vec![
+        let mut pairs = vec![
             ("grant_type", "authorization_code"),
             ("code", code),
             ("redirect_uri", redirect),
             ("code_verifier", verifier),
-            ("resource", resource),
         ];
+        pairs.extend(named(resource).map(|resource| ("resource", resource)));
         self.tokens(server, client, pairs).await
     }
 
@@ -540,11 +553,8 @@ impl Oauth {
         refresh: &str,
         resource: &str,
     ) -> Result<Granted, OauthError> {
-        let pairs = vec![
-            ("grant_type", "refresh_token"),
-            ("refresh_token", refresh),
-            ("resource", resource),
-        ];
+        let mut pairs = vec![("grant_type", "refresh_token"), ("refresh_token", refresh)];
+        pairs.extend(named(resource).map(|resource| ("resource", resource)));
         self.tokens(server, client, pairs).await
     }
 
@@ -586,6 +596,7 @@ impl Oauth {
             access: answer.access_token,
             refresh: answer.refresh_token,
             expires_in: answer.expires_in,
+            id_token: answer.id_token.filter(|token| fits(token)),
         })
     }
 
@@ -657,6 +668,10 @@ impl Oauth {
             .await
             .map_err(|_| OauthError::Unreachable)?
     }
+}
+
+fn named(resource: &str) -> Option<&str> {
+    Some(resource).filter(|resource| !resource.is_empty())
 }
 
 fn request(method: Method, address: &Address) -> hyper::http::request::Builder {
@@ -809,8 +824,11 @@ mod tests {
             &server,
             "id &1",
             "http://127.0.0.1:1/oauth/return",
-            "https://mcp.example.com/mcp",
-            Some("a b"),
+            Asked {
+                resource: "https://mcp.example.com/mcp",
+                scope: Some("a b"),
+                extra: &[("prompt", "consent")],
+            },
             "state-1",
             &pkce,
         );
@@ -821,6 +839,7 @@ mod tests {
         assert_eq!(query["client_id"], "id &1");
         assert_eq!(query["redirect_uri"], "http://127.0.0.1:1/oauth/return");
         assert_eq!(query["scope"], "a b");
+        assert_eq!(query["prompt"], "consent");
         assert_eq!(query["resource"], "https://mcp.example.com/mcp");
         assert_eq!(query["code_challenge_method"], "S256");
         assert_eq!(query["code_challenge"].len(), 43);

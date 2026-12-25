@@ -18,7 +18,7 @@ use std::{
 };
 
 use anarchy_store::{
-    AgentId, ApprovalId, Asked, BrowserId, ConnectorError, ConversationId, FailureKind, Item,
+    AgentId, ApprovalId, Asked, BrowserId, Chat, ConnectorError, ConversationId, FailureKind, Item,
     ItemId, Language, Named, NoticeKinds, NoticePreferences, NoticeWay, PersonId, Proposed,
     PushSubscription, RoutineId, Sealed, StepKind,
 };
@@ -27,7 +27,7 @@ use jiff::{Timestamp, civil::DateTime};
 use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc};
 
-pub(crate) use inbound::listen;
+pub(crate) use inbound::{listen, listen_line};
 pub(crate) use words::{CallWords, away_words, call_words, news_words, note_words};
 
 use crate::{
@@ -359,12 +359,15 @@ pub struct NoticeStatus {
     pub push_key: String,
     /// Whether this browser is told.
     pub subscribed: bool,
-    pub telegram: Option<TelegramStatus>,
+    pub telegram: Option<BotStatus>,
     pub whatsapp: Option<WhatsappStatus>,
+    pub slack: Option<BotStatus>,
+    pub discord: Option<BotStatus>,
 }
 
+/// How the bot of a chat service stands for one person.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TelegramStatus {
+pub struct BotStatus {
     /// The user name of the bot.
     pub bot: String,
     pub tied: bool,
@@ -391,6 +394,15 @@ pub struct WhatsappStatus {
     pub templates: [(&'static str, &'static str); 2],
 }
 
+/// Where each chat service is asked. Others only to test with.
+#[derive(Debug)]
+pub(crate) struct ChatApis {
+    pub(crate) telegram: String,
+    pub(crate) whatsapp: String,
+    pub(crate) slack: String,
+    pub(crate) discord: String,
+}
+
 /// What the notices keep in memory.
 #[derive(Debug)]
 pub(crate) struct Notices {
@@ -405,13 +417,12 @@ pub(crate) struct Notices {
     /// Held while a message of a chat is waited for and queued, and while a wait is settled: an
     /// answer settled in between would take away the wait of the message.
     settling: tokio::sync::Mutex<()>,
-    /// The bot was connected or forgotten.
-    reconnected: Notify,
-    http: Http,
+    /// The bot of Telegram, of Slack or of Discord was connected or forgotten.
+    rewired: [Notify; 3],
+    pub(crate) http: Http,
     /// For the address an app gave, which may be any public one.
     public_only: Http,
-    telegram_api: String,
-    whatsapp_api: String,
+    pub(crate) apis: ChatApis,
     /// Where the screen is, when the server has an address.
     address: Option<String>,
     /// An origin taken for a push service besides those of the browsers, for tests.
@@ -422,8 +433,7 @@ impl Notices {
     pub(crate) fn new(
         http: Http,
         public_only: Http,
-        telegram_api: String,
-        whatsapp_api: String,
+        apis: ChatApis,
         address: Option<String>,
         push_service: Option<String>,
     ) -> (Self, mpsc::UnboundedReceiver<Happened>) {
@@ -435,15 +445,23 @@ impl Notices {
             heard: Limit::new(HEARD_A_MINUTE),
             incoming: tokio::sync::Mutex::default(),
             settling: tokio::sync::Mutex::default(),
-            reconnected: Notify::new(),
+            rewired: Default::default(),
             http,
             public_only,
-            telegram_api,
-            whatsapp_api,
+            apis,
             address,
             push_service,
         };
         (notices, receiver)
+    }
+
+    fn rewired(&self, way: NoticeWay) -> &Notify {
+        let [telegram, slack, discord] = &self.rewired;
+        match way {
+            NoticeWay::Slack => slack,
+            NoticeWay::Discord => discord,
+            _ => telegram,
+        }
     }
 
     /// Never waits: what tells is in the middle of something.
@@ -724,6 +742,8 @@ impl Inner {
             let kinds = match chat.way {
                 NoticeWay::Telegram => preferences.telegram,
                 NoticeWay::Whatsapp => preferences.whatsapp,
+                NoticeWay::Slack => preferences.slack,
+                NoticeWay::Discord => preferences.discord,
                 NoticeWay::Push => continue,
             };
             let told = answered
@@ -737,8 +757,23 @@ impl Inner {
                     .kept_from(notice, chat.person.clone(), chat.way.as_str())
                     .await?
             {
-                self.notify_chat(&chat, notice, preferences.with_text)
+                self.notify_chat(&chat, notice, preferences.with_text, false)
                     .await?;
+            }
+        }
+        // What is asked where a bot was called is decided there too.
+        if notice.kind == Kind::Request
+            && let Some(id) = &notice.conversation_id
+        {
+            for waiting in self.store.awaiting(id.clone()).await? {
+                if let Some(place) = waiting.place {
+                    let there = Chat {
+                        chat: place,
+                        ..waiting.chat
+                    };
+                    self.notify_chat(&there, notice, preferences.with_text, true)
+                        .await?;
+                }
             }
         }
         Ok(())
@@ -825,7 +860,7 @@ impl Inner {
                     .iter()
                     .find(|chat| chat.person == held.person && chat.way.as_str() == held.way);
                 if let Some(chat) = theirs {
-                    self.notify_chat(chat, &notice, with_text).await?;
+                    self.notify_chat(chat, &notice, with_text, false).await?;
                 }
             }
             self.store.told_held(held).await?;
@@ -1089,15 +1124,17 @@ impl Core {
         let subscriptions = inner.store.subscriptions(now() - IDLE_END, None);
         let (preferences, subscriptions) =
             tokio::try_join!(inner.store.notice_preferences(), subscriptions)?;
-        let (telegram, whatsapp) = inner.chat_statuses(person).await?;
+        let chats = inner.chat_statuses(person).await?;
         Ok(NoticeStatus {
             preferences,
             push_key: key.public_key(),
             subscribed: subscriptions
                 .iter()
                 .any(|(_, one)| one.browser_id == *browser),
-            telegram,
-            whatsapp,
+            telegram: chats.telegram,
+            whatsapp: chats.whatsapp,
+            slack: chats.slack,
+            discord: chats.discord,
         })
     }
 

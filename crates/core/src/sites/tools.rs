@@ -225,15 +225,23 @@ impl SiteDesk {
         let mut amount = None;
         let (deed, ask) = match request {
             SiteRequest::SignIn {} => {
+                let unread = |error| failed("could not look for a password", &error);
                 let kept = inner
                     .store
-                    .site_secret(person, site.clone(), self.agent.clone())
+                    .site_secret(person.clone(), site.clone(), self.agent.clone())
                     .await
-                    .map_err(|error| failed("could not look for a password", &error.into()))?;
-                let ask = match kept {
-                    Some(_) => SiteAsk::Nothing,
-                    None if self.survey(&site, Want::SignIn).await?.password => SiteAsk::Form,
+                    .map_err(|error| unread(error.into()))?;
+                let kept = match kept {
+                    Some(_) => true,
                     None => {
+                        let outside = inner.outside_login(&person, &self.agent, &site);
+                        outside.await.map_err(unread)?.is_some()
+                    }
+                };
+                let ask = match kept {
+                    true => SiteAsk::Nothing,
+                    false if self.survey(&site, Want::SignIn).await?.password => SiteAsk::Form,
+                    false => {
                         return Err(
                             "You may use no password of this site, and this page has no \
                              field of password. Get to where it is typed and try again."

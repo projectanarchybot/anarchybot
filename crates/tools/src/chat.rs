@@ -1,19 +1,21 @@
 //! What a chat service is to the server, whichever it is: what arrives from it and what can be
-//! done in one of its chats. Telegram and WhatsApp each say it in their own way.
+//! done in one of its chats. Each service says it in its own way.
 
-use std::{borrow::Cow, time::Duration};
+use std::{borrow::Cow, future::ready, time::Duration};
 
 use http_body_util::Full;
-use hyper::{Request, StatusCode, body::Bytes, header};
+use hyper::{Method, Request, StatusCode, body::Bytes, header};
 use ring::rand::{SecureRandom, SystemRandom};
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use crate::{Address, Http, http::read_body};
 
-/// What one message may have, counted in UTF-16 units, as both services take it.
+/// What one message may have, counted in UTF-16 units, where a service takes no less.
 const MESSAGE_LIMIT: usize = 4096;
 /// A text longer than this many messages ends here, and the rest is read on the screen.
 const MOST_PIECES: usize = 8;
+/// The longest wait a service asks for that is waited here before trying once more.
+pub(crate) const LONGEST_WAIT: u64 = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ChatError {
@@ -62,6 +64,8 @@ pub struct Inbound {
     pub at: Option<i64>,
     /// Written by another and passed on: it is data, not what the person says.
     pub forwarded: bool,
+    /// Written where others read too, as a channel, and not in the person's own chat.
+    pub shared: bool,
     pub said: Said,
 }
 
@@ -151,6 +155,22 @@ pub trait Messenger {
     /// How often [`Messenger::typing`] is said again while the work goes on.
     fn typing_lasts(&self) -> Duration;
 
+    /// The most one message of the service holds, in UTF-16 units.
+    fn limit(&self) -> usize {
+        MESSAGE_LIMIT
+    }
+
+    /// Where what answers a message written in a shared `chat` goes, which some services have to
+    /// make first, naming it `title`.
+    fn place(
+        &self,
+        chat: &str,
+        _message_id: Option<&str>,
+        _title: &str,
+    ) -> impl Future<Output = Result<String, ChatError>> + Send {
+        ready(Ok(chat.to_owned()))
+    }
+
     fn send_file(
         &self,
         chat: &str,
@@ -167,17 +187,17 @@ pub trait Messenger {
 
 /// Whether a text goes whole in one message.
 #[must_use]
-pub fn fits(text: &str) -> bool {
-    text.encode_utf16().count() <= MESSAGE_LIMIT
+pub fn fits(text: &str, limit: usize) -> bool {
+    text.encode_utf16().count() <= limit
 }
 
-/// A text that goes in one message, ending in an ellipsis when something was left out.
+/// A text that goes in one message of `limit`, ending in an ellipsis when something was left out.
 #[must_use]
-pub fn within_limit(mut text: String) -> String {
-    if fits(&text) {
+pub fn within_limit(mut text: String, limit: usize) -> String {
+    if fits(&text, limit) {
         return text;
     }
-    text.truncate(end_of(&text, MESSAGE_LIMIT - 1));
+    text.truncate(end_of(&text, limit - 1));
     text.push('…');
     text
 }
@@ -195,11 +215,11 @@ fn end_of(text: &str, units: usize) -> usize {
 /// A long text in as many messages as it takes, each ending where a paragraph ends, or else a
 /// line, or else a word.
 #[must_use]
-pub fn pieces(text: &str) -> Vec<String> {
+pub fn pieces(text: &str, limit: usize) -> Vec<String> {
     let mut rest = text.trim();
     let mut pieces = Vec::new();
-    while !fits(rest) && pieces.len() + 1 < MOST_PIECES {
-        let room = &rest[..end_of(rest, MESSAGE_LIMIT)];
+    while !fits(rest, limit) && pieces.len() + 1 < MOST_PIECES {
+        let room = &rest[..end_of(rest, limit)];
         let cut = ["\n\n", "\n", " "]
             .iter()
             .find_map(|between| room.rfind(between).filter(|at| *at > 0))
@@ -208,7 +228,7 @@ pub fn pieces(text: &str) -> Vec<String> {
         rest = rest[cut..].trim_start();
     }
     if !rest.is_empty() {
-        pieces.push(within_limit(rest.to_owned()));
+        pieces.push(within_limit(rest.to_owned(), limit));
     }
     pieces
 }
@@ -247,7 +267,21 @@ pub(crate) fn posted(
     content_type: &str,
     body: Vec<u8>,
 ) -> Result<Request<Full<Bytes>>, ChatError> {
-    let mut request = Request::post(uri(address)?).header(header::CONTENT_TYPE, content_type);
+    asked(Method::POST, address, authorization, content_type, body)
+}
+
+/// A request of any method with a body of one kind.
+pub(crate) fn asked(
+    method: Method,
+    address: &str,
+    authorization: Option<&str>,
+    content_type: &str,
+    body: Vec<u8>,
+) -> Result<Request<Full<Bytes>>, ChatError> {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri(address)?)
+        .header(header::CONTENT_TYPE, content_type);
     if let Some(authorization) = authorization {
         request = request.header(header::AUTHORIZATION, authorization);
     }
@@ -260,6 +294,36 @@ pub(crate) fn uri(address: &str) -> Result<hyper::Uri, ChatError> {
     Ok(Address::parse(address)
         .map_err(|_| ChatError::Unreachable)?
         .uri())
+}
+
+/// Asks once more when the service says to wait a little.
+pub(crate) async fn waiting<T, F>(mut ask: impl FnMut() -> F) -> Result<T, ChatError>
+where
+    F: Future<Output = Result<T, ChatError>>,
+{
+    match ask().await {
+        Err(ChatError::Limited(seconds)) if seconds <= LONGEST_WAIT => {
+            sleep(Duration::from_secs(seconds)).await;
+            ask().await
+        }
+        done => done,
+    }
+}
+
+/// Whether a file a message names may be fetched with the key of the bot: from the service's own
+/// hosts, or from where its API is, which is another only in tests.
+pub(crate) fn of_the_service(address: &str, api: &str, hosts: &[&str]) -> bool {
+    let Ok(at) = Address::parse(address) else {
+        return false;
+    };
+    let host = at.host().to_ascii_lowercase();
+    let theirs = hosts.iter().any(|one| {
+        host == one.trim_start_matches('.') || (one.starts_with('.') && host.ends_with(one))
+    });
+    (at.is_encrypted() && theirs)
+        || address
+            .strip_prefix(api)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// A form with some fields and one file, as both services take a file. Returns its content type
@@ -301,11 +365,11 @@ mod tests {
     #[test]
     fn a_long_text_is_cut_at_the_limit_of_a_message() {
         let long = "𝄞".repeat(MESSAGE_LIMIT);
-        let cut = within_limit(long);
+        let cut = within_limit(long, MESSAGE_LIMIT);
 
-        assert!(fits(&cut) && cut.ends_with('…'));
+        assert!(fits(&cut, MESSAGE_LIMIT) && cut.ends_with('…'));
         assert_eq!(cut.encode_utf16().count(), MESSAGE_LIMIT - 1);
-        assert_eq!(within_limit("curto".to_owned()), "curto");
+        assert_eq!(within_limit("curto".to_owned(), MESSAGE_LIMIT), "curto");
     }
 
     #[test]
@@ -313,10 +377,10 @@ mod tests {
         let paragraph = "palavra ".repeat(200);
         let long = [paragraph.trim(); 5].join("\n\n");
 
-        let cut = pieces(&long);
+        let cut = pieces(&long, MESSAGE_LIMIT);
 
         assert_eq!(cut.len(), 3);
-        assert!(cut.iter().all(|piece| fits(piece)));
+        assert!(cut.iter().all(|piece| fits(piece, MESSAGE_LIMIT)));
         assert_eq!(cut.join("\n\n"), long);
     }
 
@@ -324,12 +388,12 @@ mod tests {
     fn a_text_with_nowhere_to_cut_is_cut_anyway_and_not_forever() {
         let solid = "a".repeat(MESSAGE_LIMIT * 20);
 
-        let cut = pieces(&solid);
+        let cut = pieces(&solid, MESSAGE_LIMIT);
 
         assert_eq!(cut.len(), MOST_PIECES);
-        assert!(cut.iter().all(|piece| fits(piece)));
+        assert!(cut.iter().all(|piece| fits(piece, MESSAGE_LIMIT)));
         assert!(cut.last().is_some_and(|last| last.ends_with('…')));
-        assert_eq!(pieces("  "), Vec::<String>::new());
+        assert_eq!(pieces("  ", MESSAGE_LIMIT), Vec::<String>::new());
     }
 
     #[test]

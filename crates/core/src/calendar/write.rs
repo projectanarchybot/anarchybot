@@ -326,7 +326,7 @@ impl Inner {
                 return Err(no(&format!("say which calendar: {}", names.join(", "))));
             }
         };
-        let Linked::Server(server) = self.linked(&source)? else {
+        let Linked::Server(server) = self.linked(&source).await? else {
             return Err(no("that calendar is only read"));
         };
         let identifier = uuid::Uuid::new_v4().simple().to_string();
@@ -370,7 +370,7 @@ impl Inner {
         let turn = self.calendars.turn(&source.id);
         let _turn = turn.lock().await;
         let source = self.calendar(source.person_id, &source.id).await?;
-        let linked = self.linked(&source)?;
+        let linked = self.linked(&source).await?;
         let (zone, _) = self.zone_of(Some(source.person_id.clone())).await?;
         let mut sync = CalendarSync {
             mark: source.mark.clone(),

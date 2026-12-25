@@ -519,6 +519,7 @@ impl Written {
                 .and_then(|seconds| seconds.parse::<i64>().ok())
                 .map(|seconds| seconds.saturating_mul(1000)),
             forwarded: context.forwarded || context.frequently_forwarded,
+            shared: false,
             said,
         })
     }

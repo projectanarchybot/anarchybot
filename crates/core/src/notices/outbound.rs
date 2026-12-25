@@ -131,6 +131,7 @@ impl Inner {
     /// The message about a request, with its buttons when the chat may decide it.
     async fn request_message(
         &self,
+        service: &Service,
         language: Language,
         (id, conversation_id): (&ApprovalId, &ConversationId),
         (who, about): (&str, &str),
@@ -143,7 +144,7 @@ impl Inner {
             Some(address) => format!("{address}/#/{screen}/{conversation_id}"),
             None => words.open_the_program.to_owned(),
         });
-        let (text, whole) = request_text(who, about, words, screen.as_deref());
+        let (text, whole) = request_text(who, about, words, screen.as_deref(), service.limit());
         let buttons = if whole && by_hand.is_none() && may {
             let ways = self.store.ways_asked(id.clone()).await?;
             request_buttons(id, &ways, words)
@@ -154,17 +155,19 @@ impl Inner {
     }
 
     /// Sends the notice to a chat, in the place of the one before about the same conversation.
+    /// In a shared place the buttons are shown to all, and only who may answer is heard.
     pub(super) async fn notify_chat(
         &self,
         chat: &Chat,
         notice: &Notice,
         with_text: bool,
+        shared: bool,
     ) -> Result<(), CoreError> {
         let Some((service, _)) = self.service(chat.way).await? else {
             return Ok(());
         };
         let words = words::of(chat.language);
-        let may = self.store.answers(chat.person.clone()).await?;
+        let may = shared || self.store.answers(chat.person.clone()).await?;
         let asked = notice
             .approval_id
             .as_ref()
@@ -175,7 +178,7 @@ impl Inner {
                 let about = notice.about_in(words);
                 let said = (notice.who.as_str(), about.as_ref());
                 let by_hand = notice.by_hand.then(|| screen_of(notice.proof));
-                self.request_message(chat.language, ids, said, by_hand, may)
+                self.request_message(&service, chat.language, ids, said, by_hand, may)
                     .await?
             }
             None => {
@@ -204,8 +207,8 @@ impl Inner {
             },
             who: &notice.who,
         };
-        self.post(&service, chat, &within_limit(text), &buttons, about)
-            .await?;
+        let text = within_limit(text, service.limit());
+        self.post(&service, chat, &text, &buttons, about).await?;
         Ok(())
     }
 
@@ -235,7 +238,7 @@ impl Inner {
             let what = about_of(&asked, words);
             let said = (who.as_str(), what.as_str());
             let (text, buttons) = self
-                .request_message(chat.language, ids, said, by_hand, may)
+                .request_message(service, chat.language, ids, said, by_hand, may)
                 .await?;
             let about = About {
                 conversation_id: Some(&asked.conversation_id),
@@ -244,8 +247,8 @@ impl Inner {
                 template: words::REQUEST_TEMPLATE,
                 who: &who,
             };
-            self.post(service, chat, &within_limit(text), &buttons, about)
-                .await?;
+            let text = within_limit(text, service.limit());
+            self.post(service, chat, &text, &buttons, about).await?;
         }
         Ok(())
     }
@@ -322,7 +325,14 @@ impl Inner {
             self.store.stop_awaiting(conversation_id.clone()).await?;
         }
         drop(settling);
-        for Awaiting { chat, voice } in awaiting {
+        for Awaiting { chat, voice, place } in awaiting {
+            let chat = match place {
+                Some(place) => Chat {
+                    chat: place,
+                    ..chat
+                },
+                None => chat,
+            };
             let Some((service, _)) = self.service(chat.way).await? else {
                 continue;
             };
@@ -336,7 +346,8 @@ impl Inner {
             let closed = is_closed(&chat);
             let most = if closed { 1 } else { usize::MAX };
             let mut sent = false;
-            for piece in pieces(&format!("{who}: {said}")).into_iter().take(most) {
+            let whole = format!("{who}: {said}");
+            for piece in pieces(&whole, service.limit()).into_iter().take(most) {
                 let about = About {
                     conversation_id: Some(conversation_id),
                     approval_id: None,
@@ -446,22 +457,23 @@ impl Inner {
         let who = self.agent_name(&asked.agent_id).await?;
         let chats = self.store.chats().await?;
         for (way, address, message_id) in messages {
+            let Some((service, language)) = self.service(way).await? else {
+                continue;
+            };
+            // A place of a channel is nobody's own chat, and speaks as the bot was connected.
             let chat = chats
                 .iter()
                 .find(|chat| chat.way == way && chat.chat == address);
-            let Some(chat) = chat else { continue };
-            let Some((service, _)) = self.service(way).await? else {
-                continue;
-            };
-            let words = words::of(chat.language);
+            let words = words::of(chat.map_or(language, |chat| chat.language));
             let verdict = match asked.approval.answer {
                 Some(Answer::Once | Answer::Always | Answer::Turn) => words.allowed,
                 Some(Answer::Refuse) => words.refused,
                 Some(Answer::Expired) | None => words.expired,
             };
-            let (text, _) = request_text(&who, &about_of(asked, words), words, None);
-            let text = within_limit(format!("{verdict}\n\n{text}"));
-            let done = service.rewrite(&chat.chat, &message_id, &text, &[]).await;
+            let about = about_of(asked, words);
+            let (text, _) = request_text(&who, &about, words, None, service.limit());
+            let text = within_limit(format!("{verdict}\n\n{text}"), service.limit());
+            let done = service.rewrite(&address, &message_id, &text, &[]).await;
             if let Err(error) = done {
                 log("could not change a message of a chat", &error);
             }

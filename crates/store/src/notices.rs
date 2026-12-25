@@ -28,6 +28,8 @@ pub struct NoticePreferences {
     pub push: NoticeKinds,
     pub telegram: NoticeKinds,
     pub whatsapp: NoticeKinds,
+    pub slack: NoticeKinds,
+    pub discord: NoticeKinds,
     /// Whether a notice carries the beginning of what was said.
     pub with_text: bool,
 }
@@ -65,6 +67,8 @@ impl Store {
                 push: kinds(NoticeWay::Push)?,
                 telegram: kinds(NoticeWay::Telegram)?,
                 whatsapp: kinds(NoticeWay::Whatsapp)?,
+                slack: kinds(NoticeWay::Slack)?,
+                discord: kinds(NoticeWay::Discord)?,
                 with_text: connection.query_row(sql, [], |row| row.get(0))?,
             })
         })

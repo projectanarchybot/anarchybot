@@ -440,6 +440,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::NewCode
         | Command::NewTelegramCode
         | Command::NewWhatsappCode
+        | Command::NewChatCode { .. }
         | Command::OpenPreview { .. }
         | Command::OpenTerminal { .. }
         | Command::Pair
@@ -459,6 +460,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::LinkService { .. }
         | Command::SetServiceLevels { .. }
         | Command::UnlinkService { .. }
+        | Command::Register { .. }
+        | Command::Unregister { .. }
+        | Command::SetVaultBots { .. }
         | Command::PutEvent { .. }
         | Command::PutMailDraft { .. }
         | Command::PutProvider { .. }
@@ -824,6 +828,8 @@ mod tests {
         // Whose the account is, is asked by the core.
         "setServiceLevels",
         "unlinkService",
+        "register",
+        "setVaultBots",
         "removeSecret",
         "resizeTerminal",
         "closeTerminal",

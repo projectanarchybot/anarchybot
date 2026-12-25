@@ -36,6 +36,8 @@ pub struct MailAccount {
     pub imap: MailServer,
     pub smtp: MailServer,
     pub password: Sealed,
+    /// It signs in with the person's Google login, and `password` holds nothing.
+    pub google: bool,
     /// The numbering of the inbox, and the last message of it that was looked at. Absent before
     /// the first look.
     pub uid_validity: Option<u32>,
@@ -122,7 +124,7 @@ pub struct MailLook {
 }
 
 const ACCOUNT: &str = "SELECT id, person_id, name, address, user, imap_host, imap_port, smtp_host,
-    smtp_port, password_nonce, password, uid_validity, last_uid, error FROM mail_accounts";
+    smtp_port, password_nonce, password, uid_validity, last_uid, error, google FROM mail_accounts";
 
 const DRAFT: &str = "SELECT id, person_id, account_id, recipients, subject, text, in_reply_to,
     refs, changed_at, answers, agent_id, conversation_id FROM mail_drafts WHERE person_id = ?1";
@@ -143,8 +145,8 @@ impl Store {
                 ));
             }
             let sql = "INSERT INTO mail_accounts (id, person_id, name, address, user, imap_host,
-                    imap_port, smtp_host, smtp_port, password_nonce, password)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
+                    imap_port, smtp_host, smtp_port, password_nonce, password, google)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
             connection.execute(
                 sql,
                 params![
@@ -159,6 +161,7 @@ impl Store {
                     account.smtp.port,
                     account.password.nonce,
                     account.password.value,
+                    account.google,
                 ],
             )?;
             Ok(())
@@ -183,6 +186,26 @@ impl Store {
                 .collect::<Result<_, _>>()?)
         })
         .await
+    }
+
+    /// An account linked by a password of the app signs in with the Google account from now on,
+    /// and `nothing`, sealed, takes the place of the password.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn mail_signs_in_with_google(
+        &self,
+        id: MailAccountId,
+        nothing: Sealed,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE mail_accounts SET google = 1, password_nonce = ?2, password = ?3,
+                error = NULL WHERE id = ?1";
+            connection.execute(sql, params![id, nothing.nonce, nothing.value])?;
+            Ok(())
+        };
+        self.writer.write(change).await
     }
 
     /// Removes an account of a person, with its drafts, what it waited for and what it moved.
@@ -615,6 +638,7 @@ fn account_of(row: &Row<'_>) -> rusqlite::Result<MailAccount> {
         uid_validity: row.get(11)?,
         last_uid: row.get(12)?,
         error: row.get(13)?,
+        google: row.get(14)?,
     })
 }
 

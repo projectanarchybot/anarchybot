@@ -209,6 +209,21 @@ const words: ServiceWords = {
   jam: ['Bug reports on video', 'Records the screen with the technical details of a bug. Made for developers.', 'What does this report show?', 'Which error appeared in the video?', 'Write the steps to reproduce'],
   logbrew: ['Logs a bot can read', 'Errors, performance and logs made for assistants to fix. Open to start with.', 'What broke today?', 'Which call is slow?', 'Suggest the fix'],
   sanity: ['Site content', 'Keeps the content of sites and apps in one place. Made for developers.', 'List texts without an image', 'Draft a news item', 'Where does this content appear?'],
+  google: ['Your Google apps', 'Gmail, Calendar, Drive, Docs, Sheets and Slides, in one entry. You link each part when you like.', 'What important came in Gmail?', 'Find the rent contract in Drive', 'What is on my calendar tomorrow?'],
+  'google-gmail': ['Mail in the E-mail app', 'Your Gmail inbox in the E-mail app. Bots read and draft replies; sending asks your yes.', 'Sum up what came today', 'Draft the reply to the school', 'Find the power bill'],
+  'google-calendar': ['Events in the Agenda app', 'Your Google Calendar in the Agenda app, to see and add events.', 'What do I have this week?', 'Book the dentist Thursday at 3pm', 'When am I free on Friday?'],
+  'google-drive': ['Files in Drive', 'The files kept in Drive. Bots search, read and create files.', 'Find the enrolment receipt', 'Save this list to a file', 'What changed this week?'],
+  'google-docs': ['Writing in Docs', 'Text documents. Bots read, write and revise.', 'Sum up the meeting notes', 'Write a letter to the building manager', 'Review my resume'],
+  'google-sheets': ['Numbers in Sheets', 'Sheets of spending, lists and trackers. Bots read the figures and fill in rows.', 'How much did I spend this month?', 'Add up the April column', 'Add R$ 90 under transport'],
+  'google-slides': ['Presentations', 'Presentations, ready or from scratch. Bots read and put slides together.', 'Make three slides about the project', 'Sum up the class presentation', 'Add a next steps slide'],
+  github: ['Code and project tasks', 'Repositories, pull requests and issues. Made for developers.', 'Which issues are on me?', 'Sum up the latest pull request', 'Open an issue about the error'],
+  slack: ['Work messages', 'The channels and chats of work. Bots find what was said and write when you ask.', 'What did I miss in the team channel?', 'Find the decision about the deadline', 'Draft a notice for the team'],
+  discord: ['Talk to the bots on Discord', 'A bot in your Discord server: name one of your bots and it answers there, in the thread.', 'Lia, what is on today?', 'Tobias, keep this idea', 'Nina, sum up the chat'],
+  onepassword: ['Passwords from a vault set apart', 'A 1Password vault you set apart, for bots to fill in logins without seeing the password.', 'Sign in to the school site and get the report card', 'Get the bill from the phone company site', 'Check my airline points'],
+  bitwarden: ['Passwords from a collection set apart', 'A Bitwarden collection you set apart, for bots to fill in logins without seeing the password.', 'Sign in to the building portal', 'Download the bill from the health plan site', 'Check the power statement'],
+  protonpass: ['Passwords from a vault set apart', 'A Proton Pass vault you set apart, for bots to fill in logins without seeing the password.', 'Sign in to the internet account and see the bill', 'Get the receipt from the shop site', 'Check the grocery order'],
+  composio: ['Many services through one company', 'Links hundreds of services at once, passing through Composio. It stays off until you choose.', 'Which services can I use here?', 'Look for a tool for forms', 'List my connections'],
+  zapier: ['Actions in other apps', 'Links many apps by way of Zapier. It stays off until you choose.', 'Which actions are there?', 'Send a message in the team app', 'Add a row to the clients sheet'],
 }
 
 export default words

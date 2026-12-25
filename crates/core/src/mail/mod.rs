@@ -18,9 +18,12 @@ use std::{
 };
 
 use anarchy_store::{MailAccount, MailAccountId, MailServer, PersonId, SourceError, StoreError};
-use anarchy_tools::{Endpoint, Fetcher, Imap, MailError, Password, known_servers, submit};
+use anarchy_tools::{
+    Endpoint, Fetcher, Imap, MailError, Password, SignIn, Token, known_servers, submit,
+};
 use serde::{Deserialize, Serialize};
 use tokio::{sync::OwnedMutexGuard, time::sleep};
+use zeroize::Zeroizing;
 
 use crate::{Core, CoreError, Event, Inner, named, vault::Secret};
 
@@ -156,6 +159,31 @@ fn password_id(id: &MailAccountId) -> String {
     format!("mail:{id}:password")
 }
 
+/// An account and what it proves itself with.
+struct MailKey {
+    user: String,
+    secret: Secret,
+    google: bool,
+}
+
+impl SignIn for MailKey {
+    fn answers(&self, offers: &str) -> (&'static str, Vec<Zeroizing<String>>) {
+        let user = &self.user;
+        match self.google {
+            true => Token {
+                user,
+                token: self.secret.expose(),
+            }
+            .answers(offers),
+            false => Password {
+                user,
+                password: self.secret.expose(),
+            }
+            .answers(offers),
+        }
+    }
+}
+
 /// The servers typed, or else the known ones of the provider.
 fn servers(new: &NewMailAccount) -> Result<(MailServer, MailServer), CoreError> {
     let known = known_servers(&new.address);
@@ -180,24 +208,97 @@ fn servers(new: &NewMailAccount) -> Result<(MailServer, MailServer), CoreError> 
 }
 
 impl Inner {
-    fn sign_in<'a>(&self, account: &'a MailAccount) -> Result<(&'a str, Secret), CoreError> {
-        let vault = self.accounts.vault()?;
-        let password = vault.unseal(&password_id(&account.id), &account.password)?;
-        Ok((&account.user, password))
+    /// What an account signs in with: its password, or a token of the Google account.
+    async fn mail_key(&self, account: &MailAccount) -> Result<MailKey, CoreError> {
+        let secret = if account.google {
+            self.google_token(&account.person_id).await?
+        } else {
+            let vault = self.accounts.vault()?;
+            vault.unseal(&password_id(&account.id), &account.password)?
+        };
+        Ok(MailKey {
+            user: account.user.clone(),
+            secret,
+            google: account.google,
+        })
     }
 
     async fn connect_mail(&self, account: &MailAccount) -> Result<Imap, CoreError> {
         // One moved from another machine has nothing sealed that opens here.
-        let (user, password) = self
-            .sign_in(account)
-            .map_err(|_| refused(MailError::Refused))?;
-        let password = Password {
-            user,
-            password: password.expose(),
-        };
-        Imap::connect(&endpoint(&account.imap), self.mail.public_only, &password)
+        let key = self.mail_key(account).await.map_err(|error| match error {
+            CoreError::Offline => error,
+            _ => refused(MailError::Refused),
+        })?;
+        Imap::connect(&endpoint(&account.imap), self.mail.public_only, &key)
             .await
             .map_err(refused)
+    }
+
+    /// Both servers of an account take what it signs in with.
+    async fn try_mail(&self, account: &MailAccount) -> Result<(), CoreError> {
+        self.connect_mail(account).await?;
+        let key = self.mail_key(account).await?;
+        let smtp = endpoint(&account.smtp);
+        submit(&smtp, self.mail.public_only, &key, None)
+            .await
+            .map_err(refused)
+    }
+
+    async fn keep_mail_account(self: &Arc<Self>, account: MailAccount) -> Result<(), CoreError> {
+        self.try_mail(&account).await?;
+        self.store.add_mail_account(account.clone()).await?;
+        // A look that fails is kept with the account, and tried again.
+        self.look_at_mail(account).await?;
+        self.tell(Event::Mail);
+        self.rescheduled.notify_one();
+        Ok(())
+    }
+
+    /// The account of the Google account a person signed in to: the one of its address becomes
+    /// it, and there is never a second one.
+    pub(crate) async fn add_google_mail(
+        self: &Arc<Self>,
+        person: &PersonId,
+        email: &str,
+    ) -> Result<(), CoreError> {
+        let accounts = self.store.mail_accounts(Some(person.clone())).await?;
+        let known = accounts
+            .into_iter()
+            .find(|one| one.address.eq_ignore_ascii_case(email));
+        let id = known
+            .as_ref()
+            .map_or_else(MailAccountId::random, |one| one.id.clone());
+        // Nothing of the password is kept: the token comes from the Google account.
+        let nothing = Secret::new(String::new());
+        let nothing = self.accounts.vault()?.seal(&password_id(&id), &nothing)?;
+        if let Some(account) = known {
+            let account = MailAccount {
+                user: email.to_owned(),
+                imap: self.google.places.imap.clone(),
+                smtp: self.google.places.smtp.clone(),
+                google: true,
+                ..account
+            };
+            self.try_mail(&account).await?;
+            self.store.mail_signs_in_with_google(id, nothing).await?;
+            self.tell(Event::Mail);
+            return Ok(());
+        }
+        let account = MailAccount {
+            id,
+            person_id: person.clone(),
+            name: "Gmail".to_owned(),
+            address: email.to_owned(),
+            user: email.to_owned(),
+            imap: self.google.places.imap.clone(),
+            smtp: self.google.places.smtp.clone(),
+            password: nothing,
+            google: true,
+            uid_validity: None,
+            last_uid: None,
+            error: None,
+        };
+        self.keep_mail_account(account).await
     }
 
     /// The connection of an account: the one kept, while it still answers, or a new one.
@@ -315,22 +416,9 @@ impl Core {
             uid_validity: None,
             last_uid: None,
             error: None,
+            google: false,
         };
-        inner.connect_mail(&account).await?;
-        let password = Password {
-            user: &account.user,
-            password: new.password.expose(),
-        };
-        let smtp = endpoint(&account.smtp);
-        submit(&smtp, inner.mail.public_only, &password, None)
-            .await
-            .map_err(refused)?;
-        inner.store.add_mail_account(account.clone()).await?;
-        // A look that fails is kept with the account, and tried again.
-        inner.look_at_mail(account).await?;
-        inner.tell(Event::Mail);
-        inner.rescheduled.notify_one();
-        Ok(())
+        inner.keep_mail_account(account).await
     }
 
     /// # Errors
@@ -343,13 +431,14 @@ impl Core {
     ) -> Result<(), CoreError> {
         self.inner
             .store
-            .remove_mail_account(person, id.clone())
+            .remove_mail_account(person.clone(), id.clone())
             .await?;
         let mail = &self.inner.mail;
         // Nothing done under this lock can panic.
         let mut open = mail.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.remove(&id);
         drop(open);
+        self.inner.google_left(&person).await?;
         self.inner.tell(Event::Mail);
         Ok(())
     }

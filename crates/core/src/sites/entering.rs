@@ -13,7 +13,7 @@ use anarchy_store::{PersonId, SitePasswordId};
 use tokio::time::{Instant, sleep};
 
 use super::{
-    authenticator::Key,
+    authenticator::{self, Key},
     mailed, short_site,
     tools::{SiteDesk, failed},
 };
@@ -82,9 +82,18 @@ impl Stuck {
     }
 }
 
+/// Which password is on its way into a page.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Which {
+    /// One the person saved here.
+    Kept(SitePasswordId),
+    /// One of a password vault, which is kept nowhere here.
+    Outside(String),
+}
+
 /// Where each password was written lately, by which a code is told to be of that sign-in.
 #[derive(Debug, Default)]
-pub(crate) struct Entries(Mutex<HashMap<SitePasswordId, Entry>>);
+pub(crate) struct Entries(Mutex<HashMap<Which, Entry>>);
 
 #[derive(Debug, Clone)]
 struct Entry {
@@ -100,17 +109,17 @@ struct Entry {
 }
 
 impl Entries {
-    fn lock(&self) -> MutexGuard<'_, HashMap<SitePasswordId, Entry>> {
+    fn lock(&self) -> MutexGuard<'_, HashMap<Which, Entry>> {
         // Nothing done under this lock can panic.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn of(&self, id: &SitePasswordId, names: &(String, String)) -> Option<Entry> {
+    fn of(&self, id: &Which, names: &(String, String)) -> Option<Entry> {
         let entry = self.lock().get(id).cloned()?;
         (entry.names == *names && now() - entry.at < JUST_AFTER).then_some(entry)
     }
 
-    fn keep(&self, id: SitePasswordId, entry: Entry) {
+    fn keep(&self, id: Which, entry: Entry) {
         let since = now() - JUST_AFTER;
         let mut entries = self.lock();
         entries.retain(|_, one| one.at > since);
@@ -119,6 +128,10 @@ impl Entries {
 
     /// What was written of it says nothing anymore: the person saved it, or it was refused.
     pub(super) fn forget(&self, id: &SitePasswordId) {
+        self.drop(&Which::Kept(id.clone()));
+    }
+
+    fn drop(&self, id: &Which) {
         self.lock().remove(id);
     }
 }
@@ -128,7 +141,7 @@ struct Way<'a> {
     desk: &'a SiteDesk,
     person: PersonId,
     site: &'a str,
-    id: SitePasswordId,
+    id: Which,
     names: (String, String),
     key: Option<Key>,
     by_mail: bool,
@@ -148,7 +161,9 @@ impl SiteDesk {
             .password_for(person.clone(), site.to_owned(), self.agent.clone())
             .await
             .map_err(|error| failed("could not open a password", &error))?;
-        let (id, user, password) = found.ok_or(NOT_ALLOWED)?;
+        let Some((id, user, password)) = found else {
+            return self.sign_in_from_vault(person, site, called).await;
+        };
         let store = &self.inner.store;
         let waits = store.site_call_waits(id.clone(), now()).await;
         if waits.map_err(|error| failed("could not look for a call", &error.into()))? {
@@ -164,21 +179,52 @@ impl SiteDesk {
             names: self.names().await?,
             key: key.map_err(|error| failed("could not open a key", &error))?,
             by_mail: second.by_mail,
-            id,
+            id: Which::Kept(id),
             called,
         };
+        self.enter(way, second.refused, &user, &password).await
+    }
+
+    /// Signs in with the login of a password vault that names the site.
+    async fn sign_in_from_vault(
+        &self,
+        person: PersonId,
+        site: &str,
+        called: &OnceLock<PersonCall>,
+    ) -> Said {
+        let found = self.inner.outside_login(&person, &self.agent, site).await;
+        let login = found.map_err(|error| failed("could not read the vaults", &error))?;
+        let login = login.ok_or(NOT_ALLOWED)?;
+        let key = login.code.as_ref();
+        let way = Way {
+            desk: self,
+            person,
+            site,
+            names: self.names().await?,
+            key: key.and_then(|key| authenticator::read(key.expose())),
+            by_mail: false,
+            id: Which::Outside(login.which.clone()),
+            called,
+        };
+        let refused = self.inner.vaults.is_refused(&login.which);
+        self.enter(way, refused, &login.user, &login.password).await
+    }
+
+    /// Writes what the page asks for of a sign-in.
+    async fn enter(&self, way: Way<'_>, refused: bool, user: &str, password: &Secret) -> Said {
+        let site = way.site;
         let seen = self.survey(site, Want::SignIn).await?;
         if seen.password {
-            if second.refused {
+            if refused {
                 return way.call(Stuck::Refused).await;
             }
-            way.password(&seen, &user, &password).await
+            way.password(&seen, user, password).await
         } else if seen.code > 0 {
             way.code_alone(seen.code).await
         } else {
             // A way in that asks for the name first.
             let fill = Fill::SignIn {
-                user: &user,
+                user,
                 password: password.expose(),
                 code: None,
             };
@@ -234,11 +280,16 @@ impl Way<'_> {
                 if !seen.wrong {
                     return Ok((SENT, self.reading().await?));
                 }
-                let refused = self.desk.inner.store.refuse_site_password(self.id.clone());
-                refused
-                    .await
-                    .map_err(|error| failed("could not keep a refusal", &error.into()))?;
-                entries.forget(&self.id);
+                match &self.id {
+                    Which::Kept(id) => {
+                        let refused = self.desk.inner.store.refuse_site_password(id.clone());
+                        refused
+                            .await
+                            .map_err(|error| failed("could not keep a refusal", &error.into()))?;
+                    }
+                    Which::Outside(which) => self.desk.inner.vaults.refuse(which),
+                }
+                entries.drop(&self.id);
                 return self.call(Stuck::Refused).await;
             }
             seen => seen.map_or(0, |seen| seen.code),
@@ -361,22 +412,26 @@ impl Way<'_> {
     async fn next_code(&self, key: &Key) -> Result<Option<Secret>, String> {
         let first = key.step_at(now());
         for step in first..=first + AHEAD {
-            let number = i64::try_from(step).unwrap_or(i64::MAX);
-            let claimed = self
-                .desk
-                .inner
-                .store
-                .claim_code_step(self.id.clone(), number);
-            if claimed
-                .await
-                .map_err(|error| failed("could not keep a code as written", &error.into()))?
-            {
+            if self.claim(step).await? {
                 let wait = u64::try_from(key.begins(step) - now()).unwrap_or_default();
                 sleep(Duration::from_millis(wait)).await;
                 return Ok(Some(key.code(step)));
             }
         }
         Ok(None)
+    }
+
+    /// Whether the code of a step of the clock was not written yet, which it then is.
+    async fn claim(&self, step: u64) -> Result<bool, String> {
+        let inner = &self.desk.inner;
+        match &self.id {
+            Which::Kept(id) => {
+                let number = i64::try_from(step).unwrap_or(i64::MAX);
+                let claimed = inner.store.claim_code_step(id.clone(), number).await;
+                claimed.map_err(|error| failed("could not keep a code as written", &error.into()))
+            }
+            Which::Outside(which) => Ok(inner.vaults.claim(which, step)),
+        }
     }
 
     /// The page once `done` holds of it, or as it was last seen when the time is up. `None` when
@@ -414,11 +469,18 @@ impl Way<'_> {
         let words = call_words(language);
         let site = short_site(self.site);
         let task = format!("{} {site}: {}", words.enter, why.said(words));
-        // One use calls once: a second would find it set.
-        let _ = self.called.set(PersonCall {
-            password: self.id.clone(),
-            task,
-        });
-        Err(NEEDS_PERSON.to_owned())
+        match &self.id {
+            // One use calls once: a second would find it set.
+            Which::Kept(id) => {
+                let _ = self.called.set(PersonCall {
+                    password: id.clone(),
+                    task,
+                });
+                Err(NEEDS_PERSON.to_owned())
+            }
+            Which::Outside(_) => Err(format!(
+                "{NEEDS_PERSON} Hand the browser over to them, and tell them: {task}"
+            )),
+        }
     }
 }

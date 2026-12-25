@@ -112,6 +112,7 @@ pub(crate) fn least(command: &Command) -> Role {
         // Each person ties and unties their own chat, and is shown only what is theirs.
         | Command::NewTelegramCode
         | Command::NewWhatsappCode
+        | Command::NewChatCode { .. }
         | Command::UntieChat { .. }
         // The order of one's own lists, which changes nothing of the others: who only reads
         // arranges theirs too.
@@ -309,6 +310,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::LinkService { .. }
         | Command::SetServiceLevels { .. }
         | Command::UnlinkService { .. }
+        // One's own password vault; what is the house's is held to who runs it where it is done.
+        | Command::Register { .. }
+        | Command::Unregister { .. }
+        | Command::SetVaultBots { .. }
         // Finishes only a sign-in that this very browser began.
         | Command::FinishSignIn { .. } => Role::Member,
         // The people and how the bots work for everybody, without seeing what is private.
@@ -469,7 +474,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 410);
+        assert_eq!(kinds.len(), 414);
         Ok(())
     }
 

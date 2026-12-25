@@ -7,13 +7,13 @@ use http_body_util::Full;
 use hyper::{Request, StatusCode, body::Bytes};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use tokio::time::sleep;
 use zeroize::Zeroizing;
 
 use crate::{
     Http,
     chat::{
-        Button, ChatError, Inbound, Messenger, OutFile, Said, SentFile, exchange, form, posted, uri,
+        Button, ChatError, Inbound, LONGEST_WAIT, Messenger, OutFile, Said, SentFile, exchange,
+        form, posted, uri, waiting,
     },
 };
 
@@ -24,8 +24,6 @@ const ROOM_IN_ROW: usize = 12;
 const ASK: Duration = Duration::from_secs(10);
 /// A file takes longer to send or to fetch.
 const MOVE: Duration = Duration::from_secs(120);
-/// The longest wait asked by Telegram that is waited here before trying once more.
-const LONGEST_WAIT: u64 = 30;
 /// How long Telegram holds a request for updates open when there is none.
 const HOLD_SECONDS: u64 = 30;
 const HOLD: Duration = Duration::from_secs(HOLD_SECONDS + 10);
@@ -128,6 +126,7 @@ impl Incoming {
             replied: self.reply_to_message.map(|one| one.message_id.to_string()),
             at: self.date.map(|seconds| seconds.saturating_mul(1000)),
             forwarded: self.forward_origin.is_some() || self.forward_date.is_some(),
+            shared: false,
             said,
         })
     }
@@ -159,6 +158,7 @@ impl Press {
             replied: None,
             at: None,
             forwarded: false,
+            shared: false,
             said: Said::Press {
                 id: self.id,
                 data: self.data?,
@@ -229,13 +229,7 @@ impl Bot {
         body: Vec<u8>,
         wait: Duration,
     ) -> Result<Value, ChatError> {
-        match self.once(method, content_type, body.clone(), wait).await {
-            Err(ChatError::Limited(seconds)) if seconds <= LONGEST_WAIT => {
-                sleep(Duration::from_secs(seconds)).await;
-                self.once(method, content_type, body, wait).await
-            }
-            done => done,
-        }
+        waiting(|| self.once(method, content_type, body.clone(), wait)).await
     }
 
     async fn ask<T: DeserializeOwned>(

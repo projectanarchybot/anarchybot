@@ -9,7 +9,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-use anarchy_core::{AccountStatus, CoreError, NoticeStatus, Who, now};
+use anarchy_core::{AccountStatus, BotStatus, CoreError, NoticeStatus, Who, now};
 use anarchy_store::{
     AgentId, Autonomy, Browser, Connector, ConnectorId, Provider, Role, SecretSummary, ServiceLevel,
 };
@@ -34,6 +34,10 @@ pub(crate) async fn read(
         return read_shared(app, who).await;
     }
     let asking = &who.browser;
+    let (registrations, google) = tokio::try_join!(
+        app.core.registration_statuses(&who.person, true),
+        app.core.google_apps(&who.person),
+    )?;
     let (accounts, providers, choices, limits, connectors, secrets, browsers, spending, notices) =
         tokio::try_join!(
             app.core.account_statuses(ask_again),
@@ -52,6 +56,8 @@ pub(crate) async fn read(
     let at = now();
     let connectors = apps(app, who, connectors, &unused).await?;
     Ok(Settings {
+        registrations,
+        google,
         engines: engines.map(engine).collect(),
         accounts: accounts
             .into_iter()
@@ -86,6 +92,11 @@ pub(crate) async fn read(
 /// Who is not the owner gets what the team is made of, by name, and what is theirs alone:
 /// their sessions and their own subscription to the notices.
 async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
+    let (registrations, google) = tokio::try_join!(
+        app.core
+            .registration_statuses(&who.person, who.role >= Role::Admin),
+        app.core.google_apps(&who.person),
+    )?;
     let (accounts, connectors, browsers, notices) = tokio::try_join!(
         app.core.account_statuses(false),
         app.core.connectors(),
@@ -100,6 +111,8 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
         .filter(|browser| browser.person_id == who.person);
     let notices = notice_info(notices, false);
     Ok(Settings {
+        registrations,
+        google,
         engines: engines
             .map(|status| EngineInfo {
                 key_end: None,
@@ -156,14 +169,9 @@ fn notice_info(status: NoticeStatus, owner: bool) -> NoticeInfo {
         preferences: status.preferences,
         push_key: status.push_key,
         subscribed: status.subscribed,
-        bot: status.telegram.map(|telegram| BotInfo {
-            name: telegram.bot,
-            chat: ChatInfo {
-                tied: telegram.tied,
-                code: telegram.code,
-                error: telegram.error,
-            },
-        }),
+        bot: status.telegram.map(bot_info),
+        slack_bot: status.slack.map(bot_info),
+        discord_bot: status.discord.map(bot_info),
         number: status.whatsapp.map(|whatsapp| NumberInfo {
             number: whatsapp.number,
             chat: ChatInfo {
@@ -179,6 +187,17 @@ fn notice_info(status: NoticeStatus, owner: bool) -> NoticeInfo {
                     .map(|(name, text)| Template { name, text }),
             }),
         }),
+    }
+}
+
+fn bot_info(bot: BotStatus) -> BotInfo {
+    BotInfo {
+        name: bot.bot,
+        chat: ChatInfo {
+            tied: bot.tied,
+            code: bot.code,
+            error: bot.error,
+        },
     }
 }
 
