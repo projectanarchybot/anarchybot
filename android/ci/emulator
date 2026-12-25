@@ -4,6 +4,7 @@
 # the walk on the round screen. GRADLE_FLAGS, FLOWS_CODE, PAGES_CODE, ASSIST_CODE, CALLS_CODE, MEASURE_CODE,
 # WATCH_CODE, MEASURE_CALLS, CALENDAR, IMAP and SMTP come from the workflow. Each run of Gradle has a
 # limit of its own, short of the one of the step, so that the script ends and says what held it.
+# `flows` and `watch` end by opening the bundle of the store, which the workflow built (ci/bundle).
 set -uo pipefail
 cd android || exit 1
 failed=0
@@ -26,6 +27,13 @@ try() {
   local name="$out/${1//:/}"
   timeout 30s adb exec-out screencap -p > "$name.png"
   timeout 60s adb pull /sdcard/Android/media "$name-media"
+}
+
+# The bundle of the store, installed and started as the store would give it to this device.
+store() {
+  timeout --kill-after=30s 4m ci/bundle open "build/bundle/$1.aab" && return
+  failed=1
+  timeout 30s adb exec-out screencap -p > "$out/store-$1.png"
 }
 
 # Each run of the tests clears what the one before it left: kept apart, under a name that is gathered.
@@ -51,6 +59,7 @@ case $1 in
       "$runner.assistPort=4161" "$runner.assistBehind=9161" "$runner.assistCode=$ASSIST_CODE" \
       "$runner.timeout_msec=420000"
     keep assist
+    store phone
     ;;
   calls)
     call=("$runner.port=4141" "$runner.code=$CALLS_CODE" "$runner.timeout_msec=900000")
@@ -79,6 +88,7 @@ case $1 in
     done
     try 22 :watch:connectedDebugAndroidTest "$runner.port=4131" "$runner.behind=9111" \
       "$runner.code=$WATCH_CODE" "$runner.imap=$IMAP" "$runner.smtp=$SMTP" "$runner.timeout_msec=900000"
+    store watch
     ;;
   measures)
     # A system just booted is still busy with its own work, and the app would pay for it in what is

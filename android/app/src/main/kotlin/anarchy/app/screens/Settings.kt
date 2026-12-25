@@ -15,6 +15,7 @@ import anarchy.app.ui.Title
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.pageWords
 import android.Manifest
 import android.app.KeyguardManager
 import android.content.ComponentName
@@ -49,6 +50,7 @@ fun SettingsScreen(
     way: Way,
 ) {
     val w = LocalWords.current
+    val pages = pageWords()
     val colors = LocalColors.current
     val graph = activity.graph
     val choices = graph.choices
@@ -138,6 +140,8 @@ fun SettingsScreen(
             ServerCards(activity, state, way)
             if (state.manages) ReportsCard(activity, state)
             if (!state.owns) AccountCard(activity)
+            // The store asks for it inside the app too.
+            Button(pages.account_privacy, { open(activity, pages.account_privacyPage) }, Modifier.fillMaxWidth().testTag("privacy"))
             if (leaving) {
                 Card(edge = colors.red) {
                     Title(w.app_leaveTitle, size = LetterSizes.s16)

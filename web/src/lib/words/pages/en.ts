@@ -88,6 +88,8 @@ const en: PageWords = {
     sure: 'Erase your account?',
     erased: 'You leave this server on every device. Your devices, notices, linked calendars, e-mails and services, passwords, card, automations and photos are erased. Your routines are turned off.',
     kept: 'Stays on the server, with whoever takes care of it: what you said in conversations, with your name, and what you kept there.',
+    privacy: 'Privacy policy',
+    privacyPage: 'https://github.com/projectanarchybot/anarchybot/blob/main/docs/play/privacy.md',
   },
   leaving: {
     title: 'Delete idle conversations',

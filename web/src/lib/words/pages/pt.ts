@@ -89,6 +89,8 @@ const pt = {
     sure: 'Apagar a sua conta?',
     erased: 'Você sai deste servidor em todos os aparelhos. Somem os seus aparelhos, avisos, agendas, e-mails e serviços ligados, senhas, cartão, automações e fotos. Suas rotinas são desligadas.',
     kept: 'Ficam no servidor, com quem cuida dele: o que você disse nas conversas, com o seu nome, e o que você guardou nele.',
+    privacy: 'Política de privacidade',
+    privacyPage: 'https://github.com/projectanarchybot/anarchybot/blob/main/docs/play/privacidade.md',
   },
   leaving: {
     title: 'Apagar conversas paradas',

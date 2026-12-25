@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Fetches the tool of Google that opens a bundle, held to the sum of the version chosen, and tells the
+# next steps of the workflow where it is (BUNDLETOOL).
+set -euo pipefail
+
+version=1.18.3
+sum=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
+jar=$RUNNER_TEMP/bundletool.jar
+
+curl --fail --silent --show-error --location --retry 3 --output "$jar" \
+  "https://github.com/google/bundletool/releases/download/$version/bundletool-all-$version.jar"
+echo "$sum  $jar" | sha256sum --check --quiet
+echo "BUNDLETOOL=$jar" >> "$GITHUB_ENV"
