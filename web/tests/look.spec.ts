@@ -1390,7 +1390,7 @@ const screens: Screen[] = [
       { name: 'tablet-sobre', path: '', size: tablet, prepare: aboutLoaded },
       { name: 'celular-sobre', path: '', size: phone, prepare: aboutLoaded },
       { name: 'celular-sobre-menu', path: '', size: phone, prepare: rowMenu('Prefere hotel perto da praia') },
-      { name: 'sobre-arrumar', path: '', prepare: pressed('Mais', 'Arrumar a memória') },
+      { name: 'sobre-arrumar', path: '', prepare: pressed(/^Mais$/, 'Arrumar a memória') },
       { name: 'sobre-corrigir', path: '', prepare: correcting },
       { name: 'celular-sobre-corrigir', path: '', size: phone, prepare: correcting },
       { name: 'sobre-trazer', path: '', prepare: pasting },
@@ -1491,7 +1491,16 @@ screens.push(
     { name: 'equipe-pausar', path: '#/conversa/mudanca', prepare: careMenu('Pausar') },
     { name: 'equipe-mudar-varios', path: '#/conversa/mudanca', prepare: careMenu('Mudar vários') },
     { name: 'equipe-aposentar', path: '#/agentes/rui', prepare: retireDialog },
-    { name: 'tablet-equipe-pausar', path: '#/conversa/mudanca', size: tablet, prepare: careMenu('Pausar') },
+    {
+      name: 'tablet-equipe-pausar',
+      path: '#/conversa/mudanca',
+      size: tablet,
+      // At this width the menu starts folded, and the bots are in the open one.
+      prepare: async (page: Page) => {
+        await press(page, 'Expandir o menu')
+        await careMenu('Pausar')(page)
+      },
+    },
     { name: 'celular-equipe', path: '#/conversas', size: phone, prepare: (page: Page) => expect(page.getByText('2 bots escondidos')).toBeVisible() },
     { name: 'celular-equipe-pausar', path: '#/conversas', size: phone, prepare: careMenu('Pausar') },
     { name: 'celular-equipe-aposentar', path: '#/agentes/rui', size: phone, prepare: retireDialog },

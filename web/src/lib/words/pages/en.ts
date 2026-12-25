@@ -2286,6 +2286,7 @@ const en: PageWords = {
   background: {
     title: 'Background',
     change: 'Change',
+    changeNamed: 'Change the background',
     where: 'Where it shows',
     scene: 'Scene',
     ways: { top: 'At the top of the menu', menu: 'In the whole menu', home: 'Behind the whole Home' },

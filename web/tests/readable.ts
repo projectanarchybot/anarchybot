@@ -28,6 +28,10 @@ function marks(): Mark[] {
   return found
 }
 
+/** Hides what is measured. */
+const HIDDEN =
+  '.menu-tone, .menu-tone * { color: transparent !important; caret-color: transparent !important } .menu-tone :is(header button, footer a) .icon, .menu-tone .icon.text-muted { visibility: hidden }'
+
 /**
  * Those that do not reach their contrast against the worst point behind them. They are hidden for
  * the picture, so that what is measured is only what is behind them.
@@ -37,12 +41,18 @@ export async function contrasts(page: Page): Promise<string[]> {
   await page.evaluate(() => Promise.all(document.getAnimations().flatMap((one) => (one.effect?.getTiming().iterations === Infinity ? [] : [one.finished]))))
   await page.waitForTimeout(150)
   const found = await page.evaluate(marks)
-  const hidden = await page.addStyleTag({ content: '.menu-tone, .menu-tone * { color: transparent !important; caret-color: transparent !important } .menu-tone :is(header button, footer a) .icon, .menu-tone .icon.text-muted { visibility: hidden }' })
+  // A sheet of the page, for its policy takes no style written in it.
+  await page.evaluate((rules) => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(rules)
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+  }, HIDDEN)
   const picture = (await page.screenshot()).toString('base64')
-  await hidden.evaluate((style) => style.parentNode!.removeChild(style))
+  await page.evaluate(() => (document.adoptedStyleSheets = document.adoptedStyleSheets.slice(0, -1)))
   return page.evaluate(
     async ({ picture, found }) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${picture}`)).blob())
+      const bytes = Uint8Array.from(atob(picture), (letter) => letter.charCodeAt(0))
+      const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
       const canvas = new OffscreenCanvas(image.width, image.height)
       const pen = canvas.getContext('2d', { willReadFrequently: true })!
       pen.drawImage(image, 0, 0)

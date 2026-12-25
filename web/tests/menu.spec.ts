@@ -1,12 +1,12 @@
 /** The menu of one panel: open, folded, on every width, full of names, and to whoever only reads. */
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Workspace } from '../src/lib/protocol'
-import { appBar, botList, contacts, groupList, itemOf } from './arranged'
+import { appBar, botList, contacts, groupList, itemOf, lineOf, movableApps } from './arranged'
 import { Server, workspace } from './imitated'
 import { faultless, problemsOf } from './problems'
 
 const foldButton = (page: Page) => page.getByRole('button', { name: 'Recolher o menu' })
-const unfoldButton = (page: Page) => page.getByRole('button', { name: 'Abrir o menu' })
+const unfoldButton = (page: Page) => page.getByRole('button', { name: 'Expandir o menu' })
 
 test('the open menu has the apps, the channels, the bots and the ways of the person', async ({ page }) => {
   const problems = problemsOf(page)
@@ -77,15 +77,53 @@ test('a phone has the channels and the bots on the screen of conversations', asy
 test('the apps of the open menu are moved by their menu and by dragging', async ({ page }) => {
   const problems = problemsOf(page)
   await page.goto('/?scene=day#/')
-  const bar = appBar(page)
-  const app = (name: string) => bar.getByRole('link', { name, exact: true })
-  await expect(bar.locator('li[data-arrange] [popover]').first()).toBeAttached()
+  const { bar, app } = await movableApps(page)
 
   await app('Rotinas').click({ button: 'right' })
   await itemOf(page, 'Subir').click()
   await expect(bar.locator('li > a')).toContainText(['Rotinas', 'Quadro', 'Automações'])
   await app('Fluxos').dragTo(app('Rotinas'), { targetPosition: { x: 30, y: 6 } })
   await expect(bar.locator('li > a')).toContainText(['Fluxos', 'Rotinas', 'Quadro', 'Automações'])
+  expect(problems).toEqual([])
+})
+
+/** The two copies of its shape behind a bot of the menu. */
+const shadowOf = (page: Page, name: string) => lineOf(botList(page), name).locator('.shadow')
+/** How each of them turns: whether it does, and how fast. */
+const turnsOf = (shadow: Locator) =>
+  shadow.evaluate((one) => one.getAnimations({ subtree: true }).flatMap((turn) => (turn instanceof CSSAnimation ? [[turn.playState, turn.playbackRate]] : [])))
+
+test('behind each bot its shape turns by what it is doing, and stands still with less movement', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto('/?scene=day#/')
+  const atWork = shadowOf(page, 'Tobias')
+  await expect(atWork).toHaveClass(/\bworking\b/)
+  await expect(shadowOf(page, 'Ivo')).toHaveClass(/\bwaiting\b/)
+  await expect(shadowOf(page, 'Nina')).toHaveClass(/\bresting\b/)
+  await expect.poll(() => turnsOf(atWork)).toEqual([['running', 3], ['running', 3]])
+  await expect.poll(() => turnsOf(shadowOf(page, 'Nina'))).toEqual([['running', 1], ['running', 1]])
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect
+    .poll(() => page.evaluate(() => document.getAnimations().filter((one) => one instanceof CSSAnimation && one.animationName.endsWith('turn') && one.playState === 'running').length))
+    .toBe(0)
+  await expect(atWork).toHaveClass(/\bworking\b/)
+  expect(problems).toEqual([])
+})
+
+test('one that ends while the person looks grows once in blue, and goes back to rest', async ({ page }) => {
+  const problems = problemsOf(page)
+  const server = await Server.on(page)
+  await page.goto('/#/')
+  await server.welcome()
+  server.answerAll()
+  const nina = shadowOf(page, 'Nina')
+  await expect(nina).toHaveClass(/\bresting\b/)
+
+  const agents = workspace.agents.map((one) => (one.id === 'nina' ? { ...one, freeSince: Date.now() } : one))
+  server.send({ type: 'workspace', workspace: { ...workspace, agents } })
+  await expect(nina).toHaveClass(/\bdone\b/)
+  await expect(nina).toHaveClass(/\bresting\b/)
   expect(problems).toEqual([])
 })
 

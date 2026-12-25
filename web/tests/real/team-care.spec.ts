@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { itemOf } from '../arranged'
+import { botCard, itemOf } from '../arranged'
 import { problemsOf } from '../problems'
 import { begin, enterBesideMain, test } from './server'
 
@@ -19,7 +19,7 @@ test('a paused bot answers after, and a hidden one comes back', async ({ page, s
   await expect(page.locator('article').last()).toContainText('Voltei.')
 
   await page.evaluate(() => (location.hash = '#/agentes'))
-  await page.getByRole('link', { name: /Nina/ }).first().click()
+  await botCard(page, 'Nina').click()
   await page.getByRole('button', { name: 'Mais', exact: true }).click()
   await itemOf(page, 'Esconder da lista').click()
   await page.evaluate(() => (location.hash = '#/conversas'))

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { botList, contacts, inOrder, itemOf, openMore } from '../arranged'
+import { botCard, botList, contacts, inOrder, itemOf, openMore } from '../arranged'
 import { makeFolder } from '../organize'
 import { problemsOf } from '../problems'
 import { createAgent, enterBesideMain, test } from './server'
@@ -38,7 +38,7 @@ test('a bot is kept in a folder and muted, which the other device sees at once',
 
   // Deleted inside its folder, it takes the folder of bots with it: the folder itself stays.
   await page.evaluate(() => (location.hash = '#/agentes'))
-  await page.getByRole('link', { name: 'Nina' }).click()
+  await botCard(page, 'Nina').click()
   await page.getByRole('button', { name: 'Apagar' }).click()
   await page.getByRole('dialog', { name: 'Apagar Nina?' }).getByRole('button', { name: 'Apagar Nina' }).click()
   await expect(casa(other)).toHaveCount(0)

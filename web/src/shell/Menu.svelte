@@ -16,7 +16,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Logo from '../ui/Logo.svelte'
-  import { arrange } from './arrange'
+  import AppItem from './AppItem.svelte'
   import Contacts from './Contacts.svelte'
   import { backdrop } from './parts'
   import Project from './Project.svelte'
@@ -49,24 +49,18 @@
     <nav class="flex-none" aria-label={t.sections}>
       <ul class="flex flex-col">
         {#each rows as one (one.key)}
-          {const moves = $derived(one.key !== 'inicio' && one.key !== 'apps')}
-          <li class="relative flex-none" data-arrange={moves ? one.key : undefined}>
-            <a
-              href={one.href}
-              class={[
-                'flex min-h-9.5 items-center gap-3 rounded-[13px] px-3 text-15 leading-5',
-                one.key === current ? 'bg-card font-semibold shadow-[0_1px_3px_#0000001a]' : 'font-medium',
-              ]}
-              aria-current={one.key === current ? 'page' : undefined}
-            >
-              <Icon name={one.icon} size={19} color={one.key === current ? one.color : undefined} class={one.key === current ? '' : 'text-muted'} />
-              <span class="min-w-0 flex-1 truncate">{t.apps[one.key]}</span>
-              {#if one.key === 'inicio' && app.requestsWaiting > 0}<Count value={app.requestsWaiting} solid />{/if}
-            </a>
-            {#if moves}
-              {#await arrange() then { default: Arrange }}<Arrange kind="app" id={one.key} name={t.apps[one.key]} />{/await}
-            {/if}
-          </li>
+          <AppItem
+            {one}
+            current={one.key === current}
+            link={[
+              'flex min-h-9.5 items-center gap-3 rounded-[13px] px-3 text-15 leading-5',
+              one.key === current ? 'bg-card font-semibold shadow-[0_1px_3px_#0000001a]' : 'font-medium',
+            ]}
+          >
+            <Icon name={one.icon} size={19} color={one.key === current ? one.color : undefined} class={one.key === current ? '' : 'text-muted'} />
+            <span class="min-w-0 flex-1 truncate">{t.apps[one.key]}</span>
+            {#if one.key === 'inicio' && app.requestsWaiting > 0}<Count value={app.requestsWaiting} solid />{/if}
+          </AppItem>
         {/each}
       </ul>
     </nav>
@@ -89,7 +83,7 @@
     </a>
     <span class="flex text-muted">
       {#if app.manages}<IconButton icon="userPlus" label={t.invitePeople} size={36} href={settingsHref('pessoas')} />{/if}
-      <IconButton icon="bell" label={t.notices} size={36} href={settingsHref('avisos')} />
+      <IconButton icon="bell" label={t.noticesLink} size={36} href={settingsHref('avisos')} />
       <IconButton icon="settings" label={t.settings} size={36} href={SETTINGS} />
     </span>
   </footer>

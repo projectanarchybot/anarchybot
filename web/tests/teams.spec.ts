@@ -34,7 +34,7 @@ test('a ready team shows its bots before any is made, and what is taken out is n
   await page.getByRole('radio', { name: 'Painel' }).check()
   await expect(page.getByText('Vendas de hoje')).toBeVisible()
   await expect(page.getByRole('link', { name: /Bento, atendimento/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: /Tobias/ })).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('link', { name: /Tobias/ })).toHaveCount(0)
   expect(problems).toEqual([])
 })
 

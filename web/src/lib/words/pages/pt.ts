@@ -2300,6 +2300,7 @@ const pt = {
   background: {
     title: 'Fundo',
     change: 'Mudar',
+    changeNamed: 'Mudar o fundo',
     where: 'Onde aparece',
     scene: 'Cenário',
     ways: { top: 'No topo do menu', menu: 'No menu inteiro', home: 'No Início inteiro' },

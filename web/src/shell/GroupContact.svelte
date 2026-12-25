@@ -24,7 +24,7 @@
   href={conversationHref(conversation.id)}
   {current}
   name={conversation.title}
-  strong={current || news || conversation.waiting}
+  strong={current || news || Boolean(conversation.waiting)}
   hint={conversation.latest}
   {pinned}
   draggable={app.participates}

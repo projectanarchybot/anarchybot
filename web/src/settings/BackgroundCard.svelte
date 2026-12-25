@@ -13,7 +13,7 @@
 
 <SettingsCard group="fundo">
   {#snippet action()}
-    <Button onclick={() => (choosing = true)}>{t.background.change}</Button>
+    <Button onclick={() => (choosing = true)} aria-label={t.background.changeNamed}>{t.background.change}</Button>
   {/snippet}
   <p class="text-muted">
     {kept.plain ? t.background.none : `${kept.daily ? t.background.daily : t.background.scenes[kept.scene]} · ${t.background.ways[kept.way]}`}
