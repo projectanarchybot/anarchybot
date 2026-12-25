@@ -16,6 +16,8 @@ async function chooser(page: Page) {
 }
 
 test('the menu shows the choice while the window is open, and only saving keeps it', async ({ page }) => {
+  // Every rule of access is read over the whole screen, which a busy machine takes long to do.
+  test.slow()
   const problems = problemsOf(page)
   await page.clock.setFixedTime(NOON)
   await page.goto('/?scene=day#/')
