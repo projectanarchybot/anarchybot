@@ -14,6 +14,7 @@
   import { t } from '../lib/page-texts'
   import type { MailFolders } from '../lib/protocol'
   import Button from '../ui/Button.svelte'
+  import { hangFrom } from '../ui/hang'
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
   import RowMenu from '../ui/RowMenu.svelte'
@@ -60,7 +61,7 @@
 
 <!-- A box of its own keeps the button whole in the row that scrolls. -->
 <span class="flex flex-none">
-  <RowMenu label={t.mailPage.folders} {items} width={288} onopen={count}>
+  <RowMenu label={t.mailPage.folders} {items} width={288} place={hangFrom} onopen={count}>
     {#snippet trigger(id)}
       <Button
         look={all ? 'strong' : 'outline'}
