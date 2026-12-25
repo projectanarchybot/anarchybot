@@ -90,16 +90,17 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: spacing) { content }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .boxed(radius: radius, edge: edge)
-            .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
+            .boxed(radius: radius, edge: edge, shade: 0.06)
     }
 }
 
 extension View {
     /// A panel with a thin edge.
-    func boxed(radius: Double, fill: Color = Tint.panel, edge: Color = Tint.line) -> some View {
+    func boxed(radius: Double, fill: Color = Tint.panel, edge: Color = Tint.line, shade: Double = 0) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius)
-        return background(fill, in: shape).overlay(shape.strokeBorder(edge))
+        // Of the panel alone: the shadow of the whole falls under its words too.
+        let lifted = fill.shadow(.drop(color: .black.opacity(shade), radius: 1, y: 1))
+        return background(lifted, in: shape).overlay(shape.strokeBorder(edge))
     }
 }
 

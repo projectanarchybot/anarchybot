@@ -116,10 +116,11 @@ jobs:
       - name: Start the servers of the tests
         run: |
           echo "SHARED_CODE=$(android/ci/serve 4201)" >> "$GITHUB_ENV"
-          # The walk makes the first bot, so it has a server of its own.
+          # The walk makes the first bot, so it has a server of its own, which is also reached through the wall
+          # of the tests, at a port it would not know.
           {
             echo "TEST_RUNNER_ANARCHY_PORT=4211"
-            echo "TEST_RUNNER_ANARCHY_CODE=$(android/ci/serve 4211)"
+            echo "TEST_RUNNER_ANARCHY_CODE=$(android/ci/serve 4211 --address http://127.0.0.1:4299)"
           } >> "$GITHUB_ENV"
           # A certificate of the server's own, tried by this machine's address and by its address at home.
           nohup ios/ci/tls 4221 127.0.0.1 "$(ipconfig getifaddr en0)" > "$RUNNER_TEMP/tls" 2>&1 < /dev/null &

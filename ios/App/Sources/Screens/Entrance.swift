@@ -59,8 +59,9 @@ struct Entrance: View {
             }
         }
         .padding(24)
-        .background(Tint.panel, in: RoundedRectangle(cornerRadius: 32))
-        .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+        .background(
+            Tint.panel.shadow(.drop(color: .black.opacity(0.08), radius: 2, y: 1)),
+            in: RoundedRectangle(cornerRadius: 32))
     }
 
     @ViewBuilder
