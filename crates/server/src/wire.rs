@@ -2642,7 +2642,7 @@ pub(crate) struct Conversation {
     /// The pinned messages, the latest said first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) pins: Vec<MessageId>,
-    /// Made for who is told, when not the owner of the server.
+    /// The conversation is of who is told, who may then take away anything said in it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) owned: bool,
 }

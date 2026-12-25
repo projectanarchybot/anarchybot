@@ -54,7 +54,7 @@ const pt = {
     newer: 'Próxima versão',
     version: (at: number, of: number) => `${at} de ${of}`,
     eraseMessage: 'Apagar esta mensagem?',
-    eraseFile: (photo: boolean) => (photo ? 'Apagar esta foto?' : 'Apagar este arquivo?'),
+    eraseFile: (photo: boolean): string => (photo ? 'Apagar esta foto?' : 'Apagar este arquivo?'),
     erasing: (answered: boolean, along: 'photo' | 'file' | 'files' | undefined, bots: string, many: boolean) => {
       const also = along && { photo: 'a foto junto', file: 'o arquivo junto', files: 'os arquivos junto' }[along]
       const goes = answered

@@ -45,8 +45,10 @@
     <!-- At the side the words start on, in a row of buttons or under them. -->
     <div class="flex">
       <Button look="quiet" class="h-11 px-3" inert={asking.busy} onclick={() => void asking.run(() => app.ask({ type: 'explain', approvalId: approval.id }))}>
-        <span role="status">{asking.busy ? t.said.explaining : t.said.notUnderstood}</span>
+        {asking.busy ? t.said.explaining : t.said.notUnderstood}
       </Button>
+      <!-- Not on the button's own words: a status inside one takes its name away. -->
+      <span class="sr-only" role="status">{asking.busy ? t.said.explaining : ''}</span>
     </div>
   {/if}
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}

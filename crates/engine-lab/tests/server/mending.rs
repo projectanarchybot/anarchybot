@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use rusqlite::{Connection, params};
 
-use super::*;
+use super::{notices::restarted, *};
 
 /// How long mending the last message of a long conversation may take.
 const MENDED_WITHIN: Duration = Duration::from_millis(100);
@@ -16,6 +16,16 @@ fn mend(id: &str, message: &str, text: &str) -> Value {
 
 fn says(view: &View, asked: &str, answer: &str) -> bool {
     view.is_whole(2) && view.messages[0].1 == asked && view.messages[1].1 == answer
+}
+
+/// A conversation with the bot of a server that just started, after its first exchange.
+async fn begun(asked: &str) -> Result<(Team, String, View)> {
+    let mut team = Team::start().await?;
+    let id = new_id();
+    let mut view = View::default();
+    let first = create(&id, &team.nina, asked);
+    team.tab.converse(&id, &mut view, first, 2).await?;
+    Ok((team, id, view))
 }
 
 /// Follows a conversation until the mended words are all there, refusing any frame that still
@@ -31,13 +41,12 @@ async fn read_without(tab: &mut Tab, id: &str, view: &mut View, gone: &str) -> R
 
 #[tokio::test]
 async fn every_screen_gets_the_mended_words_and_none_the_ones_that_left() -> Result<()> {
-    let running = Running::start().await?;
-    let mut here = running.tab().await?;
-    let nina = here.new_agent("Nina").await?;
-    let id = new_id();
-    let mut view = View::default();
-    here.converse(&id, &mut view, create(&id, &nina, "echo girassol"), 2)
-        .await?;
+    let (team, id, mut view) = begun("echo girassol").await?;
+    let Team {
+        running,
+        tab: mut here,
+        ..
+    } = team;
     let mut there = running.tab().await?;
     let mut other = View::default();
     let open = json!({"type": "open", "conversationId": id});
@@ -69,24 +78,21 @@ async fn every_screen_gets_the_mended_words_and_none_the_ones_that_left() -> Res
 
 #[tokio::test]
 async fn versions_and_what_was_taken_away_outlast_a_restart() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
-    let id = new_id();
-    let mut view = View::default();
-    tab.converse(&id, &mut view, create(&id, &nina, "echo oi"), 2)
-        .await?;
-    tab.converse(&id, &mut view, send(&id, "echo girassol"), 4)
+    let (mut team, id, mut view) = begun("echo oi").await?;
+    team.tab
+        .converse(&id, &mut view, send(&id, "echo girassol"), 4)
         .await?;
     let of = view.messages[2].0.clone();
-    tab.done(mend(&id, &of, "echo margarida")).await?;
-    let Running {
-        server, folders, ..
-    } = running;
-    server.shutdown().await;
+    view.take_all(&id, &team.tab.done(mend(&id, &of, "echo margarida")).await?);
+    team.tab
+        .read_until(&id, &mut view, |view| {
+            view.is_whole(4) && view.messages[3].1 == "margarida"
+        })
+        .await?;
 
-    let running = Running::over(folders, PING_EVERY).await?;
-    let mut tab = running.tab().await?;
+    let Team {
+        running, mut tab, ..
+    } = restarted(team, |_| Ok(())).await?;
     let mut view = View::default();
     let open = json!({"type": "open", "conversationId": id});
     tab.converse(&id, &mut view, open, 4).await?;
@@ -118,31 +124,23 @@ async fn versions_and_what_was_taken_away_outlast_a_restart() -> Result<()> {
 
 #[tokio::test]
 async fn mending_the_last_of_five_thousand_messages_is_quick() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
-    let id = new_id();
-    let mut view = View::default();
-    tab.converse(&id, &mut view, create(&id, &nina, "echo oi"), 2)
-        .await?;
-    let Running {
-        server, folders, ..
-    } = running;
-    server.shutdown().await;
+    let (team, id, _) = begun("echo oi").await?;
+    let nina = team.nina.clone();
     // Half of them the person's and half answers, as a long conversation is.
-    let database = Connection::open(folders.root.path().join("data/anarchy.db"))?;
-    let filled = database.execute(
-        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4996)
-        INSERT INTO messages (id, conversation_id, agent_id, at, text)
-        SELECT printf('00000000-0000-4000-8000-%012d', i), ?1,
-            CASE WHEN i % 2 = 0 THEN ?2 END, i, 'recado ' || i FROM n",
-        params![id, nina],
-    )?;
-    assert_eq!(filled, 4996);
-    drop(database);
-
-    let running = Running::over(folders, PING_EVERY).await?;
-    let mut tab = running.tab().await?;
+    let Team {
+        running, mut tab, ..
+    } = restarted(team, |data| {
+        let filled = Connection::open(data.join("anarchy.db"))?.execute(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4996)
+            INSERT INTO messages (id, conversation_id, agent_id, at, text)
+            SELECT printf('00000000-0000-4000-8000-%012d', i), ?1,
+                CASE WHEN i % 2 = 0 THEN ?2 END, i, 'recado ' || i FROM n",
+            params![id, nina],
+        )?;
+        ensure!(filled == 4996, "only {filled} were written");
+        Ok(())
+    })
+    .await?;
     let mut view = View::default();
     view.take_all(&id, &tab.done(send(&id, "echo girassol")).await?);
     let open = json!({"type": "open", "conversationId": id});

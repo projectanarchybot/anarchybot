@@ -2,6 +2,7 @@
 //! nothing goes on remembering them.
 
 use std::{
+    error::Error,
     io,
     path::{Path, PathBuf},
 };
@@ -12,7 +13,10 @@ use tokio::{fs, process::Command};
 use uuid::Uuid;
 
 use super::Engines;
-use crate::{CoreError, Inner, log};
+use crate::{Inner, log};
+
+/// Why one could not be deleted, which is only ever written to the log.
+type Undeleted = Box<dyn Error + Send + Sync>;
 
 /// Deletes what Claude Code keeps of session `$1` under `$2`, or where it keeps things by itself.
 /// By the runner, where the tools run as another user.
@@ -31,7 +35,7 @@ impl Inner {
         for record in gone {
             match self.delete_record(&record).await {
                 Ok(()) => deleted.push(record),
-                Err(error) => log("could not delete what an engine kept", &error),
+                Err(error) => log("could not delete what an engine kept", &*error),
             }
         }
         if !deleted.is_empty()
@@ -41,7 +45,7 @@ impl Inner {
         }
     }
 
-    async fn delete_record(&self, record: &EngineRecord) -> Result<(), CoreError> {
+    async fn delete_record(&self, record: &EngineRecord) -> Result<(), Undeleted> {
         match record.engine {
             Engine::Claude => {
                 // Only what was made here is a path: anything else is not one of ours.
@@ -59,7 +63,7 @@ impl Inner {
     }
 
     /// Codex deletes its own threads, under the account that began them.
-    async fn delete_thread(&self, record: &EngineRecord) -> Result<(), CoreError> {
+    async fn delete_thread(&self, record: &EngineRecord) -> Result<(), Undeleted> {
         let (accounts, providers) =
             tokio::try_join!(self.store.accounts(), self.store.providers())?;
         let account = accounts

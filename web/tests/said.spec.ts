@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { emptySettings } from '../src/lib/demo/settings'
 import type { Approval, Conversation, Message, Workspace } from '../src/lib/protocol'
-import { openConversation, Server, workspace } from './imitated'
+import { Server, workspace } from './imitated'
 import { dialog, press } from './named'
 import { messageOf } from './talk'
 
@@ -22,8 +22,12 @@ const conversation = (messages: Message[], more: Partial<Conversation> = {}): Co
   ...more,
 })
 
-async function showing(page: Page, messages: Message[], more: Partial<Conversation> = {}): Promise<Server> {
-  const server = await openConversation(page)
+/** Goes straight to the conversation: a phone shows the list over it otherwise. */
+async function showing(page: Page, messages: Message[], more: Partial<Conversation> = {}, shown: Workspace = workspace): Promise<Server> {
+  const server = await Server.on(page)
+  await page.goto('/#/conversa/c1')
+  await server.welcome(shown)
+  await server.next('open')
   server.tell({ type: 'conversation', conversation: conversation(messages, more) })
   await expect(messageOf(page, messages.at(-1)!.id)).toBeVisible()
   return server
@@ -95,17 +99,11 @@ test('a message, or one file of it, is taken away only after the window says wha
 })
 
 test('who only shares a conversation mends and takes away only what they wrote', async ({ page }) => {
-  const server = await Server.on(page)
-  await page.goto('/#/conversa/c1')
-  await server.welcome({ ...workspace, me: { id: 'bia', role: 'member' } })
-  await server.next('open')
-  server.tell({
-    type: 'conversation',
-    conversation: conversation([
-      { id: 'o1', at: Date.now(), text: 'Quem leva o carro?' },
-      { id: 'b1', at: Date.now(), by: 'bia', text: 'Eu levo.' },
-    ]),
-  })
+  const messages = [
+    { id: 'o1', at: Date.now(), text: 'Quem leva o carro?' },
+    { id: 'b1', at: Date.now(), by: 'bia', text: 'Eu levo.' },
+  ]
+  await showing(page, messages, {}, { ...workspace, me: { id: 'bia', role: 'member' } })
 
   await optionsOf(page, 'o1')
   await expect(page.getByRole('button', { name: 'Fixar', exact: true })).toBeVisible()

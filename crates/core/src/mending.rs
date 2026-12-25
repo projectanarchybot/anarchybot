@@ -38,7 +38,7 @@ impl Core {
             .mend(conversation_id.clone(), of, message, answering)
             .await?;
         inner.stop_answers(mended.running).await;
-        inner.rewritten(&conversation_id);
+        inner.read_anew(&conversation_id);
         drop(order);
         inner.follow_up(&conversation_id).await;
         inner.delete_later();
@@ -64,7 +64,7 @@ impl Core {
             .store
             .show_version(conversation_id.clone(), message_id, version, person, now())
             .await?;
-        inner.rewritten(&conversation_id);
+        inner.read_anew(&conversation_id);
         drop(order);
         inner.follow_up(&conversation_id).await;
         inner.delete_later();
@@ -102,7 +102,7 @@ impl Core {
             drop(order);
             inner.after_removal(&conversation_id).await?;
         } else {
-            inner.rewritten(&conversation_id);
+            inner.read_anew(&conversation_id);
             drop(order);
             inner.tell(Event::Files);
             inner.follow_up(&conversation_id).await;
@@ -125,7 +125,7 @@ impl Inner {
     }
 
     /// Has who shows the conversation read it anew.
-    fn rewritten(&self, conversation_id: &ConversationId) {
+    fn read_anew(&self, conversation_id: &ConversationId) {
         self.tell(Event::Rewritten {
             conversation_id: conversation_id.clone(),
         });

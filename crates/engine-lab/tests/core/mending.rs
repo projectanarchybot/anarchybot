@@ -192,7 +192,7 @@ async fn mending_is_for_who_wrote_and_waits_for_a_request_to_be_answered() -> Re
     let of = mine(&team, &id).await?;
     let mended = team.core.mend(id.clone(), of, request("echo depois")).await;
     assert!(mended.is_err(), "mended while a request waited");
-    team.core.answer(asked.id, Answer::Deny).await?;
+    team.core.answer(asked.id, Answer::Refuse).await?;
     Ok(())
 }
 
@@ -313,7 +313,7 @@ async fn a_request_is_explained_twice_at_most_and_stays_the_same() -> Result<()>
             );
         }
         assert!(team.core.explain(asked.id.clone()).await.is_err());
-        team.core.answer(asked.id, Answer::Deny).await?;
+        team.core.answer(asked.id, Answer::Refuse).await?;
         until_done(&mut events, &id, &nina).await?;
     }
     Ok(())
