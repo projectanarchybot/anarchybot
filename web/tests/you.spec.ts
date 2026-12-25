@@ -51,7 +51,7 @@ test('a photo is adjusted and put by keys alone, taken to the menu and taken awa
   const problems = problemsOf(page)
   await page.goto('/?scene=still#/configuracoes')
   await you(page).getByRole('button', { name: 'Dizer' }).press('Enter')
-  await givePhoto(page, 'noise')
+  await givePhoto(page, 'someone')
   const adjust = dialog(page, 'Ajustar foto')
   const piece = adjust.getByRole('button', { name: /^Pedaço da foto/ })
   await expect(piece).toBeFocused()

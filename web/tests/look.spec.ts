@@ -1829,7 +1829,7 @@ const youEmptyWindow = async (page: Page) => {
 }
 const youAdjusting = async (page: Page) => {
   await youSaid(page)
-  await givePhoto(page, 'noise')
+  await givePhoto(page, 'someone')
   await expect(page.getByRole('dialog', { name: 'Ajustar foto' })).toBeVisible()
 }
 const youWithPhoto = async (page: Page) => {
