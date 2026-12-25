@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { untrack, type Snippet } from 'svelte'
+  import { untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import type { Agent } from '../lib/protocol'
   import type { BotState } from '../lib/state'
   import { BODIES } from '../ui/Bot.svelte'
 
   /** Behind a bot of the menu, two see-through copies of its shape that turn against each other. */
-  type Props = { agent: Pick<Agent, 'shape' | 'color' | 'freeSince'>; state: BotState; children: Snippet }
-  let { agent, state: doing, children }: Props = $props()
+  type Props = { agent: Pick<Agent, 'shape' | 'color' | 'freeSince'>; state: BotState }
+  let { agent, state: doing }: Props = $props()
 
   /** How long the blue of one that just ended stays. */
   const ENDED_MS = 2500
@@ -53,16 +53,13 @@
   })
 </script>
 
-<span class="relative flex flex-none">
-  <!-- Cut to a circle, so that it never goes over a name or another bot; not drawn while out of view. -->
-  <span class="aura" aria-hidden="true">
-    <span class="shadow {moved}" style:--own="var(--{agent.color})" bind:this={shadow} onanimationstart={pace}>
-      {#each { length: 2 }}
-        <svg viewBox="0 0 40 40"><path d={BODIES[agent.shape]} /></svg>
-      {/each}
-    </span>
+<!-- Behind the face, cut to a circle so that it never goes over a name or another bot; not drawn while out of view. -->
+<span class="aura" aria-hidden="true">
+  <span class="shadow {moved}" style:--own="var(--{agent.color})" bind:this={shadow} onanimationstart={pace}>
+    {#each { length: 2 }}
+      <svg viewBox="0 0 40 40"><path d={BODIES[agent.shape]} /></svg>
+    {/each}
   </span>
-  <span class="relative flex">{@render children()}</span>
 </span>
 
 <style>

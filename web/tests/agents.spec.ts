@@ -29,7 +29,7 @@ test('an agent is changed and saved', async ({ page }) => {
   await expect(page.getByRole('spinbutton', { name: 'Limite do mês' })).toHaveValue('25')
   await save(page)
   await expect(page.getByText('Salvo', { exact: true })).toBeVisible()
-  await expect(botCard(page, 'Bia')).toHaveAttribute('aria-current', 'page')
+  await expect(botCard(page, /Bia/)).toHaveAttribute('aria-current', 'page')
 })
 
 test('a new agent is made with the keyboard and appears in the list', async ({ page }) => {

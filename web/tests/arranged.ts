@@ -13,8 +13,10 @@ export async function movableApps(page: Page) {
   await expect(bar.locator('li[data-arrange] [popover]').first()).toBeAttached()
   return { bar, app: (name: string) => bar.getByRole('link', { name, exact: true }) }
 }
-/** Opens with the menu folded into the bar of apps, as this device would have it. */
-export const folded = (page: Page) => page.addInitScript(() => localStorage.setItem('folded', 'yes'))
+/** Opens with the menu as this device would have it: folded into the bar of apps, or open. */
+const menuKept = (folded: 'yes' | 'no') => (page: Page) => page.addInitScript((kept) => localStorage.setItem('folded', kept), folded)
+export const folded = menuKept('yes')
+export const unfolded = menuKept('no')
 
 export const lineOf = (list: Locator, name: string) => list.getByRole('link', { name: new RegExp(`^${name}`) })
 export const moreOf = (page: Page, name: string) => page.getByRole('button', { name: `Opções de ${name}` })

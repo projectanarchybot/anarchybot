@@ -11,8 +11,8 @@
   import Bot from '../ui/Bot.svelte'
   import Count from '../ui/Count.svelte'
   import Dots from '../ui/Dots.svelte'
-  import BotShadow from './BotShadow.svelte'
   import ContactRow from './ContactRow.svelte'
+  import { botShadow } from './parts'
 
   type Props = { workspace: Workspace; agent: Agent; pinned: boolean }
   let { workspace, agent, pinned }: Props = $props()
@@ -47,7 +47,10 @@
   muted={isMuted(app.order, agent.id, roughNow())}
 >
   {#snippet lead()}
-    <BotShadow {agent} {state}><Bot {agent} size={36} {state} /></BotShadow>
+    <span class="relative flex flex-none">
+      {#await botShadow() then { default: BotShadow }}<BotShadow {agent} {state} />{/await}
+      <span class="relative flex"><Bot {agent} size={36} {state} /></span>
+    </span>
   {/snippet}
   <span class="sr-only">{t.botState[state]}. {line}</span>
   {#if waiting.length > 0}

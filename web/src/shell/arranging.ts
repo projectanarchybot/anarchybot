@@ -186,6 +186,23 @@ type Line = {
   shelved: (folderId: string) => void
 }
 
+/**
+ * Lifting the finger that opened a menu neither opens the line nor chooses what the menu put
+ * under it, wherever the click of the lift lands. The next touch is meant.
+ */
+function swallowLift(): void {
+  const until = new AbortController()
+  const swallow = (event: MouseEvent): void => {
+    // A key or a reader of the screen says no place pressed, and is meant.
+    if (event.detail === 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    until.abort()
+  }
+  window.addEventListener('click', swallow, { capture: true, signal: until.signal })
+  window.addEventListener('pointerdown', () => until.abort(), { capture: true, signal: until.signal })
+}
+
 /** Lets a line be dragged and open what can be done with it, until the function returned is called. */
 export function wire({ kind, row, drags, open, moved, shelved }: Line): () => void {
   listen()
@@ -219,6 +236,7 @@ export function wire({ kind, row, drags, open, moved, shelved }: Line): () => vo
     release()
     if (opened) return
     opened = true
+    swallowLift()
     open('pointer')
   }
   on('pointerdown', (event) => {
@@ -234,13 +252,6 @@ export function wire({ kind, row, drags, open, moved, shelved }: Line): () => vo
   })
   on('pointerup', release)
   on('pointercancel', release)
-  // Lifting the finger that opened the menu does not open the bot.
-  on('click', (event) => {
-    if (!opened || inMenu(event)) return
-    event.preventDefault()
-    event.stopPropagation()
-    opened = false
-  }, true)
   on('contextmenu', (event) => {
     event.preventDefault()
     if (inMenu(event)) return

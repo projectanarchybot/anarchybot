@@ -76,7 +76,8 @@ for (const fill of ['white', 'black', 'noise'] as const) {
     await page.goto('/?scene=day#/')
     let window = await chooser(page)
     await givePhoto(page, fill)
-    await expect(window.getByRole('button', { name: 'Trocar foto' })).toBeVisible()
+    // Noise is the worst there is to make small, and a machine of the tests takes its time.
+    await expect(window.getByRole('button', { name: 'Trocar foto' })).toBeVisible({ timeout: 15_000 })
     await window.getByRole('button', { name: 'Salvar' }).click()
     await expect(window).toHaveCount(0)
     for (const way of WAYS) {

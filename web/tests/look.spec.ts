@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { SCENES, type BackgroundWay, type Doing, type Scene, type Workspace } from '../src/lib/protocol'
-import { botList, contacts, folded, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
+import { botList, contacts, folded, groupList, itemOf, lineOf, moreOf, openMore, unfolded } from './arranged'
 import { pictureFillsRoom } from './browserPicture'
 import { changeBackground } from './chooser'
 import { askApart, nameButton, openModels, openPanel } from './conversationMenu'
@@ -853,6 +853,8 @@ const SIZES = [
 function contactScreens(): Screen[] {
   const setup = async (page: Page) => {
     await atDrawingHour(page)
+    // On a tablet the menu starts folded: these are of one where it was opened.
+    await unfolded(page)
     // Seen after what it last finished, so that no bot says it is done, and one folder is shut.
     await page.addInitScript(() => {
       localStorage.setItem('anarchy.seen', JSON.stringify({ since: Date.parse('2026-12-22T09:00:00-03:00'), agents: [] }))
@@ -1304,7 +1306,7 @@ const screens: Screen[] = [
     (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
   ),
   { name: 'busca', path: '/?scene=still#/conversas', prepare: searching },
-  { name: 'tablet-busca', path: '/?scene=still#/conversas', size: tablet, prepare: searching },
+  { name: 'tablet-busca', path: '/?scene=still#/conversas', size: tablet, setup: unfolded, prepare: searching },
   { name: 'celular-busca', path: '/?scene=still#/conversas', size: phone, prepare: searching },
   { name: 'uso', path: '/?scene=still#/uso', prepare: usageLoaded },
   { name: 'tablet-uso', path: '/?scene=still#/uso', size: tablet, prepare: usageLoaded },
@@ -1491,16 +1493,8 @@ screens.push(
     { name: 'equipe-pausar', path: '#/conversa/mudanca', prepare: careMenu('Pausar') },
     { name: 'equipe-mudar-varios', path: '#/conversa/mudanca', prepare: careMenu('Mudar vários') },
     { name: 'equipe-aposentar', path: '#/agentes/rui', prepare: retireDialog },
-    {
-      name: 'tablet-equipe-pausar',
-      path: '#/conversa/mudanca',
-      size: tablet,
-      // At this width the menu starts folded, and the bots are in the open one.
-      prepare: async (page: Page) => {
-        await press(page, 'Expandir o menu')
-        await careMenu('Pausar')(page)
-      },
-    },
+    // On a tablet the menu starts folded, and the bots are in the open one.
+    { name: 'tablet-equipe-pausar', path: '#/conversa/mudanca', size: tablet, setup: unfolded, prepare: careMenu('Pausar') },
     { name: 'celular-equipe', path: '#/conversas', size: phone, prepare: (page: Page) => expect(page.getByText('2 bots escondidos')).toBeVisible() },
     { name: 'celular-equipe-pausar', path: '#/conversas', size: phone, prepare: careMenu('Pausar') },
     { name: 'celular-equipe-aposentar', path: '#/agentes/rui', size: phone, prepare: retireDialog },

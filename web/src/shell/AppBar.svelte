@@ -39,7 +39,7 @@
       <AppItem
         {one}
         current={one.key === current}
-        line={one.key === 'apps' && 'sticky bottom-0 bg-window'}
+        line={{ 'sticky bottom-0 bg-window': one.key === 'apps' }}
         link={[
           'relative flex w-full flex-col items-center justify-center gap-[3px] rounded-[18px] text-12',
           tight ? 'h-13' : 'h-16',

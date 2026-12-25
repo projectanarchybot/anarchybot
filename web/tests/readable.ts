@@ -18,7 +18,9 @@ function marks(): Mark[] {
     if (!node.textContent!.trim() || element.closest('.sr-only, [popover], dialog, svg, .icon')) continue
     const range = document.createRange()
     range.selectNodeContents(node)
-    const box = range.getBoundingClientRect()
+    const whole = range.getBoundingClientRect()
+    // Of a line cut short with dots, only what its box shows is on screen.
+    const box = new DOMRect(whole.x, whole.y, Math.min(whole.right, element.getBoundingClientRect().right) - whole.x, whole.height)
     if (seen(element, box)) found.push({ what: node.textContent!.trim(), least: 4.5, color: getComputedStyle(element).color, x: box.x, y: box.y, width: box.width, height: box.height })
   }
   for (const icon of menu.querySelectorAll('header button .icon, footer a .icon, nav .icon.text-muted')) {

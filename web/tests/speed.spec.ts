@@ -248,8 +248,8 @@ test('the shadows of sixty bots cost little while typing', async ({ page, browse
   test.setTimeout(60_000)
   const server = await Server.on(page)
   await page.goto('/#/conversas')
-  // With Nina, sixty of them: the one that was removed is in no list.
-  const more = Array.from({ length: 59 }, (_, n) => ({ ...workspace.agents[0]!, id: `bot${n}`, name: `Bot ${n}` }))
+  // With Nina and Ivo, sixty of them: the one that was removed is in no list.
+  const more = Array.from({ length: 58 }, (_, n) => ({ ...workspace.agents[0]!, id: `bot${n}`, name: `Bot ${n}` }))
   await server.welcome({ ...workspace, agents: [...workspace.agents, ...more] })
   await showCart(server, page)
   await expect(page.locator('.aura')).toHaveCount(60)
