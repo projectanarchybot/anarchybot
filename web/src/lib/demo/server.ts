@@ -1093,6 +1093,8 @@ export class DemoServer implements Connection {
       case 'setBotDefault':
       case 'undoBotDefault':
         return this.#general.answer(question, this.#scene !== 'viewer')
+      case 'endVisit':
+        return this.#setWorkspace({ visit: undefined })
       case 'keepRoutines':
         this.#away = undefined
         if (!question.keep) this.#routines = this.#routines.map((one) => ({ ...one, on: false, next: undefined }))

@@ -13,6 +13,17 @@ use super::{
     *,
 };
 
+/// The program people run, which the tests of this package do not build by themselves.
+pub(super) fn program_itself() -> Result<PathBuf> {
+    let program = Path::new(env!("CARGO_BIN_EXE_fake-cli"))
+        .with_file_name(format!("anarchy-bot{}", std::env::consts::EXE_SUFFIX));
+    ensure!(
+        program.is_file(),
+        "build it first: cargo build --bin anarchy-bot"
+    );
+    Ok(program)
+}
+
 /// The program as a person runs it, over folders of its own. It ends when this is dropped.
 pub(super) struct Process {
     host: String,
@@ -34,13 +45,7 @@ impl Process {
 
     pub(super) async fn over(folders: Folders) -> Result<Self> {
         let root = folders.root.path();
-        let program = Path::new(env!("CARGO_BIN_EXE_fake-cli"))
-            .with_file_name(format!("anarchy-bot{}", std::env::consts::EXE_SUFFIX));
-        ensure!(
-            program.is_file(),
-            "build it first: cargo build --bin anarchy-bot"
-        );
-        let mut command = Command::new(program);
+        let mut command = Command::new(program_itself()?);
         for (option, value) in [
             ("--data", "data"),
             ("--project", "project"),

@@ -143,6 +143,12 @@ impl PersonId {
         Self("owner".into())
     }
 
+    /// Whoever helps with the server for a while, who is not among the people.
+    #[must_use]
+    pub fn visitor() -> Self {
+        Self("visitor".into())
+    }
+
     #[must_use]
     pub fn is_owner(&self) -> bool {
         &*self.0 == "owner"
@@ -358,6 +364,8 @@ text_enums! {
     }
     /// From the one that may do least to the one that may do most.
     Role {
+        /// Helps with the server for a while: no person, never kept, and reads nothing of anyone.
+        Visitor = "visitor",
         /// Sees the one group they were invited to, and says things there. Kept as a viewer with
         /// that group, so that only an invitation makes one.
         Guest = "guest",

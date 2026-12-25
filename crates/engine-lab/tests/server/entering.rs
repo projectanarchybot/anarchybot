@@ -32,7 +32,7 @@ impl Running {
         answer.cookie()
     }
 
-    async fn status(&self, cookie: &str) -> Result<u16> {
+    pub(super) async fn status(&self, cookie: &str) -> Result<u16> {
         Ok(self.get("/session", &[("Cookie", cookie)]).await?.status)
     }
 }

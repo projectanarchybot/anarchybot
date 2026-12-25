@@ -77,6 +77,8 @@ pub(crate) enum Command {
         #[serde(default = "contract::unsaid")]
         contract: u32,
     },
+    /// Sends away whoever is helping with the server.
+    EndVisit,
     LivePages,
     LivePage {
         id: LivePageId,
@@ -2323,6 +2325,12 @@ pub(crate) struct Older {
 }
 
 #[derive(Debug, Serialize)]
+pub(crate) struct Visit {
+    /// When it ends by itself.
+    pub(crate) until: i64,
+}
+
+#[derive(Debug, Serialize)]
 pub(crate) struct Workspace<'a> {
     pub(crate) project: Project,
     pub(crate) projects: Vec<ProjectListing>,
@@ -2343,6 +2351,9 @@ pub(crate) struct Workspace<'a> {
     /// Pictures from outside are loaded without a touch.
     #[serde(rename = "loadsOutside", skip_serializing_if = "std::ops::Not::not")]
     pub(crate) loads_outside: bool,
+    /// Somebody is helping with the server, which everybody of the house is told.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) visit: Option<Visit>,
     /// The step the preparing of the server is at, while it is not over.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) preparing: Option<u8>,

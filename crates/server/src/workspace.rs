@@ -22,7 +22,7 @@ use crate::{
     hub::Tab,
     wire::{
         Choices, Member, ModelPick, Notice, Project, ProjectListing, ProviderModels, Spend,
-        Summary, Workspace, frame,
+        Summary, Visit, Workspace, frame,
     },
 };
 
@@ -164,7 +164,8 @@ async fn read(
     shown: &ProjectUse,
     who: &Who,
 ) -> Result<Utf8Bytes, CoreError> {
-    if who.role == Role::Guest {
+    // Whoever visits is in no group, and so has nothing at all.
+    if matches!(who.role, Role::Guest | Role::Visitor) {
         return to_guest(app, common, shown, who).await;
     }
     let (person, project) = (Some(who.person.clone()), &shown.project.id);
@@ -273,6 +274,7 @@ async fn read(
         voice: app.core.voice_on().map(|on| if on { "on" } else { "off" }),
         calls: app.core.calls_on(),
         loads_outside: app.loads_outside.load(Ordering::Relaxed),
+        visit: visit(app),
         preparing: common.preparing,
         largest_file: common.largest_file,
         project: listing(shown).project,
@@ -330,6 +332,10 @@ async fn read(
         },
     };
     Ok(frame(&Notice::Workspace { workspace }))
+}
+
+fn visit(app: &App) -> Option<Visit> {
+    app.visits.until().map(|until| Visit { until })
 }
 
 /// What a guest has: their group and who is in it, and nothing else of the server. Whatever is
@@ -398,6 +404,8 @@ async fn to_guest(
         voice: None,
         calls: false,
         loads_outside: false,
+        // A guest is not of the house.
+        visit: visit(app).filter(|_| who.role == Role::Visitor),
         preparing: None,
         largest_file: 0,
         project: project(),

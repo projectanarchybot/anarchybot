@@ -357,6 +357,7 @@ fn given(role: Role) -> Result<Role, CoreError> {
         Role::Viewer | Role::Member | Role::Admin => Ok(role),
         Role::Owner => Err(CoreError::Invalid("there is only one owner")),
         Role::Guest => Err(CoreError::Invalid("a guest is invited to a group")),
+        Role::Visitor => Err(CoreError::Invalid("a visit is made on the server")),
     }
 }
 

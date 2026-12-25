@@ -38,6 +38,7 @@ mod meetings;
 mod moving;
 mod named;
 mod noting;
+mod numbers;
 mod oauth;
 mod people;
 mod places;
@@ -58,6 +59,7 @@ mod tools;
 mod updating;
 mod usage_map;
 mod veil;
+mod visits;
 mod voice;
 mod wire;
 mod workspace;
@@ -94,9 +96,11 @@ pub use health::check;
 pub use https::{CertificateSource, Https};
 pub use links::{code, link};
 pub use moving::{Carried, Plan, PlanFolder};
+pub use numbers::use_numbers;
 pub use setup::{Autostart, INTERNET};
 pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over};
 pub use usage_map::UsageMapSetting;
+pub use visits::{end_visits, visit_link};
 
 use access::{Access, Door};
 use backups::Backups;
@@ -269,6 +273,7 @@ pub(crate) struct App {
     /// How going back to a moment went, when it was asked before this start.
     went: Option<going_back::Went>,
     house: House,
+    visits: visits::Visits,
     pulse: pulse::Pulse,
     figures: Figures,
     /// See [`Config::push_service`].
@@ -481,6 +486,7 @@ impl Server {
             backups: Backups::new(data.join(BACKUPS)),
             copies: elsewhere::Copies::new(&data),
             moving: Moving::new(moving),
+            visits: visits::Visits::new(&data),
             links: data.join(links::FOLDER),
             calls: Limit::new(calls::CALLS_A_MINUTE),
             guesses: public::Guesses::default(),
@@ -522,6 +528,7 @@ impl Server {
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
         app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
         app.spawn(care::watch(Arc::clone(&app), stop.clone()));
+        app.spawn(visits::watch(Arc::clone(&app)));
         app.spawn(elsewhere::follow(Arc::clone(&app)));
         app.spawn(pulse::beat(Arc::clone(&app), stop.clone()));
         if !contained {

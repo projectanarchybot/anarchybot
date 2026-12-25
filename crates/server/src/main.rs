@@ -16,8 +16,9 @@ use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
     Autostart, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi, PING_EVERY, Plan,
-    Programs, SCHEMA_VERSION, Server, Updates, UsageMapSetting, back_up, check, export, guard,
-    guard_if_watching, hand_over, link, restore, restore_elsewhere, try_out, usage_map_choice,
+    Programs, SCHEMA_VERSION, Server, Updates, UsageMapSetting, back_up, check, end_visits, export,
+    guard, guard_if_watching, hand_over, link, restore, restore_elsewhere, try_out,
+    usage_map_choice, use_numbers, visit_link,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -39,6 +40,12 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
        anarchy-bot autostart on|off [the options above]
        anarchy-bot health [--port 4317]
        anarchy-bot link [--data <folder>] [--address http://127.0.0.1:4317]
+       anarchy-bot link --visit <5 to 240 minutes> [--data <folder>] [--address http://127.0.0.1:4317]
+           lets whoever follows it, once, help with the server without reading anything, for that
+           long; only who runs commands on this machine can make it
+       anarchy-bot link --end-visits [--data <folder>]
+       anarchy-bot use [--data <folder>]
+           the messages sent in each of the last 35 days, in numbers alone
        anarchy-bot map [on|off] [--data <folder>]
        anarchy-bot backup [--data <folder>] [--files <folder>]
        anarchy-bot restore <backup or address of the copies> [--data <folder>] [--files <folder>]
@@ -103,6 +110,11 @@ async fn run() -> Result<()> {
     }
     if args.next_if(|first| first == "link").is_some() {
         return make_link(args);
+    }
+    if args.next_if(|first| first == "use").is_some() {
+        let [data] = options(["--data"], args)?;
+        println!("{}", use_numbers(&or_default(data.map(PathBuf::from))?)?);
+        return Ok(());
     }
     // In the words of either language, as the lines that tell of it are in both.
     if args
@@ -173,15 +185,30 @@ async fn watch_over(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     guard(Path::new(&data), &words, GuardPace::default()).await
 }
 
-/// `link [--data <folder>] [--address <address>]`, beside the running server: a link that enters it
-/// once, as its owner, within two minutes.
+/// `link [--visit <minutes>] [--data <folder>] [--address <address>]`, beside the running server: a
+/// link that enters it once, as its owner within two minutes, or as a visit for those minutes.
+/// `link --end-visits [--data <folder>]` ends every visit.
 fn make_link(args: impl Iterator<Item = OsString>) -> Result<()> {
-    let (data, address) = data_and("--address", args)?;
+    let mut args = args.peekable();
+    if args.next_if(|first| first == "--end-visits").is_some() {
+        let [data] = options(["--data"], args)?;
+        return end_visits(&or_default(data.map(PathBuf::from))?);
+    }
+    let [data, address, visit] = options(["--data", "--address", "--visit"], args)?;
+    let data = or_default(data.map(PathBuf::from))?;
     let address = match address {
         Some(address) => text("--address", address)?,
         None => format!("http://127.0.0.1:{PORT}"),
     };
-    println!("{}", link(&data, &address)?);
+    let made = match visit {
+        Some(minutes) => {
+            let minutes = minutes.to_str().and_then(|minutes| minutes.parse().ok());
+            let minutes = minutes.context("--visit takes a number of minutes")?;
+            visit_link(&data, &address, minutes)?
+        }
+        None => link(&data, &address)?,
+    };
+    println!("{made}");
     Ok(())
 }
 

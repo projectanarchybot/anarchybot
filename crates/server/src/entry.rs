@@ -46,13 +46,16 @@ pub(crate) async fn enter(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
+    if let Some(link) = uri.query().and_then(|query| query.strip_prefix("visit=")) {
+        return visit(&app, &at, &headers, link).await;
+    }
     let good = app.access.is_link(uri.query())
         || app.access.spend_pair(uri.query(), Instant::now())
         || links::spend(&app.links, uri.query());
     if !good {
         return CLOSED.into_response();
     }
-    match access::browser(&app.core, &headers).await {
+    match access::who(&app, &headers).await {
         // Opening the link again adds nothing.
         Ok(Some(_)) => Redirect::to("/").into_response(),
         Ok(None) => match access::admit(&app, &headers, &at).await {
@@ -63,9 +66,28 @@ pub(crate) async fn enter(
     }
 }
 
+/// Follows the link of a visit. Whoever is already in stays who they are, and nothing is spent.
+async fn visit(app: &App, at: &Place, headers: &HeaderMap, link: &str) -> Response {
+    match access::who(app, headers).await {
+        Ok(Some(_)) => return Redirect::to("/").into_response(),
+        Ok(None) => {}
+        Err(error) => return failed(&error),
+    }
+    let cookie = match access::visit(app, at, link) {
+        Ok(Some(cookie)) => cookie,
+        Ok(None) => return CLOSED.into_response(),
+        Err(error) => return failed(error.as_ref()),
+    };
+    // Nobody is let in without the house being able to see that they were.
+    match app.core.keep_help("helpEntered").await {
+        Ok(()) => ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response(),
+        Err(error) => failed(&error),
+    }
+}
+
 /// Whether the browser is in.
 pub(crate) async fn session(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    match access::browser(&app.core, &headers).await {
+    match access::who(&app, &headers).await {
         Ok(Some(_)) => StatusCode::NO_CONTENT.into_response(),
         Ok(None) => CLOSED.into_response(),
         Err(error) => failed(&error),
@@ -112,7 +134,7 @@ pub(crate) async fn sign_in(
 /// Spends an invitation. Whoever is already in stays who they are, and nothing is spent. One
 /// answer for a token that ended, was used or never was: 32 random bytes need no lockout.
 async fn accept(app: &App, headers: &HeaderMap, at: &Place, invite: &str, name: &str) -> Response {
-    match access::browser(&app.core, headers).await {
+    match access::who(app, headers).await {
         Ok(Some(_)) => return StatusCode::CONFLICT.into_response(),
         Ok(None) => {}
         Err(error) => return failed(&error),

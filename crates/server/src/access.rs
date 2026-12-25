@@ -5,6 +5,7 @@
 //! server.
 
 use std::{
+    fmt::Display,
     path::PathBuf,
     sync::{Mutex, MutexGuard, PoisonError, RwLock},
     time::{Duration, Instant},
@@ -357,15 +358,16 @@ fn write(lock: &RwLock<Option<String>>, value: Option<String>) {
     *lock.write().unwrap_or_else(PoisonError::into_inner) = value;
 }
 
-/// The browser asking and whose it is, when it holds the token of one that may come in.
-pub(crate) async fn browser(core: &Core, headers: &HeaderMap) -> Result<Option<Who>, CoreError> {
-    let cookie = cookie_name(core);
+/// The browser asking and whose it is, when it holds the token of one that may come in, or of a
+/// visit still going on.
+pub(crate) async fn who(app: &App, headers: &HeaderMap) -> Result<Option<Who>, CoreError> {
+    let cookie = cookie_name(&app.core);
     for token in cookies(headers, &cookie) {
-        if let Some(who) = core.browser(hash(token)).await? {
+        if let Some(who) = app.core.browser(hash(token)).await? {
             return Ok(Some(who));
         }
     }
-    Ok(None)
+    Ok(cookies(headers, &cookie).find_map(|token| app.visits.who(token)))
 }
 
 /// The values of the cookies with this name.
@@ -403,7 +405,14 @@ pub(crate) async fn admit(app: &App, headers: &HeaderMap, at: &Place) -> Result<
     app.core
         .add_browser(hash(&token), described(headers))
         .await?;
-    Ok(cookie(app, at, &token))
+    Ok(cookie(app, at, &token, COOKIE_SECONDS))
+}
+
+/// Spends the link of a visit and returns the cookie that carries it, which dies with it. `None`
+/// when the link is not good.
+pub(crate) fn visit(app: &App, at: &Place, link: &str) -> Result<Option<String>> {
+    let entered = app.visits.enter(link)?;
+    Ok(entered.map(|entered| cookie(app, at, &entered.token, entered.seconds)))
 }
 
 /// What the token of an invitation brought in, as [`admit`] does with the code of the server.
@@ -420,7 +429,7 @@ pub(crate) async fn join(
         .core
         .accept_invitation(hash(invite), person, hash(&token), described(headers))
         .await?;
-    Ok(accepted.then(|| cookie(app, at, &token)))
+    Ok(accepted.then(|| cookie(app, at, &token, COOKIE_SECONDS)))
 }
 
 /// The link that invites whoever opens it, and the hash kept of its token. The token goes in the
@@ -440,14 +449,14 @@ pub(crate) fn described(headers: &HeaderMap) -> String {
     name(agent)
 }
 
-fn cookie(app: &App, at: &Place, token: &str) -> String {
+fn cookie(app: &App, at: &Place, token: &str, seconds: impl Display) -> String {
     let secure = if at.origin.starts_with("https:") {
         "; Secure"
     } else {
         ""
     };
     let cookie = cookie_name(&app.core);
-    format!("{cookie}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_SECONDS}{secure}")
+    format!("{cookie}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={seconds}{secure}")
 }
 
 /// Browsers do not keep cookies apart by port, so two servers of one computer need two names, or

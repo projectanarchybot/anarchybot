@@ -82,6 +82,8 @@
   const performancePage = lazy(() => import('./performance/PerformancePage.svelte'))
   const linkDialog = lazy(() => import('./teams/LinkDialog.svelte'))
   const meetingPage = lazy(() => import('./meetings/PlanPage.svelte'))
+  // Only while somebody is helping on the server.
+  const visitNotice = lazy(() => import('./shell/VisitNotice.svelte'))
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
   const ringing = lazy(() => import('./calls/Ringing.svelte'))
   const notingSession = lazy(() => import('./noting/session.svelte'))
@@ -231,132 +233,141 @@
     {#await entering() then { default: Entering }}<Entering {expired} />{/await}
   {/if}
 {:else if workspace}
-  {#if app.guest}
-    <!-- The group they were invited to, and nothing else of the program. -->
-    <div class="flex h-full gap-3 mid:p-3">
-      {#if app.current}<Conversation conversation={app.current} />{:else}{@render blank()}{/if}
-    </div>
-  {:else if starting && step !== undefined}
-    {#await preparing() then { default: Preparing }}<Preparing {workspace} {step} />{/await}
-  {:else if starting}
-    {#await firstBot() then { default: FirstBot }}<FirstBot {workspace} />{/await}
-  {:else if listing}
-    {#await conversations() then { default: Conversations }}<Conversations {workspace} />{/await}
-  {:else}
-    <div class="relative isolate flex h-full gap-3 mid:p-3">
-      {#if app.route.page === 'home' || app.route.page === 'share'}
-        {#await backdrop() then { default: Backdrop }}<Backdrop place="behind" />{/await}
-      {/if}
-      {#if !narrow.current}
-        {#if folded(talking)}
-          <!-- The room of the bar is kept while it comes. -->
-          {#await appBar()}
-            <div class="w-21 flex-none"></div>
-          {:then { default: AppBar }}
-            <AppBar />
-          {/await}
-        {:else}
-          <Menu {workspace} />
-        {/if}
-      {/if}
-      {#if app.route.page === 'home' || app.route.page === 'share'}
-        {#await homePage() then { default: HomePage }}<HomePage {workspace} />{/await}
-      {:else if app.route.page === 'apps'}
-        {@render appList(workspace)}
-      {:else if app.route.page === 'agents'}
-        {@render agents(workspace)}
-      {:else if app.route.page === 'skills'}
-        {@render skills(workspace)}
-      {:else if app.route.page === 'routines'}
-        {@render routines(workspace)}
-      {:else if app.route.page === 'board'}
-        {@render board(workspace)}
-      {:else if app.route.page === 'performance'}
-        {@render performance(workspace)}
-      {:else if app.route.page === 'automations'}
-        {@render automations(workspace)}
-      {:else if app.route.page === 'flows'}
-        {@render flows(workspace)}
-      {:else if app.route.page === 'agenda'}
-        {@render agenda(workspace)}
-      {:else if app.route.page === 'email'}
-        {@render mail(workspace)}
-      {:else if app.route.page === 'about' && app.participates}
-        {#await aboutPage() then { default: AboutPage }}<AboutPage {workspace} part={app.route.part} />{/await}
-      {:else if app.route.page === 'memory' || app.route.page === 'about'}
-        <!-- Who only reads is not told what is known of anybody, and reads the pages. -->
-        {@render memory(workspace)}
-      {:else if app.route.page === 'money' || app.route.page === 'lists' || app.route.page === 'health' || app.route.page === 'paginas' || app.route.page === 'files'}
-        {#await ofLife[app.route.page]() then { default: Page }}<Page {workspace} />{/await}
-      {:else if app.route.page === 'prontos'}
-        {#await readyPage() then { default: ReadyPage }}<ReadyPage {workspace} />{/await}
-      {:else if app.route.page === 'team'}
-        {const team = $derived(workspace.teams?.find((one) => one.conversationId === (app.route.page === 'team' ? app.route.id : undefined)))}
-        {#if team}
-          {#if app.route.performance && app.participates}
-            {#await teamPerformance() then { default: TeamPerformance }}
-              {#key team.conversationId}<TeamPerformance {workspace} {team} />{/key}
+  <!-- While somebody helps on the server, everybody sees it above all the rest. Without a visit these two are not there. -->
+  <div class={workspace.visit ? 'flex h-full flex-col' : 'contents'}>
+    {#if workspace.visit}
+      {const visit = $derived(workspace.visit!)}
+      {#await visitNotice() then { default: VisitNotice }}<VisitNotice until={visit.until} />{/await}
+    {/if}
+    <div class={workspace.visit ? 'min-h-0 flex-1' : 'contents'}>
+      {#if app.guest}
+        <!-- The group they were invited to, and nothing else of the program. -->
+        <div class="flex h-full gap-3 mid:p-3">
+          {#if app.current}<Conversation conversation={app.current} />{:else}{@render blank()}{/if}
+        </div>
+      {:else if starting && step !== undefined}
+        {#await preparing() then { default: Preparing }}<Preparing {workspace} {step} />{/await}
+      {:else if starting}
+        {#await firstBot() then { default: FirstBot }}<FirstBot {workspace} />{/await}
+      {:else if listing}
+        {#await conversations() then { default: Conversations }}<Conversations {workspace} />{/await}
+      {:else}
+        <div class="relative isolate flex h-full gap-3 mid:p-3">
+          {#if app.route.page === 'home' || app.route.page === 'share'}
+            {#await backdrop() then { default: Backdrop }}<Backdrop place="behind" />{/await}
+          {/if}
+          {#if !narrow.current}
+            {#if folded(talking)}
+              <!-- The room of the bar is kept while it comes. -->
+              {#await appBar()}
+                <div class="w-21 flex-none"></div>
+              {:then { default: AppBar }}
+                <AppBar />
+              {/await}
+            {:else}
+              <Menu {workspace} />
+            {/if}
+          {/if}
+          {#if app.route.page === 'home' || app.route.page === 'share'}
+            {#await homePage() then { default: HomePage }}<HomePage {workspace} />{/await}
+          {:else if app.route.page === 'apps'}
+            {@render appList(workspace)}
+          {:else if app.route.page === 'agents'}
+            {@render agents(workspace)}
+          {:else if app.route.page === 'skills'}
+            {@render skills(workspace)}
+          {:else if app.route.page === 'routines'}
+            {@render routines(workspace)}
+          {:else if app.route.page === 'board'}
+            {@render board(workspace)}
+          {:else if app.route.page === 'performance'}
+            {@render performance(workspace)}
+          {:else if app.route.page === 'automations'}
+            {@render automations(workspace)}
+          {:else if app.route.page === 'flows'}
+            {@render flows(workspace)}
+          {:else if app.route.page === 'agenda'}
+            {@render agenda(workspace)}
+          {:else if app.route.page === 'email'}
+            {@render mail(workspace)}
+          {:else if app.route.page === 'about' && app.participates}
+            {#await aboutPage() then { default: AboutPage }}<AboutPage {workspace} part={app.route.part} />{/await}
+          {:else if app.route.page === 'memory' || app.route.page === 'about'}
+            <!-- Who only reads is not told what is known of anybody, and reads the pages. -->
+            {@render memory(workspace)}
+          {:else if app.route.page === 'money' || app.route.page === 'lists' || app.route.page === 'health' || app.route.page === 'paginas' || app.route.page === 'files'}
+            {#await ofLife[app.route.page]() then { default: Page }}<Page {workspace} />{/await}
+          {:else if app.route.page === 'prontos'}
+            {#await readyPage() then { default: ReadyPage }}<ReadyPage {workspace} />{/await}
+          {:else if app.route.page === 'team'}
+            {const team = $derived(workspace.teams?.find((one) => one.conversationId === (app.route.page === 'team' ? app.route.id : undefined)))}
+            {#if team}
+              {#if app.route.performance && app.participates}
+                {#await teamPerformance() then { default: TeamPerformance }}
+                  {#key team.conversationId}<TeamPerformance {workspace} {team} />{/key}
+                {/await}
+              {:else}
+                {#await teamPanel() then { default: TeamPanel }}
+                  {#key team.conversationId}<TeamPanel {workspace} {team} />{/key}
+                {/await}
+              {/if}
+            {:else if app.route.id === undefined && app.manages}
+              {#await newTeamPage() then { default: NewTeamPage }}<NewTeamPage {workspace} />{/await}
+            {:else}
+              {@render blank()}
+            {/if}
+          {:else if app.route.page === 'folder' && narrow.current}
+            {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
+          {:else if app.route.page === 'settings'}
+            {@render settings(workspace)}
+          {:else if app.route.page === 'usage'}
+            {@render usage(workspace)}
+          {:else if app.route.page === 'limits'}
+            {#await limitsView() then { default: LimitsView }}<LimitsView />{/await}
+          {:else if app.route.page === 'panel'}
+            <main class="flex min-h-0 min-w-0 flex-1 flex-col">
+              {#await panelPart() then { default: Panel }}<Panel name={app.route.name} />{/await}
+            </main>
+          {:else if app.route.page === 'browser' && app.participates}
+            {#if app.current}
+              {#await browserPage() then { default: BrowserPage }}
+                {#key app.current}<BrowserPage conversation={app.current} />{/key}
+              {/await}
+            {/if}
+          {:else if app.route.page === 'subjects'}
+            {const id = $derived(app.route.id)}
+            {#await subjectsPage() then { default: SubjectsPage }}<SubjectsPage agentId={id} />{/await}
+          {:else if app.route.page === 'tables'}
+            {const id = $derived(app.route.id)}
+            {#await tablesPage() then { default: TablesPage }}<TablesPage agentId={id} />{/await}
+          {:else if app.route.page === 'table'}
+            {const id = $derived(app.route.id)}
+            {#await tablePage() then { default: TablePage }}<TablePage {id} />{/await}
+          {:else if app.route.page === 'pins' && app.current}
+            {#await pinsPage() then { default: PinsPage }}<PinsPage conversation={app.current} />{/await}
+          {:else if app.route.page === 'meeting' && app.current}
+            {#await meetingPage() then { default: PlanPage }}
+              {#key app.current}<PlanPage conversation={app.current} />{/key}
+            {/await}
+          {:else if app.route.page === 'call' && app.call && app.current}
+            {const call = $derived(app.call!)}
+            {#await callScreen() then { default: CallScreen }}<CallScreen conversation={app.current} {call} />{/await}
+          {:else if app.current}
+            <Conversation conversation={app.current} />
+          {:else if workspace.project && workspace.conversations.length === 0 && app.participates}
+            {const shown = $derived({ ...workspace, project: workspace.project })}
+            {#await emptyProject()}
+              {@render blank()}
+            {:then { default: EmptyProject }}
+              <EmptyProject workspace={shown} />
             {/await}
           {:else}
-            {#await teamPanel() then { default: TeamPanel }}
-              {#key team.conversationId}<TeamPanel {workspace} {team} />{/key}
-            {/await}
+            {@render blank()}
           {/if}
-        {:else if app.route.id === undefined && app.manages}
-          {#await newTeamPage() then { default: NewTeamPage }}<NewTeamPage {workspace} />{/await}
-        {:else}
-          {@render blank()}
-        {/if}
-      {:else if app.route.page === 'folder' && narrow.current}
-        {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
-      {:else if app.route.page === 'settings'}
-        {@render settings(workspace)}
-      {:else if app.route.page === 'usage'}
-        {@render usage(workspace)}
-      {:else if app.route.page === 'limits'}
-        {#await limitsView() then { default: LimitsView }}<LimitsView />{/await}
-      {:else if app.route.page === 'panel'}
-        <main class="flex min-h-0 min-w-0 flex-1 flex-col">
-          {#await panelPart() then { default: Panel }}<Panel name={app.route.name} />{/await}
-        </main>
-      {:else if app.route.page === 'browser' && app.participates}
-        {#if app.current}
-          {#await browserPage() then { default: BrowserPage }}
-            {#key app.current}<BrowserPage conversation={app.current} />{/key}
-          {/await}
-        {/if}
-      {:else if app.route.page === 'subjects'}
-        {const id = $derived(app.route.id)}
-        {#await subjectsPage() then { default: SubjectsPage }}<SubjectsPage agentId={id} />{/await}
-      {:else if app.route.page === 'tables'}
-        {const id = $derived(app.route.id)}
-        {#await tablesPage() then { default: TablesPage }}<TablesPage agentId={id} />{/await}
-      {:else if app.route.page === 'table'}
-        {const id = $derived(app.route.id)}
-        {#await tablePage() then { default: TablePage }}<TablePage {id} />{/await}
-      {:else if app.route.page === 'pins' && app.current}
-        {#await pinsPage() then { default: PinsPage }}<PinsPage conversation={app.current} />{/await}
-      {:else if app.route.page === 'meeting' && app.current}
-        {#await meetingPage() then { default: PlanPage }}
-          {#key app.current}<PlanPage conversation={app.current} />{/key}
-        {/await}
-      {:else if app.route.page === 'call' && app.call && app.current}
-        {const call = $derived(app.call!)}
-        {#await callScreen() then { default: CallScreen }}<CallScreen conversation={app.current} {call} />{/await}
-      {:else if app.current}
-        <Conversation conversation={app.current} />
-      {:else if workspace.project && workspace.conversations.length === 0 && app.participates}
-        {const shown = $derived({ ...workspace, project: workspace.project })}
-        {#await emptyProject()}
-          {@render blank()}
-        {:then { default: EmptyProject }}
-          <EmptyProject workspace={shown} />
-        {/await}
-      {:else}
-        {@render blank()}
+        </div>
       {/if}
     </div>
-  {/if}
+  </div>
 
   <!-- Pages with no field of their own still say a call is on, or that a meeting is noted. -->
   {#if (app.call || app.phone.ongoing || app.notetaking) && !['call', 'conversation'].includes(app.route.page)}

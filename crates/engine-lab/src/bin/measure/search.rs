@@ -68,7 +68,7 @@ fn spelled(mut number: u64) -> String {
 
 pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     let folder = tempfile::tempdir()?;
-    let path = folder.path().join("search.db");
+    let path = folder.path().join("anarchy.db");
     let store = Store::open(&path)?;
     // One project holds nearly everything, and the other little, which a search has to skip to.
     let large = project(&store, "large").await?;
@@ -123,6 +123,7 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     }
     mistyped(&store).await?;
     slowest = slowest.max(memory(&store, &large).await?);
+    numbers(folder.path())?;
     store.close();
     // Forgiving a mistyped letter reads the index's own words, so it takes nothing of this.
     let size = std::fs::metadata(&path)?.len() / (1024 * 1024);
@@ -137,6 +138,26 @@ async fn mistyped(store: &Store) -> Result<()> {
     let search = || store.search(&text, None, Some(PersonId::owner()));
     timed("search: a mistyped word", search).await?;
     Ok(())
+}
+
+/// What `anarchy-bot use` takes at its worst, with the program running: every message of the last
+/// days, so that all of them are read.
+fn numbers(data: &Path) -> Result<()> {
+    const LIMIT: Duration = Duration::from_millis(50);
+    Connection::open(data.join("anarchy.db"))?
+        .execute("UPDATE messages SET at = unixepoch() * 1000 - seq", [])?;
+    let mut times = Vec::with_capacity(TIMES);
+    for _ in 0..TIMES {
+        let started = Instant::now();
+        let told = anarchy_server::use_numbers(data)?;
+        times.push(started.elapsed());
+        ensure!(told.contains("lastHour"), "nothing told: {told}");
+    }
+    times.sort_unstable();
+    within(
+        report_percentiles("use: the numbers of 100000 messages", &times, &[50, 95])?,
+        Some(LIMIT),
+    )
 }
 
 /// Searches many times, always finding something, and returns the 95th percentile.

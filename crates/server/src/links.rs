@@ -55,7 +55,7 @@ fn keep(data: &Path, name: &str) -> Result<()> {
     Ok(())
 }
 
-fn hashed(secret: &str) -> String {
+pub(crate) fn hashed(secret: &str) -> String {
     access::hex(&access::hash(secret))
 }
 

@@ -79,6 +79,15 @@ impl Core {
         Ok(self.inner.store.deeds(person, agent_id).await?)
     }
 
+    /// Notes in the history what somebody helping with the server did.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn keep_help(&self, kind: &'static str) -> Result<(), CoreError> {
+        Ok(self.inner.store.keep_help(kind, now()).await?)
+    }
+
     /// Takes back one of the things of [`Core::deeds`], or forgets one that was learned.
     ///
     /// # Errors

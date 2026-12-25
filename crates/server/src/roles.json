@@ -1,5 +1,6 @@
 {
   "viewer": [
+    {"type": "endVisit"},
     {"type": "files"},
     {"type": "putFileFolder", "id": "a", "name": "a"},
     {"type": "removeFileFolder", "id": "a"},

@@ -17,7 +17,7 @@ const PAGE_KINDS: [&str; 10] = [
 /// as they are.
 pub(crate) fn veiled(frame: Utf8Bytes, role: Role) -> Utf8Bytes {
     let guest = match role {
-        Role::Guest => true,
+        Role::Guest | Role::Visitor => true,
         Role::Viewer => false,
         Role::Member | Role::Admin | Role::Owner => return frame,
     };

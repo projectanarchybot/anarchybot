@@ -57,7 +57,7 @@
     { name: t.deeds.undoable, chosen: () => (kept = { undoable: true }) },
     ...(agentId
       ? []
-      : [...new Set((deeds ?? []).map((deed) => deed.agentId))].map((id) => ({
+      : [...new Set((deeds ?? []).flatMap((deed) => deed.agentId ?? []))].map((id) => ({
           name: app.agent(id).name,
           chosen: () => (kept = { agentId: id }),
         }))),
@@ -68,8 +68,9 @@
     return t.deeds.kinds[kind]?.(named) ?? named
   }
 
-  function under({ at, cause }: Deed): string {
-    const by = cause === 'yes' || cause === 'routine' ? t.deeds.causes[cause] : undefined
+  function under({ agentId, at, cause }: Deed): string {
+    // What no bot did is what a visit of help did.
+    const by = !agentId ? t.deeds.help : cause === 'yes' || cause === 'routine' ? t.deeds.causes[cause] : undefined
     return [timeOfDay(at), by].filter(Boolean).join(', ')
   }
 
@@ -98,7 +99,11 @@
       {#each done as deed (deed.id)}
         {const words = $derived(said(deed))}
         <li class="flex min-h-14 items-center gap-3" aria-label={words}>
-          <Bot agent={app.agent(deed.agentId)} size={36} state="resting" />
+          {#if deed.agentId}
+            <Bot agent={app.agent(deed.agentId)} size={36} state="resting" />
+          {:else}
+            <IconTile icon="users" tone="field" size={36} />
+          {/if}
           <div class="min-w-0 flex-1">
             <!-- One line as drawn; where the card is narrower than the drawing, two, so that it can be read. -->
             <p class="line-clamp-2 leading-5 font-semibold @min-[22rem]:line-clamp-1" title={words}>{words}</p>
