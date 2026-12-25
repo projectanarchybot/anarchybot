@@ -82,6 +82,8 @@ mod oauth;
 mod offering;
 #[path = "core/paths.rs"]
 mod paths;
+#[path = "core/paying.rs"]
+mod paying;
 #[path = "core/permissions.rs"]
 mod permissions;
 #[path = "core/programs.rs"]

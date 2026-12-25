@@ -111,6 +111,21 @@ async fn a_payment_is_counted_up_to_each_ceiling_and_never_past_it() -> Result<(
 }
 
 #[tokio::test]
+async fn what_was_counted_before_a_stop_stays_counted() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let turn = fixture.paying_alone(choice(300_00, 500_00)).await?;
+    let paying = fixture.paying(turn, 300_00, "https://a.exemplo.com");
+    assert_eq!(fixture.count(paying).await?, Some(200_00));
+
+    // Stopped between the count and the press: nothing tells whether it was pressed.
+    let fixture = fixture.restart().await?;
+
+    let next = fixture.paying(turn, 200_01, "https://b.exemplo.com");
+    assert_eq!(fixture.count(next).await?, None);
+    Ok(())
+}
+
+#[tokio::test]
 async fn two_at_once_on_what_is_left_never_pass_together() -> Result<()> {
     let fixture = Fixture::new().await?;
     let turn = fixture.paying_alone(choice(300_00, 300_00)).await?;
