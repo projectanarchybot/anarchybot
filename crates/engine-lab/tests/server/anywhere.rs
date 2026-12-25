@@ -212,14 +212,14 @@ impl World {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let host = listener.local_addr()?.to_string();
         let client = Arc::new(trusting(&self.root)?);
-        let (port, asked) = (self.bridge.port(), name.to_owned());
+        let (bridge, asked) = (self.bridge.port(), name.to_owned());
         let stop = CancellationToken::new();
         tokio::spawn(stop.clone().run_until_cancelled_owned(async move {
             while let Ok((mut plain, _)) = listener.accept().await {
                 let (client, name) = (Arc::clone(&client), asked.clone());
                 tokio::spawn(async move {
                     // Refused, the connection is closed, and the request has no answer.
-                    if let Ok(mut secure) = greet(&client, port, &name).await {
+                    if let Ok(mut secure) = greet(&client, bridge, &name).await {
                         let _ = copy_bidirectional(&mut plain, &mut secure).await;
                     }
                 });
