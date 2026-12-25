@@ -1874,6 +1874,10 @@ export type Connector = {
   byKey?: ByKey
   /** Its key in the store, when it came from there. */
   service?: string
+  /** Of a program of the computer of the server, the exact command. Told to the owner. */
+  command?: string
+  /** How its service stands against the list of the store: moved, not answering, or no longer checked. */
+  listing?: 'moved' | 'down' | 'unchecked'
   /** The person's own account, not the house's. */
   mine?: true
   /** The picture of its site is at `/connectors/{id}/icon`. */
@@ -1881,6 +1885,37 @@ export type Connector = {
   /** The bots that use it, of those the person sees. */
   bots?: BotLevel[]
 }
+
+/** A service of the store, as the table of the program or a list of the releases says it. */
+export type ListedService = {
+  key: string
+  name: string
+  address: string
+  /**
+   * By its page in the browser, without entering anywhere, or by a key that is typed. Or: by its
+   * parts, one by one (`parts`); by an app of ours (`app`); by a bot people talk to (`chat`); by
+   * the password vault its program reads (`vault`); or by an address of this computer (`local`).
+   */
+  enters: 'browser' | 'open' | 'key' | 'parts' | 'app' | 'chat' | 'vault' | 'local'
+  /** What is typed once before anyone uses it. */
+  registration?: Registrable
+  /** The service this one is a part of, which is the only one listed. */
+  part?: string
+  /** What the bots read and write through it passes through its company. */
+  middle?: boolean
+  subject: string
+  site: string
+  privacy?: string
+  money?: boolean
+  brazil?: boolean
+  /** Only for who makes programs. */
+  dev?: boolean
+  /** Told only by a list: what it is for, two sentences about it and three things to ask for. */
+  words?: { pt: string[]; en: string[] }
+}
+
+/** Where whoever asks stands for adding a program of the computer of the server. */
+export type ProgramsPlace = 'here' | 'away' | 'docker' | 'server'
 
 /** What a bot may do with a linked service: only read, ask before changing, or do. */
 export type ServiceLevel = 'reads' | 'asks' | 'does'
@@ -2331,6 +2366,10 @@ export type Settings = {
   terminal: { on: boolean; needsCode: boolean }
   /** Whether the cards of links are made. */
   linkCards: boolean
+  /** What a list of the releases changed in the services of the store. */
+  store?: { services?: ListedService[]; down?: string[]; gone?: string[] }
+  /** Told to the owner. */
+  programs?: ProgramsPlace
 }
 
 /** What changes inside one conversation. */
@@ -3416,7 +3455,7 @@ export type SettingsQuestion =
   | { type: 'setKeptPercent'; percent: number }
   | { type: 'setSpare'; spare?: Spare; at?: number }
   /** With `byKey`, a service that is only looked at, by its key. Without it, one stays as it was. */
-  | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean; byKey?: ByKey }
+  | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean; byKey?: ByKey; command?: string; agreed?: boolean }
   | { type: 'removeConnector'; id: string }
   /** The address the browser stopped at, when it could not reach the server. */
   | { type: 'finishSignIn'; address: string }

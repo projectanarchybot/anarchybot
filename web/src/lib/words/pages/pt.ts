@@ -1253,6 +1253,17 @@ const pt = {
     removeText: 'Os bots deixam de usar as ferramentas dele.',
     needAttention: (n: number) => (n === 1 ? 'Um precisa de atenção' : `${n} precisam de atenção`),
     count: (n: number) => (n === 1 ? '1 conector' : `${n} conectores`),
+    program: {
+      kind: 'Programa',
+      command: 'Comando',
+      example: 'nome-do-programa --opção',
+      yes: 'Roda como você, com acesso aos seus arquivos',
+      elsewhere: {
+        away: 'Um programa só é posto no computador em que o anarchy-bot roda.',
+        docker: 'Em um Docker, o anarchy-bot não alcança os programas do seu computador.',
+        server: 'Em um servidor, os programas do seu computador ficam fora de alcance.',
+      },
+    },
     keyed: {
       loading: 'Procurando os serviços',
       kind: 'Tipo de conector',

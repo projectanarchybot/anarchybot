@@ -20,9 +20,9 @@
   import RegistrationFields from './RegistrationFields.svelte'
   import ServiceCard from './ServiceCard.svelte'
   import ServiceMark from './ServiceMark.svelte'
-  import { partsOf, SERVICES, standingIn, standingOf, type Service } from './services'
+  import { partsOf, servicesOf, standingIn, standingOf, wordsOf, type Service } from './services'
   import WhoUses from './WhoUses.svelte'
-  import { s, said } from './words'
+  import { s } from './words'
 
   type Props = {
     service: Service
@@ -53,8 +53,8 @@
 
   // The dialog is of one service from the start to the end.
   const form = untrack(() => (service.registration ? new Registering(app, service.registration) : undefined))
-  const whole = $derived(SERVICES.find((one) => one.key === service.part))
-  const words = $derived(said[service.key]!)
+  const whole = $derived(servicesOf(app.settings?.store).find((one) => one.key === service.part))
+  const words = $derived(wordsOf(service))
   const standing = $derived(standingIn(service, app.settings))
   const vault = $derived(service.enters === 'vault')
   const missing = $derived(form !== undefined && !form.registered)
@@ -63,6 +63,11 @@
   const signed = $derived(used.find((one) => one.signedIn))
   const byKey = $derived(service.enters === 'key')
   const bots = $derived(choosable(workspace.agents))
+  /** What the list of the store says against it, linked or not. */
+  const listing = $derived(connector?.listing ?? (app.settings?.store?.down?.includes(service.key) ? 'down' : undefined))
+  /** An address of this computer is added by hand, and only at the computer of the server. */
+  const local = $derived(service.enters === 'local')
+  const elsewhere = $derived(app.settings?.programs && app.settings.programs !== 'here' ? app.settings.programs : undefined)
   /** The house's account is changed by who runs the house; one's own, by oneself. */
   const mayChange = $derived(app.participates && (!connector || connector.mine === true || app.manages))
   const waiting = $derived(flow.step.at === 'waiting' && standing !== 'linked' ? flow.step : undefined)
@@ -73,6 +78,7 @@
   })
 
   const status = $derived.by((): [string, string] => {
+    if (listing) return [s.listing[listing], listing === 'unchecked' ? 'text-muted' : 'text-red-ink']
     if (!connector) {
       if (service.registration && !app.settings?.registrations.some((one) => one.provider === service.registration)) return [form?.words?.missing ?? '', 'text-muted']
       if (signed) return [s.signedAs(signed.name), 'text-green-ink']
@@ -109,6 +115,7 @@
 
   function link(): void {
     if (byKey) return onkey?.(service)
+    if (local) return onown?.(service)
     // Signing in again keeps whose the account is.
     void flow.start(service.key, connector ? !connector.mine : house === 'house', service.enters === 'browser' || service.enters === 'app')
   }
@@ -139,7 +146,13 @@
     if (missing || vault || service.enters === 'parts') return form?.action
     if (service.enters === 'app') return signed || !app.participates ? undefined : { label: s.link, run: link }
     if (!mayChange) return
-    if (standing === 'linked') return { label: t.form.save, run: save }
+    // One that moved is entered again, unless who uses it was being changed.
+    if (standing === 'linked') {
+      const moved = listing === 'moved' && changed(connector!.bots, chosen).length === 0
+      return moved ? { label: s.enterAgainNow, run: link } : { label: t.form.save, run: save }
+    }
+    if (!connector && listing === 'down') return
+    if (local && (connector || elsewhere || !onown)) return
     if (byKey && (connector || !onkey)) return
     const label = flow.step.at === 'slow' || standing === 'wrong' ? s.tryAgain : { off: s.link, unfinished: s.enter, ended: s.enterAgainNow }[standing]
     return { label, run: link }
@@ -210,6 +223,7 @@
       {:else}
         <p>{words[1]}</p>
       {/if}
+      {#if local && !connector && elsewhere}{@render note('shield', t.connectors.program.elsewhere[elsewhere])}{/if}
       {#if service.middle}{@render note('shield', s.middleWarning(service.name), 'text-red-ink')}{/if}
       {#if vault}{@render registration()}{/if}
       {#if service.enters === 'parts'}
@@ -240,7 +254,7 @@
           </ul>
         </section>
       {/if}
-      {#if !connector && app.participates && (service.enters === 'browser' || service.enters === 'open' || byKey)}
+      {#if !connector && app.participates && listing !== 'down' && (service.enters === 'browser' || service.enters === 'open' || byKey)}
         {#if byKey}
           {@render note('shield', t.connectors.keyed.onlyLooks, 'text-green-ink')}
         {:else}

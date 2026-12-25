@@ -6,7 +6,7 @@
   import Icon from '../ui/Icon.svelte'
   import ServiceDialog from './ServiceDialog.svelte'
   import ServiceMark from './ServiceMark.svelte'
-  import { linkOf, SERVICES, shortOf } from './services'
+  import { linkOf, servicesOf, shortOf } from './services'
   import { s } from './words'
 
   /** A service a bot offers under its answer: linked through the same dialog as in the store. */
@@ -14,7 +14,7 @@
   let { conversation, offer }: Props = $props()
 
   const app = useApp()
-  const service = $derived(SERVICES.find((one) => one.key === offer.service))
+  const service = $derived(servicesOf(app.settings?.store).find((one) => one.key === offer.service))
   let linking = $state(false)
 
   const answer = (link: boolean) => app.ask({ type: 'answerServiceOffer', conversationId: conversation.id, messageId: offer.messageId, link })

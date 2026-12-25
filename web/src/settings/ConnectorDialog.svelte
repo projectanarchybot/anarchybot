@@ -8,6 +8,8 @@
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
+  import CheckRow from '../ui/CheckRow.svelte'
+  import Command from '../ui/Command.svelte'
   import Field from '../ui/Field.svelte'
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
@@ -41,7 +43,16 @@
   let key = $state('')
   let on = $state(untrack(() => connector?.on ?? true))
 
-  let way = $state<'tools' | 'look'>(keyed || untrack(() => pick) ? 'look' : 'tools')
+  /** A program of the computer of the server: what runs it, and the command the yes was given to. */
+  const written = untrack(() => connector?.command)
+  let command = $state(written ?? '')
+  let agreedTo = $state(written)
+  /** Written only by the owner, who sees everything, at the computer it runs on. */
+  const mayWrite = $derived(app.owns && app.advanced && app.settings?.programs === 'here')
+  /** Why the program cannot be written where the person is, when they are who could elsewhere. */
+  const elsewhere = $derived(app.owns && app.advanced && app.settings?.programs !== 'here' ? app.settings?.programs : undefined)
+
+  let way = $state<'tools' | 'look' | 'program'>(untrack(() => written !== undefined) ? 'program' : keyed || untrack(() => pick) ? 'look' : 'tools')
   let form = $state.raw<KeyedForm>()
   let ready = $state.raw<ReadyService[]>()
   let asking = $state.raw(new Asking())
@@ -68,7 +79,7 @@
   if (keyed || untrack(() => pick)) void readReady()
   onDestroy(() => form?.leave())
 
-  function choose(next: 'tools' | 'look'): void {
+  function choose(next: typeof way): void {
     way = next
     if (next === 'look') void readReady()
   }
@@ -82,6 +93,11 @@
 
   function save(): SettingsQuestion | undefined | Promise<SettingsQuestion | undefined> {
     if (looking) return form?.save(app)
+    if (way === 'program') {
+      const program = { type: 'putConnector' as const, id: connector?.id ?? newId(), name: name.trim(), address: '', on }
+      // Elsewhere the command stays as it was, and the rest is changed.
+      return mayWrite ? { ...program, command: command.trim(), agreed: true } : program
+    }
     if (address.trim() === '') return
     return { type: 'putConnector', id: connector?.id ?? newId(), name: name.trim(), address: address.trim(), key: key || undefined, on }
   }
@@ -92,7 +108,7 @@
     return form.service?.name ?? words.other
   })
   const submitLabel = $derived.by(() => {
-    if (picking) return null
+    if (picking || (way === 'program' && mayWrite && (command.trim() === '' || agreedTo !== command))) return null
     if (!form) return undefined
     if (form.testing || (asking.busy && form.looked)) return words.testing
     return form.failure && form.failure !== 'refused' ? words.retry : undefined
@@ -108,9 +124,11 @@
       options={[
         { value: 'tools', label: words.tools },
         { value: 'look', label: words.look },
+        ...(mayWrite ? [{ value: 'program' as const, label: t.connectors.program.kind }] : []),
       ]}
       bind:value={() => way, choose}
     />
+    {#if elsewhere}<p class="text-13 text-muted">{t.connectors.program.elsewhere[elsewhere]}</p>{/if}
   {/if}
   {#if form?.failure && form.failure !== 'refused'}
     <p class="flex items-start gap-2 text-13 text-red-ink" role="alert">
@@ -157,16 +175,30 @@
   {:else if keyed}
     <div class="flex justify-center text-muted"><Spinner label={words.loading} /></div>
   {:else}
-    <Field label={t.connectors.address}>
-      {#snippet children(field)}
-        <input class="control h-12 max-mid:text-16" type="url" autocomplete="off" required placeholder="https://" {...field} bind:value={address} />
-      {/snippet}
-    </Field>
-    <Field label={t.connectors.key}>
-      {#snippet children(field)}
-        <SecretInput {field} bind:value={key} placeholder={connector ? t.keepEmpty : t.connectors.optional} />
-      {/snippet}
-    </Field>
+    {#if way !== 'program'}
+      <Field label={t.connectors.address}>
+        {#snippet children(field)}
+          <input class="control h-12 max-mid:text-16" type="url" autocomplete="off" required placeholder="https://" {...field} bind:value={address} />
+        {/snippet}
+      </Field>
+      <Field label={t.connectors.key}>
+        {#snippet children(field)}
+          <SecretInput {field} bind:value={key} placeholder={connector ? t.keepEmpty : t.connectors.optional} />
+        {/snippet}
+      </Field>
+    {:else if mayWrite}
+      <Field label={t.connectors.program.command}>
+        {#snippet children(field)}
+          <input class="control h-12 font-mono max-mid:text-16" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="2000" placeholder={t.connectors.program.example} {...field} bind:value={command} />
+        {/snippet}
+      </Field>
+      {#if command.trim() !== ''}
+        <CheckRow name={t.connectors.program.yes} detail={command} bind:checked={() => agreedTo === command, (yes) => (agreedTo = yes ? command : undefined)} />
+      {/if}
+    {:else}
+      <Command {command} />
+      {#if elsewhere}<p class="text-13 text-muted">{t.connectors.program.elsewhere[elsewhere]}</p>{/if}
+    {/if}
     <label class="flex min-h-11 items-center justify-between gap-3 font-medium">
       {t.connectors.on}<Switch bind:checked={on} />
     </label>

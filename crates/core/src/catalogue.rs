@@ -217,7 +217,10 @@ pub struct StoreChanges {
     /// Services that are new, or said otherwise than the program came with.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub services: Vec<Service>,
-    /// Keys of those that are no longer offered.
+    /// Keys of those that do not answer: told of, and not linked meanwhile.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub down: Vec<String>,
+    /// Keys of those that left the list: no longer offered.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gone: Vec<String>,
 }
@@ -225,7 +228,7 @@ pub struct StoreChanges {
 impl StoreChanges {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.services.is_empty() && self.gone.is_empty()
+        self.services.is_empty() && self.down.is_empty() && self.gone.is_empty()
     }
 }
 
@@ -315,11 +318,12 @@ impl Table {
 
     fn changes(&self) -> StoreChanges {
         let bundled = Self::bundled();
-        let gone = self
-            .services()
-            .filter(|one| one.listing != Listing::Checked)
-            .map(|one| one.key.clone())
-            .collect();
+        let marked = |listing| {
+            self.services()
+                .filter(|one| one.listing == listing)
+                .map(|one| one.key.clone())
+                .collect()
+        };
         let services = self
             .services()
             .filter(|one| {
@@ -334,7 +338,11 @@ impl Table {
             })
             .cloned()
             .collect();
-        StoreChanges { services, gone }
+        StoreChanges {
+            services,
+            down: marked(Listing::Down),
+            gone: marked(Listing::Left),
+        }
     }
 }
 
@@ -582,7 +590,10 @@ mod tests {
             .map(|one| one.key.as_str())
             .collect();
         assert_eq!(keys, ["novo"]);
-        assert_eq!(changes.gone, ["todoist", "notion"]);
+        assert_eq!(
+            (changes.down, changes.gone),
+            (vec!["todoist".to_owned()], vec!["notion".to_owned()])
+        );
         assert!(Table::bundled().changes().is_empty());
         Some(())
     }

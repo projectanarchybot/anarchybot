@@ -33,7 +33,7 @@
   import ServiceCard from './ServiceCard.svelte'
   import ServiceDialog from './ServiceDialog.svelte'
   import ServiceMark from './ServiceMark.svelte'
-  import { linkOf, matches, ownOf, SERVICES, standingIn, SUBJECTS, type Service, type Standing, type Subject } from './services'
+  import { linkOf, matches, ownOf, servicesOf, standingIn, SUBJECTS, type Service, type Standing, type Subject } from './services'
   import { s } from './words'
 
   type Props = { workspace: Workspace }
@@ -56,7 +56,8 @@
   /** Those the house made or the bots learned: what came from the store is shown with it. */
   const here = $derived(skills.filter((skill) => !ours.some((one) => keptOf(one, [skill]))))
   let opened = $state.raw<ReadyCardData>()
-  let openedService = $state.raw<Service>()
+  /** By its key: a list taken meanwhile says the same service anew. */
+  let openedKey = $state<string>()
   /** The bot of a chat being registered or tied. */
   let talking = $state<AppChat>()
   /** A service being added by hand, or by its key. */
@@ -88,15 +89,24 @@
   })
 
   const connectors = $derived(app.settings?.connectors ?? [])
-  const links = $derived(new Map(SERVICES.map((service) => [service, linkOf(service, connectors)])))
+  const services = $derived(servicesOf(app.settings?.store))
+  const openedService = $derived(services.find((one) => one.key === openedKey))
+  const links = $derived(new Map(services.map((service) => [service.key, linkOf(service, connectors)])))
+  const gone = $derived(new Set(app.settings?.store?.gone))
   const standing = (service: Service): Standing => standingIn(service, app.settings)
-  /** What is for who makes programs shows to who sees everything, or once linked. A part is shown by its whole. */
-  const visible = $derived(SERVICES.filter((service) => !service.part && (!service.dev || app.advanced || links.get(service))))
+  /**
+   * What is for who makes programs shows to who sees everything, and what runs on this computer to
+   * its owner who does. What left the list is offered to nobody. Once linked, all of them show. A
+   * part is shown by its whole.
+   */
+  const offered = (service: Service) =>
+    !gone.has(service.key) && (!service.dev || app.advanced) && (service.enters !== 'local' || (app.advanced && app.owns))
+  const visible = $derived(services.filter((service) => !service.part && (links.get(service.key) || offered(service))))
   const own = $derived(ownOf(connectors))
   /** Linked here: what was added by hand is listed with the others added by hand, only once. */
   const linked = $derived(
     visible.filter((service) => {
-      const link = links.get(service)
+      const link = links.get(service.key)
       return link ? !own.includes(link) : standing(service) !== 'off'
     }),
   )
@@ -146,7 +156,7 @@
 
   function open(service: Service): void {
     if (service.enters === 'chat') talking = 'discord'
-    else openedService = service
+    else openedKey = service.key
   }
   function showLinked(): void {
     chip = 'linked'
@@ -378,31 +388,31 @@
 {/if}
 
 {#if openedService}
-  {#key openedService}
+  {#key openedKey}
     <ServiceDialog
       service={openedService}
-      connector={links.get(openedService)}
+      connector={links.get(openedService.key)}
       {workspace}
       onopen={open}
       ontalk={openedService.key === 'slack'
         ? () => {
-            openedService = undefined
+            openedKey = undefined
             talking = 'slack'
           }
         : undefined}
       onown={app.owns
         ? ({ name, address }) => {
-            openedService = undefined
+            openedKey = undefined
             adding = { suggested: { name, address } }
           }
         : undefined}
       onkey={app.owns
         ? ({ key }) => {
-            openedService = undefined
+            openedKey = undefined
             adding = { pick: key }
           }
         : undefined}
-      onclose={() => (openedService = undefined)}
+      onclose={() => (openedKey = undefined)}
     />
   {/key}
 {/if}
