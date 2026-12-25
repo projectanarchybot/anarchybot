@@ -7,6 +7,7 @@ use anarchy_store::{
     Role, Store, backups,
 };
 use anyhow::{Context as _, Result};
+use tempfile::TempDir;
 
 /// A link for one member, good until 100.
 async fn invited(store: &Store) -> Result<()> {
@@ -22,6 +23,14 @@ async fn invited(store: &Store) -> Result<()> {
     Ok(store.add_invitation(invitation, [1; 32], 0).await?)
 }
 
+/// A new store, with that link in it, and the folder that holds it.
+async fn invited_store() -> Result<(TempDir, Store)> {
+    let folder = tempfile::tempdir()?;
+    let store = Store::open(&folder.path().join("team.db"))?;
+    invited(&store).await?;
+    Ok((folder, store))
+}
+
 fn browser(seen_at: i64) -> Browser {
     Browser {
         id: BrowserId::random(),
@@ -34,9 +43,7 @@ fn browser(seen_at: i64) -> Browser {
 
 #[tokio::test]
 async fn an_ended_invitation_lets_nobody_in() -> Result<()> {
-    let folder = tempfile::tempdir()?;
-    let store = Store::open(&folder.path().join("team.db"))?;
-    invited(&store).await?;
+    let (_folder, store) = invited_store().await?;
 
     let late = store
         .accept_invitation([1; 32], "Bia".to_owned(), [2; 32], browser(100), 0)
@@ -98,9 +105,7 @@ async fn a_link_for_several_stops_at_its_places_even_all_at_once() -> Result<()>
 
 #[tokio::test]
 async fn a_photo_goes_in_the_copy_and_leaves_with_the_person() -> Result<()> {
-    let folder = tempfile::tempdir()?;
-    let store = Store::open(&folder.path().join("team.db"))?;
-    invited(&store).await?;
+    let (folder, store) = invited_store().await?;
     let entering = browser(1);
     let bia = entering.person_id.clone();
     store

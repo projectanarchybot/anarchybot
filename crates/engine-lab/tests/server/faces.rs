@@ -108,9 +108,7 @@ async fn each_one_writes_their_own_name_and_photo_and_the_others_see_it() -> Res
 
 #[tokio::test]
 async fn a_guest_writes_nothing_of_themselves_and_is_shown_no_photo() -> Result<()> {
-    let running = Running::start().await?;
-    let mut owner = running.tab().await?;
-    let nina = owner.new_agent("Nina").await?;
+    let (running, mut owner, nina) = with_nina().await?;
     let group = new_id();
     owner.done(create(&group, &nina, "hello")).await?;
     owner.done(me("Marina", Some(&webp(64)))).await?;

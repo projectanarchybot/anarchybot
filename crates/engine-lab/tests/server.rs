@@ -386,6 +386,14 @@ impl Running {
     }
 }
 
+/// A server, the owner in a tab of it, and the id of a bot they made.
+async fn with_nina() -> Result<(Running, Tab, String)> {
+    let running = Running::start().await?;
+    let mut tab = running.tab().await?;
+    let nina = tab.new_agent("Nina").await?;
+    Ok((running, tab, nina))
+}
+
 /// A server with the imitated voice, on, and a tab of it.
 async fn voiced() -> Result<(Running, Tab)> {
     let folders = Folders::new()?;

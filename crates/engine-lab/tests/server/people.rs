@@ -141,9 +141,7 @@ const OF_GUESTS: [&str; 6] = ["start", "open", "older", "send", "typing", "watch
 
 #[tokio::test]
 async fn a_guest_has_one_group_and_nothing_of_the_work_in_it() -> Result<()> {
-    let running = Running::start().await?;
-    let mut owner = running.tab().await?;
-    let nina = owner.new_agent("Nina").await?;
+    let (running, mut owner, nina) = with_nina().await?;
     let (group, other) = (new_id(), new_id());
     owner.done(create(&other, &nina, "hello")).await?;
     owner.done(create(&group, &nina, "use bash make")).await?;
