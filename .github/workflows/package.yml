@@ -292,7 +292,12 @@ jobs:
           # Something of the machine, that the agents must not reach.
           python3 -m http.server 8099 --bind 0.0.0.0 > /dev/null 2>&1 &
           compose() { docker compose --file docker/compose.yaml "$@"; }
-          compose up --detach --wait --no-build
+          # Now and then something of the machine of the tests holds the door for a moment: who, is told.
+          for try in 1 2 3 4 5; do
+            compose up --detach --wait --no-build && break
+            sudo ss --listening --tcp --udp --processes --numeric 'sport = :443 or sport = :80'
+            [ "$try" -lt 5 ] && sleep 5
+          done
           here=$(docker network inspect anarchy_team --format '{{(index .IPAM.Config 0).Gateway}}')
           far=$(ip -4 route get 1.1.1.1 | awk '{ for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1) }')
           reach() { compose exec --user node team node -e 'fetch(process.argv[1], { signal: AbortSignal.timeout(5000) }).then(() => {}, () => process.exit(1))' "$1"; }
