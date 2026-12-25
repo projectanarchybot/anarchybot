@@ -4,7 +4,8 @@
 //! measure overhead [max p95 in microseconds]    what the engine itself adds, with the fake tool
 //! measure core [max p95 in microseconds]        what the core adds, with the fake tool
 //! measure server [max p95 in microseconds]      what everything adds, up to the browser
-//! measure search [max p95 in microseconds]      searching a hundred thousand messages
+//! measure search [max p95 in microseconds]      searching a hundred thousand messages, and
+//!                                               counting them for `anarchy-bot use`
 //! measure queue [max p95 in microseconds]       who goes next of a thousand turns in line
 //! measure browser [max p95 in microseconds]     from a press on a page to its picture
 //! measure brief                                 characters of memory every turn carries

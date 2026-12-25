@@ -68,7 +68,8 @@ export type KeptServer = { id: string; name: string; address: string }
 /** One thing a bot did, and what can still be done about it. */
 export type Deed = {
   id: string
-  agentId: string
+  /** Absent in what a visit of help did. */
+  agentId?: string
   at: number
   kind: string
   title: string
@@ -408,6 +409,8 @@ export type Mode = {
 export type Workspace = {
   /** Who is at this tab. Absent for the owner. */
   me?: Me
+  /** Somebody is helping on the server, until then. */
+  visit?: { until: number }
   /** What to call whoever wrote or answered. Absent while only the owner ever entered. */
   people?: Pick<Person, 'id' | 'name'>[]
   /** Absent while there is none. */
@@ -2748,6 +2751,8 @@ export type ItemQuestion =
   /** What the bots did for the person, of one of them or of all. */
   | { type: 'deeds'; agentId?: string }
   | { type: 'undoDeed'; id: string }
+  /** Ends every visit of help at once. */
+  | { type: 'endVisit' }
   | { type: 'writeFrom'; what: 'routine' | 'automation'; sentence: string }
   /** What a sealed field holds, asked for on purpose. */
   | { type: 'revealItemField'; id: string; field: string }

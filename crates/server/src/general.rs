@@ -60,7 +60,8 @@ pub(crate) async fn read(app: &Arc<App>, who: &Who) -> Result<General, CoreError
         fixed: time.fixed,
         zone: time.zone,
     };
-    if who.role < Role::Admin {
+    let visits = who.role == Role::Visitor;
+    if !visits && who.role < Role::Admin {
         return Ok(General {
             time,
             program: None,
@@ -76,7 +77,11 @@ pub(crate) async fn read(app: &Arc<App>, who: &Who) -> Result<General, CoreError
         automatic: app.core.automatic_at_once(),
     };
     let defaults = app.core.bot_defaults().await?;
-    let map = app.usage_map.state(app.core.usage_map().await?);
+    // Whether the server says that it exists is not for whoever visits to choose.
+    let map = match visits {
+        true => None,
+        false => app.usage_map.state(app.core.usage_map().await?),
+    };
     // The program and the computer it runs on are of who holds them.
     if who.role < Role::Owner {
         return Ok(General {
@@ -119,6 +124,13 @@ pub(crate) async fn change(
     who: &Who,
     command: GeneralCommand,
 ) -> Result<General, CoreError> {
+    // What a visit changes goes to the history of the house.
+    let help = match command {
+        GeneralCommand::SetPace { .. } => Some("helpPace"),
+        GeneralCommand::SetBotDefault { .. } => Some("helpDefaults"),
+        GeneralCommand::UndoBotDefault => Some("helpDefaultsUndone"),
+        _ => None,
+    };
     match command {
         GeneralCommand::SetPace { pace } => {
             app.core.set_pace(pace).await?;
@@ -160,6 +172,9 @@ pub(crate) async fn change(
         }
         GeneralCommand::UndoBotDefault => app.core.undo_bot_default().await?,
         GeneralCommand::Read => {}
+    }
+    if let Some(help) = help.filter(|_| who.role == Role::Visitor) {
+        app.core.keep_help(help).await?;
     }
     read(app, who).await
 }

@@ -127,6 +127,11 @@ impl Session {
             .iter()
             .filter_map(|shown| Some((shown.id.clone(), shown.seq.filter(|_| same_run)?)))
             .collect();
+        // Whoever visits reads no conversation, whatever their tab says it shows.
+        let open = match self.who.role {
+            Role::Visitor => Vec::new(),
+            _ => open,
+        };
         // Only what the person still sees is followed again.
         let asked = open
             .iter()
@@ -176,6 +181,10 @@ impl Session {
 
     pub(crate) async fn handle(&mut self, request: u64, mut command: Command) {
         self.note_use().await;
+        // A visit ends at its moment, between two looks of the watch too.
+        if self.who.role == Role::Visitor && !self.app.visits.is_inside(&self.who.browser) {
+            return self.close(Some(close_code::POLICY));
+        }
         // The one place where a role is held to what it may ask.
         if !roles::allows(self.who.role, &command)
             || !self.who.answers && roles::is_answer(&command)
@@ -481,6 +490,7 @@ impl Session {
                 return self.places(request, command);
             }
             Command::LinkExtension => return self.link_extension(request),
+            Command::EndVisit => return self.end_visit(request),
             // Takes as long as an answer does.
             Command::Inside(InsideCommand::AskApart {
                 id,
@@ -1622,6 +1632,7 @@ impl Session {
             | Command::VoiceCancel
             | Command::VoiceRemove
             | Command::Subscribe { .. }
+            | Command::EndVisit
             | Command::Unsubscribe
             | Command::SetNotices { .. }
             | Command::SetNoticeText { .. }
@@ -2027,6 +2038,15 @@ impl Session {
             let next = oauth::begin(&app, id, browser, &origin, client).await;
             sender.send(reply(request, next.map(|next| Some(Payload::SignIn(next)))));
         });
+    }
+
+    /// Anyone of the house sends away whoever is helping, and they may leave by it too.
+    fn end_visit(&self, request: u64) {
+        let ended = self.app.visits.end_all().map_err(|error| {
+            tracing::error!(%error, "could not end the visits");
+            CoreError::Invalid("could not end the help")
+        });
+        self.tab.send(reply(request, ended.map(|()| None)));
     }
 
     /// Each ends their own sessions, and the owner anyone's.

@@ -277,15 +277,16 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         .get(header::ORIGIN)
         .is_some_and(|origin| origin == at.origin.as_str());
     if private {
-        let who = access::browser(&app.core, headers)
+        let who = access::who(app, headers)
             .await
             .map_err(|error| entry::failed(&error))?;
         let Some(who) = who else {
             return Err(entry::CLOSED.into_response());
         };
-        // A guest has the live connection alone, which holds them to their group.
-        let guest = who.role == Role::Guest;
-        if guest && path != LIVE || !guest && who.role < least(path, uploading) {
+        // A guest and whoever visits have the live connection alone, which holds the one to their
+        // group and the other to what reads nothing.
+        let narrow = matches!(who.role, Role::Guest | Role::Visitor);
+        if narrow && path != LIVE || !narrow && who.role < least(path, uploading) {
             return refuse(StatusCode::FORBIDDEN, "Your role does not reach this.");
         }
         request.extensions_mut().insert(who);
@@ -327,7 +328,11 @@ async fn live(
 ) -> Response {
     let me = (!who.person.is_owner()).then_some(Me {
         id: &who.person,
-        role: who.role,
+        // The screen shows whoever visits what it shows whoever only reads.
+        role: match who.role {
+            Role::Visitor => Role::Viewer,
+            role => role,
+        },
     });
     let welcome = frame(&Notice::Welcome {
         run: &app.run,

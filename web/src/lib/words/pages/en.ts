@@ -3646,6 +3646,7 @@ const en: PageWords = {
     today: 'Today',
     yesterday: 'Yesterday',
     causes: { yes: 'with your yes', routine: 'in the routine' },
+    help: 'help',
     kinds: {
       noted: (title) => `Noted ${title}`,
       dropped: (title) => `Deleted ${title}`,
@@ -3660,7 +3661,16 @@ const en: PageWords = {
       site: (title) => `Sent on ${title}`,
       adjusted: (title) => `Changed the setting ${title}`,
       learned: (title) => `Learned: ${title}`,
+      helpEntered: () => 'Came in to help',
+      helpPace: () => 'Changed the pace of the bots',
+      helpDefaults: () => 'Changed the default of the bots',
+      helpDefaultsUndone: () => 'Took back the change of the default',
     },
+  },
+  visit: {
+    title: 'Somebody is helping on the server',
+    until: (time) => `until ${time}`,
+    end: 'End it',
   },
   rules: {
     title: 'Rules for the bots',

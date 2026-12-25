@@ -3665,6 +3665,7 @@ const pt = {
     today: 'Hoje',
     yesterday: 'Ontem',
     causes: { yes: 'com seu sim', routine: 'na rotina' },
+    help: 'ajuda',
     kinds: {
       noted: (title: string) => `Anotou ${title}`,
       dropped: (title: string) => `Apagou ${title}`,
@@ -3679,7 +3680,16 @@ const pt = {
       site: (title: string) => `Enviou em ${title}`,
       adjusted: (title: string) => `Mudou o ajuste ${title}`,
       learned: (title: string) => `Aprendeu: ${title}`,
+      helpEntered: () => 'Entrou para ajudar',
+      helpPace: () => 'Mudou o ritmo dos bots',
+      helpDefaults: () => 'Mudou o padrão dos bots',
+      helpDefaultsUndone: () => 'Desfez a mudança do padrão',
     } as Record<string, (title: string) => string>,
+  },
+  visit: {
+    title: 'Alguém está ajudando no servidor',
+    until: (time: string) => `até ${time}`,
+    end: 'Encerrar',
   },
   rules: {
     title: 'Regras para os bots',

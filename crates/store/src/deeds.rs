@@ -58,7 +58,9 @@ impl Back {
 pub struct Deed {
     /// The record it comes from and its name there.
     pub id: String,
-    pub agent_id: AgentId,
+    /// The bot that did it: none did what somebody helping with the server changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<AgentId>,
     pub at: i64,
     pub kind: String,
     pub title: String,
@@ -110,6 +112,10 @@ SELECT * FROM (
     WHERE owner = ?1 AND archived_at IS NULL AND origin <> 'imported'
         AND agent_id IS NOT NULL AND ifnull(agent_id = ?2, 1)
     ORDER BY at DESC LIMIT ?3)
+UNION ALL
+SELECT * FROM (
+    SELECT 'help:' || seq, NULL, at, kind, '', NULL, 'never'
+    FROM visit_deeds WHERE ?2 IS NULL ORDER BY at DESC LIMIT ?3)
 ORDER BY at DESC LIMIT ?3";
 
 impl Store {
@@ -134,6 +140,22 @@ impl Store {
                 done.at,
                 done.turn.map(|turn| turn.0)
             ])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Keeps what somebody helping with the server changed, which everybody of the house is told.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn keep_help(&self, kind: &'static str, at: i64) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "DELETE FROM visit_deeds WHERE at < ?1";
+            connection.prepare_cached(sql)?.execute([at - KEPT_FOR])?;
+            let sql = "INSERT INTO visit_deeds (kind, at) VALUES (?1, ?2)";
+            connection.prepare_cached(sql)?.execute(params![kind, at])?;
             Ok(())
         };
         self.writer.write(change).await

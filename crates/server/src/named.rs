@@ -498,6 +498,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Routines
         | Command::Rules
         | Command::KeptServers
+        | Command::EndVisit
         | Command::KeepServer { .. }
         | Command::ForgetServer { .. }
         | Command::SaveItem { .. }

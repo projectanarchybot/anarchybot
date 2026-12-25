@@ -21,6 +21,24 @@ pub(crate) fn allows(role: Role, command: &Command) -> bool {
                 | Command::Typing { .. }
                 | Command::Watching { .. }
         ),
+        // Looks after how the server works and reads nothing of anyone. What is not listed here
+        // is refused, and a test has `visitor.json` say which of the two each command is.
+        Role::Visitor => matches!(
+            command,
+            Command::Start { .. }
+                | Command::Settings
+                | Command::General(
+                    GeneralCommand::Read
+                        | GeneralCommand::SetPace { .. }
+                        | GeneralCommand::SetBotDefault { .. }
+                        | GeneralCommand::UndoBotDefault,
+                )
+                // Their own lists, which are empty, and which the page of settings asks for.
+                | Command::Rules
+                | Command::KeptServers
+                | Command::Watching { .. }
+                | Command::EndVisit
+        ),
         role => role >= least(command),
     }
 }
@@ -111,6 +129,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Shares
         // One's own list of other servers, which changes nothing of this one.
         | Command::KeptServers
+        // Anyone of the house may send away whoever is helping.
+        | Command::EndVisit
         | Command::KeepServer { .. }
         | Command::ForgetServer { .. } => Role::Viewer,
         // Giving orders to the team.
@@ -407,7 +427,7 @@ fn inside(command: &InsideCommand) -> Role {
 mod tests {
     use std::collections::{BTreeMap, HashSet};
 
-    use anyhow::Result;
+    use anyhow::{Context, Result};
     use serde_json::Value;
 
     use super::*;
@@ -415,6 +435,8 @@ mod tests {
     /// Every command as a tab writes it, under the least role that may ask it. The test of the
     /// socket reads the same file.
     const TABLE: &str = include_str!("roles.json");
+    /// Which of them a visit may ask. The test of the socket reads this one too.
+    const VISITOR: &str = include_str!("visitor.json");
 
     #[test]
     fn each_command_takes_its_role() -> Result<()> {
@@ -428,7 +450,32 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 381);
+        assert_eq!(kinds.len(), 382);
+        Ok(())
+    }
+
+    #[test]
+    fn what_a_visit_may_ask_is_decided_command_by_command() -> Result<()> {
+        let table: BTreeMap<Role, Vec<Value>> = serde_json::from_str(TABLE)?;
+        let decided: BTreeMap<&str, HashSet<String>> = serde_json::from_str(VISITOR)?;
+        let (may, refused) = (&decided["may"], &decided["refused"]);
+        let mut named = HashSet::new();
+        for written in table.values().flatten() {
+            let kind = written["type"].as_str().context("no type")?;
+            let command: Command = serde_json::from_value(written.clone())?;
+            assert_ne!(may.contains(kind), refused.contains(kind), "decide {kind}");
+            assert_eq!(
+                allows(Role::Visitor, &command),
+                may.contains(kind),
+                "{kind}"
+            );
+            named.insert(kind.to_owned());
+        }
+        let gone: Vec<_> = may
+            .union(refused)
+            .filter(|one| !named.contains(*one))
+            .collect();
+        assert!(gone.is_empty(), "no longer commands: {gone:?}");
         Ok(())
     }
 }

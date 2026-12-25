@@ -156,7 +156,7 @@ struct Follower {
 
 impl Follower {
     fn may_hear(&self, for_guests: bool) -> bool {
-        for_guests || self.who.role != Role::Guest
+        for_guests || !matches!(self.who.role, Role::Guest | Role::Visitor)
     }
 
     fn push(&self, frame: Utf8Bytes) {
@@ -473,6 +473,11 @@ impl Hub {
     /// Marked whenever the workspace may have changed.
     pub(crate) fn changes(&self) -> watch::Receiver<()> {
         self.changed.subscribe()
+    }
+
+    /// Has the workspaces read again, for what changes them and is not told by the core.
+    pub(crate) fn mark_changed(&self) {
+        self.changed.send_replace(());
     }
 
     pub(crate) fn items_rev(&self) -> u32 {
