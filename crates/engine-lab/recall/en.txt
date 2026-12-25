@@ -246,3 +246,113 @@ money-loan | did Nell pay me back?
 - | translate good night into Japanese
 - | how does a jet engine work?
 - | write a limerick about a walrus
+== messages by meaning
+# Written when looking by meaning was weighed, before anything was changed. What is asked is mostly
+# said in other words than what is kept.
+car-park | what do we pay to leave the car outside?
+bike | how do I get my two wheeler out of storage?
+partner-coffee | does Sam have dairy in a cuppa?
+partner-allergy | should I order the lobster for my other half?
+son-school | where does the boy have his classes?
+son-shoes | what size trainers for the lad?
+son-food | can I put fungi in Theo's risotto?
+daughter-violin | when does my little girl rehearse her instrument?
+daughter-glasses | has June had her eyes checked lately?
+mum | what town does my mother live in?
+mum-call | when do I usually phone my mother?
+mum-hip | is mum's operation healed by now?
+dad | what hobby keeps my father busy?
+sister | which city did Nell relocate to?
+sister-birthday | when does my sibling turn a year older?
+dog-walker | who takes the pup out midweek?
+home | what address do I give the delivery driver?
+home-meter | where do I read the power consumption?
+home-window | when will the glass be washed?
+home-paint | what colour is the corridor?
+home-broadband | who supplies our internet?
+studio | where do I teach?
+studio-hours | when is my working day with pupils?
+studio-pupil-lily | how should I get in touch with Lily's family?
+studio-books | where do the pupils buy their sheet music?
+studio-insurance | am I covered if a pupil trips and gets hurt?
+studio-dbs | a school wants proof I am safe around children, where is it?
+health-physio | when is my wrist treatment?
+money-bank | which bank holds my everyday money?
+money-card | what day does my credit bill get totted up?
+money-savings | how much goes aside for trips each month?
+travel-seat | where do I like to sit on a flight?
+travel-train | are our rail discounts still valid?
+# Mistyped.
+health-running | when do I go runing?
+chimney | book the chimny sweep
+alarm | the studio alrm company
+library | are the libary books due?
+printer | the printr needs ink
+metronome | where did I leave the metronom?
+allotment | when is the allotmnet rent due?
+gym | renew the lesiure centre membership
+# Short, or going on from the one before.
+son-doctor | and the doctor? | which school does Theo go to?
+dog-food | and his food? | who is the vet for Biscuit?
+partner-coffee | and Sam's? | how do I take my tea?
+daughter-party,p-party | and the party? | when is June's birthday?
+studio-hours | and the hours? | where is the studio?
+health-dentist | what about the dentist? | who is my doctor?
+# Pages.
+p-recital | what do I need to organise for the december concert?
+p-lessons | how should I start a child on the keyboard?
+p-bread | how long should the batter sit?
+p-cornwall | where are we staying by the sea?
+p-party | how many kids are invited?
+p-rates | what is the discount if they book many sessions?
+p-biscuit | how often should we walk the dog?
+p-theo | how many puffs when he struggles to breathe?
+p-mum | what exercise is good for mum now?
+p-garden | what do I do with the apple tree?
+p-boiler | the radiators are cold at the top, what do I do?
+p-move | what would we need to sort out to leave this house?
+# The request that has a skill.
+s-thanks | I got a lovely scarf from a parent, help me say thank you
+s-homework | Theo is stuck on fractions, can you help him without doing it
+s-recipe | make the pancake recipe enough for eight
+s-contract | what does this tenancy agreement actually commit me to?
+s-decide | I cannot choose between keeping the car and selling it
+s-day | I have so much on today, sort it into an order
+s-summary | boil this long email down for me
+s-translate | put this message into French
+s-poem | something rhyming for the card to my sister
+s-budget | are we spending too much this month?
+s-pet | is the dog overdue for anything?
+# Things said in passing that a note answers.
+partner-allergy | we are going to the oyster bar on Friday
+health-penicillin | the chemist offered me amoxicillin
+food-veg | shall I cook steak on a Tuesday?
+habit-short | your answers are getting long
+habit-read | the commute is really boring lately
+son-inhaler | Theo is going on a school hike
+school-pickup | I will be stuck in a meeting on Friday afternoon
+travel-dog | we are flying off for a week
+home-bins | the lorry is coming on Wednesday morning
+school-lunch | I baked almond cookies for the children's break
+# Nothing should come up.
+- | how much does a new violin cost?
+- | what is the history of the bicycle?
+- | how do dogs see colour?
+- | why is the sea salty?
+- | what is a mortgage?
+- | name a famous Italian opera
+- | how do bees make honey in general?
+- | what year did the moon landing happen?
+- | ok then
+- | cheers for that
+- | do it again as bullet points
+- | what do you know about volcanoes?
+- | how many calories are in a banana?
+- | who invented the telephone?
+- | explain relativity simply
+- | where does coffee come from?
+- | how long do goldfish live?
+- | how do I unblock a kitchen sink?
+- | who won the last world cup?
+- | what is the capital of Peru?
+- | can you recommend a sci fi novel?
