@@ -97,7 +97,6 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/122_faces.sql"),
     include_str!("../migrations/126_keep_awake.sql"),
     include_str!("../migrations/123_account_line.sql"),
-    include_str!("../migrations/129_server_name.sql"),
     include_str!("../migrations/085_mending.sql"),
     include_str!("../migrations/099_conversation_more.sql"),
     include_str!("../migrations/117_service_offers.sql"),
@@ -106,6 +105,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/118_local_programs.sql"),
     include_str!("../migrations/114_answer_reports.sql"),
     include_str!("../migrations/108_mail_tidy.sql"),
+    include_str!("../migrations/129_server_name.sql"),
 ];
 
 /// The version this program writes, which is how many steps there are.
