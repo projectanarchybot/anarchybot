@@ -532,12 +532,15 @@ impl Authority {
             .kill_on_drop(true)
             .spawn()?;
         let until = Instant::now() + PATIENCE;
-        while TcpStream::connect((Ipv4Addr::LOCALHOST, self.api))
-            .await
-            .is_err()
-        {
-            ensure!(Instant::now() < until, "Pebble did not start");
-            sleep(Duration::from_millis(50)).await;
+        // Pebble opens its two doors in no order, and the root is asked at the second.
+        for port in [self.api, self.management] {
+            while TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+                .await
+                .is_err()
+            {
+                ensure!(Instant::now() < until, "Pebble did not start");
+                sleep(Duration::from_millis(50)).await;
+            }
         }
         Ok(running)
     }
