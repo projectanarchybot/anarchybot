@@ -23,7 +23,7 @@ const ORIGIN: &str = "http://127.0.0.1:4317";
 
 struct Shop {
     /// The services of the store answer while it is kept.
-    mcp: FakeMcp,
+    _mcp: FakeMcp,
     team: Team,
     nina: AgentId,
 }
@@ -40,7 +40,11 @@ async fn shop() -> Result<Shop> {
             profile.autonomy = Autonomy::Act;
         })
         .await?;
-    Ok(Shop { mcp, team, nina })
+    Ok(Shop {
+        _mcp: mcp,
+        team,
+        nina,
+    })
 }
 
 fn changer(person: &PersonId) -> Changer<'_> {
