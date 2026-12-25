@@ -125,7 +125,7 @@ ${logo.map(dot).join('\n')}
 ]
 
 public let appLooks: [String: AppLook] = [
-${apps.map(({ key, icon, color }) => `  ${text(key)}: AppLook(icon: Icons.${id(icon)}, color: ${text(color)}),`).join('\n')}
+${apps.map(({ key, icon, color, group }) => `  ${text(key)}: AppLook(icon: Icons.${id(icon)}, color: ${text(color)}, group: ${text(group ?? '')}),`).join('\n')}
 ]
 `
 }
@@ -226,6 +226,7 @@ function reasons({ pt, en }) {
   const asked = [
     ['NSCameraUsageDescription', 'WHY_CAMERA', 'app_whyCamera'],
     ['NSLocalNetworkUsageDescription', 'WHY_LOCAL_NETWORK', 'app_whyLocalNetwork'],
+    ['NSMicrophoneUsageDescription', 'WHY_MICROPHONE', 'app_whyMicrophone'],
   ]
   const strings = (said) => asked.map(([key, , word]) => `${text(key)} = ${text(said[word].value)};`).join('\n') + '\n'
   return [

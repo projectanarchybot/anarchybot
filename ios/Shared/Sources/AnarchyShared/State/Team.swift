@@ -31,6 +31,8 @@ public enum BotState: String, Sendable {
 
 public struct TeamState: Sendable, Equatable {
     public var link = LinkState.connecting
+    /// The calls of whoever the app is: one that rings, and the one they are on anywhere.
+    public var phone = Phone()
     public var workspace: Workspace?
     public var home: Home?
     public var conversations: [String: Conversation] = [:]

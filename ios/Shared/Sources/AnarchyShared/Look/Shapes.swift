@@ -64,14 +64,16 @@ public struct MarkDot: Sendable {
     }
 }
 
-/// The icon and the named colour an app goes by.
+/// The icon and the named colour an app goes by, and the part of the list of apps it is shown in.
 public struct AppLook: Sendable {
     public var icon: Art
     public var color: String
+    public var group: String
 
-    public init(icon: Art, color: String) {
+    public init(icon: Art, color: String, group: String) {
         self.icon = icon
         self.color = color
+        self.group = group
     }
 }
 

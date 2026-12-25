@@ -4,15 +4,15 @@ import Testing
 
 @testable import AnarchyShared
 
-private func wire() throws -> String {
+private func source(_ file: String) throws -> String {
     var root = URL(fileURLWithPath: #filePath)
     for _ in 0..<5 { root.deleteLastPathComponent() }
-    return try String(contentsOf: root.appendingPathComponent("crates/server/src/wire.rs"), encoding: .utf8)
+    return try String(contentsOf: root.appendingPathComponent("crates/server/src/\(file)"), encoding: .utf8)
 }
 
-/// The variants of an enum of `wire.rs`, as they are named on the wire.
-private func variants(_ name: String) throws -> Set<String> {
-    let after = try #require(wire().components(separatedBy: " enum \(name)").dropFirst().first)
+/// The variants of an enum of the server, as they are named on the wire.
+private func variants(_ name: String, of file: String = "wire.rs") throws -> Set<String> {
+    let after = try #require(source(file).components(separatedBy: "enum \(name)").dropFirst().first)
     let body = try #require(
         after.components(separatedBy: "{\n").dropFirst().joined(separator: "{\n").components(separatedBy: "\n}").first)
     var found: Set<String> = []
@@ -33,6 +33,11 @@ private func variants(_ name: String) throws -> Set<String> {
 @Test func theServerStillSaysEveryEventTheAppReads() throws {
     let said = try variants("Notice").union(variants("Change"))
     #expect(eventsRead.filter { !said.contains($0) } == [])
+}
+
+@Test func theServerStillSaysEveryNewsOfACall() throws {
+    let said = try variants("News", of: "talking.rs")
+    #expect(callNewsRead.filter { !said.contains($0) } == [])
 }
 
 @Test func whatTheAppDoesNotKnowIsIgnored() {

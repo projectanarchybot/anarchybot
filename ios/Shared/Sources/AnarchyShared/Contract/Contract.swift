@@ -93,6 +93,8 @@ public struct Workspace: Codable, Sendable, Equatable {
     /// Another one means the things, or the events, are to be asked for again.
     @Lenient public var itemsRev: Int64 = 0
     @Lenient public var calendarRev: Int64 = 0
+    /// What a call needs is there.
+    @Lenient public var calls: Bool = false
 }
 
 public struct Step: Codable, Sendable, Equatable, Identifiable {

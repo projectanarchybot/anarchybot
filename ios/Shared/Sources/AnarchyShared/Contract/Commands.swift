@@ -6,7 +6,7 @@ import Foundation
 let commandsSent =
     [
         "start", "watching", "open", "older", "create", "send", "steer", "stop", "resume", "answer", "home", "addBot",
-    ] + pageCommandsSent
+    ] + pageCommandsSent + callCommandsSent
 
 public struct Command: Sendable, Equatable {
     public var type: String

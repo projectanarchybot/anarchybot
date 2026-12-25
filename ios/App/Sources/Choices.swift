@@ -18,6 +18,11 @@ final class Choices {
         didSet { kept.set(notices, forKey: "notices") }
     }
 
+    /// The calendars this device does not show.
+    var unshown = Set(UserDefaults.standard.stringArray(forKey: "unshown") ?? []) {
+        didSet { kept.set(unshown.sorted(), forKey: "unshown") }
+    }
+
     var language: String { chosenLanguage ?? Locale.preferredLanguages.first ?? "en" }
 
     /// A look the server asks this device to take.

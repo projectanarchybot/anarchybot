@@ -1,4 +1,5 @@
 // The one thing that lives as long as the app: the server it is in and what it knows of it.
+import AVFAudio
 import AnarchyShared
 import Foundation
 import Network
@@ -41,6 +42,11 @@ final class Graph {
     /// What a notice asked to see, until a screen takes it: a conversation, or nothing for the first screen.
     var asked: String??
 
+    /// The call this device is on, or that rings for it.
+    private(set) var call: LiveCall?
+    /// Why the last call of a conversation was not made.
+    var callProblem: (conversationId: String, text: String)?
+
     /// Whether the app is in front of the person.
     private(set) var visible = false
 
@@ -50,8 +56,12 @@ final class Graph {
     private var holds = 0
     private var seen: (() -> Void)?
     private let network = NWPathMonitor()
+    private let system = CallSystem()
+    /// The ring already shown, not to ring again while the server still says it.
+    private var rung: String?
 
     var words: any Words { AnarchyShared.words(for: choices.language) }
+    var pages: any PageWords { pageWords(for: choices.language) }
 
     private init() {
         network.pathUpdateHandler = { path in
@@ -105,6 +115,58 @@ final class Graph {
         let before = team
         team = state
         if !visible && choices.notices { Notices.tell(before, state, words) }
+        call?.follow(state.phone)
+        if call == nil, let ringing = state.phone.ringing, ringing.id != rung {
+            rung = ringing.id
+            make(ringing.conversationId, ringing.agentId, .ring(ringing.id))
+        }
+    }
+
+    /// Calls the bot of a conversation, or brings here the call of another device. The microphone is asked
+    /// for at this moment.
+    func ring(_ conversationId: String, _ agentId: String, from: CallFrom) async {
+        if let call {
+            if call.ringing { await answer() } else { call.minimized = false }
+            return
+        }
+        callProblem = nil
+        guard await AVAudioApplication.requestRecordPermission() else {
+            callProblem = (conversationId, words.app_noMicrophone)
+            return
+        }
+        guard team.link == .online else {
+            callProblem = (conversationId, words.call_failed)
+            return
+        }
+        make(conversationId, agentId, from)
+    }
+
+    /// Takes the call that rings, from a screen of the app.
+    func answer() async {
+        guard let call, call.ringing else { return }
+        guard await AVAudioApplication.requestRecordPermission() else {
+            callProblem = (call.conversationId, words.app_noMicrophone)
+            call.hangUp()
+            return
+        }
+        call.answer()
+    }
+
+    private func make(_ conversationId: String, _ agentId: String, _ from: CallFrom) {
+        guard call == nil, let session else { return }
+        // The link stays open while the call goes on, even with the app out of sight.
+        let letGo = hold()
+        let made = LiveCall(
+            session, conversationId: conversationId, agentId: agentId, from: from, language: choices.language,
+            system: system
+        ) { [weak self] failed in
+            letGo()
+            guard let self else { return }
+            call = nil
+            if failed { callProblem = (conversationId, words.call_failed) }
+        }
+        call = made
+        made.begin(name: team.agent(agentId).name)
     }
 
     /// Does something with the session, in its own actor, in the order asked.
@@ -177,6 +239,7 @@ final class Graph {
 
     func leave() {
         guard let before = session, let store else { return }
+        call?.hangUp()
         session = nil
         following?.cancel()
         team = TeamState()

@@ -166,3 +166,83 @@ private func joined(_ server: Server) async throws -> Session {
     _ = try await until(session, "refused") { $0.denied != nil && $0.writes.isEmpty }
     await session.stop()
 }
+
+/// What a call gave the speaker and what happened to it, kept for the test to look at.
+private final class Heard: Sounding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var sounds = 0
+    private var events: [CallEvent] = []
+
+    func mark(_: Int) {}
+    func hush() {}
+
+    func play(_: Data) {
+        lock.withLock { sounds += 1 }
+    }
+
+    func add(_ event: CallEvent) {
+        lock.withLock { events.append(event) }
+    }
+
+    var played: Bool { lock.withLock { sounds > 0 } }
+
+    func any(_ holds: (CallEvent) -> Bool) -> Bool {
+        lock.withLock { events.contains(where: holds) }
+    }
+
+    func news(_ kind: String) -> CallNews? {
+        lock.withLock {
+            events.reversed().lazy.compactMap { event -> CallNews? in
+                if case .news(let news) = event, news.news == kind { news } else { nil }
+            }.first
+        }
+    }
+}
+
+private func waited(_ what: String, _ holds: () -> Bool) async throws {
+    let end = ContinuousClock.now + patience
+    while !holds() {
+        guard ContinuousClock.now < end else { throw Unmet(what: what) }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+}
+
+/// 50 ms of a square wave, loud enough for the imitated voice to take it for speech.
+private let loud = Data(
+    (0..<heardPiece / 2).flatMap { at in
+        withUnsafeBytes(of: Int16(at / 20 % 2 == 0 ? 8000 : -8000).littleEndian, Array.init)
+    })
+
+@Test func aCallWithABotIsHeardAnsweredAndHungUp() async throws {
+    let session = try await joined(owner())
+    let install = Command(type: "voiceInstall", fields: ["english": .flag(false)])
+    #expect(await session.refusal(install) == nil)
+    _ = try await until(session, "with calls") { $0.workspace?.calls == true }
+    #expect(await session.addBot(name: "Tobias", does: "Atende", shape: "arch", color: "orange") == nil)
+    let had = try await until(session, "with Tobias") { $0.bots.contains { $0.name == "Tobias" } }
+    let bot = try #require(had.bots.first { $0.name == "Tobias" })
+    let talk = newId()
+    await session.create([bot.id], "echo oi", conversationId: talk)
+    _ = try await until(session, "answered") { $0.answer(talk) == "oi" }
+
+    let heard = Heard()
+    let line = await CallLine(session, speaker: heard)
+    let following = Task {
+        for await event in line.events { heard.add(event) }
+    }
+    await line.begin(.callStart(talk, language: "pt"))
+    try await waited("made") { heard.any { $0 == .made } }
+    _ = try await until(session, "on a call") { $0.phone.ongoing?.conversationId == talk }
+    try await waited("listening") { heard.news("state")?.state == "listening" }
+
+    for piece in Array(repeating: loud, count: 12) + Array(repeating: Data(count: heardPiece), count: 20) {
+        await line.heard(piece)
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    try await waited("understood") { heard.news("heard")?.text.contains("conta de luz") == true }
+    try await waited("spoken to") { heard.news("sentence") != nil && heard.played }
+
+    await line.leave()
+    _ = try await until(session, "hung up") { $0.phone.ongoing == nil }
+    await following.value
+}

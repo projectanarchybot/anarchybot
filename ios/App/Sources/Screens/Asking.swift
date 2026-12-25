@@ -70,7 +70,6 @@ private struct RequestCard: View {
     let approval: Approval
     let first: Bool
     let open: () -> Void
-    @State private var answer = Answer()
 
     var body: some View {
         let minutes = max(0, (approval.expiresAt - now()) / 60_000)
@@ -88,27 +87,55 @@ private struct RequestCard: View {
             }
             let what = approval.command ?? approval.target
             if !what.isEmpty { CommandBox(text: what) }
-            Failure(text: answer.failed)
-            HStack(spacing: 8) {
-                PillButton(text: words.requests_read, wide: true, action: open)
-                // Who only looks reads it in its conversation.
-                if !byHand.contains(approval.kind) && !graph.team.watches {
-                    let allow =
-                        approval.kind == "press" ? words.send : approval.kind == "step" ? words.goOn : words.authorize
-                    PillButton(text: allow, fill: .strong, wide: true) {
-                        answer.say("once", to: approval.id, graph: graph, words: words)
-                    }
-                    .disabled(answer.sent)
-                    .accessibilityIdentifier("allow")
-                }
+            // Away from its conversation, what reaches further only to who turned the advanced mode on.
+            Answers(graph: graph, approval: approval, forGood: graph.team.advanced, read: open)
+        }
+    }
+}
+
+/// Yes or no to a request, sent once.
+struct Answers: View {
+    @Environment(\.words) var words
+    let graph: Graph
+    let approval: Approval
+    var forGood = true
+    /// What the person adds to the step of a flow they let go on.
+    var added = ""
+    /// Only yes and no, in these words.
+    var pair: (yes: String, no: String)?
+    /// Away from its conversation: reading it there stands where refusing would.
+    var read: (() -> Void)?
+    @State var answer = Answer()
+
+    var body: some View {
+        let step = approval.kind == "step"
+        // Who only looks reads it in its conversation.
+        let may = !graph.team.watches
+        Failure(text: answer.failed)
+        HStack(spacing: 8) {
+            if let read {
+                PillButton(text: words.requests_read, wide: true, action: read)
+            } else if may {
+                choice(pair?.no ?? (step ? words.stopHere : words.refuse), "refuse", .outline)
+                    .accessibilityIdentifier("refuse")
             }
-            // Away from its conversation, only to who turned the advanced mode on.
-            if graph.team.advanced && !once.contains(approval.kind) && !graph.team.watches {
-                ForGood(approval: approval, sent: answer.sent) {
-                    answer.say($0, to: approval.id, graph: graph, words: words)
-                }
+            if may && !byHand.contains(approval.kind) {
+                let usual = approval.kind == "press" ? words.send : step ? words.goOn : words.authorize
+                choice(pair?.yes ?? usual, "once", .strong).accessibilityIdentifier("allow")
             }
         }
+        if may && forGood && pair == nil && !once.contains(approval.kind) {
+            ForGood(approval: approval, sent: answer.sent) { say($0) }
+        }
+    }
+
+    private func choice(_ text: String, _ value: String, _ fill: Fill) -> some View {
+        PillButton(text: text, fill: fill, wide: true) { say(value) }
+            .disabled(answer.sent)
+    }
+
+    private func say(_ value: String) {
+        answer.say(value, to: approval.id, adding: added, graph: graph, words: words)
     }
 }
 
@@ -137,7 +164,6 @@ struct ApprovalCard: View {
     let graph: Graph
     let name: String
     let approval: Approval
-    @State var answer = Answer()
     /// What the person adds to the step of a flow they let go on.
     @State var added = ""
 
@@ -151,37 +177,15 @@ struct ApprovalCard: View {
             }
             let what = approval.command ?? approval.target
             if !what.isEmpty { CommandBox(text: what) }
-            Failure(text: answer.failed)
             if let answered = approval.answer {
                 Text(words.answers[answered] ?? answered).letters().foregroundStyle(Tint.muted)
             } else {
                 if written.contains(approval.kind) {
                     Text(words.app_fillInBrowser).letters(Letters.s13).foregroundStyle(Tint.muted)
                 }
-                if !graph.team.watches {
-                    if step { PillField(hint: words.addForStep, text: $added) }
-                    HStack(spacing: 8) {
-                        choice(step ? words.stopHere : words.refuse, "refuse", .outline)
-                            .accessibilityIdentifier("refuse")
-                        if !byHand.contains(approval.kind) {
-                            choice(step ? words.goOn : words.authorize, "once", .strong)
-                                .accessibilityIdentifier("allow")
-                        }
-                    }
-                    if !once.contains(approval.kind) {
-                        ForGood(approval: approval, sent: answer.sent) { say($0) }
-                    }
-                }
+                if !graph.team.watches && step { PillField(hint: words.addForStep, text: $added) }
+                Answers(graph: graph, approval: approval, added: added)
             }
         }
-    }
-
-    private func choice(_ text: String, _ value: String, _ fill: Fill) -> some View {
-        PillButton(text: text, fill: fill, wide: true) { say(value) }
-            .disabled(answer.sent)
-    }
-
-    private func say(_ value: String) {
-        answer.say(value, to: approval.id, adding: added, graph: graph, words: words)
     }
 }

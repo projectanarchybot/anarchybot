@@ -1,6 +1,7 @@
 // The pieces every screen is made of, with the measures the web gives them on a phone (web/src/ui).
 import AnarchyShared
 import SwiftUI
+import UIKit
 
 /// The title of a screen or of a part of it, which VoiceOver jumps between.
 struct Title: View {
@@ -19,7 +20,12 @@ struct Title: View {
 
 enum Fill {
     case outline, strong, quiet
+    /// White, on what is black in both themes.
+    case light
 }
+
+/// The words on the white of what is black in both themes.
+let inkOnLight = Color(hex: 0x101214)
 
 /// As web/src/ui/Button.svelte: a pill, never smaller than the finger.
 struct PillButton: View {
@@ -41,7 +47,7 @@ struct PillButton: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 8)
                 .frame(maxWidth: wide ? .infinity : nil, minHeight: height)
-                .background(fill == .strong ? Tint.strong : fill == .outline ? Tint.panel : .clear, in: Capsule())
+                .background(back, in: Capsule())
                 .overlay { if fill == .outline { Capsule().strokeBorder(Tint.line) } }
                 .contentShape(Capsule())
         }
@@ -49,11 +55,21 @@ struct PillButton: View {
         .opacity(enabled ? 1 : 0.6)
     }
 
+    private var back: Color {
+        switch fill {
+        case .strong: Tint.strong
+        case .outline: Tint.panel
+        case .quiet: .clear
+        case .light: .white
+        }
+    }
+
     private var ink: Color {
         switch fill {
         case .strong: Tint.onStrong
         case .quiet: Tint.muted
         case .outline: Tint.ink
+        case .light: inkOnLight
         }
     }
 }
@@ -113,15 +129,17 @@ struct PillField: View {
     var lines = 1
     var leading: Art?
     var ring = Tint.outline
+    var keyboard = UIKeyboardType.default
+    /// A password, which is not shown.
+    var secret = false
 
     var body: some View {
         HStack(spacing: 10) {
             if let leading { Icon(art: leading, ink: Tint.muted, size: 16) }
-            TextField(
-                "", text: $text, prompt: Text(hint).foregroundStyle(Tint.muted),
-                axis: lines > 1 ? .vertical : .horizontal
-            )
-            .lineLimit(1...lines)
+            field
+            .keyboardType(keyboard)
+            .textInputAutocapitalization(secret || keyboard == .URL ? .never : nil)
+            .autocorrectionDisabled(secret || keyboard == .URL)
             .letters(Letters.s16)
             .tint(Tint.blue)
             .accessibilityLabel(asks ?? hint)
@@ -131,6 +149,17 @@ struct PillField: View {
         .frame(minHeight: 48)
         .boxed(radius: 24, edge: ring)
     }
+
+    @ViewBuilder
+    private var field: some View {
+        let prompt = Text(hint).foregroundStyle(Tint.muted)
+        if secret {
+            SecureField("", text: $text, prompt: prompt)
+        } else {
+            TextField("", text: $text, prompt: prompt, axis: lines > 1 ? .vertical : .horizontal)
+                .lineLimit(1...lines)
+        }
+    }
 }
 
 /// The bar on top of a screen that was opened from another.
@@ -139,11 +168,15 @@ struct Header<Actions: View>: View {
     @Environment(\.dismiss) var dismiss
     let title: String
     var under = ""
+    /// Where going back means something other than leaving the screen.
+    var back: (() -> Void)?
     @ViewBuilder var actions: Actions
 
     var body: some View {
         HStack(spacing: 4) {
-            IconButton(art: Icons.chevronLeft, label: words.back, size: 44, drawn: 22) { dismiss() }
+            IconButton(art: Icons.chevronLeft, label: words.back, size: 44, drawn: 22) {
+                if let back { back() } else { dismiss() }
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).letters(Letters.s16, .semibold).lineLimit(2).accessibilityAddTraits(.isHeader)
                 if !under.isEmpty { Text(under).letters(Letters.s13).foregroundStyle(Tint.muted).lineLimit(1) }
@@ -157,8 +190,8 @@ struct Header<Actions: View>: View {
 }
 
 extension Header where Actions == EmptyView {
-    init(title: String) {
-        self.init(title: title) { EmptyView() }
+    init(title: String, back: (() -> Void)? = nil) {
+        self.init(title: title, back: back) { EmptyView() }
     }
 }
 

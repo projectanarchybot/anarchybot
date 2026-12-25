@@ -31,6 +31,8 @@ public final class Session: Listener {
     /// The pages being read, each with how to ask it again when it was asked for meanwhile.
     private var asking: Set<String> = []
     private var again: [String: @TeamActor () -> Void] = [:]
+    /// The call this app is on, which is told what concerns it.
+    weak var call: CallLine?
 
     public private(set) var state = TeamState() {
         didSet {
@@ -220,6 +222,25 @@ public final class Session: Listener {
         return reply.error == nil ? nil : reply.reason
     }
 
+    /// Says a command of a call. Refused, it is not a thing the person wrote that was lost.
+    func say(_ command: Command, reply: @escaping (Reply) -> Void = { _ in }) {
+        link.tell(command, reply: reply)
+    }
+
+    /// Not now, to a call that rings: what it was about is told without it.
+    public func decline(_ ringId: String) {
+        say(.callDecline(ringId))
+    }
+
+    /// What the microphone takes. Without a connection it is dropped.
+    func microphone(_ samples: Data) {
+        link.sound(samples)
+    }
+
+    func sound(_ samples: Data) {
+        call?.sound(samples)
+    }
+
     /// Says a command and waits for what the server answers to it.
     func ask(_ command: Command) async -> Reply {
         await withCheckedContinuation { done in
@@ -271,7 +292,10 @@ public final class Session: Listener {
 
     func linked(_ now: LinkState) {
         state.link = now
+        // How the calls stand is said again by the next connection.
+        if now != .online { state.phone = Phone() }
         if now == .online { askHome() }
+        call?.linked(now)
     }
 
     func frame(_ frame: Frame) {
@@ -283,6 +307,10 @@ public final class Session: Listener {
             take(event, of: conversationId)
         case .look(let setting, let value):
             looked(setting, value)
+        case .call(let news):
+            call?.news(news)
+        case .phone(let phone):
+            state.phone = phone
         case .welcome, .reply:
             break
         }

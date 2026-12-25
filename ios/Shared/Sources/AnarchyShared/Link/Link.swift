@@ -37,6 +37,8 @@ protocol Listener: AnyObject {
     func taken(_ command: Command)
     /// The server did not take it: the screen already showed it.
     func refused(_ command: Command, reason: String)
+    /// What the bot says in a call.
+    func sound(_ samples: Data)
 }
 
 /// Where what the person wrote waits until the server takes it, to outlive the app.
@@ -143,6 +145,13 @@ final class Link {
         }
     }
 
+    /// What the microphone takes in a call. It is of now: without a connection nothing keeps it.
+    func sound(_ samples: Data) {
+        var frame = Data([microphoneFrame])
+        frame.append(samples)
+        socket?.send(.data(frame)) { _ in }
+    }
+
     func watching(_ conversationId: String?) {
         watched = conversationId
         writeWatched()
@@ -204,8 +213,13 @@ final class Link {
         guard task === socket else { return }
         switch result {
         case .success(let message):
-            if case .string(let text) = message, let frame = decodeFrame(Data(text.utf8)) {
-                receive(frame)
+            switch message {
+            case .string(let text):
+                if let frame = decodeFrame(Data(text.utf8)) { receive(frame) }
+            case .data(let data):
+                if data.first == speechFrame { listener?.sound(Data(data.dropFirst())) }
+            @unknown default:
+                break
             }
             listen(task)
         case .failure:
@@ -254,7 +268,7 @@ final class Link {
             } else if let seq {
                 shown.updateValue(seq, forKey: conversationId)
             }
-        case .look:
+        case .look, .call, .phone:
             break
         }
         listener?.frame(frame)
