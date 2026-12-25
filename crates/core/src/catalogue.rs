@@ -25,6 +25,11 @@ pub(crate) struct Service {
     pub(crate) name: String,
     pub(crate) address: String,
     pub(crate) enters: Enters,
+    /// What it is for, by one word.
+    pub(crate) subject: String,
+    /// Only for who makes programs.
+    #[serde(default)]
+    pub(crate) dev: bool,
     /// Money moves through it: in doubt, its tools are asked.
     #[serde(default)]
     pub(crate) money: bool,
@@ -44,6 +49,10 @@ static SERVICES: LazyLock<Vec<Service>> = LazyLock::new(|| {
         .map(|table| table.services)
         .unwrap_or_default()
 });
+
+pub(crate) fn services() -> impl Iterator<Item = &'static Service> + Clone {
+    SERVICES.iter()
+}
 
 pub(crate) fn service(key: &str) -> Option<&'static Service> {
     SERVICES.iter().find(|service| service.key == key)

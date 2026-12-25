@@ -21,6 +21,8 @@
   const madeFiles = lazy(() => import('./MadeFiles.svelte'))
   // Only where a form opened by a link brought something.
   const formCard = lazy(() => import('./FormCard.svelte'))
+  // Only under an answer that offers to link a service.
+  const serviceOffer = lazy(() => import('../shop/open').then((shop) => shop.openOffer()))
   /** Characters under which no answer is folded, so that nothing is downloaded to say so. */
   const SHORT = 600
   /** The box of what a person said, which a message that did not go wears too. */
@@ -230,6 +232,9 @@
           {/await}
         {/key}
       {/if}
+      {#each conversation.beside.serviceOffers?.filter((one) => one.messageId === message.id) ?? [] as offered (offered.service)}
+        {#await serviceOffer() then { default: ServiceOfferCard }}<ServiceOfferCard {conversation} offer={offered} />{/await}
+      {/each}
       {#if ended !== undefined && !message.open}
         {#await loadHappened() then { Happened }}<Happened icon="alarmClock" text={words.inside.routineDone} strong={ended} />{/await}
       {/if}

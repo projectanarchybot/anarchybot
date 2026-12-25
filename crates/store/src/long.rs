@@ -5,8 +5,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, MessageId, ModelChange, NewMessage,
-    PersonId, Scheduled, Store, StoreError, Trip, attachments, conversations, conversing,
-    favourites::favourites, model_changes, pins, scheduled::scheduled, turns::enqueue,
+    PersonId, Scheduled, ServiceOffer, Store, StoreError, Trip, attachments, conversations,
+    conversing, favourites::favourites, model_changes, pins, scheduled::scheduled, service_offers,
+    turns::enqueue,
 };
 
 /// Where a person stopped in a conversation that rested.
@@ -38,6 +39,8 @@ pub struct LongView {
     pub favourites: Vec<MessageId>,
     /// What this person keeps for later here.
     pub scheduled: Vec<Scheduled>,
+    /// The services offered to this person to link.
+    pub service_offers: Vec<ServiceOffer>,
 }
 
 /// A place of a conversation one can jump to: what the person wrote after a pause.
@@ -99,6 +102,7 @@ impl Store {
                 model_changes: model_changes::of(connection, &conversation_id)?,
                 favourites: favourites(connection, &conversation_id, &person)?,
                 scheduled: scheduled(connection, &conversation_id, &person)?,
+                service_offers: service_offers::waiting(connection, &conversation_id, &person)?,
             })
         })
         .await

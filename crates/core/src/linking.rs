@@ -122,6 +122,9 @@ impl Core {
             Ok(LinkOutcome::Unwelcome) | Err(_) if made => self.drop_connector(id).await?,
             _ => {}
         }
+        if let Ok(LinkOutcome::Ready { id }) = &linked {
+            self.inner.service_linked(id).await;
+        }
         linked
     }
 

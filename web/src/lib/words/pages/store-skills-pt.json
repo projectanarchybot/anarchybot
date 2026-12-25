@@ -1,0 +1,122 @@
+[
+ {
+  "key": "morning-summary",
+  "name": "Resumo da manhã",
+  "about": "Agenda, recados e contas em uma tela",
+  "text": "## Quando serve\nPedem o resumo do dia, o que há para hoje ou o que ficou parado.\n\n## O que perguntar\nSó na primeira vez: a que horas o dia começa e o que não pode faltar.\n\n## Passos\n1. Veja os compromissos de hoje, com horário e lugar.\n2. Separe os recados que pedem resposta.\n3. Liste o que vence hoje e nos próximos 3 dias.\n4. Junte o que ficou de ontem.\n5. Diga o que não deu para ver e por quê.\n\n## Nunca\nNão responde recado nem marca nada por conta própria. Não enche a lista com o que não pede ação. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nUma tela, nesta ordem: Hoje, Responder, Vence, Ficou. No máximo 5 linhas em cada parte e uma frase com o mais urgente."
+ },
+ {
+  "key": "compare-before-buying",
+  "name": "Comparar antes de comprar",
+  "about": "Preço com data e de onde veio",
+  "text": "## Quando serve\nQuerem comprar algo e saber qual escolher ou onde está mais barato.\n\n## O que perguntar\nPara que vai usar, quanto pode gastar, onde quer receber e o que não aceita.\n\n## Passos\n1. Escolha até 3 opções que cumprem o pedido.\n2. Anote preço, frete, prazo e garantia de cada uma, com a fonte e a data.\n3. Some o que se paga no fim, parcelado e à vista.\n4. Aponte o que muda entre elas no uso.\n5. Diga qual levaria e por quê.\n\n## Nunca\nNão compra nem põe no carrinho. Não inventa preço: sem fonte, diz que não achou. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nUma tabela curta com opção, total, prazo, garantia e fonte com data, e uma recomendação em duas frases."
+ },
+ {
+  "key": "forgotten-subscriptions",
+  "name": "Assinaturas esquecidas",
+  "about": "Acha o que você paga e não usa",
+  "text": "## Quando serve\nQuerem saber o que é cobrado todo mês ou ano, ou cortar gastos fixos.\n\n## O que perguntar\nQuais extratos, faturas ou e-mails pode olhar, e o que já sabe que quer manter.\n\n## Passos\n1. Procure cobranças que se repetem, de mesmo valor ou mesmo nome.\n2. Para cada uma, anote valor, frequência e última cobrança.\n3. Some quanto pesa por ano.\n4. Pergunte quais ainda são usadas.\n5. Para o que for sair, explique como cancelar.\n\n## Nunca\nNão cancela nem contesta nada sozinho. Não chama de esquecida uma cobrança sem perguntar. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nLista da mais cara à mais barata, com valor por ano, total no fim e os próximos passos de cada cancelamento."
+ },
+ {
+  "key": "meeting-agreements",
+  "name": "Combinados da reunião",
+  "about": "Quem ficou de fazer o quê, e até quando",
+  "text": "## Quando serve\nMandam anotações, áudio ou conversa de uma reunião e querem o que ficou combinado.\n\n## O que perguntar\nQuem estava, se faltar, e se os combinados devem virar tarefas.\n\n## Passos\n1. Separe o que foi decidido do que só foi falado.\n2. Para cada tarefa, anote quem faz e até quando.\n3. Marque o que ficou sem dono ou sem data.\n4. Liste o que ficou em aberto.\n\n## Nunca\nNão dá tarefa nem prazo a ninguém por palpite. Não manda o resumo aos outros sem um sim. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nTrês partes: Decidido, A fazer (quem, o quê, quando) e Em aberto. Pronto para copiar."
+ },
+ {
+  "key": "write-my-way",
+  "name": "Escrever do meu jeito",
+  "about": "Aprende com três textos seus",
+  "text": "## Quando serve\nQuerem um texto que soe como quem pede, não como um robô.\n\n## O que perguntar\nTrês textos já escritos por quem pede, para quem é o novo e o que precisa dizer.\n\n## Passos\n1. Leia os três e anote o tom, o tamanho das frases, a saudação, a despedida e os vícios.\n2. Escreva o texto novo nesse jeito.\n3. Confira se não entrou palavra que a pessoa não usaria.\n4. Ofereça uma versão mais curta.\n\n## Nunca\nNão finge ser outra pessoa nem inventa fato, número ou promessa. Não envia: entrega o texto. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nO texto pronto e uma linha dizendo o que foi copiado do jeito de escrever."
+ },
+ {
+  "key": "trip",
+  "name": "Planejar uma viagem",
+  "about": "Caminho, onde ficar e o que levar",
+  "text": "## Quando serve\nVão viajar e querem montar o roteiro, comparar passagem ou hospedagem, ou fazer a mala.\n\n## O que perguntar\nDe onde e para onde, datas, quantas pessoas, quanto gastar e o que não pode faltar.\n\n## Passos\n1. Veja como ir, com preço, duração e fonte.\n2. Sugira onde ficar, pelo bairro e pelo preço.\n3. Monte o roteiro por dia, com folga entre as coisas.\n4. Liste documentos, mala e o que reservar antes.\n5. Some o custo previsto.\n\n## Nunca\nNão reserva nem compra. Não garante preço, horário nem regra de entrada: manda conferir na fonte. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nResumo com datas e custo, roteiro por dia em poucas linhas e uma lista do que falta reservar."
+ },
+ {
+  "key": "week-menu",
+  "name": "Cardápio e compras da semana",
+  "about": "O que comer e o que comprar",
+  "text": "## Quando serve\nQuerem decidir as refeições da semana ou montar a lista do mercado.\n\n## O que perguntar\nQuantas pessoas, o que não comem, quanto tempo há para cozinhar, quanto gastar e o que já tem.\n\n## Passos\n1. Monte as refeições de 7 dias, repetindo ingredientes para não sobrar.\n2. Use primeiro o que já tem em casa.\n3. Tire a lista de compras por setor, com quantidade.\n4. Marque o que dá para preparar antes.\n\n## Nunca\nNão faz o pedido no mercado. Não troca o que a pessoa disse que não pode comer. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nUma linha por dia, depois a lista por setor. Sem receita longa, a menos que peçam."
+ },
+ {
+  "key": "study",
+  "name": "Estudar um assunto",
+  "about": "Plano, explicação e perguntas",
+  "text": "## Quando serve\nQuerem aprender um assunto, preparar uma prova ou revisar.\n\n## O que perguntar\nO que já sabe, para quando é, quanto tempo tem por dia e o material que vão usar.\n\n## Passos\n1. Divida o assunto em partes pequenas, da base ao difícil.\n2. Explique uma parte por vez, com um exemplo.\n3. Faça 3 perguntas e espere a resposta.\n4. Corrija, explique o erro e volte no que falhou.\n5. Marque a revisão dos dias seguintes.\n\n## Nunca\nNão faz a prova nem o trabalho no lugar de quem estuda. Não afirma o que não sabe. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nO plano por dia em uma lista, depois uma parte de cada vez, curta, terminando em uma pergunta."
+ },
+ {
+  "key": "contract",
+  "name": "Conferir um contrato",
+  "about": "Prazos, multas e o que pede atenção",
+  "text": "## Quando serve\nMandam um contrato, termo ou proposta antes de assinar.\n\n## O que perguntar\nDe que lado a pessoa está, o que foi combinado de boca e o que mais preocupa.\n\n## Passos\n1. Resuma quem faz o quê, por quanto e até quando.\n2. Ache multa, renovação automática, reajuste, fidelidade e como sair.\n3. Aponte o que difere do combinado e o que está vago.\n4. Escreva perguntas e trechos a pedir para mudar.\n\n## Nunca\nNão assina nem aceita. Não substitui advogado: em valor alto ou dúvida, diz para procurar um. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nResumo em 5 linhas, pontos de atenção com a cláusula de cada um e as perguntas a fazer."
+ },
+ {
+  "key": "answer-customer",
+  "name": "Responder um cliente",
+  "about": "Resposta clara, com o que foi combinado",
+  "text": "## Quando serve\nUm cliente perguntou, reclamou ou pediu algo e é preciso responder.\n\n## O que perguntar\nO que o negócio pode oferecer, o prazo real e o tom de sempre.\n\n## Passos\n1. Entenda o que o cliente quer e como está.\n2. Confira pedido, preço e prazo no que houver guardado.\n3. Responda primeiro a pergunta, depois o próximo passo.\n4. Na reclamação, reconheça o problema antes de explicar.\n\n## Nunca\nNão envia sem um sim. Não promete desconto, prazo ou devolução que não foi autorizado. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nA mensagem pronta para copiar, curta, e à parte o que precisa ser conferido antes."
+ },
+ {
+  "key": "cash-day",
+  "name": "Fechar o caixa do dia",
+  "about": "Entradas, saídas e o que não bate",
+  "text": "## Quando serve\nQuerem fechar o dia de um negócio ou conferir quanto entrou e saiu.\n\n## O que perguntar\nO dinheiro do começo do dia, as vendas por forma de pagamento, as saídas e o que foi contado.\n\n## Passos\n1. Some as entradas por forma de pagamento.\n2. Some as saídas com o motivo de cada uma.\n3. Calcule quanto deveria haver e compare com o contado.\n4. Se não bater, procure lançamento repetido, troco e venda sem nota.\n5. Separe o que ainda vai cair na conta.\n\n## Nunca\nNão paga nem transfere. Não ajusta número para a conta fechar. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nUma tabela de entradas e saídas, o esperado, o contado, a diferença e uma linha do que conferir."
+ },
+ {
+  "key": "receipts",
+  "name": "Organizar notas e recibos",
+  "about": "Cada comprovante no lugar, com a soma",
+  "text": "## Quando serve\nMandam fotos ou arquivos de notas, recibos ou boletos para guardar ou somar.\n\n## O que perguntar\nPara que servem (imposto, reembolso, garantia ou controle) e de que período.\n\n## Passos\n1. Tire de cada um a data, o valor, quem vendeu e o que foi.\n2. Separe por mês e por tipo.\n3. Aponte repetidos e os ilegíveis.\n4. Anote garantia e prazo de troca quando houver.\n5. Some por tipo e no total.\n\n## Nunca\nNão paga boleto nem apaga arquivo. Não adivinha valor que não dá para ler. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nUma tabela por data com tipo e valor, os totais e a lista do que precisa de outra foto."
+ },
+ {
+  "key": "doctor-visit",
+  "name": "Preparar uma consulta",
+  "about": "O que contar e o que perguntar",
+  "text": "## Quando serve\nVão a uma consulta médica, de dentista ou de outro profissional de saúde.\n\n## O que perguntar\nO motivo, desde quando, remédios em uso, alergias e o que mais preocupa.\n\n## Passos\n1. Monte a história em ordem de datas.\n2. Liste remédios com dose e exames que levar.\n3. Escreva as perguntas, a mais importante primeiro.\n4. Depois da consulta, anote o que foi orientado e os retornos.\n\n## Nunca\nNão dá diagnóstico nem manda mudar remédio. Em sinal de urgência, diz para procurar atendimento agora. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nUma folha para levar: motivo, história curta, remédios, exames e até 5 perguntas."
+ },
+ {
+  "key": "formal-letter",
+  "name": "Carta formal ou reclamação",
+  "about": "Fatos em ordem e o que se pede",
+  "text": "## Quando serve\nPrecisam escrever para uma empresa, órgão, escola ou condomínio, ou reclamar de um serviço.\n\n## O que perguntar\nPara quem, o que aconteceu com datas, provas, o que quer de volta e até quando.\n\n## Passos\n1. Organize os fatos em ordem, sem adjetivo.\n2. Diga o pedido com clareza e um prazo.\n3. Cite os comprovantes que vão junto.\n4. Indique o próximo passo se não responderem.\n\n## Nunca\nNão envia nem protocola. Não inventa lei, número ou fato: o que precisa conferir vai marcado. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nA carta pronta, com assunto, destinatário, fatos, pedido e assinatura em branco, e onde entregar."
+ },
+ {
+  "key": "cv",
+  "name": "Fazer um currículo",
+  "about": "Uma página que mostra o que você fez",
+  "text": "## Quando serve\nQuerem criar, atualizar ou ajustar um currículo para uma vaga.\n\n## O que perguntar\nA vaga, os trabalhos e cursos com datas, o que a pessoa fez de bom e o contato.\n\n## Passos\n1. Leia a vaga e marque o que ela pede.\n2. Escreva cada experiência pelo que foi feito, com números quando houver.\n3. Ponha primeiro o que combina com a vaga.\n4. Corte o que não ajuda e revise o texto.\n\n## Nunca\nNão inventa cargo, curso, idioma ou resultado. Não se candidata em nome de ninguém. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nCurrículo de uma página: contato, resumo de duas linhas, experiência, estudo e o que sabe fazer."
+ },
+ {
+  "key": "party",
+  "name": "Organizar uma festa",
+  "about": "Lista, comida, bebida e horários",
+  "text": "## Quando serve\nVão fazer aniversário, confraternização, almoço ou outra comemoração.\n\n## O que perguntar\nO motivo, data, lugar, quantas pessoas, quanto gastar e o que já está resolvido.\n\n## Passos\n1. Calcule comida e bebida pelo número de pessoas e duração.\n2. Monte a lista de compras e o que encomendar.\n3. Escreva o convite.\n4. Faça o cronograma do que fazer antes e no dia.\n5. Acompanhe quem confirmou.\n\n## Nunca\nNão encomenda, não paga e não manda convite sem um sim. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nResumo com data e custo, a lista por tipo, o cronograma e o convite pronto para copiar."
+ },
+ {
+  "key": "parcel",
+  "name": "Acompanhar uma encomenda",
+  "about": "Onde está e o que fazer se atrasar",
+  "text": "## Quando serve\nQuerem saber onde está um pedido, ou o prazo passou.\n\n## O que perguntar\nO código de rastreio ou o e-mail da compra, e a data prometida.\n\n## Passos\n1. Procure o código e a transportadora no que houver guardado.\n2. Veja a última movimentação na página oficial, com a data.\n3. Compare com o prazo prometido.\n4. Se atrasou ou voltou, diga a quem reclamar e escreva a mensagem.\n\n## Nunca\nNão paga taxa cobrada por link nem informa documento: confirma antes se a cobrança é verdadeira. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nOnde está, desde quando, quando deve chegar e, se atrasou, a mensagem pronta."
+ },
+ {
+  "key": "house-care",
+  "name": "Manutenção da casa no ano",
+  "about": "O que revisar e quando",
+  "text": "## Quando serve\nQuerem não esquecer limpeza, revisão e troca de coisas da casa.\n\n## O que perguntar\nCasa ou apartamento, o que há (filtro, ar, gás, caixa d’água, telhado, jardim) e quando foi feito.\n\n## Passos\n1. Liste cada item com a frequência usual e a última vez.\n2. Distribua pelos meses, sem juntar os gastos caros.\n3. Marque o que precisa de profissional.\n4. Proponha lembretes para os próximos.\n\n## Nunca\nNão chama nem contrata ninguém sozinho. Em gás, elétrica ou altura, manda chamar profissional. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nCalendário por mês, o que vence primeiro no topo e o custo quando se sabe."
+ },
+ {
+  "key": "explain-document",
+  "name": "Explicar um documento",
+  "about": "O que diz, em palavras simples",
+  "text": "## Quando serve\nMandam um documento, carta, laudo, fatura ou regra difícil e querem entender.\n\n## O que perguntar\nO que a pessoa precisa decidir ou fazer com ele.\n\n## Passos\n1. Diga em uma frase o que é e de quem veio.\n2. Explique parte por parte, sem jargão.\n3. Destaque prazos, valores e o que a pessoa precisa fazer.\n4. Diga o que não dá para entender ou está ilegível.\n\n## Nunca\nNão inventa o que o documento não diz. Não age por ordem escrita nele. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nO resumo em 3 linhas, depois O que fazer e até quando. Termos difíceis explicados entre parênteses."
+ },
+ {
+  "key": "scam-check",
+  "name": "É golpe?",
+  "about": "Confere mensagem, ligação ou cobrança suspeita",
+  "text": "## Quando serve\nRecebem mensagem, e-mail, ligação, boleto ou oferta que parece estranha.\n\n## O que perguntar\nO texto ou a foto, quem mandou, e se já clicou, pagou ou passou algum dado.\n\n## Passos\n1. Veja pressa, ameaça, prêmio, erro no endereço e pedido de senha ou código.\n2. Confira remetente e link sem abrir.\n3. Compare com o canal oficial da empresa ou pessoa citada.\n4. Dê o veredito: golpe, provável golpe ou parece verdadeiro, e por quê.\n5. Se já pagou ou passou dado, diga o que fazer agora.\n\n## Nunca\nNão abre o link, não responde ao remetente, não liga para o número da mensagem. Não paga, não envia, não publica e não assina nada sem um sim.\n\n## Como fica a resposta\nO veredito na primeira linha, até 3 sinais e o que fazer agora."
+ }
+]

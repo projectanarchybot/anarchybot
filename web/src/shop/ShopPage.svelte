@@ -15,6 +15,8 @@
   import SectionPage from '../SectionPage.svelte'
   import ConnectorDialog from '../settings/ConnectorDialog.svelte'
   import { SKILL_ICONS } from '../skills/drafts'
+  import { keptOf, storeSkills, type StoreSkill } from '../skills/store'
+  import StoreSkills from '../skills/StoreSkills.svelte'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
   import BrandMark from '../ui/BrandMark.svelte'
@@ -48,6 +50,10 @@
   let chip = $state<'all' | 'linked' | 'brazil' | Subject>('all')
   let subject = $state<'all' | ReadySubject>('all')
   let skills = $state.raw<SkillCard[]>([])
+  let ours = $state.raw<StoreSkill[]>([])
+  void storeSkills().then((list) => (ours = list))
+  /** Those the house made or the bots learned: what came from the store is shown with it. */
+  const here = $derived(skills.filter((skill) => !ours.some((one) => keptOf(one, [skill]))))
   let opened = $state.raw<ReadyCardData>()
   let openedService = $state.raw<Service>()
   /** A service being added by hand, or by its key. */
@@ -110,8 +116,9 @@
     if (!wanted) return
     const cards = shelf.cards.filter((card) => textMatches(card.title, card.detail))
     const services = visible.filter((service) => matches(service, wanted))
-    const abilities = skills.filter((skill) => textMatches(skill.name, skill.about))
-    return { cards, services, abilities, count: cards.length + services.length + abilities.length }
+    const abilities = here.filter((skill) => textMatches(skill.name, skill.about))
+    const stored = ours.filter((skill) => textMatches(skill.name, skill.about))
+    return { cards, services, abilities, stored, count: cards.length + services.length + abilities.length + stored.length }
   })
 
   const chips = $derived(
@@ -246,6 +253,9 @@
           {@render abilities(found.abilities)}
         </section>
       {/if}
+      {#if found.stored.length > 0}
+        <StoreSkills list={found.stored} kept={skills} whole />
+      {/if}
       {#if found.count === 0}<p class="text-muted">{r.none}</p>{/if}
     {:else if view === 'services'}
       <Segmented label={s.chips} apart options={chips} bind:value={chip} />
@@ -276,11 +286,12 @@
       {/if}
     {:else if view === 'skills'}
       {@render head(s.here)}
-      {#if skills.length > 0}
-        {@render abilities(skills)}
+      {#if here.length > 0}
+        {@render abilities(here)}
       {:else}
         <p class="text-muted">{s.noSkills}</p>
       {/if}
+      <StoreSkills list={ours} kept={skills} />
     {:else}
       <div class="grid gap-3.5 min-[1100px]:grid-cols-[minmax(0,1fr)_330px]">
         {#if highlight}

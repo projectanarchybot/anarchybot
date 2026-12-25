@@ -21,14 +21,14 @@ use super::{
 
 const ORIGIN: &str = "http://127.0.0.1:4317";
 
-struct Shop {
+pub(super) struct Shop {
     /// The services of the store answer while it is kept.
     _mcp: FakeMcp,
-    team: Team,
-    nina: AgentId,
+    pub(super) team: Team,
+    pub(super) nina: AgentId,
 }
 
-async fn shop() -> Result<Shop> {
+pub(super) async fn shop() -> Result<Shop> {
     let mcp = FakeMcp::start().await?;
     let address = mcp.address("marked");
     let team = Team::start_with(fake(), 4, |settings| {
@@ -224,17 +224,28 @@ async fn enter(team: &Team, server: &FakeSignIn, browser: &BrowserId) -> Result<
     let LinkOutcome::Visit { id, state, .. } = linked else {
         bail!("{linked:?}");
     };
-    let (address, nonce) = team.core.sign_in_page(&state, browser).context("no page")?;
+    allow(team, server, browser, &state).await?;
+    Ok(id)
+}
+
+/// The page of a service opened and allowed, and the way back.
+pub(super) async fn allow(
+    team: &Team,
+    server: &FakeSignIn,
+    browser: &BrowserId,
+    state: &str,
+) -> Result<()> {
+    let (address, nonce) = team.core.sign_in_page(state, browser).context("no page")?;
     let back = server.approve(&address)?;
     let returned = Returned::read(&back).context("no state")?;
     team.core
         .finish_sign_in(returned, Holder::Nonce(&nonce))
         .await?;
-    Ok(id)
+    Ok(())
 }
 
-#[tokio::test]
-async fn a_service_is_given_up_entered_ended_entered_again_and_unlinked() -> Result<()> {
+/// A store whose services are entered by their page, with a bot and the browser of the owner.
+pub(super) async fn by_page() -> Result<(FakeSignIn, Team, AgentId, BrowserId)> {
     let server = FakeSignIn::start().await?;
     let address = server.address();
     let team = Team::start_with(fake(), 4, |settings| {
@@ -243,6 +254,12 @@ async fn a_service_is_given_up_entered_ended_entered_again_and_unlinked() -> Res
     .await?;
     let nina = team.agent("Nina", Engine::Claude).await?;
     let browser = team.core.add_browser([7; 32], "test".to_owned()).await?;
+    Ok((server, team, nina, browser))
+}
+
+#[tokio::test]
+async fn a_service_is_given_up_entered_ended_entered_again_and_unlinked() -> Result<()> {
+    let (server, team, nina, browser) = by_page().await?;
     let owner = PersonId::owner();
 
     // Given up: the page was never allowed, and nothing is left once unlinked.

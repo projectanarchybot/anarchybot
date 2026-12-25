@@ -1,7 +1,8 @@
 use anarchy_store::{
     Adjustment, AgentId, AgentTurn, AnswerTimes, Approval, Arrangement, Attachment, Background,
     BrowserId, Call, Card, Chosen, ConversationId, Failure, FailureKind, Meeting, Message,
-    MessageId, ModelChange, PersonId, Reaction, Scheduled, Step, StepKind, Trip, TurnState,
+    MessageId, ModelChange, PersonId, Reaction, Scheduled, ServiceOffer, Step, StepKind, Trip,
+    TurnState,
 };
 
 use crate::{AlarmAsked, Changes, Offer, Phone};
@@ -68,6 +69,12 @@ pub enum Event {
         conversation_id: ConversationId,
         message_id: MessageId,
         offer: Offer,
+    },
+    /// The services offered to a person to link, as they wait in a conversation now.
+    ServiceOffers {
+        conversation_id: ConversationId,
+        person_id: PersonId,
+        offers: Vec<ServiceOffer>,
     },
     /// The conversation has another name.
     Title {

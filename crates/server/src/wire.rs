@@ -32,10 +32,10 @@ use anarchy_store::{
     PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName, Persona,
     PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId,
     QueueChange, Quiet, Quote, Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule,
-    RunBack, RunEntry, Scheduled, SecretId, ServiceLevel, Shape, Share, ShelfChange, ShownSource,
-    Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding, SkillId,
-    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork, TidyEvery,
-    Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
+    RunBack, RunEntry, Scheduled, SecretId, ServiceLevel, ServiceOffer, Shape, Share, ShelfChange,
+    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding,
+    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork,
+    TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -156,6 +156,12 @@ pub(crate) enum Command {
     /// The places of a conversation one can jump to.
     Topics {
         conversation_id: ConversationId,
+    },
+    /// What the person said of the service offered under an answer: linking it, or not now.
+    AnswerServiceOffer {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        link: bool,
     },
     /// The message offered apart is answered where it was written.
     KeepHere {
@@ -2863,6 +2869,9 @@ pub(crate) struct Conversation {
     /// The pinned messages, the latest said first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) pins: Vec<MessageId>,
+    /// The services offered to the person to link.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) service_offers: Vec<ServiceOffer>,
     /// The conversation is of who is told, who may then take away anything said in it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) owned: bool,
@@ -3139,6 +3148,12 @@ pub(crate) enum Change {
         #[serde(skip_serializing_if = "Option::is_none")]
         by: Option<PersonId>,
     },
+    /// The services offered to one person, as they wait in a conversation now.
+    ServiceOffers {
+        conversation_id: ConversationId,
+        person_id: PersonId,
+        offers: Vec<ServiceOffer>,
+    },
     Title {
         conversation_id: ConversationId,
         title: String,
@@ -3414,6 +3429,18 @@ impl Change {
                     },
                 )
             }
+            Event::ServiceOffers {
+                conversation_id,
+                person_id,
+                offers,
+            } => (
+                conversation_id.clone(),
+                Self::ServiceOffers {
+                    conversation_id,
+                    person_id,
+                    offers,
+                },
+            ),
             Event::Title {
                 conversation_id,
                 title,

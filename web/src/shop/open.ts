@@ -6,3 +6,9 @@ export async function openShop() {
   const [page] = await Promise.all([import('./ShopPage.svelte'), speakReady(), speakShop()])
   return page
 }
+
+/** The card of a service a bot offers in a conversation. */
+export async function openOffer() {
+  const [card] = await Promise.all([import('./ServiceOfferCard.svelte'), speakShop()])
+  return card
+}

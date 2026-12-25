@@ -271,8 +271,8 @@ export class ConversationView {
     this.favourites = conversation.favourites ?? []
     this.scheduled = conversation.scheduled ?? []
     this.meetings = conversation.meetings ?? []
-    const { recap, offer, from, trips, modelChanges } = conversation
-    this.beside = { recap, offer, from, trips, modelChanges }
+    const { recap, offer, from, trips, modelChanges, serviceOffers } = conversation
+    this.beside = { recap, offer, from, trips, modelChanges, serviceOffers }
   }
 
   /** One that arrived is listed with the attachments, by the server. */

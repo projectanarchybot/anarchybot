@@ -2,16 +2,13 @@
 
 use std::{
     fmt::Write as _,
-    sync::{
-        Arc, Mutex, PoisonError,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, text_property};
 use anarchy_store::{
     Adjusting, Adjustment, AgentId, Autonomy, ConversationId, PersonId, Proposed, Removable,
-    StartedTurn, TurnId, Under, When,
+    TurnId, Under, When,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -31,7 +28,9 @@ use crate::{
     now,
     planning::PLAN,
     routines::LONGEST_RUN,
+    service_offers::OFFER_SERVICE,
     toolbox::{asker_of, own_reply, own_use},
+    turn_asked::TurnAsked,
 };
 
 pub(crate) const FIND: &str = "settings_find";
@@ -102,7 +101,11 @@ const TOOLS: [(&str, Answers); 37] = [
 const LONGEST_ROAD: u32 = 240;
 
 /// Whether what a use of a tool reads may have been written by somebody else.
-fn brings_outside(call: &ToolCall) -> bool {
+pub(crate) fn brings_outside(call: &ToolCall) -> bool {
+    // What the store says of its services is ours.
+    if call.tool == OFFER_SERVICE {
+        return false;
+    }
     match &call.action {
         Action::Own { .. } | Action::Outside { .. } => !TOOLS
             .iter()
@@ -278,13 +281,7 @@ pub(crate) struct Adjuster {
     turn: Option<TurnId>,
     conversation_id: ConversationId,
     autonomy: Autonomy,
-    /// The turn answers a message a person wrote.
-    person_wrote: bool,
-    /// Somebody may be at the app the request came from: not in a routine or a flow.
-    attended: bool,
-    /// Something from outside was read in this turn, so that a change may not be what the person
-    /// meant. Set here and nowhere else.
-    read_outside: AtomicBool,
+    asked: Arc<TurnAsked>,
     /// What the browser is told only once the answer ended.
     later: Mutex<Vec<Event>>,
 }
@@ -292,40 +289,18 @@ pub(crate) struct Adjuster {
 impl Adjuster {
     pub(crate) fn new(
         inner: Arc<Inner>,
-        turn: Option<&StartedTurn>,
+        turn: Option<TurnId>,
         conversation_id: ConversationId,
         autonomy: Autonomy,
-        name: &str,
+        asked: Arc<TurnAsked>,
     ) -> Self {
-        let person_wrote = turn.is_some_and(|turn| {
-            !turn.routine
-                && turn.step.is_none()
-                && turn.errand.is_none()
-                && turn.wake.is_none()
-                && turn.news.iter().any(|line| line.by_person)
-        });
-        let read_outside = turn.is_some_and(|turn| {
-            turn.files.iter().any(|file| file.is_new)
-                || turn.news.iter().any(|line| {
-                    !line.by_person && line.author.as_deref().is_some_and(|author| author != name)
-                })
-        });
         Self {
             inner,
-            turn: turn.map(|turn| turn.id),
+            turn,
             conversation_id,
             autonomy,
-            person_wrote,
-            attended: turn.is_some_and(|turn| !turn.routine && turn.step.is_none()),
-            read_outside: AtomicBool::new(read_outside),
+            asked,
             later: Mutex::default(),
-        }
-    }
-
-    /// Notes what a use of any tool of this turn reads.
-    pub(crate) fn saw(&self, call: &ToolCall) {
-        if brings_outside(call) {
-            self.read_outside.store(true, Ordering::Relaxed);
         }
     }
 
@@ -339,8 +314,8 @@ impl Adjuster {
             || plans.iter().any(|plan| {
                 plan.to != plan.before()
                     && (plan.level() == Level::Shown
-                        || !self.person_wrote
-                        || self.read_outside.load(Ordering::Relaxed)
+                        || !self.asked.person_wrote
+                        || self.asked.read_outside()
                         || self.autonomy <= Autonomy::Careful)
             })
     }
@@ -381,6 +356,7 @@ impl Adjuster {
             .conversation(self.conversation_id.clone())
             .await?;
         let browser = self
+            .asked
             .attended
             .then(|| inner.devices.spoken_from(&self.conversation_id))
             .flatten();
