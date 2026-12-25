@@ -23,7 +23,7 @@ test('the window opens from the month, tells each account and lets another one b
   await expect(main).toContainText('80% restante')
   await expect(main).toContainText('Renova hoje, 17:10')
   await expect(main).toContainText('Acaba antes, amanhã')
-  await expect(inLine(page, 'Claude, Trabalho')).toContainText('Ao usar')
+  await expect(inLine(page, 'Claude, Trabalho')).toContainText('Seg., 9:00')
   await expect(account(page, 'Codex, Pessoal')).toContainText('Volta às 16:40')
   await expect(account(page, 'Codex, Pessoal')).toContainText('Chegou no limite')
   await expect(account(page, 'Gemini')).toContainText(/US\$\s4,10\s*em dezembro/)
@@ -54,8 +54,8 @@ test('an account is added from the window, which stays open', async ({ page }) =
 
 test('the rings at the foot of the bar tell what is least left, and open the window', async ({ page }) => {
   await open(page, '/?scene=still#/')
-  await expect(page.getByRole('button', { name: /Pessoal, No limite.*Limite do Codex/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Pessoal, 25% Depois, Trabalho Limite do Claude' }).click()
+  await expect(page.getByRole('button', { name: /Pessoal\W*No limite.*Limite do Codex/ })).toBeVisible()
+  await page.getByRole('button', { name: /Pessoal\W*25%.*Depois, Trabalho.*Limite do Claude/ }).click()
   await expect(limitsWindow(page)).toBeVisible()
 })
 

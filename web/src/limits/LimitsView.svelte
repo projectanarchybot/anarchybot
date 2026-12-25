@@ -138,12 +138,13 @@
       {@render heading(t.limits.resting, t.limits.restingNote)}
       <ul class="grid grid-cols-2 gap-2.5 max-[359px]:grid-cols-1">
         {#each lines.resting as account (account.id)}
+          {const until = $derived(account.state === 'limited' ? account.until : undefined)}
           <li>
             <button type="button" class="flex min-h-12 w-full items-center gap-2.5 rounded-[14px] bg-field px-3 text-left" onclick={() => (opened = account.id)}>
               <BrandMark src={markOf(account.engine!)} size={24} />
               <span class="min-w-0 flex-1 truncate font-medium"><span class="sr-only">{engineNames[account.engine!]}, </span>{nameOf(account)}</span>
               <span class="flex flex-none items-center gap-1.5 text-13 font-semibold text-red-ink tabular-nums">
-                <Icon name="clock" size={14} />{account.until === undefined ? t.limits.atLimit : backAt(account.until, now())}
+                <Icon name="clock" size={14} />{until === undefined ? t.limits.atLimit : backAt(until, now())}
               </span>
             </button>
           </li>
@@ -152,17 +153,19 @@
     {/if}
     {#each lines.services as service (service.id)}
       <section aria-label={service.name}>
-        <button type="button" class="flex min-h-12 w-full items-center gap-3 text-left" onclick={() => (opened = service.id)}>
-          <BrandMark src={service.address ? markAt(service.address) : undefined} other={{ icon: more.key, tone: 'violet' }} size={28} />
-          <span class="min-w-0 flex-1 truncate font-medium">{service.name}</span>
-          <span class="flex-none text-13 font-semibold tabular-nums">{@render money(service)}</span>
-        </button>
+        <h3>
+          <button type="button" class="flex min-h-12 w-full items-center gap-3 text-left" onclick={() => (opened = service.id)}>
+            <BrandMark src={service.address ? markAt(service.address) : undefined} other={{ icon: more.key, tone: 'violet' }} size={28} />
+            <span class="min-w-0 flex-1 truncate font-medium">{service.name}</span>
+            <span class="flex-none text-13 font-semibold tabular-nums">{@render money(service)}</span>
+          </button>
+        </h3>
       </section>
     {/each}
     {#if keys.length > 0 && app.settings}
       <SwitchLine
-        name={t.accounts.autoSwitch}
-        help="{t.accounts.autoSwitchNote}. {usd(spentByKeys)} {t.limits.inMonth(monthName(now()))}"
+        name={t.limits.goOnByKey}
+        help="{t.limits.goOnByKeyNote}. {usd(spentByKeys)} {t.limits.inMonth(monthName(now()))}"
         get={() => app.settings!.choices.autoSwitch}
         set={goOnByKey}
       />

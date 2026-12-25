@@ -11,6 +11,7 @@
   import { more } from '../ui/moreIcons'
   import Tag from '../ui/Tag.svelte'
   import { isPaid, nameOf, underOf } from './limits'
+  import NoWindows from './NoWindows.svelte'
   import { staleNote } from './when'
   import WindowRow from './WindowRow.svelte'
 
@@ -61,8 +62,6 @@
   {#each account.windows as window (`${window.name} ${window.minutes}`)}
     <WindowRow {window} />
   {:else}
-    {#if !paid}
-      <p class="text-13 text-muted">{account.state === 'signedOut' ? t.limits.signInToSee : t.limits.nothingKnown}</p>
-    {/if}
+    <NoWindows {account} />
   {/each}
 </section>

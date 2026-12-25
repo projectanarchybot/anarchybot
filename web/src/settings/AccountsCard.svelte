@@ -124,9 +124,7 @@
   {/if}
   {#if several}<p class="text-13 text-muted">{t.accounts.oneAtATime}</p>{/if}
   <ul class="flex flex-col gap-2 border-t border-line pt-3">
-    {#if accounts.some((one) => one.account === 'key')}
-      {@render toggle(t.accounts.autoSwitch, t.accounts.autoSwitchNote, choices.autoSwitch, (autoSwitch) => choose({ autoSwitch }))}
-    {/if}
+    {@render toggle(t.accounts.autoSwitch, t.accounts.autoSwitchNote, choices.autoSwitch, (autoSwitch) => choose({ autoSwitch }))}
     {@render toggle(t.accounts.autoWait, t.accounts.autoWaitNote, choices.autoWait, (autoWait) => choose({ autoWait }))}
   </ul>
   {#if app.advanced}

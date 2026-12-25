@@ -10,6 +10,7 @@
   import Icon from '../ui/Icon.svelte'
   import Tag from '../ui/Tag.svelte'
   import { BARS, INKS, isPaid, leftOf, nameOf, stopping, toneOf, underOf } from './limits'
+  import NoWindows from './NoWindows.svelte'
   import { renews, staleNote, warningOf } from './when'
 
   /** `next` is the account of the order that may take over while this one is at its limit. */
@@ -27,6 +28,7 @@
     <BrandMark src={markOf(engine)} size={40} />
     <span class="flex min-w-0 flex-col">
       <span class="truncate text-15 leading-5 font-semibold"><span class="sr-only">{engineNames[engine]}, </span>{nameOf(account)}</span>
+      <span class="sr-only">{t.accounts.inUse}</span>
       <span class="truncate text-13 leading-[18px] text-muted">{underOf(account)}</span>
     </span>
   </button>
@@ -68,8 +70,6 @@
       <p class={['text-13 leading-[18px] tabular-nums', warning ? ['font-medium', INKS[tone]] : 'text-muted']}>{warning ?? renews(window, now())}</p>
     </div>
   {:else}
-    {#if !paid}
-      <p class="text-13 text-muted">{account.state === 'signedOut' ? t.limits.signInToSee : t.limits.nothingKnown}</p>
-    {/if}
+    <NoWindows {account} />
   {/each}
 </section>

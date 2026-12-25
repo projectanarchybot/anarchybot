@@ -34,7 +34,7 @@ const service: AccountLimit = { id: 'router', name: 'OpenRouter', address: 'http
 
 function settingsOf(accounts: AccountLimit[]): Settings {
   const tools = accounts.flatMap(({ id, engine, name, inUse, keyEnd }) =>
-    engine ? [{ id, engine, name, chosen: inUse, account: keyEnd ? ('key' as const) : ('login' as const), keyEnd }] : [],
+    engine ? [{ id, engine, name, chosen: inUse || undefined, account: keyEnd ? ('key' as const) : ('login' as const), keyEnd }] : [],
   )
   return { ...emptySettings, accounts: tools }
 }
@@ -117,8 +117,7 @@ for (const count of [1, 2, 10, 25]) {
 
 test('long names are cut short, and nothing goes sideways', async ({ page }) => {
   const name = 'Uma conta com um nome muito comprido, que não cabe inteiro em linha nenhuma desta janela'
-  const accounts = [account('a', { name, inUse: true }), account('b', { name }), resting('c')]
-  accounts[2].name = name
+  const accounts = [account('a', { name, inUse: true }), account('b', { name }), { ...resting('c'), name }]
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, () => accounts, '/#/limites')
   await expect(page.getByRole('main')).toContainText('Descansando')
@@ -161,7 +160,7 @@ test('the order is changed by the keys, told aloud, and the focus stays on the l
   await page.keyboard.press('Enter')
   const up = page.getByRole('button', { name: 'Subir' })
   await expect(up).toBeVisible()
-  accounts = [accounts[0], accounts[1], accounts[3], accounts[2], ...accounts.slice(4)]
+  accounts = [...accounts.slice(0, 2), ...accounts.slice(2, 4).reverse(), ...accounts.slice(4)]
   await up.focus()
   await page.keyboard.press('Enter')
 

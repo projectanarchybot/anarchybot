@@ -5,7 +5,7 @@
   import BrandMark from '../ui/BrandMark.svelte'
   import { markOf } from '../ui/brands'
   import Icon from '../ui/Icon.svelte'
-  import { BARS, INKS, nameOf, nextOf, ringsOf } from './limits'
+  import { BARS, nameOf, nextOf, ringsOf } from './limits'
 
   /**
    * `beside`: one next to the other, where the bar is short of height. `low`: the block at the foot
@@ -50,7 +50,7 @@
 
 {#if low}
   {#if rings.length > 0}
-    <ul class="mb-1.5 flex w-full flex-none gap-1 rounded-[18px] bg-field p-1">
+    <ul class="mb-1.5 flex w-full flex-none gap-1 rounded-[18px] bg-panel p-1">
       {#each rings as ring (ring.engine)}
         {const name = $derived(nameOf(ring.account))}
         {const then = $derived(nextOf(app.limits ?? [], ring.engine))}
@@ -63,7 +63,10 @@
                 {#if ring.left === 0}
                   <span class="flex items-center text-red-ink"><Icon name="clock" size={14} /><span class="sr-only">{t.limits.atLimit}</span></span>
                 {:else}
-                  <span class={['flex-none', ring.tone !== 'green' && INKS[ring.tone]]}>{ring.left}%</span>
+                  <!-- A colour that warns is a mark, not the ink: none reads well on every background. -->
+                  <span class="flex flex-none items-center gap-1">
+                    {ring.left}%{#if ring.tone !== 'green'}<span class="size-1.5 rounded-full" style:background={BARS[ring.tone]} aria-hidden="true"></span>{/if}
+                  </span>
                 {/if}
               </span>
               {#if then}<span class="truncate text-12 leading-4 text-muted">{t.limits.after(nameOf(then))}</span>{/if}
