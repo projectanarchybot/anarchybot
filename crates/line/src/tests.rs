@@ -249,20 +249,75 @@ async fn what_no_side_should_say_ends_the_line() -> Result<()> {
     Ok(())
 }
 
+/// A connection opened while the goodbye of the other side is on its way is refused, never left
+/// waiting.
+async fn refused(mut late: Stream) -> Result<()> {
+    let mut byte = [0];
+    let read = timeout(PATIENCE, late.read(&mut byte)).await?;
+    assert_eq!(
+        read.map_err(|error| error.kind()),
+        Err(io::ErrorKind::ConnectionReset)
+    );
+    Ok(())
+}
+
 #[tokio::test]
-async fn a_goodbye_waits_for_what_is_open() -> Result<()> {
+async fn a_goodbye_waits_for_what_is_open_and_refuses_what_crosses_it() -> Result<()> {
     let (mut home, bridge) = pair(limits());
     let visiting = bridge.line.open(visitor()).context("no room")?;
     let (served, _) = home.opened().await?;
     home.line.close();
+    // The bridge has not read it yet.
+    let late = bridge.line.open(visitor()).context("no room")?;
 
+    // Bytes and grants of what was open go on after it, far past the window.
     let (came_home, came_back) = tokio::join!(
         exchange(served, told(MEGABYTE)),
         exchange(visiting, told(9))
     );
     ensure!(came_home? == told(9), "lost on the way out");
     ensure!(came_back? == told(MEGABYTE), "lost on the way back");
+    refused(late).await?;
     home.ended().await??;
     bridge.ended().await??;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_goodbye_that_crosses_an_opening_ends_well_for_both() -> Result<()> {
+    let (home, bridge) = pair(limits());
+    home.line.close();
+    let late = bridge.line.open(visitor()).context("no room")?;
+
+    refused(late).await?;
+    home.ended().await??;
+    bridge.ended().await??;
+    Ok(())
+}
+
+#[tokio::test]
+async fn goodbyes_of_both_sides_that_cross_end_well() -> Result<()> {
+    let (mut home, bridge) = pair(limits());
+    let visiting = bridge.line.open(visitor()).context("no room")?;
+    let (served, _) = home.opened().await?;
+    home.line.close();
+    bridge.line.close();
+
+    let (came_home, came_back) = tokio::join!(
+        exchange(served, told(MEGABYTE)),
+        exchange(visiting, told(2 * MEGABYTE))
+    );
+    ensure!(came_home? == told(2 * MEGABYTE), "lost on the way out");
+    ensure!(came_back? == told(MEGABYTE), "lost on the way back");
+    home.ended().await??;
+    bridge.ended().await??;
+    Ok(())
+}
+
+/// A side that does not wait to be answered, as one from before: it says goodbye and closes.
+#[tokio::test]
+async fn a_side_that_closes_right_after_its_goodbye_is_not_an_error() -> Result<()> {
+    let goodbye = Frame::new(Kind::Message, 0, &br#"{"type":"bye"}"#[..]);
+    told_to(&[goodbye]).await??;
     Ok(())
 }
