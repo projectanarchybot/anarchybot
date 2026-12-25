@@ -38,9 +38,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import android.provider.Settings as SystemSettings
 
 @Composable
@@ -162,12 +162,13 @@ fun SettingsScreen(
 @Composable
 private fun AssistantCard(activity: MainActivity) {
     val w = LocalWords.current
-    // Looked at again when the person comes back from the page of Android.
-    val focused = LocalWindowInfo.current.isWindowFocused
-    val chosen =
-        remember(focused) {
-            VoiceInteractionService.isActiveService(activity, ComponentName(activity, AssistService::class.java))
-        }
+    var chosen by remember { mutableStateOf(false) }
+    // Looked at again when the person comes back from the page of Android. Not told by the focus of
+    // the window: nothing is composed while the screen is away, so it would be seen as never lost.
+    LifecycleResumeEffect(activity) {
+        chosen = VoiceInteractionService.isActiveService(activity, ComponentName(activity, AssistService::class.java))
+        onPauseOrDispose {}
+    }
     Card {
         Title(w.app_assistantTitle, size = LetterSizes.s16)
         Say(if (chosen) w.app_assistantOn else w.app_assistantOff)

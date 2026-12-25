@@ -42,10 +42,15 @@ case $1 in
     try 22 :app:connectedDebugAndroidTest "$runner.port=4111" "$runner.behind=9111" \
       "$runner.code=$FLOWS_CODE" "$runner.calendar=$CALENDAR" \
       "$runner.pagesPort=4151" "$runner.pagesBehind=9151" "$runner.pagesCode=$PAGES_CODE" \
-      "$runner.assistPort=4161" "$runner.assistBehind=9161" "$runner.assistCode=$ASSIST_CODE" \
       "$runner.timeout_msec=420000" \
-      "$runner.notClass=anarchy.app.CallFlowsTest,anarchy.app.CallMeasures"
+      "$runner.notClass=anarchy.app.CallFlowsTest,anarchy.app.CallMeasures,anarchy.app.AssistantTest"
     keep flows
+    # By itself, in an installation of its own: it is given the microphone and the role of
+    # assistant, and the flows count on being asked for the first.
+    try 8 :app:connectedDebugAndroidTest "$runner.class=anarchy.app.AssistantTest" \
+      "$runner.assistPort=4161" "$runner.assistBehind=9161" "$runner.assistCode=$ASSIST_CODE" \
+      "$runner.timeout_msec=420000"
+    keep assist
     ;;
   calls)
     call=("$runner.port=4141" "$runner.code=$CALLS_CODE" "$runner.timeout_msec=900000")
