@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! measure overhead [max p95 in microseconds]    what the engine itself adds, with the fake tool
+//! measure bridge [max p95 in microseconds]      what the line to a bridge adds, and what it takes
 //! measure core [max p95 in microseconds]        what the core adds, with the fake tool
 //! measure server [max p95 in microseconds]      what everything adds, up to the browser
 //! measure search [max p95 in microseconds]      searching a hundred thousand messages, and
@@ -24,6 +25,8 @@
 //! measure tools <id>...                         installs real tools of our list, signed out
 //! ```
 
+#[path = "measure/bridge.rs"]
+mod bridge;
 #[path = "measure/brief.rs"]
 mod brief;
 #[path = "measure/browser.rs"]
@@ -100,6 +103,8 @@ async fn main() -> Result<()> {
         ["words", limit] => words::run(Duration::from_micros(limit.parse()?)),
         ["moments"] => moments::run().await,
         ["copies"] => copies::run().await,
+        ["bridge"] => bridge::run(None).await,
+        ["bridge", limit] => bridge::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["figures", limit] => figures(Duration::from_nanos(limit.parse()?)),
         ["load", limit] => load::run(Duration::from_micros(limit.parse()?)).await,
         ["clashes"] => clashes::run(None).await,

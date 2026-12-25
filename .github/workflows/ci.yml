@@ -201,6 +201,8 @@ jobs:
         run: target/release/measure load 100000
       - name: Looking for plans that clash
         run: target/release/measure clashes 5000
+      - name: What the line to a bridge adds to a message, and what it takes
+        run: target/release/measure bridge 5000
       - name: What keeping every change, to go back to a moment, adds to a write
         run: target/release/measure moments
       - name: What sending a copy of 1 GB elsewhere takes
