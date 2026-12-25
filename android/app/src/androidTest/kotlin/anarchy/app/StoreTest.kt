@@ -7,6 +7,8 @@ import anarchy.shared.state.newId
 import androidx.compose.ui.test.hasText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +22,7 @@ class Shown(
     val list: String,
     val items: List<String>,
     val bill: String,
+    val currency: String,
 )
 
 abstract class StorePictures(
@@ -68,7 +71,13 @@ abstract class StorePictures(
         val added =
             bots.zip(shown.roles) { (name, look), role -> Commands.addBot(newId(), name, role, look.first, look.second) }
         val items = shown.items.map { thing("entry", it, list = shown.list, everybody = true) }
-        val bill = thing("bill", shown.bill, LocalDate.now().plusDays(3))
+        val bill =
+            thing("bill", shown.bill, LocalDate.now().plusDays(3)) {
+                putJsonObject("amount") {
+                    put("cents", 18_990)
+                    put("currency", shown.currency)
+                }
+            }
         elsewhere { tell(*(added + items + bill).toTypedArray()) }
         await(tag("ask"))
     }
@@ -91,6 +100,7 @@ class StorePtTest :
             "Mercado",
             listOf("Café", "Arroz", "Frutas", "Detergente"),
             "Luz",
+            "BRL",
         ),
     )
 
@@ -106,5 +116,6 @@ class StoreEnTest :
             "Groceries",
             listOf("Coffee", "Rice", "Fruit", "Dish soap"),
             "Power",
+            "USD",
         ),
     )

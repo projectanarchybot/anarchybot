@@ -126,7 +126,8 @@ internal fun AccountCard(activity: MainActivity) {
     }
     if (sure) {
         Confirm(Icons.trash, pages.account_sure, "${pages.account_erased} ${pages.account_kept}", pages.account_erase, {
-            activity.change(ReportCommands.eraseAccount(), { failure = it }) { leaveServer(activity) }
+            // The answer comes on the thread of the link, and leaving is done on the one of the screens.
+            activity.change(ReportCommands.eraseAccount(), { failure = it }) { activity.runOnUiThread { leaveServer(activity) } }
         }, { sure = false })
     }
 }

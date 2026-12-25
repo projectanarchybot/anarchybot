@@ -24,8 +24,8 @@ const READ_BY_MEMBERS: [&str; 11] = [
     "privateConversations",
     "retiring",
 ];
-/// Greets the tab, which was greeted already.
-const NOT_A_READ: &str = "start";
+/// Greets the tab, which was greeted already, and takes who asks out of the server.
+const NOT_A_READ: [&str; 2] = ["start", "eraseAccount"];
 
 #[tokio::test]
 async fn no_list_names_a_bot_or_a_conversation_out_of_sight() -> Result<()> {
@@ -79,7 +79,7 @@ async fn no_list_names_a_bot_or_a_conversation_out_of_sight() -> Result<()> {
     let mut seen = 0;
     // Every leak at once, not the first alone.
     let mut told = Vec::new();
-    for command in reads.filter(|one| one["type"] != NOT_A_READ) {
+    for command in reads.filter(|one| !NOT_A_READ.iter().any(|kind| one["type"] == *kind)) {
         let mut command = command.clone();
         // A search that would find it, saying only a part of the word it looks for.
         if command["type"] == "search" || command["type"] == "searchMemory" {
