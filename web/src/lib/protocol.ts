@@ -63,6 +63,20 @@ export type Trust = {
   spends?: Record<string, Record<string, boolean>>
 }
 
+/** Up to where the person lets a bot pay without asking, in cents of the currency. */
+export type PayChoice = {
+  currency: string
+  eachLimit: number
+  dayLimit: number
+  /** The only sites. Empty: any. */
+  sites: string[]
+  /** Whether it may use the card the person keeps. */
+  card: boolean
+}
+
+/** One payment a bot made without asking. */
+export type Receipt = { agentId: string; currency: string; cents: number; left: number; what: string; site: string }
+
 /** A tool of a connected app, with whether it spends credits when nobody marked it. */
 export type AppTool = { name: string; spends: boolean }
 
@@ -82,6 +96,8 @@ export type Deed = {
   title: string
   cause?: 'yes' | 'routine' | 'alone'
   back: 'undo' | 'forget' | 'never' | 'undone'
+  /** Where a purchase paid alone was made. */
+  conversationId?: string
 }
 
 /** The form of a new routine or automation, filled from a sentence. */
@@ -753,7 +769,7 @@ export type Message = {
 }
 
 /** An idea that waits for a go-ahead, next steps to tick or a text ready to be sent. */
-export type Card = { proposal?: true; steps?: string[]; ready?: { title: string; text: string } }
+export type Card = { proposal?: true; steps?: string[]; ready?: { title: string; text: string }; paid?: Receipt[] }
 
 /** A message kept to be sent at an hour. With `failed`, no bot could answer it then. */
 export type Scheduled = { id: string; conversationId: string; text: string; at: number; failed: boolean }
@@ -3125,6 +3141,9 @@ export type ItemQuestion =
   | { type: 'undoAdjustment'; id: string }
   | { type: 'trust'; agentId: string }
   | { type: 'setTrust'; agentId: string; trust: Trust }
+  | { type: 'payAlone'; agentId: string }
+  /** Without a choice, it is turned off. Without a code, the one kept stays. */
+  | { type: 'setPayAlone'; agentId: string; choice?: PayChoice & { code?: string } }
   | { type: 'appTools'; agentId: string; connectorId: string }
   | { type: 'rules' }
   | { type: 'addRule'; text: string }
@@ -3610,6 +3629,7 @@ type ReplyData = {
   itemChanges: ListChange[]
   revealed: string
   trust: Trust
+  payAlone: { choice?: PayChoice | null }
   appTools: AppTool[]
   rules: Rule[]
   keptServers: KeptServer[]

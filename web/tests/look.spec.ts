@@ -7,6 +7,7 @@ import { askApart, nameButton, openModels, openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
 import { givenAsDrawn, imitatedPanel } from './extensionPanel'
 import { atCareHour, atDrawingHour, atMeetingDay } from './drawingDay'
+import { fillPaying, payDialog, receipt, trustCard } from './paying'
 import { Server, showCart, workspace } from './imitated'
 import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
@@ -650,6 +651,25 @@ function trustScreens(): Screen[] {
     { name: 'confianca', path: '/?scene=day#/agentes/ivo', prepare: showing('O que faz sem perguntar') },
     { name: 'confianca-fizeram', path: '/?scene=day#/configuracoes', prepare: showing('O que fizeram') },
     { name: 'confianca-escrever', path: '/?scene=day#/rotinas/nova', prepare: writtenRoutine },
+  ].flatMap(atEverySize)
+}
+
+/** Paying alone, as its drawing has it: the row off and on, its dialog and what comes after a purchase. */
+function payingScreens(): Screen[] {
+  const path = '/?scene=paid#/agentes/rui'
+  const row = async (page: Page) => trustCard(page).getByRole('heading').scrollIntoViewIfNeeded()
+  const on = async (page: Page) => {
+    await row(page)
+    await fillPaying(page)
+    await payDialog(page).getByRole('button', { name: 'Salvar' }).click()
+    await expect(trustCard(page).getByRole('switch', { name: 'Pagar sozinho' })).toBeChecked()
+  }
+  return [
+    { name: 'pagar-desligado', path, prepare: row },
+    { name: 'pagar-janela', path, prepare: fillPaying },
+    { name: 'pagar-ligado', path, prepare: on },
+    { name: 'pagar-conversa', path: '/?scene=paid#/conversa/racao', prepare: async (page: Page) => expect(receipt(page)).toBeVisible() },
+    { name: 'pagar-fizeram', path: '/?scene=paid#/configuracoes', prepare: showing('O que fizeram') },
   ].flatMap(atEverySize)
 }
 
@@ -1589,6 +1609,7 @@ const screens: Screen[] = [
   ...notingScreens(),
   ...siteScreens(),
   ...bookingScreens(),
+  ...payingScreens(),
   ...callScreens(),
   ...(
     [

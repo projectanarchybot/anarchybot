@@ -184,6 +184,7 @@ impl Inner {
             request: Request::Back {},
             sites: kept_to(&trusts),
             profile,
+            paid: None,
         };
         using.request = match step {
             Step::Open { url } => Request::Open { url: url.clone() },

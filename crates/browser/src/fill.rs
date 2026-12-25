@@ -1,12 +1,13 @@
 //! What the server itself writes into a page: a name and a password, a new password, a card or
 //! the details of a person. None of it passes through a tool that a model calls.
 
-use anarchy_engine::Deed;
+use anarchy_engine::{Bill, Deed};
 use anarchy_tools::Address;
 use serde_json::{Value, json};
 
 use crate::{
     BrowserError,
+    bill::bill as bill_of,
     money::amount_of,
     page::Page,
     pool::Browsers,
@@ -120,6 +121,8 @@ pub enum Fill<'a> {
         expiry: &'a str,
         code: &'a str,
         amount: Option<&'a str>,
+        /// With no yes of the person: written only while the page leaves no doubt of this.
+        alone: Option<&'a Bill>,
     },
     /// Nothing is sent.
     Details(Details<'a>),
@@ -213,6 +216,8 @@ pub struct Survey {
     pub user: String,
     /// The sum the payment form asks for, when it names exactly one.
     pub amount: Option<String>,
+    /// What the payment form would pay, when it leaves no doubt.
+    pub bill: Option<Bill>,
     /// Whether there is a field of a password.
     pub password: bool,
     /// How many fields take a code of entry: more than one when it goes a digit to each.
@@ -258,6 +263,7 @@ struct Found {
     roles: Vec<String>,
     user: String,
     texts: Vec<String>,
+    bill: Option<Bill>,
     fields: Vec<String>,
     wrong: bool,
 }
@@ -300,6 +306,7 @@ impl Browsers {
         Ok(Survey {
             user: found.user,
             amount: amount_of(&found.texts),
+            bill: found.bill,
             password: found.roles.iter().any(|role| role == "password"),
             code: found.roles.iter().filter(|role| *role == "code").count(),
             wrong: found.wrong,
@@ -345,7 +352,10 @@ async fn write(page: &Page, site: &str, fill: Fill<'_>) -> Result<Filled, Unfill
     let details: Vec<_> = values.iter().map(|(role, _)| *role).collect();
     let found = locate(page, site, fill.want(), &details).await?;
     match fill {
-        Fill::Card { amount, .. } if amount_of(&found.texts).as_deref() != amount => {
+        Fill::Card { amount, alone, .. }
+            if amount_of(&found.texts).as_deref() != amount
+                || alone.is_some_and(|bill| found.bill.as_ref() != Some(bill)) =>
+        {
             return Err(Unfilled::Amount);
         }
         Fill::NewPassword { .. } if !found.roles.iter().any(|role| role == "password") => {
@@ -394,6 +404,7 @@ async fn write(page: &Page, site: &str, fill: Fill<'_>) -> Result<Filled, Unfill
         "roles": found.roles,
         "values": values.into_iter().collect::<std::collections::HashMap<_, _>>(),
         "texts": found.texts,
+        "alone": matches!(fill, Fill::Card { alone: Some(_), .. }),
         "submit": matches!(fill, Fill::SignIn { .. } | Fill::Card { .. } | Fill::Code { .. }),
     });
     let mut arguments = vec![json!({"value": spec})];
@@ -468,11 +479,19 @@ async fn locate(page: &Page, site: &str, want: Want, roles: &[&str]) -> Result<F
             .filter_map(|one| one.as_str().map(str::to_owned))
             .collect::<Vec<_>>()
     };
+    let amounts = texts("texts");
+    let said = |key: &str| status[key].as_str();
+    // Only the form of a card says these, and all a form says when it is not too much to read.
+    let bill = said("said").and_then(|form| {
+        let button = said("button").unwrap_or_default();
+        bill_of(site, button, &amounts, &texts("money"), form)
+    });
     Ok(Found {
         world,
         roles: texts("roles"),
         user: status["user"].as_str().unwrap_or_default().to_owned(),
-        texts: texts("texts"),
+        texts: amounts,
+        bill,
         wrong: status["wrong"].as_bool().unwrap_or_default(),
         fields: entries
             .filter_map(|one| one["objectId"].as_str().map(str::to_owned))

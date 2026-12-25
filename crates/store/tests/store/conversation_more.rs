@@ -334,12 +334,11 @@ async fn a_card_stays_with_the_answer_and_an_idea_waits_until_the_person_writes(
             title: "Para a oficina".to_owned(),
             text: "Boa tarde".to_owned(),
         }),
+        paid: Vec::new(),
     };
     let put = fixture.store.put_message_card(turn.id, &card).await?;
-    assert_eq!(
-        put,
-        Some((fixture.conversation.id.clone(), turn.answer.id.clone()))
-    );
+    let answer = (fixture.conversation.id.clone(), turn.answer.id.clone());
+    assert_eq!(put, Some((answer.0, answer.1, card.clone())));
     // An answer with a card and no words stays.
     fixture.finish(&turn, done("")).await?;
     let id = fixture.conversation.id.clone();

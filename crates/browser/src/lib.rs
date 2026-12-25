@@ -4,6 +4,7 @@
 mod act;
 mod address;
 mod adverts;
+mod bill;
 mod cdp;
 mod cookies;
 mod dom;
@@ -44,7 +45,7 @@ pub use profile::{Profile, Proxy, proxy_address};
 pub use sites::{allows_site, site_named};
 pub use teach::{Step, Target};
 pub use tools::{Direction, Field, Request, browser_tools};
-pub use use_of::Use;
+pub use use_of::{Paid, Use};
 pub use video::{Sound, clock};
 pub use viewer::Viewer;
 pub use wall::LocalPorts;

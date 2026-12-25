@@ -8,7 +8,7 @@ test('what a bot does without asking is chosen in its page and stays', async ({ 
   await expect(area(page, 'Agenda').getByRole('radio', { name: 'Faz' })).toBeChecked()
   await expect(area(page, 'E-mail').getByRole('radio', { name: 'Prepara' })).toBeChecked()
   await expect(area(page, 'Arquivos').getByRole('radio', { name: 'Faz' })).toBeChecked()
-  await expect(page.getByText('Pagar é sempre com você. Nenhum bot paga.')).toBeVisible()
+  await expect(page.getByText('Desligado. Pagar é sempre com você')).toBeVisible()
 
   await area(page, 'E-mail').getByRole('radio', { name: 'Faz' }).check()
   await page.getByRole('radio', { name: 'Pergunta sempre' }).check()

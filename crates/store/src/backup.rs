@@ -116,6 +116,7 @@ pub fn restore(
         .try_exists()?
         .then(|| with_suffix(database, &format!(".before-restore-{at}")));
     let ready = take_in(file, &incoming).and_then(|()| {
+        pays_nothing_alone(&incoming)?;
         // The next start removes the files the database does not know of: the ones there are now
         // stay with the database they belong to.
         if let Some(aside) = &aside {
@@ -138,6 +139,17 @@ pub fn restore(
     fs::rename(&incoming, database)?;
     sync_folder_of(database)?;
     Ok(aside)
+}
+
+/// A copy put back, here or on another server, brings nobody's leave to pay without asking.
+fn pays_nothing_alone(database: &Path) -> Result<(), StoreError> {
+    let connection = Connection::open(database)?;
+    // A copy from before there was such a leave has no table of it.
+    let sql = "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'pay_alone')";
+    if connection.query_row(sql, [], |row| row.get(0))? {
+        connection.execute("DELETE FROM pay_alone", [])?;
+    }
+    Ok(())
 }
 
 /// Has in `into` every file of the conversations in `files`.

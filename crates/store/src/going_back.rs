@@ -117,6 +117,9 @@ UPDATE main.cards SET holder = n.holder, expiry = n.expiry, tail = n.tail, nonce
 -- What was paid today still counts, and a word once hidden stays hidden.
 DELETE FROM main.card_spending;
 INSERT INTO main.card_spending SELECT * FROM today.card_spending;
+DELETE FROM main.pay_alone_spending;
+INSERT INTO main.pay_alone_spending
+    SELECT * FROM today.pay_alone_spending WHERE agent_id IN (SELECT id FROM main.agents);
 DELETE FROM main.hidden_words;
 INSERT INTO main.hidden_words SELECT * FROM today.hidden_words;
 DELETE FROM main.personal_data WHERE owner NOT IN (SELECT owner FROM today.personal_data);

@@ -667,6 +667,13 @@ impl Session {
                 return Ok(Some(Payload::Trust(core.trust(agent_id).await?)));
             }
             Command::SetTrust { agent_id, trust } => core.set_trust(agent_id, trust).await?,
+            Command::PayAlone { agent_id } => {
+                let choice = core.pay_alone(person, agent_id).await?;
+                return Ok(Some(Payload::PayAlone { choice }));
+            }
+            Command::SetPayAlone { agent_id, choice } => {
+                core.set_pay_alone(person, agent_id, choice).await?;
+            }
             Command::AppTools { connector_id, .. } => {
                 let tools = core.app_tools(&connector_id, &person).await?;
                 return Ok(Some(Payload::AppTools(tools)));
@@ -1789,6 +1796,8 @@ impl Session {
             | Command::KeepDocument { .. }) => return self.known(command).await,
             command @ (Command::Trust { .. }
             | Command::SetTrust { .. }
+            | Command::PayAlone { .. }
+            | Command::SetPayAlone { .. }
             | Command::AppTools { .. }
             | Command::Rules
             | Command::AddRule { .. }

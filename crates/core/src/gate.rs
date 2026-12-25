@@ -11,12 +11,12 @@ use std::{
 };
 
 use anarchy_engine::{
-    Action, Conversation, Decision, EngineError, EngineEvent, Needs, SiteAsk, TokenUsage, ToolCall,
-    ToolReply, TurnOutcome, TurnStatus,
+    Action, Bill, Conversation, Decision, Deed, EngineError, EngineEvent, Needs, SiteAsk, SiteDeed,
+    TokenUsage, ToolCall, ToolReply, TurnOutcome, TurnStatus,
 };
 use anarchy_store::{
-    Answer, Approval, ApprovalId, Ask, Autonomy, Cause, Exact, Guard, PersonId, SitePasswordId,
-    StepKind, StepStatus, StoreError, Tools, Trust, Via,
+    Answer, Approval, ApprovalId, Ask, Autonomy, Cause, Exact, Guard, Language, PersonId, Rule,
+    SitePasswordId, StepKind, StepStatus, StoreError, Tools, Trust, Via,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -27,7 +27,10 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
-    Inner, Patience, log, now,
+    Inner, Patience, log,
+    notices::money,
+    now,
+    pay_alone::what_is_bought,
     policy::{
         self, Doing, Ground, NEVER, TOOL_OFF, Verdict, is_never, judge, kept_to, trusted_by_all,
         within_seen,
@@ -775,6 +778,9 @@ impl<'a> Draft<'a> {
             Verdict::Allow => return Decided::Now(wanted, Decision::Allow),
             Verdict::Refuse(why) => why,
             Verdict::Ask if self.proofs.too_many(&call) => PROOF_AGAIN,
+            Verdict::Ask if self.paid_alone(&call, wanted.run.as_mut(), stop).await => {
+                return Decided::Now(wanted, Decision::Allow);
+            }
             Verdict::Ask => {
                 let exact = Exact {
                     folder: self.turn.folder.clone(),
@@ -890,8 +896,51 @@ impl<'a> Draft<'a> {
         (verdict, kept_to(&trusts), spends)
     }
 
-    /// Whether a cheap model, or the lack of its answer, says to ask the person after all.
-    async fn second_look(&self, call: &ToolCall, stop: &CancellationToken) -> bool {
+    /// Whether a press that pays goes with no yes, by what the person chose of the bot: it is
+    /// then counted, and the use carries it. Anything else is asked as before.
+    async fn paid_alone(
+        &self,
+        call: &ToolCall,
+        run: Option<&mut Use>,
+        stop: &CancellationToken,
+    ) -> bool {
+        let (bill, card, slot, what) = match (&call.action, run) {
+            (
+                Action::Browser {
+                    deed: Deed::Click,
+                    needs: Needs::Confirm,
+                    last: Some(last),
+                    ..
+                },
+                Some(Use::Browse(browse)),
+            ) => match &last.bill {
+                Some(bill) => (bill, false, &mut browse.alone, what_is_bought(&call.input)),
+                None => return false,
+            },
+            (
+                Action::Site {
+                    deed: SiteDeed::Pay,
+                    bill: Some(bill),
+                    ..
+                },
+                Some(Use::Site { alone, .. }),
+            ) => (bill, true, alone, String::new()),
+            _ => return false,
+        };
+        // One told to be careful asks, whatever was chosen of paying.
+        let may = self.may().await;
+        if !may.is_some_and(|may| matches!(may.autonomy, Autonomy::Ask | Autonomy::Act))
+            || self.together.is_some()
+            || self.rules_hold(bill, stop).await
+        {
+            return false;
+        }
+        *slot = self.inner.pays_alone(self.turn, bill, card, &what).await;
+        slot.is_some()
+    }
+
+    /// Whom the turn answers and what they ask of all bots.
+    async fn rules_of_asker(&self) -> Option<(PersonId, Vec<Rule>)> {
         let store = &self.inner.store;
         let rules = async {
             let person = store.turn_asker(self.turn.id).await?;
@@ -899,12 +948,31 @@ impl<'a> Draft<'a> {
             let rules = store.rules(person.clone()).await?;
             Ok::<_, StoreError>((person, rules))
         };
-        let (person, rules) = match rules.await {
-            Ok(found) => found,
+        match rules.await {
+            Ok(found) => Some(found),
             Err(error) => {
                 log("could not read the rules of the person", &error);
-                return true;
+                None
             }
+        }
+    }
+
+    /// Whether a rule of the person says to ask before this payment. Only what the server read
+    /// is shown: no words of the page or of the bot.
+    async fn rules_hold(&self, bill: &Bill, stop: &CancellationToken) -> bool {
+        let Some((person, rules)) = self.rules_of_asker().await else {
+            return true;
+        };
+        let cents = i64::try_from(bill.cents).unwrap_or(i64::MAX);
+        let sum = money(bill.currency, cents, Language::En);
+        let action = format!("pay {sum} at {}", bill.site);
+        self.inner.rules_hold(&person, &rules, &action, stop).await
+    }
+
+    /// Whether a cheap model, or the lack of its answer, says to ask the person after all.
+    async fn second_look(&self, call: &ToolCall, stop: &CancellationToken) -> bool {
+        let Some((person, rules)) = self.rules_of_asker().await else {
+            return true;
         };
         let folder = self.folder();
         let what = command_of(call, folder).unwrap_or_else(|| call.input.to_string());

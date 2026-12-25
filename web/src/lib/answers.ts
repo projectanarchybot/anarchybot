@@ -203,6 +203,7 @@ export const ANSWERED_IN = {
   changeBots: 'unchanged',
   boardLine: 'boardLine',
   trust: 'trust',
+  payAlone: 'payAlone',
   rules: 'rules',
   keptServers: 'keptServers',
   deeds: 'deeds',

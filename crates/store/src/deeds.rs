@@ -4,7 +4,7 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
-use crate::{AgentId, Cause, PersonId, Store, StoreError, TurnId};
+use crate::{AgentId, Cause, ConversationId, PersonId, Store, StoreError, TurnId};
 
 /// Entries looked at, the latest of each kind of record and of all together.
 const SHOWN: u32 = 50;
@@ -67,6 +67,9 @@ pub struct Deed {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cause: Option<Cause>,
     pub back: Back,
+    /// Where a purchase paid alone was made, to be looked at.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<ConversationId>,
 }
 
 /// Each record gives its latest entries, and the latest of all of them are kept. What can be
@@ -75,7 +78,9 @@ const GATHERED: &str = "
 SELECT * FROM (
     SELECT 'deed:' || seq AS id, agent_id, at, kind, title, way AS cause,
         CASE WHEN undone_at IS NOT NULL THEN 'undone' WHEN back IS NULL THEN 'never'
-            ELSE 'undo' END AS back
+            ELSE 'undo' END AS back,
+        CASE WHEN kind = 'paid' THEN
+            (SELECT conversation_id FROM turns WHERE id = deeds.turn) END AS conversation
     FROM deeds WHERE person = ?1 AND ifnull(agent_id = ?2, 1) ORDER BY at DESC LIMIT ?3)
 UNION ALL
 SELECT * FROM (
@@ -89,7 +94,7 @@ SELECT * FROM (
             (SELECT json_extract(x.before, '$.title') FROM item_changes x
                 WHERE x.item = c.item AND x.seq > c.seq ORDER BY x.seq LIMIT 1))), NULL,
         CASE WHEN c.seq = (SELECT max(seq) FROM item_changes x WHERE x.item = c.item)
-            THEN 'undo' ELSE 'never' END
+            THEN 'undo' ELSE 'never' END, NULL
     FROM item_changes c
     JOIN agents a ON a.id = (SELECT id FROM agents WHERE name = c.author
         -- Of two of a name, the one that is not somebody else's.
@@ -100,21 +105,21 @@ SELECT * FROM (
 UNION ALL
 SELECT * FROM (
     SELECT 'adjust:' || j.id, m.agent_id, j.at, 'adjusted', ifnull(j.name, j.setting), NULL,
-        CASE WHEN j.undone_at IS NOT NULL THEN 'undone' ELSE 'undo' END
+        CASE WHEN j.undone_at IS NOT NULL THEN 'undone' ELSE 'undo' END, NULL
     FROM adjustments j JOIN messages m ON m.seq = j.message
     WHERE j.person = ?1 AND j.before IS NOT NULL AND j.after IS NOT NULL
         AND m.agent_id IS NOT NULL AND ifnull(m.agent_id = ?2, 1)
     ORDER BY j.at DESC LIMIT ?3)
 UNION ALL
 SELECT * FROM (
-    SELECT 'note:' || id, agent_id, at, 'learned', text, NULL, 'forget'
+    SELECT 'note:' || id, agent_id, at, 'learned', text, NULL, 'forget', NULL
     FROM memory_notes
     WHERE owner = ?1 AND archived_at IS NULL AND origin <> 'imported'
         AND agent_id IS NOT NULL AND ifnull(agent_id = ?2, 1)
     ORDER BY at DESC LIMIT ?3)
 UNION ALL
 SELECT * FROM (
-    SELECT 'help:' || seq, NULL, at, kind, '', NULL, 'never'
+    SELECT 'help:' || seq, NULL, at, kind, '', NULL, 'never', NULL
     FROM visit_deeds WHERE ?2 IS NULL ORDER BY at DESC LIMIT ?3)
 ORDER BY at DESC LIMIT ?3";
 
@@ -228,5 +233,6 @@ fn read_deed(row: &Row<'_>) -> rusqlite::Result<Deed> {
         title: row.get(4)?,
         cause: row.get(5)?,
         back: Back::from_name(row.get_ref(6)?.as_str()?),
+        conversation_id: row.get(7)?,
     })
 }

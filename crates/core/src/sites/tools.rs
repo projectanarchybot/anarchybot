@@ -4,7 +4,7 @@
 use std::sync::{Arc, OnceLock};
 
 use anarchy_browser::{Details, Fill, Filled, Unfilled, Want};
-use anarchy_engine::{Action, OfferedTool, SiteAsk, SiteDeed, ToolReply, text_property};
+use anarchy_engine::{Action, Bill, OfferedTool, SiteAsk, SiteDeed, ToolReply, text_property};
 use anarchy_store::{
     AgentId, ConversationId, PastCeiling, PersonId, PersonalData, SecondChange, SitePassword,
     SitePasswordId, TurnId,
@@ -12,7 +12,7 @@ use anarchy_store::{
 use serde::Deserialize;
 
 use super::{cents_in, entering::PersonCall, password_id, user_of};
-use crate::{Inner, log, prompt, toolbox::asker_of, vault::Secret};
+use crate::{Inner, log, pay_alone::Alone, prompt, toolbox::asker_of, vault::Secret};
 
 pub(crate) const TOOLS: [&str; 4] = [
     "site_sign_in",
@@ -188,9 +188,13 @@ impl SiteDesk {
         Ok(data)
     }
 
-    /// The amount the page asks for, `None` when it cannot be read, or why the person cannot even
-    /// be asked to pay it.
-    async fn payable(&self, person: PersonId, site: &str) -> Result<Option<String>, String> {
+    /// The amount the page asks for, `None` when it cannot be read, with what it would pay when
+    /// there is no doubt of it. Or why the person cannot even be asked to pay it.
+    async fn payable(
+        &self,
+        person: PersonId,
+        site: &str,
+    ) -> Result<(Option<String>, Option<Bill>), String> {
         let inner = &self.inner;
         let unread = |error: &crate::CoreError| failed("could not look for a card", error);
         let day = inner.paying_day(person.clone()).await;
@@ -201,10 +205,10 @@ impl SiteDesk {
                 "The person keeps no card. Hand the browser over for them to pay.".to_owned(),
             );
         };
-        let amount = self.survey(site, Want::Card).await?.amount;
-        let cents = cents_in(&ceilings.currency, amount.as_deref());
+        let survey = self.survey(site, Want::Card).await?;
+        let cents = cents_in(&ceilings.currency, survey.amount.as_deref());
         let (which, most) = match ceilings.holds(spent, cents) {
-            None => return Ok(amount),
+            None => return Ok((survey.amount, survey.bill)),
             Some(PastCeiling::Each(most)) => ("each purchase", most),
             Some(PastCeiling::Day(most)) => ("a day", most),
         };
@@ -222,7 +226,7 @@ impl SiteDesk {
         let person = self.person().await?;
         let site = self.site().await?;
         let inner = &self.inner;
-        let mut amount = None;
+        let (mut amount, mut bill) = (None, None);
         let (deed, ask) = match request {
             SiteRequest::SignIn {} => {
                 let unread = |error| failed("could not look for a password", &error);
@@ -261,7 +265,7 @@ impl SiteDesk {
                 (SiteDeed::NewPassword, SiteAsk::Nothing)
             }
             SiteRequest::Pay {} => {
-                amount = self.payable(person, &site).await?;
+                (amount, bill) = self.payable(person, &site).await?;
                 (SiteDeed::Pay, SiteAsk::Form)
             }
             SiteRequest::FillDetails {} => {
@@ -283,6 +287,7 @@ impl SiteDesk {
             site,
             ask,
             amount,
+            bill,
         })
     }
 
@@ -292,10 +297,81 @@ impl SiteDesk {
         request: SiteRequest,
         judged: Action,
         called: &OnceLock<PersonCall>,
+        alone: Option<Alone>,
     ) -> ToolReply {
+        if let Some(alone) = alone {
+            return self.pay(judged, alone).await;
+        }
         match self.done(request, judged, called).await {
             Ok((said, page)) => ToolReply::done(format!("{said}\n{}", prompt::marked(&page))),
             Err(why) => ToolReply::failed(why),
+        }
+    }
+
+    /// Pays with the card kept and no yes of the person, as what they chose lets it.
+    async fn pay(&self, judged: Action, alone: Alone) -> ToolReply {
+        let ready = async {
+            let Action::Site { site, amount, .. } = judged else {
+                return Err("It was not looked at.".to_owned());
+            };
+            let person = self.person().await?;
+            let card = self.inner.card_of(person).await;
+            let card = card.map_err(|error| failed("could not open a card", &error))?;
+            let card = card.ok_or("The person keeps no card.")?;
+            Ok((site, amount, card, self.names().await?))
+        };
+        let (site, amount, (card, number), (window, profile)) = match ready.await {
+            Ok(ready) => ready,
+            Err(why) => {
+                self.inner.not_paid(alone).await;
+                return ToolReply::failed(why);
+            }
+        };
+        let fill = Fill::Card {
+            number: number.expose(),
+            holder: &card.holder,
+            expiry: &card.expiry,
+            code: alone.code.as_ref().map_or("", Secret::expose),
+            amount: amount.as_deref(),
+            alone: Some(&alone.bill),
+        };
+        let filled = self
+            .inner
+            .browsers
+            .fill(&window, &profile, &site, fill)
+            .await;
+        match filled {
+            Ok(Filled { sent: true, page }) => {
+                let told = self
+                    .inner
+                    .went(&self.conversation, &window, &profile, alone)
+                    .await;
+                let told = told.unwrap_or_else(|| {
+                    "The card was sent, and the page now asks the person for a code: hand the \
+                     browser over."
+                        .to_owned()
+                });
+                ToolReply::done(format!("{told}\n{}", prompt::marked(&page)))
+            }
+            Ok(Filled { page, .. }) => {
+                self.inner.not_paid(alone).await;
+                ToolReply::failed(format!(
+                    "The card was written and nothing was sent, so nothing was paid.\n{}",
+                    prompt::marked(&page)
+                ))
+            }
+            // What became of it is not known, so it stays counted.
+            Err(Unfilled::Browser(error)) => {
+                log("could not tell whether a card was paid", &error);
+                ToolReply::failed(
+                    "It is not known whether this was paid. Read the page and tell the person \
+                     what it says.",
+                )
+            }
+            Err(error) => {
+                self.inner.not_paid(alone).await;
+                ToolReply::failed(unwritten(error))
+            }
         }
     }
 

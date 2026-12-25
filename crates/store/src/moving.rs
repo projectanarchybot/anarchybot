@@ -105,6 +105,8 @@ const LEFT_HERE: &str = "
     DELETE FROM flow_form_arrivals;
     UPDATE mail_accounts SET password_nonce = x'', password = x'';
     DELETE FROM accounts WHERE id NOT IN ('claude', 'codex');
+    -- Nobody pays without asking on a server they did not choose it on.
+    DELETE FROM pay_alone;
     UPDATE accounts SET nonce = NULL, value = NULL, tail = '', chosen = 1,
         limited_at = NULL, resets_at = NULL, return_to = NULL;
     UPDATE agents SET folder = NULL WHERE removed_at IS NOT NULL;
@@ -331,7 +333,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 50] = [
+    const LEFT: [&str; 52] = [
         "accounts.nonce",
         "accounts.value",
         "app_keys.token_hash",
@@ -363,6 +365,8 @@ mod tests {
         "invitations.token_hash",
         "mail_accounts.password",
         "mail_accounts.password_nonce",
+        "pay_alone.nonce",
+        "pay_alone.value",
         "providers.nonce",
         "providers.value",
         "registrations.nonce",

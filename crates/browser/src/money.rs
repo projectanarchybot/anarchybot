@@ -6,35 +6,50 @@ const MARKS: [&str; 5] = ["R$", "US$", "$", "€", "£"];
 /// The one sum these texts name, as the first writes it. `None` when they name none, or more than
 /// one: nobody is asked to say yes to a guess.
 pub(crate) fn amount_of(texts: &[String]) -> Option<String> {
-    let mut found: Option<(String, &str, u64)> = None;
+    let mut found: Option<Sum> = None;
     for text in texts {
-        for (shown, mark, cents) in sums(text) {
+        for sum in sums(text) {
             match &found {
-                Some((_, kept_mark, kept)) if (*kept_mark, *kept) != (mark, cents) => return None,
+                Some(kept) if (kept.mark, kept.cents) != (sum.mark, sum.cents) => return None,
                 Some(_) => {}
-                None => found = Some((shown, mark, cents)),
+                None => found = Some(sum),
             }
         }
     }
-    found.map(|(shown, _, _)| shown)
+    found.map(|sum| sum.shown.to_owned())
 }
 
 /// The currency and the cents of an amount as [`amount_of`] writes it, `None` when it names no
 /// single sum.
 #[must_use]
 pub fn money_of(shown: &str) -> Option<(&'static str, u64)> {
-    let [(_, mark, cents)] = <[_; 1]>::try_from(sums(shown)).ok()?;
-    let currency = match mark {
-        "R$" => "BRL",
-        "€" => "EUR",
-        "£" => "GBP",
-        _ => "USD",
-    };
-    Some((currency, cents))
+    let [sum] = <[_; 1]>::try_from(sums(shown)).ok()?;
+    Some((sum.currency(), sum.cents))
 }
 
-/// Every sum in a text: as written, its currency and its value in cents.
-fn sums(text: &str) -> Vec<(String, &'static str, u64)> {
+/// One sum of money found in a text.
+pub(crate) struct Sum<'a> {
+    /// Where it starts in the text.
+    pub(crate) at: usize,
+    /// As written, with its mark.
+    pub(crate) shown: &'a str,
+    pub(crate) mark: &'static str,
+    pub(crate) cents: u64,
+}
+
+impl Sum<'_> {
+    pub(crate) fn currency(&self) -> &'static str {
+        match self.mark {
+            "R$" => "BRL",
+            "€" => "EUR",
+            "£" => "GBP",
+            _ => "USD",
+        }
+    }
+}
+
+/// Every sum in a text.
+pub(crate) fn sums(text: &str) -> Vec<Sum<'_>> {
     let mut found = Vec::new();
     let mut taken = 0;
     for (at, _) in text.char_indices() {
@@ -67,7 +82,13 @@ fn sums(text: &str) -> Vec<(String, &'static str, u64)> {
             at + mark.len()
         };
         taken = end;
-        found.push((text[start..end].to_owned(), mark, cents));
+        let shown = &text[start..end];
+        found.push(Sum {
+            at: start,
+            shown,
+            mark,
+            cents,
+        });
     }
     found
 }

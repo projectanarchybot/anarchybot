@@ -1074,6 +1074,23 @@ pub struct Card {
     pub steps: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ready: Option<ReadyText>,
+    /// What the bot paid without asking while it wrote this.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paid: Vec<Receipt>,
+}
+
+/// One payment a bot made without asking, as it is told.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Receipt {
+    pub agent_id: AgentId,
+    pub currency: String,
+    pub cents: i64,
+    /// What was left of the day after it.
+    pub left: i64,
+    /// What the bot said it bought, empty when it said nothing.
+    pub what: String,
+    pub site: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

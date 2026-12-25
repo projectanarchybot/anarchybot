@@ -76,6 +76,7 @@ impl Asked {
             proposal: self.proposal,
             steps: self.steps,
             ready,
+            paid: Vec::new(),
         })
     }
 }
@@ -91,7 +92,7 @@ impl OneTurn {
             return ToolReply::failed("Nothing is shown here.");
         };
         match self.inner.store.put_message_card(turn, &card).await {
-            Ok(Some((conversation_id, message_id))) => {
+            Ok(Some((conversation_id, message_id, card))) => {
                 self.inner.tell(Event::Carded {
                     conversation_id,
                     message_id,

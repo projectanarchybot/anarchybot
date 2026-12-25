@@ -225,6 +225,7 @@ impl Core {
             expiry: &card.expiry,
             code: digits,
             amount,
+            alone: None,
         };
         if let Err(error) = inner.write_form(&form, fill).await {
             inner.store.uncount_payment(id).await?;

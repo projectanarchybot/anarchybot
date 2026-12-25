@@ -223,6 +223,7 @@ impl Ground {
             request,
             sites: None,
             profile: Profile::default(),
+            paid: None,
         }
     }
 

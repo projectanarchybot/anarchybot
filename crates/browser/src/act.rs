@@ -1,7 +1,7 @@
 //! What an agent does on a page. What it takes is judged here from the page as it is now, and
 //! judged again as it is done: a field of the person is never typed in, whatever was allowed.
 
-use std::{path::Path, time::Duration};
+use std::{path::Path, sync::atomic::Ordering, time::Duration};
 
 use anarchy_engine::{Deed, LastPress, Needs};
 use serde_json::{Value, json};
@@ -14,11 +14,13 @@ use crate::{
     dom::{Dom, Element},
     forbidden::forbidden,
     given::Wanted,
+    last,
     page::Page,
     read,
     sites::after_scheme,
     surface::Surface,
     tools::{Direction, Field, Request},
+    use_of::Paid,
     video,
 };
 
@@ -41,6 +43,8 @@ const LAST: &str = "Nothing was done: this form ends by a button the person says
 const NOT_A_LINK: &str = "Nothing was pressed: this is a button that sends or buys, not a link \
     to a file. Press it with browser_click.";
 const NOT_SHOWN: &str = "It is not on the screen. Read the page again.";
+const SUM_CHANGED: &str = "Nothing was pressed: what there is to pay changed just before. Read the \
+    page again.";
 const NO_BEFORE: &str = "There is no page before this one.";
 const HAS_VIDEO: &str = " This page has a video: browser_video gives what is said in it.";
 const PICTURED: &str = "The picture of the page.";
@@ -370,6 +374,7 @@ pub(crate) async fn perform(
     on: Surface<'_>,
     request: &Request,
     folder: &Path,
+    paid: Option<&Paid>,
 ) -> Result<(Done, Option<Area>), BrowserError> {
     let mut area = None;
     let done = match request {
@@ -397,7 +402,7 @@ pub(crate) async fn perform(
         Request::Wait { text, seconds } => wait(on, text.as_deref(), *seconds).await?,
         Request::Picture {} => picture(on).await?,
         Request::Click { r#ref } => {
-            let (done, at) = click(on, r#ref, false).await?;
+            let (done, at) = click(on, r#ref, false, paid).await?;
             area = at;
             match done {
                 None => {
@@ -606,6 +611,7 @@ async fn click(
     on: Surface<'_>,
     mark: &str,
     sends_allowed: bool,
+    paid: Option<&Paid>,
 ) -> Result<(Option<Done>, Option<Area>), BrowserError> {
     let (dom, _) = on.dom().await?;
     let Some(element) = backend_of(mark).and_then(|at| dom.element(at)) else {
@@ -636,6 +642,13 @@ async fn click(
     });
     if !reached {
         return Ok((Some(Done::failed(COVERED)), Some(area)));
+    }
+    if let Some(paid) = paid {
+        let (_, _, bill) = last::looked(page, element).await?;
+        if bill.as_ref() != Some(&paid.bill) {
+            return Ok((Some(Done::failed(SUM_CHANGED)), Some(area)));
+        }
+        paid.pressed.store(true, Ordering::Release);
     }
     // The move is not waited for: it is answered only with the next picture the page draws, and
     // the press goes after it anyway.
@@ -746,7 +759,7 @@ async fn fill_one(on: Surface<'_>, field: &Field) -> Result<(Done, Option<Area>)
     if checked == wanted {
         return Ok((Done::said("Checked."), None));
     }
-    let (refused, area) = click(on, &field.r#ref, false).await?;
+    let (refused, area) = click(on, &field.r#ref, false, None).await?;
     Ok((refused.unwrap_or_else(|| Done::said("Checked.")), area))
 }
 
@@ -1088,7 +1101,7 @@ async fn download(
     page.cdp
         .call(None, "Browser.setDownloadBehavior", kept)
         .await?;
-    let (refusal, area) = click(Surface::Own(page), mark, true).await?;
+    let (refusal, area) = click(Surface::Own(page), mark, true, None).await?;
     let done = match refusal {
         Some(refusal) => refusal,
         None => timeout(DOWNLOAD_WITHIN, async {

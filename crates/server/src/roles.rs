@@ -131,6 +131,8 @@ pub(crate) fn least(command: &Command) -> Role {
         // Whose change it is, and the role it takes, are looked at where it is done.
         | Command::UndoAdjustment { .. }
         | Command::Trust { .. }
+        // Each sees their own, which is nothing of who only reads.
+        | Command::PayAlone { .. }
         | Command::AppTools { .. }
         | Command::Rules
         | Command::Deeds { .. }
@@ -313,6 +315,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::UnsubscribeMail { .. }
         | Command::UpdateAgent { .. }
         | Command::SetTrust { .. }
+        | Command::SetPayAlone { .. }
         | Command::AddRule { .. }
         | Command::RemoveRule { .. }
         | Command::UndoDeed { .. }
@@ -498,7 +501,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 435);
+        assert_eq!(kinds.len(), 437);
         Ok(())
     }
 
