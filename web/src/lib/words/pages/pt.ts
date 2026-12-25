@@ -3959,7 +3959,7 @@ const pt = {
     removeText: 'As linhas vão junto, e não há como desfazer.',
     emptyTable: 'Nenhuma linha ainda.',
   },
-  you: {
+  youCard: {
     title: 'Você',
     edit: 'Editar',
     say: 'Dizer',

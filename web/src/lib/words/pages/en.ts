@@ -3939,7 +3939,7 @@ const en: PageWords = {
     removeText: 'The rows go with it, and there is no way back.',
     emptyTable: 'No row yet.',
   },
-  you: {
+  youCard: {
     title: 'You',
     edit: 'Edit',
     say: 'Tell',

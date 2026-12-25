@@ -88,7 +88,7 @@
 <!-- Closing gives up what was not saved, as the other windows do. Escape goes back from the photo first. -->
 <Modal labelledby={titleId} width={420} onclose={() => (cropping ? leaveCrop() : onclose())}>
   {#if cropping}
-    <DialogHeader id={titleId} title={t.you.adjust} onclose={leaveCrop} />
+    <DialogHeader id={titleId} title={t.youCard.adjust} onclose={leaveCrop} />
     <CropPhoto
       source={cropping}
       onuse={use}
@@ -99,7 +99,7 @@
       }}
     />
   {:else}
-    <DialogHeader id={titleId} title={t.you.title} {onclose} />
+    <DialogHeader id={titleId} title={t.youCard.title} {onclose} />
     <form class="flex min-h-0 flex-col" novalidate onsubmit={(event) => void save(event)}>
       <div class="flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pb-4 max-mid:px-5">
         <div class="flex flex-none flex-col items-center gap-3">
@@ -107,7 +107,7 @@
           <div class="flex gap-2">
             <Button class="flex h-11 items-center gap-2 px-4" onclick={() => picker?.click()} {@attach (button: HTMLElement) => void (back && button.focus())}>
               {#if !shown}<Icon name={more.camera} size={18} />{/if}
-              {shown ? t.you.changePhoto : t.you.putPhoto}
+              {shown ? t.youCard.changePhoto : t.youCard.putPhoto}
             </Button>
             {#if shown}
               <Button
@@ -116,25 +116,25 @@
                 onclick={() => {
                   drop()
                   photo = keptSrc ? null : undefined
-                }}>{t.you.dropPhoto}</Button
+                }}>{t.youCard.dropPhoto}</Button
               >
             {/if}
           </div>
-          <input class="hidden" type="file" accept="image/jpeg,image/png,image/webp" aria-label={t.you.putPhoto} bind:this={picker} onchange={(event) => void take(event.currentTarget)} />
+          <input class="hidden" type="file" accept="image/jpeg,image/png,image/webp" aria-label={t.youCard.putPhoto} bind:this={picker} onchange={(event) => void take(event.currentTarget)} />
         </div>
-        {#if unreadable}<Alert>{t.you.photoFailed}</Alert>{/if}
+        {#if unreadable}<Alert>{t.youCard.photoFailed}</Alert>{/if}
         {#if !shown}
           <div class="flex flex-none flex-col gap-1.5">
-            <span class="font-medium" aria-hidden="true">{t.you.color}</span>
-            <ColorPicker ticked colors={COLORS} paint="initial-" names={t.you.colors} bind:color={() => color ?? 'pink', (chosen) => (color = chosen)} />
+            <span class="font-medium" aria-hidden="true">{t.youCard.color}</span>
+            <ColorPicker ticked colors={COLORS} paint="initial-" names={t.youCard.colors} bind:color={() => color ?? 'pink', (chosen) => (color = chosen)} />
           </div>
         {/if}
-        <Field label={t.you.name} error={nameless ? t.you.nameNeeded : undefined}>
+        <Field label={t.youCard.name} error={nameless ? t.youCard.nameNeeded : undefined}>
           {#snippet children(field)}
             <input class="control h-12 flex-none max-mid:text-16" autocomplete="name" maxlength={40} {...field} bind:value={name} />
           {/snippet}
         </Field>
-        <Field label={t.you.callsMe} help={t.you.callsMeHelp} helpBelow>
+        <Field label={t.youCard.callsMe} help={t.youCard.callsMeHelp} helpBelow>
           {#snippet children(field)}
             <input class="control h-12 flex-none max-mid:text-16" autocomplete="off" maxlength={40} {...field} bind:value={callsMe} />
           {/snippet}

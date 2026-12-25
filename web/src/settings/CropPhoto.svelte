@@ -83,7 +83,7 @@
     <button
       type="button"
       class="cursor-grab touch-none overflow-hidden rounded-full border-3 border-blue active:cursor-grabbing"
-      aria-label={t.you.crop}
+      aria-label={t.youCard.crop}
       {@attach (button) => button.focus()}
       onkeydown={key}
       onpointerdown={(event) => {
@@ -102,7 +102,7 @@
     </button>
   </div>
   <div class="flex flex-none items-center gap-3">
-    <IconButton icon={more.minus} label={t.you.farther} size={44} onclick={() => bring(crop.zoom / NEARER)} />
+    <IconButton icon={more.minus} label={t.youCard.farther} size={44} onclick={() => bring(crop.zoom / NEARER)} />
     <!-- Drawn by us; the control of the browser lies over it, unseen. -->
     <span class="relative h-11 min-w-0 flex-1" style:--at="{((crop.zoom - 1) / (MOST_ZOOM - 1)) * 100}%">
       <input
@@ -111,7 +111,7 @@
         min="1"
         max={MOST_ZOOM}
         step="0.01"
-        aria-label={t.you.zoom}
+        aria-label={t.youCard.zoom}
         bind:value={() => crop.zoom, (zoom) => bring(zoom)}
       />
       <span class="absolute top-1/2 h-1.5 w-full -translate-y-1/2 rounded-full bg-line">
@@ -119,9 +119,9 @@
       </span>
       <span class="absolute top-1/2 size-6 rounded-full bg-white shadow-[0_1px_4px_#00000040] peer-focus-visible:outline-2 peer-focus-visible:outline-blue" style:left="var(--at)" style:translate="calc(var(--at) * -1) -50%"></span>
     </span>
-    <IconButton icon="plus" label={t.you.nearer} size={44} onclick={() => bring(crop.zoom * NEARER)} />
+    <IconButton icon="plus" label={t.youCard.nearer} size={44} onclick={() => bring(crop.zoom * NEARER)} />
   </div>
-  <p class="text-13 text-muted">{t.you.drag}</p>
+  <p class="text-13 text-muted">{t.youCard.drag}</p>
 </div>
 
-<YouActions label={t.you.use} busy={making} {oncancel} onconfirm={() => !making && void use()} />
+<YouActions label={t.youCard.use} busy={making} {oncancel} onconfirm={() => !making && void use()} />
