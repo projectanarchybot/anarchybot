@@ -4,7 +4,10 @@ use anarchy_store::{Item, PersonId, ShownSource, SourceKind};
 use anyhow::Context;
 use serde_json::json;
 
-use super::*;
+use super::{
+    recall::{DENTIST, seed},
+    *,
+};
 
 /// The sources of the last answer of a conversation, as a person sees them.
 async fn seen(team: &Team, id: &ConversationId, person: &PersonId) -> Result<Vec<ShownSource>> {
@@ -70,6 +73,25 @@ async fn another_person_of_a_conversation_sees_not_even_the_title() -> Result<()
     assert!(seen(&team, &id, &lia).await?.is_empty());
     // Nor once it is gone, when nothing of it is left to say whose it was.
     team.core.remove_item(PersonId::owner(), task.id).await?;
+    assert!(seen(&team, &id, &lia).await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_the_memory_gave_is_told_only_to_whoever_may_see_it() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let id = converse_and_wait(&team, &nina, "echo oi").await?;
+    let team = seed(team, &nina, &id, &PersonId::owner(), DENTIST).await?;
+    ask(&team, &id, &nina, "day o dentista").await?;
+    let lia = joined(&team, "Lia").await?;
+
+    let found = mine(&team, &id).await?;
+    let told: Vec<_> = found
+        .iter()
+        .filter_map(|one| Some(one.fact.as_ref()?.text.as_str()))
+        .collect();
+    assert_eq!(told, [DENTIST]);
+    // Not even how many there were.
     assert!(seen(&team, &id, &lia).await?.is_empty());
     Ok(())
 }
