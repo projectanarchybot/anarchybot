@@ -120,6 +120,8 @@ INSERT INTO main.card_spending SELECT * FROM today.card_spending;
 DELETE FROM main.pay_alone_spending;
 INSERT INTO main.pay_alone_spending
     SELECT * FROM today.pay_alone_spending WHERE agent_id IN (SELECT id FROM main.agents);
+-- No bot goes back to paying alone, and no code of a card comes back: the person turns it on.
+DELETE FROM main.pay_alone;
 DELETE FROM main.hidden_words;
 INSERT INTO main.hidden_words SELECT * FROM today.hidden_words;
 DELETE FROM main.personal_data WHERE owner NOT IN (SELECT owner FROM today.personal_data);
@@ -357,7 +359,9 @@ mod tests {
                     ('guest', 'Bia', '01/30', '3333', x'03', x'03');
             INSERT INTO personal_data (owner, data) VALUES ('owner', 'old'), ('guest', 'hers');
             INSERT INTO personal_data_sites (owner, site)
-                VALUES ('owner', 'https://loja.test'), ('owner', 'https://clube.test');",
+                VALUES ('owner', 'https://loja.test'), ('owner', 'https://clube.test');
+            INSERT INTO pay_alone (agent_id, person, each_limit, day_limit, currency, sites)
+                VALUES ('a', 'owner', 1, 1, 'BRL', '[]');",
         )?;
         // Since then: one forgotten, two that traded names, a bot that lost one and another
         // that was given one, and a new password.
@@ -389,6 +393,8 @@ mod tests {
         assert_eq!(lines(&went, sql)?, ["owner new"]);
         let sql = "SELECT site FROM personal_data_sites";
         assert_eq!(lines(&went, sql)?, ["https://loja.test"]);
+        let sql = "SELECT agent_id FROM pay_alone";
+        assert!(lines(&went, sql)?.is_empty());
         Ok(())
     }
 
