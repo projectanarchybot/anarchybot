@@ -306,11 +306,11 @@ pub use types::{
     MeetingId, MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay,
     OffReason, Often, Page, PageId, PersonId, Persona, Place, PlaceId, PointKind, Priority,
     Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyText,
-    ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom,
-    ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId,
-    SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject,
-    SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState,
-    Usage, Versions, Voice, WaitId, Why,
+    ReadyToStart, Removal, ReportReason, Role, RoleId, RoutineId, RunState, Scene, Scheduled,
+    SecretId, SentFrom, ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind,
+    SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind,
+    StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId,
+    TurnResult, TurnState, Usage, Versions, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
