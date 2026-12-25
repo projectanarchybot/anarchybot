@@ -21,7 +21,7 @@ use crate::{
     App,
     hub::Tab,
     wire::{
-        Choices, Leaving, Member, ModelPick, Notice, Project, ProjectListing, ProviderModels,
+        Choices, LeavingMail, Member, ModelPick, Notice, Project, ProjectListing, ProviderModels,
         Spend, Summary, Visit, Workspace, frame,
     },
 };
@@ -285,7 +285,7 @@ async fn read(
         .held_mail
         .iter()
         .filter(|one| one.person_id == who.person)
-        .map(|one| Leaving {
+        .map(|one| LeavingMail {
             id: &one.id,
             to: &one.to,
             left: one.send_at.map(|send_at| (send_at - at).max(0)),

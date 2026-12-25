@@ -2634,7 +2634,7 @@ pub(crate) struct Visit {
 
 /// An e-mail on its way out, or one that could not go.
 #[derive(Debug, Serialize)]
-pub(crate) struct Leaving<'a> {
+pub(crate) struct LeavingMail<'a> {
     pub(crate) id: &'a MailDraftId,
     pub(crate) to: &'a [String],
     /// Milliseconds in which it may still be stopped.
@@ -2697,7 +2697,7 @@ pub(crate) struct Workspace<'a> {
     pub(crate) mail_new: &'a [PersonId],
     /// What this person sent and has not left, or did not leave.
     #[serde(rename = "mailLeaving", skip_serializing_if = "Vec::is_empty")]
-    pub(crate) mail_leaving: Vec<Leaving<'a>>,
+    pub(crate) mail_leaving: Vec<LeavingMail<'a>>,
     /// The runs of flows the conversations of this project show.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) runs: Vec<FlowRun>,
