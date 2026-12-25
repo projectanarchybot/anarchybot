@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, path::Path};
 use anarchy_core::now;
 use anarchy_store::{SentMoments, sent_by_people};
 use anyhow::{Context, Result, ensure};
-use jiff::{Timestamp, ToSpan, Zoned, tz::TimeZone};
+use jiff::{Timestamp, ToSpan, ZonedDateTime, tz::TimeZone};
 use serde_json::{Value, json};
 
 use crate::DATABASE;
@@ -35,8 +35,9 @@ fn report(sent: &SentMoments, now: i64) -> Result<Value> {
         Some((zone, found))
     });
     let (name, zone) = known.unwrap_or(("UTC", TimeZone::UTC));
-    let local =
-        |at: i64| -> Result<Zoned> { Ok(Timestamp::from_millisecond(at)?.to_zoned(zone.clone())) };
+    let local = |at: i64| -> Result<ZonedDateTime> {
+        Ok(Timestamp::from_millisecond(at)?.to_zoned_datetime(zone.clone()))
+    };
     let today = local(now)?.date();
     let mut days = BTreeMap::new();
     for back in 0..DAYS {

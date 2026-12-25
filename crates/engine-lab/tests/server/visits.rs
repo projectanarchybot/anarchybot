@@ -306,7 +306,7 @@ async fn the_program_makes_and_ends_visits_and_counts_the_use() -> Result<()> {
         async move {
             let done = command.output().await?;
             ensure!(done.status.success(), "{done:?}");
-            Ok(String::from_utf8(done.stdout)?)
+            anyhow::Ok(String::from_utf8(done.stdout)?)
         }
     };
     let asked = |words: &[&str]| {
