@@ -37,11 +37,11 @@
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
   {#if app.participates}
     <div class="flex flex-wrap items-center gap-2">
-      <Button class="h-11 flex-1 px-4" onclick={() => (location.hash = browserHref(conversationId))}>{t.payAlone.view}</Button>
+      <Button class="h-11 flex-auto px-4" onclick={() => (location.hash = browserHref(conversationId))}>{t.payAlone.view}</Button>
       {#if stopped}
         <p class="flex-1 text-13 text-muted" role="status">{t.payAlone.off}</p>
       {:else}
-        <Button look="quiet" class="h-11 flex-1 px-4" inert={asking.busy} onclick={() => void stop()}>{t.payAlone.stop}</Button>
+        <Button look="quiet" class="h-11 flex-auto px-4" inert={asking.busy} onclick={() => void stop()}>{t.payAlone.stop}</Button>
       {/if}
     </div>
   {/if}
