@@ -121,6 +121,7 @@
     <Segmented
       label={words.kind}
       fill
+      tight={mayWrite}
       options={[
         { value: 'tools', label: words.tools },
         { value: 'look', label: words.look },

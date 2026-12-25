@@ -224,6 +224,9 @@ photographed('a program of this computer, with its yes', 'shop-program', async (
   const { command, yes } = await addProgram(page)
   await command.fill('minha-agenda --so-ler')
   await yes.check()
+  // Three kinds are as wide as the dialog of a phone, and nothing of it goes out sideways.
+  const sideways = await dialog(page, 'Adicionar o seu').evaluate((box) => [box, ...box.querySelectorAll('*')].filter((one) => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).overflowX === 'auto').length)
+  expect(sideways).toBe(0)
 })
 
 for (const [name, shot, told] of [
