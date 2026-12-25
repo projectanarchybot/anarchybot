@@ -25,6 +25,7 @@ import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.named
+import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,8 +98,7 @@ class Buttons(
 
 fun Updating.shown(server: String?) = Versions(mine, offer, ready, stage, server)
 
-fun Updating.buttons(activity: MainActivity) =
-    Buttons({ get(activity, it) }, ::stop, { allow(activity) }, ::stop)
+fun Updating.buttons(activity: MainActivity) = Buttons({ get(activity, it) }, ::stop, { allow(activity) }, ::stop)
 
 /** The card "Versão" of the settings. */
 @Composable
@@ -118,19 +118,24 @@ fun VersionCard(
     buttons: Buttons,
 ) {
     val w = LocalWords.current
+    val pages = pageWords()
     val colors = LocalColors.current
     var reading by rememberSaveable { mutableStateOf(false) }
     val found = versions.offer?.version?.takeIf { isNewer(it, versions.mine) }
-    val notes = versions.offer?.changes?.said(w.language).orEmpty()
+    val notes =
+        versions.offer
+            ?.changes
+            ?.said(w.language)
+            .orEmpty()
     Card(Modifier.testTag("versions")) {
         Title(w.app_version_title, size = LetterSizes.s16)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Say(w.app_version_thisApp, weight = FontWeight.Medium)
             val ready = if (versions.ready) found?.let(w::app_version_ready) ?: w.app_version_readyUnnamed else null
-            Say(listOfNotNull(w.general_version(versions.mine), ready).joinToString(". "), size = LetterSizes.s13, color = colors.muted)
+            Say(listOfNotNull(pages.general_version(versions.mine), ready).joinToString(". "), size = LetterSizes.s13, color = colors.muted)
             if (versions.ready && notes.isNotEmpty()) {
                 Box(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { reading = true }, Alignment.CenterStart) {
-                    Say(w.general_changed, size = LetterSizes.s13, color = colors.blue, weight = FontWeight.Medium)
+                    Say(pages.general_changed, size = LetterSizes.s13, color = colors.blue, weight = FontWeight.Medium)
                 }
             }
         }
@@ -140,10 +145,10 @@ fun VersionCard(
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                 Say(w.app_version_server, weight = FontWeight.Medium)
-                Say(w.general_version(server), size = LetterSizes.s13, color = colors.muted)
+                Say(pages.general_version(server), size = LetterSizes.s13, color = colors.muted)
             }
             // Only when the server told that it knows of no later one.
-            if (versions.offer != null && versions.offer.newer == null) Tag(w.general_upToDate, "green", dot = true)
+            if (versions.offer != null && versions.offer.newer == null) Tag(pages.general_upToDate, "green", dot = true)
         }
     }
     if (reading) {
@@ -160,6 +165,7 @@ private fun Getting(
     waiting: Boolean = false,
 ) {
     val w = LocalWords.current
+    val pages = pageWords()
     val colors = LocalColors.current
     val main: @Composable (String) -> Unit = { text ->
         Button(text, { buttons.update(false) }, Modifier.fillMaxWidth().testTag("updateApp"), Look.Strong, enabled = !waiting)
@@ -175,12 +181,12 @@ private fun Getting(
             is Stage.Metered -> {
                 Say(w.app_version_metered(megabytes(stage.bytes)))
                 Button(w.app_version_download, { buttons.update(true) }, Modifier.fillMaxWidth(), Look.Strong)
-                Button(w.general_notNow, buttons.dismiss, Modifier.fillMaxWidth(), Look.Quiet)
+                Button(pages.general_notNow, buttons.dismiss, Modifier.fillMaxWidth(), Look.Quiet)
             }
             Stage.Permission -> {
                 Say(w.app_version_permission)
                 Button(w.app_version_allow, buttons.allow, Modifier.fillMaxWidth(), Look.Strong)
-                Button(w.general_notNow, buttons.dismiss, Modifier.fillMaxWidth(), Look.Quiet)
+                Button(pages.general_notNow, buttons.dismiss, Modifier.fillMaxWidth(), Look.Quiet)
             }
             is Stage.Failed -> {
                 Failure(w.said(stage))
@@ -257,8 +263,9 @@ private fun ChangesSheet(
     update: () -> Unit,
 ) {
     val w = LocalWords.current
+    val pages = pageWords()
     val colors = LocalColors.current
-    Sheet(w.general_changedIn(version), onClose) {
+    Sheet(pages.general_changedIn(version), onClose) {
         notes.forEach { note ->
             val (art, tone) = DRAWN[note.icon] ?: DRAWN.getValue("other")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -269,11 +276,11 @@ private fun ChangesSheet(
                 }
             }
         }
-        Button(w.general_update, {
+        Button(pages.general_update, {
             onClose()
             update()
         }, Modifier.fillMaxWidth(), Look.Strong)
-        Button(w.general_notNow, onClose, Modifier.fillMaxWidth(), Look.Quiet)
+        Button(pages.general_notNow, onClose, Modifier.fillMaxWidth(), Look.Quiet)
     }
 }
 

@@ -18,7 +18,10 @@ android {
         create("store") { dimension = "where" }
     }
     // The profile of the start is taken on the direct one, and both are built with it.
-    sourceSets.maybeCreate("storeRelease").baselineProfiles.directories.add("src/directRelease/generated/baselineProfiles")
+    sourceSets
+        .maybeCreate("storeRelease")
+        .baselineProfiles.directories
+        .add("src/directRelease/generated/baselineProfiles")
 }
 
 kotlin { compilerOptions { allWarningsAsErrors = true } }

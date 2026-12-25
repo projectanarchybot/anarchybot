@@ -73,7 +73,11 @@ class Updating(
     private val context: Context,
     private val scope: CoroutineScope,
 ) {
-    val mine: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    val mine: String =
+        context.packageManager
+            .getPackageInfo(context.packageName, 0)
+            .versionName
+            .orEmpty()
 
     /** What the server keeps, once it told. */
     var offer by mutableStateOf<Offer?>(null)

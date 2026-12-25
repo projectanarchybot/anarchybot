@@ -127,13 +127,15 @@ internal class Getter(
     /** Whether it is this very app, signed by who signed the one that runs. */
     private fun signedAsThis(file: File): Boolean {
         val packages = context.packageManager
+
         // Android 9 reads the certificates of a file only when also asked the old way.
         @Suppress("DEPRECATION")
         val wanted = PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
         val theirs = packages.getPackageArchiveInfo(file.path, wanted) ?: return false
         val ours = packages.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         val signers = theirs.signingInfo?.apkContentsSigners?.toSet()
-        return theirs.packageName == context.packageName && !signers.isNullOrEmpty() &&
+        return theirs.packageName == context.packageName &&
+            !signers.isNullOrEmpty() &&
             signers == ours.signingInfo?.apkContentsSigners?.toSet()
     }
 

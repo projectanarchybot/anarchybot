@@ -16,6 +16,7 @@ import anarchy.app.update.isNewer
 import anarchy.shared.generated.PtWords
 import anarchy.shared.look.AnarchyTheme
 import anarchy.shared.look.LocalColors
+import anarchy.shared.look.pageWordsOf
 import anarchy.testing.keep
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -49,6 +50,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 private const val SIZE = 39_000_000L
+private val PAGES = pageWordsOf("pt-BR")
 
 private val OFFER =
     Offer(
@@ -150,13 +152,13 @@ class VersionsScreenTest {
     fun whatChangedOpensInAWindowThatUpdatesFromThere() {
         show()
         shown = { VersionCard(MINE, buttons) }
-        press(PtWords.general_changed)
+        press(PAGES.general_changed)
         for (theme in LOOKS.take(2)) {
             look = theme
             compose.waitForIdle()
             keep("versoes-mudou-${theme.name}", compose.onNode(isDialog()).captureToImage().asAndroidBitmap())
         }
-        compose.onNodeWithText(PtWords.general_update).performClick()
+        compose.onNodeWithText(PAGES.general_update).performClick()
         compose.runOnIdle { assertEquals(listOf("update"), pressed) }
     }
 

@@ -33,6 +33,7 @@ private const val SPREAD = 0.3
 private const val STEADY_MS = 5_000L
 private const val ENDED = 1008
 private const val DONE = 1000
+
 /** How the server closes on an app of a contract it no longer takes (crates/server/src/contract.rs). */
 private const val APP_TOO_OLD = 4426
 private const val MOST_DOUBLINGS = 10
