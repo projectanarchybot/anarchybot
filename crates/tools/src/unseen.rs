@@ -210,16 +210,25 @@ fn pixels(value: &str) -> Option<f32> {
     (matches!(unit, "" | "px" | "pt") || number == 0.0).then_some(number)
 }
 
+/// In small letters, copied only when it is not in them yet, as almost all of a page is.
+fn small_letters(text: &str) -> Cow<'_, str> {
+    if text.bytes().any(|b| b.is_ascii_uppercase()) {
+        Cow::Owned(text.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
 fn apply(style: &mut Style, declarations: &str) {
     let (mut small, mut clips) = (false, false);
     for declaration in declarations.split(';') {
         let Some((name, value)) = declaration.split_once(':') else {
             continue;
         };
-        let name = name.trim().to_ascii_lowercase();
-        let value = value.to_ascii_lowercase();
+        let name = small_letters(name.trim());
+        let value = small_letters(value);
         let value = value.split('!').next().unwrap_or_default().trim();
-        match name.as_str() {
+        match &*name {
             "display" => style.gone |= value == "none",
             "visibility" => match value {
                 "hidden" | "collapse" => style.unpainted = true,
@@ -339,7 +348,7 @@ impl<'a> Rules<'a> {
                 continue;
             };
             from = found.end;
-            match found.name.as_str() {
+            match &*found.name {
                 "link" => {
                     let of = found.attribute("rel");
                     rules.doubtful |= find_any_case(of, "stylesheet", 0).is_some();
@@ -456,7 +465,7 @@ struct Attribute<'a> {
 }
 
 struct Tag<'a> {
-    name: String,
+    name: Cow<'a, str>,
     closing: bool,
     attributes: Vec<Attribute<'a>>,
     /// Past its `>`.
@@ -480,7 +489,7 @@ fn tag(page: &str, at: usize) -> Option<Tag<'_>> {
     {
         here += 1;
     }
-    let name = page[start..here].to_ascii_lowercase();
+    let name = small_letters(&page[start..here]);
     if !bytes
         .get(here)
         .is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'>'))
@@ -579,9 +588,9 @@ impl Tag<'_> {
 
     /// An attribute that says something only a program reads.
     fn says_unseen(&self, attribute: &Attribute<'_>) -> bool {
-        let name = attribute.name.to_ascii_lowercase();
+        let name = small_letters(attribute.name);
         !attribute.value.is_empty()
-            && (matches!(name.as_str(), "alt" | "title" | "content" | "summary")
+            && (matches!(&*name, "alt" | "title" | "content" | "summary")
                 || name.starts_with("aria-")
                 || name.starts_with("data-")
                 || (name == "value" && self.attribute("type").eq_ignore_ascii_case("hidden")))
@@ -589,12 +598,12 @@ impl Tag<'_> {
 
     fn style(&self, mut style: Style, rules: &Rules<'_>) -> Style {
         if self.has("bgcolor") {
-            style.behind = Colour::read(&self.attribute("bgcolor").to_ascii_lowercase());
+            style.behind = Colour::read(&small_letters(self.attribute("bgcolor")));
         }
         if self.name == "font" && self.has("color") {
-            style.colour = Colour::read(&self.attribute("color").to_ascii_lowercase());
+            style.colour = Colour::read(&small_letters(self.attribute("color")));
         }
-        style.gone |= self.has("hidden") || matches!(self.name.as_str(), "template" | "noscript");
+        style.gone |= self.has("hidden") || matches!(&*self.name, "template" | "noscript");
         rules.apply(
             &mut style,
             &self.name,
@@ -712,9 +721,9 @@ fn without_hidden(page: &str) -> Option<Taken> {
     let last_close = page.rfind("-->");
     // Where the latest `<` that began no tag is.
     let mut failed = None;
-    let mut open: Vec<(String, Style)> = Vec::new();
+    let mut open: Vec<(Cow<'_, str>, Style)> = Vec::new();
     // How many of each name are open, so that a closing tag of none costs nothing.
-    let mut names: HashMap<String, usize> = HashMap::new();
+    let mut names: HashMap<Cow<'_, str>, usize> = HashMap::new();
     let mut style = base;
     let mut text_from = 0;
     let mut from = 0;
@@ -769,7 +778,7 @@ fn without_hidden(page: &str) -> Option<Taken> {
             continue;
         }
         // What HTML closes by itself.
-        let ends = |name: &str| match found.name.as_str() {
+        let ends = |name: &str| match &*found.name {
             "li" => name == "li",
             "tr" => matches!(name, "tr" | "td" | "th"),
             "td" | "th" => matches!(name, "td" | "th"),
@@ -791,11 +800,11 @@ fn without_hidden(page: &str) -> Option<Taken> {
             }
         }
         let name = std::mem::take(&mut found.name);
-        if matches!(name.as_str(), "script" | "style" | "textarea" | "title") {
+        if matches!(&*name, "script" | "style" | "textarea" | "title") {
             let close = find_any_case(page, &format!("</{name}"), found.end);
             let close = close.unwrap_or(page.len());
             let held = &page[found.end..close];
-            match name.as_str() {
+            match &*name {
                 // What a page declares of itself for machines holds its prices.
                 "script" => {
                     let declared = found.attribute("type");
@@ -816,7 +825,7 @@ fn without_hidden(page: &str) -> Option<Taken> {
                 _ => {}
             }
             (text_from, from) = (close, close);
-        } else if !(found.closes_itself || VOID.contains(&name.as_str())) {
+        } else if !(found.closes_itself || VOID.contains(&&*name)) {
             *names.entry(name.clone()).or_default() += 1;
             open.push((name, inside));
             style = inside;
