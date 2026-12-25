@@ -40,20 +40,6 @@
   )
 </script>
 
-{#snippet notUnderstood()}
-  {#if unclear}
-    <!-- At the side the words start on, in a row of buttons or under them. -->
-    <div class="flex">
-      <Button look="quiet" class="h-11 px-3" inert={asking.busy} onclick={() => void asking.run(() => app.ask({ type: 'explain', approvalId: approval.id }))}>
-        {asking.busy ? t.said.explaining : t.said.notUnderstood}
-      </Button>
-      <!-- Not on the button's own words: a status inside one takes its name away. -->
-      <span class="sr-only" role="status">{asking.busy ? t.said.explaining : ''}</span>
-    </div>
-  {/if}
-  {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-{/snippet}
-
 <!-- What the bot says in other words is read above the request, which waits as it was. -->
 <div class="contents" aria-live="polite">
   {#each approval.explained ?? [] as said, at (at)}
@@ -88,7 +74,7 @@
       {/each}
     </dl>
 
-    <AnswerButtons {approval} pair={{ allow: verbOf(change), refuse: t.adjust.notNow }} more={notUnderstood} />
+    <AnswerButtons {approval} pair={{ allow: verbOf(change), refuse: t.adjust.notNow }} />
   {:else if whereabouts}
     <div class="flex items-center gap-3">
       <Bot {agent} size={40} state="waiting" />
@@ -97,7 +83,7 @@
         <p class="text-13 leading-[18px] text-muted [overflow-wrap:anywhere]">{approval.reason}</p>
       </div>
     </div>
-    <AnswerButtons {approval} more={notUnderstood} />
+    <AnswerButtons {approval} />
   {:else if approval.kind === 'confirm'}
     <div class="flex items-center gap-3">
       <span class="max-mid:hidden"><IconTile icon="hand" tone="orange" /></span>
@@ -106,10 +92,10 @@
         <p class="text-13 text-muted">{t.confirm.filled}</p>
       </div>
     </div>
-    <AnswerButtons {approval} more={notUnderstood} />
+    <AnswerButtons {approval} />
   {:else if form}
     <h3 class="text-16 leading-[22px] font-semibold [overflow-wrap:anywhere]">{title}</h3>
-    <AnswerButtons {approval} more={notUnderstood} />
+    <AnswerButtons {approval} />
   {:else}
     <div class="flex items-center gap-3">
       <span class="max-mid:hidden"><IconTile icon="hand" tone="orange" /></span>
@@ -123,8 +109,20 @@
     <!-- Always whole, however long: the person answers for exactly this. -->
     <code class="command max-h-50">{approval.command ?? approval.target}</code>
 
-    <AnswerButtons {approval} more={notUnderstood} />
+    <AnswerButtons {approval} />
   {/if}
+
+  <!-- Under the answers, at the side the words start on, so that none of them moves. -->
+  {#if unclear}
+    <div class="flex">
+      <Button look="quiet" class="h-11 px-3" inert={asking.busy} onclick={() => void asking.run(() => app.ask({ type: 'explain', approvalId: approval.id }))}>
+        {asking.busy ? t.said.explaining : t.said.notUnderstood}
+      </Button>
+      <!-- Not on the button's own words: a status inside one takes its name away. -->
+      <span class="sr-only" role="status">{asking.busy ? t.said.explaining : ''}</span>
+    </div>
+  {/if}
+  {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
 </section>
 
 <style>
