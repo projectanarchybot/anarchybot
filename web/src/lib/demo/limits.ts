@@ -41,7 +41,16 @@ function account({ id, engine, name, chosen, account }: AccountInfo): AccountLim
 }
 
 /** The service of the drawing stands for those the person added. */
-const service: AccountLimit = { id: 'gemini', name: 'Gemini', keyEnd: '4f2a', inUse: true, state: 'fine', windows: [], spentUsd: 4.1 }
+const service: AccountLimit = {
+  id: 'gemini',
+  name: 'Gemini',
+  address: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  keyEnd: '4f2a',
+  inUse: true,
+  state: 'fine',
+  windows: [],
+  spentUsd: 4.1,
+}
 
 export function limitsOf({ accounts, providers }: Settings): AccountLimit[] {
   return [...accounts.map(account), ...(providers.length > 0 ? [service] : [])]

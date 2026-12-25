@@ -5,7 +5,7 @@
   import { t } from '../lib/page-texts'
   import { engineNames } from '../lib/texts'
   import BrandMark from '../ui/BrandMark.svelte'
-  import { markOf } from '../ui/brands'
+  import { markAt, markOf } from '../ui/brands'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
@@ -18,6 +18,7 @@
   const id = $props.id()
   const engine = $derived(account.engine)
   const ownName = $derived(account.included ? t.accounts.included : account.name || t.accounts.mainName)
+  const mark = $derived(engine ? markOf(engine) : account.address && markAt(account.address))
   const title = $derived(engine ? `${engineNames[engine]}, ${ownName}` : account.name)
   /** Charged by use: a key, of its own or of a service. */
   const paid = $derived(!engine || account.keyEnd !== undefined || account.spentUsd !== undefined)
@@ -34,7 +35,7 @@
 
 <section class="card gap-4! rounded-[22px]!" aria-labelledby={id}>
   <div class="flex min-h-11 items-center gap-3">
-    <BrandMark src={engine && markOf(engine)} other={{ icon: more.key, tone: 'violet' }} size={40} />
+    <BrandMark src={mark} other={{ icon: more.key, tone: 'violet' }} size={40} />
     <div class="min-w-0 flex-1">
       <h3 class="truncate text-15 leading-5 font-semibold" {id}>{title}</h3>
       <p class="truncate text-13 leading-[18px] text-muted">{under}</p>
