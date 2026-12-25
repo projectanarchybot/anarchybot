@@ -120,7 +120,8 @@ export const keysOnlySettings: Settings = {
 export const storeSettings: Settings = {
   ...demoSettings,
   connectors: [
-    ...demoSettings.connectors,
+    // The one added by hand is at another address of GitHub, or it would count as the one of the store.
+    ...demoSettings.connectors.map((one) => (one.id === 'github' ? { ...one, address: `${one.address}readonly` } : one)),
     { id: 'notion', name: 'Notion', address: 'https://mcp.notion.com/mcp', service: 'notion', on: true, tools: 12, signedIn: true, mine: true, bots: [{ agentId: 'tobias', level: 'asks' }] },
     {
       id: 'mercado-pago',

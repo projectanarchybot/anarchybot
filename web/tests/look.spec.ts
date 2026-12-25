@@ -1504,7 +1504,7 @@ const screens: Screen[] = [
   // Each service that asks for a registration, before it and once everything is linked.
   ...[
     { name: 'google', opened: /^Google/ },
-    { name: 'github', opened: /^GitHub/ },
+    { name: 'github', opened: /^GitHub Código/ },
     { name: 'slack', opened: /^Slack/ },
     { name: 'discord', opened: /^Discord/ },
     { name: 'onepassword', opened: /^1Password/ },
@@ -1546,7 +1546,7 @@ const screens: Screen[] = [
     { name: 'celular-consulta-parte', size: phone, prepare: looking('3 de 4 funcionam', /^Hostinger/, 'chave-parcial') },
     { name: 'consulta-outro', size: undefined, prepare: looking('O que ler', /^Outro serviço/) },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/conectores' })),
-  { name: 'config-conector-conta', path: '/?scene=still#/configuracoes/conectores', prepare: opening(/^GitHub/) },
+  { name: 'config-conector-conta', path: '/?scene=still#/configuracoes/conectores', prepare: opening(/^GitHub \d+ ferramentas/) },
   { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },
   { name: 'config-limite', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
   ...[

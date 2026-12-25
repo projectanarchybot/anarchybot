@@ -74,7 +74,7 @@
 
   const status = $derived.by((): [string, string] => {
     if (!connector) {
-      if (service.registration && !app.settings?.registrations.some((one) => one.provider === service.registration)) return [s.missing, 'text-muted']
+      if (service.registration && !app.settings?.registrations.some((one) => one.provider === service.registration)) return [form?.words?.missing ?? '', 'text-muted']
       if (signed) return [s.signedAs(signed.name), 'text-green-ink']
       if (used[0]) return [s.withPassword(used[0].name), 'text-muted']
       return standing === 'off' ? [s.official(service.name), 'text-muted'] : [s.isLinked, 'text-green-ink']
