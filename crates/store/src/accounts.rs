@@ -8,7 +8,7 @@ use crate::{
 };
 
 const SELECT_ACCOUNTS: &str = "SELECT id, engine, name, nonce, value, tail, chosen, limited_at,
-    resets_at FROM accounts";
+    resets_at, return_to FROM accounts";
 const SELECT_PROVIDERS: &str = "SELECT id, name, address, nonce, value, tail, models, chat_only
     FROM providers";
 
@@ -27,6 +27,8 @@ pub struct Account {
     pub limited_at: Option<i64>,
     /// When the tool said that limit comes back.
     pub resets_at: Option<i64>,
+    /// On a key that went on by itself at a limit: who gets the place back.
+    pub return_to: Option<AccountId>,
 }
 
 impl Account {
@@ -99,14 +101,14 @@ pub struct Choices {
 }
 
 impl Store {
-    /// Every account: the ones of each tool together, its first one first.
+    /// Every account: the ones of each tool together, in the order the person keeps.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
     pub async fn accounts(&self) -> Result<Vec<Account>, StoreError> {
         self.read(|connection| {
-            let sql = format!("{SELECT_ACCOUNTS} ORDER BY engine, id <> engine, name, id");
+            let sql = format!("{SELECT_ACCOUNTS} ORDER BY engine, position, id");
             let mut query = connection.prepare_cached(&sql)?;
             let accounts = query.query_map([], read_account)?;
             Ok(accounts.collect::<Result<_, _>>()?)
@@ -148,7 +150,10 @@ impl Store {
         key: Option<Option<Sealed>>,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "INSERT INTO accounts (id, engine, name) VALUES (?1, ?2, ifnull(?3, ''))
+            // A new one goes to the end of the line.
+            let sql = "INSERT INTO accounts (id, engine, name, position)
+                VALUES (?1, ?2, ifnull(?3, ''),
+                    (SELECT ifnull(max(position), 0) + 1 FROM accounts WHERE engine = ?2))
                 ON CONFLICT (id) DO UPDATE SET name = ifnull(?3, name)";
             connection.execute(sql, params![id, engine, name])?;
             if let Some(key) = key {
@@ -173,6 +178,67 @@ impl Store {
             off::switch_on(connection, id.as_str())?;
             // Another account may have room for what the part kept for the person held.
             Ok(limits::release(connection)?)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Puts an account that reached a limit aside for a key of the same tool, which gives the
+    /// place back once that one has room. Does nothing when the key is already in use.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such account.
+    pub async fn go_on_by_key(&self, limited: AccountId, key: AccountId) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            if find(connection, &key)?.chosen {
+                return Ok(());
+            }
+            let limited = find(connection, &limited)?;
+            // From one key to another, who waits for the place is still the same.
+            let back = match limited.key {
+                None => Some(limited.id),
+                Some(_) => limited.return_to,
+            };
+            choose(connection, &key)?;
+            let sql = "UPDATE accounts SET return_to = ?2 WHERE id = ?1";
+            connection.execute(sql, params![key, back])?;
+            Ok(limits::release(connection)?)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Puts an account ahead of another of its tool in the line, or at the end.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such account, or the other is not of its tool.
+    pub async fn move_account(
+        &self,
+        id: AccountId,
+        before: Option<AccountId>,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let engine = find(connection, &id)?.engine;
+            let sql = "SELECT id FROM accounts WHERE engine = ?1 AND id <> ?2
+                ORDER BY position, id";
+            let mut query = connection.prepare_cached(sql)?;
+            let mut line = query
+                .query_map(params![engine, id], |row| row.get(0))?
+                .collect::<rusqlite::Result<Vec<AccountId>>>()?;
+            let at = match before {
+                Some(before) => line
+                    .iter()
+                    .position(|one| *one == before)
+                    .ok_or(StoreError::NotFound("account"))?,
+                None => line.len(),
+            };
+            line.insert(at, id);
+            let sql = "UPDATE accounts SET position = ?2 WHERE id = ?1";
+            let mut place = connection.prepare_cached(sql)?;
+            for (position, id) in (1_i64..).zip(&line) {
+                place.execute(params![id, position])?;
+            }
+            Ok(())
         };
         self.writer.write(change).await
     }
@@ -346,6 +412,15 @@ fn found(connection: &Connection, engine: Engine, model: &str) -> rusqlite::Resu
     Ok(provider.map_or(Via::Gone, Via::Provider))
 }
 
+fn find(connection: &Connection, id: &AccountId) -> Result<Account, StoreError> {
+    let sql = format!("{SELECT_ACCOUNTS} WHERE id = ?1");
+    connection
+        .prepare_cached(&sql)?
+        .query_row([id], read_account)
+        .optional()?
+        .ok_or(StoreError::NotFound("account"))
+}
+
 fn chosen(connection: &Connection, engine: Engine) -> rusqlite::Result<Account> {
     let sql = format!("{SELECT_ACCOUNTS} WHERE engine = ?1 AND chosen");
     connection
@@ -359,8 +434,9 @@ fn choose(connection: &Connection, id: &AccountId) -> Result<(), StoreError> {
         .query_row(sql, [id], |row| row.get(0))
         .optional()?
         .ok_or(StoreError::NotFound("account"))?;
-    // Two rows of an engine can never both be chosen, not even for a moment.
-    let sql = "UPDATE accounts SET chosen = 0 WHERE engine = ?1";
+    // Two rows of an engine can never both be chosen, not even for a moment. Whoever is chosen
+    // now, nobody waits for the place any more.
+    let sql = "UPDATE accounts SET chosen = 0, return_to = NULL WHERE engine = ?1";
     connection.execute(sql, [engine])?;
     let sql = "UPDATE accounts SET chosen = 1 WHERE id = ?1";
     connection.execute(sql, [id])?;
@@ -393,6 +469,7 @@ fn read_account(row: &Row<'_>) -> rusqlite::Result<Account> {
         chosen: row.get(6)?,
         limited_at: row.get(7)?,
         resets_at: row.get(8)?,
+        return_to: row.get(9)?,
     })
 }
 
@@ -417,6 +494,23 @@ fn read_provider(row: &Row<'_>) -> rusqlite::Result<Provider> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schema::upgraded;
+
+    #[test]
+    fn accounts_of_before_the_line_keep_the_order_they_were_shown_in() -> anyhow::Result<()> {
+        let rows = "INSERT INTO accounts (id, engine, name)
+            VALUES ('z', 'claude', 'Zeta'), ('a', 'claude', 'Alfa')";
+        let connection = upgraded(91, rows)?;
+
+        let sql = "SELECT id FROM accounts ORDER BY engine, position";
+        let line = connection
+            .prepare(sql)?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<Vec<String>>>()?;
+
+        assert_eq!(line, ["claude", "a", "z", "codex"]);
+        Ok(())
+    }
 
     #[test]
     fn a_model_says_of_which_service_it_is() {

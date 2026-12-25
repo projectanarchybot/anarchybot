@@ -155,6 +155,7 @@
     "mendStep",
     "moments",
     "money",
+    "moveAccount",
     "moveConversation",
     "moveFile",
     "moveItem",

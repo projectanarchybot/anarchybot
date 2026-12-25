@@ -1,5 +1,6 @@
 //! What happens when a usage limit is reached: nothing by itself, unless the person chose to
-//! wait for it to come back, or to go to another of their accounts.
+//! wait for it to come back, or to go on by a key of theirs, which is paid by use. It never goes
+//! by itself from one signed-in plan to another: the terms of the companies do not allow it.
 
 use anarchy_engine::{FailureKind as EngineFailure, QuotaWindow};
 use anarchy_store::{
@@ -20,7 +21,7 @@ pub(crate) enum AtLimit {
     Stop,
     /// It goes on by itself when the limit comes back.
     Wait,
-    /// It goes on now, in this account.
+    /// It goes on now, by this key.
     Switch(AccountId),
 }
 
@@ -67,9 +68,9 @@ impl Inner {
                 log("could not note a limit", &error);
             }
             if choices.auto_switch
-                && let Some(other) = self.account_with_room(account).await
+                && let Some(key) = self.key_with_room(account).await
             {
-                return AtLimit::Switch(other);
+                return AtLimit::Switch(key);
             }
         }
         // Past a day of waiting it asks instead.
@@ -81,9 +82,10 @@ impl Inner {
         }
     }
 
-    /// Another account of the same tool that can answer now, the one in use before any other.
-    async fn account_with_room(&self, limited: &Account) -> Option<AccountId> {
-        let mut accounts = match self.store.accounts().await {
+    /// The key of the same tool that can answer now: the one in use before the first of the
+    /// person's order. None when the person put another signed-in account in use meanwhile.
+    async fn key_with_room(&self, limited: &Account) -> Option<AccountId> {
+        let accounts = match self.store.accounts().await {
             Ok(accounts) => accounts,
             Err(error) => {
                 log("could not read the accounts", &error);
@@ -91,18 +93,45 @@ impl Inner {
             }
         };
         let off = self.store.turned_off().await.unwrap_or_default();
-        accounts.retain(|one| {
-            one.engine == limited.engine && one.id != limited.id && !off.contains(one.id.as_str())
-        });
-        // Those of the person before the included one.
-        accounts.sort_by_key(|one| (one.id.is_included(), !one.chosen));
         let now = now();
-        for account in accounts.into_iter().filter(|one| has_room(one, now)) {
-            if account.key.is_some() || self.probe_account(&account).await.signed_in {
-                return Some(account.id);
-            }
+        let takes_over = |one: &&Account| {
+            one.engine == limited.engine
+                && one.id != limited.id
+                && one.key.is_some()
+                && !one.id.is_included()
+                && !off.contains(one.id.as_str())
+                && has_room(one, now)
+        };
+        let in_use = accounts
+            .iter()
+            .find(|one| one.chosen && one.engine == limited.engine)?;
+        if in_use.id != limited.id {
+            return Some(in_use).filter(takes_over).map(|one| one.id.clone());
         }
-        None
+        let key = accounts.iter().find(takes_over)?;
+        Some(key.id.clone())
+    }
+
+    /// Gives its place back to each account a key went on for, once it has room again.
+    pub(crate) async fn go_back_from_keys(&self) {
+        let gone_back = async {
+            let accounts = self.store.accounts().await?;
+            let off = self.store.turned_off().await?;
+            let now = now();
+            let back = accounts
+                .iter()
+                .filter(|key| key.chosen)
+                .filter_map(|key| key.return_to.as_ref())
+                .filter_map(|id| accounts.iter().find(|one| one.id == *id))
+                .filter(|one| has_room(one, now) && !off.contains(one.id.as_str()));
+            for one in back {
+                self.choose(one.id.clone()).await?;
+            }
+            Ok::<_, CoreError>(())
+        };
+        if let Err(error) = gone_back.await {
+            log("could not go back from a key", &error);
+        }
     }
 
     /// The same turn for the spare engine, when the provider of the first one failed before the
@@ -137,7 +166,7 @@ impl Inner {
         if at_limit
             && self.store.choices().await?.auto_switch
             && let Via::Account(account) = &turn.via
-            && self.account_with_room(account).await.is_some()
+            && self.key_with_room(account).await.is_some()
         {
             return Ok(None);
         }
@@ -175,26 +204,32 @@ impl Inner {
     pub(crate) async fn signed_in_again(&self, account: AccountId) {
         match self.store.signed_in_again(account, now()).await {
             Ok(changed) => {
-                if !changed.is_empty() {
-                    self.wake.notify_one();
-                }
-                for conversation_id in changed {
-                    self.tell_activities(&conversation_id, None).await;
-                }
+                self.taken_up(changed).await;
             }
             Err(error) => log("could not go on after signing in", &error),
         }
     }
 
-    /// Puts an account in use and takes up again what the limit stopped.
+    /// Has what was put back in line run, and tells it.
+    pub(crate) async fn taken_up(&self, changed: Vec<ConversationId>) {
+        if !changed.is_empty() {
+            self.wake.notify_one();
+        }
+        for conversation_id in changed {
+            self.tell_activities(&conversation_id, None).await;
+        }
+    }
+
+    /// Puts a key in use in the place of `limited` and takes up again what the limit stopped.
     pub(crate) async fn go_on_with(
         &self,
-        account: AccountId,
+        limited: AccountId,
+        key: AccountId,
         conversation_id: &ConversationId,
         agent_id: &AgentId,
     ) {
         let gone_on = async {
-            self.choose(account).await?;
+            self.choose_key(limited, key).await?;
             let again = self
                 .store
                 .take_up_again(conversation_id.clone(), agent_id.clone());

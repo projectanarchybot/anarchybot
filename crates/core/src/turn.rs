@@ -282,6 +282,8 @@ impl Inner {
 
     async fn next_turn(&self) -> Result<Option<StartedTurn>, StoreError> {
         loop {
+            // What a key went on for answers again as soon as it has room.
+            self.go_back_from_keys().await;
             let order = self.order.lock().await;
             match self
                 .store
@@ -778,8 +780,10 @@ impl Inner {
         }
         // Its end may set an automation off.
         self.rescheduled.notify_one();
-        if let Some(account) = switch_to {
-            self.go_on_with(account, conversation_id, &turn.agent.id)
+        if let Some(key) = switch_to
+            && let Via::Account(limited) = &ran.via
+        {
+            self.go_on_with(limited.id.clone(), key, conversation_id, &turn.agent.id)
                 .await;
         }
         self.advance_line().await;
