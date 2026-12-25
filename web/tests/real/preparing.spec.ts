@@ -3,6 +3,9 @@ import { heading, makeBot, press, toStep } from '../preparing'
 import { bringIn, composer, enter, RealServer, test } from './server'
 import { botCard } from '../arranged'
 
+/** What asks programs of the computer, slow on a busy one: what is installed, and what starts with it. */
+const BY_PROGRAMS = { timeout: 20_000 }
+
 test('the preparing is where it was left, after closing and on a phone brought in', async ({ page, server, browser }) => {
   await page.goto(server.link)
   await toStep(page, 3)
@@ -60,7 +63,7 @@ test('with neither program of an account, the check says what is missing and doe
   const server = await RealServer.start(undefined, { tools: false })
   try {
     await page.goto(server.link)
-    await expect(page.getByRole('alert')).toHaveText('Para continuar, instale o Claude Code ou o Codex.')
+    await expect(page.getByRole('alert')).toHaveText('Para continuar, instale o Claude Code ou o Codex.', BY_PROGRAMS)
     await expect(page.getByRole('button', { name: 'Continuar' })).toBeDisabled()
     await press(page, 'Instalar o Claude Code')
     await expect(page.getByRole('dialog')).toContainText('npm install -g @anthropic-ai/claude-code')
@@ -68,9 +71,6 @@ test('with neither program of an account, the check says what is missing and doe
     await server.remove()
   }
 })
-
-/** What starts with the computer is changed by programs of the system, slow on a busy one. */
-const CHANGED = { timeout: 20_000 }
 
 test('starting with the computer is turned on and off for real', async ({ page }) => {
   test.skip(!process.env.CI, 'it changes what the computer of whoever runs it starts')
@@ -84,12 +84,12 @@ test('starting with the computer is turned on and off for real', async ({ page }
     const asked = page.getByRole('dialog', { name: 'Começar junto com o computador?' })
     await asked.getByRole('textbox', { name: 'Código da janela do programa' }).fill(server.code)
     await asked.getByRole('button', { name: 'Ligar' }).click()
-    await expect(start).toBeChecked(CHANGED)
+    await expect(start).toBeChecked(BY_PROGRAMS)
     // What is shown is what the computer says, asked anew.
     await page.reload()
-    await expect(start).toBeChecked(CHANGED)
+    await expect(start).toBeChecked(BY_PROGRAMS)
     await start.click()
-    await expect(start).not.toBeChecked(CHANGED)
+    await expect(start).not.toBeChecked(BY_PROGRAMS)
   } finally {
     await server.remove()
   }
