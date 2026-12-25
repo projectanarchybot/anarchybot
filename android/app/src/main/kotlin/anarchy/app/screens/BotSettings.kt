@@ -169,7 +169,8 @@ internal fun Model(
         })
         Pick(pages.form_model, options, model) { choose(engine, it) }
         // The one it has is always among them.
-        val paths = state.workspace?.projects.orEmpty().map { it.path } + listOfNotNull(folder.ifEmpty { null })
+        val projects = state.workspace?.projects.orEmpty()
+        val paths = projects.map { it.path } + listOfNotNull(folder.ifEmpty { null })
         val folders = listOf("" to pages.form_projectFolder) + paths.distinct().map { it to it }
         Pick(pages.form_folder, folders, folder, Modifier.testTag("botFolder"), lead = { Tile(Icons.folder, "field") }) {
             chooseFolder(it)

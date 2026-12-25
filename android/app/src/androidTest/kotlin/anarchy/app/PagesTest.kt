@@ -333,7 +333,7 @@ class PagesTest : Walking("pages") {
         picture("automacao-juntar")
         reach(more)
         tap(hasText(pages.automations_ifMissing))
-        node(hasText(pages.automations_monthDay(5))).performScrollTo()
+        node(hasText(pages.automations_monthDay("5"))).performScrollTo()
         assertTrue(compose.onAllNodes(hasText(pages.automations_once)).fetchSemanticsNodes().isEmpty())
         picture("automacao-se-nao")
         everythingIsNamed()

@@ -199,6 +199,8 @@ data class Workspace(
     /** Another one means the files are to be asked for again. */
     val filesRev: Long = 0,
     val automationsRev: Long = 0,
+    /** Another one means what the bots made is to be asked for again. */
+    val pagesRev: Long = 0,
     val flowsRev: Long = 0,
     /** `off` or `on`, and nothing where the server cannot hear and speak. */
     val voice: String? = null,

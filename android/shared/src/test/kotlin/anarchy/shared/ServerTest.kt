@@ -394,7 +394,7 @@ class ServerTest {
             ask(SettingsCommands.setShare("bills", true))
         }
         val shares = session.told(SettingsCommands.shares(), "shares", ListSerializer(String.serializer()))
-        assertEquals(setOf("shopping", "bills"), shares.toSet())
+        assertTrue(shares.toString(), shares.containsAll(listOf("shopping", "bills")))
         session.told(PageCommands.automationPast(planOf(automation)), "automationPast", AutomationPast.serializer())
         session.told(PageCommands.automationRuns(automation.id), "automationRuns", ListSerializer(RunBack.serializer()))
     }

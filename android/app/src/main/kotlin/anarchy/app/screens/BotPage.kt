@@ -261,7 +261,7 @@ private fun BotForm(
         val tools = profile.part("tools")
         val connectors = tools["connectors"]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
         val browses = tools.on("browser") || tools.on("web")
-        TrustCards(activity, state, id, profile.text("autonomy"), connectors, browses)
+        if (mayChange) TrustCards(activity, state, id, profile.text("autonomy"), connectors, browses)
         Tools(pages, state.advanced, state.workspace?.browser == true, tools) { change(JsonObject(profile + ("tools" to it))) }
         if (state.workspace?.people?.isNotEmpty() == true) BotUseCard(activity, state, id, bot.name)
         BotRoutines(activity, state, way, id)

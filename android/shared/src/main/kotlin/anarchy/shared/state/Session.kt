@@ -418,7 +418,12 @@ class Session(
     ): String? =
         withContext(Dispatchers.IO) { door.keepSkillFile(server, name, body) }
             ?.takeIf { why(it.first) == null }
-            ?.let { (_, said) -> runCatching { Wire.parseToJsonElement(said).jsonObject["id"]?.jsonPrimitive?.content }.getOrNull() }
+            ?.let { (_, said) -> idIn(said) }
+
+    private fun idIn(said: String): String? {
+        val kept = runCatching { Wire.parseToJsonElement(said).jsonObject }.getOrNull()
+        return kept?.get("id")?.jsonPrimitive?.content
+    }
 
     /** Brings what a path of the server serves into a file of the phone. */
     suspend fun download(

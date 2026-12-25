@@ -96,7 +96,16 @@ fun problemOfBotFiles(
     }
 
 /** Whether what is left of the files to be read is more than the server takes. */
-fun tooBigToRead(files: List<Slim>): Boolean = files.sumOf { it.source.text.encodeToByteArray().size.toLong() } > LARGEST_READ
+fun tooBigToRead(files: List<Slim>): Boolean {
+    val bytes =
+        files.sumOf {
+            it.source.text
+                .encodeToByteArray()
+                .size
+                .toLong()
+        }
+    return bytes > LARGEST_READ
+}
 
 /** How many notes a text of memory lists. */
 fun notesIn(memories: String): Int = memories.lines().count { NOTE.containsMatchIn(it) }

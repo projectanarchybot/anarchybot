@@ -167,4 +167,3 @@ object BotPageCommands {
 
     fun madeBy(agentId: String) = plain("madeBy") { put("agentId", agentId) }
 }
-

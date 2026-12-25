@@ -171,7 +171,11 @@ internal fun RunsSheet(
     }
     undoing?.let { (run, back) ->
         UndoSheet(activity, automation.id, run.at, back, { undoing = null }) { left ->
-            val expected = back.entries.filter(::comesBack).map { it.id }.toSet()
+            val expected =
+                back.entries
+                    .filter(::comesBack)
+                    .map { it.id }
+                    .toSet()
             stayed = left.filter { it.id in expected }
             undoing = null
             asked.ask(activity, w, PageCommands.automationRuns(automation.id), "automationRuns", ListSerializer(RunBack.serializer()))

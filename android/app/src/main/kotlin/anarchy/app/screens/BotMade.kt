@@ -80,7 +80,8 @@ internal fun MadeList(
                         val conversation = one.conversationId
                         // A live page is the server's own: it opens in the browser of the phone.
                         if (one.kind == "page") {
-                            activity.graph.session?.server?.let { open(activity, "${it.origin}/#/paginas/${one.id}") }
+                            val server = activity.graph.session?.server
+                            server?.let { open(activity, "${it.origin}/#/paginas/${one.id}") }
                         } else if (conversation != null) {
                             way.go(Place.Chat(conversation))
                         }

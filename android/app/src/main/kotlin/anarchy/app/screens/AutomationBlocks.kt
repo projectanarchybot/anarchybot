@@ -367,7 +367,7 @@ private fun Until(
     val month = missing.every == "month"
     Say(if (month) pages.automations_until_month else pages.automations_until_week)
     val days =
-        (1..MONTH_DAYS).map { "month:$it" to pages.automations_monthDay(it) } +
+        (1..MONTH_DAYS).map { "month:$it" to pages.automations_monthDay("$it") } +
             (1..WEEK_DAYS).map { "week:$it" to w.dayName(it, TextStyle.FULL).lowercase() }
     Pick(pages.automations_untilWhen, days, "${missing.every}:${missing.day}") {
         change(missing.copy(every = it.substringBefore(':'), day = it.substringAfter(':').toInt()))
