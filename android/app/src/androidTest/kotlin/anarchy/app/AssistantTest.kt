@@ -16,6 +16,7 @@ import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.service.voice.VoiceInteractionService
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
@@ -99,12 +100,25 @@ class AssistantTest : Walking("assist") {
         await(tag("ask"))
     }
 
+    /**
+     * For a screen that is still coming from outside the app: while none is in front, asking what
+     * is on it is an error and not yet an answer.
+     */
+    private fun arrives(matcher: SemanticsMatcher) =
+        waitOnScreen("never ${matcher.description}") {
+            try {
+                compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+            } catch (none: IllegalStateException) {
+                false
+            }
+        }
+
     /** Over another app: "Falar" listens at once, and back returns there. */
     private fun theGesture() {
         shell("am start -W -a android.settings.SETTINGS")
         assertTrue(device.wait(Until.hasObject(By.pkg(SETTINGS)), SHOWN_MS))
         shell("input keyevent KEYCODE_ASSIST")
-        await(tag("recorder"))
+        arrives(tag("recorder"))
         picture("assistente-ouvindo")
         device.pressBack()
         awaitGone(tag("recorder"))
@@ -126,13 +140,13 @@ class AssistantTest : Walking("assist") {
         keep("assistente-bloqueado", instrumentation.uiAutomation.takeScreenshot())
         field.text = PIN
         device.pressEnter()
-        await(tag("recorder"))
+        arrives(tag("recorder"))
         device.pressBack()
         awaitGone(tag("recorder"))
         device.pressBack()
         shell("locksettings clear --old $PIN")
         comeBack()
-        await(tag("ask"))
+        arrives(tag("ask"))
     }
 
     private fun alarms() {
@@ -174,6 +188,7 @@ class AssistantTest : Walking("assist") {
         }
         shell("cmd statusbar collapse")
         comeBack()
+        arrives(tag("ask"))
 
         say("""tool alarm_list {}""")
         await(hasText("Feira (id ", substring = true))
