@@ -7,6 +7,7 @@ use std::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicUsize, Ordering},
     },
+    time::Instant,
 };
 
 use anarchy_core::{Event, Who};
@@ -99,7 +100,7 @@ struct State {
     tabs: HashMap<u64, Follower>,
     last_tab: u64,
     /// The latest workspace of each project some tab looks at, as each person sees it.
-    workspaces: HashMap<(ProjectId, PersonId), Utf8Bytes>,
+    workspaces: HashMap<(ProjectId, PersonId), (Instant, Utf8Bytes)>,
     /// Browsers that may not come back in.
     ended: HashSet<BrowserId>,
     /// The roles given while running, so that a tab let in under an older one is not joined.
@@ -554,16 +555,24 @@ impl Hub {
         &self,
         project: &ProjectId,
         person: &PersonId,
+        began: Instant,
         workspace: Utf8Bytes,
     ) {
-        let mut state = self.lock();
-        let key = (project.clone(), person.clone());
-        if state.workspaces.get(&key) != Some(&workspace) {
-            state.send_where(&workspace, |tab| {
-                tab.project.as_ref() == Some(project) && tab.who.person == *person
-            });
-            state.workspaces.insert(key, workspace);
-        }
+        self.lock()
+            .keep_workspace((project.clone(), person.clone()), began, workspace);
+    }
+
+    /// The workspace of a project as a person sees it, when the one kept was read from `since` on,
+    /// and when it was.
+    pub(crate) fn read_since(
+        &self,
+        project: &ProjectId,
+        person: &PersonId,
+        since: Instant,
+    ) -> Option<(Instant, Utf8Bytes)> {
+        let state = self.lock();
+        let kept = state.workspaces.get(&(project.clone(), person.clone()));
+        kept.filter(|(began, _)| *began >= since).cloned()
     }
 
     /// Ends the tabs of a browser at once, and lets no other of it in. `spare` is left to say
@@ -613,6 +622,17 @@ impl State {
             !cut
         });
         self.forget_unwatched();
+    }
+
+    /// Keeps a workspace, and tells the tabs that look at it when it is not what they have.
+    fn keep_workspace(&mut self, key: (ProjectId, PersonId), began: Instant, workspace: Utf8Bytes) {
+        let had = self.workspaces.get(&key).map(|kept| &kept.1);
+        if had != Some(&workspace) {
+            self.send_where(&workspace, |tab| {
+                tab.project.as_ref() == Some(&key.0) && tab.who.person == key.1
+            });
+        }
+        self.workspaces.insert(key, (began, workspace));
     }
 
     /// A workspace no tab looks at would go stale unnoticed.
@@ -696,15 +716,19 @@ impl Tab {
     }
 
     /// Has the tab look at a project, starting from this workspace of it.
-    pub(crate) fn watch(&self, project: ProjectId, workspace: Utf8Bytes) {
+    pub(crate) fn watch(&self, project: ProjectId, began: Instant, workspace: Utf8Bytes) {
         let mut state = self.hub.lock();
         let Some(tab) = state.tabs.get_mut(&self.id) else {
             return;
         };
-        tab.project = Some(project.clone());
-        tab.push(workspace.clone());
-        let key = (project, tab.who.person.clone());
-        state.workspaces.insert(key, workspace);
+        // Out of those told below, to be told once, also when nothing changed.
+        tab.project = None;
+        let key = (project.clone(), tab.who.person.clone());
+        state.keep_workspace(key, began, workspace.clone());
+        if let Some(tab) = state.tabs.get_mut(&self.id) {
+            tab.project = Some(project);
+            tab.push(workspace);
+        }
         state.forget_unwatched();
     }
 

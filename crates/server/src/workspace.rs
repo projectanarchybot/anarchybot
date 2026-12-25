@@ -5,7 +5,7 @@
 use std::{
     collections::HashMap,
     sync::{Arc, atomic::Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anarchy_core::{CoreError, Models, Who};
@@ -47,6 +47,31 @@ struct Common {
     mail_of: Vec<PersonId>,
     preparing: Option<u8>,
     largest_file: u64,
+}
+
+/// Held while workspaces are read, one read at a time, with what was last read of what they all
+/// have in common. So the many tabs that ask at the same instant, as after a restart, wait for one
+/// read and not for one each.
+#[derive(Default)]
+pub(crate) struct Showing(Option<(Instant, Arc<Common>)>);
+
+impl Showing {
+    /// What was read from `asked` on, and when that read began, reading it when nothing was.
+    async fn common(
+        &mut self,
+        app: &App,
+        asked: Instant,
+    ) -> Result<(Instant, Arc<Common>), CoreError> {
+        if let Some((began, common)) = &self.0
+            && *began >= asked
+        {
+            return Ok((*began, Arc::clone(common)));
+        }
+        let began = Instant::now();
+        let common = Arc::new(common(app).await?);
+        self.0 = Some((began, Arc::clone(&common)));
+        Ok((began, common))
+    }
 }
 
 async fn common(app: &App) -> Result<Common, CoreError> {
@@ -456,29 +481,38 @@ pub(crate) async fn switch(
     wanted: Option<&ProjectId>,
 ) -> Result<ProjectId, CoreError> {
     // So that no change is read between the choice and the tab being known to look there.
-    let _showing = app.showing.lock().await;
-    let common = common(app).await?;
+    let asked = Instant::now();
+    let mut showing = app.showing.lock().await;
+    // What was read since this was asked is as good as reading it again.
+    let asked = if std::env::var_os("PROBE_SHARE_OFF").is_some() {
+        asked + Duration::from_secs(3600)
+    } else {
+        asked
+    };
+    let (began, common) = showing.common(app, asked).await?;
     let shown = common
         .projects
         .iter()
         .find(|one| Some(&one.project.id) == wanted)
         .or_else(|| common.projects.iter().max_by_key(|one| one.used_at))
         .ok_or(StoreError::NotFound("project"))?;
-    tab.watch(
-        shown.project.id.clone(),
-        read(app, &common, shown, who).await?,
-    );
-    Ok(shown.project.id.clone())
+    let project = &shown.project.id;
+    let (began, workspace) = match app.hub.read_since(project, &who.person, asked) {
+        Some(kept) => kept,
+        None => (began, read(app, &common, shown, who).await?),
+    };
+    tab.watch(project.clone(), began, workspace);
+    Ok(project.clone())
 }
 
 async fn refresh(app: &App) -> Result<(), CoreError> {
-    let _showing = app.showing.lock().await;
+    let mut showing = app.showing.lock().await;
     let watched = app.hub.watched();
     if watched.is_empty() {
         return Ok(());
     }
-    let began = std::time::Instant::now();
-    let common = common(app).await?;
+    let began = Instant::now();
+    let (read_from, common) = showing.common(app, began).await?;
     anarchy_platform::probe::note(7, began.elapsed());
     for (project, who) in &watched {
         if let Some(shown) = common
@@ -487,7 +521,8 @@ async fn refresh(app: &App) -> Result<(), CoreError> {
             .find(|one| one.project.id == *project)
         {
             let workspace = read(app, &common, shown, who).await?;
-            app.hub.show_workspace(project, &who.person, workspace);
+            app.hub
+                .show_workspace(project, &who.person, read_from, workspace);
         }
     }
     anarchy_platform::probe::note(8, began.elapsed());

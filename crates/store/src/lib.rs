@@ -355,7 +355,9 @@ impl Store {
         let readers = Arc::clone(&self.readers);
         asked::note();
         let waiting = Instant::now();
+        let turn = self.readers.turn().await?;
         tokio::task::spawn_blocking(move || {
+            let _turn = turn;
             probe::note(0, waiting.elapsed());
             readers.read(query)
         })

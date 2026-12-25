@@ -241,7 +241,7 @@ pub(crate) struct App {
     tasks: TaskTracker,
     stop: CancellationToken,
     /// Held while a workspace is read and handed over.
-    showing: Mutex<()>,
+    showing: Mutex<workspace::Showing>,
     ping_every: Duration,
     /// Where the database is, and where a new version is made ready.
     data: PathBuf,
