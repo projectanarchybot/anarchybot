@@ -126,21 +126,20 @@ fn keep_only(folder: &Path, file: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn told_of(result: &Result<Option<&Release>, DownloadError>) -> StatusCode {
-    match result {
-        Ok(_) => StatusCode::NOT_FOUND,
+/// The app of this version, or what is answered to who asked for it when there is none to give.
+async fn kept(app: &App) -> Result<&Release, StatusCode> {
+    match app.program.app_release().await {
+        Ok(Some(release)) => Ok(release),
+        Ok(None) => Err(StatusCode::NOT_FOUND),
         Err(error) => {
             tracing::warn!(%error, "could not tell of the app of this version");
-            StatusCode::BAD_GATEWAY
+            Err(StatusCode::BAD_GATEWAY)
         }
     }
 }
 
-pub(crate) async fn offered(State(app): State<Arc<App>>) -> Response {
-    let found = app.program.app_release().await;
-    let Ok(Some(release)) = found else {
-        return told_of(&found).into_response();
-    };
+pub(crate) async fn offered(State(app): State<Arc<App>>) -> Result<Response, StatusCode> {
+    let release = kept(&app).await?;
     let offered = Offered {
         version: VERSION,
         bytes: release.bytes,
@@ -149,29 +148,21 @@ pub(crate) async fn offered(State(app): State<Arc<App>>) -> Response {
         newer: app.program.newer_version(),
     };
     let said = serde_json::to_string(&offered).unwrap_or_default();
-    ([(header::CONTENT_TYPE, "application/json")], said).into_response()
+    Ok(([(header::CONTENT_TYPE, "application/json")], said).into_response())
 }
 
-pub(crate) async fn file(State(app): State<Arc<App>>) -> Response {
-    let found = app.program.app_release().await;
-    let Ok(Some(release)) = found else {
-        return told_of(&found).into_response();
-    };
-    match app.program.app_file(&app, release).await {
-        Ok(file) => (
-            [
-                (
-                    header::CONTENT_TYPE,
-                    "application/vnd.android.package-archive".to_owned(),
-                ),
-                (header::CONTENT_LENGTH, release.bytes.to_string()),
-            ],
-            read_out(file, release.bytes),
-        )
-            .into_response(),
-        Err(error) => {
-            tracing::warn!(%error, "could not fetch the app of this version");
-            StatusCode::BAD_GATEWAY.into_response()
-        }
-    }
+pub(crate) async fn file(State(app): State<Arc<App>>) -> Result<Response, StatusCode> {
+    let release = kept(&app).await?;
+    let file = app.program.app_file(&app, release).await.map_err(|error| {
+        tracing::warn!(%error, "could not fetch the app of this version");
+        StatusCode::BAD_GATEWAY
+    })?;
+    let headers = [
+        (
+            header::CONTENT_TYPE,
+            "application/vnd.android.package-archive".to_owned(),
+        ),
+        (header::CONTENT_LENGTH, release.bytes.to_string()),
+    ];
+    Ok((headers, read_out(file, release.bytes)).into_response())
 }
