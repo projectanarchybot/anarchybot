@@ -38,6 +38,7 @@ test('a list goes on in the next line, and one key takes back what the box did',
   const field = composer(page)
   await field.pressSequentially('- pão')
   await field.press('Shift+Enter')
+  await expect(field).toHaveValue('- pão\n- ')
   await field.pressSequentially('leite')
   await field.press('Shift+Enter')
   await expect(field).toHaveValue('- pão\n- leite\n- ')

@@ -420,8 +420,8 @@
 {/if}
 
 {#if talking}
-  {@const service = services.find((one) => one.key === talking)}
-  {@const bot = app.settings && botOf(app.settings.notices, talking)}
+  {const service = $derived(services.find((one) => one.key === talking))}
+  {const bot = $derived(app.settings && botOf(app.settings.notices, talking))}
   <ChatBotDialog way={talking} onclose={() => (talking = undefined)}>
     {#snippet head()}
       {#if service}<ServiceHead {service} status={bot && !bot.error ? [s.isLinked, 'text-green-ink'] : [s.official(service.name), 'text-muted']} />{/if}

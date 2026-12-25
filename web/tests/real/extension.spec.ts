@@ -198,7 +198,8 @@ test('a second window takes the tab from the first', async ({ page, server, brow
   const opened = browser2.context.waitForEvent('page')
   await session.send('Target.createTarget', { url: `chrome-extension://${browser2.id}/panel.html`, newWindow: true })
   const second = await opened
-  await second.waitForLoadState()
+  // The first load of a page the browser opens by itself may come before it is told its language.
+  await second.reload()
   // From the new window, so that it opens there: one of the browser goes to the window in front, which may still be the first.
   const beside = browser2.context.waitForEvent('page')
   await second.evaluate((url) => void window.open(url), sites.other)
