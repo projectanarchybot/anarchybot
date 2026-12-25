@@ -25,7 +25,7 @@ const pt = {
     arquivos: 'Arquivos',
     saude: 'Saúde',
     paginas: 'Páginas',
-    prontos: 'Prontos',
+    prontos: 'Loja',
     apps: 'Apps',
     sobre: 'Sobre você',
     memoria: 'Memória',

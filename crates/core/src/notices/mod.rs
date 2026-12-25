@@ -115,6 +115,8 @@ pub(crate) enum Happened {
     Spent(f64),
     /// The disk of the server is nearly full.
     DiskFilling,
+    /// A linked service ended the sign-in of this person.
+    SignInEnded { name: String, person: PersonId },
     /// Something on the panel of a team left what is usual.
     OutOfUsual {
         name: String,
@@ -147,6 +149,7 @@ enum Kind {
     AutomationOff,
     TooOften,
     NoAccess,
+    SignInEnded,
     Flow(FlowNews),
     GaveUp(FailureKind),
     Away,
@@ -171,6 +174,7 @@ impl Kind {
             | Self::AutomationOff
             | Self::TooOften
             | Self::NoAccess
+            | Self::SignInEnded
             | Self::Flow(_)
             | Self::GaveUp(_)
             | Self::Away => kinds.routines,
@@ -303,6 +307,7 @@ impl Notice {
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
             (None, Kind::Calling) => ("calling".to_owned(), "#/".to_owned()),
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::SignInEnded) => ("store".to_owned(), "#/prontos".to_owned()),
             // One that fails to start has no conversation.
             (None, _) => ("routines".to_owned(), "#/rotinas".to_owned()),
         }
@@ -585,6 +590,10 @@ impl Inner {
                 Notice::of(kind, PROGRAM)
             }
             Happened::DiskFilling => Notice::of(Kind::DiskFilling, PROGRAM),
+            Happened::SignInEnded { name, person } => Notice {
+                person: Some(person),
+                ..Notice::of(Kind::SignInEnded, name)
+            },
         };
         // One that keeps nothing is told of nowhere else: the notice would carry what was said.
         let quiet = notice
@@ -935,6 +944,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::AutomationOff => words.automation_off,
         Kind::TooOften => words.too_often,
         Kind::NoAccess => words.no_access,
+        Kind::SignInEnded => words.sign_in_ended,
         Kind::Flow(news) => words.flow[news as usize],
         Kind::GaveUp(failure) => words.gave_up_over(failure),
         Kind::Away => words.away,

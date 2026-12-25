@@ -253,10 +253,10 @@ const opening = (button: string | RegExp) => async (page: Page) => {
 
 /** A service only looked at, as far as `seen` shows: chosen, and with its key when one is given. */
 const looking = (seen: string, service?: RegExp, key?: string) => async (page: Page) => {
-  await press(page, 'Novo conector')
+  await press(page, 'Adicionar o seu')
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('radio', { name: 'Só consultar' }).check()
-  if (service) await press(page, service)
+  if (service) await dialog.getByRole('button', { name: service }).click()
   if (key) {
     await dialog.getByLabel('Chave', { exact: true }).fill(key)
     await press(page, 'Salvar')
@@ -269,7 +269,7 @@ const readyPut = async (page: Page) => {
   await press(page, 'Pôr Estudo')
   await press(page, 'Aceitar')
   await expect(page.getByRole('textbox', { name: 'Nome' })).toBeAttached()
-  await page.evaluate(() => (location.hash = '#/prontos'))
+  await page.evaluate(() => (location.hash = '#/prontos/bots'))
   await expect(page.getByText('Você já tem')).toBeVisible()
 }
 
@@ -1344,11 +1344,26 @@ const screens: Screen[] = [
   ].map((screen): Screen => ({ ...screen, setup: limitsDay })),
   { name: 'apps', path: '/?scene=still#/apps' },
   // As the drawing has it, with one of them already put.
-  { name: 'prontos', path: '/?scene=still#/prontos', prepare: readyPut },
-  { name: 'tablet-prontos', path: '/?scene=still#/prontos', size: tablet, prepare: readyPut },
-  { name: 'celular-prontos', path: '/?scene=still#/prontos', size: phone, prepare: readyPut },
-  { name: 'pronto-bot', path: '/?scene=still#/prontos', prepare: opening('Pôr Viagens') },
-  { name: 'celular-pronto-fluxo', path: '/?scene=still#/prontos', size: phone, prepare: opening('Pôr Responder clientes') },
+  { name: 'prontos', path: '/?scene=still#/prontos/bots', prepare: readyPut },
+  { name: 'tablet-prontos', path: '/?scene=still#/prontos/bots', size: tablet, prepare: readyPut },
+  { name: 'celular-prontos', path: '/?scene=still#/prontos/bots', size: phone, prepare: readyPut },
+  { name: 'pronto-bot', path: '/?scene=still#/prontos/bots', prepare: opening('Pôr Viagens') },
+  { name: 'celular-pronto-fluxo', path: '/?scene=still#/prontos/rotinas', size: phone, prepare: opening('Pôr Responder clientes') },
+  // The store as its drawings have it: the front, the whole list and the page of a service in each state.
+  ...[
+    { name: 'loja', path: '', prepare: (page: Page) => expect(page.getByRole('region', { name: 'Destaque da semana' }).getByRole('heading')).toBeVisible() },
+    { name: 'loja-servicos', path: '/servicos', prepare: appears('heading', 'Tarefas e notas') },
+    { name: 'loja-antes', path: '/servicos', prepare: opening(/^Canva/) },
+    { name: 'loja-ligado', path: '/servicos', prepare: opening(/^Mercado Pago/) },
+    { name: 'loja-encerrado', path: '/servicos', prepare: opening(/^Todoist/) },
+    { name: 'loja-adicionar', path: '/servicos', prepare: opening('Adicionar o seu') },
+  ].flatMap(({ name, path, prepare }): Screen[] => {
+    const shot = { path: `/?scene=store#/prontos${path}`, prepare, setup: atDrawingHour }
+    return [
+      { ...shot, name },
+      { ...shot, name: `celular-${name}`, size: phone },
+    ]
+  }),
   { name: 'tablet-apps', path: '/?scene=still#/apps', size: tablet },
   { name: 'celular-apps', path: '/?scene=still#/apps', size: phone },
   { name: 'celular-conversas', path: '/?scene=still#/conversas', size: phone },
@@ -1356,7 +1371,7 @@ const screens: Screen[] = [
   { name: 'config-servico', path: '/?scene=still#/configuracoes', prepare: opening('Novo serviço') },
   { name: 'limites', path: '/?scene=limits#/conversas' },
   { name: 'celular-limites', path: '/?scene=limits#/conversa/pix', size: phone },
-  { name: 'config-conector', path: '/?scene=still#/configuracoes', prepare: opening('Novo conector') },
+  { name: 'config-conector', path: '/?scene=still#/configuracoes/conectores', prepare: opening('Adicionar o seu') },
   ...[
     { name: 'config-entrar', size: undefined },
     { name: 'tablet-config-entrar', size: tablet },
@@ -1371,7 +1386,7 @@ const screens: Screen[] = [
     { name: 'celular-consulta-parte', size: phone, prepare: looking('3 de 4 funcionam', /^Hostinger/, 'chave-parcial') },
     { name: 'consulta-outro', size: undefined, prepare: looking('O que ler', /^Outro serviço/) },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/conectores' })),
-  { name: 'config-conector-conta', path: '/?scene=still#/configuracoes', prepare: opening(/^GitHub/) },
+  { name: 'config-conector-conta', path: '/?scene=still#/configuracoes/conectores', prepare: opening(/^GitHub/) },
   { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },
   { name: 'config-limite', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
   ...[

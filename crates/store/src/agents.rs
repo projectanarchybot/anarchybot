@@ -6,15 +6,16 @@ use crate::{
     Agent, AgentId, InvalidId, PersonId, Profile, Project, Removal, Store, StoreError, Teamwork,
     Tools, TurnId,
     access::{owner_of_new, used},
-    approvals, board, preferences,
+    approvals, board, items, preferences,
 };
 
 /// Every agent, or only one.
 const SELECT_AGENTS: &str = "SELECT id, name, role, instructions, engine, model, folder, shape,
     color, autonomy, tool_files, tool_commands, tool_web, limit_usd,
     removed_at IS NOT NULL OR retired_at IS NOT NULL,
-    (SELECT group_concat(connector_id ORDER BY connector_id) FROM agent_connectors
-        WHERE agent_id = agents.id),
+    (SELECT group_concat(a.connector_id ORDER BY a.connector_id) FROM agent_connectors a
+        JOIN connectors c ON c.id = a.connector_id
+        WHERE a.agent_id = agents.id AND c.service IS NULL),
     delegates, calls, depth, fallback,
     (SELECT group_concat(skill_id ORDER BY skill_id) FROM skill_agents
         WHERE agent_id = agents.id),
@@ -246,11 +247,17 @@ pub(crate) fn insert_agent(
 }
 
 /// Sets which connectors and skills an agent uses. A connector that does not exist is refused; a
-/// skill the person removed meanwhile is left out.
+/// skill the person removed meanwhile is left out. Those of the store are not of this list, and
+/// the level chosen for one that stays is kept.
 fn equip(connection: &Connection, agent_id: &AgentId, tools: &Tools) -> rusqlite::Result<()> {
-    let sql = "DELETE FROM agent_connectors WHERE agent_id = ?1";
-    connection.execute(sql, [agent_id])?;
-    let sql = "INSERT OR IGNORE INTO agent_connectors (agent_id, connector_id) VALUES (?1, ?2)";
+    let kept = tools.connectors.iter().map(ToString::to_string);
+    let kept = items::written(&kept.collect::<Vec<_>>());
+    let sql = "DELETE FROM agent_connectors WHERE agent_id = ?1
+        AND connector_id NOT IN (SELECT value FROM json_each(?2))
+        AND connector_id IN (SELECT id FROM connectors WHERE service IS NULL)";
+    connection.execute(sql, params![agent_id, kept])?;
+    let sql = "INSERT INTO agent_connectors (agent_id, connector_id) VALUES (?1, ?2)
+        ON CONFLICT DO NOTHING";
     let mut insert = connection.prepare_cached(sql)?;
     for connector_id in &tools.connectors {
         insert.execute(params![agent_id, connector_id])?;

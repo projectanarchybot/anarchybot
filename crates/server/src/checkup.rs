@@ -122,7 +122,8 @@ pub(crate) async fn look(app: &App, who: &Who, now: i64) -> Result<Checkup, Core
         out.map(|status| Some(status.account.name.clone())),
     );
 
-    let connectors = core.connectors().await?;
+    let mut connectors = core.connectors().await?;
+    connectors.retain(|connector| connector.reached_by(&who.person));
     if !connectors.is_empty() {
         let failing = connectors
             .into_iter()

@@ -7,9 +7,9 @@ use std::path::Path;
 
 use anarchy_browser::allows_site;
 use anarchy_engine::{Action, Deed, Needs, SiteDeed};
-use anarchy_store::{Area, Autonomy, ConnectorId, Level, Reach, Trust};
+use anarchy_store::{Area, Autonomy, ConnectorId, Level, Reach, ServiceLevel, Trust};
 
-use super::{Verdict, apps, is_harmless};
+use super::{READS_ONLY, Verdict, apps, is_harmless};
 use crate::toolbox;
 
 /// Words of commands that remove, move, overwrite or talk to another machine.
@@ -42,13 +42,26 @@ const NOT_THIS_SITE: &str = "The person lets you open only some sites, and this 
 const NOT_WITH_THIS_APP: &str = "The person does not let you do this with this app. Do not try \
     another way: say what you need.";
 
+/// A tool of a connected app.
+#[derive(Clone, Copy)]
+pub(crate) struct AppTool<'a> {
+    pub(crate) id: &'a ConnectorId,
+    /// The name of the app.
+    pub(crate) app: &'a str,
+    /// The name of the tool there.
+    pub(crate) tool: &'a str,
+    /// The service marks it as only reading.
+    pub(crate) reads: bool,
+    /// Money may leave by it.
+    pub(crate) pays: bool,
+}
+
 /// A use of a tool, with what tells what it is about.
 pub(crate) struct Doing<'a> {
     /// The name it is offered by.
     pub(crate) tool: &'a str,
     pub(crate) action: &'a Action,
-    /// Of a tool of a connected app: which app, its name and the one of the tool there.
-    pub(crate) app: Option<(&'a ConnectorId, &'a str, &'a str)>,
+    pub(crate) app: Option<AppTool<'a>>,
     pub(crate) folder: &'a Path,
     /// An address the server itself goes on to look at, which the action does not tell.
     pub(crate) watched: Option<&'a str>,
@@ -98,7 +111,7 @@ impl Doing<'_> {
         match self.action {
             Action::Connector { .. } => self
                 .app
-                .is_none_or(|(.., tool)| apps::needed(tool) != Reach::Reads),
+                .is_none_or(|app| apps::needed(app.tool) != Reach::Reads),
             Action::Browser { needs, .. } => {
                 matches!(needs, Needs::Sends | Needs::Confirm | Needs::Person)
             }
@@ -121,9 +134,7 @@ impl Doing<'_> {
                 deed: SiteDeed::Pay,
                 ..
             }
-        ) || self
-            .app
-            .is_some_and(|(.., tool)| self.needed(tool) != Reach::Reads && apps::pays(tool))
+        ) || !matches!(self.action, Action::Lookup { .. }) && self.app.is_some_and(|app| app.pays)
     }
 
     /// The least its app must be allowed. What only looks is known to, whatever its name says.
@@ -137,8 +148,8 @@ impl Doing<'_> {
     /// The areas it is of. More than one when it cannot be told which, and then the strictest
     /// choice counts.
     fn areas(&self) -> Vec<Area> {
-        if let Some((_, app, tool)) = self.app {
-            return apps::areas(app, tool).collect();
+        if let Some(app) = self.app {
+            return apps::areas(app.app, app.tool).collect();
         }
         match self.action {
             Action::Write { .. } => vec![Area::Files],
@@ -203,11 +214,41 @@ pub(crate) fn trusted_by_all(
     trusts: &[Trust],
     doing: &Doing<'_>,
 ) -> Verdict {
+    let verdict = leveled(verdict, autonomy, trusts, doing);
     trusts
         .iter()
         .map(|trust| trusted(verdict, autonomy, trust, doing))
         .reduce(stricter)
         .unwrap_or(verdict)
+}
+
+/// What the level chosen for this app says. The one of the bot itself, which comes first, stands
+/// for the level of the bot; those of whoever asked it only narrow.
+fn leveled(verdict: Verdict, autonomy: Autonomy, trusts: &[Trust], doing: &Doing<'_>) -> Verdict {
+    let Some(app) = doing.app else {
+        return verdict;
+    };
+    let mut chosen = trusts.iter().map(|trust| {
+        let level = trust.services.get(app.id);
+        level.map(|&level| at_level(level, autonomy, app.reads))
+    });
+    let own = chosen.next().flatten().unwrap_or(verdict);
+    chosen.flatten().fold(own, stricter)
+}
+
+/// Reading goes at every level. Changing needs a bot that changes things, and never goes by
+/// itself for one that always asks.
+fn at_level(level: ServiceLevel, autonomy: Autonomy, reads: bool) -> Verdict {
+    match level {
+        _ if reads => match autonomy {
+            Autonomy::Careful => Verdict::Ask,
+            _ => Verdict::Allow,
+        },
+        ServiceLevel::Reads => Verdict::Refuse(NOT_WITH_THIS_APP),
+        _ if autonomy == Autonomy::Read => Verdict::Refuse(READS_ONLY),
+        ServiceLevel::Does if autonomy != Autonomy::Careful => Verdict::Allow,
+        ServiceLevel::Does | ServiceLevel::Asks => Verdict::Ask,
+    }
 }
 
 fn stricter(one: Verdict, other: Verdict) -> Verdict {
@@ -248,8 +289,8 @@ fn trusted(verdict: Verdict, autonomy: Autonomy, trust: &Trust, doing: &Doing<'_
     {
         return Verdict::Refuse(NOT_THIS_SITE);
     }
-    if let Some((id, _, tool)) = doing.app
-        && doing.needed(tool) > trust.apps.get(id).copied().unwrap_or(Reach::All)
+    if let Some(app) = doing.app
+        && doing.needed(app.tool) > trust.apps.get(app.id).copied().unwrap_or(Reach::All)
     {
         return Verdict::Refuse(NOT_WITH_THIS_APP);
     }
@@ -460,7 +501,7 @@ mod tests {
             ..Trust::default()
         };
         let allowed = |tool: &str, action: &Action| {
-            let app = matches!(action, Action::Connector { .. }).then_some((&id, "Loja", tool));
+            let app = matches!(action, Action::Connector { .. }).then(|| app_tool(&id, tool));
             let doing = Doing {
                 app,
                 ..doing(tool, action)
@@ -500,6 +541,84 @@ mod tests {
         assert!(allowed("create_item", &app));
         assert!(!allowed("delete_item", &app));
         assert!(!allowed("contacts", &app));
+    }
+
+    fn app_tool<'a>(id: &'a ConnectorId, tool: &'a str) -> AppTool<'a> {
+        AppTool {
+            id,
+            app: "Loja",
+            tool,
+            reads: tool.starts_with("list_"),
+            pays: apps::pays(tool, false),
+        }
+    }
+
+    #[test]
+    fn the_level_chosen_for_an_app_says_what_the_bot_does_with_it() {
+        let id = ConnectorId::random();
+        let action = Action::Connector {
+            connector: "Loja".to_owned(),
+            tool: String::new(),
+        };
+        let judged = |tool: &str, level, autonomy| {
+            let trust = Trust {
+                services: [(id.clone(), level)].into_iter().collect(),
+                ..Trust::default()
+            };
+            let doing = Doing {
+                app: Some(app_tool(&id, tool)),
+                ..doing(tool, &action)
+            };
+            let before = match autonomy {
+                Autonomy::Read => NO,
+                Autonomy::Act => YES,
+                _ => ASK,
+            };
+            match trusted_by_all(before, autonomy, &[trust], &doing) {
+                Verdict::Refuse(_) => NO,
+                verdict => verdict,
+            }
+        };
+        use ServiceLevel::{Asks, Does as Free, Reads};
+        for autonomy in [Autonomy::Read, Autonomy::Ask, Autonomy::Act] {
+            assert_eq!(judged("list_items", Reads, autonomy), YES);
+            assert_eq!(judged("create_item", Reads, autonomy), NO);
+        }
+        assert_eq!(judged("create_item", Asks, Autonomy::Act), ASK);
+        assert_eq!(judged("create_item", Free, Autonomy::Ask), YES);
+        assert_eq!(judged("create_item", Free, Autonomy::Careful), ASK);
+        assert_eq!(judged("create_item", Free, Autonomy::Read), NO);
+        // A name that reads without the mark of the service is not taken at its word.
+        assert_eq!(judged("search_items", Reads, Autonomy::Act), NO);
+        for tool in ["pay_invoice", "create_refund", "transfer_money", "buy_now"] {
+            for autonomy in [Autonomy::Ask, Autonomy::Act] {
+                assert_eq!(judged(tool, Free, autonomy), ASK, "{tool}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_teammate_with_a_wider_level_for_an_app_widens_nothing() {
+        let id = ConnectorId::random();
+        let action = Action::Connector {
+            connector: "Loja".to_owned(),
+            tool: String::new(),
+        };
+        let doing = Doing {
+            app: Some(app_tool(&id, "create_item")),
+            ..doing("create_item", &action)
+        };
+        let chosen = |level| Trust {
+            services: [(id.clone(), level)].into_iter().collect(),
+            ..Trust::default()
+        };
+        let by_all = |trusts: &[Trust]| trusted_by_all(ASK, Autonomy::Ask, trusts, &doing);
+        assert_eq!(by_all(&[Trust::default(), chosen(ServiceLevel::Does)]), ASK);
+        assert_eq!(by_all(&[chosen(ServiceLevel::Does), Trust::default()]), YES);
+        assert_eq!(
+            by_all(&[chosen(ServiceLevel::Does), chosen(ServiceLevel::Asks)]),
+            ASK
+        );
     }
 
     #[test]

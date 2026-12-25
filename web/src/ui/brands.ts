@@ -4,10 +4,11 @@
  */
 const files = import.meta.glob<string>('../brands/*.webp', { eager: true, query: '?url&no-inline', import: 'default' })
 
-/** By what its file is called. */
-export const brands: Partial<Record<string, string>> = Object.fromEntries(
-  Object.entries(files).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.')), url]),
-)
+/** Each by what its file is called. */
+export const byFileName = (found: Record<string, string>): Partial<Record<string, string>> =>
+  Object.fromEntries(Object.entries(found).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.')), url]))
+
+export const brands = byFileName(files)
 
 /** What the program calls by a name other than that of its file. */
 const ALSO: Partial<Record<string, string>> = { codex: 'openai' }

@@ -24,7 +24,7 @@ const en: Words = {
     arquivos: 'Files',
     saude: 'Health',
     paginas: 'Pages',
-    prontos: 'Ready-made',
+    prontos: 'Store',
     apps: 'Apps',
     sobre: 'About you',
     memoria: 'Memory',

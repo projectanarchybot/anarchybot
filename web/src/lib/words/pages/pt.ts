@@ -1164,9 +1164,8 @@ const pt = {
     untieText: 'Até você mandar um código novo, o que escrever lá é ignorado.',
   },
   connectors: {
-    add: 'Novo conector',
+    add: 'Adicionar o seu',
     change: 'Conector',
-    none: 'Nenhum conector ainda.',
     one: 'Conector',
     off: 'Conector desligado',
     address: 'Endereço',
@@ -2130,7 +2129,7 @@ const pt = {
   },
   appNotes: {
     paginas: 'O que os bots montam e mantêm em dia para você',
-    prontos: 'Bots, rotinas e fluxos prontos para usar',
+    prontos: 'Bots, serviços e habilidades. Nada entra sem você escolher.',
     inicio: '',
     conversas: 'Fale com um bot, ou com vários juntos',
     quadro: 'Veja o que falta, o que anda e o que espera você',

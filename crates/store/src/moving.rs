@@ -137,9 +137,12 @@ pub fn to_move(database: &Path, forget: Forget) -> Result<ToMove, StoreError> {
             )?,
             card: names("SELECT tail FROM cards WHERE owner = 'owner'")?.pop(),
             services: names("SELECT name FROM providers WHERE value IS NOT NULL ORDER BY name")?,
+            // Somebody else's own accounts are not told to whoever moves the program.
             connectors: names(
-                "SELECT name FROM connectors WHERE value IS NOT NULL
-                 OR id IN (SELECT connector_id FROM connector_logins) ORDER BY name",
+                "SELECT name FROM connectors WHERE ifnull(owner, 'owner') = 'owner'
+                    AND (value IS NOT NULL
+                        OR id IN (SELECT connector_id FROM connector_logins))
+                 ORDER BY name",
             )?,
             routines: names(
                 "SELECT name FROM routines WHERE secret IS NOT NULL

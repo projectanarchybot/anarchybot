@@ -11,7 +11,7 @@ use std::{
 };
 
 use anarchy_engine::Action;
-use anarchy_store::{Connector, ConnectorError, ConnectorId, ConnectorUse, StoreError};
+use anarchy_store::{Connector, ConnectorError, ConnectorId, ConnectorUse, PersonId, StoreError};
 use anarchy_tools::{
     Address, ByKey, Challenge, Http, KeyedProblem, KeyedServer, McpError, McpServer, McpTool,
     Oauth, ToolReply,
@@ -24,7 +24,8 @@ use tokio::{
 use zeroize::Zeroizing;
 
 use crate::{
-    Core, CoreError, Event, Inner, log, logins::Held, named, now, signin::Flows, vault::Secret,
+    Core, CoreError, Event, Inner, log, logins::Held, named, notices::Happened, now, signin::Flows,
+    vault::Secret,
 };
 
 /// A connector that did not answer is tried again after this.
@@ -72,6 +73,9 @@ fn action(only_looks: bool, connector: String, tool: String) -> Action {
 pub(crate) struct Link {
     pub(crate) id: ConnectorId,
     pub(crate) name: String,
+    /// Its key in the store and its address as written, which tell which service it is.
+    pub(crate) service: Option<String>,
+    pub(crate) written: String,
     pub(crate) address: Address,
     pub(crate) server: Server,
     /// The person gave it a key, so it never signs in.
@@ -224,6 +228,21 @@ impl Connectors {
         )
     }
 
+    /// Forgets the link to one that was removed.
+    pub(crate) fn forget(&self, id: &ConnectorId) {
+        self.set(id.clone(), None);
+    }
+
+    /// Whether the service marks `tool` of the linked app `id` as only reading.
+    pub(crate) fn marked_reading(&self, id: &ConnectorId, tool: &str) -> bool {
+        let link = self.links().get(id).cloned();
+        link.is_some_and(|link| {
+            let seen = link.seen();
+            let tools = seen.tools.as_deref().unwrap_or_default();
+            tools.iter().any(|one| one.reads && one.name == tool)
+        })
+    }
+
     fn set(&self, id: ConnectorId, link: Option<Arc<Link>>) {
         let mut links = self.links();
         match link {
@@ -257,6 +276,14 @@ impl Connectors {
 
     pub(crate) fn let_go(&self, id: &ConnectorId) -> Option<Arc<Held>> {
         self.logins().remove(id)
+    }
+
+    /// Runs `work` while the program runs.
+    pub(crate) fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
+        // Nothing done under this lock can panic.
+        let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
+        while asking.try_join_next().is_some() {}
+        asking.spawn(work);
     }
 
     /// Gives up what is being asked.
@@ -326,6 +353,8 @@ impl Inner {
         let link = Arc::new(Link {
             id: connector.id.clone(),
             name: connector.name.clone(),
+            service: connector.service.clone(),
+            written: connector.address.clone(),
             address,
             server,
             typed_key,
@@ -449,7 +478,7 @@ impl Inner {
 
     /// Reads a service by its key. A key refused is kept to be shown, until it is taken again.
     async fn read_by_key(
-        &self,
+        self: &Arc<Self>,
         link: &Arc<Link>,
         server: &KeyedServer,
         tool: &str,
@@ -471,7 +500,11 @@ impl Inner {
     }
 
     /// Takes the tools away from a link that has to be signed in again.
-    async fn lost(&self, link: &Arc<Link>, error: ConnectorError) -> Result<(), CoreError> {
+    async fn lost(
+        self: &Arc<Self>,
+        link: &Arc<Link>,
+        error: ConnectorError,
+    ) -> Result<(), CoreError> {
         {
             let mut seen = link.seen();
             seen.error = Some(error);
@@ -537,13 +570,7 @@ impl Inner {
             return;
         }
         let inner = Arc::clone(self);
-        let mut asking = self
-            .connectors
-            .asking
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        while asking.try_join_next().is_some() {}
-        asking.spawn(async move {
+        self.connectors.spawn(async move {
             // What went wrong is kept with the link.
             let _ = inner.ask(&link).await;
             link.asking.store(false, Ordering::Release);
@@ -552,7 +579,7 @@ impl Inner {
     }
 
     /// Writes what a link saw, unless the connector was changed or removed meanwhile.
-    pub(crate) async fn note(&self, id: ConnectorId, link: &Arc<Link>) {
+    pub(crate) async fn note(self: &Arc<Self>, id: ConnectorId, link: &Arc<Link>) {
         let _saving = self.connectors.saving.lock().await;
         let current = self.connectors.links().get(&id).cloned();
         if !current.is_some_and(|current| Arc::ptr_eq(&current, link)) {
@@ -564,8 +591,36 @@ impl Inner {
             let tools = seen.tools.as_ref().filter(|_| seen.error.is_none());
             (tools.map(|tools| count(tools)), seen.error)
         };
-        if let Err(error) = self.store.note_connector(id, tools, error).await {
-            log("could not note what a connector said", &error);
+        match self.store.note_connector(id.clone(), tools, error).await {
+            Ok(before) => self.tell_of_an_ended_entry(id, link, before, error),
+            Err(error) => log("could not note what a connector said", &error),
+        }
+    }
+
+    /// Tells once, to whoever may enter again, that an entry ended.
+    fn tell_of_an_ended_entry(
+        self: &Arc<Self>,
+        id: ConnectorId,
+        link: &Link,
+        before: Option<ConnectorError>,
+        now: Option<ConnectorError>,
+    ) {
+        let was_in = !matches!(
+            before,
+            Some(ConnectorError::SignIn | ConnectorError::SignInAgain)
+        );
+        if now == Some(ConnectorError::SignInAgain) && was_in {
+            let inner = Arc::clone(self);
+            let name = link.name.clone();
+            self.connectors.spawn(async move {
+                match inner.connector(&id).await {
+                    Ok(connector) => inner.happened(Happened::SignInEnded {
+                        name,
+                        person: connector.owner.unwrap_or_else(PersonId::owner),
+                    }),
+                    Err(error) => log("could not tell of an entry that ended", &error),
+                }
+            });
         }
     }
 
@@ -612,7 +667,7 @@ impl Inner {
 fn signed_out_note(name: &str) -> String {
     format!(
         "The connector {name} is not signed in, so its tools are not available. Only the person \
-         can sign in, in the settings."
+         can sign in, in the store."
     )
 }
 
@@ -629,14 +684,21 @@ pub(crate) fn address(text: &str) -> Result<Address, CoreError> {
     Address::parse(text).map_err(|_| CoreError::Invalid("this address cannot be used"))
 }
 
+/// Whose a new connector is and where it came from. One already there keeps both.
+#[derive(Debug, Default)]
+pub(crate) struct Whose {
+    pub(crate) owner: Option<PersonId>,
+    pub(crate) service: Option<String>,
+}
+
 impl Core {
-    /// Every linked app with how often it was used this month, and its limit.
+    /// Every linked app `person` sees with how often it was used this month, and its limit.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn connector_uses(&self) -> Result<Vec<ConnectorUse>, CoreError> {
-        Ok(self.inner.store.connector_uses(now()).await?)
+    pub async fn connector_uses(&self, person: PersonId) -> Result<Vec<ConnectorUse>, CoreError> {
+        Ok(self.inner.store.connector_uses(person, now()).await?)
     }
 
     /// The most times a month a linked app is to be used, or any number.
@@ -649,6 +711,7 @@ impl Core {
         id: ConnectorId,
         limit: Option<u32>,
     ) -> Result<(), CoreError> {
+        self.inner.of_the_owners(&id).await?;
         Ok(self.inner.store.limit_connector(id, limit).await?)
     }
 
@@ -676,7 +739,7 @@ impl Core {
         key: Option<Secret>,
         on: bool,
     ) -> Result<(), CoreError> {
-        self.keep_connector(id, name, address, key, on, None).await
+        self.put_by_owner(id, name, address, key, on, None).await
     }
 
     /// [`Core::put_connector`] of a service that is only looked at, by its key. One that has no
@@ -698,11 +761,12 @@ impl Core {
         by_key.check().map_err(CoreError::Invalid)?;
         let by_key = serde_json::to_string(&by_key)
             .map_err(|_| CoreError::Invalid("what may be read of it cannot be used"))?;
-        self.keep_connector(id, name, address, key, on, Some(by_key))
+        self.put_by_owner(id, name, address, key, on, Some(by_key))
             .await
     }
 
-    async fn keep_connector(
+    /// A connector added by its address: the house's, which only the owner puts.
+    async fn put_by_owner(
         &self,
         id: ConnectorId,
         name: &str,
@@ -711,16 +775,75 @@ impl Core {
         on: bool,
         by_key: Option<String>,
     ) -> Result<(), CoreError> {
+        self.inner.of_the_owners(&id).await?;
+        let asked = Asked {
+            key,
+            on,
+            by_key,
+            ..Asked::default()
+        };
+        let connectors = self.inner.store.connectors().await?;
+        // Its site is looked at once, and again only when it leads elsewhere.
+        let kept = connectors
+            .iter()
+            .any(|one| one.id == id && one.address == address.trim() && one.icon);
+        self.keep(id.clone(), name, address, asked).await?;
+        if !kept {
+            self.inner.fetch_icon(id, address.trim().to_owned());
+        }
+        Ok(())
+    }
+
+    /// Creates or changes a connector of the store, which is on and signs in.
+    pub(crate) async fn keep_connector(
+        &self,
+        id: ConnectorId,
+        name: &str,
+        address: &str,
+        key: Option<Secret>,
+        whose: Whose,
+    ) -> Result<(), CoreError> {
+        let asked = Asked {
+            key,
+            on: true,
+            whose,
+            ..Asked::default()
+        };
+        self.keep(id, name, address, asked).await
+    }
+
+    async fn keep(
+        &self,
+        id: ConnectorId,
+        name: &str,
+        address: &str,
+        asked: Asked,
+    ) -> Result<(), CoreError> {
+        let Asked {
+            key,
+            on,
+            by_key,
+            whose,
+        } = asked;
         let inner = &self.inner;
         let name = named(name)?;
         let address = address.trim().to_owned();
         let parsed = self::address(&address)?;
         let connectors = inner.store.connectors().await?;
-        let taken = |one: &&Connector| one.id != id && one.name.eq_ignore_ascii_case(&name);
-        if connectors.iter().any(|one| taken(&one)) {
+        let before = connectors.iter().find(|one| one.id == id).cloned();
+        let Whose { owner, service } = match &before {
+            Some(one) => Whose {
+                owner: one.owner.clone(),
+                service: one.service.clone(),
+            },
+            None => whose,
+        };
+        let taken = |one: &Connector| {
+            one.id != id && one.owner == owner && one.name.eq_ignore_ascii_case(&name)
+        };
+        if connectors.iter().any(taken) {
             return Err(StoreError::Taken.into());
         }
-        let before = connectors.into_iter().find(|one| one.id == id);
         let kept = before.clone().filter(|one| one.address == address);
         let typed = inner
             .accounts
@@ -751,6 +874,9 @@ impl Core {
             error: kept.as_ref().and_then(|kept| kept.error),
             signed_in: false,
             by_key: by_key.or_else(|| before.as_ref().and_then(|one| one.by_key.clone())),
+            owner,
+            service,
+            icon: false,
         };
         // Of a service read by its key, one that is off is checked all the same.
         let link = match on || connector.by_key.is_some() {
@@ -798,10 +924,37 @@ impl Core {
     ///
     /// Fails when the database cannot be written.
     pub async fn remove_connector(&self, id: ConnectorId) -> Result<(), CoreError> {
+        self.inner.of_the_owners(&id).await?;
+        self.drop_connector(id).await
+    }
+
+    pub(crate) async fn drop_connector(&self, id: ConnectorId) -> Result<(), CoreError> {
         self.inner.forget_login(&id).await?;
         let _saving = self.inner.connectors.saving.lock().await;
         self.inner.store.remove_connector(id.clone()).await?;
-        self.inner.connectors.set(id, None);
+        self.inner.connectors.forget(&id);
         Ok(())
+    }
+}
+
+/// What a connector is to be.
+#[derive(Default)]
+struct Asked {
+    key: Option<Secret>,
+    on: bool,
+    by_key: Option<String>,
+    whose: Whose,
+}
+
+impl Inner {
+    /// Refuses the account of somebody else, which the owner neither sees nor changes.
+    pub(crate) async fn of_the_owners(&self, id: &ConnectorId) -> Result<(), CoreError> {
+        let owner = PersonId::owner();
+        let connectors = self.store.connectors().await?;
+        let found = connectors.iter().find(|one| one.id == *id);
+        match found.is_none_or(|one| one.reached_by(&owner)) {
+            true => Ok(()),
+            false => Err(StoreError::NotFound("connector").into()),
+        }
     }
 }

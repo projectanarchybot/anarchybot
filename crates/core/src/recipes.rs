@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    policy,
+    policy::{self, AppTool},
     prompt::{cut_line, one_line},
 };
 
@@ -48,21 +48,16 @@ pub(crate) enum Source {
 impl Source {
     /// What a use of a tool read, when a recipe may read the same. `app` is the connected app of
     /// the tool: which one and the name it has there.
-    fn of(
-        tool: &str,
-        action: &Action,
-        input: &Value,
-        app: Option<(&ConnectorId, &str, &str)>,
-    ) -> Option<Self> {
+    fn of(tool: &str, action: &Action, input: &Value, app: Option<AppTool<'_>>) -> Option<Self> {
         match (action, app) {
             (Action::Browser { .. }, _) if tool == OPEN => {
                 Some(Self::Page(input.get("url")?.as_str()?.to_owned()))
             }
-            (Action::Connector { .. } | Action::Lookup { .. }, Some((id, _, there))) => {
+            (Action::Connector { .. } | Action::Lookup { .. }, Some(app)) => {
                 let looks = matches!(action, Action::Lookup { .. });
-                (looks || policy::needed(there) == Reach::Reads).then(|| Self::App {
-                    app: id.clone(),
-                    tool: there.to_owned(),
+                (looks || policy::needed(app.tool) == Reach::Reads).then(|| Self::App {
+                    app: app.id.clone(),
+                    tool: app.tool.to_owned(),
                     arguments: input.clone(),
                 })
             }
@@ -455,7 +450,14 @@ mod tests {
             ("delete_all", false),
             ("mystery", false),
         ] {
-            let source = Source::of("crm_x", &connector, &json!({}), Some((&app, "CRM", there)));
+            let tool = AppTool {
+                id: &app,
+                app: "CRM",
+                tool: there,
+                reads: false,
+                pays: false,
+            };
+            let source = Source::of("crm_x", &connector, &json!({}), Some(tool));
             assert_eq!(source.is_some(), reads, "{there}");
         }
         let command = Action::Command {

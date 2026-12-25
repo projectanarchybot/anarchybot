@@ -27,10 +27,10 @@ use anarchy_store::{
     NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
     PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId,
     Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId,
-    Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, Shape, Share, ShelfChange,
-    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillFinding, SkillId, SkillVersion,
-    SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork, TidyEvery, Trip, Trust,
-    UsesBot, Verdict, Wait, WaitId, Watched,
+    Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, ServiceLevel, Shape, Share,
+    ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillFinding, SkillId,
+    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork, TidyEvery,
+    Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -563,6 +563,22 @@ pub(crate) enum Command {
     },
     ReadyServices,
     RemoveConnector {
+        id: ConnectorId,
+    },
+    /// Links the account of a service of the store, or signs in again to one linked.
+    LinkService {
+        service: String,
+        /// The house's, and not the asker's own.
+        #[serde(default)]
+        house: bool,
+    },
+    /// What some bots may do with a linked app.
+    SetServiceLevels {
+        id: ConnectorId,
+        levels: Vec<BotLevel>,
+    },
+    /// Takes a linked app away, and its sign-in with it.
+    UnlinkService {
         id: ConnectorId,
     },
     /// Begins to sign in to a connector. `client` is typed when the server registers nobody.
@@ -1761,6 +1777,7 @@ pub(crate) enum Payload {
     Preview(PreviewPorts),
     PreviewUrl(String),
     SignIn(SignInNext),
+    Linked(LinkedNext),
     Service(ServiceReport),
     Tried(Vec<TriedRead>),
     ReadyServices(&'static [ReadyService]),
@@ -2178,6 +2195,45 @@ pub(crate) struct ConnectorInfo {
     /// Of a service that is only looked at: how its key goes and what may be read. Never the key.
     #[serde(rename = "byKey", skip_serializing_if = "Option::is_none")]
     pub(crate) by_key: Option<ByKey>,
+    /// Its key in the list of the store, when it came from there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) service: Option<String>,
+    /// The asker's own account, not the house's.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) mine: bool,
+    /// Has a picture of its site to show.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) icon: bool,
+    /// The bots that use it, of those the asker sees.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) bots: Vec<BotLevel>,
+}
+
+/// What a bot may do with a linked app.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BotLevel {
+    pub(crate) agent_id: AgentId,
+    /// Always told. In a change, without it the app is taken from the bot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) level: Option<ServiceLevel>,
+}
+
+/// What linking a service came to.
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub(crate) enum LinkedNext {
+    Ready {
+        id: ConnectorId,
+    },
+    /// Follows `path`, of this server, which leads to `host`.
+    Visit {
+        id: ConnectorId,
+        path: String,
+        host: String,
+    },
+    /// The service only takes programs it knows.
+    Unwelcome,
 }
 
 #[derive(Debug, Serialize)]

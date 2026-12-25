@@ -299,6 +299,10 @@ impl Core {
     ///
     /// Fails when there is no such person besides the owner.
     pub async fn remove_person(&self, id: PersonId) -> Result<Vec<BrowserId>, CoreError> {
+        // Their own accounts are taken back at each service while the sign-ins are still here.
+        if id != PersonId::owner() {
+            self.inner.drop_accounts_of(&id).await?;
+        }
         let ended = self.inner.store.remove_person(id.clone(), now()).await?;
         self.inner.stop_barred().await?;
         // What they signed in to goes with them.

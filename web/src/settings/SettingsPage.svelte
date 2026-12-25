@@ -26,7 +26,6 @@
   import AccessCard from './AccessCard.svelte'
   import ExtensionCard from './ExtensionCard.svelte'
   import BackupCard from './BackupCard.svelte'
-  import ConnectorsCard from './ConnectorsCard.svelte'
   import DefaultsCard from './general/DefaultsCard.svelte'
   import { GeneralSettings } from './general/general.svelte'
   import PaceCard from './general/PaceCard.svelte'
@@ -36,7 +35,7 @@
   import GroupList from './GroupList.svelte'
   import DataCard from '../sites/DataCard.svelte'
   import PasswordsCard from '../sites/PasswordsCard.svelte'
-  import { ADVANCED_GROUPS, groupLooks, hasGroup } from './groups'
+  import { ADVANCED_GROUPS, connectorsStand, groupLooks, hasGroup } from './groups'
   import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
   import ModeCard from './ModeCard.svelte'
@@ -95,7 +94,11 @@
       <PlacesCard notices={settings.notices} sessions={settings.sessions} />
       <InstallCard />
     {:else if name === 'conectores'}
-      <ConnectorsCard connectors={settings.connectors} wanted={group === name} />
+      <!-- The connectors are kept in the store: this leads there. -->
+      {const stand = $derived(connectorsStand(settings.connectors))}
+      <div class="flex-none rounded-3xl surface">
+        <LinkRow href={settingsHref(name)} {...groupLooks[name]} title={t.settingsPage.groups[name]} note={stand.note} count={stand.broken} />
+      </div>
     {:else if name === 'cofre'}
       <VaultCard secrets={settings.secrets} agents={workspace.agents} wanted={group === name} />
     {:else if name === 'senhas'}

@@ -161,7 +161,7 @@ pub use ceilings::{CARD_CURRENCIES, Ceilings, PastCeiling};
 pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumber};
 pub use clashes::ClashLook;
 pub use connector_use::ConnectorUse;
-pub use connectors::Connector;
+pub use connectors::{BotApp, Connector};
 pub use contacts::{About, Muted, MutedKind, Shelved};
 pub use conversations::{Removed, Sent};
 pub use conversing::{Picked, Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed, UseKind};
@@ -272,10 +272,10 @@ pub use types::{
     MailAccountId, MailDraftId, Manner, MeetingId, MeetingPart, MeetingState, Message, MessageId,
     NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona, Place,
     PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId, ProposalId, Proposed,
-    ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
-    SitePasswordId, SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand,
-    StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork,
-    Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
+    ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, ServiceLevel,
+    Shape, Site, SitePasswordId, SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind,
+    Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId,
+    Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

@@ -133,6 +133,9 @@ UPDATE main.connectors SET nonce = n.nonce, value = n.value, enabled = n.enabled
     FROM today.connectors n WHERE n.id = main.connectors.id;
 DELETE FROM main.agent_connectors WHERE (agent_id, connector_id) NOT IN
     (SELECT agent_id, connector_id FROM today.agent_connectors);
+UPDATE main.agent_connectors SET level = n.level FROM today.agent_connectors n
+    WHERE n.agent_id = main.agent_connectors.agent_id
+        AND n.connector_id = main.agent_connectors.connector_id;
 DELETE FROM main.connector_logins WHERE connector_id NOT IN
     (SELECT connector_id FROM today.connector_logins);
 UPDATE main.connector_logins SET nonce = n.nonce, value = n.value, signed_in = n.signed_in

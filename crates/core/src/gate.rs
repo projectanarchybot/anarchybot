@@ -865,7 +865,7 @@ impl<'a> Draft<'a> {
             attached: &attached,
             kept: &self.inner.data,
         };
-        let app_tool = doing.app.map(|(.., tool)| tool);
+        let app_tool = doing.app.map(|app| app.tool);
         let verdict = if is_never(&ground, doing.action, app_tool) {
             Verdict::Refuse(NEVER)
         } else if toolbox.withdrawn(doing.tool, &tools).await {

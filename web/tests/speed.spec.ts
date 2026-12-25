@@ -146,6 +146,39 @@ test('changes conversation without a wait', async ({ page }) => {
   expect(median(times)).toBeLessThan(target)
 })
 
+test('the store opens with all its services, and searches at each letter, without a wait', async ({ page }) => {
+  await page.goto('/?scene=still#/prontos/servicos')
+  const search = page.getByRole('searchbox', { name: 'Buscar na loja' })
+  await expect(search).toBeVisible()
+  const times: number[] = []
+  // Its file came above: what is timed is putting it on the screen again.
+  for (let i = 0; i < 9; i++) {
+    times.push(
+      await page.evaluate(async () => {
+        const next = () => new Promise((done) => setTimeout(done))
+        const shown = () => document.querySelectorAll('main li button').length > 100
+        location.hash = '#/conversas'
+        while (shown()) await next()
+        const start = performance.now()
+        location.hash = '#/prontos/servicos'
+        while (!shown()) await next()
+        await new Promise(requestAnimationFrame)
+        await next()
+        return performance.now() - start
+      }),
+    )
+  }
+  await watchTyping(page)
+  await search.pressSequentially('pagamento', { delay: 60 })
+  const typed = await typingOf(page)
+  const pace = await paceOf(page)
+  // Twice what a change of conversation may take.
+  const target = 2 * switchTarget(pace)
+  console.log(`store: opens in median ${median(times).toFixed(1)} ms (${show(times)}), at most ${target.toFixed(1)} ms; searching, median ${median(typed).toFixed(1)} ms a letter (${show(typed)})`)
+  expect(median(times)).toBeLessThan(target)
+  expect(median(typed)).toBeLessThan(SWITCH_MS)
+})
+
 test('text arriving never holds the page', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
   await expect(page.locator('article').first()).toBeVisible()

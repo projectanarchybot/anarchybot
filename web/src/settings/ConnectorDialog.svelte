@@ -21,20 +21,27 @@
   import ServicePicker from './ServicePicker.svelte'
 
   /** Without a connector, adds one. */
-  type Props = { connector?: Connector; onclose: () => void }
-  let { connector, onclose }: Props = $props()
+  type Props = {
+    connector?: Connector
+    /** The key of a ready service to add, whose form opens at once. */
+    pick?: string
+    /** Where the one to add is and what to call it, already written. */
+    suggested?: { name: string; address: string }
+    onclose: () => void
+  }
+  let { connector, pick, suggested, onclose }: Props = $props()
 
   const app = useApp()
   const words = $derived(t.connectors.keyed)
   /** A service read by its key is changed where it was described. */
   const keyed = untrack(() => connector?.byKey !== undefined)
 
-  let name = $state(untrack(() => connector?.name ?? ''))
-  let address = $state(untrack(() => connector?.address ?? ''))
+  let name = $state(untrack(() => connector?.name ?? suggested?.name ?? ''))
+  let address = $state(untrack(() => connector?.address ?? suggested?.address ?? ''))
   let key = $state('')
   let on = $state(untrack(() => connector?.on ?? true))
 
-  let way = $state<'tools' | 'look'>(keyed ? 'look' : 'tools')
+  let way = $state<'tools' | 'look'>(keyed || untrack(() => pick) ? 'look' : 'tools')
   let form = $state.raw<KeyedForm>()
   let ready = $state.raw<ReadyService[]>()
   let asking = $state.raw(new Asking())
@@ -54,9 +61,11 @@
       ready = []
     }
     if (keyed && !form) form = new KeyedForm(connectors(), ready.find((one) => one.address === connector!.address), connector)
+    const picked = ready.find((one) => one.key === pick)
+    if (picked && !form) form = new KeyedForm(connectors(), picked)
   }
 
-  if (keyed) void readReady()
+  if (keyed || untrack(() => pick)) void readReady()
   onDestroy(() => form?.leave())
 
   function choose(next: 'tools' | 'look'): void {

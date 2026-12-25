@@ -1737,7 +1737,24 @@ export type Connector = {
   signedIn?: true
   /** Of a service that is only looked at, by its key, which is never sent. */
   byKey?: ByKey
+  /** Its key in the store, when it came from there. */
+  service?: string
+  /** The person's own account, not the house's. */
+  mine?: true
+  /** The picture of its site is at `/connectors/{id}/icon`. */
+  icon?: true
+  /** The bots that use it, of those the person sees. */
+  bots?: BotLevel[]
 }
+
+/** What a bot may do with a linked service: only read, ask before changing, or do. */
+export type ServiceLevel = 'reads' | 'asks' | 'does'
+
+/** Always told. In a change, without a level the service is taken from the bot. */
+export type BotLevel = { agentId: string; level?: ServiceLevel }
+
+/** What linking a service came to: done, a page to sign in at, or a service that only takes programs it knows. */
+export type LinkedNext = { state: 'ready'; id: string } | { state: 'visit'; id: string; path: string; host: string } | { state: 'unwelcome' }
 
 /** How a service is read by its key: in `header`, or as `Authorization: Bearer` without one. */
 export type ByKey = { header?: string; reads: KeyedRead[] }
@@ -2270,6 +2287,7 @@ export type Question =
   | { type: 'folders'; path: string }
   /** `client` is typed when the server registers nobody by itself. */
   | { type: 'signIn'; id: string; client?: { id: string; secret?: string } }
+  | { type: 'linkService'; service: string; house?: boolean }
   | { type: 'addProject'; path: string }
   /** Changes the project of this tab. */
   | { type: 'project'; projectId: string }
@@ -3042,6 +3060,8 @@ export type SettingsQuestion =
   | { type: 'removeConnector'; id: string }
   /** The address the browser stopped at, when it could not reach the server. */
   | { type: 'finishSignIn'; address: string }
+  | { type: 'setServiceLevels'; id: string; levels: BotLevel[] }
+  | { type: 'unlinkService'; id: string }
   | { type: 'signOut'; id: string }
   | { type: 'putSecret'; id: string; name: string; value?: string; agentIds: string[] }
   | { type: 'removeSecret'; id: string }
@@ -3238,6 +3258,7 @@ type ReplyData = {
   kept: Kept
   /** Null when there is nothing to show. */
   linkCard: LinkCard | null
+  linked: LinkedNext
 }
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers
