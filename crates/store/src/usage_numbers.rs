@@ -11,7 +11,7 @@ use crate::{StoreError, schema};
 const SET_BACK: i64 = 24 * 60 * 60 * 1000;
 
 #[derive(Debug, Default)]
-pub struct Sent {
+pub struct SentMoments {
     /// The zone of the owner, when known.
     pub zone: Option<String>,
     /// When each message since the moment asked was sent.
@@ -26,15 +26,15 @@ pub struct Sent {
 /// # Errors
 ///
 /// Fails when the database cannot be read or is of a newer program.
-pub fn sent_by_people(database: &Path, since: i64) -> Result<Sent, StoreError> {
+pub fn sent_by_people(database: &Path, since: i64) -> Result<SentMoments, StoreError> {
     let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     schema::known(schema::version(&connection)?)?;
     let sql = "SELECT ifnull(fixed_zone, zone) FROM people WHERE id = 'owner'";
     let zone: Option<Option<String>> =
         connection.query_row(sql, [], |row| row.get(0)).optional()?;
-    let mut sent = Sent {
+    let mut sent = SentMoments {
         zone: zone.flatten(),
-        ..Sent::default()
+        ..SentMoments::default()
     };
     // By the order of the table, newest first, so that only the days asked for are read.
     let mut query = connection.prepare(

@@ -79,6 +79,16 @@ fn link_to(running: &Running) -> Result<String> {
         .to_owned())
 }
 
+/// A server with its owner at a tab, who has told Nina `text` in a conversation.
+async fn told(text: &str) -> Result<(Running, Tab, String)> {
+    let conversation = new_id();
+    let running = Running::start().await?;
+    let mut owner = running.tab().await?;
+    let nina = owner.new_agent("Nina").await?;
+    owner.done(create(&conversation, &nina, text)).await?;
+    Ok((running, owner, conversation))
+}
+
 /// Follows a new link, and returns the cookie and a tab of whoever came.
 async fn visiting(running: &Running) -> Result<(String, Tab)> {
     let cookie = entered(&running.host, &link_to(running)?).await?;
@@ -96,13 +106,7 @@ fn helped(workspace: &Value) -> bool {
 
 #[tokio::test]
 async fn a_visit_reads_nothing_and_asks_only_what_was_decided() -> Result<()> {
-    let running = Running::start().await?;
-    let mut owner = running.tab().await?;
-    let nina = owner.new_agent("Nina").await?;
-    let conversation = new_id();
-    owner
-        .done(create(&conversation, &nina, "use bash make for Marina"))
-        .await?;
+    let (running, mut owner, conversation) = told("use bash make for Marina").await?;
     let asks = |it: &Value| it["requests"][0]["approval"]["command"] == "make";
     owner.workspace_where(asks).await?;
 
@@ -287,13 +291,7 @@ fn today(numbers: &str) -> Result<u64> {
 
 #[tokio::test]
 async fn the_program_makes_and_ends_visits_and_counts_the_use() -> Result<()> {
-    let running = Running::start().await?;
-    let mut owner = running.tab().await?;
-    let nina = owner.new_agent("Nina").await?;
-    let conversation = new_id();
-    owner
-        .done(create(&conversation, &nina, "Marina pays on Friday"))
-        .await?;
+    let (running, mut owner, conversation) = told("Marina pays on Friday").await?;
     owner
         .done(
             json!({"type": "send", "conversationId": conversation, "message": written("Bia too")}),

@@ -3,7 +3,7 @@
 use std::{collections::BTreeMap, path::Path};
 
 use anarchy_core::now;
-use anarchy_store::{Sent, sent_by_people};
+use anarchy_store::{SentMoments, sent_by_people};
 use anyhow::{Context, Result, ensure};
 use jiff::{Timestamp, ToSpan, Zoned, tz::TimeZone};
 use serde_json::{Value, json};
@@ -29,7 +29,7 @@ pub fn use_numbers(data: &Path) -> Result<String> {
     Ok(report(&sent, at)?.to_string())
 }
 
-fn report(sent: &Sent, now: i64) -> Result<Value> {
+fn report(sent: &SentMoments, now: i64) -> Result<Value> {
     let known = sent.zone.as_deref().and_then(|zone| {
         let found = TimeZone::get(zone).ok()?;
         Some((zone, found))
@@ -72,8 +72,8 @@ mod tests {
     #[test]
     fn a_day_is_that_of_the_zone_of_the_owner() -> Result<()> {
         let now = at("2026-03-10T12:00:00Z")?;
-        let sent = |zone: &str| -> Result<Sent> {
-            Ok(Sent {
+        let sent = |zone: &str| -> Result<SentMoments> {
+            Ok(SentMoments {
                 zone: Some(zone.to_owned()),
                 // A minute before and after midnight of São Paulo.
                 at: vec![at("2026-03-10T02:59:00Z")?, at("2026-03-10T03:01:00Z")?],
@@ -93,7 +93,7 @@ mod tests {
     #[test]
     fn thirty_five_days_are_told_and_the_zone_unknown_is_utc() -> Result<()> {
         let now = at("2026-03-10T12:00:00Z")?;
-        let sent = Sent {
+        let sent = SentMoments {
             zone: Some("Nowhere/Never".to_owned()),
             at: vec![at("2026-02-04T00:00:00Z")?, at("2026-02-03T23:59:00Z")?],
             last: None,
