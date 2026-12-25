@@ -4,10 +4,12 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
-use crate::{ConversationId, MessageId, PersonId, SourceKind, Store, StoreError, TurnId};
+use crate::{
+    ConversationId, Fact, MessageId, PersonId, SourceKind, Store, StoreError, TurnId, facts,
+};
 
 /// Characters of the sentence that stands as the title of a note.
-const TITLE: u32 = 120;
+const TITLE: usize = 120;
 
 /// A piece a tool gave the bot.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +42,9 @@ pub struct ShownSource {
     /// What it points to was deleted.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub gone: bool,
+    /// Of a note: the sentence itself, to say it is right, mend it or forget it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fact: Option<Fact>,
 }
 
 impl Store {
@@ -100,11 +105,12 @@ impl Store {
         message_id: MessageId,
         person: PersonId,
     ) -> Result<Vec<ShownSource>, StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
             // What is still there says who sees it now; what is gone, who saw it then. A note and
             // a page go with their rows, by the triggers.
             let sql = "SELECT s.kind, s.ref,
-                    CASE s.kind WHEN 'note' THEN substr(n.text, 1, ?4)
+                    CASE s.kind WHEN 'note' THEN n.text
                         WHEN 'page' THEN p.title ELSE s.title END,
                     s.day, s.item_kind, s.list,
                     CASE s.kind
@@ -135,10 +141,23 @@ impl Store {
                         AND (c.owner IS NULL OR c.owner = ?3)
                     ELSE s.owner IS NULL OR s.owner = ?3 END
                 ORDER BY s.rowid";
-            let shown = connection
+            let mut shown: Vec<ShownSource> = connection
                 .prepare_cached(sql)?
-                .query_map(params![message_id, conversation_id, person, TITLE], read)?
+                .query_map(params![message_id, conversation_id, person], read)?
                 .collect::<rusqlite::Result<_>>()?;
+            for source in &mut shown {
+                mask.hide(&mut source.title);
+                if source.kind == SourceKind::Note {
+                    // Cut only now: half of a hidden word would not be known as one.
+                    if let Some((end, _)) = source.title.char_indices().nth(TITLE) {
+                        source.title.truncate(end);
+                    }
+                    source.fact = facts::fact(connection, Some(&person), &source.id)?;
+                    if let Some(fact) = &mut source.fact {
+                        mask.fact(fact);
+                    }
+                }
+            }
             Ok(shown)
         })
         .await
@@ -154,5 +173,6 @@ fn read(row: &Row<'_>) -> rusqlite::Result<ShownSource> {
         item_kind: row.get(4)?,
         list: row.get(5)?,
         gone: row.get(6)?,
+        fact: None,
     })
 }

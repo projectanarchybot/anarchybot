@@ -230,6 +230,7 @@ pub use signin::{
 pub use sites::{Brought, Kept, PutPassword};
 pub use skill_tidying::{JoinedText, SkillVerdict};
 pub use skills::import::{FoundSkill, ImportProblem};
+pub use skills::proof::{ProofCost, Proved};
 pub use teams::{TeamMember, TeamRequest};
 pub use transcript::Transcript;
 pub use uploads::{DEFAULT_LARGEST, Piece, Received, Sending};

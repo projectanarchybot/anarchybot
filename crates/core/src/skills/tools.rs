@@ -157,11 +157,12 @@ impl SkillDesk {
             let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
             read.insert(id.clone())
         };
+        let copies = self.inner.skill_copies(&self.conversation_id, &id).await?;
         if first {
             store.count_skill_use(id).await?;
             self.inner.tell(Event::Skills);
         }
-        Ok(text)
+        Ok(text + &copies)
     }
 
     async fn propose(

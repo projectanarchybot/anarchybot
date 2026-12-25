@@ -47,7 +47,8 @@
       const { name, about, text } = one
       const skill = { id: newId(), name, about, text, icon: 'book' as const, color: COLORS[index % COLORS.length] ?? 'blue', version: 0, agentIds: [] }
       try {
-        await app.ask({ type: 'putSkill', skill })
+        const files = one.files.length > 0 ? (await app.ask({ type: 'skillFolderFiles', path: one.at })).map((file) => file.id) : []
+        await app.ask({ type: 'putSkill', skill: { ...skill, files } })
       } catch (error) {
         kept.push(one)
         failed.push(t.skills.importFailed(name, why(error)))

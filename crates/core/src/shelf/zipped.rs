@@ -78,16 +78,9 @@ pub(super) fn one(
     from: u32,
 ) -> Result<String, CoreError> {
     let bytes = archive::read(archive, inside).map_err(refused)?;
-    if let Some(kind) = sheets::kind_of(inside) {
-        let from = from.saturating_sub(1);
-        let (total, rows) = rows_held(kind, bytes, (from, ROWS_AT_ONCE))?;
-        return Ok(cells_told(total, from, &rows));
-    }
-    if Path::new(inside)
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("docx"))
-    {
-        return Ok(told(&document_words(&bytes)?));
+    let rows = (from.saturating_sub(1), ROWS_AT_ONCE);
+    if let Some(words) = packed_words(inside, &bytes, rows) {
+        return words;
     }
     let (kind, extension) = detect(&bytes[..bytes.len().min(8 * 1024)]);
     match kind {
@@ -96,6 +89,22 @@ pub(super) fn one(
         AttachmentKind::Other if extension == "pdf" => apart(folder, inside, extension, &bytes),
         AttachmentKind::Other => Err(CoreError::Invalid("this kind of file cannot be read")),
     }
+}
+
+/// The words of a sheet, of which `rows` says from which and how many, or of a Word document:
+/// what a tool that only reads text cannot open. `None` for another kind of file.
+pub(super) fn packed_words(
+    name: &str,
+    bytes: &[u8],
+    (from, count): (u32, u32),
+) -> Option<Result<String, CoreError>> {
+    let ending = Path::new(name).extension()?;
+    if ending.eq_ignore_ascii_case("docx") {
+        return Some(document_words(bytes).map(|words| told(&words)));
+    }
+    let kind = sheets::kind_of(name)?;
+    let held = rows_held(kind, bytes.to_vec(), (from, count));
+    Some(held.map(|(total, rows)| cells_told(total, from, &rows)))
 }
 
 fn told(words: &str) -> String {

@@ -358,10 +358,12 @@ mod tests {
         "whatsapp.nonce",
     ];
     /// Named like them, and nothing to hide.
-    const GOES: [&str; 2] = [
+    const GOES: [&str; 3] = [
         // A hash of the pairs the tidying last compared.
         "memory_tidying.compared",
         "secret_agents.secret_id",
+        // The files of the skills, which go wherever they do.
+        "skill_blobs.bytes",
     ];
 
     #[test]

@@ -324,6 +324,7 @@ async fn keep(
             color: Color::Green,
             version: 0,
             agent_ids: vec![agent.clone()],
+            files: None,
         };
         store.save_skill(skill, None, at).await?;
     }

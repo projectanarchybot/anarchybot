@@ -1,5 +1,6 @@
-//! Reads the skills of a folder: one with `SKILL.md`, or several in folders inside it. Only text is
-//! read. Nothing is ever run, and nothing outside the folder given is opened.
+//! Reads the skills of a folder: one with `SKILL.md`, or several in folders inside it, with the
+//! files beside each that hold data. Nothing is ever run, and nothing outside the folder given is
+//! opened.
 
 use std::{
     fs::{self, File},
@@ -8,6 +9,7 @@ use std::{
 };
 
 use anarchy_platform::files;
+use anarchy_store::{MOST_SKILL_BYTES, MOST_SKILL_FILES};
 use serde::Serialize;
 
 use super::{LONGEST_ABOUT, LONGEST_SKILL_NAME, LONGEST_TEXT};
@@ -20,6 +22,11 @@ const MOST_FOUND: usize = 50;
 const MOST_ENTRIES: usize = 1_000;
 /// Bytes read of one file: the text, and room for what comes before it.
 const LONGEST_FILE: u64 = LONGEST_TEXT as u64 + 4_000;
+/// Endings of the files that come with a skill. Nothing that could be run is among them.
+const DATA: [&str; 17] = [
+    "txt", "md", "csv", "tsv", "json", "yaml", "yml", "pdf", "docx", "xlsx", "odt", "ods", "rtf",
+    "png", "jpg", "jpeg", "webp",
+];
 
 /// Why a skill of a folder cannot be brought.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -43,6 +50,10 @@ pub struct FoundSkill {
     pub name: String,
     pub about: String,
     pub text: String,
+    /// The folder itself, to ask for its files by.
+    pub at: String,
+    /// The files that come with it, by name.
+    pub files: Vec<String>,
     /// Other files beside it, which are not read.
     pub ignored: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -78,17 +89,77 @@ fn skill_in(root: &Path, folder: &Path) -> FoundSkill {
     let name = folder.file_name().unwrap_or_default();
     let mut found = FoundSkill {
         folder: name.to_string_lossy().into_owned(),
+        at: folder.to_string_lossy().into_owned(),
         ..FoundSkill::default()
     };
     match contents(root, folder) {
         Ok(content) => {
-            let others = fs::read_dir(folder).map(|all| all.take(MOST_ENTRIES).count());
-            found.ignored = others.map_or(0, |count| count.saturating_sub(1));
+            found.files = data_files(folder)
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect();
+            let all = fs::read_dir(folder).map(|all| all.take(MOST_ENTRIES).count());
+            found.ignored = all.map_or(0, |count| count.saturating_sub(1 + found.files.len()));
             fill(&mut found, &content);
         }
         Err(problem) => found.problem = Some(problem),
     }
     found
+}
+
+/// The files beside the one of a skill that come with it: data, really inside its folder, as many
+/// and as heavy as a skill may have, by name.
+fn data_files(folder: &Path) -> Vec<(String, PathBuf)> {
+    let (Ok(inside), Ok(all)) = (files::canonicalize(folder), fs::read_dir(folder)) else {
+        return Vec::new();
+    };
+    let mut found: Vec<(String, PathBuf, u64)> = all
+        .take(MOST_ENTRIES)
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let ending = Path::new(&name).extension()?.to_str()?.to_ascii_lowercase();
+            let data = name != SKILL_FILE && !name.starts_with('.') && DATA.contains(&&*ending);
+            let path = files::canonicalize(&entry.path()).ok()?;
+            let metadata = fs::metadata(&path).ok()?;
+            (data && path.starts_with(&inside) && metadata.is_file()).then_some((
+                name,
+                path,
+                metadata.len(),
+            ))
+        })
+        .collect();
+    found.sort_unstable();
+    let mut left = MOST_SKILL_BYTES;
+    found
+        .into_iter()
+        .filter(|(.., bytes)| {
+            let fits = *bytes <= left;
+            left -= if fits { *bytes } else { 0 };
+            fits
+        })
+        .take(MOST_SKILL_FILES)
+        .map(|(name, path, _)| (name, path))
+        .collect()
+}
+
+/// The names and contents of the files that come with the skill of a folder. Blocks while they are
+/// read.
+pub(crate) fn read_files(folder: &Path) -> Result<Vec<(String, Vec<u8>)>, CoreError> {
+    // Only what is beside the file of a skill is read.
+    if folder.join(SKILL_FILE).symlink_metadata().is_err() {
+        return Err(CoreError::Folder);
+    }
+    data_files(folder)
+        .into_iter()
+        .map(|(name, path)| {
+            let mut bytes = Vec::new();
+            File::open(path)?
+                .take(MOST_SKILL_BYTES)
+                .read_to_end(&mut bytes)?;
+            Ok((name, bytes))
+        })
+        .collect()
 }
 
 /// The text of the file of a skill, when it really is inside the folder given.
@@ -287,6 +358,32 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn data_beside_a_skill_comes_with_it_and_nothing_that_runs_or_leads_out() -> Result<()> {
+        let place = tempfile::tempdir()?;
+        let root = place.path().join("skill");
+        write(&root, b"---\nname: Orcar\n---\nUse a tabela.")?;
+        fs::write(root.join("precos.csv"), "item,preco")?;
+        fs::write(root.join("roda.sh"), "rm -rf /")?;
+        fs::write(root.join(".escondido.txt"), "x")?;
+        fs::write(place.path().join("fora.txt"), "segredo")?;
+        symlink(&place.path().join("fora.txt"), &root.join("link.txt"))?;
+
+        let found = read_folder(&root)?;
+
+        let one = found.first().context("nothing found")?;
+        assert_eq!(
+            (one.files.as_slice(), one.ignored),
+            (&["precos.csv".to_owned()][..], 3)
+        );
+        assert_eq!(
+            read_files(&root)?,
+            [("precos.csv".to_owned(), b"item,preco".to_vec())]
+        );
+        assert!(read_files(place.path()).is_err());
+        Ok(())
+    }
+
     /// A junction takes no right to make, unlike a link, and leads out just the same.
     #[cfg(windows)]
     #[test]
@@ -344,6 +441,7 @@ mod tests {
             (good.name.as_str(), good.text.as_str(), good.ignored),
             ("Testar", "Rode tudo.", 1)
         );
+        assert!(good.files.is_empty());
         assert!(
             found[1..]
                 .iter()

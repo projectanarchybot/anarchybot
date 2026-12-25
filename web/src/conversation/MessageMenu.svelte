@@ -25,12 +25,15 @@
 
   // Only when asked to learn from an answer.
   const learnDialog = lazy(() => import('./LearnDialog.svelte'))
+  const exampleDialog = lazy(() => import('./ExampleDialog.svelte'))
 
   const app = useApp()
   let menu = $state<ReturnType<typeof RowMenu>>()
   let own = $state<HTMLElement>()
   let picking = $state<string[]>()
   let learning = $state(false)
+  /** What was asked before this answer, while it is being kept as an example. */
+  let example = $state<string>()
   /** What was selected when the menu opened: pressing its button lets go of it. */
   let selected = ''
   /** What was last copied, said to who cannot see that the menu did it. */
@@ -71,6 +74,12 @@
     )
   }
 
+  /** What the person wrote last before this answer. */
+  function asked(): string | undefined {
+    const before = conversation.messages.slice(0, conversation.messages.indexOf(message))
+    return before.findLast((one) => one.agentId === undefined)?.plainText
+  }
+
   const all = $derived([
     ...(app.participates
       ? [
@@ -88,6 +97,7 @@
     ...(listens ? [{ name: t.voice.listen, icon: more.volume, chosen: () => listenTo(app, message.id, selected) }] : []),
     // What is not kept leaves nothing behind, so nothing is learned from it.
     ...(app.participates && conversation.title !== '' ? [{ name: t.sharing.learn, icon: 'bookOpen' as const, chosen: () => (learning = true) }] : []),
+    ...(app.participates && conversation.title !== '' && asked() ? [{ name: t.skills.keepAsExample, icon: 'listChecks' as const, chosen: () => (example = asked()) }] : []),
   ])
 
   // What is still being written has nothing to reply to, quote or keep.
@@ -138,5 +148,10 @@
 {#if learning}
   {#await learnDialog() then { default: LearnDialog }}
     <LearnDialog {agent} conversationId={conversation.id} messageId={message.id} onclose={() => (learning = false)} />
+  {/await}
+{/if}
+{#if example}
+  {#await exampleDialog() then { default: ExampleDialog }}
+    <ExampleDialog {agent} conversationId={conversation.id} request={example} onclose={() => (example = undefined)} />
   {/await}
 {/if}

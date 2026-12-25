@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openConversation, type Server } from './imitated'
-import type { AnswerSource } from '../src/lib/protocol'
+import type { AnswerSource, Fact } from '../src/lib/protocol'
 
 const rent: AnswerSource[] = [
   { kind: 'document', id: 'contrato', title: 'Contrato do aluguel' },
@@ -64,4 +64,48 @@ test('of forty sources three are shown, and the rest on asking', async ({ page }
   await expect(page.getByRole('button', { name: /Tarefa 4\b/ })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#\/quadro\/t3$/)
+})
+
+const fact = (id: string, text: string, more: Partial<Fact>): AnswerSource => ({
+  kind: 'note',
+  id,
+  title: text,
+  fact: {
+    id,
+    agentId: 'nina',
+    text,
+    subject: 'home',
+    origin: 'told',
+    confirmed: true,
+    pinned: false,
+    everyone: true,
+    shared: false,
+    archived: false,
+    at: Date.parse('2026-03-03T12:00:00-03:00'),
+    usedAt: Date.parse('2026-03-03T12:00:00-03:00'),
+    ...more,
+  },
+})
+
+test('what of the memory went with an answer is told in one line, and mended from there', async ({ page }) => {
+  const server = await openConversation(page)
+  answer(server, 'lembrou', true)
+  const memories = [fact('oficina', 'A oficina é a da Rua das Acácias', {}), fact('busca', 'Busca o Théo às 12:00', { confirmed: false, origin: 'guess' })]
+  await server.reply('sources', { sources: [...rent, ...memories] })
+
+  await expect(rows(page)).toHaveCount(2)
+  await page.getByRole('button', { name: 'Lembrou de 2 coisas' }).click()
+  await expect(page.getByText('Você disse em 3 de março')).toBeVisible()
+  await expect(page.getByText('Nina supôs, você não confirmou')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Corrigir ou esquecer: Busca o Théo às 12:00' }).click()
+  await page.getByRole('button', { name: 'Está certo' }).click()
+  expect(await server.reply('confirmFact')).toMatchObject({ id: 'busca' })
+  await server.reply('sources', { sources: memories })
+
+  await page.getByRole('button', { name: 'Corrigir ou esquecer: A oficina é a da Rua das Acácias' }).click()
+  await page.getByRole('button', { name: 'Esquecer', exact: true }).click()
+  expect(await server.reply('removeMemoryNote')).toMatchObject({ id: 'oficina' })
+  await page.getByRole('button', { name: 'Desfazer' }).click()
+  expect(await server.reply('restoreFact')).toMatchObject({ id: 'oficina' })
 })

@@ -98,3 +98,42 @@ test('what a look over them found is settled one by one, and joining shows the t
   await expect(card(page, 'Publicar versão')).toHaveCount(0)
   await expect(title(page, 'Nenhum bot usa')).toHaveCount(0)
 })
+
+const quote = '/?scene=quote#/skills/orcamento'
+
+test('a change is tried on the examples before it is used', async ({ page }) => {
+  await page.goto(quote)
+  await expect(page.getByText('A prova refaz 2 exemplos. Custa cerca de US$ 0,04 e nada é enviado.')).toBeVisible()
+  await press(page, 'Provar antes')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Exemplo 1 de 2')).toBeVisible()
+  await expect(dialog.getByRole('region', { name: 'Com a mudança' })).toContainText('Preço válido até 31 de dezembro.')
+  await expect(dialog.getByText('Diferente')).toBeVisible()
+  await press(page, 'Próximo')
+  await expect(dialog.getByText('Exemplo 2 de 2')).toBeVisible()
+  await press(page, 'Usar a nova')
+  await expect(page.getByRole('heading', { name: 'Ivo sugere uma melhoria' })).toHaveCount(0)
+  await expect(card(page, 'Orçamento para cliente')).toContainText('Versão 3')
+})
+
+test('an example is written and taken out', async ({ page }) => {
+  await page.goto(quote)
+  await press(page, 'Guardar um exemplo')
+  await field(page, 'O que se pede ao bot').fill('Orçamento de um almoço')
+  await press(page, 'Guardar')
+  const examples = page.getByRole('region', { name: 'Exemplos' })
+  await expect(examples.getByRole('listitem')).toHaveCount(3)
+  await press(page, 'Mais sobre Orçamento de um almoço')
+  await press(page, 'Tirar')
+  await expect(examples.getByRole('listitem')).toHaveCount(2)
+})
+
+test('a file goes with a skill and is taken out of it', async ({ page }) => {
+  await page.goto(`${quote}/mudar`)
+  const files = page.getByRole('region', { name: 'Anexos' })
+  await expect(files.getByRole('listitem')).toHaveCount(2)
+  await files.locator('input[type="file"]').setInputFiles({ name: 'Sabores.csv', mimeType: 'text/csv', buffer: Buffer.from('sabor;preco') })
+  await expect(files.getByRole('listitem').filter({ hasText: 'Sabores.csv' })).toContainText('O bot só consulta')
+  await press(page, 'Tirar Modelo de orçamento.docx')
+  await expect(files.getByRole('listitem')).toHaveCount(2)
+})

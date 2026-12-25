@@ -16,12 +16,14 @@
 
   type Props = {
     fact: Fact
+    /** Only what is right and until when, where forgetting and the rest are not of this place. */
+    brief?: boolean
     /** Characters the other pinned sentences already take. */
-    taken: number
-    onforget: (id: string) => void
+    taken?: number
+    onforget?: (id: string) => void
     onclose: () => void
   }
-  let { fact, taken, onforget, onclose }: Props = $props()
+  let { fact, brief = false, taken = 0, onforget, onclose }: Props = $props()
 
   const app = useApp()
   const saving = new Asking()
@@ -51,39 +53,50 @@
   }
 </script>
 
-<Dialog title={t.about.correct} submitLabel={t.form.save} busy={saving.busy} {onclose} onsubmit={() => void save()}>
-  {#snippet aside()}
-    <Button
-      look="danger"
-      class="h-10 px-4.5 max-mid:h-13"
-      onclick={() => {
-        onforget(fact.id)
-        onclose()
-      }}
-    >
-      {t.about.forget}
-    </Button>
-  {/snippet}
+{#snippet forgetting()}
+  <Button
+    look="danger"
+    class="h-10 px-4.5 max-mid:h-13"
+    onclick={() => {
+      onforget?.(fact.id)
+      onclose()
+    }}
+  >
+    {t.about.forget}
+  </Button>
+{/snippet}
+
+{#snippet sentenceInput(attributes: Record<string, unknown>)}
+  <input class="control h-12 max-mid:text-16" autocomplete="off" required maxlength="2000" data-autofocus {...attributes} bind:value={text} />
+{/snippet}
+
+<Dialog title={t.about.correct} submitLabel={t.form.save} busy={saving.busy} {onclose} onsubmit={() => void save()} aside={brief ? undefined : forgetting}>
   <!-- The ring of the first field is drawn outside it, where the dialog would cut it. -->
   <div class="flex flex-col gap-4 pt-0.5">
     {#if saving.failure}<Alert>{saving.failure}</Alert>{/if}
-    <input class="control h-12 max-mid:text-16" aria-label={t.about.sentence} autocomplete="off" required maxlength="2000" data-autofocus bind:value={text} />
-    <Field label={t.about.subject}>
-      {#snippet children(attributes)}
-        <Select value={subject} onchoose={(chosen) => (subject = chosen as FactSubject)} {...attributes}>
-          {#each Object.keys(SUBJECTS) as one (one)}
-            <option value={one}>{t.about.subjects[one as FactSubject]}</option>
-          {/each}
-        </Select>
-      {/snippet}
-    </Field>
+    {#if brief}
+      <Field label={t.sources.whatIsRight}>
+        {#snippet children(attributes)}{@render sentenceInput(attributes)}{/snippet}
+      </Field>
+    {:else}
+      {@render sentenceInput({ 'aria-label': t.about.sentence })}
+      <Field label={t.about.subject}>
+        {#snippet children(attributes)}
+          <Select value={subject} onchoose={(chosen) => (subject = chosen as FactSubject)} {...attributes}>
+            {#each Object.keys(SUBJECTS) as one (one)}
+              <option value={one}>{t.about.subjects[one as FactSubject]}</option>
+            {/each}
+          </Select>
+        {/snippet}
+      </Field>
+    {/if}
     <Field label={t.about.until}>
       {#snippet children(attributes)}
         <input type="date" class="control h-12 max-mid:text-16" {...attributes} bind:value={until} />
       {/snippet}
     </Field>
-    <SwitchLine name={t.about.remember} help={t.about.room(room)} get={() => pinned} set={(on) => (pinned = on)} />
-    {#if fact.former}
+    {#if !brief}<SwitchLine name={t.about.remember} help={t.about.room(room)} get={() => pinned} set={(on) => (pinned = on)} />{/if}
+    {#if !brief && fact.former}
       <div class="flex items-center gap-3 rounded-[18px] bg-field px-4 py-3">
         <Icon name={more.history} class="text-muted" />
         <p class="flex min-w-0 flex-col">

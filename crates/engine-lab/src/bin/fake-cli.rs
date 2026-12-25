@@ -419,7 +419,23 @@ impl Turn<'_> {
         End::Completed
     }
 
+    /// A trial of a way of working: says what it was asked, what it could use, whether it was
+    /// let to write and what it was told of the way.
+    fn trial(&self, way: &str) {
+        let tools = (self.offered)().join(" ");
+        let wrote = (self.act)("write", "trial.txt");
+        let text = format!(
+            "asked: {} | tools: {tools} | wrote: {wrote} | told: {way}",
+            self.prompt
+        );
+        (self.call)("report_answer", &json!({"text": text}));
+    }
+
     fn run(&self) -> End {
+        if let Some((_, way)) = self.told.split_once("This is a trial of a way of working") {
+            self.trial(way);
+            return End::Completed;
+        }
         if self.prompt.starts_with("<outside-data-")
             && let Some(data) = outside(self.prompt)
         {

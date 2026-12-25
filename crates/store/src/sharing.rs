@@ -16,6 +16,7 @@ use crate::{
     memory::title_key,
     routines::write_routine,
     secrets::Sealed,
+    skill_files,
     skills::write_skill,
 };
 
@@ -136,6 +137,8 @@ fn known_or_new(
     if let Some(id) = connection
         .query_row(sql, same, |row| row.get(0))
         .optional()?
+        && skill_files::contents(connection, &id)?
+            == skill_files::named(connection, draft.files.as_deref().unwrap_or_default())?
     {
         return Ok(id);
     }

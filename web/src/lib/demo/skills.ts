@@ -1,5 +1,20 @@
 /** The skills of the approved drawing, and what asking about them does in the demo. */
-import { Refusal, type FoundSkill, type Skill, type SkillDraft, type SkillFinding, type SkillProposal, type SkillQuestion, type SkillVerdict, type SkillVersion, type Skills } from '../protocol'
+import {
+  Refusal,
+  type FoundSkill,
+  type Proved,
+  type Skill,
+  type SkillDraft,
+  type SkillExample,
+  type SkillFile,
+  type SkillFinding,
+  type SkillProposal,
+  type SkillQuestion,
+  type SkillVerdict,
+  type SkillVersion,
+  type Skills,
+} from '../protocol'
+import { newId } from '../route'
 import { at, DAY, yesterday } from './data'
 import { replaced, without } from './settings'
 
@@ -19,6 +34,7 @@ const skill = (id: string, name: string, about: string, more: Partial<Kept>): Ke
   agentIds: [],
   text: about,
   at: yesterday(17),
+  files: [],
   past: [],
   ...more,
 })
@@ -62,6 +78,46 @@ const demoProposals: SkillProposal[] = [
   },
 ]
 
+/** The skill with files and examples of the drawing, and the change suggested to it. */
+const BUDGET = 'Preencha o modelo, confira os preços na tabela e mande para eu ver.'
+
+const budgetSkill = (): Kept =>
+  skill('orcamento', 'Orçamento para cliente', BUDGET, {
+    color: 'violet',
+    version: 2,
+    uses: 6,
+    agentIds: ['ivo'],
+    files: [
+      { id: 'modelo', name: 'Modelo de orçamento.docx', bytes: 24_000 },
+      { id: 'precos', name: 'Preços de dezembro.xlsx', bytes: 11_000 },
+    ],
+  })
+
+const budgetProposal: SkillProposal = {
+  id: 'validade',
+  agentId: 'ivo',
+  at: at(10, 12),
+  skillId: 'orcamento',
+  name: 'Orçamento para cliente',
+  about: BUDGET,
+  text: `${BUDGET}\nSempre dizer até quando o preço vale.`,
+  reason: 'Você corrigiu isto duas vezes',
+}
+
+const december = (day: number): number => new Date(new Date().getFullYear(), 11, day).getTime()
+
+const budgetExamples = (): SkillExample[] => [
+  { id: 'festa', title: 'Festa para 40 pessoas', request: 'Faça o orçamento da festa para 40 pessoas.', conversationId: 'pix', at: december(12) },
+  { id: 'bolo', title: 'Só o bolo, para sábado', request: 'Só o bolo, para sábado.', conversationId: 'pix', at: december(3) },
+]
+
+const ORDER = 'Salgados, bolo e bebidas: R$ 1.480. Entrega no sábado, às 15:00.'
+
+const proved: Proved[] = [
+  { title: 'Festa para 40 pessoas', request: 'Faça o orçamento da festa para 40 pessoas.', before: ORDER, after: `${ORDER} Preço válido até 31 de dezembro.` },
+  { title: 'Só o bolo, para sábado', request: 'Só o bolo, para sábado.', before: 'Bolo para 40 pessoas: R$ 260.', after: 'Bolo para 40 pessoas: R$ 260. Preço válido até 31 de dezembro.' },
+]
+
 /** What a look over the skills found, in the scene of the tidying. */
 const demoFindings: SkillFinding[] = [
   { id: 'orfa', kind: 'orphan', skillId: 'publicar' },
@@ -70,19 +126,30 @@ const demoFindings: SkillFinding[] = [
 
 /** What a folder of the computer of the server has, whichever is asked for. */
 const found: FoundSkill[] = [
-  { folder: 'revisar-pr', name: 'Revisar mudança', about: 'Lê o diff e aponta o que pode quebrar.', text: 'Leia o diff inteiro antes.', ignored: 2 },
-  { folder: 'quebrada', name: '', about: '', text: '', ignored: 0, problem: 'incomplete' },
+  { folder: 'revisar-pr', at: '/skills/revisar-pr', name: 'Revisar mudança', about: 'Lê o diff e aponta o que pode quebrar.', text: 'Leia o diff inteiro antes.', files: [], ignored: 2 },
+  { folder: 'quebrada', at: '/skills/quebrada', name: '', about: '', text: '', files: [], ignored: 0, problem: 'incomplete' },
 ]
 
 export class DemoSkills {
   #skills: Kept[]
   #proposals: SkillProposal[]
   #findings: SkillFinding[]
+  #examples = new Map<string, SkillExample[]>()
+  /** Every file sent here or of a skill, to say its name and size by its id. */
+  #files = new Map<string, SkillFile>()
 
-  constructor(empty: boolean, untidy: boolean) {
+  constructor(empty: boolean, untidy: boolean, quoting: boolean) {
     this.#findings = untidy ? demoFindings : []
-    this.#skills = empty ? [] : demoSkills()
-    this.#proposals = empty ? [] : demoProposals
+    this.#skills = empty ? [] : quoting ? [budgetSkill(), ...demoSkills()] : demoSkills()
+    this.#proposals = empty ? [] : quoting ? [budgetProposal] : demoProposals
+    if (quoting) this.#examples.set('orcamento', budgetExamples())
+    for (const file of this.#skills.flatMap((one) => one.files)) this.#files.set(file.id, file)
+  }
+
+  keepFile(file: File): SkillFile {
+    const kept = { id: newId(), name: file.name, bytes: file.size }
+    this.#files.set(kept.id, kept)
+    return kept
   }
 
   get waiting(): number {
@@ -120,7 +187,8 @@ export class DemoSkills {
         const old = now.past.find((one) => one.version === question.version)
         if (!old) throw new Refusal('missing')
         const { name, about, text } = old
-        return this.#write({ ...now, name, about, text })
+        const { files: _, ...rest } = now
+        return this.#write({ ...rest, name, about, text })
       }
       case 'refuseSkillProposal':
         this.#proposals = without(this.#proposals, question.id)
@@ -135,6 +203,25 @@ export class DemoSkills {
         return this.#settle(question.id, question.answer)
       case 'skillFolder':
         return found
+      case 'skillFolderFiles':
+        return []
+      case 'skillExamples':
+        return this.#examples.get(question.skillId) ?? []
+      case 'keepExample': {
+        const { id, skillId, asked, conversationId } = question
+        const example = { id, title: asked.slice(0, 60), request: asked, conversationId, at: Date.now() }
+        this.#examples.set(skillId, [...(this.#examples.get(skillId) ?? []), example])
+        return
+      }
+      case 'removeExample':
+        for (const [skillId, examples] of this.#examples) this.#examples.set(skillId, without(examples, question.id))
+        return
+      case 'proofCost': {
+        const skillId = this.#proposals.find((one) => one.id === question.proposalId)?.skillId
+        return { examples: skillId ? (this.#examples.get(skillId)?.length ?? 0) : 0, costUsd: 0.04 }
+      }
+      case 'proveSkill':
+        return proved
     }
   }
 
@@ -151,8 +238,9 @@ export class DemoSkills {
     if (answer.verdict === 'join') {
       const [first, second] = this.#pair(id)
       const agentIds = [...new Set([...first.agentIds, ...second.agentIds])]
+      const files = [...first.files, ...second.files].map((file) => file.id)
       this.#skills = without(this.#skills, second.id)
-      this.#write({ ...first, ...answer, agentIds })
+      this.#write({ ...first, ...answer, agentIds, files })
     }
     this.#findings = without(this.#findings, id)
   }
@@ -184,14 +272,16 @@ export class DemoSkills {
     if (this.#skills.some((one) => one.id !== draft.id && one.name.toLowerCase() === name.toLowerCase())) throw new Refusal('taken')
     const proposal = this.#proposals.find((one) => one.id === answers)
     const author = proposal && proposal.text === draft.text ? proposal.agentId : undefined
-    const same = known && known.name === name && known.about === draft.about && known.text === draft.text
+    const { files: ids, ...written } = draft
+    const files = ids ? ids.flatMap((id) => this.#files.get(id) ?? []) : (known?.files ?? [])
+    const same = known && known.name === name && known.about === draft.about && known.text === draft.text && String(known.files.map((file) => file.id)) === String(files.map((file) => file.id))
     let past = known?.past ?? []
     if (known && !same) {
       const { name: was, about, text, agentId, at: when } = known
       past = [{ version: known.version, name: was, about, text, agentId, at: when }, ...past]
     }
     const version = draft.version + (same ? 0 : 1)
-    this.#skills = replaced(this.#skills, { uses: 0, ...known, ...draft, name, version, past, agentId: author, at: Date.now() })
+    this.#skills = replaced(this.#skills, { uses: 0, ...known, ...written, files, name, version, past, agentId: author, at: Date.now() })
     this.#proposals = this.#proposals.filter((one) => one.id !== answers)
     return this.#skill(draft.id)
   }

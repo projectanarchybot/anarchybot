@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use anarchy_engine::{OfferedTool, TurnStatus};
-use anarchy_store::{Agent, Engine, PersonId};
+use anarchy_store::{Agent, AgentId, Engine, PersonId};
 use tokio::time::timeout;
 
 use crate::{
@@ -25,15 +25,36 @@ impl Inner {
         goal: &str,
         taker: &mut impl Taker,
     ) -> Result<(), CoreError> {
-        if self.store.is_spent(now()).await? {
-            return Err(CoreError::OverLimit);
-        }
         let agent = self.helper_of(person).await?;
         let engine = agent.profile.engine;
         let model = self
             .cheaper_model(&agent)
             .unwrap_or_else(|| agent.profile.model.clone());
-        let via = self.store.via_of(engine, model.clone()).await?;
+        self.ask_once(None, engine, &model, system, tool, goal, taker)
+            .await
+    }
+
+    /// Asks `model` once, outside any conversation, with `tool` as all it has, and counts what it
+    /// cost, as of `of` when it was asked for one bot, whose limit then holds too.
+    #[expect(clippy::too_many_arguments, reason = "one request, each part its own")]
+    pub(crate) async fn ask_once(
+        &self,
+        of: Option<AgentId>,
+        engine: Engine,
+        model: &str,
+        system: &str,
+        tool: OfferedTool,
+        goal: &str,
+        taker: &mut impl Taker,
+    ) -> Result<(), CoreError> {
+        let spent = match &of {
+            Some(agent) => self.store.is_spent_by(agent.clone(), now()).await?,
+            None => self.store.is_spent(now()).await?,
+        };
+        if spent {
+            return Err(CoreError::OverLimit);
+        }
+        let via = self.store.via_of(engine, model.to_owned()).await?;
         let access = self
             .access_of(&via)
             .ok_or(CoreError::Invalid("that service of models was removed"))?;
@@ -41,7 +62,7 @@ impl Inner {
         let folder = &self.assembly_folder;
         let asked = self
             .engines
-            .consult(&access, &model, system, tool, folder, goal, taker, &stop);
+            .consult(&access, model, system, tool, folder, goal, taker, &stop);
         let outcome = timeout(LONGEST_WAIT, asked)
             .await
             .map_err(|_| CoreError::Unanswered)?
@@ -49,9 +70,9 @@ impl Inner {
                 log("could not ask a model", &error);
                 CoreError::Unanswered
             })?;
-        let usage = usage_of(engine, &model, &via, &outcome);
+        let usage = usage_of(engine, model, &via, &outcome);
         self.store
-            .count_outside_turns(now(), None, usage.cost_usd, usage.estimated)
+            .count_outside_turns(now(), of, usage.cost_usd, usage.estimated)
             .await?;
         if let Some(cost) = usage.cost_usd.filter(|cost| *cost > 0.0) {
             self.notices.happened(Happened::Spent(cost));

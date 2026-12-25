@@ -98,6 +98,8 @@ mod shares;
 mod sharing;
 mod shelf;
 mod sites;
+mod skill_examples;
+mod skill_files;
 mod skill_tidying;
 mod skills;
 mod spending;
@@ -249,6 +251,8 @@ pub use shelf::{
 pub use sites::{
     CardKept, PersonalData, SecondChange, SecondKept, SecondStep, SitePassword, SiteSecret,
 };
+pub use skill_examples::{MOST_EXAMPLES, NewExample, SkillExample};
+pub use skill_files::{MOST_SKILL_BYTES, MOST_SKILL_FILES, SkillFile};
 pub use skill_tidying::{JoinedSkill, LookedSkill, NewSkillFinding, SkillFinding};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
@@ -267,16 +271,17 @@ pub use types::{
     Audience, AutomationId, AutomationState, Autonomy, BatchId, BatchState, Before, BotTableId,
     BrowserId, CalendarId, CalendarKind, CallId, Care, Cause, Ceiling, Changed, Chosen, Color,
     ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST,
-    Down, Engine, Errand, Every, Exact, FactSubject, Failure, FailureKind, FileId, FindingId,
-    FindingKind, FlowId, FlowRunId, FolderId, Gather, GroupId, Guard, Interrupted, InvalidId,
-    InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, LivePageId, MadeFile,
-    MailAccountId, MailDraftId, Manner, MeetingId, MeetingPart, MeetingState, Message, MessageId,
-    NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona, Place,
-    PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId, ProposalId, Proposed,
-    ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId, Shape, Site,
-    SitePasswordId, SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand,
-    StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork,
-    Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
+    Down, Engine, Errand, Every, Exact, ExampleId, FactSubject, Failure, FailureKind, FileId,
+    FindingId, FindingKind, FlowId, FlowRunId, FolderId, Gather, GroupId, Guard, Interrupted,
+    InvalidId, InvitationId, ItemId, Language, Late, Learned, LearnedState, Line, LivePageId,
+    MadeFile, MailAccountId, MailDraftId, Manner, MeetingId, MeetingPart, MeetingState, Message,
+    MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId, Persona,
+    Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId, ProposalId,
+    Proposed, ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, SecretId,
+    Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId, SourceError,
+    SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy,
+    Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
+    Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

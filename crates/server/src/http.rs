@@ -45,6 +45,7 @@ const SESSION: &str = "/session";
 const FILES: &str = "/files";
 const APPROVALS: &str = "/approvals";
 const DOCUMENTS: &str = "/documents";
+const SKILL_FILES: &str = "/skill-files";
 const TRANSCRIPTS: &str = "/transcripts/";
 const UPLOADS: &str = "/uploads";
 const TERMINAL: &str = "/terminal/";
@@ -105,6 +106,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route("/approvals/{id}/picture", get(attachments::page_of_request))
         .route(DOCUMENTS, post(attachments::keep_document))
         .route("/documents/{id}", get(attachments::document))
+        .route(SKILL_FILES, post(attachments::keep_skill_file))
         // In pieces, for what is big or the network may drop.
         .route(UPLOADS, post(attachments::begin))
         .route(
@@ -214,7 +216,8 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         .strip_prefix(UPLOADS)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
     let changing = posting || matches!(*request.method(), Method::PUT | Method::DELETE);
-    let uploading = (([FILES, DOCUMENTS, HEAR].contains(&path) || path.starts_with(NOTING))
+    let uploading = (([FILES, DOCUMENTS, SKILL_FILES, HEAR].contains(&path)
+        || path.starts_with(NOTING))
         && posting)
         || (in_pieces && changing);
     let reading = matches!(*request.method(), Method::GET | Method::HEAD);
@@ -247,6 +250,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || updating
         || path.starts_with(FILES)
         || path.starts_with(DOCUMENTS)
+        || path == SKILL_FILES
         || path.starts_with(TRANSCRIPTS)
         || in_pieces
         || path.starts_with(APPROVALS)

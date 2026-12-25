@@ -10,6 +10,7 @@
   import Button from '../ui/Button.svelte'
   import CheckRow from '../ui/CheckRow.svelte'
   import Spinner from '../ui/Spinner.svelte'
+  import { slim } from './attached'
   import Received from './Received.svelte'
   import { notesIn } from './sources'
 
@@ -24,7 +25,8 @@
   const app = useApp()
   const asking = new Asking()
 
-  const files = untrack(() => (typeof picked === 'string' ? [] : picked))
+  const picks = untrack(() => (typeof picked === 'string' ? [] : picked.map(slim)))
+  const files = picks.map((one) => one.source)
   let read = $state.raw<BotsRead>()
   let problem = $state(untrack(() => (typeof picked === 'string' ? picked : undefined)))
   /** A folder is chosen from before it is read through. */
@@ -52,7 +54,10 @@
   const accept = () =>
     void asking.run(async () => {
       const agentId = newId()
-      if (chosen.length > 0) await app.ask({ type: 'acceptBots', files, chosen, agentId, ready })
+      if (chosen.length > 0) {
+        const kept = await Promise.all(picks.map((one) => one.keep((file) => app.keepSkillFile(file))))
+        await app.ask({ type: 'acceptBots', files: kept, chosen, agentId, ready })
+      }
       if (memories && read?.memories) await app.ask({ type: 'importMemory', text: read.memories })
       ondone()
       if (chosen.some((at) => at < (read?.bots.length ?? 0))) location.hash = agentHref(agentId)

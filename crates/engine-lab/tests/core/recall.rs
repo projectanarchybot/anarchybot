@@ -77,6 +77,20 @@ async fn what_a_message_is_about_goes_with_it_once() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_word_the_person_hides_does_not_go_with_a_message() -> Result<()> {
+    let (team, nina, id) = with_dentist(Engine::Claude).await?;
+    let hiding = |hide| team.core.set_hidden_word(PersonId::owner(), "flores", hide);
+    hiding(true).await?;
+    ask(&team, &id, &nina, "day o dentista").await?;
+
+    // What the bot said is kept as it was: it shows what it was given once nothing is hidden.
+    hiding(false).await?;
+    let said = last_text(&team, &id).await?;
+    assert!(said.contains(&DENTIST.replace("Flores", "••••")), "{said}");
+    Ok(())
+}
+
+#[tokio::test]
 async fn nothing_of_another_person_goes_with_a_message_nor_into_what_keeps_nothing() -> Result<()> {
     let (team, nina, id) = with_dentist(Engine::Claude).await?;
     let lia = joined(&team, "Lia").await?;

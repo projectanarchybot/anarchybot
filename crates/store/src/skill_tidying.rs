@@ -5,7 +5,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
 use crate::{
-    FindingId, SkillDraft, SkillFindingKind, SkillId, Store, StoreError, skills::write_skill,
+    FindingId, SkillDraft, SkillFindingKind, SkillId, Store, StoreError, skill_files,
+    skills::write_skill,
 };
 
 /// A skill as a look over them reads it.
@@ -189,6 +190,7 @@ impl Store {
             let sql = "SELECT icon, color FROM skills WHERE id = ?1";
             let (icon, color) = connection
                 .query_row(sql, [&found.skill_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            let files = skill_files::of_both(connection, &found.skill_id, &other)?;
             let draft = SkillDraft {
                 id: found.skill_id.clone(),
                 name: joined.name,
@@ -198,6 +200,7 @@ impl Store {
                 color,
                 version: joined.version,
                 agent_ids: Vec::new(),
+                files: Some(files),
             };
             let sql = "INSERT OR IGNORE INTO skill_agents (skill_id, agent_id)
                 SELECT ?1, agent_id FROM skill_agents WHERE skill_id = ?2";

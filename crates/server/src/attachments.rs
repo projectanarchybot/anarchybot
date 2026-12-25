@@ -51,24 +51,46 @@ pub(crate) struct Named {
     name: String,
 }
 
+/// What a file that comes by itself is sent with, besides its bytes.
+type Alone = (State<Arc<App>>, Extension<Who>, Query<Named>, HeaderMap);
+
 /// A file the person keeps as a document, outside any conversation.
 pub(crate) async fn keep_document(
-    State(app): State<Arc<App>>,
-    Extension(who): Extension<Who>,
-    Query(Named { name }): Query<Named>,
-    headers: HeaderMap,
+    (State(app), Extension(who), Query(Named { name }), headers): Alone,
     body: Body,
 ) -> Response {
-    if let Some(refusal) = refused(&app, declared(&headers)).await {
+    let upload = app.core.upload_document(&name, who.person);
+    let keep = |upload| app.core.keep_upload(upload);
+    keep_sent(&app, &headers, body, upload, keep).await
+}
+
+/// A file on its way to a skill, kept until one is saved with it.
+pub(crate) async fn keep_skill_file(
+    (State(app), Extension(who), Query(Named { name }), headers): Alone,
+    body: Body,
+) -> Response {
+    let upload = app.core.upload_skill_file(&name, who.person);
+    let keep = |upload| app.core.keep_skill_file(upload);
+    keep_sent(&app, &headers, body, upload, keep).await
+}
+
+/// Receives a file that comes by itself and keeps it as `keep` says, telling what was made.
+async fn keep_sent<T: Serialize, F: Future<Output = Result<T, CoreError>>>(
+    app: &App,
+    headers: &HeaderMap,
+    body: Body,
+    upload: impl Future<Output = Result<Upload, CoreError>>,
+    keep: impl FnOnce(Upload) -> F,
+) -> Response {
+    if let Some(refusal) = refused(app, declared(headers)).await {
         return refusal;
     }
     let kept = async {
-        let mut upload = app.core.upload_document(&name, who.person).await?;
+        let mut upload = upload.await?;
         if !take(&mut upload, body).await? {
             return Ok(None);
         }
-        let item = app.core.keep_upload(upload).await?;
-        Ok(Some(json(&item)?))
+        Ok(Some(json(&keep(upload).await?)?))
     };
     answer(kept.await)
 }

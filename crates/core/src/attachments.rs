@@ -10,8 +10,8 @@ use std::{
 };
 
 use anarchy_store::{
-    Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, MessageId, PersonId,
-    StoreError, make_folder, open_to_agents,
+    Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, MOST_SKILL_BYTES,
+    MessageId, PersonId, StoreError, make_folder, open_to_agents,
 };
 use anarchy_tools::text::clean;
 use tokio::{
@@ -131,6 +131,12 @@ impl Upload {
             pages,
             made: None,
         })
+    }
+
+    /// Its name and all of it.
+    pub(crate) async fn named_bytes(&mut self) -> io::Result<(String, Vec<u8>)> {
+        let path = self.path().await?;
+        Ok((self.name.clone(), tokio::fs::read(path).await?))
     }
 
     /// Where the bytes are until it is kept.
@@ -448,6 +454,17 @@ impl Core {
     /// Fails when the file cannot be created.
     pub async fn upload_document(&self, name: &str, by: PersonId) -> Result<Upload, CoreError> {
         self.receive(None, name, by).await
+    }
+
+    /// A file on its way to a skill, which may weigh what all of them may together.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is nowhere to receive it.
+    pub async fn upload_skill_file(&self, name: &str, by: PersonId) -> Result<Upload, CoreError> {
+        let mut upload = self.receive(None, name, by).await?;
+        upload.limit = upload.limit.min(MOST_SKILL_BYTES);
+        Ok(upload)
     }
 
     async fn receive(

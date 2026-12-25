@@ -23,17 +23,21 @@ const GIVE_UP: Duration = Duration::from_secs(2);
 /// A sign-in waits for the page, and for a step of the clock or for the e-mail.
 const LONG: Duration = Duration::from_secs(90);
 const DAY: i64 = 24 * 60 * 60 * 1000;
+/// Seconds each code of the application lasts here. The shop takes a code for at least this long,
+/// less how far ahead its clock is, after it is written: room for a loaded machine, as Windows on
+/// GitHub, to send it.
+const PERIOD: u64 = 10;
 const APP: Then = Then::App {
-    period: 3,
+    period: PERIOD,
     ahead: 0,
 };
 /// The code the shop sends by e-mail.
 const CODE: &str = "482913";
 
 /// The key as the whole address of the square code, which says how the shop makes its codes.
-fn address(period: u64) -> String {
+fn address() -> String {
     format!(
-        "otpauth://totp/Loja:ana?secret={}&algorithm=SHA256&period={period}",
+        "otpauth://totp/Loja:ana?secret={}&algorithm=SHA256&period={PERIOD}",
         FakeShop::KEY
     )
 }
@@ -203,7 +207,7 @@ impl Day {
 
 #[tokio::test]
 async fn every_day_the_code_of_the_application_is_written_and_never_twice() -> Result<()> {
-    let day = Day::start(APP, FakeShop::PASSWORD, Some(&address(3)), false).await?;
+    let day = Day::start(APP, FakeShop::PASSWORD, Some(&address()), false).await?;
 
     let first = day.sign_in().await?;
     let second = day.sign_in().await?;
@@ -220,10 +224,10 @@ async fn every_day_the_code_of_the_application_is_written_and_never_twice() -> R
 async fn a_code_refused_once_is_tried_in_the_next_step_and_twice_calls_the_person() -> Result<()> {
     // The clock of the shop is a little ahead too.
     let off = Then::App {
-        period: 4,
-        ahead: 2,
+        period: PERIOD,
+        ahead: 5,
     };
-    let day = Day::start(off, FakeShop::PASSWORD, Some(&address(4)), false).await?;
+    let day = Day::start(off, FakeShop::PASSWORD, Some(&address()), false).await?;
     day.shop.refuse_codes(1);
 
     day.sign_in().await?.inside()?;
@@ -238,7 +242,7 @@ async fn a_code_refused_once_is_tried_in_the_next_step_and_twice_calls_the_perso
 
 #[tokio::test]
 async fn a_code_is_written_only_right_after_the_password() -> Result<()> {
-    let day = Day::start(APP, FakeShop::PASSWORD, Some(&address(3)), false).await?;
+    let day = Day::start(APP, FakeShop::PASSWORD, Some(&address()), false).await?;
     let page = format!("{}/code", day.shop.site());
 
     let went = day.run(&signing_in(&page)).await?;

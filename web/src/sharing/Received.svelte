@@ -28,6 +28,7 @@
         <h4 class="font-semibold">{skill.name}</h4>
         <p class="text-13 text-muted">{skill.about}</p>
         <p class="text-13 whitespace-pre-wrap">{skill.text}</p>
+        {#if skill.files.length > 0}<p class="text-13 text-muted">{skill.files.join(', ')}</p>{/if}
       </div>
     {/each}
   </div>

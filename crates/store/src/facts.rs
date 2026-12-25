@@ -84,14 +84,7 @@ impl Store {
         self.read(move |connection| {
             let mine = access::seen("n", 1);
             let sql = format!(
-                "SELECT n.id, n.agent_id, n.text, n.subject, n.origin, n.confirmed, n.pinned,
-                    n.everyone, n.owner IS NULL, n.archived_at IS NOT NULL, n.at, c.id, c.title,
-                    f.text, f.since, f.until, n.used_at, n.until
-                FROM memory_notes n LEFT JOIN conversations c
-                    ON c.id = n.conversation_id AND c.removed_at IS NULL
-                LEFT JOIN memory_former f
-                    ON f.seq = (SELECT max(seq) FROM memory_former WHERE note_id = n.id)
-                WHERE {mine} AND (n.archived_at IS NOT NULL) = ?2
+                "{FACTS} WHERE {mine} AND (n.archived_at IS NOT NULL) = ?2
                 ORDER BY n.subject, n.at DESC, n.seq DESC LIMIT ?3 OFFSET ?4"
             );
             let offset = page.saturating_mul(PAGE);
@@ -100,10 +93,7 @@ impl Store {
                 .query_map(params![sight, archived, PAGE, offset], read_fact)?
                 .collect::<rusqlite::Result<_>>()?;
             for fact in &mut facts {
-                mask.hide(&mut fact.text);
-                if let Some(former) = &mut fact.former {
-                    mask.hide(&mut former.text);
-                }
+                mask.fact(fact);
             }
             Ok(facts)
         })
@@ -307,8 +297,9 @@ fn touch(
     Ok(())
 }
 
-/// Copies a memory about to be forgotten, and what it was before, to where [`bring_back`] finds
-/// them: temporary tables, which are never part of the database nor of its backups.
+/// Copies a memory about to be forgotten, what it was before and the answers it went with, to
+/// where [`bring_back`] finds them: temporary tables, which are never part of the database nor of
+/// its backups.
 pub(crate) fn set_aside(
     connection: &Connection,
     sight: Option<&crate::PersonId>,
@@ -316,7 +307,8 @@ pub(crate) fn set_aside(
 ) -> rusqlite::Result<()> {
     connection.execute_batch(
         "CREATE TEMP TABLE IF NOT EXISTS forgotten AS SELECT * FROM memory_notes WHERE 0;
-        CREATE TEMP TABLE IF NOT EXISTS forgotten_former AS SELECT * FROM memory_former WHERE 0;",
+        CREATE TEMP TABLE IF NOT EXISTS forgotten_former AS SELECT * FROM memory_former WHERE 0;
+        CREATE TEMP TABLE IF NOT EXISTS forgotten_sources AS SELECT * FROM answer_sources WHERE 0;",
     )?;
     let sql =
         format!("INSERT INTO temp.forgotten SELECT * FROM memory_notes WHERE id = ?2 AND {SEEN}");
@@ -330,12 +322,19 @@ pub(crate) fn set_aside(
     let sql = "INSERT INTO temp.forgotten_former
         SELECT * FROM memory_former WHERE note_id = ?1 ORDER BY seq";
     connection.prepare_cached(sql)?.execute([id])?;
+    let sql = "INSERT INTO temp.forgotten_sources
+        SELECT * FROM answer_sources WHERE kind = 'note' AND ref = ?1";
+    connection.prepare_cached(sql)?.execute([id])?;
     let sql = "DELETE FROM temp.forgotten WHERE rowid <=
         (SELECT rowid FROM temp.forgotten ORDER BY rowid DESC LIMIT 1 OFFSET ?1)";
     connection.prepare_cached(sql)?.execute([UNDOABLE])?;
-    let sql = "DELETE FROM temp.forgotten_former
-        WHERE note_id NOT IN (SELECT id FROM temp.forgotten)";
-    connection.prepare_cached(sql)?.execute([])?;
+    for sql in [
+        "DELETE FROM temp.forgotten_former
+            WHERE note_id NOT IN (SELECT id FROM temp.forgotten)",
+        "DELETE FROM temp.forgotten_sources WHERE ref NOT IN (SELECT id FROM temp.forgotten)",
+    ] {
+        connection.prepare_cached(sql)?.execute([])?;
+    }
     Ok(())
 }
 
@@ -364,6 +363,9 @@ fn bring_back(
         "INSERT INTO memory_former (note_id, text, since, until)
             SELECT note_id, text, since, until FROM temp.forgotten_former
             WHERE note_id = ?1 ORDER BY rowid",
+        "INSERT OR IGNORE INTO answer_sources SELECT * FROM temp.forgotten_sources
+            WHERE ref = ?1 AND message IN (SELECT seq FROM messages)",
+        "DELETE FROM temp.forgotten_sources WHERE ref = ?1",
         "DELETE FROM temp.forgotten WHERE id = ?1",
         "DELETE FROM temp.forgotten_former WHERE note_id = ?1",
     ] {
@@ -481,6 +483,29 @@ fn read_former(row: &Row<'_>, first: usize) -> rusqlite::Result<Former> {
         until: row.get(first + 2)?,
     })
 }
+
+/// One sentence, when the person sees it.
+pub(crate) fn fact(
+    connection: &Connection,
+    sight: Option<&crate::PersonId>,
+    id: &str,
+) -> rusqlite::Result<Option<Fact>> {
+    let mine = access::seen("n", 1);
+    let sql = format!("{FACTS} WHERE {mine} AND n.id = ?2");
+    connection
+        .prepare_cached(&sql)?
+        .query_row(params![sight, id], read_fact)
+        .optional()
+}
+
+/// The columns of a sentence, for `read_fact`.
+const FACTS: &str = "SELECT n.id, n.agent_id, n.text, n.subject, n.origin, n.confirmed, n.pinned,
+        n.everyone, n.owner IS NULL, n.archived_at IS NOT NULL, n.at, c.id, c.title,
+        f.text, f.since, f.until, n.used_at, n.until
+    FROM memory_notes n LEFT JOIN conversations c
+        ON c.id = n.conversation_id AND c.removed_at IS NULL
+    LEFT JOIN memory_former f
+        ON f.seq = (SELECT max(seq) FROM memory_former WHERE note_id = n.id)";
 
 fn read_fact(row: &Row<'_>) -> rusqlite::Result<Fact> {
     let conversation: Option<ConversationId> = row.get(11)?;

@@ -171,6 +171,28 @@ const pageLoaded = appears('heading', 'Como o pagamento funciona')
 
 const suggestionLoaded = appears('heading', 'Ivo sugere uma melhoria')
 
+const correctingFromAnswer = async (page: Page) => {
+  await press(page, 'Lembrou de 2 coisas')
+  await press(page, 'Corrigir ou esquecer: Busca o Théo às 12:00 nas quintas')
+  await page.getByRole('button', { name: 'Corrigir', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'O que é certo' })).toBeVisible()
+}
+
+const keepingExample = async (page: Page) => {
+  await press(page, 'Opções da mensagem')
+  await press(page, 'Guardar como exemplo')
+  await expect(page.getByRole('combobox', { name: 'Habilidade' })).toBeVisible()
+}
+
+const attachments = async (page: Page) => page.getByRole('button', { name: 'Juntar arquivo' }).scrollIntoViewIfNeeded()
+
+const examplesShown = async (page: Page) => page.getByText('Guarde pela resposta de um bot, em “Mais”.').scrollIntoViewIfNeeded()
+
+const proving = async (page: Page) => {
+  await press(page, 'Provar antes')
+  await expect(page.getByText('Exemplo 1 de 2')).toBeVisible()
+}
+
 const importing = async (page: Page) => {
   await press(page, 'Importar skills')
   await press(page, 'Procurar')
@@ -1398,6 +1420,15 @@ const screens: Screen[] = [
     { name: 'tablet-origens', size: tablet },
     { name: 'celular-origens', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=sources#/conversa/pix', setup: atDrawingHour, prepare: (page) => expect(page.getByText('Reajuste do aluguel')).toBeVisible() })),
+  ...everySize.flatMap(({ name, size }): Screen[] => [
+    { name: `${name}lembrou`, path: '/?scene=remembered#/conversa/pix', size, setup: atDrawingHour, prepare: appears('button', 'Lembrou de 2 coisas') },
+    { name: `${name}lembrou-aberto`, path: '/?scene=remembered#/conversa/pix', size, setup: atDrawingHour, prepare: pressed('Lembrou de 2 coisas') },
+    { name: `${name}lembrou-corrigir`, path: '/?scene=remembered#/conversa/pix', size, setup: atDrawingHour, prepare: correctingFromAnswer },
+    { name: `${name}guardar-exemplo`, path: '/?scene=remembered#/conversa/pix', size, setup: atDrawingHour, prepare: keepingExample },
+    { name: `${name}habilidade-anexos`, path: '/?scene=quote#/skills/orcamento/mudar', size, prepare: attachments },
+    { name: `${name}habilidade-exemplos`, path: '/?scene=quote#/skills/orcamento', size, prepare: examplesShown },
+    { name: `${name}habilidade-prova`, path: '/?scene=quote#/skills/orcamento', size, prepare: proving },
+  ]),
   ...anywhereScreens(),
   ...careScreens(),
   ...voiceScreens(),

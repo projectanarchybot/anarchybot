@@ -1,7 +1,7 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import { Editing } from '../lib/editing.svelte'
-  import type { SkillDraft } from '../lib/protocol'
+  import type { SkillDraft, SkillFile } from '../lib/protocol'
   import { SKILLS } from '../lib/route'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
@@ -10,25 +10,38 @@
   import MarkdownField from '../ui/MarkdownField.svelte'
   import { fieldsOf, LONGEST_ABOUT, LONGEST_NAME, LONGEST_TEXT, tooLong } from './drafts'
   import IconPicker from './IconPicker.svelte'
+  import SkillFiles from './SkillFiles.svelte'
   import AgentToggles from '../ui/AgentToggles.svelte'
 
   type Props = {
     first: { saved: SkillDraft; draft?: SkillDraft }
     /** The suggestion that saving accepts. */
     answers?: string
+    /** The files the skill has as it was opened. */
+    files: SkillFile[]
     /** Starts with the text as it reads. */
     open: boolean
     onsaved: (id: string) => void
     oncancel: () => void
   }
-  let { first, answers, open, onsaved, oncancel }: Props = $props()
+  let { first, answers, files, open, onsaved, oncancel }: Props = $props()
 
   const app = useApp()
+
+  /** Grows with what is sent here and with the files of a version someone else left. */
+  // svelte-ignore state_referenced_locally
+  let known = $state.raw(files)
+
+  async function theirs(written: SkillDraft) {
+    const skill = await app.ask({ type: 'skill', id: written.id })
+    known = [...known, ...skill.files]
+    return skill
+  }
 
   // svelte-ignore state_referenced_locally
   const editing = new Editing(first, {
     put: (written) => app.ask({ type: 'putSkill', skill: written, answers }),
-    get: (written) => app.ask({ type: 'skill', id: written.id }),
+    get: theirs,
     fields: fieldsOf,
   })
 
@@ -68,6 +81,7 @@
       <IconPicker bind:icon={editing.draft.icon} bind:color={editing.draft.color} />
       <MarkdownField label={t.skills.text} placeholder={t.skills.textHint} preview={open} bind:value={editing.draft.text} />
       {#if long}<Alert>{t.skills.tooLong(LONGEST_TEXT / 1000)}</Alert>{/if}
+      <SkillFiles bind:ids={() => editing.draft.files ?? [], (ids) => (editing.draft.files = ids)} {known} onsent={(file) => (known = [...known, file])} />
       <AgentToggles label={t.skills.usedBy} bind:agentIds={editing.draft.agentIds} />
     </EditorForm>
   </div>

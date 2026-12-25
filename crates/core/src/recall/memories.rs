@@ -60,8 +60,9 @@ pub struct Known<'a> {
 pub struct Brought {
     /// Tells it apart, and its latest change from those before.
     pub key: String,
-    /// The id of a note, which being given counts as used.
-    pub note: Option<String>,
+    pub id: String,
+    /// A page of the memory, and not a note, which being given counts as used.
+    pub page: bool,
     /// The words of a note, the title of a page.
     pub name: String,
     pub score: f64,
@@ -293,7 +294,8 @@ fn brought(page: bool, row: &KeptRow, score: f64) -> Brought {
     };
     Brought {
         key,
-        note: (!page).then(|| row.id.clone()),
+        id: row.id.clone(),
+        page,
         name,
         score,
         line,

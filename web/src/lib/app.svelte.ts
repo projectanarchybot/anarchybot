@@ -21,6 +21,7 @@ import type {
   DiffLine,
   Found,
   Item,
+  SkillFile,
   Link,
   LinkQuality,
   Message,
@@ -536,6 +537,10 @@ export class App {
   /** Keeps a file as a document of the person. */
   keepFile(file: File, following?: Following): Promise<Item> {
     return this.#connection.keepFile(file, following)
+  }
+
+  keepSkillFile(file: File): Promise<SkillFile> {
+    return this.#connection.keepSkillFile(file)
   }
 
   cancelUpload(id: number): void {

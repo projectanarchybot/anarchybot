@@ -10,7 +10,7 @@ use std::{
 
 use rusqlite::{Connection, params};
 
-use crate::{Line, Message, PersonId, StartedTurn, Store, StoreError};
+use crate::{Fact, Line, Message, PersonId, StartedTurn, Store, StoreError};
 
 /// What stands where a hidden word was.
 pub const HIDDEN_WORD: &str = "••••";
@@ -106,6 +106,14 @@ impl Mask {
     pub fn hide(&self, text: &mut String) {
         if let Cow::Owned(hidden) = self.apply(text) {
             *text = hidden;
+        }
+    }
+
+    /// Takes the words out of a memory, and of what it was before.
+    pub fn fact(&self, fact: &mut Fact) {
+        self.hide(&mut fact.text);
+        if let Some(former) = &mut fact.former {
+            self.hide(&mut former.text);
         }
     }
 

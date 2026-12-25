@@ -8,6 +8,18 @@ export const LONGEST_NAME = 60
 export const LONGEST_ABOUT = 160
 /** In bytes, since the text is what an agent reads whole. */
 export const LONGEST_TEXT = 32_000
+export const MOST_FILES = 10
+/** What the files of one skill may weigh together. */
+export const MOST_FILE_BYTES = 10 * 1024 * 1024
+
+/** A text to be written on is filled in a copy; everything else is only read. */
+const FILLED = /\.(docx?|odt|rtf)$/i
+const SHEETS = /\.(xlsx?|ods|csv|tsv)$/i
+
+export const lookOfFile = (name: string): { tone: 'blue' | 'green'; fills: boolean } => ({
+  tone: SHEETS.test(name) ? 'green' : 'blue',
+  fills: FILLED.test(name),
+})
 
 export const tooLong = (text: string): boolean => new TextEncoder().encode(text).length > LONGEST_TEXT
 
@@ -22,7 +34,7 @@ export const SKILL_ICONS: Record<SkillIcon, IconSource> = {
   shield: 'shield',
 }
 
-export const fieldsOf = ({ id, name, about, text, icon, color, version, agentIds }: Skill): SkillDraft => ({
+export const fieldsOf = ({ id, name, about, text, icon, color, version, agentIds, files }: Skill): SkillDraft => ({
   id,
   name,
   about,
@@ -31,6 +43,7 @@ export const fieldsOf = ({ id, name, about, text, icon, color, version, agentIds
   color,
   version,
   agentIds,
+  files: files.map((file) => file.id),
 })
 
 export const emptyDraft = (id: string, color: AgentColor): SkillDraft => ({
@@ -42,6 +55,7 @@ export const emptyDraft = (id: string, color: AgentColor): SkillDraft => ({
   color,
   version: 0,
   agentIds: [],
+  files: [],
 })
 
 /** A skill as it would be with what was suggested. A new one looks like who suggested it, which is who uses it at first. */
