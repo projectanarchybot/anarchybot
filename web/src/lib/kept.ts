@@ -24,6 +24,8 @@ type Outgoing = Kept & Unsent & { conversationId: string; begins?: true }
 
 /** The fields still to be written down, by conversation. */
 const resting = new Map<string, { timer: ReturnType<typeof setTimeout>; save: () => void }>()
+/** What this page last read or wrote down of each field. */
+const written = new Map<string, string>()
 /** On their way from this page: not yet to be said as not sent. */
 const going = new Set<string>()
 
@@ -61,11 +63,12 @@ export function rest(conversation: { readonly id: string; readonly draft: string
   const { id } = conversation
   clearTimeout(resting.get(id)?.timer)
   // What was only shown is not written again: another tab may have sent it meanwhile.
-  if (conversation.draft !== '' && conversation.draft === draftOf(id, by)) return
+  if (conversation.draft !== '' && conversation.draft === written.get(id)) return
   const save = () => {
     clearTimeout(resting.get(id)?.timer)
     resting.delete(id)
     const text = conversation.draft.slice(0, LONGEST)
+    written.set(id, text)
     if (text.trim() === '') remembered.write(DRAFT + id)
     else write<Draft>(DRAFT, id, { by, at: Date.now(), text })
   }
@@ -132,7 +135,10 @@ function outgoing(by: string): Outgoing[] {
 export function bringBack(view: ConversationView, by: string, opened: boolean): void {
   // One that keeps nothing kept nothing.
   if (view.title === '') return
-  if (opened) view.draft ||= draftOf(view.id, by)
+  if (opened && view.draft === '') {
+    view.draft = draftOf(view.id, by)
+    written.set(view.id, view.draft)
+  }
   const here = new Set([...view.messages, ...view.failed.map((one) => one.message)].map((one) => one.id))
   const more = outgoing(by).filter((one) => one.conversationId === view.id && !one.begins && !here.has(one.message.id))
   if (more.length > 0) view.failed = [...view.failed, ...more.map(({ message, reason }) => ({ message, reason }))]
@@ -149,6 +155,7 @@ export function takeUnstarted(by: string): string | undefined {
 export function forget(conversationId: string): void {
   clearTimeout(resting.get(conversationId)?.timer)
   resting.delete(conversationId)
+  written.delete(conversationId)
   remembered.write(DRAFT + conversationId)
   for (const key of [...keys(UNSENT), ...keys(READY)]) {
     if (read<Outgoing | Changed>(key)?.conversationId === conversationId) remembered.write(key)
@@ -159,6 +166,7 @@ export function forget(conversationId: string): void {
 export function forgetAll(): void {
   for (const { timer } of resting.values()) clearTimeout(timer)
   resting.clear()
+  written.clear()
   going.clear()
   for (const key of [...keys(DRAFT), ...keys(UNSENT), ...keys(READY)]) remembered.write(key)
 }
