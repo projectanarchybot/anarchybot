@@ -53,13 +53,13 @@ impl Inner {
     ) -> JoinHandle<Result<Gone, CoreError>> {
         let inner = Arc::clone(self);
         self.tasks.spawn(async move {
-            let gone = inner.let_go(person, id, at, chase_days).await;
+            let gone = inner.send_when_due(person, id, at, chase_days).await;
             // With nobody waiting for it, this is where a failure is told of.
             gone.inspect_err(|error| log("could not send an e-mail", error))
         })
     }
 
-    async fn let_go(
+    async fn send_when_due(
         self: &Arc<Self>,
         person: PersonId,
         id: MailDraftId,

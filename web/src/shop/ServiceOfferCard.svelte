@@ -6,7 +6,7 @@
   import Icon from '../ui/Icon.svelte'
   import ServiceDialog from './ServiceDialog.svelte'
   import ServiceMark from './ServiceMark.svelte'
-  import { linkOf, SERVICES, shortOf } from './services'
+  import { linkOf, SERVICES, shortOf, type Service } from './services'
   import { s } from './words'
 
   /** A service a bot offers under its answer: linked through the same dialog as in the store. */
@@ -15,7 +15,7 @@
 
   const app = useApp()
   const service = $derived(SERVICES.find((one) => one.key === offer.service))
-  let linking = $state(false)
+  let linking = $state.raw<Service>()
 
   const answer = (link: boolean) => app.ask({ type: 'answerServiceOffer', conversationId: conversation.id, messageId: offer.messageId, link })
 
@@ -24,7 +24,7 @@
     void answer(true).catch(() => {})
     // What is linked is asked for, so that the dialog opens as it stands.
     void app.change({ type: 'settings' }).catch(() => {})
-    linking = true
+    linking = service
   }
 </script>
 
@@ -49,6 +49,12 @@
     </p>
   </section>
   {#if linking && app.workspace}
-    <ServiceDialog {service} connector={linkOf(service, app.settings?.connectors ?? [])} workspace={app.workspace} onclose={() => (linking = false)} />
+    <ServiceDialog
+      service={linking}
+      connector={linkOf(linking, app.settings?.connectors ?? [])}
+      workspace={app.workspace}
+      onopen={(next) => (linking = next)}
+      onclose={() => (linking = undefined)}
+    />
   {/if}
 {/if}
