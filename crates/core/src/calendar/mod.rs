@@ -261,9 +261,13 @@ impl Inner {
         kind: CalendarKind,
         name: &str,
         address: &Address,
-        user: String,
-        password: Option<&Secret>,
+        credentials: Credentials<'_>,
     ) -> Result<(), CoreError> {
+        let (user, password, google) = match credentials {
+            Credentials::None => (String::new(), None, false),
+            Credentials::Password { user, password } => (user, Some(password), false),
+            Credentials::Google => (String::new(), None, true),
+        };
         let vault = self.accounts.vault()?;
         let id = CalendarId::random();
         let text = Secret::new(address.text());
@@ -279,6 +283,7 @@ impl Inner {
             address: vault.seal(&address_id(&id), &text)?,
             user,
             password,
+            google,
             mark: None,
             through: None,
             error: None,
@@ -288,6 +293,41 @@ impl Inner {
             self.store.remove_calendar(person, id).await?;
             return Err(refused(error));
         }
+        Ok(())
+    }
+}
+
+/// How a calendar is signed in to.
+enum Credentials<'a> {
+    /// An address that asks for nothing more.
+    None,
+    Password {
+        user: String,
+        password: &'a Secret,
+    },
+    /// The Google account of the person.
+    Google,
+}
+
+impl Inner {
+    /// The calendar of the Google account a person signed in to, when they have none yet.
+    pub(crate) async fn add_google_calendar(
+        self: &Arc<Self>,
+        person: &PersonId,
+        email: &str,
+    ) -> Result<(), CoreError> {
+        let calendars = self.store.calendars(Some(person.clone())).await?;
+        if calendars.iter().any(|one| one.google) {
+            return Ok(());
+        }
+        let address = format!("{}/{email}/events/", self.google.places.caldav);
+        let address =
+            Address::parse(&address).map_err(|_| CoreError::Invalid("no calendar there"))?;
+        let person = person.clone();
+        let kind = CalendarKind::Caldav;
+        self.link_calendar(person, kind, "Google Agenda", &address, Credentials::Google)
+            .await?;
+        self.tell(Event::Calendar);
         Ok(())
     }
 }
@@ -343,7 +383,7 @@ impl Core {
         if new.kind == CalendarKind::Ics {
             let name = name.as_deref().unwrap_or(address.host());
             inner
-                .link_calendar(person, new.kind, name, &address, String::new(), None)
+                .link_calendar(person, new.kind, name, &address, Credentials::None)
                 .await?;
             // The pages learn that there is a calendar, even one that holds nothing yet.
             inner.tell(Event::Calendar);
@@ -362,6 +402,7 @@ impl Core {
                 user: &user,
                 password: password.expose(),
                 home: &address,
+                bearer: false,
             },
         };
         for found in dav.discover(&address).await.map_err(refused)? {
@@ -378,8 +419,10 @@ impl Core {
                     new.kind,
                     &name,
                     &found.address,
-                    user.clone(),
-                    Some(&password),
+                    Credentials::Password {
+                        user: user.clone(),
+                        password: &password,
+                    },
                 )
                 .await?;
         }
@@ -391,7 +434,9 @@ impl Core {
     ///
     /// Fails when the person has no such calendar.
     pub async fn remove_calendar(&self, person: PersonId, id: CalendarId) -> Result<(), CoreError> {
-        self.inner.store.remove_calendar(person, id).await?;
+        let store = &self.inner.store;
+        store.remove_calendar(person.clone(), id).await?;
+        self.inner.google_left(&person).await?;
         self.inner.tell(Event::Calendar);
         Ok(())
     }

@@ -12,6 +12,7 @@
   import DeedsCard from '../deeds/DeedsCard.svelte'
   import LinkRow from '../ui/LinkRow.svelte'
   import BackgroundCard from './BackgroundCard.svelte'
+  import { chatNames } from './chats'
   import { ADVANCED_GROUPS, connectorsStand, groupLooks, hasGroup } from './groups'
   import LanguageCard from './LanguageCard.svelte'
   import LeavingCard from './LeavingCard.svelte'
@@ -38,7 +39,9 @@
       ? t.notices.onTelegram
       : settings.notices.number?.tied
         ? t.notices.onWhatsapp
-        : settings.notices.subscribed
+        : settings.notices.slackBot?.tied || settings.notices.discordBot?.tied
+          ? t.notices.onApp(settings.notices.slackBot?.tied ? chatNames.slack : chatNames.discord)
+          : settings.notices.subscribed
           ? t.notices.onBrowser
           : t.notices.off,
     conectores: connectors.note,

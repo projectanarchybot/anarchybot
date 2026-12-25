@@ -17,6 +17,14 @@ pub(crate) enum Enters {
     Open,
     /// The person types a key of theirs.
     Key,
+    /// One entry for several services of a company, each entered on its own.
+    Parts,
+    /// The person signs in, for one of the apps here to use.
+    App,
+    /// A chat service where people talk to the bot.
+    Chat,
+    /// A password vault the person set apart for the bots.
+    Vault,
 }
 
 #[derive(Debug, Deserialize)]
@@ -36,6 +44,12 @@ pub(crate) struct Service {
     /// Its tools that move money and do not say so by their names.
     #[serde(default)]
     pub(crate) pays: Vec<String>,
+    /// What has to be registered before anyone uses it.
+    #[serde(default)]
+    pub(crate) registration: Option<String>,
+    /// What is asked of the service, where it is not what the service says it offers.
+    #[serde(default)]
+    pub(crate) scopes: Option<String>,
 }
 
 #[derive(Deserialize)]

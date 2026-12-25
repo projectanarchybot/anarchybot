@@ -37,6 +37,8 @@ pub struct Login<'a> {
     pub user: &'a str,
     pub password: &'a str,
     pub home: &'a Address,
+    /// The password is a token of the service, sent as one, and the name is left out.
+    pub bearer: bool,
 }
 
 impl Login<'_> {
@@ -157,9 +159,14 @@ impl Fetcher {
                 if !login.goes_to(&address) {
                     return Err(FetchError::Forbidden);
                 }
-                let pair = STANDARD.encode(format!("{}:{}", login.user, login.password));
-                put(header::AUTHORIZATION, &format!("Basic {pair}"))
-                    .map_err(|_| FetchError::Forbidden)?;
+                let proof = match login.bearer {
+                    true => format!("Bearer {}", login.password),
+                    false => {
+                        let pair = format!("{}:{}", login.user, login.password);
+                        format!("Basic {}", STANDARD.encode(pair))
+                    }
+                };
+                put(header::AUTHORIZATION, &proof).map_err(|_| FetchError::Forbidden)?;
             }
             let exchange = async {
                 let answer = self.http.send(request).await;
@@ -267,6 +274,7 @@ mod tests {
                 user: "ana",
                 password: "x",
                 home: &home,
+                bearer: false,
             };
             assert_eq!(login.goes_to(&Address::parse(to)?), goes, "{to}");
         }

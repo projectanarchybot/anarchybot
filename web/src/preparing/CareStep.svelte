@@ -29,7 +29,15 @@
 
   /** Where the person is told: this browser, and the chats that are connected. */
   const ways = $derived<NoticeWay[]>(
-    settings ? ['push', ...(settings.notices.bot ? (['telegram'] as const) : []), ...(settings.notices.number ? (['whatsapp'] as const) : [])] : [],
+    settings
+      ? [
+          'push',
+          ...(settings.notices.bot ? (['telegram'] as const) : []),
+          ...(settings.notices.number ? (['whatsapp'] as const) : []),
+          ...(settings.notices.slackBot ? (['slack'] as const) : []),
+          ...(settings.notices.discordBot ? (['discord'] as const) : []),
+        ]
+      : [],
   )
   const telling = $derived(ways.some((way) => settings?.notices[way].routines))
 

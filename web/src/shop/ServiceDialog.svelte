@@ -16,8 +16,11 @@
   import Spinner from '../ui/Spinner.svelte'
   import { changed, type Chosen } from './levels'
   import { LinkFlow } from './linking.svelte'
+  import { Registering } from './registering.svelte'
+  import RegistrationFields from './RegistrationFields.svelte'
+  import ServiceCard from './ServiceCard.svelte'
   import ServiceMark from './ServiceMark.svelte'
-  import { standingOf, type Service } from './services'
+  import { partsOf, SERVICES, standingIn, standingOf, type Service } from './services'
   import WhoUses from './WhoUses.svelte'
   import { s, said } from './words'
 
@@ -30,9 +33,13 @@
     onown?: (service: Service) => void
     /** Links one that takes a key. Absent for who may not. */
     onkey?: (service: Service) => void
+    /** Goes to a part of the service, or from a part back to the whole. */
+    onopen: (service: Service) => void
+    /** Opens the bot people talk to, where the service has one besides. */
+    ontalk?: () => void
     onclose: () => void
   }
-  let { service, connector, workspace, onown, onkey, onclose }: Props = $props()
+  let { service, connector, workspace, onown, onkey, onopen, ontalk, onclose }: Props = $props()
 
   const app = useApp()
   const flow = new LinkFlow(app)
@@ -44,8 +51,16 @@
   let chosen = $state<Partial<Record<string, Chosen>>>({})
   let aboutShown = $state(false)
 
+  // The dialog is of one service from the start to the end.
+  const form = untrack(() => (service.registration ? new Registering(app, service.registration) : undefined))
+  const whole = $derived(SERVICES.find((one) => one.key === service.part))
   const words = $derived(said[service.key]!)
-  const standing = $derived(standingOf(connector))
+  const standing = $derived(standingIn(service, app.settings))
+  const vault = $derived(service.enters === 'vault')
+  const missing = $derived(form !== undefined && !form.registered)
+  /** The accounts of E-mail or of Agenda that already are of Google, for the part that goes into them. */
+  const used = $derived(service.enters === 'app' ? (app.settings?.google[service.key === 'google-gmail' ? 'mail' : 'calendar'] ?? []) : [])
+  const signed = $derived(used.find((one) => one.signedIn))
   const byKey = $derived(service.enters === 'key')
   const bots = $derived(choosable(workspace.agents))
   /** The house's account is changed by who runs the house; one's own, by oneself. */
@@ -58,7 +73,12 @@
   })
 
   const status = $derived.by((): [string, string] => {
-    if (!connector) return [s.official(service.name), 'text-muted']
+    if (!connector) {
+      if (service.registration && !app.settings?.registrations.some((one) => one.provider === service.registration)) return [form?.words?.missing ?? '', 'text-muted']
+      if (signed) return [s.signedAs(signed.name), 'text-green-ink']
+      if (used[0]) return [s.withPassword(used[0].name), 'text-muted']
+      return standing === 'off' ? [s.official(service.name), 'text-muted'] : [s.isLinked, 'text-green-ink']
+    }
     if (standing === 'ended') return [s.enterAgain, 'text-red-ink']
     if (standing === 'unfinished') return [s.unfinished, 'text-muted']
     if (standing === 'wrong') return [t.connectors.errors[connector.error!], 'text-red-ink']
@@ -90,7 +110,7 @@
   function link(): void {
     if (byKey) return onkey?.(service)
     // Signing in again keeps whose the account is.
-    void flow.start(service.key, connector ? !connector.mine : house === 'house', service.enters === 'browser')
+    void flow.start(service.key, connector ? !connector.mine : house === 'house', service.enters === 'browser' || service.enters === 'app')
   }
 
   function save(): void {
@@ -115,6 +135,9 @@
       const address = stopped.trim()
       return address ? { label: t.connectors.finish, run: () => void flow.finish(address) } : undefined
     }
+    // A vault and the whole of Google are only registered; their parts are linked one by one.
+    if (missing || vault || service.enters === 'parts') return form?.action
+    if (service.enters === 'app') return signed || !app.participates ? undefined : { label: s.link, run: link }
     if (!mayChange) return
     if (standing === 'linked') return { label: t.form.save, run: save }
     if (byKey && (connector || !onkey)) return
@@ -123,6 +146,7 @@
   })
 
   const failure = $derived(flow.asking.failure ?? asking.failure ?? (flow.step.at === 'slow' ? s.slow : undefined))
+  const busy = $derived(flow.asking.busy || asking.busy || (form?.asking.busy ?? false))
 </script>
 
 {#snippet note(icon: 'shield' | 'wallet', text: string, tone = 'text-muted')}
@@ -141,7 +165,11 @@
 {/snippet}
 
 <!-- What a service is for and, once linked, who uses it. -->
-<Dialog title={service.name} width={420} submitLabel={primary?.label} busy={flow.asking.busy || asking.busy} {aside} {onclose} onsubmit={() => primary?.run()}>
+{#snippet registration()}
+  {#if form}<RegistrationFields {form} name={whole?.name ?? service.name} />{/if}
+{/snippet}
+
+<Dialog title={service.name} width={420} submitLabel={primary?.label} {busy} {aside} onback={whole ? () => onopen(whole) : undefined} {onclose} onsubmit={() => primary?.run()}>
   <div class="flex flex-col gap-4">
     <div class="flex items-center gap-3.5">
       <ServiceMark {service} size={60} />
@@ -166,6 +194,9 @@
       </div>
     {:else if standing === 'ended'}
       <p>{s.ended(service.name)}{#if without.length > 0}{' '}{s.without(list(without))}{/if}</p>
+    {:else if missing && !vault}
+      <p>{words[1]}</p>
+      {@render registration()}
     {:else}
       {#if flow.step.at === 'unwelcome'}
         <div class="flex flex-col gap-2" role="alert">
@@ -173,11 +204,26 @@
           {#if onown}<Button class="h-11 self-start px-4.5" onclick={() => onown(service)}>{t.connectors.add}</Button>{/if}
         </div>
       {/if}
-      {#if standing === 'linked'}
-        <WhoUses {bots} saved={connector!.bots} bind:chosen readonly={!mayChange} />
+      {#if connector && standing === 'linked'}
+        <WhoUses {bots} saved={connector.bots} bind:chosen readonly={!mayChange} />
         {#if service.money}{@render note('wallet', s.moneyAsks)}{/if}
       {:else}
         <p>{words[1]}</p>
+      {/if}
+      {#if service.middle}{@render note('shield', s.middleWarning(service.name), 'text-red-ink')}{/if}
+      {#if vault}{@render registration()}{/if}
+      {#if service.enters === 'parts'}
+        <section class="flex flex-col gap-2">
+          <h3 class="font-semibold">{s.parts}</h3>
+          <ul class="flex flex-col gap-2">
+            {#each partsOf(service) as part (part.key)}<ServiceCard service={part} standing={standingIn(part, app.settings)} look="row" {onopen} />{/each}
+          </ul>
+        </section>
+      {/if}
+      {#if ontalk}<Button class="h-11 self-start px-4.5" onclick={ontalk}>{s.talk(service.name)}</Button>{/if}
+      {#if signed}<p class="text-13 text-muted">{service.key === 'google-gmail' ? s.removedInMail : s.removedInAgenda}</p>{/if}
+      {#if service.registration === 'google' && standing !== 'off'}
+        <p class="text-13 text-muted">{s.revoke} <a class="underline" href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">{s.revokeLink}</a></p>
       {/if}
       {#if app.participates}
         <section class="flex flex-col gap-2">
@@ -194,7 +240,7 @@
           </ul>
         </section>
       {/if}
-      {#if !connector && app.participates}
+      {#if !connector && app.participates && (service.enters === 'browser' || service.enters === 'open' || byKey)}
         {#if byKey}
           {@render note('shield', t.connectors.keyed.onlyLooks, 'text-green-ink')}
         {:else}
@@ -213,6 +259,7 @@
           {#if service.privacy}<a class="flex min-h-11 items-center underline" href={service.privacy} target="_blank" rel="noopener noreferrer">{s.privacy}</a>{/if}
         </div>
       {/if}
+      {#if !vault && app.manages}{@render registration()}{/if}
     {/if}
   </div>
 </Dialog>

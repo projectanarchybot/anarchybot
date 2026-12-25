@@ -72,6 +72,17 @@ const words: ShopWords = {
   unwelcome: 'This service only takes programs it already knows.',
   unwelcomeAdd: 'If it gives out a key, you can link it in “Add your own”.',
   tryAgain: 'Try again',
+  talk: (name: string) => `Talk on ${name}`,
+  middle: 'Through a middleman',
+  middleWarning: (name: string) =>
+    `What the bots read and write here goes through the servers of ${name}. That company sees all of it, and it decides what it keeps.`,
+  parts: 'What to link',
+  signedAs: (name: string) => `Linked: ${name}`,
+  withPassword: (name: string) => `Already linked with a password: ${name}`,
+  removedInMail: 'To unlink, remove the account in the E-mail app.',
+  removedInAgenda: 'To unlink, remove the calendar in the Agenda app.',
+  revoke: 'To take the access away at Google itself, open the permissions of your account.',
+  revokeLink: 'Open the permissions',
 }
 
 export default words

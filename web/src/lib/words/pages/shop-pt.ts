@@ -71,4 +71,15 @@ export default {
   unwelcome: 'Este serviço só aceita programas que já conhece.',
   unwelcomeAdd: 'Se ele der uma chave, você pode ligar em “Adicionar o seu”.',
   tryAgain: 'Tentar de novo',
+  talk: (name: string) => `Conversar pelo ${name}`,
+  middle: 'Por um intermediário',
+  middleWarning: (name: string) =>
+    `O que os bots lerem e escreverem por aqui passa pelos servidores do ${name}. Essa empresa vê tudo, e é ela quem decide o que guarda.`,
+  parts: 'O que ligar',
+  signedAs: (name: string) => `Ligado: ${name}`,
+  withPassword: (name: string) => `Já ligado com senha: ${name}`,
+  removedInMail: 'Para desligar, apague a conta no app E-mail.',
+  removedInAgenda: 'Para desligar, apague o calendário no app Agenda.',
+  revoke: 'Para tirar o acesso no próprio Google, abra as permissões da sua conta.',
+  revokeLink: 'Abrir as permissões',
 }

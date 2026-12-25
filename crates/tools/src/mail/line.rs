@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
-    net::{TcpStream, lookup_host},
     time::timeout,
 };
 use tokio_rustls::{TlsConnector, rustls::pki_types::ServerName};
@@ -13,12 +12,11 @@ use tokio_rustls::{TlsConnector, rustls::pki_types::ServerName};
 use super::{Endpoint, MailError};
 use crate::{
     http::web_encryption,
-    wall::{Reach, Resolver, may_fetch, reach},
+    wall::{Reach, Undialed, dial, reach},
 };
 
 /// For one line or piece.
 const PATIENCE: Duration = Duration::from_secs(20);
-const CONNECT: Duration = Duration::from_secs(10);
 const LONGEST_LINE: u64 = 64 * 1024;
 
 pub(super) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
@@ -47,38 +45,11 @@ impl Lines {
     /// Connects, encrypted from the start on the ports that are so. With `public_only`, for a
     /// server reached from the web, nothing but the web is reached.
     pub(super) async fn connect(at: &Endpoint, public_only: bool) -> Result<Self, MailError> {
-        if !may_fetch(&at.host, public_only) {
-            return Err(MailError::Forbidden);
-        }
-        let wall = if public_only {
-            Resolver::Public
-        } else {
-            Resolver::Guarded
-        };
-        let found = timeout(CONNECT, lookup_host((bare(&at.host), at.port))).await;
-        let found: Vec<_> = found
-            .map_err(|_| MailError::Unreachable)?
-            .map_err(|_| MailError::Unreachable)?
-            .collect();
-        // One that may not is enough: which of them is used is not ours to choose.
-        if !found.iter().all(|one| wall.may(&at.host, one.ip())) {
-            return Err(MailError::Forbidden);
-        }
-        let connected = async {
-            for address in found {
-                if let Ok(stream) = TcpStream::connect(address).await {
-                    return Some((stream, address));
-                }
-            }
-            None
-        };
-        let (stream, address) = timeout(CONNECT, connected)
-            .await
-            .ok()
-            .flatten()
-            .ok_or(MailError::Unreachable)?;
-        // Short commands that wait for their answer.
-        let _ = stream.set_nodelay(true);
+        let dialed = dial(&at.host, at.port, public_only).await;
+        let (stream, address) = dialed.map_err(|refused| match refused {
+            Undialed::Forbidden => MailError::Forbidden,
+            Undialed::Unreachable => MailError::Unreachable,
+        })?;
         let lines = Self {
             stream: BufReader::new(Box::new(stream)),
             host: at.host.clone(),

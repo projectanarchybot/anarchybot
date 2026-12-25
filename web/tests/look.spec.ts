@@ -1501,6 +1501,29 @@ const screens: Screen[] = [
       { ...shot, name: `celular-${name}`, size: phone },
     ]
   }),
+  // Each service that asks for a registration, before it and once everything is linked.
+  ...[
+    { name: 'google', opened: /^Google/ },
+    { name: 'github', opened: /^GitHub Código/ },
+    { name: 'slack', opened: /^Slack/ },
+    { name: 'discord', opened: /^Discord/ },
+    { name: 'onepassword', opened: /^1Password/ },
+    { name: 'bitwarden', opened: /^Bitwarden/ },
+    { name: 'protonpass', opened: /^Proton Pass/ },
+    { name: 'composio', opened: /^Composio/ },
+    { name: 'zapier', opened: /^Zapier/ },
+  ].flatMap(({ name, opened }): Screen[] =>
+    [
+      { name: `loja-${name}-falta`, scene: 'store' },
+      { name: `loja-${name}-ligado`, scene: 'registered' },
+    ].flatMap((state): Screen[] => {
+      const shot = { path: `/?scene=${state.scene}#/prontos/servicos`, prepare: opening(opened), setup: atDrawingHour }
+      return [
+        { ...shot, name: state.name },
+        { ...shot, name: `celular-${state.name}`, size: phone },
+      ]
+    }),
+  ),
   { name: 'tablet-apps', path: '/?scene=still#/apps', size: tablet },
   { name: 'celular-apps', path: '/?scene=still#/apps', size: phone },
   { name: 'celular-conversas', path: '/?scene=still#/conversas', size: phone },
@@ -1523,7 +1546,7 @@ const screens: Screen[] = [
     { name: 'celular-consulta-parte', size: phone, prepare: looking('3 de 4 funcionam', /^Hostinger/, 'chave-parcial') },
     { name: 'consulta-outro', size: undefined, prepare: looking('O que ler', /^Outro serviço/) },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/conectores' })),
-  { name: 'config-conector-conta', path: '/?scene=still#/configuracoes/conectores', prepare: opening(/^GitHub/) },
+  { name: 'config-conector-conta', path: '/?scene=still#/configuracoes/conectores', prepare: opening(/^GitHub \d+ ferramentas/) },
   { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },
   { name: 'config-limite', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
   ...[

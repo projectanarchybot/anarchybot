@@ -1895,7 +1895,24 @@ export type Backup = {
 /** `by` is whose browser it is, absent for the owner. `extension` marks the extension in a browser, which only gives tabs. */
 export type Session = { id: string; name: string; at: number; current?: true; by?: string; extension?: true }
 
-export type NoticeWay = 'push' | 'telegram' | 'whatsapp'
+export type NoticeWay = 'push' | 'telegram' | 'whatsapp' | 'slack' | 'discord'
+
+/** A chat that only takes a bot of its own: what Telegram is asked by name. */
+export type AppChat = 'slack' | 'discord'
+
+/** What of the store asks to be registered before anyone uses it. */
+export type Registrable = 'google' | 'github' | 'slack' | 'slackChat' | 'discord' | 'onepassword' | 'bitwarden' | 'protonpass'
+
+/** `shown` is the id of a client or the name of a bot, empty to who may not change it. `agents`: the bots of a vault. */
+export type Registration = { provider: Registrable; house: boolean; shown: string; agents?: string[] }
+
+/** An account of an app that uses Google, by the sign-in (`signedIn`) or by its own password. */
+export type GoogleAccount = { id: string; name: string; signedIn: boolean }
+
+export type GoogleApps = { account?: string; mail: GoogleAccount[]; calendar: GoogleAccount[] }
+
+/** A bot of a chat. `code` is what to type to it while it is tied to nobody. */
+export type ChatBot = { name: string; tied: boolean; code?: string; error?: 'offline' | 'refused' }
 
 /** What is worth a notice. */
 export type NoticeKinds = { requests: boolean; answers: boolean; routines: boolean; limit: boolean; reminders: boolean }
@@ -1904,14 +1921,18 @@ export type Notices = {
   push: NoticeKinds
   telegram: NoticeKinds
   whatsapp: NoticeKinds
+  slack: NoticeKinds
+  discord: NoticeKinds
   /** Whether a notice carries the beginning of what was said. */
   withText: boolean
   /** What a browser subscribes with. */
   pushKey: string
   /** Whether this browser is told. */
   subscribed: boolean
-  /** Absent while no bot is connected. `code` is what to type to it while it is tied to nobody. */
-  bot?: { name: string; tied: boolean; code?: string; error?: 'offline' | 'refused' }
+  /** The bot of Telegram, absent while none is connected. */
+  bot?: ChatBot
+  slackBot?: ChatBot
+  discordBot?: ChatBot
   /** The number of WhatsApp, when one is linked. */
   number?: {
     number: string
@@ -2271,6 +2292,8 @@ export type Settings = {
   backup: Backup
   sessions: Session[]
   notices: Notices
+  registrations: Registration[]
+  google: GoogleApps
   /** `needsCode`: turning it on takes the code of the program. */
   terminal: { on: boolean; needsCode: boolean }
   /** Whether the cards of links are made. */
@@ -3382,6 +3405,10 @@ export type SettingsQuestion =
   | { type: 'newWhatsappCode' }
   | { type: 'disconnectWhatsapp' }
   | { type: 'untieChat'; way: NoticeWay }
+  | { type: 'newChatCode'; way: AppChat }
+  | { type: 'register'; provider: Registrable; values: Record<string, string>; house?: boolean; agents?: string[]; language: Language }
+  | { type: 'unregister'; provider: Registrable; house?: boolean }
+  | { type: 'setVaultBots'; provider: Registrable; house?: boolean; agents: string[] }
   | { type: 'setTerminal'; on: boolean; code?: string }
 
 /** A command the screen does not wait for: what happened comes back as events. */

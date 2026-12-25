@@ -16,6 +16,8 @@ mod calendar;
 mod calls;
 #[path = "core/care.rs"]
 mod care;
+#[path = "core/chat_bots.rs"]
+mod chat_bots;
 #[path = "core/cheaper.rs"]
 mod cheaper;
 #[path = "core/clashes.rs"]
@@ -86,6 +88,8 @@ mod permissions;
 mod recall;
 #[path = "core/recipes.rs"]
 mod recipes;
+#[path = "core/registered.rs"]
+mod registered;
 #[path = "core/routines.rs"]
 mod routines;
 #[path = "core/service_offers.rs"]

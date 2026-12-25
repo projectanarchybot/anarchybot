@@ -1,8 +1,10 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
+use std::collections::BTreeMap;
+
 use anarchy_core::{
-    Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Models, Offers, Pace, Retiring,
-    SendCopies, Way, now,
+    Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, GoogleApps, Models, Offers, Pace,
+    Provider as Registrable, RegistrationStatus, Retiring, SendCopies, Way, now,
 };
 
 use crate::updating::{Busy, Problem, WentBack, WhatChanged};
@@ -670,6 +672,29 @@ pub(crate) enum Command {
     UnlinkService {
         id: ConnectorId,
     },
+    /// Keeps what a service of the store asks to be registered, once it was tried.
+    Register {
+        provider: Registrable,
+        values: BTreeMap<String, Secret>,
+        /// The house's, where it may be one's own.
+        #[serde(default)]
+        house: bool,
+        /// The bots a password vault is given to.
+        #[serde(default)]
+        agents: Vec<AgentId>,
+        language: Language,
+    },
+    Unregister {
+        provider: Registrable,
+        #[serde(default)]
+        house: bool,
+    },
+    SetVaultBots {
+        provider: Registrable,
+        #[serde(default)]
+        house: bool,
+        agents: Vec<AgentId>,
+    },
     /// Begins to sign in to a connector. `client` is typed when the server registers nobody.
     SignIn {
         id: ConnectorId,
@@ -785,6 +810,10 @@ pub(crate) enum Command {
     },
     NewWhatsappCode,
     DisconnectWhatsapp,
+    /// A code for the chat of whoever asks on Slack or Discord.
+    NewChatCode {
+        way: NoticeWay,
+    },
     /// Unties the chat of whoever asks.
     UntieChat {
         way: NoticeWay,
@@ -2181,6 +2210,10 @@ pub(crate) struct Folder {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Settings {
+    /// What of the store is registered, as whoever asks may see it.
+    pub(crate) registrations: Vec<RegistrationStatus>,
+    /// What of Google the apps of whoever asks use.
+    pub(crate) google: GoogleApps,
     pub(crate) engines: Vec<EngineInfo>,
     pub(crate) accounts: Vec<AccountInfo>,
     pub(crate) providers: Vec<ProviderInfo>,
@@ -2323,6 +2356,11 @@ pub(crate) struct NoticeInfo {
     /// The number of WhatsApp, when one is linked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) number: Option<NumberInfo>,
+    /// The bots of Slack and of Discord: their names are those of the choices of notices too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) slack_bot: Option<BotInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) discord_bot: Option<BotInfo>,
 }
 
 #[derive(Debug, Serialize)]

@@ -22,7 +22,13 @@
 
   const app = useApp()
 
-  const newCode = () => change({ type: way === 'telegram' ? 'newTelegramCode' : 'newWhatsappCode' })
+  const NEW_CODE: Record<Props['way'], SettingsQuestion> = {
+    telegram: { type: 'newTelegramCode' },
+    whatsapp: { type: 'newWhatsappCode' },
+    slack: { type: 'newChatCode', way: 'slack' },
+    discord: { type: 'newChatCode', way: 'discord' },
+  }
+  const newCode = () => change(NEW_CODE[way])
 
   $effect(() => {
     if (tied) return

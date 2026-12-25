@@ -202,10 +202,12 @@ impl Lines {
     }
 }
 
-/// What signing in with the mechanism PLAIN sends.
+/// What signing in sends: with the password by PLAIN, or with a token of the pretended sign-in
+/// by XOAUTH2.
 fn signed(answer: &str) -> bool {
-    let pair = format!("\0{USER}\0{PASSWORD}");
-    answer == STANDARD.encode(pair)
+    let sent = STANDARD.decode(answer).unwrap_or_default();
+    let with_a_token = format!("user={USER}\x01auth=Bearer access-");
+    sent == format!("\0{USER}\0{PASSWORD}").as_bytes() || sent.starts_with(with_a_token.as_bytes())
 }
 
 async fn imap(lines: &mut Lines, kept: &Mutex<Kept>) -> Result<()> {

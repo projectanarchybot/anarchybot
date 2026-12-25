@@ -9,7 +9,8 @@ use std::{
 
 use anarchy_core::{
     Accepted, AlarmAnswer, Along, ByKey, Changer, CoreError, ListPace, NewAssistant,
-    OpenConversation, Phone, READY_BOTS, READY_SERVICES, READY_TEAMS, Request, Secret, Who,
+    OpenConversation, Phone, READY_BOTS, READY_SERVICES, READY_TEAMS, Registering, Request, Secret,
+    Who,
 };
 use anarchy_store::{
     AgentId, ApprovalId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId,
@@ -265,6 +266,43 @@ impl Session {
                 let unlinked = async move { app.core.unlink_service(id, changer(&who)).await };
                 return self.settings_later(request, false, unlinked);
             }
+            // The service is asked first, which may take a while.
+            Command::Register {
+                provider,
+                values,
+                house,
+                agents,
+                language,
+            } => {
+                let (app, who) = (Arc::clone(&self.app), self.who.clone());
+                let new = Registering {
+                    provider,
+                    values,
+                    house,
+                    agents,
+                    language,
+                };
+                let registered = async move { app.core.register(changer(&who), new).await };
+                return self.settings_later(request, false, registered);
+            }
+            Command::Unregister { provider, house } => {
+                let (app, who) = (Arc::clone(&self.app), self.who.clone());
+                let forgot =
+                    async move { app.core.unregister(changer(&who), provider, house).await };
+                return self.settings_later(request, false, forgot);
+            }
+            Command::SetVaultBots {
+                provider,
+                house,
+                agents,
+            } => {
+                let (app, who) = (Arc::clone(&self.app), self.who.clone());
+                let set = async move {
+                    let by = changer(&who);
+                    app.core.set_vault_bots(by, provider, house, agents).await
+                };
+                return self.settings_later(request, false, set);
+            }
             Command::SignOut { id } => {
                 let app = Arc::clone(&self.app);
                 let left = async move { app.core.sign_out(id).await };
@@ -438,11 +476,13 @@ impl Session {
             }
             command @ (Command::NewTelegramCode
             | Command::NewWhatsappCode
+            | Command::NewChatCode { .. }
             | Command::UntieChat { .. }) => {
                 let person = self.who.person.clone();
                 let done = match command {
                     Command::NewTelegramCode => core.new_chat_code(NoticeWay::Telegram, person),
                     Command::NewWhatsappCode => core.new_chat_code(NoticeWay::Whatsapp, person),
+                    Command::NewChatCode { way } => core.new_chat_code(way, person),
                     Command::UntieChat { way } => core.untie_chat(way, person).await,
                     _ => Ok(()),
                 };
@@ -1846,6 +1886,9 @@ impl Session {
             | Command::LinkService { .. }
             | Command::SetServiceLevels { .. }
             | Command::UnlinkService { .. }
+            | Command::Register { .. }
+            | Command::Unregister { .. }
+            | Command::SetVaultBots { .. }
             | Command::SignIn { .. }
             | Command::FinishSignIn { .. }
             | Command::SignOut { .. }
@@ -1888,6 +1931,7 @@ impl Session {
             | Command::ConnectWhatsapp { .. }
             | Command::NewWhatsappCode
             | Command::DisconnectWhatsapp
+            | Command::NewChatCode { .. }
             | Command::UntieChat { .. }
             | Command::Terminals
             | Command::OpenTerminal { .. }

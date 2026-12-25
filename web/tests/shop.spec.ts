@@ -12,8 +12,12 @@ const open = async (page: Page, path = '', scene = 'still') => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
 
-const accessible = async (page: Page) =>
-  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+const accessible = async (page: Page, only?: string) => {
+  const scan = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+  expect((await (only ? scan.include(only) : scan).analyze()).violations).toEqual([])
+}
+// The store behind a dialog, with all its cards, takes seconds to scan and is scanned by its own tests.
+const dialogAccessible = (page: Page) => accessible(page, 'dialog[open]')
 
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Buscar na loja' })
 // A linked one is read as linked before its name.
@@ -112,6 +116,76 @@ test('a service that only takes programs it knows says so and can be added by ha
   await expect(figma.getByRole('alert')).toContainText('só aceita programas que já conhece')
   await figma.getByRole('button', { name: 'Adicionar o seu' }).click()
   await expect(dialog(page, 'Adicionar o seu').getByRole('textbox', { name: 'Endereço' })).toHaveValue(/figma/)
+})
+
+test('Google is registered once, and each part of it is linked by itself', async ({ page }) => {
+  const problems = problemsOf(page)
+  await open(page, '/servicos', 'store')
+  await tile(page, 'Google').click()
+  const google = dialog(page, 'Google')
+  await expect(google).toContainText('Falta o cadastro')
+  await expect(google.getByRole('listitem').first()).toContainText('console do Google Cloud')
+  await dialogAccessible(page)
+  await google.getByLabel('ID do cliente').fill('exemplo.apps.googleusercontent.com')
+  await google.getByLabel('Chave secreta do cliente').fill('segredo-de-exemplo')
+  await google.getByRole('button', { name: 'Salvar' }).click()
+  await expect(google).toContainText('Cadastro feito: exemplo.apps.googleusercontent.com')
+  await expect(google.getByRole('heading', { name: 'O que ligar' })).toBeVisible()
+
+  await google.getByRole('button', { name: /^Gmail/ }).click()
+  const gmail = dialog(page, 'Gmail')
+  const opened = page.waitForEvent('popup')
+  await gmail.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await opened
+  await expect(gmail).toContainText('Ligado: marina@example.com')
+  await dialogAccessible(page)
+  await gmail.getByRole('button', { name: 'Voltar' }).click()
+  await expect(google.getByRole('button', { name: /^Gmail/ })).toContainText('Ligado')
+  expect(problems).toEqual([])
+})
+
+test('a password vault is registered for some bots, and forgotten after asking', async ({ page }) => {
+  const problems = problemsOf(page)
+  await open(page, '/servicos', 'store')
+  await tile(page, '1Password').click()
+  const vault = dialog(page, '1Password')
+  await expect(vault).toContainText('Falta o cadastro')
+  await vault.getByLabel('Token de acesso').fill('ops_exemplo')
+  await vault.getByRole('switch', { name: /^Nina/ }).check()
+  await vault.getByRole('button', { name: 'Salvar' }).click()
+  await expect(vault).toContainText('3 itens no cofre')
+  await expect(vault.getByRole('switch', { name: /^Nina/ })).toBeChecked()
+  await dialogAccessible(page)
+
+  await vault.getByRole('button', { name: 'Apagar o cadastro' }).click()
+  await dialog(page, 'Apagar o cadastro?').getByRole('button', { name: 'Apagar o cadastro' }).click()
+  await expect(vault).toContainText('Falta o cadastro')
+  expect(problems).toEqual([])
+})
+
+test('the bot of Discord is registered and then tied with a code', async ({ page }) => {
+  const problems = problemsOf(page)
+  await open(page, '/servicos', 'store')
+  await tile(page, 'Discord').click()
+  const discord = dialog(page, 'Discord')
+  await expect(discord).toContainText('Falta o cadastro')
+  await discord.getByLabel('Token do bot').fill('token-de-exemplo')
+  await discord.getByRole('button', { name: 'Salvar' }).click()
+  await expect(discord).toContainText('K7QM4XWP')
+  await dialogAccessible(page)
+  expect(problems).toEqual([])
+})
+
+test('a middleman comes last and says what passes through it', async ({ page }) => {
+  await open(page, '/servicos')
+  const headings = page.getByRole('main').getByRole('heading', { level: 2 })
+  await expect(headings.first()).toBeVisible()
+  const titles = await headings.allTextContents()
+  // After every subject, and before only what the person added by hand.
+  expect(titles.indexOf('Por um intermediário')).toBeGreaterThan(titles.indexOf('Trabalho'))
+  expect(titles.indexOf('Por um intermediário')).toBeGreaterThan(titles.indexOf('Site e programas'))
+  await tile(page, 'Composio').click()
+  await expect(dialog(page, 'Composio')).toContainText('passa pelos servidores do Composio')
 })
 
 test('who only reads sees the store without touching it', async ({ page }) => {

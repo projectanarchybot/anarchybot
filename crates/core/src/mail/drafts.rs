@@ -6,7 +6,7 @@ use std::sync::Arc;
 use anarchy_store::{
     AgentId, ConversationId, MailAccount, MailAwaited, MailDraft, MailDraftId, PersonId, StoreError,
 };
-use anarchy_tools::{Imap, Password, keeps_sent, submit};
+use anarchy_tools::{Imap, keeps_sent, submit};
 use jiff::Timestamp;
 use serde::Deserialize;
 
@@ -227,17 +227,13 @@ impl Inner {
             .to_zoned_datetime(zone);
         let message = letter.message(&message_id, &zoned);
         let name = letter.to.first().map(|one| one.name.clone());
-        let (user, password) = self.sign_in(&account)?;
-        let password = Password {
-            user,
-            password: password.expose(),
-        };
+        let key = self.mail_key(&account).await?;
         self.store
             .remove_mail_draft(person.clone(), draft.id.clone())
             .await?;
         let envelope = (account.address.as_str(), &recipients[..], message.as_str());
         let smtp = endpoint(&account.smtp);
-        let sent = submit(&smtp, self.mail.public_only, &password, Some(envelope)).await;
+        let sent = submit(&smtp, self.mail.public_only, &key, Some(envelope)).await;
         if let Err(error) = sent {
             self.store.put_mail_draft(draft).await?;
             return Err(refused(error));

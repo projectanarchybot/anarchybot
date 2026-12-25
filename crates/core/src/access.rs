@@ -18,6 +18,20 @@ impl Inner {
         Ok(agents)
     }
 
+    /// Fails as for a bot that is not there when one of these is not a bot `person` uses.
+    pub(crate) async fn check_bots(
+        &self,
+        person: &PersonId,
+        bots: &[AgentId],
+    ) -> Result<(), StoreError> {
+        let team = self.team_of(Some(person.clone())).await?;
+        let theirs = |bot: &AgentId| team.iter().any(|one| one.id == *bot && !one.removed);
+        if !bots.iter().all(theirs) {
+            return Err(StoreError::NotFound("agent"));
+        }
+        Ok(())
+    }
+
     /// The bot that stands where none is named: the assistant of the person, or the first they
     /// use.
     pub(crate) async fn own_bot(&self, person: &PersonId) -> Result<Option<AgentId>, StoreError> {

@@ -34,6 +34,8 @@ pub struct Ways {
     pub says_issuer: bool,
     /// What it says its name is when it does, instead of its own.
     pub sends_issuer: Option<String>,
+    /// The address it says signed in, in an id token beside the other tokens.
+    pub email: Option<String>,
     /// It asks for PKCE.
     pub pkce: bool,
     /// Seconds a token lasts.
@@ -52,6 +54,7 @@ impl Default for Ways {
             registers: true,
             says_issuer: true,
             sends_issuer: None,
+            email: None,
             pkce: true,
             lasts: 3600,
             refuses_renewal: false,
@@ -114,12 +117,17 @@ impl Kept {
         let refresh = self.next("refresh");
         self.access.insert(access.clone());
         self.refresh.insert(refresh.clone());
-        json!({
+        let mut tokens = json!({
             "access_token": access,
             "refresh_token": refresh,
             "token_type": "Bearer",
             "expires_in": self.ways.lasts,
-        })
+        });
+        if let Some(email) = &self.ways.email {
+            let claims = URL_SAFE_NO_PAD.encode(json!({"email": email}).to_string());
+            tokens["id_token"] = format!("e30.{claims}.sig").into();
+        }
+        tokens
     }
 }
 
@@ -142,6 +150,9 @@ impl FakeSignIn {
             .route("/register", post(register))
             .route("/authorize", get(authorize))
             .route("/token", post(token))
+            // Where the services that do not look for it are asked for tokens.
+            .route("/github/login/oauth/access_token", post(token))
+            .route("/slack/api/oauth.v2.user.access", post(token))
             .route("/revoke", post(revoke))
             .route("/.well-known/{*document}", get(document))
             .with_state(shared.clone());
@@ -206,7 +217,8 @@ fn approve(shared: &Shared, asked: &HashMap<String, String>, issuer: &str) -> Re
         client: field("client_id")?,
         challenge: field("code_challenge")?,
         redirect: redirect.clone(),
-        resource: field("resource")?,
+        // Only what follows the protocol of the tools names what the token is for.
+        resource: asked.get("resource").cloned().unwrap_or_default(),
     };
     kept.codes.insert(code.clone(), granting);
     let mut back = format!("{redirect}?code={code}&state={state}");

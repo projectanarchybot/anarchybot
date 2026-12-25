@@ -126,7 +126,7 @@ fn told(event: &CalendarEvent, zone: &TimeZone) -> Map<String, Value> {
 
 impl Inner {
     /// The calendar with what was sealed opened.
-    pub(super) fn linked(&self, source: &CalendarSource) -> Result<Linked, CoreError> {
+    pub(super) async fn linked(&self, source: &CalendarSource) -> Result<Linked, CoreError> {
         let vault = self.accounts.vault()?;
         let address = vault.unseal(&address_id(&source.id), &source.address)?;
         let address = Address::parse(address.expose()).map_err(|_| CoreError::Crypto)?;
@@ -134,12 +134,19 @@ impl Inner {
         Ok(match source.kind {
             CalendarKind::Ics => Linked::Feed(Feed { fetcher, address }),
             CalendarKind::Caldav => {
-                let password = source.password.as_ref().ok_or(CoreError::Crypto)?;
+                let password = match source.google {
+                    true => self.google_token(&source.person_id).await?,
+                    false => {
+                        let password = source.password.as_ref().ok_or(CoreError::Crypto)?;
+                        vault.unseal(&password_id(&source.id), password)?
+                    }
+                };
                 Linked::Server(Server {
                     fetcher,
                     collection: address,
                     user: source.user.clone(),
-                    password: vault.unseal(&password_id(&source.id), password)?,
+                    password,
+                    bearer: source.google,
                 })
             }
         })
@@ -175,7 +182,7 @@ impl Inner {
             moved: source.through != Some(window.1),
         };
         // One moved from another machine has nothing sealed that opens here.
-        let changes = match self.linked(&source) {
+        let changes = match self.linked(&source).await {
             Ok(linked) => linked.changes(&known, window).await,
             Err(_) => Err(FetchError::Refused),
         };

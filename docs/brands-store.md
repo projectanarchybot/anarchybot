@@ -30,6 +30,7 @@ without a ground, put on a white one, and goes with its line here when it is tak
 | `beehiiv` | beehiiv | beehiiv.com |
 | `better-stack` | Better Stack | betterstack.com |
 | `bird` | Bird | bird.com |
+| `bitwarden` | Bitwarden | App Store |
 | `blotato` | Blotato | blotato.com |
 | `brex` | Brex | brex.com |
 | `bright-data` | Bright Data | brightdata.com |
@@ -50,6 +51,7 @@ without a ground, put on a white one, and goes with its line here when it is tak
 | `coinbase` | Coinbase | coinbase.com |
 | `coingecko` | CoinGecko | coingecko.com |
 | `coinmarketcap` | CoinMarketCap | coinmarketcap.com |
+| `composio` | Composio | composio.dev |
 | `context7` | Context7 | context7.com |
 | `craft` | Craft | craft.do |
 | `crustdata` | Crustdata | crustdata.com |
@@ -78,6 +80,12 @@ without a ground, put on a white one, and goes with its line here when it is tak
 | `gamma` | Gamma | App Store |
 | `gitbook` | GitBook | gitbook.com |
 | `godaddy` | GoDaddy | App Store |
+| `google` | Google | App Store |
+| `google-calendar` | Google Calendar | App Store |
+| `google-docs` | Google Docs | App Store |
+| `google-gmail` | Gmail (Google) | App Store |
+| `google-sheets` | Google Sheets | App Store |
+| `google-slides` | Google Slides | App Store |
 | `gorgias` | Gorgias | gorgias.com |
 | `grafana` | Grafana | grafana.com |
 | `granola` | Granola | granola.ai |
@@ -128,6 +136,7 @@ without a ground, put on a white one, and goes with its line here when it is tak
 | `northbeam` | Northbeam | northbeam.io |
 | `notion` | Notion | App Store |
 | `omneky` | Omneky | omneky.com |
+| `onepassword` | 1Password | App Store |
 | `openart` | OpenArt | openart.ai |
 | `opusclip` | OpusClip | opus.pro |
 | `otter-ai` | Otter.ai | otter.ai |
@@ -146,6 +155,7 @@ without a ground, put on a white one, and goes with its line here when it is tak
 | `postiz` | Postiz | postiz.com |
 | `prisma` | Prisma | prisma.io |
 | `profound` | Profound | tryprofound.com |
+| `protonpass` | Proton Pass | App Store |
 | `pylon` | Pylon | usepylon.com |
 | `qonto` | Qonto | qonto.com |
 | `quo` | Quo | quo.com |
@@ -206,3 +216,4 @@ without a ground, put on a white one, and goes with its line here when it is tak
 | `wpvibe` | WPVibe | wpvibe.ai |
 | `ynab` | YNAB | ynab.com |
 | `you-com` | You.com | you.com |
+| `zapier` | Zapier | zapier.com |

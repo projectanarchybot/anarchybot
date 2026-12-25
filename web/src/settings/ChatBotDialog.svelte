@@ -1,0 +1,47 @@
+<script lang="ts">
+  import { untrack } from 'svelte'
+  import { useApp } from '../lib/app.svelte'
+  import { Asking } from '../lib/asking.svelte'
+  import { t } from '../lib/page-texts'
+  import type { AppChat, SettingsQuestion } from '../lib/protocol'
+  import { Registering } from '../shop/registering.svelte'
+  import RegistrationFields from '../shop/RegistrationFields.svelte'
+  import Alert from '../ui/Alert.svelte'
+  import Dialog from '../ui/Dialog.svelte'
+  import ChatTie from './ChatTie.svelte'
+  import { botOf, chatNames } from './chats'
+
+  /** The bot of Slack or of Discord: registered once by who runs the house, then tied by each person. */
+  type Props = { way: AppChat; onclose: () => void }
+  let { way, onclose }: Props = $props()
+
+  const app = useApp()
+  const asking = new Asking()
+  // The dialog is of one chat from the start to the end.
+  const name = untrack(() => chatNames[way])
+  const form = new Registering(
+    app,
+    untrack(() => (way === 'slack' ? 'slackChat' : 'discord')),
+  )
+
+  const bot = $derived(app.settings && botOf(app.settings.notices, way))
+  const primary = $derived(bot ? { label: t.close, run: onclose } : form.action)
+
+  const change = (question: SettingsQuestion) => asking.run(() => app.change(question))
+</script>
+
+<Dialog title={name} width={420} submitLabel={primary?.label} busy={asking.busy || form.asking.busy} {onclose} onsubmit={() => primary?.run()}>
+  <div class="flex flex-col gap-4">
+    {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
+    {#if bot}
+      {#if bot.error}<Alert>{t.notices.appErrors[bot.error](name)}</Alert>{/if}
+      <ChatTie {way} tied={bot.tied} code={bot.code} chatting={t.notices.chatWith(bot.name)} sending={t.notices.sendCode(bot.name)} change={(question) => void change(question)} />
+      {#if form.words}<p class="text-13 text-muted">{form.words.chatNote}</p>{/if}
+      <p class="text-13 text-muted">{t.notices.appShown(name)}</p>
+      {#if app.manages}<RegistrationFields {form} {name} />{/if}
+    {:else}
+      {#if form.words && !form.registered}<p class="font-medium text-muted" role="status">{form.words.missing}</p>{/if}
+      <RegistrationFields {form} {name} />
+    {/if}
+  </div>
+</Dialog>

@@ -3,7 +3,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { plain } from '../lib/mention'
   import { t } from '../lib/page-texts'
-  import type { Connector, SkillCard, Workspace } from '../lib/protocol'
+  import type { AppChat, Connector, SkillCard, Workspace } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import { APPS, READY, skillHref, storeHref } from '../lib/route'
   import { SUBJECTS as READY_SUBJECTS, type ReadyCardData, type Subject as ReadySubject } from '../ready/catalogue'
@@ -13,6 +13,7 @@
   import { Shelf } from '../ready/shelf.svelte'
   import { r } from '../ready/words'
   import SectionPage from '../SectionPage.svelte'
+  import ChatBotDialog from '../settings/ChatBotDialog.svelte'
   import ConnectorDialog from '../settings/ConnectorDialog.svelte'
   import { SKILL_ICONS } from '../skills/drafts'
   import { keptOf, storeSkills, type StoreSkill } from '../skills/store'
@@ -32,7 +33,7 @@
   import ServiceCard from './ServiceCard.svelte'
   import ServiceDialog from './ServiceDialog.svelte'
   import ServiceMark from './ServiceMark.svelte'
-  import { linkOf, matches, ownOf, SERVICES, standingOf, SUBJECTS, type Service, type Standing, type Subject } from './services'
+  import { linkOf, matches, ownOf, SERVICES, standingIn, SUBJECTS, type Service, type Standing, type Subject } from './services'
   import { s } from './words'
 
   type Props = { workspace: Workspace }
@@ -56,6 +57,8 @@
   const here = $derived(skills.filter((skill) => !ours.some((one) => keptOf(one, [skill]))))
   let opened = $state.raw<ReadyCardData>()
   let openedService = $state.raw<Service>()
+  /** The bot of a chat being registered or tied. */
+  let talking = $state<AppChat>()
   /** A service being added by hand, or by its key. */
   let adding = $state.raw<{ pick?: string; suggested?: { name: string; address: string } }>()
 
@@ -86,15 +89,15 @@
 
   const connectors = $derived(app.settings?.connectors ?? [])
   const links = $derived(new Map(SERVICES.map((service) => [service, linkOf(service, connectors)])))
-  const standing = (service: Service): Standing => standingOf(links.get(service))
-  /** What is for who makes programs shows to who sees everything, or once linked. */
-  const visible = $derived(SERVICES.filter((service) => !service.dev || app.advanced || links.get(service)))
+  const standing = (service: Service): Standing => standingIn(service, app.settings)
+  /** What is for who makes programs shows to who sees everything, or once linked. A part is shown by its whole. */
+  const visible = $derived(SERVICES.filter((service) => !service.part && (!service.dev || app.advanced || links.get(service))))
   const own = $derived(ownOf(connectors))
   /** Linked here: what was added by hand is listed with the others added by hand, only once. */
   const linked = $derived(
     visible.filter((service) => {
       const link = links.get(service)
-      return link !== undefined && !own.includes(link)
+      return link ? !own.includes(link) : standing(service) !== 'off'
     }),
   )
   const brazil = $derived(portuguese ? visible.filter((service) => service.brazil) : [])
@@ -130,7 +133,10 @@
   const groups = $derived.by(() => {
     if (chip === 'linked') return [{ title: s.linked, list: linked }]
     if (chip === 'brazil') return [{ title: s.brazil, list: brazil }]
-    return SUBJECTS.filter((one) => chip === 'all' || chip === one).map((one) => ({ title: s.subjects[one], list: visible.filter((service) => service.subject === one) }))
+    const groups = SUBJECTS.filter((one) => chip === 'all' || chip === one).map((one) => ({ title: s.subjects[one], list: visible.filter((service) => service.subject === one && !service.middle) }))
+    // What passes through another company comes last, apart from the rest.
+    const middle = chip === 'all' || chip === 'work' ? visible.filter((service) => service.middle) : []
+    return [...groups, { title: s.middle, list: middle }]
   })
 
   const readyOf = (bot: boolean) => shelf.cards.filter((card) => card.bot === bot && (subject === 'all' || card.subject === subject))
@@ -138,7 +144,10 @@
   const KINDS = ['all', 'bots', 'services', 'skills', 'routines'] as const
   const go = (kind: (typeof KINDS)[number]) => (location.hash = storeHref(kind === 'all' ? undefined : kind))
 
-  const open = (service: Service) => (openedService = service)
+  function open(service: Service): void {
+    if (service.enters === 'chat') talking = 'discord'
+    else openedService = service
+  }
   function showLinked(): void {
     chip = 'linked'
     location.hash = storeHref('services')
@@ -374,6 +383,13 @@
       service={openedService}
       connector={links.get(openedService)}
       {workspace}
+      onopen={open}
+      ontalk={openedService.key === 'slack'
+        ? () => {
+            openedService = undefined
+            talking = 'slack'
+          }
+        : undefined}
       onown={app.owns
         ? ({ name, address }) => {
             openedService = undefined
@@ -389,6 +405,10 @@
       onclose={() => (openedService = undefined)}
     />
   {/key}
+{/if}
+
+{#if talking}
+  <ChatBotDialog way={talking} onclose={() => (talking = undefined)} />
 {/if}
 
 {#if adding}

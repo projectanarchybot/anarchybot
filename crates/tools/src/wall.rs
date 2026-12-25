@@ -7,10 +7,17 @@ use std::{
     net::{IpAddr, SocketAddr},
     pin::Pin,
     task::{Context, Poll},
+    time::Duration,
 };
 
 use hyper_util::client::legacy::connect::dns::Name;
+use tokio::{
+    net::{TcpStream, lookup_host},
+    time::timeout,
+};
 use tower_service::Service;
+
+const CONNECT: Duration = Duration::from_secs(10);
 
 /// From the nearest to the farthest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -138,6 +145,57 @@ impl Resolver {
     }
 }
 
+/// Why a connection could not be opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Undialed {
+    /// The wall does not let anything go there.
+    Forbidden,
+    Unreachable,
+}
+
+/// Opens a connection to what a person or a service named, held to the wall: with `public_only`,
+/// for a server reached from the web, nothing but the web is reached.
+pub(crate) async fn dial(
+    host: &str,
+    port: u16,
+    public_only: bool,
+) -> Result<(TcpStream, SocketAddr), Undialed> {
+    if !may_fetch(host, public_only) {
+        return Err(Undialed::Forbidden);
+    }
+    let wall = if public_only {
+        Resolver::Public
+    } else {
+        Resolver::Guarded
+    };
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    let found = timeout(CONNECT, lookup_host((bare, port))).await;
+    let found: Vec<_> = found
+        .map_err(|_| Undialed::Unreachable)?
+        .map_err(|_| Undialed::Unreachable)?
+        .collect();
+    // One that may not is enough: which of them is used is not ours to choose.
+    if !found.iter().all(|one| wall.may(host, one.ip())) {
+        return Err(Undialed::Forbidden);
+    }
+    let connected = async {
+        for address in found {
+            if let Ok(stream) = TcpStream::connect(address).await {
+                return Some((stream, address));
+            }
+        }
+        None
+    };
+    let (stream, address) = timeout(CONNECT, connected)
+        .await
+        .ok()
+        .flatten()
+        .ok_or(Undialed::Unreachable)?;
+    // Short messages that wait for their answer.
+    let _ = stream.set_nodelay(true);
+    Ok((stream, address))
+}
+
 type Found = Pin<Box<dyn Future<Output = io::Result<std::vec::IntoIter<SocketAddr>>> + Send>>;
 
 impl Service<Name> for Resolver {
@@ -152,7 +210,7 @@ impl Service<Name> for Resolver {
     fn call(&mut self, name: Name) -> Found {
         let resolver = *self;
         Box::pin(async move {
-            let found: Vec<_> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+            let found: Vec<_> = lookup_host((name.as_str(), 0)).await?.collect();
             let may = |ip| resolver.may(name.as_str(), ip);
             // One that may not is enough: which of them is used is not ours to choose.
             if !found.iter().all(|one| may(one.ip())) {

@@ -253,6 +253,11 @@ impl Imap {
                     Err(MailError::Refused)
                 };
             }
+            // A sign-in by token that failed says why and waits for an empty line to refuse.
+            if line.starts_with('+') {
+                self.lines.send(b"\r\n").await?;
+                continue;
+            }
             let response = self.response(line).await?;
             bytes += response.text.len();
             bytes += response.literals.iter().map(Vec::len).sum::<usize>();

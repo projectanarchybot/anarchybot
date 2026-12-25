@@ -492,6 +492,9 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM calendar_feeds WHERE person_id = ?1", [id])?;
     // Its drafts, what it waited for and what it moved go with it.
     connection.execute("DELETE FROM mail_accounts WHERE person_id = ?1", [id])?;
+    // And the access they gave to a password vault of theirs.
+    connection.execute("DELETE FROM registrations WHERE owner = ?1", [id])?;
+    connection.execute("DELETE FROM google_logins WHERE person_id = ?1", [id])?;
     // Nor do the apps it gave a key to go on asking.
     connection.execute("DELETE FROM app_keys WHERE person_id = ?1", [id])?;
     // Their own accounts of services, whose sign-ins were given back before.

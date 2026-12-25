@@ -8,6 +8,7 @@
   import { markOf } from '../ui/brands'
   import Segmented from '../ui/Segmented.svelte'
   import Switch from '../ui/Switch.svelte'
+  import { chatNames } from './chats'
   import ItemRow from './ItemRow.svelte'
   import QuietRow from './QuietRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
@@ -18,13 +19,10 @@
   const app = useApp()
   const asking = new Asking()
 
+  /** A third way does not fit the card: only the first chat connected has choices of its own here. */
+  const chat = $derived<Exclude<NoticeWay, 'push'> | undefined>(notices.bot ? 'telegram' : notices.number ? 'whatsapp' : notices.slackBot ? 'slack' : notices.discordBot ? 'discord' : undefined)
   /** The ways there are, and which one the switches are about. */
-  const ways = $derived([
-    { value: 'push' as const, label: t.notices.browser },
-    ...(notices.bot ? [{ value: 'telegram' as const, label: 'Telegram' }] : []),
-    // A third does not fit the card: beside Telegram, WhatsApp has no choices of its own here.
-    ...(!notices.bot && notices.number ? [{ value: 'whatsapp' as const, label: 'WhatsApp' }] : []),
-  ])
+  const ways = $derived<{ value: NoticeWay; label: string }[]>([{ value: 'push', label: t.notices.browser }, ...(chat ? [{ value: chat, label: chatNames[chat] }] : [])])
   let chosen = $state<NoticeWay>('push')
   const way = $derived(ways.some((one) => one.value === chosen) ? chosen : 'push')
   const kinds = $derived(notices[way])

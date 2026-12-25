@@ -4,15 +4,18 @@ import {
   Refusal,
   type AccountInfo,
   type BotLevel,
+  type AppChat,
   type CliEngine,
   type LinkedNext,
   type MovePlan,
   type Notices,
+  type Registrable,
   type ServiceReport,
   type Settings,
   type SettingsQuestion,
 } from '../protocol'
 import { offersSignIn } from '../../engines/signIn'
+import { isVault } from '../../shop/registration'
 import { ENDING_KEY } from './keyed'
 
 const DAY = 86_400_000
@@ -29,6 +32,8 @@ const demoNotices: Notices = {
   push: every,
   telegram: every,
   whatsapp: every,
+  slack: every,
+  discord: every,
   withText: false,
   pushKey: 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8',
   subscribed: true,
@@ -76,6 +81,8 @@ export const demoSettings: Settings = {
     { id: 'phone', name: 'Celular', at: at(1, 21, 14) },
   ],
   notices: demoNotices,
+  registrations: [],
+  google: { mail: [], calendar: [] },
   terminal: { on: true, needsCode: false },
   linkCards: true,
 }
@@ -97,6 +104,8 @@ export const emptySettings: Settings = {
   backup: { daily: true, days: [], folder: demoSettings.backup.folder, copies: [] },
   sessions: demoSettings.sessions.slice(0, 1),
   notices: { ...demoNotices, subscribed: false, bot: undefined },
+  registrations: [],
+  google: { mail: [], calendar: [] },
   terminal: demoSettings.terminal,
   linkCards: true,
 }
@@ -111,7 +120,8 @@ export const keysOnlySettings: Settings = {
 export const storeSettings: Settings = {
   ...demoSettings,
   connectors: [
-    ...demoSettings.connectors,
+    // The one added by hand is at another address of GitHub, or it would count as the one of the store.
+    ...demoSettings.connectors.map((one) => (one.id === 'github' ? { ...one, address: `${one.address}readonly` } : one)),
     { id: 'notion', name: 'Notion', address: 'https://mcp.notion.com/mcp', service: 'notion', on: true, tools: 12, signedIn: true, mine: true, bots: [{ agentId: 'tobias', level: 'asks' }] },
     {
       id: 'mercado-pago',
@@ -130,6 +140,31 @@ export const storeSettings: Settings = {
   ],
 }
 
+/** The store once whoever runs the house registered what asks for it, and everything was linked. */
+export const registeredSettings: Settings = {
+  ...storeSettings,
+  registrations: [
+    { provider: 'google', house: true, shown: 'exemplo.apps.googleusercontent.com' },
+    { provider: 'github', house: true, shown: 'Iv1.exemplo' },
+    { provider: 'slack', house: true, shown: '1234.5678' },
+    { provider: 'slackChat', house: true, shown: 'anarchy' },
+    { provider: 'discord', house: true, shown: 'anarchy' },
+    { provider: 'onepassword', house: false, shown: '4', agents: ['nina'] },
+    { provider: 'bitwarden', house: false, shown: '2', agents: ['nina'] },
+    { provider: 'protonpass', house: false, shown: '3', agents: [] },
+  ],
+  google: { account: 'marina@example.com', mail: [{ id: 'marina', name: 'marina@example.com', signedIn: true }], calendar: [{ id: 'marina', name: 'Google Agenda', signedIn: true }] },
+  notices: { ...storeSettings.notices, slackBot: { name: 'anarchy', tied: true }, discordBot: { name: 'anarchy', tied: true } },
+  connectors: [
+    ...storeSettings.connectors,
+    { id: 'google-drive', name: 'Google Drive', address: 'https://drivemcp.googleapis.com/mcp/v1self', service: 'google-drive', on: true, tools: 8, signedIn: true, mine: true, bots: [{ agentId: 'nina', level: 'reads' }] },
+    { id: 'github', name: 'GitHub', address: 'https://api.githubcopilot.com/mcp/', service: 'github', on: true, tools: 26, signedIn: true, mine: true, bots: [{ agentId: 'tobias', level: 'asks' }] },
+    { id: 'slack', name: 'Slack', address: 'https://mcp.slack.com/mcp', service: 'slack', on: true, tools: 14, signedIn: true, mine: true, bots: [{ agentId: 'lia', level: 'asks' }] },
+    { id: 'composio', name: 'Composio', address: 'https://connect.composio.dev/mcp', service: 'composio', on: true, tools: 7, signedIn: true, mine: true, bots: [] },
+    { id: 'zapier', name: 'Zapier', address: 'https://mcp.zapier.com/api/v1/connect', service: 'zapier', on: true, tools: 5, signedIn: true, mine: true, bots: [] },
+  ],
+}
+
 /** The service of the demo that only takes programs it knows. */
 const UNWELCOME_SERVICE = 'figma'
 
@@ -140,6 +175,12 @@ export function linkService(settings: Settings, key: string, house: boolean): { 
   if (key === UNWELCOME_SERVICE) return { settings, next: { state: 'unwelcome' } }
   const before = settings.connectors.find((one) => one.service === key && (one.mine === true) !== house)
   const id = before?.id ?? `${key}-${house ? 'house' : 'mine'}`
+  // Gmail and Agenda are of an app: signing in to Google puts them there.
+  if (service.enters === 'app') {
+    const account = { id: key, name: 'marina@example.com', signedIn: true }
+    const part = key === 'google-gmail' ? 'mail' : 'calendar'
+    return { settings: { ...settings, google: { ...settings.google, account: account.name, [part]: [account] } }, next: { state: 'ready', id: key } }
+  }
   const byBrowser = service.enters === 'browser'
   const connector = {
     id,
@@ -211,6 +252,26 @@ const withNotices = (settings: Settings, change: Partial<Notices>): Settings => 
 })
 
 const untiedBot = { name: 'seu_time_bot', tied: false, code: 'K7QM4XWP' }
+const untiedChat = { name: 'anarchy', tied: false, code: 'K7QM4XWP' }
+const botOfChat = (way: AppChat) => (way === 'slack' ? 'slackBot' : 'discordBot')
+/** The registrations that are a chat, and whose. */
+const CHAT_OF: Partial<Record<Registrable, AppChat>> = { slackChat: 'slack', discord: 'discord' }
+
+function registered(settings: Settings, { provider, values, house, agents }: Extract<SettingsQuestion, { type: 'register' }>): Settings {
+  const chat = CHAT_OF[provider]
+  // A vault shows how much it holds; the rest, the bot or the client that was typed.
+  const shown = isVault(provider) ? '3' : chat ? 'anarchy' : values.clientId!
+  const one = { provider, house: !isVault(provider) || house === true, shown, agents }
+  const rest = settings.registrations.filter((other) => other.provider !== provider || other.house !== one.house)
+  const next = { ...settings, registrations: [...rest, one] }
+  return chat ? withNotices(next, { [botOfChat(chat)]: untiedChat }) : next
+}
+
+function unregistered(settings: Settings, provider: Registrable, house: boolean): Settings {
+  const chat = CHAT_OF[provider]
+  const next = { ...settings, registrations: settings.registrations.filter((one) => one.provider !== provider || (isVault(provider) && one.house !== house)) }
+  return chat ? withNotices(next, { [botOfChat(chat)]: undefined }) : next
+}
 const untiedNumber = {
   number: '+55 11 90000-0000',
   tied: false,
@@ -345,7 +406,19 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
     case 'disconnectWhatsapp':
       return withNotices(settings, { number: undefined })
     case 'untieChat':
+      if (question.way === 'slack' || question.way === 'discord') return withNotices(settings, { [botOfChat(question.way)]: untiedChat })
       return withNotices(settings, question.way === 'whatsapp' ? { number: untiedNumber } : { bot: untiedBot })
+    case 'newChatCode':
+      return withNotices(settings, { [botOfChat(question.way)]: untiedChat })
+    case 'register':
+      return registered(settings, question)
+    case 'unregister':
+      return unregistered(settings, question.provider, question.house === true)
+    case 'setVaultBots':
+      return {
+        ...settings,
+        registrations: settings.registrations.map((one) => (one.provider === question.provider && one.house === (question.house === true) ? { ...one, agents: question.agents } : one)),
+      }
   }
 }
 

@@ -1,5 +1,5 @@
-//! The chats of the house, by Telegram and by WhatsApp: what is connected, the codes each person
-//! ties their own chat with, and one face for both services.
+//! The chats of the house, by Telegram, WhatsApp, Slack and Discord: what is connected, the codes
+//! each person ties their own chat with, and one face for all of them.
 
 use std::{
     collections::BTreeMap,
@@ -8,12 +8,16 @@ use std::{
 };
 
 use anarchy_store::{ConnectorError, Language, NoticeWay, PersonId, TelegramBot, WhatsappNumber};
-use anarchy_tools::{Bot, Button, ChatError, Cloud, Messenger, OutFile};
+use anarchy_tools::{
+    Bot, Button, ChatError, Cloud, Discord, DiscordLine, Inbound, Messenger, OutFile, SLACK_API,
+    Slack, SlackLine,
+};
 use serde::{Deserialize, Serialize};
 
-use super::{TelegramStatus, WhatsappStatus, words};
+use super::{BotStatus, WhatsappStatus, words};
 use crate::{
     Core, CoreError, Inner,
+    registrations::{Provider, Values},
     vault::{Secret, hex},
 };
 
@@ -122,6 +126,8 @@ pub(super) struct Keys {
 pub(super) enum Service {
     Telegram(Bot),
     Whatsapp(Cloud),
+    Slack(Slack),
+    Discord(Discord),
 }
 
 macro_rules! either {
@@ -129,8 +135,36 @@ macro_rules! either {
         match $service {
             Service::Telegram($one) => $call.await,
             Service::Whatsapp($one) => $call.await,
+            Service::Slack($one) => $call.await,
+            Service::Discord($one) => $call.await,
         }
     };
+}
+
+macro_rules! each {
+    ($service:expr, $one:ident => $call:expr) => {
+        match $service {
+            Service::Telegram($one) => $call,
+            Service::Whatsapp($one) => $call,
+            Service::Slack($one) => $call,
+            Service::Discord($one) => $call,
+        }
+    };
+}
+
+/// The line a service that is written to through one keeps open.
+pub(super) enum Line {
+    Slack(SlackLine),
+    Discord(DiscordLine),
+}
+
+impl Line {
+    pub(super) async fn next(&mut self) -> Result<Inbound, ChatError> {
+        match self {
+            Self::Slack(line) => line.next().await,
+            Self::Discord(line) => line.next().await,
+        }
+    }
 }
 
 impl Service {
@@ -138,6 +172,8 @@ impl Service {
         match self {
             Self::Telegram(_) => NoticeWay::Telegram,
             Self::Whatsapp(_) => NoticeWay::Whatsapp,
+            Self::Slack(_) => NoticeWay::Slack,
+            Self::Discord(_) => NoticeWay::Discord,
         }
     }
 
@@ -150,7 +186,7 @@ impl Service {
         who: &str,
     ) -> Result<String, ChatError> {
         match self {
-            Self::Telegram(_) => Err(ChatError::Closed),
+            Self::Telegram(_) | Self::Slack(_) | Self::Discord(_) => Err(ChatError::Closed),
             Self::Whatsapp(cloud) => {
                 let language = words::of(language).template_language;
                 cloud.template(chat, name, language, &[who]).await
@@ -196,10 +232,20 @@ impl Messenger for Service {
     }
 
     fn typing_lasts(&self) -> Duration {
-        match self {
-            Self::Telegram(bot) => bot.typing_lasts(),
-            Self::Whatsapp(cloud) => cloud.typing_lasts(),
-        }
+        each!(self, one => one.typing_lasts())
+    }
+
+    fn limit(&self) -> usize {
+        each!(self, one => one.limit())
+    }
+
+    async fn place(
+        &self,
+        chat: &str,
+        message_id: Option<&str>,
+        title: &str,
+    ) -> Result<String, ChatError> {
+        either!(self, one => one.place(chat, message_id, title))
     }
 
     async fn send_file(&self, chat: &str, file: OutFile<'_>) -> Result<String, ChatError> {
@@ -227,7 +273,7 @@ impl Inner {
             .vault()?
             .unseal(TELEGRAM_KEY_ID, &kept.token)?;
         let notices = &self.notices;
-        let bot = Bot::new(notices.http.clone(), &notices.telegram_api, token.expose())
+        let bot = Bot::new(notices.http.clone(), &notices.apis.telegram, token.expose())
             .map_err(|_| CoreError::Crypto)?;
         Ok(Some((bot, kept)))
     }
@@ -245,7 +291,7 @@ impl Inner {
         let pick = words::of(language).pick;
         Cloud::new(
             notices.http.clone(),
-            &notices.whatsapp_api,
+            &notices.apis.whatsapp,
             token,
             phone_id,
             pick,
@@ -279,15 +325,87 @@ impl Inner {
                 .whatsapp_number()
                 .await?
                 .map(|(cloud, number, _)| (Service::Whatsapp(cloud), number.language)),
+            NoticeWay::Slack | NoticeWay::Discord => self
+                .chat_bot(way)
+                .await?
+                .map(|(service, _, language)| (service, language)),
             NoticeWay::Push => None,
         })
     }
 
-    /// How each service stands for one person.
-    pub(super) async fn chat_statuses(
+    /// The bot of Slack or of Discord, what was registered of it and the language it speaks.
+    pub(super) async fn chat_bot(
         &self,
-        person: &PersonId,
-    ) -> Result<(Option<TelegramStatus>, Option<WhatsappStatus>), CoreError> {
+        way: NoticeWay,
+    ) -> Result<Option<(Service, Values, Language)>, CoreError> {
+        let provider = match way {
+            NoticeWay::Slack => Provider::SlackChat,
+            NoticeWay::Discord => Provider::Discord,
+            _ => return Ok(None),
+        };
+        let Some(values) = self.registered(provider, None).await? else {
+            return Ok(None);
+        };
+        let token = values.get("botToken").ok_or(CoreError::Crypto)?;
+        let notices = &self.notices;
+        let http = notices.http.clone();
+        let service = match way {
+            NoticeWay::Slack => Slack::new(http, &notices.apis.slack, token).map(Service::Slack),
+            _ => Discord::new(http, &notices.apis.discord, token).map(Service::Discord),
+        };
+        let language = match values.get("language").map(|one| one.as_str()) {
+            Some("en") => Language::En,
+            _ => Language::Pt,
+        };
+        let service = service.map_err(|_| CoreError::Crypto)?;
+        Ok(Some((service, values, language)))
+    }
+
+    /// Opens the line a bot is written to through.
+    pub(super) async fn open_line(
+        &self,
+        service: &Service,
+        values: &Values,
+    ) -> Result<Line, ChatError> {
+        let notices = &self.notices;
+        let me = values.get("botUser").ok_or(ChatError::BadToken)?;
+        match service {
+            Service::Slack(_) => {
+                let token = values.get("appToken").ok_or(ChatError::BadToken)?;
+                let app = Slack::new(notices.http.clone(), &notices.apis.slack, token)?;
+                // What is only pretended to be Slack runs on this machine.
+                let public_only = notices.apis.slack == SLACK_API;
+                Ok(Line::Slack(app.line(me, public_only).await?))
+            }
+            Service::Discord(bot) => {
+                let public_only = notices.apis.discord == anarchy_tools::DISCORD_API;
+                Ok(Line::Discord(bot.line(me, public_only).await?))
+            }
+            Service::Telegram(_) | Service::Whatsapp(_) => Err(ChatError::Failed),
+        }
+    }
+
+    /// A bot of a chat was connected: whoever had tied a chat to the one before ties it again,
+    /// and the owner gets a code for theirs.
+    pub(crate) async fn chat_connected(&self, way: NoticeWay) -> Result<(), CoreError> {
+        self.store.forget_chats(way).await?;
+        let mut state = self.chats();
+        state.forget(way);
+        state.give(way, PersonId::owner())?;
+        self.notices.rewired(way).notify_one();
+        Ok(())
+    }
+
+    /// A bot of a chat was forgotten, and everything about it goes.
+    pub(crate) async fn chat_disconnected(&self, way: NoticeWay) -> Result<(), CoreError> {
+        self.store.forget_chats(way).await?;
+        self.chats().forget(way);
+        self.notices.rewired(way).notify_one();
+        Ok(())
+    }
+
+    /// How each service stands for one person.
+    pub(super) async fn chat_statuses(&self, person: &PersonId) -> Result<ChatStatuses, CoreError> {
         let chats = self.store.chats().await?;
         let tied = |way| {
             let theirs = |one: &anarchy_store::Chat| one.way == way && one.person == *person;
@@ -295,16 +413,23 @@ impl Inner {
         };
         let bot = self.store.telegram().await?;
         let number = self.store.whatsapp().await?;
+        let slack = Provider::SlackChat.as_str();
+        let slack = self.store.registration(slack, None).await?;
+        let discord = Provider::Discord.as_str();
+        let discord = self.store.registration(discord, None).await?;
         let check = number.as_ref().map(|number| self.keys(number));
         let state = self.chats();
         let code = |way| state.shown(way, person).filter(|_| !tied(way));
         let error = |way| state.errors.get(&way).copied();
-        let telegram = bot.map(|bot| TelegramStatus {
-            tied: tied(NoticeWay::Telegram),
-            code: code(NoticeWay::Telegram),
-            error: error(NoticeWay::Telegram),
-            bot: bot.bot,
-        });
+        let status = |way, bot| BotStatus {
+            tied: tied(way),
+            code: code(way),
+            error: error(way),
+            bot,
+        };
+        let telegram = bot.map(|bot| status(NoticeWay::Telegram, bot.bot));
+        let slack = slack.map(|kept| status(NoticeWay::Slack, kept.shown));
+        let discord = discord.map(|kept| status(NoticeWay::Discord, kept.shown));
         let whatsapp = number.zip(check).map(|(number, keys)| {
             let language = words::of(number.language);
             WhatsappStatus {
@@ -323,8 +448,21 @@ impl Inner {
                 templates: language.templates,
             }
         });
-        Ok((telegram, whatsapp))
+        Ok(ChatStatuses {
+            telegram,
+            whatsapp,
+            slack,
+            discord,
+        })
     }
+}
+
+/// How each chat stands for one person.
+pub(super) struct ChatStatuses {
+    pub(super) telegram: Option<BotStatus>,
+    pub(super) whatsapp: Option<WhatsappStatus>,
+    pub(super) slack: Option<BotStatus>,
+    pub(super) discord: Option<BotStatus>,
 }
 
 impl Core {
@@ -346,7 +484,8 @@ impl Core {
             _ => CoreError::Invalid("Telegram did not take this token"),
         };
         let given = token.expose().trim();
-        let bot = Bot::new(notices.http.clone(), &notices.telegram_api, given).map_err(unusable)?;
+        let bot =
+            Bot::new(notices.http.clone(), &notices.apis.telegram, given).map_err(unusable)?;
         let name = bot.name().await.map_err(unusable)?;
         let sealed = inner
             .accounts
@@ -356,7 +495,7 @@ impl Core {
         let mut state = inner.chats();
         state.forget(NoticeWay::Telegram);
         state.give(NoticeWay::Telegram, PersonId::owner())?;
-        notices.reconnected.notify_one();
+        notices.rewired(NoticeWay::Telegram).notify_one();
         Ok(())
     }
 
@@ -435,7 +574,7 @@ impl Core {
     pub async fn disconnect_telegram(&self) -> Result<(), CoreError> {
         self.inner.store.disconnect_telegram().await?;
         self.inner.chats().forget(NoticeWay::Telegram);
-        self.inner.notices.reconnected.notify_one();
+        self.inner.notices.rewired(NoticeWay::Telegram).notify_one();
         Ok(())
     }
 

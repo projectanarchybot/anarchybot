@@ -158,6 +158,8 @@ pub(super) struct Server {
     pub(super) collection: Address,
     pub(super) user: String,
     pub(super) password: Secret,
+    /// The password is a token of the service, sent as one.
+    pub(super) bearer: bool,
 }
 
 impl Server {
@@ -168,6 +170,7 @@ impl Server {
                 user: &self.user,
                 password: self.password.expose(),
                 home: &self.collection,
+                bearer: self.bearer,
             },
         }
     }

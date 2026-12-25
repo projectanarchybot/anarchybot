@@ -532,6 +532,10 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
         ping_every: PING_EVERY,
         telegram_api: None,
         whatsapp_api: None,
+        slack_api: None,
+        discord_api: None,
+        google: None,
+        vault_programs: None,
         push_service: None,
         updates: Updates {
             contained: in_a_container(),

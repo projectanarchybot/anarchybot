@@ -14,6 +14,7 @@ The files of `web/src/brands/` are the marks of the services anarchy works with.
 | `cloudflare` | Cloudflare | cloudflare.com |
 | `deepseek` | DeepSeek | App Store |
 | `digitalocean` | DigitalOcean | digitalocean.com |
+| `discord` | Discord | App Store |
 | `gemini` | Gemini (Google) | App Store |
 | `github` | GitHub | [brand toolkit](https://brand.github.com) |
 | `google-drive` | Google Drive | App Store |
@@ -25,6 +26,7 @@ The files of `web/src/brands/` are the marks of the services anarchy works with.
 | `opencode` | OpenCode | opencode.ai |
 | `openrouter` | OpenRouter | openrouter.ai |
 | `qwen` | Qwen (Alibaba) | qwen.ai |
+| `slack` | Slack | App Store |
 | `tailscale` | Tailscale | App Store |
 | `telegram` | Telegram | App Store |
 | `whatsapp` | WhatsApp (Meta) | App Store |

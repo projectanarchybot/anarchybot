@@ -95,6 +95,7 @@ mod queue;
 mod readers;
 mod recall;
 mod recipes;
+mod registrations;
 mod resting;
 mod results;
 mod room;
@@ -256,6 +257,7 @@ pub use proposals::{
 pub use queue::QueueChange;
 pub use recall::{Having, KeptRow, Looked, Searcher};
 pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
+pub use registrations::{GoogleLogin, Registration};
 pub use resting::{Apart, Notes, Recalled, Resting};
 pub use room::Room;
 pub use routines::{

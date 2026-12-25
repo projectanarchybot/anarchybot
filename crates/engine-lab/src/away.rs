@@ -1,5 +1,7 @@
 //! What reaches a person who is away, on this machine: the Bot API of Telegram, the WhatsApp
-//! Cloud API and the push service of a browser.
+//! Cloud API, Slack, Discord and the push service of a browser.
+
+mod lines;
 
 use std::{
     collections::HashMap,
@@ -59,6 +61,10 @@ struct Kept {
     /// What people sent, by the id a chat service gave it.
     files: HashMap<String, Vec<u8>>,
     pushed: Vec<Pushed>,
+    /// What waits to be said on the line of a chat service.
+    frames: Vec<(lines::Line, Value)>,
+    /// What was said on those lines, which numbers each envelope and event.
+    envelopes: u64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -97,6 +103,12 @@ impl Shared {
 fn json_answer(status: StatusCode, answer: &Value) -> Response {
     let headers = [(header::CONTENT_TYPE, "application/json")];
     (status, headers, answer.to_string()).into_response()
+}
+
+/// The host a request was sent to.
+fn host(headers: &HeaderMap) -> &str {
+    let host = headers.get(header::HOST);
+    host.and_then(|host| host.to_str().ok()).unwrap_or_default()
 }
 
 /// What was sent, read as JSON, or else as text.
@@ -139,6 +151,7 @@ impl FakeAway {
             .route("/v23.0/{id}/messages", post(take_message))
             .route("/v23.0/{id}/media", post(take_media))
             .route("/media/{id}", get(download))
+            .merge(lines::routes())
             .with_state(shared.clone());
         let serving = Serving::start(router).await?;
         Ok(Self { serving, shared })
@@ -338,10 +351,7 @@ async fn look_up(
     if id == PHONE_ID {
         return json_answer(StatusCode::OK, &json!({"display_phone_number": NUMBER}));
     }
-    let host = headers
-        .get(header::HOST)
-        .and_then(|host| host.to_str().ok());
-    let mut host = host.unwrap_or_default().to_owned();
+    let mut host = host(&headers).to_owned();
     if !shared.kept().files.contains_key(&id) {
         host = host.replace("127.0.0.1", "localhost");
     }

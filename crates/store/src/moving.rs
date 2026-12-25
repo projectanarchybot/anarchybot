@@ -78,6 +78,8 @@ const LEFT_HERE: &str = "
     UPDATE elsewhere SET sends = 0, secret = NULL, secret_nonce = NULL, locked_with = NULL,
         locked_with_nonce = NULL, takes = NULL;
     DELETE FROM connector_logins;
+    DELETE FROM registrations;
+    DELETE FROM google_logins;
     DELETE FROM telegram;
     DELETE FROM whatsapp;
     DELETE FROM chats;
@@ -147,7 +149,8 @@ pub fn to_move(database: &Path, forget: Forget) -> Result<ToMove, StoreError> {
                 "SELECT name FROM connectors WHERE ifnull(owner, 'owner') = 'owner'
                     AND (value IS NOT NULL
                         OR id IN (SELECT connector_id FROM connector_logins))
-                 ORDER BY name",
+                 UNION SELECT provider FROM registrations WHERE owner IN ('', 'owner')
+                 ORDER BY 1",
             )?,
             routines: names(
                 "SELECT name FROM routines WHERE secret IS NOT NULL
@@ -323,7 +326,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 46] = [
+    const LEFT: [&str; 50] = [
         "accounts.nonce",
         "accounts.value",
         "app_keys.token_hash",
@@ -350,11 +353,15 @@ mod tests {
         "elsewhere.takes",
         "flow_forms.token_nonce",
         "flow_forms.token_sealed",
+        "google_logins.nonce",
+        "google_logins.value",
         "invitations.token_hash",
         "mail_accounts.password",
         "mail_accounts.password_nonce",
         "providers.nonce",
         "providers.value",
+        "registrations.nonce",
+        "registrations.value",
         "routines.secret",
         "routines.secret_nonce",
         "secrets.nonce",

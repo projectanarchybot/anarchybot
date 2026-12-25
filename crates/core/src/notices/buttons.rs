@@ -73,16 +73,18 @@ pub(super) fn visible(text: &str) -> String {
 }
 
 /// The message about a request, and whether it shows all of it: without all of it, nothing can be
-/// decided from the chat. `screen` says where to go for what only the person at it does.
+/// decided from the chat. `screen` says where to go for what only the person at it does, and
+/// `limit` is the most one message of the chat takes.
 pub(super) fn request_text(
     who: &str,
     about: &str,
     words: &Words,
     screen: Option<&str>,
+    limit: usize,
 ) -> (String, bool) {
     let after = screen.map_or_else(String::new, |how| format!("\n\n{} {how}", words.needs_you));
     let whole = format!("{who}: {}\n\n{about}{after}", words.request);
-    if fits(&whole) {
+    if fits(&whole, limit) {
         (whole, true)
     } else {
         let short = format!("{who}: {}\n\n{}{after}", words.request, words.too_long);
@@ -177,10 +179,10 @@ mod tests {
     #[test]
     fn a_request_too_long_to_show_has_no_buttons() {
         let words = words::of(Language::En);
-        let (short, whole) = request_text("Nina", "ls", words, None);
+        let (short, whole) = request_text("Nina", "ls", words, None, 2000);
         assert!(whole && short.ends_with("ls"));
 
-        let (long, whole) = request_text("Nina", &"x".repeat(5000), words, None);
-        assert!(!whole && fits(&long) && !long.contains("xxxx"));
+        let (long, whole) = request_text("Nina", &"x".repeat(5000), words, None, 2000);
+        assert!(!whole && fits(&long, 2000) && !long.contains("xxxx"));
     }
 }

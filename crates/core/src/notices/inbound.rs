@@ -19,7 +19,7 @@ use tokio::{sync::oneshot, time::sleep};
 
 use super::{
     buttons::{Meant, entry_buttons, meant},
-    chats::Service,
+    chats::{Line, Service},
     open_requests,
     outbound::is_closed,
     words,
@@ -42,7 +42,7 @@ pub(crate) async fn listen(inner: Arc<Inner>) {
     let mut wait = FIRST_RETRY;
     let mut offset = 0;
     loop {
-        let changed = inner.notices.reconnected.notified();
+        let changed = inner.notices.rewired(NoticeWay::Telegram).notified();
         let (bot, language) = match inner.telegram_bot().await {
             Ok(Some((bot, kept))) => (bot, kept.language),
             Ok(None) => {
@@ -54,7 +54,7 @@ pub(crate) async fn listen(inner: Arc<Inner>) {
                 log("could not use the Telegram bot", &error);
                 // A token the vault no longer opens has to be typed again.
                 if matches!(error, CoreError::Crypto) {
-                    inner.telegram_fails(Some(ChatError::Refused));
+                    inner.way_fails(NoticeWay::Telegram, Some(ChatError::Refused));
                 }
                 tokio::select! {
                     () = changed => {}
@@ -73,7 +73,7 @@ pub(crate) async fn listen(inner: Arc<Inner>) {
         match updates {
             Ok(updates) => {
                 wait = FIRST_RETRY;
-                inner.telegram_fails(None);
+                inner.way_fails(NoticeWay::Telegram, None);
                 let service = Service::Telegram(bot);
                 for (number, said) in updates {
                     offset = offset.max(number.saturating_add(1));
@@ -84,14 +84,67 @@ pub(crate) async fn listen(inner: Arc<Inner>) {
                 }
             }
             Err(error) => {
-                inner.telegram_fails(Some(error));
+                inner.way_fails(NoticeWay::Telegram, Some(error));
                 tokio::select! {
-                    () = inner.notices.reconnected.notified() => offset = 0,
+                    () = inner.notices.rewired(NoticeWay::Telegram).notified() => offset = 0,
                     () = sleep(wait) => {}
                 }
                 wait = (wait * 2).min(LONGEST_RETRY);
             }
         }
+    }
+}
+
+/// Takes what the line of Slack or of Discord says while there is one, opening it again when it
+/// is closed and backing off when that fails. Never ends by itself.
+pub(crate) async fn listen_line(inner: Arc<Inner>, way: NoticeWay) {
+    let mut wait = FIRST_RETRY;
+    loop {
+        let changed = inner.notices.rewired(way).notified();
+        tokio::pin!(changed);
+        let (service, values, language) = match inner.chat_bot(way).await {
+            Ok(Some(bot)) => bot,
+            Ok(None) => {
+                changed.await;
+                continue;
+            }
+            Err(error) => {
+                log("could not use a bot of a chat", &error);
+                // A token the vault no longer opens has to be typed again.
+                if matches!(error, CoreError::Crypto) {
+                    inner.way_fails(way, Some(ChatError::Refused));
+                }
+                tokio::select! {
+                    () = &mut changed => {}
+                    () = sleep(LONGEST_RETRY) => {}
+                }
+                continue;
+            }
+        };
+        let opened = tokio::select! {
+            () = &mut changed => continue,
+            opened = inner.open_line(&service, &values) => opened,
+        };
+        let failed = match opened {
+            Ok(line) => {
+                inner.way_fails(way, None);
+                wait = FIRST_RETRY;
+                let heard = inner.hear_line(line, &service, language);
+                tokio::select! {
+                    () = &mut changed => continue,
+                    error = heard => error,
+                }
+            }
+            Err(error) => error,
+        };
+        if failed != ChatError::Reopen {
+            inner.way_fails(way, Some(failed));
+        }
+        tokio::select! {
+            () = &mut changed => {}
+            () = sleep(wait) => {}
+        }
+        wait = (wait * 2).min(LONGEST_RETRY);
     }
 }
 
@@ -107,7 +160,11 @@ fn asks_to_see(said: &Said) -> bool {
 fn message_id(way: NoticeWay, key: &str) -> Result<MessageId, CoreError> {
     let id = match way {
         NoticeWay::Telegram => format!("telegram-{key}"),
-        _ => format!("whatsapp-{}", hex(&Sha256::digest(key.as_bytes())[..16])),
+        _ => format!(
+            "{}-{}",
+            way.as_str(),
+            hex(&Sha256::digest(key.as_bytes())[..16])
+        ),
     };
     id.parse()
         .map_err(|_| CoreError::Invalid("this message cannot be used"))
@@ -138,12 +195,30 @@ struct Written {
 }
 
 impl Inner {
-    fn telegram_fails(&self, error: Option<ChatError>) {
+    fn way_fails(&self, way: NoticeWay, error: Option<ChatError>) {
         let error = error.map(|error| match error {
-            ChatError::Refused => ConnectorError::Refused,
+            ChatError::Refused | ChatError::BadToken => ConnectorError::Refused,
             _ => ConnectorError::Offline,
         });
-        self.chats().set_error(NoticeWay::Telegram, error);
+        self.chats().set_error(way, error);
+    }
+
+    /// Does what a line says, one thing at a time, until it breaks.
+    async fn hear_line(
+        self: &Arc<Self>,
+        mut line: Line,
+        service: &Service,
+        language: Language,
+    ) -> ChatError {
+        loop {
+            let said = match line.next().await {
+                Ok(said) => said,
+                Err(error) => return error,
+            };
+            if let Err(error) = self.hear(service, language, said).await {
+                log("could not do what a chat asked", &error);
+            }
+        }
     }
 
     /// Says something of ours in a chat.
@@ -161,8 +236,18 @@ impl Inner {
         said: Inbound,
     ) -> Result<(), CoreError> {
         let way = service.way();
-        let Some(chat) = self.store.chat_at(way, said.chat.clone()).await? else {
-            return self.tie(service, language, said).await;
+        // In a channel or a thread, who writes is known by who they are there, and a stranger is
+        // nobody. A code is only typed in one's own chat.
+        let chat = if said.shared {
+            self.store.chat_of_user(way, said.user.clone()).await?
+        } else {
+            self.store.chat_at(way, said.chat.clone()).await?
+        };
+        let Some(chat) = chat else {
+            return match said.shared {
+                true => Ok(()),
+                false => self.tie(service, language, said).await,
+            };
         };
         let heard = &self.notices.heard;
         if chat.user != said.user
@@ -186,6 +271,7 @@ impl Inner {
         self.store
             .heard_chat(way, chat.person.clone(), chat.heard_at)
             .await?;
+        let chat = self.where_said(service, chat, &said).await;
         let asked_to_see = closed && asks_to_see(&said.said);
         if !asked_to_see {
             self.take(service, &chat, role, &said).await?;
@@ -195,6 +281,38 @@ impl Inner {
             self.show_requests(service, &chat).await?;
         }
         Ok(())
+    }
+
+    /// The chat of a person as it is where they wrote: in a channel, the place that answers.
+    async fn where_said(&self, service: &Service, chat: Chat, said: &Inbound) -> Chat {
+        if !said.shared {
+            return chat;
+        }
+        let title = match &said.said {
+            Said::Text(text) => text.as_str(),
+            Said::File(file) => file.caption.as_str(),
+            // A button is pressed where its message is.
+            Said::Press { .. } => {
+                return Chat {
+                    chat: said.chat.clone(),
+                    fresh: false,
+                    ..chat
+                };
+            }
+        };
+        let message_id = said.message_id.as_deref();
+        let place = match service.place(&said.chat, message_id, title).await {
+            Ok(place) => place,
+            Err(error) => {
+                log("could not open a place to answer in a chat", &error);
+                said.chat.clone()
+            }
+        };
+        Chat {
+            chat: place,
+            fresh: false,
+            ..chat
+        }
     }
 
     /// Ties a chat to whoever's code is typed in it.
@@ -245,6 +363,7 @@ impl Inner {
         }
         if let Said::Text(typed) = &said.said
             && !said.forwarded
+            && !said.shared
             && typed.starts_with('/')
         {
             return self.command(service, chat, role, typed).await;
@@ -254,6 +373,17 @@ impl Inner {
             return Ok(());
         }
         let target = self.target(chat, said.replied.clone()).await?;
+        // A place may hold a conversation of another person, which this one may not see.
+        if let Target::Going(id) = &target
+            && said.shared
+        {
+            let thing = Named::Conversation(id.clone());
+            let person = vec![chat.person.clone()];
+            if self.store.seeing(thing, person).await?.is_empty() {
+                self.say(service, &chat.chat, words.no_conversation).await;
+                return Ok(());
+            }
+        }
         let id = message_id(chat.way, &said.key)?;
         let (text, voice) = match &said.said {
             Said::Text(text) => (text.clone(), false),
@@ -468,8 +598,10 @@ impl Inner {
         let conversation_id = target.id().clone();
         let settling = self.notices.settling.lock().await;
         // Before it is sent, so that no answer comes first.
+        let place = said.shared.then(|| chat.chat.clone());
+        let id_waited = conversation_id.clone();
         self.store
-            .await_answer(way, person.clone(), conversation_id.clone(), voice)
+            .await_answer(way, person.clone(), id_waited, voice, place)
             .await?;
         self.devices.spoke(conversation_id.clone(), None);
         let request = Request {

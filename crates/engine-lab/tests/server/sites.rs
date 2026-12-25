@@ -1,8 +1,10 @@
 //! A bot signing in for the person through the whole server: the person writes the password in
 //! the form of the request, it goes to the page, and nothing the bot or a tab gets says it.
 
+use engine_lab::install_fake;
+
 use super::{
-    browser::{asked_to_open, with_site},
+    browser::{opened, with_site, with_site_set},
     *,
 };
 
@@ -33,23 +35,21 @@ impl Tab {
     }
 }
 
+/// Has the bot try to sign in to the page it opened, and returns what it asks of the person.
+async fn asked_to_sign_in(tab: &mut Tab, conversation: &str) -> Result<Value> {
+    tab.done(send(conversation, "tool site_sign_in {}")).await?;
+    let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "signIn";
+    let workspace = tab.workspace_where(asked).await?;
+    Ok(workspace["requests"][0]["approval"]["id"].clone())
+}
+
 #[tokio::test]
 async fn a_password_goes_to_the_page_and_nowhere_else() -> Result<()> {
     let (running, _site, url) = with_site(PAGE).await?;
     let mut tab = running.tab().await?;
 
-    let (agent, conversation, workspace) = asked_to_open(&mut tab, &url).await?;
-    let opening = workspace["requests"][0]["approval"]["id"].clone();
-    tab.done(json!({"type": "answer", "approvalId": opening, "answer": "once"}))
-        .await?;
-    tab.until(|told| told["activities"][0]["state"] == "done")
-        .await?;
-
-    tab.done(send(&conversation, "tool site_sign_in {}"))
-        .await?;
-    let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "signIn";
-    let workspace = tab.workspace_where(asked).await?;
-    let request = workspace["requests"][0]["approval"]["id"].clone();
+    let (agent, conversation, _) = opened(&mut tab, &url).await?;
+    let request = asked_to_sign_in(&mut tab, &conversation).await?;
 
     // A yes alone, from anywhere, writes nothing.
     for answer in ["once", "always"] {
@@ -81,6 +81,43 @@ async fn a_password_goes_to_the_page_and_nowhere_else() -> Result<()> {
     );
     let frames = tab.done(send(&conversation, &again)).await?;
     let told = tab.told(frames, "Filled in and sent.").await?;
+    assert!(!told.contains("s3cr"), "{told}");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_password_vault_fills_only_on_the_site_its_item_names() -> Result<()> {
+    let programs = tempfile::tempdir()?;
+    let fake = Path::new(env!("CARGO_BIN_EXE_fake-vault"));
+    install_fake(fake, programs.path(), "op")?;
+    let items = programs.path().join("items.json");
+    let of = |url: &str| json!([{"url": url, "user": "ana", "password": PASSWORD}]).to_string();
+    fs::write(&items, of("https://other.example.com"))?;
+    let folder = programs.path().to_owned();
+    let (running, _site, url) =
+        with_site_set(PAGE, |config| config.vault_programs = Some(folder)).await?;
+    let mut tab = running.tab().await?;
+    let (agent, conversation, _) = opened(&mut tab, &url).await?;
+    let register = json!({
+        "type": "register", "provider": "onepassword", "values": {"token": "ops_good"},
+        "house": false, "agents": [agent], "language": "en",
+    });
+    tab.done(register).await?;
+
+    // The only item is of another site: the person is asked, as without a vault.
+    let request = asked_to_sign_in(&mut tab, &conversation).await?;
+    tab.done(json!({"type": "answer", "approvalId": request, "answer": "refuse"}))
+        .await?;
+    tab.until(|told| told["activities"][0]["state"] == "done")
+        .await?;
+
+    // One of this site is written without asking, and nobody is told what it is.
+    fs::write(&items, of(&url))?;
+    let frames = tab
+        .done(send(&conversation, "tool site_sign_in {}"))
+        .await?;
+    let told = tab.told(frames, "signed in as ana").await?;
     assert!(!told.contains("s3cr"), "{told}");
     running.server.shutdown().await;
     Ok(())

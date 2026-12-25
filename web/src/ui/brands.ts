@@ -21,6 +21,8 @@ const HOSTS: Record<string, string> = {
   'cloudflare.com': 'cloudflare',
   'deepseek.com': 'deepseek',
   'digitalocean.com': 'digitalocean',
+  'discord.com': 'discord',
+  'drivemcp.googleapis.com': 'google-drive',
   'generativelanguage.googleapis.com': 'gemini',
   'github.com': 'github',
   'githubcopilot.com': 'github',
@@ -29,6 +31,7 @@ const HOSTS: Record<string, string> = {
   'moonshot.ai': 'kimi',
   'openai.com': 'openai',
   'openrouter.ai': 'openrouter',
+  'slack.com': 'slack',
 }
 
 /** The mark of a program, of a tool or of a service the program knows. */

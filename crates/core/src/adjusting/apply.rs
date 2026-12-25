@@ -44,10 +44,12 @@ const APP_CLOSED: CoreError =
     CoreError::Invalid("this is of the device: it only changes with the app open on it");
 const EVERY_DAY: [u8; 7] = [1, 2, 3, 4, 5, 6, 7];
 /// The ways and the kinds of notice, as `which` writes them.
-pub(super) const WAYS: [(&str, NoticeWay); 3] = [
+pub(super) const WAYS: [(&str, NoticeWay); 5] = [
     ("push", NoticeWay::Push),
     ("telegram", NoticeWay::Telegram),
     ("whatsapp", NoticeWay::Whatsapp),
+    ("slack", NoticeWay::Slack),
+    ("discord", NoticeWay::Discord),
 ];
 pub(super) const KINDS: [&str; 5] = ["requests", "answers", "routines", "spending", "reminders"];
 
@@ -74,8 +76,8 @@ fn notice(target: Option<&str>) -> Result<(NoticeWay, &str), CoreError> {
         KINDS.contains(&kind).then_some((*way, kind))
     });
     found.ok_or(CoreError::Invalid(
-        "say which notice: push, telegram or whatsapp, then a dot and requests, answers, routines, \
-         spending or reminders",
+        "say which notice: push, telegram, whatsapp, slack or discord, then a dot and requests, \
+         answers, routines, spending or reminders",
     ))
 }
 
@@ -140,12 +142,7 @@ impl Inner {
     ) -> Result<(NoticeWay, &'a str, NoticeKinds), CoreError> {
         let (way, kind) = notice(target)?;
         let preferences = self.store.notice_preferences().await?;
-        let kinds = match way {
-            NoticeWay::Push => preferences.push,
-            NoticeWay::Telegram => preferences.telegram,
-            NoticeWay::Whatsapp => preferences.whatsapp,
-        };
-        Ok((way, kind, kinds))
+        Ok((way, kind, preferences.of(way)))
     }
 
     /// What a setting is now.

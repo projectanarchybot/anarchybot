@@ -7,15 +7,17 @@ use std::{
     time::Instant,
 };
 
-use anarchy_store::{BrowserId, Connector, ConnectorError, ConnectorId, StoreError};
+use anarchy_store::{BrowserId, Connector, ConnectorError, ConnectorId, PersonId, StoreError};
 use anarchy_tools::{
-    Address, AuthServer, Client, Oauth, OauthError, Pkce, Reach, authorize_url, decode_query,
-    random_token,
+    Address, Asked, AuthServer, Client, Granted, Oauth, OauthError, Pkce, Protected, Reach,
+    authorize_url, decode_query, random_token,
 };
 
 use crate::{
-    Core, CoreError, Event, Inner,
+    Core, CoreError, Event, Inner, catalogue,
+    google::Part,
     logins::{Login, Tokens},
+    registrations::Provider,
     vault::Secret,
 };
 
@@ -82,9 +84,35 @@ impl Returned {
     }
 }
 
+/// What a sign-in is for.
+pub(crate) enum Target {
+    Connector(ConnectorId),
+    /// An app of this program that uses a part of Google, for one person.
+    App {
+        part: Part,
+        person: PersonId,
+    },
+}
+
+/// A sign-in about to be waited for.
+pub(crate) struct Leaving<'a> {
+    pub(crate) target: Target,
+    pub(crate) browser: BrowserId,
+    /// Where the browser comes back.
+    pub(crate) redirect: String,
+    /// What the tokens go to: a connector, or where they are changed.
+    pub(crate) address: String,
+    pub(crate) found: Protected,
+    pub(crate) client: Client,
+    /// Where the client was registered by this program to send the browser back.
+    pub(crate) registered_for: Option<String>,
+    /// What the service takes besides the standard.
+    pub(crate) extra: &'a [(&'a str, &'a str)],
+}
+
 /// A sign-in the person has begun.
 pub(crate) struct Flow {
-    connector_id: ConnectorId,
+    target: Target,
     browser: BrowserId,
     nonce: String,
     verifier: String,
@@ -115,6 +143,82 @@ impl Inner {
         let lasts = self.connectors.sign_in_lasts;
         flows.retain(|_, flow| flow.since.elapsed() < lasts);
         flows
+    }
+
+    /// Keeps a sign-in waiting for the browser to come back, and says where it goes.
+    pub(crate) fn await_browser(&self, leaving: Leaving<'_>) -> Result<SignInStep, CoreError> {
+        let Leaving {
+            target,
+            browser,
+            redirect,
+            address,
+            found,
+            client,
+            registered_for,
+            extra,
+        } = leaving;
+        let pkce = Pkce::new().map_err(failed)?;
+        let state = random_token().map_err(failed)?;
+        let nonce = random_token().map_err(failed)?;
+        let asked = Asked {
+            resource: &found.resource,
+            scope: found.scope.as_deref(),
+            extra,
+        };
+        let url = authorize_url(&found.server, &client.id, &redirect, asked, &state, &pkce);
+        let host = Address::parse(&found.server.authorization_endpoint)
+            .map(|endpoint| endpoint.host().to_owned())
+            .map_err(|_| CoreError::Invalid("this address cannot be used"))?;
+        let flow = Flow {
+            target,
+            browser,
+            nonce,
+            verifier: pkce.verifier,
+            redirect,
+            url,
+            login: Login {
+                address,
+                resource: found.resource,
+                server: found.server,
+                client,
+                redirect: registered_for,
+                tokens: None,
+                lost: false,
+            },
+            since: Instant::now(),
+        };
+        let mut flows = self.flows();
+        if flows.len() >= MOST {
+            let oldest = flows.iter().min_by_key(|(_, flow)| flow.since);
+            if let Some(oldest) = oldest.map(|(state, _)| state.clone()) {
+                flows.remove(&oldest);
+            }
+        }
+        flows.insert(state.clone(), flow);
+        Ok(SignInStep::Visit { state, host })
+    }
+
+    /// Changes the code a browser came back with for the tokens.
+    async fn exchanged(
+        &self,
+        login: &Login,
+        code: &str,
+        verifier: &str,
+        redirect: &str,
+    ) -> Result<Granted, CoreError> {
+        let address = crate::connectors::address(&login.address)?;
+        let oauth = Oauth::new(self.connectors.guarded.clone(), address);
+        oauth
+            .exchange(
+                &login.server,
+                &login.client,
+                code,
+                verifier,
+                redirect,
+                &login.resource,
+            )
+            .await
+            .map_err(failed)
     }
 
     pub(crate) async fn connector(&self, id: &ConnectorId) -> Result<Connector, CoreError> {
@@ -154,68 +258,57 @@ impl Core {
         if connector.key.is_some() {
             return Err(CoreError::Invalid("this connector takes a key"));
         }
-        let address = crate::connectors::address(&connector.address)?;
-        let oauth = Oauth::new(inner.connectors.guarded.clone(), address.clone());
-        let link = inner.link_of(&connector).await?;
-        // A list was asked for without a token when it was added; one that is off is asked now.
-        if link.server.challenge().is_none() {
-            let _ = link.server.tools().await;
-        }
-        let challenge = link.server.challenge();
-        let found = oauth.discover(challenge.as_ref()).await.map_err(failed)?;
         let redirect = format!("{origin}{RETURN_PATH}");
         let id = connector.id.clone();
-        let kept = inner.held(&id, &connector.address).await;
-        let kept = kept.login.lock().await.clone();
-        let chosen = match typed {
-            Some(typed) => Some((client_of(typed)?, None)),
-            None => choose(&oauth, &found.server, kept, origin, &redirect).await?,
+        // A service whose client the house registered signs in where it documents, with it.
+        let service = connector.service.as_deref().and_then(catalogue::service);
+        let registered = service.and_then(|service| {
+            let provider = Provider::parse(service.registration.as_deref()?)?;
+            Some((provider, service.scopes.clone()))
+        });
+        let (found, chosen) = match registered {
+            Some((provider, scope)) => {
+                let found = Protected {
+                    resource: connector.address.clone(),
+                    server: inner.sign_in_server(provider)?,
+                    scope,
+                };
+                let client = inner.registered_client(provider).await?;
+                (found, Some((client, None)))
+            }
+            None => {
+                let address = crate::connectors::address(&connector.address)?;
+                let oauth = Oauth::new(inner.connectors.guarded.clone(), address);
+                let link = inner.link_of(&connector).await?;
+                // A list was asked for without a token when it was added; one that is off is
+                // asked now.
+                if link.server.challenge().is_none() {
+                    let _ = link.server.tools().await;
+                }
+                let challenge = link.server.challenge();
+                let found = oauth.discover(challenge.as_ref()).await.map_err(failed)?;
+                let kept = inner.held(&id, &connector.address).await;
+                let kept = kept.login.lock().await.clone();
+                let chosen = match typed {
+                    Some(typed) => Some((client_of(typed)?, None)),
+                    None => choose(&oauth, &found.server, kept, origin, &redirect).await?,
+                };
+                (found, chosen)
+            }
         };
         let Some((client, registered_for)) = chosen else {
             return Ok(SignInStep::NeedsClient { redirect });
         };
-        let pkce = Pkce::new().map_err(failed)?;
-        let state = random_token().map_err(failed)?;
-        let nonce = random_token().map_err(failed)?;
-        let url = authorize_url(
-            &found.server,
-            &client.id,
-            &redirect,
-            &found.resource,
-            found.scope.as_deref(),
-            &state,
-            &pkce,
-        );
-        let host = Address::parse(&found.server.authorization_endpoint)
-            .map(|endpoint| endpoint.host().to_owned())
-            .map_err(|_| CoreError::Invalid("this address cannot be used"))?;
-        let flow = Flow {
-            connector_id: id,
+        inner.await_browser(Leaving {
+            target: Target::Connector(id),
             browser,
-            nonce,
-            verifier: pkce.verifier,
             redirect,
-            url,
-            login: Login {
-                address: connector.address,
-                resource: found.resource,
-                server: found.server,
-                client,
-                redirect: registered_for,
-                tokens: None,
-                lost: false,
-            },
-            since: Instant::now(),
-        };
-        let mut flows = inner.flows();
-        if flows.len() >= MOST {
-            let oldest = flows.iter().min_by_key(|(_, flow)| flow.since);
-            if let Some(oldest) = oldest.map(|(state, _)| state.clone()) {
-                flows.remove(&oldest);
-            }
-        }
-        flows.insert(state.clone(), flow);
-        Ok(SignInStep::Visit { state, host })
+            address: connector.address,
+            found,
+            client,
+            registered_for,
+            extra: inner.extra_asked(service),
+        })
     }
 
     /// Where to send the browser that began this, and the value it has to bring back.
@@ -269,24 +362,22 @@ impl Core {
             .code
             .filter(|_| !returned.refused)
             .ok_or(CoreError::NotSignedIn)?;
-        let connector = inner.connector(&flow.connector_id).await?;
+        let id = match flow.target {
+            Target::Connector(id) => id,
+            Target::App { part, person } => {
+                let granted = inner.exchanged(&login, &code, &flow.verifier, &flow.redirect);
+                let granted = granted.await?;
+                return inner
+                    .signed_in_to_google(part, person, login, granted)
+                    .await;
+            }
+        };
+        let connector = inner.connector(&id).await?;
         if connector.address != login.address {
             return Err(GONE);
         }
-        let address = crate::connectors::address(&login.address)?;
-        let granted = Oauth::new(inner.connectors.guarded.clone(), address)
-            .exchange(
-                &login.server,
-                &login.client,
-                &code,
-                &flow.verifier,
-                &flow.redirect,
-                &login.resource,
-            )
-            .await
-            .map_err(failed)?;
-        login.tokens = Some(Tokens::new(granted, None));
-        let id = connector.id.clone();
+        let granted = inner.exchanged(&login, &code, &flow.verifier, &flow.redirect);
+        login.tokens = Some(Tokens::new(granted.await?, None));
         let held = inner.held(&id, &connector.address).await;
         {
             let mut kept = held.login.lock().await;
@@ -400,7 +491,7 @@ fn client_of(typed: TypedClient) -> Result<Client, CoreError> {
     })
 }
 
-fn failed(error: OauthError) -> CoreError {
+pub(crate) fn failed(error: OauthError) -> CoreError {
     match error {
         OauthError::Unreachable => CoreError::Offline,
         OauthError::Refused => CoreError::NotSignedIn,

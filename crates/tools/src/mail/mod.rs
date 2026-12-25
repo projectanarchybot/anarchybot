@@ -49,8 +49,7 @@ pub enum MailError {
     Unsure,
 }
 
-/// How an account proves who it is. A password of an app today; a token of OAuth is another of
-/// these.
+/// How an account proves who it is: a password of an app, or a token of OAuth.
 pub trait SignIn: Send + Sync {
     /// The mechanism to use among those the server `offers`, in upper case, and what is answered
     /// to each thing it asks, encoded.
@@ -73,5 +72,23 @@ impl SignIn for Password<'_> {
         }
         let both = Zeroizing::new(format!("\0{}\0{}", self.user, self.password));
         ("PLAIN", vec![encoded(&both)])
+    }
+}
+
+/// A name and a token of OAuth its service gave for it.
+#[derive(Debug, Clone, Copy)]
+pub struct Token<'a> {
+    pub user: &'a str,
+    pub token: &'a str,
+}
+
+impl SignIn for Token<'_> {
+    fn answers(&self, _offers: &str) -> (&'static str, Vec<Zeroizing<String>>) {
+        let both = Zeroizing::new(format!(
+            "user={}\x01auth=Bearer {}\x01\x01",
+            self.user, self.token
+        ));
+        let encoded = Zeroizing::new(STANDARD.encode(both.as_bytes()));
+        ("XOAUTH2", vec![encoded])
     }
 }

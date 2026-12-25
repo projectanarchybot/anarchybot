@@ -26,6 +26,8 @@ pub struct CalendarSource {
     /// Empty when nobody signs in.
     pub user: String,
     pub password: Option<Sealed>,
+    /// It signs in with the person's Google login.
+    pub google: bool,
     pub mark: Option<String>,
     pub through: Option<i64>,
     pub error: Option<SourceError>,
@@ -67,7 +69,7 @@ pub struct CalendarSync {
 }
 
 const SOURCE: &str = "SELECT id, person_id, kind, name, host, address_nonce, address, user,
-    password_nonce, password, mark, through, error FROM calendar_sources";
+    password_nonce, password, mark, through, error, google FROM calendar_sources";
 
 /// The events kept of the calendars of one person. A macro, so that [`BETWEEN`] is built of it.
 macro_rules! kept_events {
@@ -93,8 +95,8 @@ impl Store {
     pub async fn add_calendar(&self, source: CalendarSource) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "INSERT INTO calendar_sources (id, person_id, kind, name, host,
-                    address_nonce, address, user, password_nonce, password)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
+                    address_nonce, address, user, password_nonce, password, google)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
             let password = source.password.as_ref();
             connection.execute(
                 sql,
@@ -109,6 +111,7 @@ impl Store {
                     source.user,
                     password.map(|sealed| &sealed.nonce),
                     password.map(|sealed| &sealed.value),
+                    source.google,
                 ],
             )?;
             Ok(())
@@ -371,6 +374,7 @@ fn source_of(row: &Row<'_>) -> rusqlite::Result<CalendarSource> {
         mark: row.get(10)?,
         through: row.get(11)?,
         error: row.get(12)?,
+        google: row.get(13)?,
     })
 }
 

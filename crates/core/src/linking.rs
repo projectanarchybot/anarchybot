@@ -8,6 +8,7 @@ use crate::{
     Core, CoreError, Event, Inner,
     catalogue::{self, Enters, Service},
     connectors::Whose,
+    registrations::Provider,
     signin::SignInStep,
 };
 
@@ -80,8 +81,24 @@ impl Core {
             ));
         }
         let service = catalogue::service(key).ok_or(StoreError::NotFound("service"))?;
-        if service.enters == Enters::Key {
-            return Err(CoreError::Invalid("this service takes a key"));
+        match service.enters {
+            Enters::Browser | Enters::Open => {}
+            Enters::App if house => {
+                return Err(CoreError::Invalid("an account of an app is a person's own"));
+            }
+            Enters::App => {
+                return self
+                    .link_google_app(service, by.person, browser, origin)
+                    .await;
+            }
+            Enters::Key => return Err(CoreError::Invalid("this service takes a key")),
+            Enters::Parts | Enters::Chat | Enters::Vault => {
+                return Err(CoreError::Invalid("this service is not linked so"));
+            }
+        }
+        // Nothing is made before what the service asks to be registered is there.
+        if let Some(provider) = service.registration.as_deref().and_then(Provider::parse) {
+            self.inner.registered_client(provider).await?;
         }
         let owner = (!house).then(|| by.person.clone());
         let connectors = self.inner.store.connectors().await?;
@@ -184,11 +201,8 @@ impl Core {
         levels: Vec<(AgentId, Option<ServiceLevel>)>,
     ) -> Result<(), CoreError> {
         by.check(&self.inner.connector(&id).await?)?;
-        let team = self.inner.team_of(Some(by.person.clone())).await?;
-        let theirs = |bot: &AgentId| team.iter().any(|one| one.id == *bot && !one.removed);
-        if !levels.iter().all(|(bot, _)| theirs(bot)) {
-            return Err(StoreError::NotFound("agent").into());
-        }
+        let bots: Vec<AgentId> = levels.iter().map(|(bot, _)| bot.clone()).collect();
+        self.inner.check_bots(by.person, &bots).await?;
         self.inner.store.set_levels(id, levels).await?;
         self.inner.tell(Event::Connectors);
         self.inner.tell(Event::Workspace);
