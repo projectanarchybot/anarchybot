@@ -10,6 +10,7 @@ use engine_lab::{Browser, percentile, wire_profile};
 use rusqlite::Connection;
 use serde_json::json;
 use tokio::{
+    sync::watch,
     task::JoinSet,
     time::{sleep, timeout, timeout_at},
 };
@@ -27,6 +28,10 @@ const PATIENCE: Duration = Duration::from_secs(30);
 const GROWTH: u64 = 100 << 20;
 
 pub(crate) async fn run(limit: Duration) -> Result<()> {
+    // What the server itself finds slow is said, which tells it apart from the pages' own reading.
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::WARN)
+        .init();
     let folder = tempfile::tempdir()?;
     let server = Server::start(super::config(folder.path())?).await?;
     let mut owner = Browser::open(&server).await?;
@@ -39,20 +44,18 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
             json!({"type": "createAgent", "agentId": format!("bot{bot}"), "profile": profile});
         owner.done(command).await?;
     }
-    let pages = open_pages(&mut owner).await?;
+    let (start, begun) = watch::channel(None);
+    let mut asking = open_pages(&mut owner, &begun).await?;
 
     let started = Instant::now();
     let end = started + LASTING;
+    start.send_replace(Some(started));
     let mut bots = JoinSet::new();
     for bot in 0..BOTS {
         bots.spawn(answering(owner.again().await?, bot, end));
     }
     // It would be closed for not reading.
     drop(owner);
-    let mut asking = JoinSet::new();
-    for page in pages {
-        asking.spawn(using(page, started));
-    }
     sleep(LASTING / 2).await;
     let halfway = resident();
     let mut waits = Vec::new();
@@ -99,31 +102,48 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
     Ok(())
 }
 
-/// The pages of everybody: those of the owner and of each person invited.
-async fn open_pages(owner: &mut Browser) -> Result<Vec<Browser>> {
-    let mut people = vec![owner.again().await?];
-    for person in 1..PEOPLE {
-        let name = format!("Person{person}");
-        let invite = json!({"type": "invite", "label": name, "role": "member"});
-        let link = owner.done(invite).await?;
-        let token = link["link"]
-            .as_str()
-            .and_then(|link| link.split_once("/#invite="));
-        let token = token.context("no token in the link")?.1;
-        people.push(owner.invited(token, &name).await?);
-    }
-    let mut pages = Vec::with_capacity(PEOPLE * PAGES_EACH);
-    for person in people {
+type Waits = Result<Vec<(Duration, Duration)>>;
+
+/// The pages of everybody: those of the owner and of each person invited. Each reads from the
+/// moment it is open, as a page does: one left unread would have all of it to go through first.
+async fn open_pages(
+    owner: &mut Browser,
+    begun: &watch::Receiver<Option<Instant>>,
+) -> Result<JoinSet<Waits>> {
+    let mut pages = JoinSet::new();
+    for person in 0..PEOPLE {
+        let first = if person == 0 {
+            owner.again().await?
+        } else {
+            let name = format!("Person{person}");
+            let invite = json!({"type": "invite", "label": name, "role": "member"});
+            let link = owner.done(invite).await?;
+            let token = link["link"]
+                .as_str()
+                .and_then(|link| link.split_once("/#invite="));
+            owner
+                .invited(token.context("no token in the link")?.1, &name)
+                .await?
+        };
         for _ in 1..PAGES_EACH {
-            pages.push(person.again().await?);
+            pages.spawn(using(first.again().await?, begun.clone()));
         }
-        pages.push(person);
+        pages.spawn(using(first, begun.clone()));
     }
     Ok(pages)
 }
 
 /// Asks one small thing a second, reading all the time, and returns when and how long each took.
-async fn using(mut page: Browser, started: Instant) -> Result<Vec<(Duration, Duration)>> {
+async fn using(mut page: Browser, mut begun: watch::Receiver<Option<Instant>>) -> Waits {
+    let started = loop {
+        if let Some(started) = *begun.borrow_and_update() {
+            break started;
+        }
+        tokio::select! {
+            changed = begun.changed() => changed?,
+            frame = page.frame() => drop(frame?),
+        }
+    };
     let mut waits = Vec::new();
     while started.elapsed() < LASTING {
         let asked = Instant::now();
