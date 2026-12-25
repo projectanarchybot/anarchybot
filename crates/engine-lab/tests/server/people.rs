@@ -49,7 +49,7 @@ impl Running {
         &self,
         owner: &mut Tab,
         group: &str,
-    ) -> Result<(String, Tab, Value)> {
+    ) -> Result<(String, Tab, Vec<Value>)> {
         let cookie = self.guest(owner, group).await?;
         let mut rui = self.connect_as(&cookie).await?;
         rui.say(json!({"type": "start", "open": [{"id": group}]}))
