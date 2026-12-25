@@ -26,7 +26,7 @@
   }
 </script>
 
-<section class="flex flex-col gap-3 rounded-[22px] bg-card p-4 ring-1 ring-line ring-inset" aria-label={paid}>
+<section class="flex max-w-105 flex-col gap-3 rounded-[22px] bg-card p-4 ring-1 ring-line ring-inset" aria-label={paid}>
   <header class="flex items-center gap-3">
     <Bot agent={app.agent(receipt.agentId)} size={40} state="done" />
     <div class="min-w-0 flex-1">
@@ -37,11 +37,11 @@
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
   {#if app.participates}
     <div class="flex flex-wrap items-center gap-2">
-      <Button class="h-10 px-4.5 max-mid:h-11" onclick={() => (location.hash = browserHref(conversationId))}>{t.payAlone.view}</Button>
+      <Button class="h-11 flex-1 px-4" onclick={() => (location.hash = browserHref(conversationId))}>{t.payAlone.view}</Button>
       {#if stopped}
-        <p class="text-13 text-muted" role="status">{t.payAlone.off}</p>
+        <p class="flex-1 text-13 text-muted" role="status">{t.payAlone.off}</p>
       {:else}
-        <Button look="quiet" class="h-10 px-4.5 max-mid:h-11" inert={asking.busy} onclick={() => void stop()}>{t.payAlone.stop}</Button>
+        <Button look="quiet" class="h-11 flex-1 px-4" inert={asking.busy} onclick={() => void stop()}>{t.payAlone.stop}</Button>
       {/if}
     </div>
   {/if}

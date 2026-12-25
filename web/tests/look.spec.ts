@@ -657,7 +657,10 @@ function trustScreens(): Screen[] {
 /** Paying alone, as its drawing has it: the row off and on, its dialog and what comes after a purchase. */
 function payingScreens(): Screen[] {
   const path = '/?scene=paid#/agentes/rui'
-  const row = async (page: Page) => trustCard(page).getByRole('heading').scrollIntoViewIfNeeded()
+  const row = async (page: Page) => {
+    await expect(trustCard(page).getByText('Desligado. Pagar é sempre com você')).toBeVisible()
+    await trustCard(page).getByText('Pagar sozinho', { exact: true }).scrollIntoViewIfNeeded()
+  }
   const on = async (page: Page) => {
     await row(page)
     await fillPaying(page)
