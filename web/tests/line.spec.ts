@@ -80,6 +80,9 @@ for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     await open(page, drawing)
     await expect(foot(page).first()).toContainText('Depois, Trabalho')
+    // As in the drawing, no name at the foot of the menu is cut.
+    const cut = await foot(page).locator('.truncate').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).map((one) => one.textContent))
+    expect(cut).toEqual([])
     await page.screenshot({ path: `shots/limits-line-menu-${theme}.png` })
 
     await foot(page).first().click()

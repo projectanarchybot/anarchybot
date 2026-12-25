@@ -55,8 +55,9 @@
       {#each rings as ring (ring.engine)}
         {const name = $derived(nameOf(ring.account))}
         {const then = $derived(nextOf(app.limits ?? [], ring.engine))}
-        <li class="min-w-0 flex-1">
-          <button type="button" class="finger flex min-h-11 w-full items-center gap-2 rounded-[14px] px-1.5 text-left" onclick={() => app.showLimits()}>
+        <!-- Each as wide as what it says, so that no name is cut while the other has room to spare. -->
+        <li class="min-w-0 flex-auto">
+          <button type="button" class="finger flex min-h-11 w-full items-center gap-1.5 rounded-[14px] px-1 text-left" onclick={() => app.showLimits()}>
             <BrandMark src={markOf(ring.engine)} size={24} />
             <span class="flex min-w-0 flex-col">
               <span class="flex text-13 leading-[18px] font-semibold tabular-nums">
@@ -65,7 +66,7 @@
                   <span class="flex items-center text-red-ink"><Icon name="clock" size={14} /><span class="sr-only">{t.limits.atLimit}</span></span>
                 {:else}
                   <!-- A colour that warns is a mark, not the ink: none reads well on every background. -->
-                  <span class="flex flex-none items-center gap-1">
+                  <span class="flex flex-none items-center gap-0.5">
                     {ring.left}%{#if ring.tone !== 'green'}<span class="size-1.5 rounded-full" style:background={BARS[ring.tone]} aria-hidden="true"></span>{/if}
                   </span>
                 {/if}
