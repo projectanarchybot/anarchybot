@@ -19,14 +19,14 @@ async function tabTo(page: Page, at: Locator) {
   await expect(at).toBeFocused()
 }
 
+// Axe goes over the card and its windows in the pictures of the screens: once more here would
+// only take the time of the flow.
 test('the name, what the bots call them and a colour are written at once and shown in the menu', async ({ page }) => {
   const problems = problemsOf(page)
   await page.goto('/?scene=still#/configuracoes')
   await expect(you(page)).toContainText('Qual é o seu nome?')
-  await faultless(page, problems)
 
   await you(page).getByRole('button', { name: 'Dizer' }).click()
-  await faultless(page, problems)
   await written(page).getByRole('textbox', { name: 'Seu nome' }).fill('Marina')
   await written(page).getByRole('textbox', { name: 'Como os bots chamam você' }).fill('Má')
   await written(page).getByRole('radio', { name: 'Violeta' }).check()
@@ -55,7 +55,6 @@ test('a photo is adjusted and put by keys alone, taken to the menu and taken awa
   const adjust = dialog(page, 'Ajustar foto')
   const piece = adjust.getByRole('button', { name: /^Pedaço da foto/ })
   await expect(piece).toBeFocused()
-  await faultless(page, problems)
   const nearer = adjust.getByRole('slider', { name: 'Aproximar ou afastar' })
   await piece.press('+')
   await piece.press('ArrowLeft')
