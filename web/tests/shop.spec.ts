@@ -12,8 +12,12 @@ const open = async (page: Page, path = '', scene = 'still') => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
 
-const accessible = async (page: Page) =>
-  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+const accessible = async (page: Page, only?: string) => {
+  const scan = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+  expect((await (only ? scan.include(only) : scan).analyze()).violations).toEqual([])
+}
+// The store behind a dialog, with all its cards, takes seconds to scan and is scanned by its own tests.
+const dialogAccessible = (page: Page) => accessible(page, 'dialog[open]')
 
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Buscar na loja' })
 // A linked one is read as linked before its name.
@@ -66,7 +70,7 @@ test('a service is linked, given to a bot and unlinked, from the keyboard', asyn
   const notion = dialog(page, 'Notion')
   await expect(notion).toContainText('Oficial, do próprio Notion')
   await expect(notion.getByRole('radio', { name: 'Só minha' })).toBeChecked()
-  await accessible(page)
+  await dialogAccessible(page)
 
   const opened = page.waitForEvent('popup')
   await notion.getByRole('button', { name: 'Ligar', exact: true }).click()
@@ -80,7 +84,7 @@ test('a service is linked, given to a bot and unlinked, from the keyboard', asyn
   await expect(notion).toHaveCount(0)
   await tile(page, 'Notion').click()
   await expect(notion.getByRole('combobox', { name: 'O que Nina pode fazer' })).toHaveValue('reads')
-  await accessible(page)
+  await dialogAccessible(page)
   await notion.getByRole('button', { name: 'Desligar' }).click()
   await expect(tile(page, 'Notion')).not.toContainText('Ligado')
   expect(problems).toEqual([])
@@ -99,7 +103,7 @@ test('an entry that ended says so and is entered again', async ({ page }) => {
   const todoist = dialog(page, 'Todoist')
   await expect(todoist).toContainText('Precisa entrar de novo')
   await expect(todoist).toContainText('O Todoist encerrou a sua entrada.')
-  await accessible(page)
+  await dialogAccessible(page)
   await todoist.getByRole('button', { name: 'Entrar de novo' }).click()
   await expect(todoist).toContainText('Termine de entrar no Todoist')
 })
