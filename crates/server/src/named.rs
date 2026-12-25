@@ -807,6 +807,7 @@ mod tests {
         "putAccount",
         "useAccount",
         "removeAccount",
+        "answerArrival",
         "putProvider",
         "removeProvider",
         "installTool",
