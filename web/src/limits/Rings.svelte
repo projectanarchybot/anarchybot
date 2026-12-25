@@ -50,7 +50,8 @@
 
 {#if low}
   {#if rings.length > 0}
-    <ul class="mb-1.5 flex w-full flex-none gap-1 rounded-[18px] bg-panel p-1">
+    <!-- Half of the panel: any more of it and the quiet line stops reading over the sea. -->
+    <ul class="mb-1.5 flex w-full flex-none gap-1 rounded-[18px] bg-panel/50 p-1">
       {#each rings as ring (ring.engine)}
         {const name = $derived(nameOf(ring.account))}
         {const then = $derived(nextOf(app.limits ?? [], ring.engine))}
