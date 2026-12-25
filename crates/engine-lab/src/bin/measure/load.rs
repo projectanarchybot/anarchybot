@@ -30,7 +30,7 @@ const GROWTH: u64 = 100 << 20;
 pub(crate) async fn run(limit: Duration) -> Result<()> {
     // What the server itself finds slow is said, which tells it apart from the pages' own reading.
     tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::WARN)
+        .with_max_level(tracing_subscriber::filter::LevelFilter::WARN)
         .init();
     let folder = tempfile::tempdir()?;
     let server = Server::start(super::config(folder.path())?).await?;
