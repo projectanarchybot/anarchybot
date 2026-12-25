@@ -173,8 +173,8 @@ const suggestionLoaded = appears('heading', 'Ivo sugere uma melhoria')
 
 const correctingFromAnswer = async (page: Page) => {
   await press(page, 'Lembrou de 2 coisas')
-  await press(page, 'Mais sobre Busca o Théo às 12:00 nas quintas')
-  await press(page, 'Corrigir')
+  await press(page, 'Corrigir ou esquecer: Busca o Théo às 12:00 nas quintas')
+  await page.getByRole('button', { name: 'Corrigir', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'O que é certo' })).toBeVisible()
 }
 

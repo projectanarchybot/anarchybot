@@ -98,13 +98,13 @@ test('what of the memory went with an answer is told in one line, and mended fro
   await expect(page.getByText('Você disse em 3 de março')).toBeVisible()
   await expect(page.getByText('Nina supôs, você não confirmou')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Mais sobre Busca o Théo às 12:00' }).click()
+  await page.getByRole('button', { name: 'Corrigir ou esquecer: Busca o Théo às 12:00' }).click()
   await page.getByRole('button', { name: 'Está certo' }).click()
   expect(await server.reply('confirmFact')).toMatchObject({ id: 'busca' })
   await server.reply('sources', { sources: memories })
 
-  await page.getByRole('button', { name: 'Mais sobre A oficina é a da Rua das Acácias' }).click()
-  await page.getByRole('button', { name: 'Esquecer' }).click()
+  await page.getByRole('button', { name: 'Corrigir ou esquecer: A oficina é a da Rua das Acácias' }).click()
+  await page.getByRole('button', { name: 'Esquecer', exact: true }).click()
   expect(await server.reply('removeMemoryNote')).toMatchObject({ id: 'oficina' })
   await page.getByRole('button', { name: 'Desfazer' }).click()
   expect(await server.reply('restoreFact')).toMatchObject({ id: 'oficina' })
