@@ -360,9 +360,13 @@ impl Store {
     ) -> Result<T, StoreError> {
         let readers = Arc::clone(&self.readers);
         asked::note();
-        tokio::task::spawn_blocking(move || readers.read(query))
-            .await
-            .map_err(|_| StoreError::Stopped)?
+        let turn = self.readers.turn().await?;
+        tokio::task::spawn_blocking(move || {
+            let _turn = turn;
+            readers.read(query)
+        })
+        .await
+        .map_err(|_| StoreError::Stopped)?
     }
 
     /// The first column of every row of a query that asks nothing.

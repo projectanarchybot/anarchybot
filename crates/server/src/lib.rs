@@ -32,6 +32,7 @@ mod hub;
 mod inside;
 mod kept;
 mod links;
+mod listeners;
 mod live_pages;
 mod lockout;
 mod meetings;
@@ -250,7 +251,7 @@ pub(crate) struct App {
     tasks: TaskTracker,
     stop: CancellationToken,
     /// Held while a workspace is read and handed over.
-    showing: Mutex<()>,
+    showing: Mutex<workspace::Showing>,
     ping_every: Duration,
     /// Where the database is, and where a new version is made ready.
     data: PathBuf,
@@ -320,8 +321,7 @@ impl Server {
         let (pulse, fell) = pulse::Pulse::read(&config.data);
         // Only now: what another server is making is its own.
         moving::clear_left_over(&config.data).context("could not clear the data")?;
-        let listener = TcpListener::bind((config.listen, config.port))
-            .await
+        let listener = listeners::listen(SocketAddr::new(config.listen, config.port))
             .with_context(|| format!("could not listen on port {}", config.port))?;
         let listening = listener.local_addr()?;
         let port = listening.port();
@@ -336,7 +336,6 @@ impl Server {
         let ports = match &config.https {
             Some(https) => Some(
                 https::bind(https)
-                    .await
                     .with_context(|| format!("could not listen on port {}", https.port))?,
             ),
             None => None,
