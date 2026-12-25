@@ -2,6 +2,7 @@
 package anarchy.app.screens
 
 import anarchy.app.MainActivity
+import anarchy.app.assistant.AssistService
 import anarchy.app.graph
 import anarchy.app.notify.Alive
 import anarchy.app.notify.Deliverer
@@ -16,8 +17,11 @@ import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import android.Manifest
 import android.app.KeyguardManager
+import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.service.voice.VoiceInteractionService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -34,8 +38,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import android.provider.Settings as SystemSettings
 
 @Composable
 fun SettingsScreen(
@@ -126,6 +132,7 @@ fun SettingsScreen(
                 }
                 Say(w.app_lockNote, size = LetterSizes.s13, color = colors.muted)
             }
+            AssistantCard(activity)
             CarCard(activity)
             ServerCards(activity, state, way)
             if (leaving) {
@@ -148,6 +155,28 @@ fun SettingsScreen(
                 Button(w.app_leave, { leaving = true }, Modifier.fillMaxWidth().testTag("leave"))
             }
         }
+    }
+}
+
+/** Whether the button of the assistant of the phone opens this app, chosen in a page of Android. */
+@Composable
+private fun AssistantCard(activity: MainActivity) {
+    val w = LocalWords.current
+    // Looked at again when the person comes back from the page of Android.
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val chosen =
+        remember(focused) {
+            VoiceInteractionService.isActiveService(activity, ComponentName(activity, AssistService::class.java))
+        }
+    Card {
+        Title(w.app_assistantTitle, size = LetterSizes.s16)
+        Say(if (chosen) w.app_assistantOn else w.app_assistantOff)
+        Say(w.app_assistantNote, size = LetterSizes.s13, color = LocalColors.current.muted)
+        Button(w.app_assistantChoose, {
+            // Not every phone has the page of the assistant by itself.
+            runCatching { activity.startActivity(Intent(SystemSettings.ACTION_VOICE_INPUT_SETTINGS)) }
+                .onFailure { activity.startActivity(Intent(SystemSettings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+        }, Modifier.fillMaxWidth().testTag("assistant"))
     }
 }
 

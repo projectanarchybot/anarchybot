@@ -30,6 +30,11 @@ sealed interface Frame {
         val phone: Phone,
     ) : Frame
 
+    /** The phone is asked about its alarms. */
+    class Ring(
+        val ask: AlarmAsk,
+    ) : Frame
+
     class Look(
         val setting: String,
         val value: String,
@@ -125,6 +130,7 @@ val EVENTS_READ =
         "welcome",
         "reply",
         "appearance",
+        "alarm",
         "workspace",
         "call",
         "arranged",
@@ -171,6 +177,7 @@ fun frameOf(text: String): Frame? {
                 json,
             )
         "appearance" -> Frame.Look(json.need("setting"), json.need("value"))
+        "alarm" -> Frame.Ring(Wire.decodeFromJsonElement(AlarmAsk.serializer(), json))
         "workspace" -> Frame.Teams(json.read("workspace", Workspace.serializer()))
         "call" -> Frame.Call(Wire.decodeFromJsonElement(CallNews.serializer(), json))
         "phone" -> Frame.Phoned(json.read("phone", Phone.serializer()))

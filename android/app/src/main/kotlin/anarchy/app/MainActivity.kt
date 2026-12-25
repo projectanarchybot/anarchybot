@@ -29,7 +29,7 @@ private val PLACE =
 
 const val EXTRA_PLACE = "place"
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
     private var letGo: (() -> Unit)? = null
     private var secrets = false
 

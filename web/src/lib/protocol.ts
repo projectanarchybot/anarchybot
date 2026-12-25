@@ -2108,6 +2108,17 @@ export type ConversationEvent =
 
 type WorkspaceEvent = { type: 'workspace'; workspace: Workspace }
 
+export type AlarmProblem = 'permission' | 'notices' | 'past' | 'missing' | 'full' | 'invalid'
+
+export type Alarm = { id: string; when: string; label?: string }
+
+/** The app of a phone is asked about its alarms. No page is ever asked. */
+export type AlarmAsked = { type: 'alarm'; id: string } & (
+  | { do: 'set'; at?: string; minutes?: number; label: string }
+  | { do: 'list' }
+  | { do: 'remove'; alarm: string }
+)
+
 /** This browser is to look otherwise: a bot changed it when asked from here. */
 export type Appearance = { type: 'appearance'; setting: keyof Look; value: string }
 
@@ -2187,6 +2198,7 @@ export type ServerFrame =
   | Arranged
   | Phoned
   | Appearance
+  | AlarmAsked
   | (ConversationEvent & { seq: number })
 
 /** `driving`: said from a car, so the answer is made to be heard there. */
@@ -2290,6 +2302,8 @@ export type Question =
   | { type: 'shareLocation'; approvalId: string; latitude: number; longitude: number }
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
+  /** What the app of a phone did with an ask about its alarms. */
+  | { type: 'alarmDone'; id: string; problem?: AlarmProblem; alarms?: Alarm[] }
   /** What is written in the form of a request goes to the page, never to the conversation. */
   | { type: 'writeSignIn'; approvalId: string; user: string; password: string; keep: boolean }
   /** The yes to a purchase, with the code on the back of the card, which is not kept. */

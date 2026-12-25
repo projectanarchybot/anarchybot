@@ -42,6 +42,8 @@ use crate::{
 const PUSH_KEY_ID: &str = "notices:push";
 /// How much of what was said goes in a notice, when the person wants it.
 const SNIPPET: usize = 120;
+/// What the push message that only wakes an app carries (android/app: notify/Push.kt).
+const PHONE_TAG: &str = "phone";
 /// How long the push services keep a notice for a browser that is off. A request is kept only
 /// while it can be answered.
 const LASTING: Duration = Duration::from_secs(24 * 60 * 60);
@@ -820,13 +822,39 @@ impl Inner {
             let inner = Arc::clone(self);
             let key = Arc::clone(&key);
             let topic = topic(&notice.place().0);
-            let asking = matches!(notice.kind, Kind::Request | Kind::SignInCall);
+            let lasting = match notice.kind {
+                Kind::Request | Kind::SignInCall => self.approval_lifetime,
+                _ => LASTING,
+            };
             self.spawn(async move {
                 inner
-                    .push_one(&key, subscription, &payload, &topic, asking)
+                    .push_one(&key, subscription, &payload, &topic, lasting)
                     .await;
             });
         }
+        Ok(())
+    }
+
+    /// Wakes the app of one phone that is closed, through what delivers its notices: it then
+    /// opens its link and hears what is asked of it. Nothing is shown, and the message is dropped
+    /// when the phone does not take it within `lasting`.
+    pub(crate) async fn wake_phone(
+        self: &Arc<Self>,
+        person: &PersonId,
+        phone: &BrowserId,
+        lasting: Duration,
+    ) -> Result<(), CoreError> {
+        let subscriptions = self.store.subscriptions(0, Some(person.clone())).await?;
+        let Some((_, subscription)) = subscriptions
+            .into_iter()
+            .find(|(_, one)| one.browser_id == *phone)
+        else {
+            return Ok(());
+        };
+        let key = self.push_identity().await?;
+        let payload = serde_json::json!({"title": "anarchy", "tag": PHONE_TAG}).to_string();
+        self.push_one(&key, subscription, &payload, &topic(PHONE_TAG), lasting)
+            .await;
         Ok(())
     }
 
@@ -836,7 +864,7 @@ impl Inner {
         subscription: PushSubscription,
         payload: &str,
         topic: &str,
-        asking: bool,
+        lasting: Duration,
     ) {
         let PushSubscription {
             endpoint,
@@ -856,11 +884,7 @@ impl Inner {
         let message = PushMessage {
             payload: payload.as_bytes(),
             topic,
-            lasting: if asking {
-                self.approval_lifetime
-            } else {
-                LASTING
-            },
+            lasting,
         };
         match http.push(key, &to, message).await {
             Ok(Delivery::Gone) => {

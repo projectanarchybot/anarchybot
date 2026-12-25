@@ -558,6 +558,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::UndoRun { .. }
         | Command::UnlinkPage { .. }
         | Command::Unsubscribe
+        | Command::AlarmDone { .. }
         | Command::UnsubscribeMail { .. }
         | Command::UntieChat { .. }
         | Command::Upkeep

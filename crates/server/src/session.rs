@@ -8,8 +8,8 @@ use std::{
 };
 
 use anarchy_core::{
-    Accepted, Along, ByKey, CoreError, ListPace, NewAssistant, OpenConversation, Phone, READY_BOTS,
-    READY_SERVICES, READY_TEAMS, Request, Secret, Who,
+    Accepted, AlarmAnswer, Along, ByKey, CoreError, ListPace, NewAssistant, OpenConversation,
+    Phone, READY_BOTS, READY_SERVICES, READY_TEAMS, Request, Secret, Who,
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId, FlowId,
@@ -120,6 +120,9 @@ impl Session {
         let phone = self.app.core.phone(&self.who.person);
         if phone != Phone::default() {
             self.tab.send(frame(&Notice::Phone { phone: &phone }));
+        }
+        for asked in self.app.core.alarm_asks(&self.who.browser) {
+            self.tab.send(frame(&Notice::Alarm { asked: &asked }));
         }
         // Numbers of another run mean nothing here.
         let same_run = run.is_some_and(|run| run == self.app.run);
@@ -1523,6 +1526,14 @@ impl Session {
             }
             Command::AnswerSkillFinding { id, answer } => {
                 core.answer_skill_finding(id, answer).await?;
+            }
+            Command::AlarmDone {
+                id,
+                problem,
+                alarms,
+            } => {
+                let answer = AlarmAnswer { problem, alarms };
+                core.alarm_done(&self.who.browser, &id, answer)?;
             }
             Command::ShareLocation {
                 approval_id,

@@ -85,6 +85,7 @@ text_ids!(
     ConversationId,
     MessageId,
     BrowserId,
+    AlarmAskId,
     AutomationId,
     PlaceId,
     SecretId,

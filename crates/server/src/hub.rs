@@ -361,6 +361,10 @@ impl Hub {
                 let told = frame(&Notice::Phone { phone });
                 state.send_where(&told, |tab| tab.who.person == *person);
             }
+            Event::AlarmAsked { browser, asked } => {
+                let told = frame(&Notice::Alarm { asked });
+                state.send_where(&told, |tab| tab.who.browser == *browser);
+            }
             Event::Appearance {
                 browser,
                 setting,

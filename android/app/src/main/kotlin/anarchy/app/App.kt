@@ -1,6 +1,7 @@
 // The one thing that lives as long as the process: the server the app is in and what it knows of it.
 package anarchy.app
 
+import anarchy.app.alarms.Alarms
 import anarchy.app.call.LiveCall
 import anarchy.app.call.rings
 import anarchy.app.car.Library
@@ -11,6 +12,7 @@ import anarchy.app.wear.Watch
 import anarchy.app.widgets.Shelf
 import anarchy.app.widgets.follow
 import anarchy.app.widgets.redraw
+import anarchy.shared.contract.Commands
 import anarchy.shared.link.Hears
 import anarchy.shared.link.LinkState
 import anarchy.shared.link.Server
@@ -206,6 +208,9 @@ class Graph(
 
     private var leftAt = 0L
 
+    /** Screens of the app in front: "Falar" of the assistant may open over the app itself. */
+    private var screens = 0
+
     /**
      * How long one may be away without being asked again, so that choosing a file or taking a picture
      * is not leaving. Shortened only by the tests.
@@ -232,6 +237,10 @@ class Graph(
             }
         }
         rings(context, scope, made)
+        made.onAlarm = { ask ->
+            val done = Alarms.answer(context, words(), ask)
+            made.ask(Commands.alarmDone(ask.id, done.problem, done.alarms))
+        }
         choices.onLook = { scope.launch { made.device(choices.theme, spoken()) } }
         choices.onLook()
         return made
@@ -253,6 +262,8 @@ class Graph(
     }
 
     fun onScreen() {
+        screens++
+        watching?.cancel()
         if (choices.lock && leftAt != 0L && SystemClock.elapsedRealtime() - leftAt >= grace) locked = true
         visible = true
         known = null
@@ -271,6 +282,8 @@ class Graph(
 
     /** What came in while the app was seen and was not answered is told as the app leaves the screen. */
     fun offScreen() {
+        screens--
+        if (screens > 0) return
         visible = false
         leftAt = SystemClock.elapsedRealtime()
         player.stop()
@@ -298,6 +311,7 @@ class Graph(
         carTrial(false)
         following?.cancel()
         Notices.forget(context)
+        Alarms.forget(context)
         // Nothing of the server stays on the screens of the device.
         shelf.forget()
         forget { unsubscribe() }

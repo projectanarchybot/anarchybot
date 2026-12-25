@@ -51,6 +51,17 @@ abstract class Walking(
         node(tag("color-orange")).performScrollTo().performClick()
     }
 
+    /** From the screen that asks for a server to the home of a first bot. */
+    protected fun comeInWithABot() {
+        await(hasText(words.enter_title))
+        enter()
+        await(hasText(words.noBot_title))
+        tap(hasText(words.createBot))
+        makeBot()
+        reach(tag("createBot"))
+        await(tag("ask"))
+    }
+
     /**
      * Pressed as a screen reader does, for a button just typed or scrolled to: the keyboard may still
      * be coming or changing, and a finger aimed at the button lands on what moves into its place.

@@ -84,6 +84,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Start { .. }
         | Command::Subscribe { .. }
         | Command::Unsubscribe
+        // Only the phone that was asked may say it, which is looked at where it is done.
+        | Command::AlarmDone { .. }
         | Command::Usage { .. }
         | Command::Voice
         | Command::Listening { .. }
@@ -426,7 +428,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 379);
+        assert_eq!(kinds.len(), 380);
         Ok(())
     }
 }

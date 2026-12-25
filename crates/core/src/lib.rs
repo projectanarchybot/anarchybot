@@ -5,6 +5,7 @@ mod accounts;
 mod acp_tools;
 mod adjusting;
 mod agent_browser;
+mod alarms;
 mod apart;
 mod approvals;
 mod apps;
@@ -162,6 +163,7 @@ pub use acp_tools::{
 };
 pub use adjusting::{Look, Setting};
 pub use agent_browser::{Browsing, bot_of_profile};
+pub use alarms::{Alarm, AlarmAnswer, AlarmAsk, AlarmAsked, AlarmProblem, PHONE_APP};
 pub use anarchy_browser::{Ask, Ending, Tab, Wanted};
 pub use anarchy_store::{Looking, MapNote, Pace};
 pub use anarchy_tools::{ByKey, KeyedProblem, KeyedRead, LinkCard, ServiceProblem};
@@ -289,6 +291,8 @@ pub struct Settings {
     pub approval_lifetime: Duration,
     /// How long a sign-in code sent by e-mail is waited for before the person is called.
     pub code_wait: Duration,
+    /// How long a phone has to say that it did what it was asked about its alarms.
+    pub alarm_wait: Duration,
     /// How long the person has to come back from signing in to a connector.
     pub sign_in_lasts: Duration,
     /// A list of the tools of a connector older than this is asked for again.
@@ -365,6 +369,7 @@ impl Settings {
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
             code_wait: Duration::from_secs(2 * 60),
+            alarm_wait: Duration::from_secs(30),
             sign_in_lasts: Duration::from_secs(10 * 60),
             patience: Patience::default(),
             retries: Retries::default(),
@@ -450,6 +455,7 @@ struct Inner {
     connectors: Connectors,
     browsers: Arc<anarchy_browser::Browsers>,
     places: locating::Places,
+    handsets: alarms::Handsets,
     notices: Notices,
     voice: voice::Voice,
     calls: calls::Calls,
@@ -515,6 +521,7 @@ struct Inner {
     approval_wait: Duration,
     approval_lifetime: Duration,
     code_wait: Duration,
+    alarm_wait: Duration,
     patience: Patience,
     retries: Retries,
     summaries: Summaries,
@@ -608,6 +615,7 @@ impl Core {
             ended: watch::Sender::new(()),
             browsers: settings.browsing.start()?,
             places: locating::Places::default(),
+            handsets: alarms::Handsets::default(),
             rescheduled: Notify::new(),
             noted_through: AtomicI64::new(i64::MIN),
             signals: Mutex::default(),
@@ -633,6 +641,7 @@ impl Core {
             approval_wait: settings.approval_wait,
             approval_lifetime: settings.approval_lifetime,
             code_wait: settings.code_wait,
+            alarm_wait: settings.alarm_wait,
             entries: sites::entering::Entries::default(),
             patience: settings.patience,
             retries: settings.retries,
