@@ -1113,8 +1113,8 @@ impl Inner {
             self.team_of(Some(sender(message))),
             store.last_asked(id.clone()),
         )?;
-        let who = match only {
-            Some(one) => answering(&message.text, &agents, &[one], None),
+        let who = match &only {
+            Some(one) => answering(&message.text, &agents, std::slice::from_ref(one), None),
             None => answering(
                 &message.text,
                 &agents,
