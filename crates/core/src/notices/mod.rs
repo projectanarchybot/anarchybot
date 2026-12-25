@@ -740,11 +740,8 @@ impl Inner {
         };
         for chat in chats {
             let kinds = match chat.way {
-                NoticeWay::Telegram => preferences.telegram,
-                NoticeWay::Whatsapp => preferences.whatsapp,
-                NoticeWay::Slack => preferences.slack,
-                NoticeWay::Discord => preferences.discord,
                 NoticeWay::Push => continue,
+                way => preferences.of(way),
             };
             let told = answered
                 .iter()

@@ -165,7 +165,7 @@ impl Inner {
             return Ok(Some(login));
         }
         for (provider, kept) in self.vaults_of(person, agent).await? {
-            let values = match self.opened(provider, &kept) {
+            let values = match self.unsealed(provider, &kept) {
                 Ok(values) => values,
                 Err(error) => {
                     log("could not open what opens a vault", &error);

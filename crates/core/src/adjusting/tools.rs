@@ -958,8 +958,8 @@ impl Adjuster {
         let asks = |setting| matches(Setting::row(setting).words);
         if asks(Setting::Notices) {
             let preferences = self.inner.store.notice_preferences().await?;
-            let kinds = [preferences.push, preferences.telegram, preferences.whatsapp];
-            for ((way, _), kinds) in WAYS.iter().zip(kinds) {
+            for (name, way) in WAYS {
+                let kinds = preferences.of(way);
                 let on = [
                     kinds.requests,
                     kinds.answers,
@@ -968,7 +968,7 @@ impl Adjuster {
                     kinds.reminders,
                 ];
                 for (kind, on) in KINDS.iter().zip(on) {
-                    let _ = writeln!(told, "{way}.{kind}: {}", switched(on));
+                    let _ = writeln!(told, "{name}.{kind}: {}", switched(on));
                 }
             }
         }

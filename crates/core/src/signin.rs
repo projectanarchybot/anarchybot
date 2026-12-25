@@ -146,7 +146,7 @@ impl Inner {
     }
 
     /// Keeps a sign-in waiting for the browser to come back, and says where it goes.
-    pub(crate) fn leave(&self, leaving: Leaving<'_>) -> Result<SignInStep, CoreError> {
+    pub(crate) fn await_browser(&self, leaving: Leaving<'_>) -> Result<SignInStep, CoreError> {
         let Leaving {
             target,
             browser,
@@ -299,7 +299,7 @@ impl Core {
         let Some((client, registered_for)) = chosen else {
             return Ok(SignInStep::NeedsClient { redirect });
         };
-        inner.leave(Leaving {
+        inner.await_browser(Leaving {
             target: Target::Connector(id),
             browser,
             redirect,

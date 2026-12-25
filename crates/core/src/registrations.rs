@@ -250,10 +250,10 @@ impl Inner {
             .store
             .registration(provider.as_str(), owner.cloned())
             .await?;
-        kept.map(|kept| self.opened(provider, &kept)).transpose()
+        kept.map(|kept| self.unsealed(provider, &kept)).transpose()
     }
 
-    pub(crate) fn opened(
+    pub(crate) fn unsealed(
         &self,
         provider: Provider,
         kept: &Registration,

@@ -2,6 +2,8 @@
 //! for the calendar. Each is the same entry as an account the app already has, never a second one,
 //! and both stand on one Google account of the person.
 
+use std::sync::Arc;
+
 use anarchy_store::{BrowserId, CalendarId, GoogleLogin, MailAccountId, MailServer, PersonId};
 use anarchy_tools::{Address, Granted, Oauth, OauthError, Protected};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -189,7 +191,7 @@ impl Inner {
 
     /// Takes a finished sign-in: keeps it and gives the app its account.
     pub(crate) async fn signed_in_to_google(
-        &self,
+        self: &Arc<Self>,
         part: Part,
         person: PersonId,
         mut login: Login,
@@ -317,7 +319,7 @@ impl Core {
         let known = inner.store.google_login(person.clone()).await?;
         let known = known.map(|kept| kept.email);
         extra.extend(known.as_deref().map(|email| ("login_hint", email)));
-        let step = inner.leave(Leaving {
+        let step = inner.await_browser(Leaving {
             target: Target::App {
                 part,
                 person: person.clone(),

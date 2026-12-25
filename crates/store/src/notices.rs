@@ -34,6 +34,20 @@ pub struct NoticePreferences {
     pub with_text: bool,
 }
 
+impl NoticePreferences {
+    /// What is told by one way.
+    #[must_use]
+    pub const fn of(&self, way: NoticeWay) -> NoticeKinds {
+        match way {
+            NoticeWay::Push => self.push,
+            NoticeWay::Telegram => self.telegram,
+            NoticeWay::Whatsapp => self.whatsapp,
+            NoticeWay::Slack => self.slack,
+            NoticeWay::Discord => self.discord,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushSubscription {
     pub browser_id: BrowserId,
