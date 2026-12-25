@@ -257,7 +257,10 @@ impl Inner {
         let from = letter.from.address.clone();
         let domain = from.rsplit_once('@').map_or("", |(_, one)| one);
         let message_id = format!("{}@{domain}", uuid::Uuid::new_v4().simple());
-        let (zone, _) = self.zone_of(Some(person.clone())).await.map_err(refusing)?;
+        let (zone, _) = self
+            .zone_of(Some(person.clone()))
+            .await
+            .map_err(|error| refusing(error.into()))?;
         let at = now();
         let zoned = Timestamp::from_millisecond(at)
             .unwrap_or_default()

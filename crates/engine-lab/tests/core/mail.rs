@@ -52,7 +52,7 @@ pub(super) fn message(from: &str, subject: &str, more: &str, text: &str) -> Stri
 /// Nina allowed the e-mail and everything else, with an account of the owner.
 async fn with_mail(engine: Engine) -> Result<(Team, AgentId, FakeMail)> {
     // With no time to stop it, what is sent has left when the answer comes.
-    let team = Team::start_with(fake(), 4, |settings| settings.mail_hold = Duration::ZERO).await?;
+    let (team, server) = held_for(Duration::ZERO).await?;
     let nina = team
         .agent_with("Nina", engine, |profile| {
             profile.tools = Tools {
@@ -62,9 +62,6 @@ async fn with_mail(engine: Engine) -> Result<(Team, AgentId, FakeMail)> {
             profile.autonomy = Autonomy::Act;
         })
         .await?;
-    let server = FakeMail::start().await?;
-    let new = account(&server, FakeMail::PASSWORD);
-    team.core.add_mail_account(PersonId::owner(), new).await?;
     Ok((team, nina, server))
 }
 

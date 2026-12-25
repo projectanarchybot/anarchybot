@@ -127,6 +127,9 @@ async fn an_app_that_stopped_is_told_until_it_is_back_or_refused() -> Result<()>
         uid_validity: None,
         last_uid: None,
         error: None,
+        signature: String::new(),
+        other_address: String::new(),
+        use_other: false,
     };
     store.add_mail_account(account.clone()).await?;
     let stopped = || async { store.stopped_apps(PersonId::owner()).await };
@@ -171,6 +174,7 @@ async fn an_app_that_stopped_is_told_until_it_is_back_or_refused() -> Result<()>
         last_uid: 1,
         news: Vec::new(),
         answered: Vec::new(),
+        unread: false,
     };
     store.save_mail_look(&account, back, 500).await?;
     assert_eq!(stopped().await?, []);

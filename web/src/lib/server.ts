@@ -7,6 +7,7 @@ import {
   type Me,
   type DiffLine,
   LARGEST_FILE,
+  type MailDraft,
   type Message,
   type NewMessage,
   type Sign,

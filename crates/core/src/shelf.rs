@@ -218,7 +218,7 @@ impl Core {
         id: FileId,
     ) -> Result<(String, Vec<u8>), CoreError> {
         let opened = self.file_of(person, sight, id).await?;
-        if u64::try_from(opened.kept.bytes).unwrap_or(u64::MAX) > self.largest_file().await? {
+        if tokio::fs::metadata(&opened.path).await?.len() > self.largest_file().await? {
             return Err(CoreError::TooBig);
         }
         let bytes = tokio::fs::read(&opened.path).await?;

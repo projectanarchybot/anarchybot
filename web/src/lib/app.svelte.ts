@@ -26,6 +26,7 @@ import type {
   SkillFile,
   Link,
   LinkQuality,
+  MailDraft,
   Message,
   Move,
   OpenBrowser,
@@ -149,8 +150,6 @@ export class App {
   })
   current = $derived(this.currentId === undefined ? undefined : this.#conversations.get(this.currentId))
   requestsWaiting = $derived(this.workspace?.requests.length ?? 0)
-  /** There is e-mail this person did not see. */
-  newMail = $derived(this.workspace?.mailNew?.includes(this.person) ?? false)
   /** Someone from outside, who reads and writes in one group and does nothing else in it. */
   guest = $derived(this.workspace?.me?.role === 'guest')
   /** What the role lets show. The server is what refuses. */
@@ -162,6 +161,8 @@ export class App {
   manages = $derived(this.owns || this.workspace?.me?.role === 'admin')
   /** Whose words are written and kept here. */
   person = $derived(this.workspace?.me?.id ?? OWNER)
+  /** There is e-mail this person did not see. */
+  newMail = $derived(this.workspace?.mailNew?.includes(this.person) ?? false)
   #mode = $derived(this.workspace?.modes?.find((one) => one.personId === this.person))
   /** This person asked to see everything the program has. */
   advanced = $derived(this.#mode?.advanced ?? false)

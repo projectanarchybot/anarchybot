@@ -12,6 +12,7 @@ use crate::{
     AgentId, ConversationId, Happening, MAIL_ARRIVED, MailAccountId, MailDraftId, PersonId, Sealed,
     SourceError, Store, StoreError, automations,
     items::{json, written},
+    people::found,
 };
 
 /// Moves older than this are not undone any more.
@@ -448,10 +449,7 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "DELETE FROM mail_drafts
                 WHERE id = ?2 AND person_id = ?1 AND send_at IS NULL";
-            match connection.execute(sql, params![person, id])? {
-                0 => Err(StoreError::NotFound("draft")),
-                _ => Ok(()),
-            }
+            found(connection.execute(sql, params![person, id])?, "draft")
         };
         self.writer.write(change).await
     }

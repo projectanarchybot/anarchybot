@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     MailAccountId, MailDraft, MailDraftId, MailHeld, PersonId, Store, StoreError, items::json,
-    mail::draft_at,
+    mail::draft_at, people::found,
 };
 
 /// How long what a bot sent by itself is remembered.
@@ -136,10 +136,7 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "UPDATE mail_drafts SET send_at = NULL
                 WHERE id = ?2 AND person_id = ?1 AND send_at IS NOT NULL AND leaving = 0";
-            match connection.execute(sql, params![person, id])? {
-                0 => Err(StoreError::NotFound("draft")),
-                _ => Ok(()),
-            }
+            found(connection.execute(sql, params![person, id])?, "draft")
         };
         self.writer.write(change).await
     }

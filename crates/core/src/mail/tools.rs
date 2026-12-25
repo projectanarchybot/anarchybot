@@ -351,7 +351,7 @@ impl PostOffice {
                 Ok(format!("Draft {} kept.\n{}", draft.id, marked(&shown)))
             }
             MailRequest::Send { id, chase_days } => {
-                let (draft, shown) = self.to_send(person, id, chase_days).await?;
+                let (draft, shown) = self.to_send(person.clone(), id, chase_days).await?;
                 agreed_to(agreed, &shown)?;
                 if cause != Cause::Yes {
                     inner.may_answer_alone(person, &draft).await?;
