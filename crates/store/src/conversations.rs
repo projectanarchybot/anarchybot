@@ -693,6 +693,18 @@ fn running_answer(
         .query_row([conversation_id], |row| row.get(0))
 }
 
+/// Fails when there is no such conversation, so that writing in one that is not there is said to be that.
+pub(crate) fn check_there(connection: &Connection, id: &ConversationId) -> Result<(), StoreError> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM conversations WHERE id = ?1 AND removed_at IS NULL)";
+    let there: bool = connection
+        .prepare_cached(sql)?
+        .query_row([id], |row| row.get(0))?;
+    if !there {
+        return Err(missing(connection, id)?);
+    }
+    Ok(())
+}
+
 fn conversation(connection: &Connection, id: ConversationId) -> Result<Conversation, StoreError> {
     let sql = "SELECT project_id, title FROM conversations
         WHERE id = ?1 AND removed_at IS NULL";

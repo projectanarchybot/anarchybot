@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     Attachment, ConversationId, MessageId, NewMessage, SentFrom, Store, StoreError, attachments,
-    conversations::{author, receive},
+    conversations::{author, check_there, receive},
 };
 
 /// What one group gets: the message of the person there and its own copies of the files.
@@ -99,6 +99,7 @@ impl Store {
                     continue;
                 }
                 let (conversation_id, message) = (&copy.conversation_id, &copy.message);
+                check_there(connection, conversation_id)?;
                 // Before the message, which takes along what was given before it.
                 for file in &copy.files {
                     attachments::insert(connection, conversation_id, file, message.at)?;
