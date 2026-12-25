@@ -1057,6 +1057,24 @@ function programScreens(): Screen[] {
   ]
 }
 
+/** The row that keeps the computer awake, in each state of its drawing, and its window. */
+function awakeScreens(): Screen[] {
+  const row = async (page: Page) => {
+    const kept = page.getByRole('switch', { name: 'Não deixar o computador dormir' })
+    await kept.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    return kept
+  }
+  const shown = async (page: Page) => void (await row(page))
+  const asked = async (page: Page) => {
+    await (await row(page)).click()
+    await appears('dialog', 'Não deixar o computador dormir?')(page)
+  }
+  return SIZES.flatMap(({ prefix, size }) => [
+    ...['off', 'held', 'battery', 'refused'].map((state): Screen => ({ name: `${prefix}acordado-${state}`, path: `/?scene=still&awake=${state}#/configuracoes`, size, prepare: shown })),
+    { name: `${prefix}acordado-janela`, path: '/?scene=still#/configuracoes', size, prepare: asked },
+  ])
+}
+
 /** Where the server telling that it exists is seen: the last step, the settings and what goes. */
 function mapScreens(): Screen[] {
   const rows = async (page: Page) => {
@@ -1255,7 +1273,7 @@ const screens: Screen[] = [
   ...browsing(''),
   ...browsing('tablet-', tablet),
   ...browsing('celular-', phone),
-  ...preparingScreens(), ...mapScreens(), ...programScreens(),
+  ...preparingScreens(), ...mapScreens(), ...programScreens(), ...awakeScreens(),
   ...botlessScreens(),
   ...contactScreens(),
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },

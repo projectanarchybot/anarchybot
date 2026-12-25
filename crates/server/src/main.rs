@@ -494,8 +494,14 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             options: desktop::kept_options(&given)?,
         })
     };
+    let awake = if in_a_container() {
+        None
+    } else {
+        Awake::of_this_computer()
+    };
     Ok(Config {
         autostart,
+        awake,
         internet: INTERNET.map(str::to_owned).to_vec(),
         browser: found,
         browser_data,

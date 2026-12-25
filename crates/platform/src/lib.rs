@@ -10,8 +10,10 @@ pub use system::{chromium, files, machine, process, program, signals};
 pub use apart::{start_apart, start_outside_service};
 pub use driven::Driven;
 pub use listed::Listed;
+pub use power::{Hold, Power, of_this_computer};
 
 mod apart;
 mod driven;
 pub mod env;
 mod listed;
+mod power;

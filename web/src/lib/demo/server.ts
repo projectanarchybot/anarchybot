@@ -517,6 +517,7 @@ export class DemoServer implements Connection {
       case 'computer':
       case 'upkeep':
       case 'setAutostart':
+      case 'setAwake':
       case 'setBotsFolder':
         return this.#computer.ask(question)
       case 'prepare':

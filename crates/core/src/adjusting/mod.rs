@@ -271,7 +271,10 @@ impl Setting {
             ),
             Self::Learns => row(Now, Owner, "on|off", "aprender sozinho propor learn itself"),
             Self::Outside => on_screen("foto fotos link links fora imagem pictures outside"),
-            Self::Program => on_screen("atualizar atualização versão programa update version"),
+            Self::Program => on_screen(
+                "atualizar atualização versão programa update version dormir acordado sono \
+                 suspender computador sleep awake suspend computer",
+            ),
             Self::Restart => on_screen("reiniciar restart"),
             Self::Running => on_screen("rodando segundo plano parar background running stop"),
             Self::BotDefaults => on_screen("padrão todos bots default every"),

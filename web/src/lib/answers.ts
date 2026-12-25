@@ -65,6 +65,7 @@ export const ANSWERED_IN = {
   computer: 'computer',
   upkeep: 'upkeep',
   setAutostart: 'upkeep',
+  setAwake: 'upkeep',
   setBotsFolder: 'upkeep',
   setDailyBackup: 'settings',
   space: 'care',

@@ -803,6 +803,13 @@ const pt = {
       copy: { name: 'Guardar uma cópia por dia', help: 'Fica neste computador. Guarda as últimas 14', short: 'Uma cópia por dia', shortHelp: 'Guarda as últimas 14' },
       update: { shortHelp: 'Quando ninguém usa' },
       notify: { name: 'Avisar quando algo parar', help: 'Uma mensagem para você, onde preferir receber', short: 'Avisar quando parar', shortHelp: 'Onde preferir receber' },
+      awake: {
+        name: 'Não deixar o computador dormir',
+        off: 'Se ele dormir, ninguém entra de fora e as rotinas esperam',
+        held: 'Acordado agora. A tela ainda apaga sozinha',
+        battery: 'Na bateria ele pode dormir. Volta a valer na tomada',
+        refused: 'Este computador não deixou. Mude em Energia, nas configurações dele',
+      },
       folder: 'Pasta dos bots',
       folderHelp: (folder: string) => `É aqui que eles guardam arquivos: ${folder}`,
       change: 'Mudar',
@@ -1546,6 +1553,7 @@ const pt = {
     pair: 'Entrar em outro aparelho',
     turning: {
       devices: { on: 'Ligar nos seus aparelhos?', off: 'Desligar nos seus aparelhos?', text: 'Quem entrar na sua conta do Tailscale chega ao anarchy pelo celular ou por outro computador. A internet continua sem ver nada.' },
+      awake: { on: 'Não deixar o computador dormir?', off: 'Deixar o computador dormir?', text: 'Enquanto o anarchy estiver aberto, este computador não dorme sozinho. A tela ainda apaga.' },
       computer: { on: 'Começar junto com o computador?', off: 'Não começar junto com o computador?', text: 'O anarchy abre sozinho quando este computador liga, e os bots voltam a trabalhar.' },
       house: { on: 'Ligar no Wi-Fi de casa?', off: 'Desligar no Wi-Fi de casa?', text: 'Os aparelhos ligados no seu Wi-Fi abrem o anarchy pelo endereço em números. Ninguém entra sem o código. Esse endereço não tem cadeado: microfone e avisos só funcionam neste computador.' },
     },

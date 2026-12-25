@@ -9,8 +9,8 @@
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
   import Switch from '../ui/Switch.svelte'
-  import AutostartSwitch from './AutostartSwitch.svelte'
-  import BotsFolderDialog from './BotsFolderDialog.svelte'
+    import BotsFolderDialog from './BotsFolderDialog.svelte'
+  import ComputerSwitch from './ComputerSwitch.svelte'
   import type { ServerState } from './server.svelte'
   import Step from './Step.svelte'
 
@@ -48,7 +48,7 @@
     {#if upkeep && upkeep.autostart !== undefined}
       <PlaceRow tall {...said(words.start)}>
         {#snippet start()}<IconTile icon="play" tone="green" />{/snippet}
-        {#snippet end()}<AutostartSwitch {upkeep} label={words.start.name} onchange={(kept) => (server.upkeep = kept)} />{/snippet}
+        {#snippet end()}<ComputerSwitch of="computer" {upkeep} label={words.start.name} onchange={(kept) => (server.upkeep = kept)} />{/snippet}
       </PlaceRow>
     {/if}
     {#if settings}

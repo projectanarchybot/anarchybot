@@ -459,6 +459,7 @@ fn config(folder: &Path) -> Result<Config> {
         https: None,
         tailscale: None,
         autostart: None,
+        awake: None,
         internet: Vec::new(),
     })
 }

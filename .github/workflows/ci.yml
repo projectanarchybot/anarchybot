@@ -128,6 +128,71 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'it was not turned off' }
           if (Get-ItemProperty $run -Name anarchy-bot -ErrorAction SilentlyContinue) { throw 'still on' }
 
+  # The sleep of the computer, held by the program itself and listed by the system, and let go by the system when the program is killed.
+  awake:
+    name: Awake on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-26]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --locked --bin anarchy-bot
+      # Nothing on the screen turns it on here: it is written where the screen keeps it.
+      - name: A server that was asked to keep the computer awake
+        shell: bash
+        run: |
+          mkdir web && echo '<title>t</title>' > web/index.html
+          program=target/debug/anarchy-bot
+          "$program" --data data --web web > /dev/null &
+          until "$program" health 2> /dev/null; do sleep 0.1; done
+          kill $!
+          wait $! || true
+          python=python3
+          command -v $python > /dev/null || python=python
+          $python -c 'import sqlite3; data = sqlite3.connect("data/anarchy.db"); data.execute("UPDATE settings SET keep_awake = 1"); data.commit()'
+      # The runner is in no session of a person, so systemd takes it from root alone.
+      - name: Listed by systemd, and gone with a program that was killed
+        if: runner.os == 'Linux'
+        run: |
+          held() { systemd-inhibit --list --no-pager --no-legend | grep anarchy-bot | grep -w sleep; }
+          sudo env XDG_RUNTIME_DIR=/run/user/0 "$PWD/target/debug/anarchy-bot" --data "$PWD/data" --web "$PWD/web" &
+          for _ in $(seq 150); do held > /dev/null && break; sleep 0.2; done
+          held
+          sudo pkill -KILL -f 'debug/anarchy-bot --data'
+          for _ in $(seq 150); do held > /dev/null || break; sleep 0.2; done
+          if held; then echo 'still held after the program was killed' && exit 1; fi
+      - name: Listed by macOS, and gone with a program that was killed
+        if: runner.os == 'macOS'
+        run: |
+          target/debug/anarchy-bot --data data --web web > /dev/null &
+          server=$!
+          for _ in $(seq 150); do pgrep -P $server -x caffeinate > /dev/null && break; sleep 0.2; done
+          holder=$(pgrep -P $server -x caffeinate)
+          held() { pmset -g assertions | grep "pid $holder(caffeinate).*PreventUserIdleSystemSleep"; }
+          for _ in $(seq 50); do held > /dev/null && break; sleep 0.2; done
+          held
+          kill -KILL $server
+          for _ in $(seq 150); do held > /dev/null || break; sleep 0.2; done
+          if held; then echo 'still held after the program was killed' && exit 1; fi
+      - name: Listed by Windows, and gone with a program that was killed
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          function Held { (powercfg /requests | Out-String) -match 'anarchy-bot\.exe' }
+          $server = Start-Process target\debug\anarchy-bot.exe -ArgumentList '--data', 'data', '--web', 'web' -PassThru
+          foreach ($try in 1..150) { if (Held) { break }; Start-Sleep -Milliseconds 200 }
+          powercfg /requests
+          if (-not (Held)) { throw 'it is not listed' }
+          Stop-Process -Id $server.Id -Force
+          foreach ($try in 1..150) { if (-not (Held)) { break }; Start-Sleep -Milliseconds 200 }
+          if (Held) { throw 'still held after the program was killed' }
+
   measure:
     name: Measure on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

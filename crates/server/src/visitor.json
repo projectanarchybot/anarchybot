@@ -290,6 +290,7 @@
     "setAccountChoices",
     "setAutomation",
     "setAutostart",
+    "setAwake",
     "setAwayAddress",
     "setBackground",
     "setBotFolders",
