@@ -107,7 +107,8 @@ fn helped(workspace: &Value) -> bool {
 #[tokio::test]
 async fn a_visit_reads_nothing_and_asks_only_what_was_decided() -> Result<()> {
     let (running, mut owner, conversation) = told("use bash make for Marina").await?;
-    let asks = |it: &Value| it["requests"][0]["approval"]["command"] == "make";
+    // What the bot asks to run is something of the house too.
+    let asks = |it: &Value| it["requests"][0]["approval"]["command"] == "make for Marina";
     owner.workspace_where(asks).await?;
 
     let cookie = entered(&running.host, &link_to(&running)?).await?;
