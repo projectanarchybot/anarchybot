@@ -249,6 +249,16 @@ async fn what_no_side_should_say_ends_the_line() -> Result<()> {
     Ok(())
 }
 
+/// Two sides with one connection open, over which the home then says goodbye: the sides, and the
+/// connection as the bridge and as the home hold it.
+async fn goodbye_over_one() -> Result<(Side, Side, Stream, Stream)> {
+    let (mut home, bridge) = pair(limits());
+    let visiting = bridge.line.open(visitor()).context("no room")?;
+    let (served, _) = home.opened().await?;
+    home.line.close();
+    Ok((home, bridge, visiting, served))
+}
+
 /// A connection opened while the goodbye of the other side is on its way is refused, never left
 /// waiting.
 async fn refused(mut late: Stream) -> Result<()> {
@@ -263,10 +273,7 @@ async fn refused(mut late: Stream) -> Result<()> {
 
 #[tokio::test]
 async fn a_goodbye_waits_for_what_is_open_and_refuses_what_crosses_it() -> Result<()> {
-    let (mut home, bridge) = pair(limits());
-    let visiting = bridge.line.open(visitor()).context("no room")?;
-    let (served, _) = home.opened().await?;
-    home.line.close();
+    let (home, bridge, visiting, served) = goodbye_over_one().await?;
     // The bridge has not read it yet.
     let late = bridge.line.open(visitor()).context("no room")?;
 
@@ -297,10 +304,7 @@ async fn a_goodbye_that_crosses_an_opening_ends_well_for_both() -> Result<()> {
 
 #[tokio::test]
 async fn goodbyes_of_both_sides_that_cross_end_well() -> Result<()> {
-    let (mut home, bridge) = pair(limits());
-    let visiting = bridge.line.open(visitor()).context("no room")?;
-    let (served, _) = home.opened().await?;
-    home.line.close();
+    let (home, bridge, visiting, served) = goodbye_over_one().await?;
     bridge.line.close();
 
     let (came_home, came_back) = tokio::join!(

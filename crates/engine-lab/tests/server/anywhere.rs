@@ -68,12 +68,14 @@ impl World {
         Ok((running, tab))
     }
 
-    /// A home whose owner is told on a phone, of the push service `fake`.
-    async fn home_of_a_phone(&self, fake: &FakeAway) -> Result<(Running, Tab)> {
+    /// A home in the account whose owner is told on a phone, of a push service of its own.
+    async fn joined_with_a_phone(&self) -> Result<(FakeAway, Running, Tab, String)> {
+        let fake = FakeAway::start().await?;
         let away = fake.origin().to_owned();
         let (running, mut owner) = self.home(|config| config.push_service = Some(away)).await?;
         owner.settings(subscribe(&fake.endpoint("ok"))).await?;
-        Ok((running, owner))
+        let name = self.join(&mut owner).await?;
+        Ok((fake, running, owner, name))
     }
 
     /// The settings of a home over `folders` that reaches what stands around the service.
@@ -614,9 +616,7 @@ async fn a_bridge_that_gives_another_key_for_the_code_links_nothing() -> Result<
 #[tokio::test]
 async fn a_certificate_of_another_is_told_once_and_to_the_phone() -> Result<()> {
     let world = World::new().await?;
-    let fake = FakeAway::start().await?;
-    let (running, mut owner) = world.home_of_a_phone(&fake).await?;
-    let name = world.join(&mut owner).await?;
+    let (fake, running, mut owner, name) = world.joined_with_a_phone().await?;
 
     world.log.add(&name, &sha256_hex(b"someone else's"));
 
@@ -680,9 +680,7 @@ async fn certificates_of_its_own_never_alarm_renewed_or_not() -> Result<()> {
 async fn records_that_cannot_be_read_are_said_quietly() -> Result<()> {
     let world = World::new().await?;
     world.log.set_down(true);
-    let fake = FakeAway::start().await?;
-    let (running, mut owner) = world.home_of_a_phone(&fake).await?;
-    world.join(&mut owner).await?;
+    let (fake, running, mut owner, _) = world.joined_with_a_phone().await?;
 
     let account = owner
         .account_where(|account| account["unchecked"] == true)
@@ -701,9 +699,7 @@ async fn records_that_cannot_be_read_are_said_quietly() -> Result<()> {
 #[tokio::test]
 async fn someone_at_the_door_is_told_to_the_phone_of_the_owner() -> Result<()> {
     let world = World::new().await?;
-    let fake = FakeAway::start().await?;
-    let (running, mut owner) = world.home_of_a_phone(&fake).await?;
-    let name = world.join(&mut owner).await?;
+    let (fake, running, mut owner, name) = world.joined_with_a_phone().await?;
     let browser = world.browser(&name).await?;
 
     let held = browser.arrives(&world).await?;
