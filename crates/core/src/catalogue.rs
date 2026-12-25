@@ -450,6 +450,7 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+    use anyhow::Context as _;
     use serde_json::{Value, json};
 
     use super::*;
@@ -538,15 +539,16 @@ mod tests {
     }
 
     #[test]
-    fn a_list_changes_words_and_addresses_and_never_how_a_known_one_is_cared_for() -> Option<()> {
+    fn a_list_changes_words_and_addresses_and_never_how_a_known_one_is_cared_for()
+    -> anyhow::Result<()> {
         let mut pago = entry("mercado-pago", "https://new.example/mcp", "open");
         pago["name"] = json!("Mercado Pago novo");
         let mut github = entry("github", "https://elsewhere.example/mcp", "browser");
         github["scopes"] = json!("everything");
         let list = told(1, vec![pago, github], json!({}));
-        let table = Table::with(&StoreList::read(&list)?);
+        let table = Table::with(&StoreList::read(&list).context("refused")?);
 
-        let pago = table.service("mercado-pago")?;
+        let pago = table.service("mercado-pago").context("missing")?;
         assert_eq!(pago.name, "Mercado Pago novo");
         assert_eq!(pago.address, "https://new.example/mcp");
         assert_eq!(
@@ -555,17 +557,19 @@ mod tests {
         );
         assert!(pago.money && pago.enters == Enters::Browser);
         // Who added it by the address it had is still judged as it.
-        let old = table.of(None, "https://mcp.mercadopago.com/mcp")?;
+        let old = table
+            .of(None, "https://mcp.mercadopago.com/mcp")
+            .context("missing")?;
         assert_eq!(old.key, "mercado-pago");
-        let github = table.service("github")?;
+        let github = table.service("github").context("missing")?;
         assert_eq!(github.address, "https://api.githubcopilot.com/mcp/");
         assert_ne!(github.scopes.as_deref(), Some("everything"));
         assert_eq!(github.moved_from, None);
-        Some(())
+        Ok(())
     }
 
     #[test]
-    fn a_list_adds_only_what_needs_nothing_new_and_marks_what_is_out() -> Option<()> {
+    fn a_list_adds_only_what_needs_nothing_new_and_marks_what_is_out() -> anyhow::Result<()> {
         let mut fine = entry("novo", "https://novo.example/mcp", "browser");
         fine["words"] = words();
         fine["registration"] = json!("google");
@@ -577,12 +581,18 @@ mod tests {
             vec![fine, chat, silent],
             json!({"down": ["todoist"], "left": ["notion"]}),
         );
-        let table = Table::with(&StoreList::read(&list)?);
+        let table = Table::with(&StoreList::read(&list).context("refused")?);
 
-        assert_eq!(table.service("novo")?.registration, None);
+        assert_eq!(table.service("novo").context("missing")?.registration, None);
         assert!(table.service("outro").is_none() && table.service("mudo").is_none());
-        assert_eq!(table.service("todoist")?.listing, Listing::Down);
-        assert_eq!(table.service("notion")?.listing, Listing::Left);
+        assert_eq!(
+            table.service("todoist").context("missing")?.listing,
+            Listing::Down
+        );
+        assert_eq!(
+            table.service("notion").context("missing")?.listing,
+            Listing::Left
+        );
         let changes = table.changes();
         let keys: Vec<_> = changes
             .services
@@ -595,6 +605,6 @@ mod tests {
             (vec!["todoist".to_owned()], vec!["notion".to_owned()])
         );
         assert!(Table::bundled().changes().is_empty());
-        Some(())
+        Ok(())
     }
 }

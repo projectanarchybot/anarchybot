@@ -873,7 +873,15 @@ mod tests {
         let of = |releases: Option<&str>| {
             let releases = releases.map(str::to_owned);
             let none = PathBuf::new();
-            Program::new(none.clone(), releases, None, false, none.clone(), none)
+            Program::new(
+                none.clone(),
+                releases,
+                None,
+                None,
+                false,
+                none.clone(),
+                none,
+            )
         };
 
         assert!(of(Some("https://example.com/releases")).is_err());
