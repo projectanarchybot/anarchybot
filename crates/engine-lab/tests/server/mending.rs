@@ -66,7 +66,7 @@ async fn every_screen_gets_the_mended_words_and_none_the_ones_that_left() -> Res
     // Nor is it in what is told of the conversation from now on.
     let mut new = running.tab().await?;
     let mut fresh = View::default();
-    new.say(json!({"type": "open", "conversationId": id}))
+    new.ask(json!({"type": "open", "conversationId": id}))
         .await?;
     read_without(&mut new, &id, &mut fresh, "girassol").await?;
     running.server.shutdown().await;
@@ -81,11 +81,13 @@ async fn versions_and_what_was_taken_away_outlast_a_restart() -> Result<()> {
         .await?;
     let of = view.messages[2].0.clone();
     view.take_all(&id, &team.tab.done(mend(&id, &of, "echo margarida")).await?);
+    // The session that starts anew is told of what stands, which the imitated engine repeats.
     team.tab
         .read_until(&id, &mut view, |view| {
-            view.is_whole(4) && view.messages[3].1 == "margarida"
+            view.is_whole(4) && view.messages[3].1.contains("echo margarida")
         })
         .await?;
+    ensure!(!view.messages[3].1.contains("girassol"), "{view:?}");
 
     let Team {
         running, mut tab, ..
@@ -142,9 +144,13 @@ async fn mending_the_last_of_five_thousand_messages_is_quick() -> Result<()> {
     view.take_all(&id, &tab.done(send(&id, "echo girassol")).await?);
     let open = json!({"type": "open", "conversationId": id});
     view.take_all(&id, &tab.done(open).await?);
+    // The answer may repeat what was written meanwhile, as a session is told what it missed.
     tab.read_until(&id, &mut view, |view| {
-        view.messages.iter().all(|one| !one.2)
-            && view.messages.last().is_some_and(|one| one.1 == "girassol")
+        matches!(
+            view.messages.as_slice(),
+            [.., (_, asked, false), (_, told, false)]
+                if asked == "echo girassol" && told.contains("girassol")
+        )
     })
     .await?;
     let of = view.messages[view.messages.len() - 2].0.clone();

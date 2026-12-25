@@ -118,9 +118,15 @@ async fn a_mended_message_leaves_nothing_of_what_it_said_where_a_bot_reads() -> 
         mend(&team, &id, &nina, "echo margarida").await?;
 
         let said = texts(&team, &id).await?;
+        // A session anew answers, and the imitated engine repeats all it was told: what stands
+        // on the screen, with the mended words.
+        let [.., mended, told] = said.as_slice() else {
+            bail!("{said:?}");
+        };
+        ensure!(mended == "echo margarida", "{said:?}");
         ensure!(
-            said.ends_with(&["echo margarida".into(), "margarida".into()]),
-            "{said:?}"
+            told.contains("echo oi") && told.contains("echo margarida"),
+            "{told}"
         );
         ensure!(
             said.iter().all(|text| !text.contains("girassol")),
@@ -134,10 +140,10 @@ async fn a_mended_message_leaves_nothing_of_what_it_said_where_a_bot_reads() -> 
         forgotten(&team, &claude, "girassol").await?;
         // A session of its own, told only of what is on the screen.
         let after = ask(&team, &id, &nina, "session").await?;
-        ensure!(after != before, "the session went on: {after}");
+        // The id is the last word of what each engine tells of its session.
         ensure!(
-            engines_keep(&team, &claude, "echo oi")?,
-            "it was not told what stands"
+            after.split_whitespace().last() != before.split_whitespace().last(),
+            "the session went on: {after}"
         );
     }
     Ok(())
@@ -158,7 +164,12 @@ async fn what_was_said_before_comes_back_with_the_arrows_after_a_restart() -> Re
     assert_eq!(texts(&team, &id).await?, ["echo girassol", "girassol"]);
     assert_eq!(found(&team, "margarida").await?, 0);
     let answer = ask(&team, &id, &nina, "echo e agora").await?;
-    assert_eq!(answer, "e agora");
+    // Told of the version on the screen, and of no other.
+    ensure!(
+        answer.contains("echo girassol") && answer.contains("echo e agora"),
+        "{answer}"
+    );
+    ensure!(!answer.contains("margarida"), "{answer}");
     // Something was said after it: the arrows stay where they were.
     let first = messages(&team, &id)
         .await?
