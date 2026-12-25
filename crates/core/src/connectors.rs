@@ -178,6 +178,8 @@ pub(crate) struct Connectors {
     pub(crate) public: Http,
     /// See [`crate::Settings::keyed_origin`].
     pub(crate) keyed_origin: Option<String>,
+    /// See [`crate::Settings::store_address`].
+    pub(crate) store_address: Option<String>,
     logins: Mutex<HashMap<ConnectorId, Arc<Held>>>,
     pub(crate) flows: Mutex<Flows>,
     pub(crate) sign_in_lasts: Duration,
@@ -194,6 +196,7 @@ impl Connectors {
         guarded: Http,
         public: Http,
         keyed_origin: Option<String>,
+        store_address: Option<String>,
         stale_after: Duration,
         kept_for: Duration,
         sign_in_lasts: Duration,
@@ -203,6 +206,7 @@ impl Connectors {
             guarded,
             public,
             keyed_origin,
+            store_address,
             logins: Mutex::default(),
             flows: Mutex::default(),
             sign_in_lasts,

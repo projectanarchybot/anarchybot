@@ -59,7 +59,7 @@ pub(super) async fn acting_with_crm() -> Result<(FakeMcp, Team, ConnectorId, Age
 }
 
 /// Says `text` to the agent and allows whatever is asked. Returns what was asked and the answer.
-async fn allowing_all(
+pub(super) async fn allowing_all(
     team: &Team,
     agent: &AgentId,
     text: &str,

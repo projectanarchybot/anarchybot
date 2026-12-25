@@ -305,6 +305,33 @@ mod tests {
     }
 
     #[test]
+    fn connectors_of_before_are_the_house_s_and_keep_what_hung_on_them() -> Result<()> {
+        /// The migrations before the one of the store.
+        const BEFORE: usize = 82;
+        let connection = upgraded(
+            BEFORE,
+            "INSERT INTO agents (id, name, role, instructions, engine, model, shape, color,
+                autonomy, created_at)
+                VALUES ('a', 'Nina', '', '', 'claude', 'm', 'leaf', 'blue', 'ask', 1);
+            INSERT INTO connectors (id, name, address, enabled, tools, monthly_limit)
+                VALUES ('c', 'Crm', 'https://crm.example.com/mcp', 1, 2, 30);
+            INSERT INTO agent_connectors (agent_id, connector_id) VALUES ('a', 'c');
+            INSERT INTO connector_logins VALUES ('c', x'01', x'02', 1);
+            INSERT INTO connector_uses VALUES ('c', '2026-12', 4);",
+        )?;
+        let sql = "SELECT concat_ws(' ', c.name, c.tools, c.monthly_limit,
+                c.owner IS NULL, c.service IS NULL, a.agent_id, a.level IS NULL,
+                l.signed_in, u.calls)
+            FROM connectors c
+            JOIN agent_connectors a ON a.connector_id = c.id
+            JOIN connector_logins l ON l.connector_id = c.id
+            JOIN connector_uses u ON u.connector_id = c.id";
+        let kept: String = connection.query_row(sql, [], |row| row.get(0))?;
+        assert_eq!(kept, "Crm 2 30 1 1 a 1 1 4");
+        Ok(())
+    }
+
+    #[test]
     fn answers_of_before_keep_no_times_and_new_ones_do() -> Result<()> {
         /// The migrations before the one of the times.
         const BEFORE: usize = 34;

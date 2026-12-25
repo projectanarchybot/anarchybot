@@ -338,6 +338,8 @@ pub struct Settings {
     pub watched_origin: Option<String>,
     /// An origin of this machine taken for a service read by its key, to test with.
     pub keyed_origin: Option<String>,
+    /// An address of this machine taken for every service of the store, to test linking one.
+    pub store_address: Option<String>,
 }
 
 /// Where the attached files are kept when no other folder is given, inside the data folder.
@@ -391,6 +393,7 @@ impl Settings {
             public_only: false,
             watched_origin: None,
             keyed_origin: None,
+            store_address: None,
         }
     }
 }
@@ -604,6 +607,7 @@ impl Core {
                 Http::guarded().map_err(|_| CoreError::Crypto)?,
                 public_only,
                 settings.keyed_origin,
+                settings.store_address,
                 settings.connector_stale_after,
                 settings.connector_kept_for,
                 settings.sign_in_lasts,

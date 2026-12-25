@@ -50,6 +50,8 @@ mod keyed;
 mod known;
 #[path = "core/limits.rs"]
 mod limits;
+#[path = "core/linking.rs"]
+mod linking;
 #[path = "core/long.rs"]
 mod long;
 #[path = "core/mail.rs"]
@@ -185,7 +187,9 @@ async fn unkept(team: &Team, agent: &AgentId, text: &str) -> Result<Conversation
 
 /// Another person of the server, a member.
 async fn joined(team: &Team, name: &str) -> Result<PersonId> {
-    let (invited, browser) = ([1; 32], [2; 32]);
+    // Each name its own invitation and browser, so that two people may join one server.
+    let seed = name.bytes().next().context("no name")?;
+    let (invited, browser) = ([seed; 32], [seed + 1; 32]);
     team.core.invite(name, Role::Member, None, invited).await?;
     let entered = team
         .core
