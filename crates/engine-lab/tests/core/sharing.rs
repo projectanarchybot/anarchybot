@@ -5,8 +5,8 @@ use std::fs;
 
 use anarchy_core::{Accepted, Along, BotSource, FileProblem, READY_BOTS, Secret};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, Color, Engine, PersonId, SecretId, SkillDraft, SkillIcon, SkillId,
-    Tools, When,
+    Agent, AgentId, Autonomy, Color, PersonId, SecretId, SkillDraft, SkillIcon, SkillId, Tools,
+    When,
 };
 use anyhow::{Context, Result};
 use engine_lab::Team;
@@ -18,7 +18,7 @@ use super::{
     converse_and_wait, joined, last_text, messages,
     routines::{plan as routine, save as save_routine},
     skills::draft,
-    team_of_one, until_state,
+    until_state,
 };
 
 const ALL: Along = Along {
@@ -464,7 +464,8 @@ async fn a_ready_bot_arrives_able_to_do_only_what_is_said_of_it() -> Result<()> 
 
 #[tokio::test]
 async fn the_files_of_a_skill_come_from_its_folder_and_go_with_the_file_of_a_bot() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let (team, new) = started().await?;
+    let nina = new.bot.agent_id;
     let root = team.folder().join("skills");
     let folder = root.join("orcamento");
     fs::create_dir_all(&folder)?;

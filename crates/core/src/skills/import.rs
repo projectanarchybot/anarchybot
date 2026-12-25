@@ -122,8 +122,11 @@ fn data_files(folder: &Path) -> Vec<(String, PathBuf)> {
             let data = name != SKILL_FILE && !name.starts_with('.') && DATA.contains(&&*ending);
             let path = files::canonicalize(&entry.path()).ok()?;
             let metadata = fs::metadata(&path).ok()?;
-            (data && path.starts_with(&inside) && metadata.is_file())
-                .then(|| (name, path, metadata.len()))
+            (data && path.starts_with(&inside) && metadata.is_file()).then_some((
+                name,
+                path,
+                metadata.len(),
+            ))
         })
         .collect();
     found.sort_unstable();
