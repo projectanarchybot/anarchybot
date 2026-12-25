@@ -1861,7 +1861,7 @@ export type Session = { id: string; name: string; at: number; current?: true; by
 export type NoticeWay = 'push' | 'telegram' | 'whatsapp' | 'slack' | 'discord'
 
 /** A chat that only takes a bot of its own: what Telegram is asked by name. */
-export type BotWay = 'slack' | 'discord'
+export type AppChat = 'slack' | 'discord'
 
 /** What of the store asks to be registered before anyone uses it. */
 export type Registrable = 'google' | 'github' | 'slack' | 'slackChat' | 'discord' | 'onepassword' | 'bitwarden' | 'protonpass'
@@ -3312,7 +3312,7 @@ export type SettingsQuestion =
   | { type: 'newWhatsappCode' }
   | { type: 'disconnectWhatsapp' }
   | { type: 'untieChat'; way: NoticeWay }
-  | { type: 'newChatCode'; way: BotWay }
+  | { type: 'newChatCode'; way: AppChat }
   | { type: 'register'; provider: Registrable; values: Record<string, string>; house?: boolean; agents?: string[]; language: Language }
   | { type: 'unregister'; provider: Registrable; house?: boolean }
   | { type: 'setVaultBots'; provider: Registrable; house?: boolean; agents: string[] }

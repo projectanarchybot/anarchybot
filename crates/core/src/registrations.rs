@@ -123,6 +123,16 @@ pub struct Registering {
 }
 
 /// What a registration is sealed under: one can never open as another.
+/// Whose a registration is: the person's, for a vault of their own, or else the house's, which only
+/// who runs the house changes.
+fn owner_of(by: Changer<'_>, of_the_person: bool) -> Result<Option<PersonId>, CoreError> {
+    let owner = of_the_person.then(|| by.person.clone());
+    if owner.is_none() && !by.runs_house {
+        return Err(CoreError::Invalid("only who runs the house registers it"));
+    }
+    Ok(owner)
+}
+
 fn sealed_as(provider: Provider, owner: Option<&PersonId>) -> String {
     let owner = owner.map(ToString::to_string).unwrap_or_default();
     format!("registration:{}:{owner}", provider.as_str())
@@ -250,10 +260,11 @@ impl Inner {
             .store
             .registration(provider.as_str(), owner.cloned())
             .await?;
-        kept.map(|kept| self.unsealed(provider, &kept)).transpose()
+        kept.map(|kept| self.registration_values(provider, &kept))
+            .transpose()
     }
 
-    pub(crate) fn unsealed(
+    pub(crate) fn registration_values(
         &self,
         provider: Provider,
         kept: &Registration,
@@ -342,15 +353,8 @@ impl Core {
             agents,
             language,
         } = new;
-        let owner = (provider.is_vault() && !house).then(|| by.person.clone());
-        if owner.is_none() && !by.runs_house {
-            return Err(CoreError::Invalid("only who runs the house registers it"));
-        }
-        let team = inner.team_of(Some(by.person.clone())).await?;
-        let theirs = |bot: &AgentId| team.iter().any(|one| one.id == *bot && !one.removed);
-        if !agents.iter().all(theirs) {
-            return Err(anarchy_store::StoreError::NotFound("agent").into());
-        }
+        let owner = owner_of(by, provider.is_vault() && !house)?;
+        inner.check_bots(by.person, &agents).await?;
         let mut values = typed(provider, values)?;
         let shown = inner.tried(provider, owner.as_ref(), &mut values).await?;
         // What a chat says of ours is said in the language of who connected it.
@@ -401,10 +405,7 @@ impl Core {
         provider: Provider,
         house: bool,
     ) -> Result<(), CoreError> {
-        let owner = (provider.is_vault() && !house).then(|| by.person.clone());
-        if owner.is_none() && !by.runs_house {
-            return Err(CoreError::Invalid("only who runs the house registers it"));
-        }
+        let owner = owner_of(by, provider.is_vault() && !house)?;
         let inner = &self.inner;
         inner
             .store
@@ -430,16 +431,12 @@ impl Core {
         house: bool,
         agents: Vec<AgentId>,
     ) -> Result<(), CoreError> {
-        let owner = (!house).then(|| by.person.clone());
-        if owner.is_none() && !by.runs_house {
-            return Err(CoreError::Invalid("only who runs the house registers it"));
+        let owner = owner_of(by, !house)?;
+        if !provider.is_vault() {
+            return Err(anarchy_store::StoreError::NotFound("registration").into());
         }
         let inner = &self.inner;
-        let team = inner.team_of(Some(by.person.clone())).await?;
-        let theirs = |bot: &AgentId| team.iter().any(|one| one.id == *bot && !one.removed);
-        if !provider.is_vault() || !agents.iter().all(theirs) {
-            return Err(anarchy_store::StoreError::NotFound("agent").into());
-        }
+        inner.check_bots(by.person, &agents).await?;
         let kept = inner.store.registration(provider.as_str(), owner).await?;
         let mut kept = kept.ok_or(anarchy_store::StoreError::NotFound("registration"))?;
         kept.agents = agents;

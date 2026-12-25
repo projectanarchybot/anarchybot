@@ -11,8 +11,8 @@ use zeroize::Zeroizing;
 use crate::{
     Http,
     chat::{
-        Button, ChatError, Inbound, Messenger, OutFile, Said, SentFile, asked, exchange,
-        of_the_service, waiting,
+        Button, ChatError, Inbound, Messenger, OutFile, Said, SentFile, asked, downloaded,
+        exchange, given_id, keyed, of_the_service, waiting,
     },
     oauth::encode,
     socket::Socket,
@@ -56,14 +56,8 @@ impl Slack {
             && token
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
-        if !shaped {
-            return Err(ChatError::BadToken);
-        }
-        Ok(Self {
-            http,
-            api: api.trim_end_matches('/').to_owned(),
-            token: Zeroizing::new(token.to_owned()),
-        })
+        let (api, token) = keyed(api, token, shaped)?;
+        Ok(Self { http, api, token })
     }
 
     fn bearer(&self) -> Zeroizing<String> {
@@ -215,8 +209,7 @@ impl Messenger for Slack {
         let answer = self
             .call("chat.postMessage", &self.message(chat, text, buttons))
             .await?;
-        let ts = answer["ts"].as_str();
-        ts.map(str::to_owned).ok_or(ChatError::Failed)
+        given_id(&answer, "ts")
     }
 
     async fn rewrite(
@@ -309,18 +302,7 @@ impl Messenger for Slack {
         if !of_the_service(id, &self.api, &[".slack.com"]) {
             return Err(ChatError::Failed);
         }
-        let request = asked(
-            Method::GET,
-            id,
-            Some(&self.bearer()),
-            "application/octet-stream",
-            Vec::new(),
-        )?;
-        let (status, bytes) = exchange(&self.http, request, limit, MOVE).await?;
-        status
-            .is_success()
-            .then_some(bytes)
-            .ok_or(ChatError::Failed)
+        downloaded(&self.http, id, Some(&self.bearer()), limit, MOVE).await
     }
 }
 

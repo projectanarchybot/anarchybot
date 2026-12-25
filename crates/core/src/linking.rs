@@ -198,11 +198,8 @@ impl Core {
         levels: Vec<(AgentId, Option<ServiceLevel>)>,
     ) -> Result<(), CoreError> {
         by.check(&self.inner.connector(&id).await?)?;
-        let team = self.inner.team_of(Some(by.person.clone())).await?;
-        let theirs = |bot: &AgentId| team.iter().any(|one| one.id == *bot && !one.removed);
-        if !levels.iter().all(|(bot, _)| theirs(bot)) {
-            return Err(StoreError::NotFound("agent").into());
-        }
+        let bots: Vec<AgentId> = levels.iter().map(|(bot, _)| bot.clone()).collect();
+        self.inner.check_bots(by.person, &bots).await?;
         self.inner.store.set_levels(id, levels).await?;
         self.inner.tell(Event::Connectors);
         self.inner.tell(Event::Workspace);

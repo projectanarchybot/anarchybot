@@ -3,7 +3,7 @@
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
-  import type { BotWay, SettingsQuestion } from '../lib/protocol'
+  import type { AppChat, SettingsQuestion } from '../lib/protocol'
   import { Registering } from '../shop/registering.svelte'
   import RegistrationFields from '../shop/RegistrationFields.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -12,7 +12,7 @@
   import { botOf, chatNames } from './chats'
 
   /** The bot of Slack or of Discord: registered once by who runs the house, then tied by each person. */
-  type Props = { way: BotWay; onclose: () => void }
+  type Props = { way: AppChat; onclose: () => void }
   let { way, onclose }: Props = $props()
 
   const app = useApp()

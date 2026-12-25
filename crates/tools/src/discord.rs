@@ -11,8 +11,8 @@ use zeroize::Zeroizing;
 use crate::{
     Http,
     chat::{
-        Button, ChatError, Inbound, Messenger, OutFile, Said, SentFile, asked, exchange, form,
-        of_the_service, waiting, within_limit,
+        Button, ChatError, Inbound, Messenger, OutFile, Said, SentFile, asked, downloaded,
+        exchange, form, given_id, keyed, of_the_service, waiting, within_limit,
     },
     socket::Socket,
 };
@@ -60,14 +60,8 @@ impl Discord {
             && token
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte));
-        if !shaped {
-            return Err(ChatError::BadToken);
-        }
-        Ok(Self {
-            http,
-            api: api.trim_end_matches('/').to_owned(),
-            token: Zeroizing::new(token.to_owned()),
-        })
+        let (api, token) = keyed(api, token, shaped)?;
+        Ok(Self { http, api, token })
     }
 
     /// One request, its status and what came back.
@@ -197,8 +191,7 @@ impl Messenger for Discord {
         let answer = self
             .call(Method::POST, &format!("channels/{chat}/messages"), &body)
             .await?;
-        let id = answer["id"].as_str();
-        id.map(str::to_owned).ok_or(ChatError::Failed)
+        given_id(&answer, "id")
     }
 
     async fn rewrite(
@@ -300,8 +293,7 @@ impl Messenger for Discord {
         let (status, answer) =
             waiting(|| self.once(Method::POST, &path, &content_type, body.clone(), MOVE)).await?;
         let answer = done(status, answer)?;
-        let id = answer["id"].as_str();
-        id.map(str::to_owned).ok_or(ChatError::Failed)
+        given_id(&answer, "id")
     }
 
     /// A file of a message, by its address, which needs no key.
@@ -309,18 +301,7 @@ impl Messenger for Discord {
         if !of_the_service(id, &self.api, &FILE_HOSTS) {
             return Err(ChatError::Failed);
         }
-        let request = asked(
-            Method::GET,
-            id,
-            None,
-            "application/octet-stream",
-            Vec::new(),
-        )?;
-        let (status, bytes) = exchange(&self.http, request, limit, MOVE).await?;
-        status
-            .is_success()
-            .then_some(bytes)
-            .ok_or(ChatError::Failed)
+        downloaded(&self.http, id, None, limit, MOVE).await
     }
 }
 

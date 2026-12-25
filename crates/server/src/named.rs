@@ -460,12 +460,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::LinkService { .. }
         | Command::SetServiceLevels { .. }
         | Command::UnlinkService { .. }
-        | Command::Register { .. }
-        | Command::Unregister { .. }
-        | Command::SetVaultBots { .. }
         | Command::PutEvent { .. }
         | Command::PutMailDraft { .. }
         | Command::PutProvider { .. }
+        | Command::Register { .. }
+        | Command::Unregister { .. }
+        | Command::SetVaultBots { .. }
         | Command::Quiet { .. }
         | Command::Offering { .. }
         | Command::AnswerOffer { .. }

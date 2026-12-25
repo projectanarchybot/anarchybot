@@ -3,7 +3,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { plain } from '../lib/mention'
   import { t } from '../lib/page-texts'
-  import type { BotWay, Connector, SkillCard, Workspace } from '../lib/protocol'
+  import type { AppChat, Connector, SkillCard, Workspace } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import { APPS, READY, skillHref, storeHref } from '../lib/route'
   import { SUBJECTS as READY_SUBJECTS, type ReadyCardData, type Subject as ReadySubject } from '../ready/catalogue'
@@ -52,7 +52,7 @@
   let opened = $state.raw<ReadyCardData>()
   let openedService = $state.raw<Service>()
   /** The bot of a chat being registered or tied. */
-  let talking = $state<BotWay>()
+  let talking = $state<AppChat>()
   /** A service being added by hand, or by its key. */
   let adding = $state.raw<{ pick?: string; suggested?: { name: string; address: string } }>()
 

@@ -4,7 +4,7 @@ import {
   Refusal,
   type AccountInfo,
   type BotLevel,
-  type BotWay,
+  type AppChat,
   type CliEngine,
   type LinkedNext,
   type MovePlan,
@@ -252,9 +252,9 @@ const withNotices = (settings: Settings, change: Partial<Notices>): Settings => 
 
 const untiedBot = { name: 'seu_time_bot', tied: false, code: 'K7QM4XWP' }
 const untiedChat = { name: 'anarchy', tied: false, code: 'K7QM4XWP' }
-const botOfChat = (way: BotWay) => (way === 'slack' ? 'slackBot' : 'discordBot')
+const botOfChat = (way: AppChat) => (way === 'slack' ? 'slackBot' : 'discordBot')
 /** The registrations that are a chat, and whose. */
-const CHAT_OF: Partial<Record<Registrable, BotWay>> = { slackChat: 'slack', discord: 'discord' }
+const CHAT_OF: Partial<Record<Registrable, AppChat>> = { slackChat: 'slack', discord: 'discord' }
 
 function registered(settings: Settings, { provider, values, house, agents }: Extract<SettingsQuestion, { type: 'register' }>): Settings {
   const chat = CHAT_OF[provider]

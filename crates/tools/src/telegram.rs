@@ -13,7 +13,7 @@ use crate::{
     Http,
     chat::{
         Button, ChatError, Inbound, LONGEST_WAIT, Messenger, OutFile, Said, SentFile, exchange,
-        form, posted, uri, waiting,
+        form, keyed, posted, uri, waiting,
     },
 };
 
@@ -195,14 +195,8 @@ impl Bot {
                         .bytes()
                         .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
             });
-        if !shaped {
-            return Err(ChatError::BadToken);
-        }
-        Ok(Self {
-            http,
-            api: api.trim_end_matches('/').to_owned(),
-            token: Zeroizing::new(token.to_owned()),
-        })
+        let (api, token) = keyed(api, token, shaped)?;
+        Ok(Self { http, api, token })
     }
 
     fn address(&self, method: &str) -> Zeroizing<String> {

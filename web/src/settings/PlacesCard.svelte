@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import type { BotWay, ChatBot, Notices, NoticeWay, Session } from '../lib/protocol'
+  import type { AppChat, ChatBot, Notices, NoticeWay, Session } from '../lib/protocol'
   import { pushSupport, subscribePush, unsubscribePush } from '../lib/push'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
@@ -44,7 +44,7 @@
           : t.notices.waitingCode,
   )
 
-  const botDetailOf = (way: BotWay, one: ChatBot | undefined) =>
+  const botDetailOf = (way: AppChat, one: ChatBot | undefined) =>
     !one ? t.notices.notConnected : one.error ? t.notices.appErrors[one.error](chatNames[way]) : one.tied ? t.notices.chatWith(one.name) : t.notices.waitingCode
 
   async function turn(on: boolean) {

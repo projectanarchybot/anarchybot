@@ -44,23 +44,23 @@ pub(super) async fn asked_to_open(tab: &mut Tab, url: &str) -> Result<(String, S
     Ok((agent, conversation, workspace))
 }
 
-/// The conversation of a bot that opened this page, and the request answered for it.
-async fn opened(tab: &mut Tab, url: &str) -> Result<(String, Value)> {
-    let (_, conversation, workspace) = asked_to_open(tab, url).await?;
+/// A bot that opened this page: the bot, its conversation and the request answered for it.
+pub(super) async fn opened(tab: &mut Tab, url: &str) -> Result<(String, String, Value)> {
+    let (agent, conversation, workspace) = asked_to_open(tab, url).await?;
     let approval_id = workspace["requests"][0]["approval"]["id"].clone();
     tab.done(json!({"type": "answer", "approvalId": approval_id, "answer": "once"}))
         .await?;
     tab.until(|told| told["activities"][0]["state"] == "done")
         .await
         .context("the opening did not end")?;
-    Ok((conversation, approval_id))
+    Ok((agent, conversation, approval_id))
 }
 
 /// The same, with the person already watching the page, whose title is `title`.
 async fn watched(page: &str, title: &str) -> Result<(Running, Child, Tab, String, Watching)> {
     let (running, site, url) = with_site(page).await?;
     let mut tab = running.tab().await?;
-    let (conversation, _) = opened(&mut tab, &url).await?;
+    let (_, conversation, _) = opened(&mut tab, &url).await?;
     let watcher = Browser::open(&running.server).await?;
     let mut watching = watcher.watch(&conversation).await?;
     watching.state(|state| state["title"] == title).await?;
@@ -151,7 +151,7 @@ async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> 
 async fn who_only_looks_knows_the_bot_browses_and_receives_nothing_of_the_page() -> Result<()> {
     let (running, _site, url) = with_site(PAGE).await?;
     let mut tab = running.tab().await?;
-    let (conversation, approval_id) = opened(&mut tab, &url).await?;
+    let (_, conversation, approval_id) = opened(&mut tab, &url).await?;
 
     let cookie = running.joined(&mut tab, "Vera", "viewer").await?;
     let (mut vera, _) = running.greeted(&cookie).await?;

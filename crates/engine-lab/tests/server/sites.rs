@@ -4,7 +4,7 @@
 use engine_lab::install_fake;
 
 use super::{
-    browser::{asked_to_open, with_site, with_site_set},
+    browser::{opened, with_site, with_site_set},
     *,
 };
 
@@ -35,23 +35,21 @@ impl Tab {
     }
 }
 
+/// Has the bot try to sign in to the page it opened, and returns what it asks of the person.
+async fn asked_to_sign_in(tab: &mut Tab, conversation: &str) -> Result<Value> {
+    tab.done(send(conversation, "tool site_sign_in {}")).await?;
+    let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "signIn";
+    let workspace = tab.workspace_where(asked).await?;
+    Ok(workspace["requests"][0]["approval"]["id"].clone())
+}
+
 #[tokio::test]
 async fn a_password_goes_to_the_page_and_nowhere_else() -> Result<()> {
     let (running, _site, url) = with_site(PAGE).await?;
     let mut tab = running.tab().await?;
 
-    let (agent, conversation, workspace) = asked_to_open(&mut tab, &url).await?;
-    let opening = workspace["requests"][0]["approval"]["id"].clone();
-    tab.done(json!({"type": "answer", "approvalId": opening, "answer": "once"}))
-        .await?;
-    tab.until(|told| told["activities"][0]["state"] == "done")
-        .await?;
-
-    tab.done(send(&conversation, "tool site_sign_in {}"))
-        .await?;
-    let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "signIn";
-    let workspace = tab.workspace_where(asked).await?;
-    let request = workspace["requests"][0]["approval"]["id"].clone();
+    let (agent, conversation, _) = opened(&mut tab, &url).await?;
+    let request = asked_to_sign_in(&mut tab, &conversation).await?;
 
     // A yes alone, from anywhere, writes nothing.
     for answer in ["once", "always"] {
@@ -100,12 +98,7 @@ async fn a_password_vault_fills_only_on_the_site_its_item_names() -> Result<()> 
     let (running, _site, url) =
         with_site_set(PAGE, |config| config.vault_programs = Some(folder)).await?;
     let mut tab = running.tab().await?;
-    let (agent, conversation, workspace) = asked_to_open(&mut tab, &url).await?;
-    let opening = workspace["requests"][0]["approval"]["id"].clone();
-    tab.done(json!({"type": "answer", "approvalId": opening, "answer": "once"}))
-        .await?;
-    tab.until(|told| told["activities"][0]["state"] == "done")
-        .await?;
+    let (agent, conversation, _) = opened(&mut tab, &url).await?;
     let register = json!({
         "type": "register", "provider": "onepassword", "values": {"token": "ops_good"},
         "house": false, "agents": [agent], "language": "en",
@@ -113,11 +106,7 @@ async fn a_password_vault_fills_only_on_the_site_its_item_names() -> Result<()> 
     tab.done(register).await?;
 
     // The only item is of another site: the person is asked, as without a vault.
-    let sign_in = send(&conversation, "tool site_sign_in {}");
-    tab.done(sign_in).await?;
-    let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "signIn";
-    let workspace = tab.workspace_where(asked).await?;
-    let request = workspace["requests"][0]["approval"]["id"].clone();
+    let request = asked_to_sign_in(&mut tab, &conversation).await?;
     tab.done(json!({"type": "answer", "approvalId": request, "answer": "refuse"}))
         .await?;
     tab.until(|told| told["activities"][0]["state"] == "done")

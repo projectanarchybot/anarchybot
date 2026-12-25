@@ -6,7 +6,9 @@ use std::{borrow::Cow, future::ready, time::Duration};
 use http_body_util::Full;
 use hyper::{Method, Request, StatusCode, body::Bytes, header};
 use ring::rand::{SecureRandom, SystemRandom};
+use serde_json::Value;
 use tokio::time::{sleep, timeout};
+use zeroize::Zeroizing;
 
 use crate::{Address, Http, http::read_body};
 
@@ -261,6 +263,48 @@ pub(crate) async fn exchange(
     timeout(wait, asked)
         .await
         .map_err(|_| ChatError::Unreachable)?
+}
+
+/// Where a service's API is and the key it is asked with, once the key is shaped as one of its own,
+/// which also keeps it from changing an address.
+pub(crate) fn keyed(
+    api: &str,
+    token: &str,
+    shaped: bool,
+) -> Result<(String, Zeroizing<String>), ChatError> {
+    if !shaped {
+        return Err(ChatError::BadToken);
+    }
+    let api = api.trim_end_matches('/').to_owned();
+    Ok((api, Zeroizing::new(token.to_owned())))
+}
+
+/// The id a service gave to what it took.
+pub(crate) fn given_id(answer: &Value, field: &str) -> Result<String, ChatError> {
+    let id = answer[field].as_str();
+    id.map(str::to_owned).ok_or(ChatError::Failed)
+}
+
+/// The bytes of a file at an address, asked with the key where the service wants one.
+pub(crate) async fn downloaded(
+    http: &Http,
+    address: &str,
+    authorization: Option<&str>,
+    largest: usize,
+    wait: Duration,
+) -> Result<Vec<u8>, ChatError> {
+    let request = asked(
+        Method::GET,
+        address,
+        authorization,
+        "application/octet-stream",
+        Vec::new(),
+    )?;
+    let (status, bytes) = exchange(http, request, largest, wait).await?;
+    status
+        .is_success()
+        .then_some(bytes)
+        .ok_or(ChatError::Failed)
 }
 
 /// A request with a body of one kind.
