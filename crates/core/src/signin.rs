@@ -296,6 +296,7 @@ impl Core {
         }
         inner.signed_in(&connector).await?;
         inner.tell(Event::Connectors);
+        inner.service_linked(&id).await;
         Ok(())
     }
 

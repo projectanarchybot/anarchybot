@@ -816,6 +816,9 @@ export class App {
           conversation.expected = undefined
         }
         break
+      case 'serviceOffers':
+        if (event.personId === this.person) conversation.beside = { ...conversation.beside, serviceOffers: event.offers }
+        break
       case 'activities':
         conversation.setActivities(event.activities)
         break

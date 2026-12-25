@@ -843,6 +843,9 @@ export type Recap = { text: string; at: number; /** The last message it covers: 
 /** A place of a conversation one can jump to. */
 export type Topic = { messageId: string; at: number; text: string }
 
+/** A service a bot put under an answer, for the person to link. */
+export type ServiceOffer = { messageId: string; agentId: string; service: string }
+
 /** What a long conversation has beside its messages. */
 export type Beside = {
   recap?: Recap
@@ -852,6 +855,8 @@ export type Beside = {
   from?: { id: string; title: string }
   trips?: Trip[]
   modelChanges?: ModelChange[]
+  /** The services offered to this person, waiting to be linked. */
+  serviceOffers?: ServiceOffer[]
 }
 
 export type Conversation = Beside & {
@@ -2251,6 +2256,7 @@ export type ConversationEvent =
   | { type: 'gone'; conversationId: string; messageId: string }
   /** A message was offered to be taken apart, to whoever wrote it (`by`), or no longer waits for that. */
   | { type: 'offer'; conversationId: string; messageId: string; state: 'open' | 'kept' | 'separated'; by?: string }
+  | { type: 'serviceOffers'; conversationId: string; personId: string; offers: ServiceOffer[] }
   | { type: 'message'; conversationId: string; message: Message }
   | { type: 'text'; conversationId: string; messageId: string; text: string }
   | { type: 'step'; conversationId: string; messageId: string; step: Step }
@@ -2541,6 +2547,7 @@ export type Question =
   | { type: 'handoffs'; since: number }
   | { type: 'topics'; conversationId: string }
   /** The message offered apart is answered where it was written. */
+  | { type: 'answerServiceOffer'; conversationId: string; messageId: string; link: boolean }
   | { type: 'keepHere'; conversationId: string; messageId: string }
   /** The message offered apart goes to a conversation of its own, and is answered there. */
   | { type: 'separate'; conversationId: string; messageId: string; newConversationId: string }

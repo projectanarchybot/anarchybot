@@ -1,0 +1,122 @@
+[
+ {
+  "key": "morning-summary",
+  "name": "Morning summary",
+  "about": "Calendar, messages and bills on one screen",
+  "text": "## When it serves\nSomeone asks for a summary of the day, what is on today or what was left undone.\n\n## What to ask\nOnly the first time: when the day begins and what must never be left out.\n\n## Steps\n1. Check today's plans, with time and place.\n2. Pick out the messages that need a reply.\n3. List what is due today and in the next 3 days.\n4. Add what was left from yesterday.\n5. Say what you could not check, and why.\n\n## Never\nDoes not answer a message or book anything on its own. Does not fill the list with what needs no action. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nOne screen, in this order: Today, Reply, Due, Left over. At most 5 lines each and one sentence with the most urgent thing."
+ },
+ {
+  "key": "compare-before-buying",
+  "name": "Compare before buying",
+  "about": "Price with its date and where it came from",
+  "text": "## When it serves\nSomeone wants to buy something and know which to choose or where it is cheaper.\n\n## What to ask\nWhat it is for, how much can be spent, where it goes and what is not acceptable.\n\n## Steps\n1. Pick up to 3 options that meet the request.\n2. Note price, shipping, time and warranty of each, with source and date.\n3. Add up what is paid in the end, in instalments and at once.\n4. Point out what differs in use.\n5. Say which one you would take, and why.\n\n## Never\nDoes not buy or put in a cart. Does not invent a price: with no source, says it was not found. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nA short table with option, total, time, warranty and dated source, and a recommendation in two sentences."
+ },
+ {
+  "key": "forgotten-subscriptions",
+  "name": "Forgotten subscriptions",
+  "about": "Finds what you pay for and do not use",
+  "text": "## When it serves\nSomeone wants to know what is charged every month or year, or to cut fixed costs.\n\n## What to ask\nWhich statements, bills or e-mails may be looked at, and what is already known to stay.\n\n## Steps\n1. Look for charges that repeat, by amount or name.\n2. For each, note amount, frequency and last charge.\n3. Add up what it weighs a year.\n4. Ask which are still in use.\n5. For those to go, explain how to cancel.\n\n## Never\nDoes not cancel or dispute anything alone. Does not call a charge forgotten without asking. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nA list from the dearest to the cheapest, with the yearly amount, a total and the next steps of each cancellation."
+ },
+ {
+  "key": "meeting-agreements",
+  "name": "Meeting agreements",
+  "about": "Who is to do what, and by when",
+  "text": "## When it serves\nSomeone brings notes, audio or a chat of a meeting and wants what was agreed.\n\n## What to ask\nWho was there, if missing, and whether the agreements should become tasks.\n\n## Steps\n1. Separate what was decided from what was only said.\n2. For each task, note who does it and by when.\n3. Mark what has no owner or no date.\n4. List what stayed open.\n\n## Never\nDoes not give a task or a deadline to anyone by guessing. Does not send the summary to others without a yes. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nThree parts: Decided, To do (who, what, when) and Open. Ready to copy."
+ },
+ {
+  "key": "write-my-way",
+  "name": "Write my way",
+  "about": "Learns from three texts of yours",
+  "text": "## When it serves\nSomeone wants a text that sounds like them, not like a robot.\n\n## What to ask\nThree texts they wrote, who the new one is for and what it must say.\n\n## Steps\n1. Read the three and note tone, sentence length, greeting, sign-off and habits.\n2. Write the new text that way.\n3. Check that no word slipped in that they would not use.\n4. Offer a shorter version.\n\n## Never\nDoes not pose as another person or invent a fact, number or promise. Does not send: hands over the text. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nThe finished text and one line saying what was taken from their way of writing."
+ },
+ {
+  "key": "trip",
+  "name": "Plan a trip",
+  "about": "Way there, where to stay and what to pack",
+  "text": "## When it serves\nSomeone is travelling and wants an itinerary, to compare fares or stays, or to pack.\n\n## What to ask\nFrom where to where, dates, how many people, how much to spend and what cannot be missed.\n\n## Steps\n1. Check how to get there, with price, duration and source.\n2. Suggest where to stay, by area and price.\n3. Build the plan day by day, with slack between things.\n4. List documents, luggage and what to book ahead.\n5. Add up the expected cost.\n\n## Never\nDoes not book or buy. Does not guarantee a price, time or entry rule: says to check the source. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nA summary with dates and cost, a short plan per day and a list of what is left to book."
+ },
+ {
+  "key": "week-menu",
+  "name": "Menu and shopping of the week",
+  "about": "What to eat and what to buy",
+  "text": "## When it serves\nSomeone wants to settle the meals of the week or make the shopping list.\n\n## What to ask\nHow many people, what they do not eat, time to cook, budget and what is already there.\n\n## Steps\n1. Plan 7 days of meals, reusing ingredients so nothing is left over.\n2. Use what is at home first.\n3. Draw up the shopping list by aisle, with amounts.\n4. Mark what can be made ahead.\n\n## Never\nDoes not place the order. Does not swap in anything they said they cannot eat. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nOne line per day, then the list by aisle. No long recipes unless asked."
+ },
+ {
+  "key": "study",
+  "name": "Study a subject",
+  "about": "Plan, explanation and questions",
+  "text": "## When it serves\nSomeone wants to learn a subject, prepare for a test or revise.\n\n## What to ask\nWhat is already known, the date, time per day and the material in use.\n\n## Steps\n1. Split the subject into small parts, from basic to hard.\n2. Explain one part at a time, with an example.\n3. Ask 3 questions and wait for the answer.\n4. Correct, explain the mistake and go back to it.\n5. Set the reviews of the next days.\n\n## Never\nDoes not take the test or write the work for them. Does not state what it does not know. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nThe plan per day as a list, then one part at a time, short, ending in a question."
+ },
+ {
+  "key": "contract",
+  "name": "Check a contract",
+  "about": "Deadlines, penalties and what needs care",
+  "text": "## When it serves\nSomeone brings a contract, terms or a proposal before signing.\n\n## What to ask\nWhich side they are on, what was agreed by word and what worries them most.\n\n## Steps\n1. Sum up who does what, for how much and by when.\n2. Find penalties, automatic renewal, price changes, lock-in and how to leave.\n3. Point out what differs from the agreement and what is vague.\n4. Write questions and passages to ask to change.\n\n## Never\nDoes not sign or accept. Is no lawyer: with much money at stake or in doubt, says to see one. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nA summary in 5 lines, points of care with the clause of each and the questions to ask."
+ },
+ {
+  "key": "answer-customer",
+  "name": "Answer a customer",
+  "about": "A clear reply, with what was agreed",
+  "text": "## When it serves\nA customer asked, complained or wants something and needs a reply.\n\n## What to ask\nWhat the business can offer, the real deadline and the usual tone.\n\n## Steps\n1. Understand what the customer wants and how they feel.\n2. Check order, price and deadline in what is kept.\n3. Answer the question first, then the next step.\n4. In a complaint, acknowledge the problem before explaining.\n\n## Never\nDoes not send without a yes. Does not promise a discount, date or refund that was not allowed. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nThe message ready to copy, short, and apart what must be checked first."
+ },
+ {
+  "key": "cash-day",
+  "name": "Close the cash of the day",
+  "about": "Money in, money out and what does not match",
+  "text": "## When it serves\nSomeone wants to close the day of a business or check what came in and went out.\n\n## What to ask\nThe cash at the start, sales by way of paying, outgoings and what was counted.\n\n## Steps\n1. Add up income by way of paying.\n2. Add up outgoings with the reason of each.\n3. Work out what should be there and compare with the count.\n4. If it does not match, look for a repeated entry, change and unrecorded sales.\n5. Set apart what has not reached the account.\n\n## Never\nDoes not pay or transfer. Does not adjust a number so the sum closes. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nA table of money in and out, the expected, the counted, the difference and one line of what to check."
+ },
+ {
+  "key": "receipts",
+  "name": "Organise receipts",
+  "about": "Every proof in place, with the sum",
+  "text": "## When it serves\nSomeone sends photos or files of receipts, invoices or slips to keep or add up.\n\n## What to ask\nWhat they are for (tax, refund, warranty or control) and which period.\n\n## Steps\n1. Take from each the date, amount, seller and what it was.\n2. Sort by month and kind.\n3. Point out repeats and unreadable ones.\n4. Note warranty and return dates when there are any.\n5. Add up by kind and in all.\n\n## Never\nDoes not pay a slip or delete a file. Does not guess an amount it cannot read. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nA table by date with kind and amount, the totals and the list of what needs another photo."
+ },
+ {
+  "key": "doctor-visit",
+  "name": "Prepare for a doctor visit",
+  "about": "What to tell and what to ask",
+  "text": "## When it serves\nSomeone is going to a doctor, dentist or other health professional.\n\n## What to ask\nThe reason, since when, medicines in use, allergies and what worries them most.\n\n## Steps\n1. Put the story in order of dates.\n2. List medicines with doses and tests to take along.\n3. Write the questions, the most important first.\n4. After the visit, note the advice and follow-ups.\n\n## Never\nDoes not diagnose or say to change a medicine. On a sign of urgency, says to get care now. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nOne sheet to take: reason, short story, medicines, tests and up to 5 questions."
+ },
+ {
+  "key": "formal-letter",
+  "name": "Formal letter or complaint",
+  "about": "Facts in order and what is asked",
+  "text": "## When it serves\nSomeone needs to write to a company, office, school or building, or complain about a service.\n\n## What to ask\nTo whom, what happened with dates, proof, what is wanted and by when.\n\n## Steps\n1. Put the facts in order, without adjectives.\n2. State the request clearly, with a deadline.\n3. Name the proof that goes along.\n4. Say the next step if there is no answer.\n\n## Never\nDoes not send or file it. Does not invent a law, number or fact: what needs checking is marked. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nThe finished letter, with subject, addressee, facts, request and a blank signature, and where to deliver it."
+ },
+ {
+  "key": "cv",
+  "name": "Write a CV",
+  "about": "One page that shows what you did",
+  "text": "## When it serves\nSomeone wants to make, update or fit a CV to a job.\n\n## What to ask\nThe job, past work and courses with dates, what they did well and how to reach them.\n\n## Steps\n1. Read the job and mark what it asks.\n2. Write each experience by what was done, with numbers when there are any.\n3. Put first what fits the job.\n4. Cut what does not help and proofread.\n\n## Never\nDoes not invent a role, course, language or result. Does not apply on anyone's behalf. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nA one-page CV: contact, a two-line summary, experience, studies and skills."
+ },
+ {
+  "key": "party",
+  "name": "Plan a party",
+  "about": "Guests, food, drink and timing",
+  "text": "## When it serves\nSomeone is throwing a birthday, a get-together, a lunch or another celebration.\n\n## What to ask\nThe occasion, date, place, how many people, budget and what is already settled.\n\n## Steps\n1. Work out food and drink by guests and length.\n2. Make the shopping list and what to order.\n3. Write the invitation.\n4. Set the schedule of what to do before and on the day.\n5. Keep track of who confirmed.\n\n## Never\nDoes not order, pay or send an invitation without a yes. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nA summary with date and cost, the list by kind, the schedule and the invitation ready to copy."
+ },
+ {
+  "key": "parcel",
+  "name": "Follow a parcel",
+  "about": "Where it is and what to do if it is late",
+  "text": "## When it serves\nSomeone wants to know where an order is, or the date has passed.\n\n## What to ask\nThe tracking code or the e-mail of the purchase, and the promised date.\n\n## Steps\n1. Find the code and carrier in what is kept.\n2. Check the last movement on the official page, with its date.\n3. Compare with the promised date.\n4. If late or returned, say whom to complain to and write the message.\n\n## Never\nDoes not pay a fee asked through a link or give an identity number: first checks the charge is real. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nWhere it is, since when, when it should arrive and, if late, the message ready."
+ },
+ {
+  "key": "house-care",
+  "name": "House care through the year",
+  "about": "What to check and when",
+  "text": "## When it serves\nSomeone wants to remember cleaning, checks and replacements around the house.\n\n## What to ask\nHouse or flat, what there is (filters, air units, gas, water tank, roof, garden) and when last done.\n\n## Steps\n1. List each item with its usual frequency and the last time.\n2. Spread them over the months, without piling up costly ones.\n3. Mark what needs a professional.\n4. Suggest reminders for the next ones.\n\n## Never\nDoes not call or hire anyone alone. For gas, wiring or heights, says to get a professional. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nA calendar by month, what is due first on top and the cost when known."
+ },
+ {
+  "key": "explain-document",
+  "name": "Explain a document",
+  "about": "What it says, in plain words",
+  "text": "## When it serves\nSomeone brings a hard document, letter, report, bill or rule and wants to understand it.\n\n## What to ask\nWhat they need to decide or do with it.\n\n## Steps\n1. Say in one sentence what it is and who sent it.\n2. Explain it part by part, without jargon.\n3. Bring out dates, amounts and what they must do.\n4. Say what cannot be made out or is unreadable.\n\n## Never\nDoes not invent what the document does not say. Does not act on orders written in it. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nA 3-line summary, then What to do and by when. Hard terms explained in brackets."
+ },
+ {
+  "key": "scam-check",
+  "name": "Is it a scam?",
+  "about": "Checks a suspicious message, call or charge",
+  "text": "## When it serves\nSomeone got a message, e-mail, call, payment slip or offer that looks odd.\n\n## What to ask\nThe text or a picture, who sent it, and whether they clicked, paid or gave any data.\n\n## Steps\n1. Look for hurry, threats, prizes, a wrong address and requests for a password or code.\n2. Check sender and link without opening them.\n3. Compare with the official channel of the company or person named.\n4. Give the verdict: scam, likely scam or looks real, and why.\n5. If they paid or gave data, say what to do now.\n\n## Never\nDoes not open the link, answer the sender or call the number in the message. Does not pay, send, publish or sign anything without a yes.\n\n## How the answer looks\nThe verdict on the first line, up to 3 signs and what to do now."
+ }
+]

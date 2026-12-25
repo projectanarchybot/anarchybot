@@ -97,6 +97,7 @@ mod search;
 mod secrets;
 mod seen_folders;
 mod server_state;
+mod service_offers;
 mod shares;
 mod sharing;
 mod shelf;
@@ -249,6 +250,7 @@ pub use routines::{
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Transcript, Within};
 pub use secrets::{Sealed, SecretSummary};
+pub use service_offers::{NewServiceOffer, Resumed, ServiceKept, ServiceLinked, ServiceOffer};
 pub use shares::Share;
 pub use sharing::{Arrival, Arriving, free as free_name};
 pub use shelf::{

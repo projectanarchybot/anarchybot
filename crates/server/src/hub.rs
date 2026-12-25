@@ -344,6 +344,7 @@ impl Hub {
             | Event::Step { .. }
             | Event::Marked { .. }
             | Event::Offer { .. }
+            | Event::ServiceOffers { .. }
             | Event::Pins { .. }
             | Event::Reacted { .. }
             | Event::Trips { .. }

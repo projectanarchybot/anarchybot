@@ -82,6 +82,8 @@ mod recall;
 mod recipes;
 #[path = "core/routines.rs"]
 mod routines;
+#[path = "core/service_offers.rs"]
+mod service_offers;
 #[path = "core/sharing.rs"]
 mod sharing;
 #[path = "core/shelf.rs"]
@@ -92,6 +94,8 @@ mod skills;
 mod sources;
 #[path = "core/steering.rs"]
 mod steering;
+#[path = "core/store_skills.rs"]
+mod store_skills;
 #[path = "core/team.rs"]
 mod team;
 #[path = "core/teams.rs"]

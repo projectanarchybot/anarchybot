@@ -14,7 +14,7 @@ use anarchy_store::{BrowserId, PersonId, ProjectId, Role};
 
 pub(crate) use device::Devices;
 pub use device::Look;
-pub(crate) use tools::{AdjustRequest, Adjuster, CHANGE, adjusting_tools};
+pub(crate) use tools::{AdjustRequest, Adjuster, CHANGE, adjusting_tools, brings_outside};
 
 use crate::{Core, CoreError, Event, Inner, now};
 

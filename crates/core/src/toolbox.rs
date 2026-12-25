@@ -48,6 +48,7 @@ use crate::{
     proposing::{ProposeRequest, Proposer, proposing_tools},
     recipes::tools::{Learner, RECIPE, recipe_tool},
     reports::{ReportRequest, Researcher, report_tools},
+    service_offers::{OFFER_SERVICE, ServiceOfferer, ServiceWanted, offer_service_tool},
     shelf::tools::{Bench, ShelfRequest, shelf_tools},
     sites::{
         entering::PersonCall,
@@ -56,6 +57,7 @@ use crate::{
     skills::tools::{self as skill, SkillDesk, SkillRequest, skill_tools},
     tables::tools::{TableDesk, TablesRequest, table_tools},
     team::{AskRequest, Envoy, Mates},
+    turn_asked::TurnAsked,
     vault::Secret,
     waiting::tools::{
         Quiet, WaitRequest, Waiter, keep_tool, nothing_new_tool, stay_quiet_tool, waiting_tools,
@@ -92,7 +94,7 @@ pub(crate) struct OneTurn {
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 26] = [
+const ONLY_READ: [&str; 27] = [
     PLAN,
     "nothing_new",
     "research_begin",
@@ -120,6 +122,8 @@ const ONLY_READ: [&str; 26] = [
     // Only what the person themself is shown.
     "offer_help",
     "offer_later",
+    // A card for the person alone, which they touch or not.
+    OFFER_SERVICE,
     // What it leaves only reads.
     RECIPE,
     // Of the call itself.
@@ -200,6 +204,10 @@ pub(crate) struct Toolbox {
     teller: Arc<OneTurn>,
     /// Only the main assistant offers help.
     offerer: Option<Arc<OneTurn>>,
+    /// Only where whoever asks may link a service.
+    services: Option<Arc<ServiceOfferer>>,
+    /// Who the turn answers and what it has read since.
+    asked: Arc<TurnAsked>,
     /// Where the files it makes go.
     delivery: Arc<Delivery>,
     /// The files of the conversation it reads and changes.
@@ -298,6 +306,10 @@ pub(crate) enum Use {
     Offer {
         request: OfferRequest,
         offerer: Arc<OneTurn>,
+    },
+    Service {
+        wanted: ServiceWanted,
+        offerer: Arc<ServiceOfferer>,
     },
     Proposal {
         request: ProposeRequest,
@@ -433,6 +445,7 @@ impl Use {
             Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Why { request, teller } => teller.tell_why(request).await,
             Self::Offer { request, offerer } => offerer.offer_by(request).await,
+            Self::Service { wanted, offerer } => offerer.run(wanted).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
             Self::Recipe { proposal, learner } => learner.run(proposal).await,
             Self::Watch {
@@ -624,9 +637,7 @@ impl Toolbox {
     /// left as it is.
     pub(crate) async fn describe(&self, call: &mut ToolCall) {
         self.describe_own(call).await;
-        if let Some(adjuster) = &self.adjuster {
-            adjuster.saw(call);
-        }
+        self.asked.saw(call);
     }
 
     /// Lets what waited for the end of the answer go.
@@ -782,6 +793,7 @@ impl Toolbox {
             || PageRequest::parse(&call.tool, &call.input).is_some()
             || WhyRequest::parse(&call.tool, &call.input).is_some()
             || OfferRequest::parse(&call.tool, &call.input).is_some()
+            || ServiceWanted::parse(&call.tool, &call.input).is_some()
         {
             // What it writes or notes is the person's: the steps of a conversation are seen by
             // all who open it.
@@ -1062,6 +1074,14 @@ impl Toolbox {
         {
             return Ok(Use::Offer {
                 request: request.map_err(ToolReply::failed)?,
+                offerer: Arc::clone(offerer),
+            });
+        }
+        if let Some(offerer) = &self.services
+            && let Some(wanted) = ServiceWanted::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Service {
+                wanted: wanted.map_err(ToolReply::failed)?,
                 offerer: Arc::clone(offerer),
             });
         }
@@ -1469,14 +1489,15 @@ impl Inner {
                 conversation_id.clone(),
             ))
         });
+        let asked = Arc::new(TurnAsked::of(turn, &agent.profile.name));
         let adjuster = agent.persona.is_some().then(|| {
             offered.extend(adjusting_tools().into_iter().map(OfferedTool::rare));
             Arc::new(Adjuster::new(
                 Arc::clone(self),
-                turn,
+                turn_id,
                 conversation_id.clone(),
                 agent.profile.autonomy,
-                &agent.profile.name,
+                Arc::clone(&asked),
             ))
         });
         // The turn of the routine that looks for something to offer says nothing, whatever it
@@ -1520,6 +1541,21 @@ impl Inner {
         offered.push(file_tool().rare());
         // A process started ahead only offers the tools: it uses none before its turn.
         let answer = turn.map_or_else(MessageId::random, |turn| turn.answer.id.clone());
+        // A card stays in the conversation, which one that keeps nothing does not.
+        let offers = attended
+            && !self.unkept.has(conversation_id)
+            && self.may_link(whose_bots.as_ref()).await;
+        let services = offers.then(|| {
+            offered.push(offer_service_tool().rare());
+            Arc::new(ServiceOfferer {
+                inner: Arc::clone(self),
+                turn: turn_id,
+                conversation_id: conversation_id.clone(),
+                agent_id: agent.id.clone(),
+                answer: answer.clone(),
+                asked: Arc::clone(&asked),
+            })
+        });
         let delivery = Delivery {
             inner: Arc::clone(self),
             turn: turn_id,
@@ -1687,6 +1723,8 @@ impl Inner {
             waiter: Arc::new(waiter),
             teller: one_turn,
             offerer,
+            services,
+            asked,
             delivery: Arc::new(delivery),
             bench: Arc::new(bench),
             learner,

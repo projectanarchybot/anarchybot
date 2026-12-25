@@ -766,6 +766,15 @@ impl Session {
                 let topics = topics.into_iter().map(Topic::from).collect();
                 return Ok(Some(Payload::Topics(topics)));
             }
+            Command::AnswerServiceOffer {
+                conversation_id,
+                message_id,
+                link,
+            } => {
+                let person = self.who.person.clone();
+                core.answer_service_offer(conversation_id, message_id, person, link)
+                    .await?;
+            }
             Command::KeepHere {
                 conversation_id,
                 message_id,
@@ -2359,6 +2368,7 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
             trips: beside.trips,
             model_changes: beside.model_changes,
             pins: beside.pins,
+            service_offers: beside.service_offers,
         },
     };
     frame(&Stamped {

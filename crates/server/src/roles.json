@@ -167,6 +167,7 @@
     {"type": "undoItem", "id": "a"},
     {"type": "revealItemField", "id": "a", "field": "number"},
     {"type": "create", "conversationId": "a", "agentIds": [], "message": {"id": "a", "text": "x"}},
+    {"type": "answerServiceOffer", "conversationId": "a", "messageId": "m", "link": true},
     {"type": "keepHere", "conversationId": "a", "messageId": "m"},
     {"type": "separate", "conversationId": "a", "messageId": "m", "newConversationId": "b"},
     {"type": "send", "conversationId": "a", "message": {"id": "a", "text": "x"}},
