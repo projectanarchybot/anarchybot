@@ -10,17 +10,17 @@ The service has a domain. The bridge answers at `bridge.<domain>`, and every hom
 
 ## The bridge and the visitors
 
-The bridge listens on port 443 and reads the server name of each TLS greeting:
+The bridge listens on port 443, or on 4443 on a machine whose 443 is of other sites, and reads the server name of each TLS greeting:
 
 - `bridge.<domain>` with the ALPN `anarchy-line/1` is a line of a home.
-- The name of a home with a line up is a visitor of it: the bridge opens a connection inside that line and passes every byte both ways, the greeting included, whatever its ALPN. The certificate of the name is asked with the `tls-alpn-01` validation, which arrives this way too.
+- The name of a home with a line up is a visitor of it: the bridge opens a connection inside that line and passes every byte both ways, the greeting included, whatever its ALPN.
 - Anything else is closed.
 
 The bridge tells the home the address of each visitor. The home uses it only to limit how often one address may try to get in.
 
 ## The connection
 
-TLS 1.3 to `bridge.<domain>:443`, ALPN `anarchy-line/1`. The home checks the certificate of the bridge as any client would. Both sides send frames:
+TLS 1.3 to `bridge.<domain>`, ALPN `anarchy-line/1`. The home dials port 443 and, where no bridge answers there with a good certificate and that ALPN, port 4443 at once; it begins the next time with the one that answered. Nobody is asked for a port. The home checks the certificate of the bridge as any client would. Both sides send frames:
 
 | Field | Size | |
 | --- | --- | --- |
@@ -73,26 +73,50 @@ The home has an Ed25519 key, made on it, that never leaves it. Its first message
 The bridge answers with one of:
 
 ```json
-{ "type": "welcome", "name": "q4x7.<domain>", "label": "Home", "ticketKey": "<public key>", "time": 1760000000 }
+{ "type": "welcome", "name": "q4x7.<domain>", "label": "Home", "port": 4443, "ticketKey": "<public key>", "time": 1760000000 }
 { "type": "unlinked", "time": 1760000000 }
 { "type": "refused", "reason": "version" }
 ```
 
-- `welcome`: the home is of an account. `label` is what the person calls this computer there, `ticketKey` checks the tickets of its visitors, and `time` is the clock of the service, in seconds since 1970, so that a home with a wrong clock can still judge tickets. It may be sent again when something in it changes.
+- `welcome`: the home is of an account. `label` is what the person calls this computer there, `port` is where the bridge takes its visitors (443 when left out), which every address of the name then carries, `ticketKey` checks the tickets of its visitors, and `time` is the clock of the service, in seconds since 1970, so that a home with a wrong clock can still judge tickets. It may be sent again when something in it changes.
 - `unlinked`: the home is of no account. It may also arrive later, when the computer is taken out of the account on the site. The home then forgets its name.
-- `refused`: then the bridge closes. `reason` is `version`, `proof`, `expired` (the code of joining) or `busy`.
+- `refused`: then the bridge closes. `reason` is `version`, `proof`, `expired` (what a joining was asked with) or `busy`.
 
 ### Joining an account
 
-A home of no account makes a code of 6 characters out of `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, sends
+The person signs in on the site and does nothing else. There are two ways, by where the home is.
+
+**With a browser on the same computer.** A page of the home, open on that computer and already in, asks it to join. The home makes a **secret** of 32 random bytes, keeps it for that page alone, and sends the browser to
+
+```
+https://<domain>/join#<mark>.<challenge>.<back>
+```
+
+`mark` is the first 12 bytes of the SHA-256 of the 32 bytes of the public key of the home, `challenge` is the SHA-256 of the secret, both in base64url without padding, and `back` is `localhost` or `127.0.0.1`, a colon and the port the page of the home is at. All of it goes in the fragment, which browsers do not send to servers on their own. The site takes no other `back`: it never sends anybody to an address that is not of their own computer.
+
+Once the person is in the account, the site makes a **grant**: random, good once and for two minutes, tied to the account, the mark and the challenge. It sends the browser to `http://<back>/#/joined/<grant>`, and the page that asked takes it to the home, which sends
+
+```json
+{ "type": "join", "grant": "<grant>", "secret": "<the secret>" }
+```
+
+The service, never the bridge, checks that the grant is good, that the secret is that of its challenge, and that the key of the line is that of its mark. Then `welcome` comes on the same line; anything else is `refused` with `expired`.
+
+- A link somebody sends brings their computer into nobody's account: the grant goes to the computer of who opened it, where no page asked for one, or asked with another secret.
+- Who sees the link or the grant cannot use either without the secret, which only leaves the home inside the line.
+- A bridge that was taken sees the grant and the secret together, once, and has no home of that mark to use them with.
+
+The site always says whose account it is before going on, even of who is already in, and `welcome` carries `"account"`, the e-mail of it with its middle left out, for the home to show: in a browser left in the account of somebody else, a home would otherwise be theirs without anybody seeing it.
+
+A home takes a grant only from the page it made the secret for, and forgets the secret at the first answer, at another joining, or after 15 minutes.
+
+**From a terminal, on a server with no browser.** The home makes a code of 6 characters out of `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, sends
 
 ```json
 { "type": "join", "code": "KD74MQ" }
 ```
 
-and opens `https://<domain>/link#KD74MQ.Zmh6rfhivXdsj8GL` for the person, who signs in there and checks that the site shows the same code. Both go in the fragment of the address, which browsers do not send to servers on their own. Once confirmed, the bridge sends `welcome` on the same line. A code is good for one line and for 10 minutes.
-
-What follows the code is the **mark** of the home's key: the first 12 bytes of the SHA-256 of the 32 bytes of its public key, in base64url without padding (16 characters). The service of the accounts links a code only to a key of that mark. It compares them itself, with the key the bridge says is showing the code, and never takes the word of the bridge for it: so a bridge that was taken cannot link another computer in place of this one. A code that arrives without a mark, such as one typed by hand, is refused, since the bridge knows the code too and nothing else could tell whose it is.
+and prints `https://<domain>/link#KD74MQ.<mark>`. Whoever opens it signs in and checks that the site shows the code the terminal does, since here the browser and the home are apart and nothing else ties them. A code is good for one line and for 10 minutes. The service links it only to a key of that mark, comparing them itself with the key the bridge says is showing the code; a code without a mark is refused, since the bridge knows the code too. No page of the home shows a code: this way is of the terminal alone.
 
 ### Leaving
 
@@ -107,18 +131,28 @@ The bridge takes the home out of the account and answers `unlinked`. From the si
 After `welcome`, and whenever it changes:
 
 ```json
-{ "type": "reach", "house": "192.168.0.10", "internet": "2001:db8::7" }
+{ "type": "reach", "house": "192.168.0.10", "housePort": 4318, "internet": "2001:db8::7" }
 ```
 
-`house` is the address of the home in its own network, `internet` a public IPv6 address of it; each is left out when there is none. A service may use them to point the name of the home straight at it. It should only publish `internet` after reaching the home there from outside.
+`house` is the address of the home in its own network, `internet` a public IPv6 address of it; each is left out when there is none. `housePort` is where the home answers there with the certificate of its name, and is left out when it does not. A service may use them to point the name of the home straight at it. It should only publish `internet` after reaching the home there from outside. `house` is told only to the apps of the account, which try it first and go on only if the certificate there is that of the name: at home the bytes do not leave it, and an address of another network reaches nobody.
 
-### The account at the certificate authority
+### The certificate
+
+The home asks an authority for the certificate of its own name, with a key that never leaves it, by the `dns-01` validation: it needs no port, so it is the same wherever the bridge is. It says first which account it has there:
 
 ```json
 { "type": "issuer", "account": "<ACME account URL>", "proof": "<signature>" }
 ```
 
-`proof` signs `anarchy-line issuer\n` followed by the URL. A service that controls the DNS of the names can publish a CAA record with `accounturi` and `validationmethods=tls-alpn-01`, so that no one else is given a certificate of that name. It should let nobody certify a name until it knows the account: the home waits ten seconds between saying it and asking for the certificate.
+`proof` signs `anarchy-line issuer\n` followed by the URL. The service, which answers the DNS of the names, publishes a CAA record with that `accounturi` and `validationmethods=dns-01`, so that no one else is given a certificate of that name, and lets nobody certify a name until it knows the account. Then
+
+```json
+{ "type": "certify", "value": "<the digest of the challenge, 43 characters of base64url>" }
+{ "type": "certifying", "value": "<the same>" }
+{ "type": "certified" }
+```
+
+The home sends `certify`; the bridge answers `certifying` once the name servers of the service give that value at `_acme-challenge.<name>`, the name of that line and never one the home says; the home tells the authority to look, and sends `certified` when it is over, however it went. One value stands at a time for each name, and none for more than 10 minutes. A value that is not 43 characters of base64url ends the line.
 
 ## Tickets
 
@@ -131,6 +165,30 @@ base64url(json) "." base64url(signature)
 where `json` is `{"home": "<public key of the home>", "id": "<another every time>", "until": <seconds since 1970>, "near": "<city, optional>"}` and the signature is over `anarchy-line ticket\n` followed by the bytes of the JSON, with the key whose public half went in `ticketKey`.
 
 The home takes a ticket of its own key, not past `until` and with no more than 120 seconds left of it, once. A ticket brings a visitor to the door; who gets in is decided by the home, which asks the person on a device already in, or for the code of its window.
+
+### Who gets in without being asked
+
+A home that has just joined takes the first visitor with a good ticket without asking anybody, once, within 30 minutes of the joining: that is the telephone of who installed it. The time ends at that visitor, at a visitor the person says is not them, and when the program starts again. The devices already in are told who got in, with a way to take it back. In that time alone, who holds the account, or the service, could be that visitor; after it, every new device waits for the person to say "it is me" on one that is in.
+
+### The person, again
+
+Some of what a home does asks whether the person is really there, such as opening a terminal. The page asks the home, which makes a secret for that page and that action, and goes to `https://<domain>/confirm#<mark>.<challenge>.<back>`, where `back` may here also be the name of the home and its port. The site goes on only with the mark of a home of that account, and only back to that computer or to the name of that very home. The site asks for the password even of who is already in, and sends the browser back to `/#/confirmed/<confirmation>`: written as a ticket, with `"of": "<challenge>"` in the JSON in the place of `near`, no more than 60 seconds long, and signed over `anarchy-line confirm\n` in the place of `anarchy-line ticket\n`. So neither passes for the other. The home takes it once, from the page that asked, for the action it was asked for.
+
+## The apps
+
+The app of a telephone has the e-mail and the password typed in it and speaks with the site, in JSON over HTTPS, with no cookies. What fails answers `{ "error": "<word>" }` with a status that is not of success; the words are those of the site.
+
+| Asked | With | Answered |
+| --- | --- | --- |
+| `POST /api/app/sign-in` | `{ "email", "password", "device": "Android phone" }` | `{ "token" }` |
+| `POST /api/app/sign-out` | the token | nothing |
+| `GET /api/app/computers` | the token | `{ "computers": [{ "id", "label", "address", "online", "seenAt", "house"? }] }` |
+| `POST /api/app/ticket` | the token, `{ "id" }` | `{ "ticket" }` |
+| `POST /api/app/confirm` | the token, `{ "id", "password", "of" }` | `{ "confirmation" }` |
+
+The token goes in `Authorization: Bearer`, is random, is kept by the site only as its hash, and is one of the devices of the account, which the person may end there. The app keeps it, and never the password, in the safe of the telephone. `address` is `https://<name>`, with the port when it is not 443, and `house` the address and port in its own network.
+
+The app sends the ticket in the body of `POST <address>/enter`, `{ "ticket" }`, and not in an address, which is written in more places. The home answers how it stands at the door, and the app asks again until it is in, as the browser does. Once in, it holds the key of a device of the home, and needs the site no more to come back.
 
 ## The public records
 
