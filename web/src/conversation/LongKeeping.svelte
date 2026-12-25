@@ -27,6 +27,8 @@
     const groups = scroller.getElementsByClassName('thread-group') as HTMLCollectionOf<HTMLElement>
     let anchor: HTMLElement | undefined
     let top = 0
+    /** Where the list was put to keep the anchor in its place. */
+    let put: number | undefined
 
     /** How far down the list a message is. Inside a box that can be skipped, it may count from the box. */
     const topOf = (message: HTMLElement) => {
@@ -64,21 +66,33 @@
       hold(undefined)
     }
 
+    /**
+     * Not after a scroll of our own: nobody read elsewhere, and what came near still has the height the browser guessed,
+     * so the anchor would pass to a message above the one being read and take it along as that one is drawn.
+     */
+    const scrolled = () => {
+      if (scroller.scrollTop !== put) note()
+      put = undefined
+    }
+
     scroller.dataset.long = ''
-    scroller.addEventListener('scroll', note, { passive: true })
+    scroller.addEventListener('scroll', scrolled, { passive: true })
     note()
     follower.keeper = {
       hold,
       restore() {
         if (!anchor?.isConnected) return false
         const moved = topOf(anchor) - top
-        if (moved !== 0) scroller.scrollTop += moved
+        if (moved !== 0) {
+          scroller.scrollTop += moved
+          put = scroller.scrollTop
+        }
         top += moved
         return true
       },
     }
     return () => {
-      scroller.removeEventListener('scroll', note)
+      scroller.removeEventListener('scroll', scrolled)
       delete scroller.dataset.long
       follower.keeper = undefined
     }
