@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use super::{
     DraftInput,
     drafts::{MOST_DAYS, letter},
+    outbox::Gone,
     reading::{MailHead, MailList, MailMessage, Place, Query},
     sorting::ARCHIVE,
 };
@@ -308,7 +309,7 @@ impl PostOffice {
             } => self.tone(person, account).await,
             MailRequest::Read { id, .. } => {
                 let id = id.ok_or(CoreError::Invalid("say which e-mail, by its id"))?;
-                let message = inner.read_mail(person.clone(), &id).await?;
+                let message = inner.read_mail(person.clone(), &id, false).await?;
                 let given = sources::of_mail(&message.head, &zone, &person);
                 inner.note_sources(self.turn, vec![given]).await;
                 Ok(read(&zone, &message))
@@ -342,6 +343,7 @@ impl PostOffice {
                     text,
                     reply_to,
                     follows: None,
+                    signed: None,
                 };
                 let by = (self.agent_id.clone(), self.conversation_id.clone());
                 let draft = inner.write_draft(person.clone(), input, Some(by)).await?;
@@ -351,10 +353,20 @@ impl PostOffice {
             MailRequest::Send { id, chase_days } => {
                 let (draft, shown) = self.to_send(person, id, chase_days).await?;
                 agreed_to(agreed, &shown)?;
+                if cause != Cause::Yes {
+                    inner.may_answer_alone(person, &draft).await?;
+                }
                 let subject = draft.subject.clone();
-                inner.send_draft(draft, chase_days).await?;
-                self.keep("sent", subject, cause, None).await;
-                Ok("Sent.".to_owned())
+                let going = inner.hold_draft(&draft, chase_days).await?;
+                Ok(match going.await.map_err(|_| StoreError::Stopped)?? {
+                    Gone::Sent => {
+                        self.keep("sent", subject, cause, None).await;
+                        "Sent."
+                    }
+                    Gone::Stopped => "The person stopped it before it left. The draft is kept.",
+                    Gone::Waits => "It goes when the server is back.",
+                }
+                .to_owned())
             }
             MailRequest::Sort { undo: true, .. } => {
                 let moved = inner.undo_sort(person).await?;
@@ -392,7 +404,10 @@ impl PostOffice {
         let mut texts = Vec::new();
         let mut given = Vec::new();
         for head in list.messages.iter().take(FOR_TONE) {
-            let message = self.inner.read_mail(person.clone(), &head.id).await?;
+            let message = self
+                .inner
+                .read_mail(person.clone(), &head.id, false)
+                .await?;
             given.push(sources::of_mail(&message.head, &zone, &person));
             texts.push(message.text.chars().take(OF_TONE).collect::<String>());
         }

@@ -73,6 +73,10 @@
   const routeId = $derived(app.route.page === 'email' ? app.route.id : undefined)
   /** On a wide screen, the first reply that waits is open until it is closed. */
   const chosen = $derived(routeId ?? (narrow.current || closed || offering ? undefined : groups.ready[0]?.draft.id))
+  // What is new is seen by being here.
+  $effect(() => {
+    if (app.newMail) void app.ask({ type: 'mailSeen' }).catch(() => {})
+  })
   // Opening a message answers the offer too.
   $effect(() => {
     if (routeId !== undefined && routeId !== LINK_ID) offering = false

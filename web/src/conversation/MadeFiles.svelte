@@ -51,5 +51,5 @@
   {/if}
 {/each}
 {#if opened}
-  {#await fileDialog() then { default: FileDialog }}<FileDialog file={opened} title={titleOf(opened)} onclose={() => (opened = undefined)} />{/await}
+  {#await fileDialog() then { default: FileDialog }}<FileDialog name={opened.name} url="/files/{opened.id}" title={titleOf(opened)} onclose={() => (opened = undefined)} />{/await}
 {/if}

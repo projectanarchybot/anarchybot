@@ -58,6 +58,7 @@ const pt = {
   newConversation: 'Nova conversa',
   newFolder: 'Nova pasta',
   openSearch: 'Buscar',
+  newMail: 'E-mail novo',
   sections: 'Seções',
   project: 'Projeto',
   waitingForYou: 'espera você',

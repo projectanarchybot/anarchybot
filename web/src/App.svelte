@@ -89,6 +89,7 @@
   const ringing = lazy(() => import('./calls/Ringing.svelte'))
   const arrivalDialog = lazy(() => import('./anywhere/ArrivalDialog.svelte'))
   const notingSession = lazy(() => import('./noting/session.svelte'))
+  const outbox = lazy(() => import('./mail/Outbox.svelte'))
 
   // Asked for along with the program and not part of it: the first screen does not wait for the way the logo opens it.
   const opening = import('./opening/play')
@@ -376,10 +377,16 @@
     </div>
   </div>
 
-  <!-- Pages with no field of their own still say a call is on, or that a meeting is noted. -->
-  {#if (app.call || app.phone.ongoing || app.notetaking) && !['call', 'conversation'].includes(app.route.page)}
+  <!-- Pages with no field of their own still say a call is on, or that a meeting is noted. What
+       was just sent may be stopped from any page. -->
+  {const ongoing = $derived((app.call || app.phone.ongoing || app.notetaking) && !['call', 'conversation'].includes(app.route.page))}
+  {#if ongoing || workspace.mailLeaving}
     <div class="fixed inset-x-3 bottom-3 z-10 mx-auto flex max-w-105 flex-col gap-2">
-      <Ongoing />
+      {#if workspace.mailLeaving}
+        {const leaving = $derived(workspace.mailLeaving)}
+        {#await outbox() then { default: Outbox }}<Outbox {leaving} />{/await}
+      {/if}
+      {#if ongoing}<Ongoing />{/if}
     </div>
   {/if}
   {#if app.phone.ringing && !app.call}

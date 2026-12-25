@@ -3,6 +3,7 @@ import { newProfile, offerOf } from '../page-agents'
 import { begin } from '../begin'
 import { parentFolder } from '../folders'
 import {
+  type MailDraft,
   Refusal,
   type AnswerSource,
   type Fact,
@@ -201,6 +202,8 @@ export class DemoServer implements Connection {
   #trust = new DemoTrust()
   #keptServers = new DemoKeptServers()
   #life: DemoLife
+  /** There is e-mail not seen yet, as the dot on its way in shows. */
+  #newMail: boolean
   #pages: DemoPages
   #teams: DemoTeams
   #offers: DemoOffers
@@ -234,8 +237,9 @@ export class DemoServer implements Connection {
   #confirming: ReturnType<typeof setTimeout> | undefined
   #call: DemoCall | undefined
 
-  constructor(scene: Scene, voice?: VoiceStart, call?: CallScene, places?: PlacesStart, copies?: CopiesStart) {
+  constructor(scene: Scene, voice?: VoiceStart, call?: CallScene, places?: PlacesStart, copies?: CopiesStart, newMail?: boolean) {
     this.#scene = scene
+    this.#newMail = newMail ?? false
     this.#offers = new DemoOffers(scene === 'offers')
     this.#forms = new DemoForms(scene === 'form')
     this.#places = new DemoPlaces(places)
@@ -380,7 +384,7 @@ export class DemoServer implements Connection {
       return
     }
     if (scene === 'life') {
-      this.#workspace = lifeWorkspace
+      this.#workspace = this.#newMail ? { ...lifeWorkspace, mailNew: ['owner'] } : lifeWorkspace
       this.#flows = []
       this.#routines = dayRoutines
       return
@@ -1081,6 +1085,8 @@ export class DemoServer implements Connection {
       }
       case 'agenda':
         return { items: this.#board.dated(question.from, question.to), events: this.#life.eventsBetween(question.from, question.to) }
+      case 'mailSeen':
+        return this.#setWorkspace({ mailNew: undefined })
       case 'mailAccounts':
       case 'addMailAccount':
       case 'removeMailAccount':
@@ -1095,7 +1101,12 @@ export class DemoServer implements Connection {
       case 'undoMailSort':
       case 'unsubscribeMail':
       case 'mailAwaited':
-      case 'stopAwaitingMail': {
+      case 'stopAwaitingMail':
+      case 'unsendMail':
+      case 'saveMailIdentity':
+      case 'attachMailFile':
+      case 'removeMailDraftFile':
+      case 'keepMailFile': {
         const answer = this.#life.mail(question)
         if (!/^mail(Accounts|List|Message|Drafts|Awaited)$/.test(question.type)) this.#lifeChanged('mail')
         return answer
@@ -1164,7 +1175,7 @@ export class DemoServer implements Connection {
     this.#setWorkspace(
       which === 'calendar'
         ? { calendarRev: (this.#workspace.calendarRev ?? 0) + 1, calendarOf: owner(this.#life.calendars.length > 0) }
-        : { mailRev: (this.#workspace.mailRev ?? 0) + 1, mailOf: owner(this.#life.accounts.length > 0) },
+        : { mailRev: (this.#workspace.mailRev ?? 0) + 1, mailOf: owner(this.#life.accounts.length > 0), mailLeaving: this.#life.leaving() },
     )
   }
 
@@ -1528,6 +1539,12 @@ export class DemoServer implements Connection {
     const known = this.#memory.known.answer({ type: 'facts' }) as Fact[]
     const went = new Set(carFacts().map((fact) => fact.id))
     return known.filter((fact) => went.has(fact.id)).map((fact) => ({ kind: 'note', id: fact.id, title: fact.text, fact }))
+  }
+
+  async attachToMail(draft: string, file: File): Promise<MailDraft> {
+    const next = this.#life.attach(draft, file.name, file.size)
+    this.#lifeChanged('mail')
+    return next
   }
 
   async keepSkillFile(file: File): Promise<SkillFile> {

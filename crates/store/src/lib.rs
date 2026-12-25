@@ -66,6 +66,7 @@ mod live_pages;
 mod logins;
 mod long;
 mod mail;
+mod mail_outbox;
 mod meetings;
 mod memory;
 mod model_changes;
@@ -214,7 +215,10 @@ pub use live_pages::{
     Made, MadeKind, NewLivePage, Number, Opened as OpenedLink, Part, Tone,
 };
 pub use long::{LongView, Recap, SoFar, Topic};
-pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};
+pub use mail::{
+    MailAccount, MailAwaited, MailDraft, MailDraftFile, MailHeld, MailLook, MailMove, MailNews,
+    MailServer,
+};
 pub use meetings::{
     Agreed, AgreedState, Confirmed, Meeting, MeetingBot, MeetingBrief, MeetingEdit, MeetingPoint,
     MeetingStart, MeetingTopic, NewMeeting, NewPoint, NewTopic, Noted, NotedPoint, Noting,

@@ -8,10 +8,12 @@ mod imap;
 mod line;
 mod providers;
 mod smtp;
+mod structure;
 
 pub use imap::{Criterion, Folder, Imap, Message, Selected};
 pub use providers::{keeps_sent, known_servers};
-pub use smtp::submit;
+pub use smtp::{Envelope, submit};
+pub use structure::Part;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use zeroize::Zeroizing;

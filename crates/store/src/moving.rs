@@ -106,6 +106,9 @@ const LEFT_HERE: &str = "
     -- A notice decided and not yet sent is this program's to send: there too, it would come
     -- twice, or late.
     UPDATE items SET telling = NULL;
+    -- A send that waits is this program's too, and so is what its bots sent in the last hour.
+    UPDATE mail_drafts SET send_at = NULL, leaving = 0;
+    DELETE FROM mail_bot_sends;
     -- The same of what happened and set an automation off a moment ago.
     DELETE FROM automation_runs WHERE state = 'pending';
     -- Waits and returns go, and happen there once. The times of files change when they are

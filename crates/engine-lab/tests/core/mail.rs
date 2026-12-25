@@ -1,14 +1,16 @@
 //! The e-mail from end to end, against an account of ours on this machine: read on demand, a
 //! person's own, what came never an order, and nothing sent without a yes.
 
-use std::fs;
+use std::{collections::BTreeMap, fs};
 
 use anarchy_core::{DraftInput, NewMailAccount, Secret};
-use anarchy_store::{Answer, ItemFilter, MailDraft, MailServer, Sign, Tools};
+use anarchy_store::{Answer, Area, ItemFilter, Level, MailDraft, MailServer, Sign, Tools, Trust};
 use anyhow::Context;
 use engine_lab::FakeMail;
+use mail_parser::MessageParser;
 use rusqlite::Connection;
 use serde_json::json;
+use tokio::time::sleep;
 
 use super::{
     automations::refused_in_a_test,
@@ -49,7 +51,8 @@ pub(super) fn message(from: &str, subject: &str, more: &str, text: &str) -> Stri
 
 /// Nina allowed the e-mail and everything else, with an account of the owner.
 async fn with_mail(engine: Engine) -> Result<(Team, AgentId, FakeMail)> {
-    let team = Team::start(fake(), 4).await?;
+    // With no time to stop it, what is sent has left when the answer comes.
+    let team = Team::start_with(fake(), 4, |settings| settings.mail_hold = Duration::ZERO).await?;
     let nina = team
         .agent_with("Nina", engine, |profile| {
             profile.tools = Tools {
@@ -536,5 +539,233 @@ async fn a_test_of_an_automation_sends_and_moves_nothing() -> Result<()> {
     assert!(server.sent().is_empty());
     assert_eq!(server.folder("INBOX").len(), 1);
     assert_eq!(team.core.mail_drafts(PersonId::owner()).await?.len(), 1);
+    Ok(())
+}
+
+/// A letter with words both plain and made, a file and a program.
+const WITH_FILES: &str = "From: Escola <escola@example.com>\n\
+    To: ana@example.com, Bia <bia@example.com>\nCc: rafa@example.com, ANA@example.com\n\
+    Subject: Passeio\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=x\n\n\
+    --x\nContent-Type: multipart/alternative; boundary=y\n\n\
+    --y\nContent-Type: text/plain\n\nOi\n\
+    --y\nContent-Type: text/html\n\n<p>Oi</p><img src=\"http://example.com/p.gif\">\n--y--\n\
+    --x\nContent-Type: application/pdf\n\
+    Content-Disposition: attachment; filename=\"autorizacao.pdf\"\n\
+    Content-Transfer-Encoding: base64\n\nJVBERi0xLjc=\n\
+    --x\nContent-Type: application/octet-stream\n\
+    Content-Disposition: attachment; filename=\"instalar.exe\"\n\nMZ\n--x--\n";
+
+/// The owner with an account, where what is sent waits this long.
+async fn held_for(hold: Duration) -> Result<(Team, FakeMail)> {
+    let team = Team::start_with(fake(), 4, |settings| settings.mail_hold = hold).await?;
+    let server = FakeMail::start().await?;
+    let new = account(&server, FakeMail::PASSWORD);
+    team.core.add_mail_account(PersonId::owner(), new).await?;
+    Ok((team, server))
+}
+
+async fn attach(team: &Team, draft: MailDraft, name: &str, bytes: &[u8]) -> Result<MailDraft> {
+    let owner = PersonId::owner();
+    let mut upload = team.core.upload_document(name, owner.clone()).await?;
+    upload.write(bytes).await?;
+    Ok(team.core.attach_to_mail(owner, draft.id, upload).await?)
+}
+
+/// What the server took, once it took this many.
+async fn taken(server: &FakeMail, many: usize) -> Result<Vec<(Vec<String>, String)>> {
+    for _ in 0..200 {
+        if server.sent().len() >= many {
+            break;
+        }
+        sleep(Duration::from_millis(50)).await;
+    }
+    let sent = server.sent();
+    assert_eq!(sent.len(), many);
+    Ok(sent)
+}
+
+#[tokio::test]
+async fn files_and_hidden_copies_go_and_the_hidden_are_named_only_to_the_server() -> Result<()> {
+    let (team, server) = held_for(Duration::ZERO).await?;
+    let input = DraftInput {
+        to: Some(vec!["maria@example.com".to_owned()]),
+        bcc: Some(vec!["oculto@example.com".to_owned()]),
+        subject: Some("Autorização".to_owned()),
+        text: Some("Segue assinada.".to_owned()),
+        ..DraftInput::default()
+    };
+    let made = team.core.put_mail_draft(PersonId::owner(), input).await?;
+    let made = attach(&team, made, "autorizacao.pdf", b"%PDF-1.7").await?;
+
+    send(&team, made, None).await?;
+
+    let (to, sent) = server.sent().remove(0);
+    assert_eq!(to, ["maria@example.com", "oculto@example.com"]);
+    assert!(!sent.contains("oculto"), "{sent}");
+    let read = MessageParser::new().parse(&sent).context("not a message")?;
+    let file = read.attachments().next().context("no file")?;
+    assert_eq!(file.attachment_name(), Some("autorizacao.pdf"));
+    assert_eq!(file.decoded().as_ref(), b"%PDF-1.7");
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_was_just_sent_is_stopped_and_is_a_draft_again() -> Result<()> {
+    let (team, server) = held_for(Duration::from_secs(60)).await?;
+    let owner = PersonId::owner;
+    let made = draft(&team, "maria@example.com", "Portão").await?;
+
+    send(&team, made.clone(), None).await?;
+
+    assert!(team.core.mail_drafts(owner()).await?.is_empty());
+    assert_eq!(team.core.held_mail().await?.len(), 1);
+    team.core.unsend_mail(owner(), made.id.clone()).await?;
+    assert!(team.core.held_mail().await?.is_empty());
+    assert_eq!(team.core.mail_drafts(owner()).await?, [made.clone()]);
+    assert!(team.core.unsend_mail(owner(), made.id).await.is_err());
+    assert!(server.sent().is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_waited_when_the_server_stopped_goes_once_when_it_is_back() -> Result<()> {
+    let (team, server) = held_for(Duration::from_secs(2)).await?;
+    let made = draft(&team, "maria@example.com", "Portão").await?;
+    send(&team, made, None).await?;
+
+    let team = team.restart().await?;
+
+    taken(&server, 1).await?;
+    let team = team.restart().await?;
+    sleep(Duration::from_millis(500)).await;
+    assert_eq!(server.sent().len(), 1);
+    assert!(team.core.held_mail().await?.is_empty());
+    assert!(team.core.mail_drafts(PersonId::owner()).await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn files_that_came_are_listed_opened_and_kept() -> Result<()> {
+    let (team, server) = held_for(Duration::ZERO).await?;
+    let owner = PersonId::owner;
+    server.arrives(WITH_FILES);
+    let id = newest(&team).await?;
+
+    let read = team.core.mail_message(owner(), &id).await?;
+
+    let files: Vec<_> = read
+        .files
+        .iter()
+        .map(|file| (file.part.as_str(), file.name.as_str(), file.program))
+        .collect();
+    assert_eq!(
+        files,
+        [("2", "autorizacao.pdf", false), ("3", "instalar.exe", true)]
+    );
+    let (name, bytes) = team.core.mail_file(owner(), &id, "2").await?;
+    assert_eq!(
+        (name.as_str(), bytes.as_slice()),
+        ("autorizacao.pdf", &b"%PDF-1.7"[..])
+    );
+    assert!(team.core.mail_file(owner(), &id, "1.1").await.is_err());
+    let kept = team
+        .core
+        .keep_mail_file(owner(), Some(owner()), &id, "2", None)
+        .await?;
+    assert_eq!(kept.title, "autorizacao");
+
+    assert!(read.original);
+    let without = team
+        .core
+        .mail_original(owner(), &id, false, "Imagem não carregada")
+        .await?;
+    assert!(without.contains("Imagem não carregada"), "{without}");
+    assert!(!without.contains("example.com/p.gif"), "{without}");
+    let with = team.core.mail_original(owner(), &id, true, "").await?;
+    assert!(with.contains("example.com/p.gif"), "{with}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn everybody_who_had_it_is_offered_without_the_person() -> Result<()> {
+    let (team, server) = held_for(Duration::ZERO).await?;
+    server.arrives(WITH_FILES);
+    let input = DraftInput {
+        reply_to: Some(newest(&team).await?),
+        ..DraftInput::default()
+    };
+
+    let made = team.core.put_mail_draft(PersonId::owner(), input).await?;
+
+    assert_eq!(made.to, ["Escola <escola@example.com>"]);
+    assert_eq!(made.everyone, ["Bia <bia@example.com>", "rafa@example.com"]);
+    assert!(made.cc.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn another_address_is_used_only_once_the_server_accepts_it() -> Result<()> {
+    let (team, server) = held_for(Duration::ZERO).await?;
+    let owner = PersonId::owner;
+    let accounts = team.core.mail_accounts(owner()).await?;
+    let id = accounts.first().context("no account")?.id.clone();
+    let set = |other: &str| {
+        let (id, other) = (id.clone(), other.to_owned());
+        team.core
+            .set_mail_identity(owner(), id, "Ana, 5555".to_owned(), other, true)
+    };
+
+    assert!(set("contato@example.com").await.is_err());
+    server.allows("contato@example.com");
+    set("contato@example.com").await?;
+    let made = draft(&team, "maria@example.com", "Portão").await?;
+    send(&team, made, None).await?;
+
+    let (_, sent) = server.sent().remove(0);
+    assert!(sent.contains("From: <contato@example.com>"), "{sent}");
+    let read = MessageParser::new().parse(&sent).context("not a message")?;
+    let text = read.body_text(0).context("no text")?;
+    assert!(text.ends_with("Ana, 5555"), "{text}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_bot_never_answers_a_machine_nor_too_often_by_itself() -> Result<()> {
+    let (team, nina, server) = with_mail(Engine::Claude).await?;
+    let trust = Trust {
+        areas: BTreeMap::from([(Area::Mail, Level::Does)]),
+        ..Trust::default()
+    };
+    team.core.set_trust(nina.clone(), trust).await?;
+    server.arrives(&message("no-reply@example.com", "Aviso", "", "Ok"));
+    let input = DraftInput {
+        reply_to: Some(newest(&team).await?),
+        text: Some("Obrigada.".to_owned()),
+        ..DraftInput::default()
+    };
+    let answer = team.core.put_mail_draft(PersonId::owner(), input).await?;
+    converse_and_wait(&team, &nina, &tool("mail_send", &json!({"id": answer.id}))).await?;
+    assert!(server.sent().is_empty());
+
+    for _ in 0..4 {
+        let made = draft(&team, "maria@example.com", "Portão").await?;
+        converse_and_wait(&team, &nina, &tool("mail_send", &json!({"id": made.id}))).await?;
+    }
+
+    assert_eq!(server.sent().len(), 3);
+    Ok(())
+}
+
+#[tokio::test]
+async fn new_mail_is_told_until_it_is_seen() -> Result<()> {
+    let (team, server) = held_for(Duration::ZERO).await?;
+    let owner = PersonId::owner;
+    assert!(team.core.mail_new_people().await?.is_empty());
+    server.arrives(&message("jo@example.com", "Oi", "", "Oi"));
+    team.core.refresh_mail(owner()).await?;
+
+    assert_eq!(team.core.mail_new_people().await?, [owner()]);
+    team.core.mail_seen(owner()).await?;
+    assert!(team.core.mail_new_people().await?.is_empty());
     Ok(())
 }

@@ -99,3 +99,124 @@ test('on a phone a message has a page of its own', async ({ page }) => {
   await page.getByRole('link', { name: 'Voltar' }).click()
   await expect(row(page, 'Correios')).toBeVisible()
 })
+
+/** The servers of e-mail are not in the demonstration: what they would answer is given here. */
+const DOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+
+async function answering(page: Page) {
+  await page.route('**/mail-files?*', (route) => route.fulfill({ contentType: 'image/png', body: DOT }))
+  await page.route('**/mail-original?*', (route) =>
+    route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: '<body style="background:#fff;font:14px sans-serif"><h2>Passeio ao jardim botânico</h2><p>Bom dia, famílias.</p></body>',
+    }),
+  )
+}
+
+const original = (page: Page) => page.locator('iframe[title="O e-mail como foi feito"]')
+
+test('a file that came is seen inside and kept', async ({ page }) => {
+  await answering(page)
+  await open(page)
+  await expect(page.getByText('PDF, 180 KB')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Abrir' })).toHaveAttribute('download', 'autorizacao.pdf')
+  await press(page, 'Abrir')
+  await expect(page.getByRole('dialog').getByRole('img', { name: 'mapa.jpg' })).toBeVisible()
+  await confirm(page, 'Fechar')
+  await press(page, 'Guardar autorizacao.pdf')
+  await expect(page.getByText('Guardado em Arquivos.')).toBeVisible()
+})
+
+test('a message is seen as made, with outside pictures only on asking', async ({ page }) => {
+  await answering(page)
+  await open(page)
+  await page.getByRole('radio', { name: 'Original' }).check()
+  await expect(original(page)).toHaveAttribute('sandbox', '')
+  await expect(original(page)).not.toHaveAttribute('src', /pictures/)
+  await press(page, 'Carregar')
+  await expect(original(page)).toHaveAttribute('src', /pictures=1/)
+})
+
+test('everybody who had it can be answered', async ({ page }) => {
+  await open(page)
+  await page.getByRole('radio', { name: 'Todos os 3' }).check()
+  await expect(page.getByText('Para Escola Girassol e mais 2')).toBeVisible()
+  await page.getByRole('radio', { name: 'Só Escola Girassol' }).check()
+  await expect(page.getByText('Para escola@exemplo.com')).toBeVisible()
+  await row(page, 'Carla Mendes').click()
+  await expect(page.getByRole('radio', { name: /Todos/ })).toHaveCount(0)
+})
+
+test('what was just sent is stopped and is a draft again', async ({ page }) => {
+  await open(page)
+  await press(page, 'Enviar')
+  await expect(page.getByText('Enviado para Escola Girassol')).toBeVisible()
+  await press(page, 'Desfazer')
+  await expect(page.getByText('Enviado para Escola Girassol')).toHaveCount(0)
+  await expect(written(page)).toHaveValue(/Confirmo a presença do Théo/)
+})
+
+test('the signature and the other address of an account are kept', async ({ page }) => {
+  await atDrawingHour(page)
+  await page.goto('/?scene=life#/email/link')
+  await press(page, 'Assinatura e envio: Pessoal')
+  const form = page.getByRole('dialog')
+  await expect(form.getByLabel('Assinatura')).toHaveValue(/Marina Souza/)
+  await form.getByLabel('Outro endereço seu').fill('eu@recusado.exemplo.com')
+  await form.getByRole('button', { name: 'Salvar' }).click()
+  await expect(form.getByRole('alert')).toBeVisible()
+  await form.getByLabel('Outro endereço seu').fill('contato@exemplo.com')
+  await form.getByRole('button', { name: 'Salvar' }).click()
+  await expect(form).toHaveCount(0)
+})
+
+test('new mail is told by a dot until it is looked at', async ({ page }) => {
+  await atDrawingHour(page)
+  await page.goto('/?scene=life&mail=new#/')
+  await expect(page.getByText('E-mail novo')).toHaveCount(1)
+  await page.goto('/?scene=life&mail=new#/email')
+  await expect(page.getByText('Ivo escreveu do seu jeito')).toBeVisible()
+  await expect(page.getByText('E-mail novo')).toHaveCount(0)
+})
+
+for (const [theme, colorScheme] of [['claro', 'light'], ['escuro', 'dark']] as const) {
+  for (const width of [1440, 390]) {
+    test(`the pieces of the whole e-mail, ${theme} at ${width}`, async ({ page }) => {
+      const shot = (name: string) => page.screenshot({ path: `shots/${name}-${theme}-${width}.png` })
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+      await page.emulateMedia({ colorScheme })
+      await answering(page)
+      await atDrawingHour(page)
+      await page.goto('/?scene=life&mail=new#/')
+      await expect(page.getByText('E-mail novo')).toHaveCount(1)
+      await shot('f462')
+      await page.goto('/?scene=life#/email')
+      if (width === 390) await row(page, 'Escola Girassol').click()
+      await expect(page.getByText('PDF, 180 KB')).toBeVisible()
+      await shot('f452')
+      await page.getByRole('radio', { name: 'Todos os 3' }).check()
+      await expect(page.getByText('Para Escola Girassol e mais 2')).toBeVisible()
+      await shot('f455')
+      await page.getByRole('radio', { name: 'Original' }).check()
+      await expect(original(page).contentFrame().getByRole('heading')).toBeVisible()
+      await shot('f456')
+      if (width === 390) await page.getByRole('link', { name: 'Voltar' }).click()
+      await page.getByRole('main').getByRole('button', { name: 'Escrever', exact: true }).click()
+      const form = page.getByRole('dialog', { name: 'Escrever e-mail' })
+      await form.getByLabel('Para', { exact: true }).fill('escola@exemplo.com')
+      await form.getByRole('button', { name: 'Cópia', exact: true }).click()
+      await form.getByLabel('Assunto', { exact: true }).fill('Autorização do passeio')
+      await form.getByLabel('Texto', { exact: true }).fill('Bom dia! Segue a autorização assinada.')
+      await form.locator('input[type="file"]').setInputFiles({ name: 'autorizacao-assinada.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(196_000) })
+      await expect(form.getByText('PDF, 196 KB')).toBeVisible()
+      await shot('f453')
+      await form.getByRole('button', { name: 'Enviar' }).click()
+      await expect(page.getByText('Enviado para escola@exemplo.com')).toBeVisible()
+      await shot('f454')
+      await page.goto('/?scene=life#/email/link')
+      await press(page, 'Assinatura e envio: Pessoal')
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await shot('f457')
+    })
+  }
+}

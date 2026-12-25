@@ -4,7 +4,10 @@
 mod arriving;
 mod compose;
 mod drafts;
+mod machine;
+mod outbox;
 mod reading;
+mod received;
 mod sorting;
 mod sync;
 pub(crate) mod tools;
@@ -18,7 +21,9 @@ use std::{
 };
 
 use anarchy_store::{MailAccount, MailAccountId, MailServer, PersonId, SourceError, StoreError};
-use anarchy_tools::{Endpoint, Fetcher, Imap, MailError, Password, known_servers, submit};
+use anarchy_tools::{
+    Endpoint, Envelope, Fetcher, Imap, MailError, Password, known_servers, submit,
+};
 use serde::{Deserialize, Serialize};
 use tokio::{sync::OwnedMutexGuard, time::sleep};
 
@@ -27,10 +32,12 @@ use crate::{Core, CoreError, Event, Inner, named, vault::Secret};
 pub(crate) use arriving::InboxEnd;
 pub use drafts::DraftInput;
 pub use reading::{Contact, MailHead, MailList, MailMessage};
+pub use received::MailFile;
 
 /// How long a connection that is not used is kept.
 const IDLE: Duration = Duration::from_secs(30);
 const LONGEST_PASSWORD: usize = 500;
+const LONGEST_SIGNATURE: usize = 1_000;
 
 /// A connection kept for the next use, and since when it was not used.
 type Slot = Arc<tokio::sync::Mutex<Option<(Imap, Instant)>>>;
@@ -38,6 +45,8 @@ type Slot = Arc<tokio::sync::Mutex<Option<(Imap, Instant)>>>;
 /// What the e-mail needs while the server runs.
 #[derive(Debug)]
 pub(crate) struct Mail {
+    /// How long one that was sent waits, to be stopped.
+    hold: Duration,
     public_only: bool,
     fetcher: Fetcher,
     /// When each account was last looked at. After a start every one is looked at again.
@@ -46,8 +55,9 @@ pub(crate) struct Mail {
 }
 
 impl Mail {
-    pub(crate) fn new(public_only: bool, fetcher: Fetcher) -> Self {
+    pub(crate) fn new(hold: Duration, public_only: bool, fetcher: Fetcher) -> Self {
         Self {
+            hold,
             public_only,
             fetcher,
             checked: Mutex::default(),
@@ -113,6 +123,12 @@ pub struct MailAccountSummary {
     pub id: MailAccountId,
     pub name: String,
     pub address: String,
+    /// What goes at the end of what is sent from it.
+    pub signature: String,
+    /// Another address of the person, accepted by the server.
+    pub other_address: String,
+    /// It is sent from that one.
+    pub use_other: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<SourceError>,
 }
@@ -262,15 +278,98 @@ impl Core {
         person: PersonId,
     ) -> Result<Vec<MailAccountSummary>, CoreError> {
         let accounts = self.inner.store.mail_accounts(Some(person)).await?;
+        let mask = self.inner.store.mask();
         Ok(accounts
             .into_iter()
-            .map(|account| MailAccountSummary {
-                id: account.id,
-                name: account.name,
-                address: account.address,
-                error: account.error,
+            .map(|mut account| {
+                mask.hide(&mut account.signature);
+                mask.hide(&mut account.other_address);
+                MailAccountSummary {
+                    id: account.id,
+                    name: account.name,
+                    address: account.address,
+                    signature: account.signature,
+                    other_address: account.other_address,
+                    use_other: account.use_other,
+                    error: account.error,
+                }
             })
             .collect())
+    }
+
+    /// Who has new e-mail they did not see.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn mail_new_people(&self) -> Result<Vec<PersonId>, CoreError> {
+        Ok(self.inner.store.mail_new_people().await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn mail_seen(&self, person: PersonId) -> Result<(), CoreError> {
+        if self.inner.store.mail_seen(person).await? {
+            self.inner.tell(Event::Workspace);
+        }
+        Ok(())
+    }
+
+    /// Keeps the signature of an account and the other address it sends from, which the server
+    /// of the account has to accept first. A signature sent back as it was shown, with its
+    /// hidden words, stays as it was.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person has no such account, or the address cannot be used or is refused.
+    pub async fn set_mail_identity(
+        &self,
+        person: PersonId,
+        id: MailAccountId,
+        signature: String,
+        other: String,
+        use_other: bool,
+    ) -> Result<(), CoreError> {
+        let inner = &self.inner;
+        let account = inner.mail_account(person.clone(), &id).await?;
+        let mask = inner.store.mask();
+        let kept = |typed: String, stored: &str| {
+            let shown = mask.apply(stored) == typed.as_str();
+            if shown { stored.to_owned() } else { typed }
+        };
+        let signature = kept(signature.trim().replace("\r\n", "\n"), &account.signature);
+        if signature.chars().count() > LONGEST_SIGNATURE {
+            return Err(CoreError::Invalid("the text is too long"));
+        }
+        let mut other = kept(other.trim().to_owned(), &account.other_address);
+        if !other.is_empty() {
+            other = compose::plain_address(&other)?;
+        }
+        let use_other = use_other && !other.is_empty();
+        if use_other && !(account.use_other && other == account.other_address) {
+            let (user, password) = inner.sign_in(&account)?;
+            let password = Password {
+                user,
+                password: password.expose(),
+            };
+            // Asked and then given up: nothing is sent.
+            let envelope = Envelope {
+                from: &other,
+                to: std::slice::from_ref(&account.address),
+                message: None,
+            };
+            let smtp = endpoint(&account.smtp);
+            submit(&smtp, inner.mail.public_only, &password, Some(envelope))
+                .await
+                .map_err(refused)?;
+        }
+        inner
+            .store
+            .set_mail_identity(person, id, signature, other, use_other)
+            .await?;
+        inner.tell(Event::Mail);
+        Ok(())
     }
 
     /// Links an account of a person, once both its servers took the sign-in. What is in it then
@@ -315,6 +414,9 @@ impl Core {
             uid_validity: None,
             last_uid: None,
             error: None,
+            signature: String::new(),
+            other_address: String::new(),
+            use_other: false,
         };
         inner.connect_mail(&account).await?;
         let password = Password {

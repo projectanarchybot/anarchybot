@@ -174,6 +174,11 @@ export class LiveServer implements Connection {
     return this.#posted(`/skill-files?${new URLSearchParams({ name: file.name })}`, file)
   }
 
+  async attachToMail(draft: string, file: File): Promise<MailDraft> {
+    if (file.size > this.#largest) throw new Refusal('tooBig')
+    return this.#posted(`/mail-files?${new URLSearchParams({ draft, name: file.name })}`, file)
+  }
+
   /** Says again what a page that was left had waiting, after the files it waited for. */
   async #restore(): Promise<void> {
     if (!('caches' in window) || !(await caches.has(WAITING))) return

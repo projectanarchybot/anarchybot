@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
+  import { later } from '../lib/lazy'
   import { t } from '../lib/page-texts'
   import type { MailAccount, MailServer, NewMailAccount } from '../lib/protocol'
   import { APPS, EMAIL } from '../lib/route'
@@ -14,7 +15,11 @@
   const app = useApp()
   const linking = new Asking()
 
+  const identity = later(() => import('./MailIdentity.svelte'))
+
   let other = $state(false)
+  let editing = $state<string>()
+  const edited = $derived(accounts.find((one) => one.id === editing))
   let address = $state('')
   let password = $state('')
   let imapHost = $state('')
@@ -45,6 +50,7 @@
   bind:other
   onlink={() => void link()}
   onunlink={(id) => void linking.run(() => app.ask({ type: 'removeMailAccount', id }))}
+  onedit={{ label: t.linking.identity, chosen: (id) => (editing = id) }}
   onretry={() => void linking.run(() => app.ask({ type: 'refreshMail' }))}
 >
   <Input label={t.linking.mail} bind:value={address} type="email" autocomplete="email" required />
@@ -62,3 +68,7 @@
   {/if}
   <PasswordHelp />
 </LinkPage>
+
+{#if edited}
+  {#await identity() then { default: MailIdentity }}<MailIdentity account={edited} onclose={() => (editing = undefined)} />{/await}
+{/if}

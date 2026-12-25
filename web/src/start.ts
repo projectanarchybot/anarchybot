@@ -29,6 +29,7 @@ async function connect(): Promise<Connection> {
     call,
     PLACES_STARTS.find((start) => start === asked),
     copies === 'off' || copies === 'failed' ? copies : undefined,
+    address.get('mail') === 'new',
   )
 }
 

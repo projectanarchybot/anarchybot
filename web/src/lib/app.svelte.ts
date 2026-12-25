@@ -149,6 +149,8 @@ export class App {
   })
   current = $derived(this.currentId === undefined ? undefined : this.#conversations.get(this.currentId))
   requestsWaiting = $derived(this.workspace?.requests.length ?? 0)
+  /** There is e-mail this person did not see. */
+  newMail = $derived(this.workspace?.mailNew?.includes(this.person) ?? false)
   /** Someone from outside, who reads and writes in one group and does nothing else in it. */
   guest = $derived(this.workspace?.me?.role === 'guest')
   /** What the role lets show. The server is what refuses. */
@@ -565,6 +567,10 @@ export class App {
 
   keepSkillFile(file: File): Promise<SkillFile> {
     return this.#connection.keepSkillFile(file)
+  }
+
+  attachToMail(draft: string, file: File): Promise<MailDraft> {
+    return this.#connection.attachToMail(draft, file)
   }
 
   cancelUpload(id: number): void {

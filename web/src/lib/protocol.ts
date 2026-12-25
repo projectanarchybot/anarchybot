@@ -463,6 +463,10 @@ export type Workspace = {
   /** Who has a calendar linked, and who an e-mail account. Absent while nobody does. */
   calendarOf?: string[]
   mailOf?: string[]
+  /** Who of them has new e-mail they did not see. */
+  mailNew?: string[]
+  /** What this person sent and has not left, or did not leave. */
+  mailLeaving?: MailLeaving[]
   spend?: Spend
   /** Every request waiting for the person, of all projects. */
   requests: Request[]
@@ -1640,7 +1644,16 @@ export type CalendarQuestion =
   | { type: 'endCalendarFeed' }
 
 /** An e-mail account a person linked. */
-export type MailAccount = { id: string; name: string; address: string; error?: 'offline' | 'refused' | 'unreadable' }
+export type MailAccount = {
+  id: string
+  name: string
+  address: string
+  signature: string
+  /** Another address of the person, accepted by the server, and whether it sends from that one. */
+  otherAddress: string
+  useOther: boolean
+  error?: 'offline' | 'refused' | 'unreadable'
+}
 
 export type MailServer = { host: string; port: number }
 
@@ -1665,8 +1678,16 @@ export type MailHead = {
 /** `failed` names the accounts that did not answer. */
 export type MailList = { messages: MailHead[]; failed: string[] }
 
-/** The text is plain; nothing it links to is ever fetched. `cut`: it goes on. */
-export type MailMessage = MailHead & { to: string[]; cc: string[]; text: string; cut: boolean; attachments: string[] }
+/** A file that came with a message, asked of the e-mail server only when opened or kept. */
+export type MailFile = { part: string; name: string; bytes: number; program: boolean }
+
+/** The text is plain; nothing it links to is ever fetched. `cut`: it goes on. `original`: it can be seen as it was made. */
+export type MailMessage = MailHead & { to: string[]; cc: string[]; text: string; cut: boolean; files: MailFile[]; original: boolean }
+
+export type MailDraftFile = { seq: number; name: string; bytes: number }
+
+/** What was sent and has not left: `left` milliseconds in which it may be stopped. Or why it did not leave. */
+export type MailLeaving = { id: string; to: string[]; left?: number; failed?: 'offline' | 'refused' | 'unsure' }
 
 /** A message being written. It goes to no server before the person sends it. */
 export type MailDraft = {
@@ -1684,6 +1705,11 @@ export type MailDraft = {
   agentId?: string
   conversationId?: string
   changedAt: number
+  /** Whether the signature of the account goes at the end. */
+  signed: boolean
+  /** Who else had the message it answers, without the person. */
+  everyone: string[]
+  files: MailDraftFile[]
 }
 
 /** What is left out stays as it was. `replyTo` is the id of the message answered. */
@@ -1698,6 +1724,7 @@ export type MailDraftInput = {
   replyTo?: string
   /** The `messageId` of one sent that nobody answered, which this one chases. */
   follows?: string
+  signed?: boolean
 }
 
 /** A message sent that nobody answered yet. */
@@ -1721,6 +1748,12 @@ export type MailQuestion =
   | { type: 'unsubscribeMail'; id: string }
   | { type: 'mailAwaited' }
   | { type: 'stopAwaitingMail'; accountId: string; messageId: string }
+  | { type: 'unsendMail'; id: string }
+  | { type: 'saveMailIdentity'; id: string; signature: string; other: string; useOther: boolean }
+  | { type: 'attachMailFile'; id: string; fileId: string }
+  | { type: 'removeMailDraftFile'; id: string; seq: number }
+  | { type: 'keepMailFile'; id: string; part: string; folderId?: string }
+  | { type: 'mailSeen' }
 
 /** Told once. */
 export type CallAddress = { url: string; secret: string }
@@ -3515,6 +3548,7 @@ export interface Connection {
   keepFile(file: File, following?: Following): Promise<Item>
   /** Keeps a file to be saved with a skill. */
   keepSkillFile(file: File): Promise<SkillFile>
+  attachToMail(draft: string, file: File): Promise<MailDraft>
   /** Gives up a file on its way. */
   cancelUpload?(id: number): void
   send(conversationId: string, message: Message): void

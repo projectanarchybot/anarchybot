@@ -76,6 +76,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Items { .. }
         | Command::Money { .. }
         | Command::MailAccounts
+        | Command::MailSeen
         | Command::Memory
         | Command::MemoryNotes { .. }
         | Command::MemoryPage { .. }
@@ -245,6 +246,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AnswerRecipe { .. }
         | Command::SaveItem { .. }
         | Command::SendMailDraft { .. }
+        | Command::UnsendMail { .. }
+        | Command::SaveMailIdentity { .. }
+        | Command::AttachMailFile { .. }
+        | Command::RemoveMailDraftFile { .. }
+        | Command::KeepMailFile { .. }
         | Command::SharePage { .. }
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
@@ -469,7 +475,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 410);
+        assert_eq!(kinds.len(), 416);
         Ok(())
     }
 
