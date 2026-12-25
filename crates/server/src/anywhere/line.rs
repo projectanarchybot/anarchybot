@@ -455,10 +455,15 @@ impl Talk<'_> {
         let step = self.app.anywhere.dns.subscribe().borrow().clone();
         match step {
             Step::Wanted(value) if self.certifying.as_ref() != Some(&value) => {
+                let Some(name) = served.as_ref().map(|served| &served.name) else {
+                    return;
+                };
+                let proof = self.identity.sign_certify(name, &value);
                 // The account at the authority goes first: no name is certified without it.
                 self.look(served);
                 self.line.say(&Message::Certify {
                     value: value.clone(),
+                    proof,
                 });
                 self.certifying = Some(value);
             }

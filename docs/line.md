@@ -147,12 +147,14 @@ The home asks an authority for the certificate of its own name, with a key that 
 `proof` signs `anarchy-line issuer\n` followed by the URL. The service keeps it, and lets no name be certified by a line whose home did not say it. The domain has a CAA record that allows one authority, by `dns-01` alone and with no wildcard, so that whoever answers at the port 80 or 443 of the bridge's machine is given no certificate of a home. A service with a DNS of its own may also publish one for each name, with that `accounturi`. Then
 
 ```json
-{ "type": "certify", "value": "<the digest of the challenge, 43 characters of base64url>" }
+{ "type": "certify", "value": "<the digest of the challenge, 43 characters of base64url>", "proof": "<signature>" }
 { "type": "certifying", "value": "<the same>" }
 { "type": "certified" }
 ```
 
-The home sends `certify`; the bridge answers `certifying` once every name server of the domain gives that value at `_acme-challenge.<name>`, the name of that line and never one the home says; the home tells the authority to look, and sends `certified` when it is over, however it went. One value stands at a time for each name, and none for more than 10 minutes. A value that is not 43 characters of base64url ends the line.
+The `proof` of `certify` is required, and signs `anarchy-line certify\n` followed by the name of the home (as in `welcome`, with no port), `\n` and the value. Whoever writes the DNS checks it with the key it has of the home of that name, so that a bridge that was taken can have no value put at the name of a home but one that home asked for.
+
+The home sends `certify`; the bridge answers `certifying` once every name server of the domain gives that value at `_acme-challenge.<name>`, the name of that line and never one the home says; the home tells the authority to look, and sends `certified` when it is over, however it went. One value stands at a time for each name, and none for more than 10 minutes. A value that is not 43 characters of base64url, or a proof that does not hold, ends the line.
 
 ## Tickets
 

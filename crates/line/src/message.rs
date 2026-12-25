@@ -39,8 +39,8 @@ pub enum Message {
     },
     /// The account at the certificate authority the home asks its certificates with.
     Issuer { account: String, proof: String },
-    /// From the home: put this value at `_acme-challenge.<name>`.
-    Certify { value: String },
+    /// From the home: put this value at `_acme-challenge.<name>`, as `proof` says it asked.
+    Certify { value: String, proof: String },
     /// From the bridge: every name server of the domain gives it.
     Certifying { value: String },
     /// From the home: the authority looked, however it went.

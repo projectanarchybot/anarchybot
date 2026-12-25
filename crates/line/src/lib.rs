@@ -14,7 +14,7 @@ pub use ask::{SiteAsk, is_this_computer};
 pub use frame::{Frame, Kind, MAX_PAYLOAD};
 pub use line::{Event, Limits, Line, run};
 pub use message::{Join, Message, Refusal, is_challenge_value};
-pub use proof::{Identity, Purpose, challenge, mark, verify};
+pub use proof::{Identity, Purpose, challenge, mark, verify, verify_certify};
 pub use stream::{INITIAL_WINDOW, Stream};
 pub use ticket::{Confirmation, Ticket};
 

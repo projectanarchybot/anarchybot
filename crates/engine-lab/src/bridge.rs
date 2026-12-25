@@ -15,7 +15,7 @@ use std::{
 use anarchy_line::{
     ALPN, Confirmation, EXPORTER, Event, Identity, Join, Limits, Line, Message, PORTS, Purpose,
     Refusal, SiteAsk, Ticket, VERSION, challenge, is_challenge_value, is_this_computer, mark,
-    verify,
+    verify, verify_certify,
 };
 use anarchy_tools::provider;
 use anyhow::{Context, Result, bail, ensure};
@@ -610,9 +610,13 @@ async fn hear(
                 );
                 shared.homes().entry(key.clone()).or_default().issuer = true;
             }
-            Message::Certify { value } => {
+            Message::Certify { value, proof } => {
                 ensure!(is_challenge_value(&value), "not the value of a challenge");
-                let record = challenge_record(shared, &key)?;
+                let (name, record) = challenge_record(shared, &key)?;
+                ensure!(
+                    verify_certify(&key, &name, &value, &proof),
+                    "a value no home signed for its name"
+                );
                 let mut records = shared
                     .records
                     .lock()
@@ -622,7 +626,7 @@ async fn hear(
                 line.say(&Message::Certifying { value });
             }
             Message::Certified {} => {
-                let record = challenge_record(shared, &key)?;
+                let (_, record) = challenge_record(shared, &key)?;
                 let mut records = shared
                     .records
                     .lock()
@@ -647,11 +651,12 @@ fn redeemed(shared: &Shared, key: &str, grant: &str, secret: &str) -> Option<Str
     good.then_some(given.label)
 }
 
-/// Where the value of a challenge of the name of this home goes: never a name the home says.
-fn challenge_record(shared: &Shared, key: &str) -> Result<String> {
+/// The name of this home, and where the value of a challenge of it goes: never a name the home
+/// says.
+fn challenge_record(shared: &Shared, key: &str) -> Result<(String, String)> {
     let homes = shared.homes();
     let home = homes.get(key).context("no home")?;
     ensure!(home.issuer, "a home that said no account at the authority");
     let name = home.name.as_ref().context("a home of no name")?;
-    Ok(format!("_acme-challenge.{name}"))
+    Ok((name.clone(), format!("_acme-challenge.{name}")))
 }

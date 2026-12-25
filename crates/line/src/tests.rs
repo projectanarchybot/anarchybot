@@ -382,8 +382,11 @@ fn each_message_is_written_as_the_protocol_says() -> Result<()> {
             r#"{"type":"reach","house":"192.168.0.10","housePort":4318}"#,
         ),
         (
-            Message::Certify { value: text("v") },
-            r#"{"type":"certify","value":"v"}"#,
+            Message::Certify {
+                value: text("v"),
+                proof: text("p"),
+            },
+            r#"{"type":"certify","value":"v","proof":"p"}"#,
         ),
         (
             Message::Certifying { value: text("v") },
