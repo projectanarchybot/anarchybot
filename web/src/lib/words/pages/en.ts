@@ -1696,6 +1696,7 @@ const en: PageWords = {
     day: 'Day',
     hour: 'Time',
     confirm: 'Schedule',
+    files: 'The files go with the next message sent.',
     past: 'Pick a moment still to come.',
     change: (text) => `Change: ${text}`,
     cancel: (text) => `Cancel: ${text}`,

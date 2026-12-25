@@ -264,7 +264,7 @@ pub use routines::{
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Filters, Found, FoundKind, Transcript, Within};
 pub use secrets::{Sealed, SecretSummary};
-pub use sending_on::Sendable;
+pub use sending_on::{Sendable, SentOn};
 pub use shares::Share;
 pub use sharing::{Arrival, Arriving, free as free_name};
 pub use shelf::{

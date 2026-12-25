@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, type Page } from '@playwright/test'
 import { problemsOf } from '../problems'
 import { chooseIn } from '../talk'
-import { composer, settled, talking, test, type RealServer } from './server'
+import { composer, say, settled, talking, test, type RealServer } from './server'
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
@@ -97,4 +97,40 @@ test('a long pasted text becomes a file, and can be text again', async ({ page, 
   await settled(page, 4)
   // A text file is not drawn under the message: it went with it, as the download tells.
   expect(await (await transcript(page, server)).text()).toContain('texto-colado.txt')
+})
+
+test('a favourite, what is kept for later and the line of what waits are kept by the server', async ({ page, server }) => {
+  const problems = problemsOf(page)
+  await talking(page, server, 'echo oi')
+  const answer = answers(page).nth(1)
+  await chooseIn(page, answer, 'Favoritar')
+
+  await composer(page).fill('echo depois')
+  const send = page.getByRole('button', { name: 'Enviar', exact: true })
+  const tomorrow = page.getByRole('button', { name: /Amanhã cedo/ })
+  // What listens for the menu of the button arrives after the conversation.
+  await expect(async () => {
+    await send.focus()
+    await page.keyboard.press('ArrowUp')
+    await expect(tomorrow).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await tomorrow.click()
+  const later = page.getByRole('button', { name: 'Cancelar: echo depois' })
+  await expect(later).toBeVisible()
+
+  for (const text of ['slow', 'echo um', 'echo dois']) await say(page, text)
+  const lines = page.getByRole('region', { name: 'Depois disto' }).getByRole('listitem')
+  await expect(lines).toContainText(['echo um', 'echo dois'])
+  await page.getByRole('button', { name: 'Descer: echo um' }).click()
+  await expect(lines).toContainText(['echo dois', 'echo um'])
+  await page.getByRole('button', { name: 'Tirar: echo dois' }).click()
+  await expect(lines).toHaveCount(1)
+
+  await page.reload()
+  await expect(lines).toContainText(['echo um'])
+  await expect(later).toBeVisible()
+  await chooseIn(page, answer, 'Tirar das favoritas')
+  await later.click()
+  await expect(later).toHaveCount(0)
+  expect(problems).toEqual([])
 })

@@ -1710,6 +1710,7 @@ const pt = {
     day: 'Dia',
     hour: 'Hora',
     confirm: 'Agendar',
+    files: 'Os arquivos vão com a próxima mensagem que sair.',
     past: 'Escolha um momento que ainda vai chegar.',
     change: (text: string) => `Mudar: ${text}`,
     cancel: (text: string) => `Cancelar: ${text}`,

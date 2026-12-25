@@ -2,11 +2,13 @@ import type { ConversationView } from './conversation.svelte'
 import type { Message, NewMessage, Reason } from './protocol'
 import { remembered } from './storage'
 
-// What a person began and did not send, and what they sent that the server never took: kept in
-// their browser alone, until it goes, the conversation does or they sign out.
+// What a person began and did not send, what they sent that the server never took, and what they
+// changed in a text a bot left ready: kept in their browser alone, until it goes, the
+// conversation does or they sign out.
 
 const DRAFT = 'anarchy.draft.'
 const UNSENT = 'anarchy.unsent.'
+const READY = 'anarchy.ready.'
 const MOST = 100
 const LONGEST = 20_000
 /** How long the field rests before what is in it is written down: never at each key. */
@@ -16,6 +18,7 @@ type Kept = { by: string; at: number }
 type Draft = Kept & { text: string }
 /** A message that did not go. Without a reason, the page was left before the server answered. */
 export type Unsent = { message: NewMessage; reason?: Reason }
+type Changed = Kept & { conversationId: string; text: string }
 /** `begins` is the first message of a conversation, which the server does not know without it. */
 type Outgoing = Kept & Unsent & { conversationId: string; begins?: true }
 
@@ -73,6 +76,16 @@ export function rest(conversation: { readonly id: string; readonly draft: string
 function draftOf(conversationId: string, by: string): string {
   const kept = read<Draft>(DRAFT + conversationId)
   return kept?.by === by ? kept.text : ''
+}
+
+/** A text left ready under an answer, as the person changed it, by the answer. */
+export function keepReady(conversationId: string, messageId: string, by: string, text: string): void {
+  write<Changed>(READY, messageId, { by, at: Date.now(), conversationId, text: text.slice(0, LONGEST) })
+}
+
+export function readyOf(messageId: string, by: string): string | undefined {
+  const kept = read<Changed>(READY + messageId)
+  return kept?.by === by ? kept.text : undefined
 }
 
 /** Written down until the server says it has it, so that leaving the page meanwhile loses nothing. */
@@ -137,8 +150,8 @@ export function forget(conversationId: string): void {
   clearTimeout(resting.get(conversationId)?.timer)
   resting.delete(conversationId)
   remembered.write(DRAFT + conversationId)
-  for (const key of keys(UNSENT)) {
-    if (read<Outgoing>(key)?.conversationId === conversationId) remembered.write(key)
+  for (const key of [...keys(UNSENT), ...keys(READY)]) {
+    if (read<Outgoing | Changed>(key)?.conversationId === conversationId) remembered.write(key)
   }
 }
 
@@ -147,5 +160,5 @@ export function forgetAll(): void {
   for (const { timer } of resting.values()) clearTimeout(timer)
   resting.clear()
   going.clear()
-  for (const key of [...keys(DRAFT), ...keys(UNSENT)]) remembered.write(key)
+  for (const key of [...keys(DRAFT), ...keys(UNSENT), ...keys(READY)]) remembered.write(key)
 }

@@ -26,6 +26,8 @@ mod care;
 mod chats;
 #[path = "server/codes.rs"]
 mod codes;
+#[path = "server/conversation_more.rs"]
+mod conversation_more;
 #[path = "server/conversations.rs"]
 mod conversations;
 #[path = "server/copies.rs"]

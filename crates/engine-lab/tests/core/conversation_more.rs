@@ -2,9 +2,15 @@
 //! idea that waits.
 
 use anarchy_core::{Event, now};
-use anarchy_store::{Card, Profile, QueueChange};
+use anarchy_store::{Audience, Card, Profile, QueueChange, Role};
+use serde_json::json;
 
-use super::*;
+use super::{
+    conversations::attach,
+    items::tool,
+    watches::{made_file, research, researching},
+    *,
+};
 
 /// The next thing of one kind that is told.
 async fn told<T>(
@@ -58,12 +64,16 @@ async fn a_message_kept_for_later_is_sent_by_the_clock() -> Result<()> {
     let id = converse_and_wait(&team, &nina, "echo oi").await?;
     let mut events = team.core.watch();
 
-    team.core
-        .schedule(id.clone(), request("echo mais tarde"), now() + 200)
-        .await?;
+    // A file attached meanwhile goes with it, which is what the screen says before keeping it.
+    attach(&team, &id).await?;
+    let later = request("echo mais tarde");
+    let sent = later.id.clone();
+    team.core.schedule(id.clone(), later, now() + 200).await?;
 
     until_done(&mut events, &id, &nina).await?;
     assert_eq!(last_text(&team, &id).await?, "mais tarde");
+    let files = open(&team, &id).await?.attachments;
+    assert_eq!(files[0].message_id.as_ref(), Some(&sent));
     Ok(())
 }
 
@@ -91,6 +101,50 @@ async fn one_no_bot_can_answer_stays_as_not_sent() -> Result<()> {
 }
 
 #[tokio::test]
+async fn one_kept_by_who_may_no_longer_write_there_calls_no_bot() -> Result<()> {
+    for lost in ["only reads now", "removed", "kept from the bot"] {
+        let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+        let bia = joined(&team, "Bia").await?;
+        let (mut events, id) = begun_by(&team, &nina, &bia, "echo oi").await?;
+        until_done(&mut events, &id, &nina).await?;
+        let mut later = request("echo tarde demais");
+        later.by = Some(bia.clone());
+        let hour = now() + 60_000;
+        team.core.schedule(id.clone(), later, hour).await?;
+        match lost {
+            "only reads now" => {
+                team.core.set_role(bia, Role::Viewer, None).await?;
+            }
+            "removed" => {
+                team.core.remove_person(bia).await?;
+            }
+            _ => {
+                let owner = PersonId::owner();
+                team.core
+                    .set_bot_users(nina, owner, Audience::Mine, Vec::new())
+                    .await?;
+            }
+        }
+        let mut events = team.core.watch();
+
+        team.core.send_scheduled(hour).await?;
+
+        assert_eq!(last_text(&team, &id).await?, "oi", "{lost}");
+        // Who is removed takes along what they kept, so there is nothing left to mark.
+        if lost != "removed" {
+            told(&mut events, |event| match event {
+                Event::Scheduled { scheduled, .. } => {
+                    scheduled.iter().find(|one| one.failed).map(|_| ())
+                }
+                _ => None,
+            })
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_bot_puts_a_card_under_its_answer_and_the_next_words_answer_its_idea() -> Result<()> {
     let (team, nina, ivo) = team_of_two(4).await?;
     let mut lawyer = Profile::new("Ivo", Engine::Claude, "fake");
@@ -114,5 +168,61 @@ async fn a_bot_puts_a_card_under_its_answer_and_the_next_words_answer_its_idea()
     send_and_wait(&team, &id, &nina, "echo os contratos, pode").await?;
 
     assert_eq!(last_text(&team, &id).await?, "os contratos, pode");
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_answer_sent_on_takes_its_files_once_and_reaches_all_groups_or_none() -> Result<()> {
+    let (team, nina) = researching().await?;
+    let ivo = team.agent("Ivo", Engine::Claude).await?;
+    let report = json!({
+        "title": "Pousadas em Recife",
+        "summary": "Três pousadas.",
+        "sources": [{"url": "https://exemplo.test/a", "title": "Guia"}],
+        "claims": [{"text": "A diária começa em R$ 180.", "sources": [1]}],
+    });
+    let asked = format!("all {} && {}", research(), tool("report_deliver", &report));
+    let from = converse_and_wait(&team, &nina, &asked).await?;
+    let answer = messages(&team, &from).await?.pop().context("no answer")?.id;
+    let (_, written) = made_file(&team, &from).await?;
+    let mut groups = Vec::new();
+    for _ in 0..3 {
+        let mut events = team.core.watch();
+        let group = team.converse(&[&nina, &ivo], "echo grupo").await?;
+        until_done(&mut events, &group, &nina).await?;
+        groups.push(group);
+    }
+    let [first, gone, last] = &groups[..] else {
+        anyhow::bail!("{groups:?}");
+    };
+    let owner = PersonId::owner();
+    let send = |targets| {
+        let (from, answer) = (from.clone(), answer.clone());
+        team.core.send_on(from, answer, targets, owner.clone())
+    };
+    let copy = MessageId::random();
+
+    // Asked twice, as after a connection that fell.
+    send(vec![(first.clone(), copy.clone())]).await?;
+    send(vec![(first.clone(), copy.clone())]).await?;
+
+    let there = messages(&team, first).await?;
+    assert_eq!(there.iter().filter(|one| one.origin.is_some()).count(), 1);
+    let (file, its) = made_file(&team, first).await?;
+    assert_eq!((its, file.made.is_none()), (written, true));
+    let shown = open(&team, first).await?.attachments;
+    assert_eq!(shown[0].message_id.as_ref(), Some(&copy));
+
+    team.core.remove_conversation(gone.clone()).await?;
+    let both = vec![
+        (last.clone(), MessageId::random()),
+        (gone.clone(), MessageId::random()),
+    ];
+    let refused = send(both).await;
+
+    assert!(refused.is_err(), "{refused:?}");
+    let untouched = open(&team, last).await?;
+    assert_eq!(untouched.latest.messages.len(), 2);
+    assert!(untouched.attachments.is_empty());
     Ok(())
 }

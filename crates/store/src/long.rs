@@ -308,7 +308,12 @@ fn move_apart(
     answering: &[AgentId],
 ) -> Result<(), StoreError> {
     let files = attachments::given_with(connection, from, &message.id)?;
-    connection.execute("DELETE FROM messages WHERE id = ?1", [&message.id])?;
+    // Its files reach the other one after it does, so what the search knows of them goes along.
+    let carries: i64 = connection.query_row(
+        "DELETE FROM messages WHERE id = ?1 RETURNING carries",
+        [&message.id],
+        |row| row.get(0),
+    )?;
     let to = conversation.id.clone();
     if !conversations::create(connection, conversation, message, answering, None)? {
         return Err(StoreError::Taken);
@@ -325,6 +330,8 @@ fn move_apart(
         let sql = "UPDATE attachments SET conversation_id = ?2 WHERE id = ?1";
         connection.execute(sql, params![file.id, to])?;
     }
+    let sql = "UPDATE messages SET carries = ?2 WHERE id = ?1";
+    connection.execute(sql, params![message.id, carries])?;
     Ok(())
 }
 

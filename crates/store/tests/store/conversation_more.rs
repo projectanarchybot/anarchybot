@@ -1,7 +1,7 @@
 //! The queue of what waits, the favourites, what is kept for later, the cards, what is sent on to
 //! a group and the filters of the search.
 
-use anarchy_store::{Card, Filters, FoundKind, ReadyText, Scheduled, SentFrom, Within};
+use anarchy_store::{Card, Filters, FoundKind, ReadyText, Scheduled, SentFrom, SentOn, Within};
 
 use super::*;
 
@@ -148,7 +148,7 @@ async fn favourites_are_of_each_person_and_go_with_the_message() -> Result<()> {
 async fn the_search_is_narrowed_by_who_when_and_what_came_along() -> Result<()> {
     let fixture = Fixture::new().await?;
     let id = fixture.conversation.id.clone();
-    let photo = Attachment {
+    let photo_of_receipt = Attachment {
         id: AttachmentId::random(),
         name: "nota.png".to_owned(),
         bytes: 3,
@@ -160,6 +160,8 @@ async fn the_search_is_narrowed_by_who_when_and_what_came_along() -> Result<()> 
         pages: None,
         made: None,
     };
+    let photo = photo_of_receipt.clone();
+    let photo_id = photo.id.clone();
     fixture
         .store
         .add_attachment(id.clone(), photo, PersonId::owner(), 15)
@@ -173,7 +175,7 @@ async fn the_search_is_narrowed_by_who_when_and_what_came_along() -> Result<()> 
         at: 30,
         ..message("o mercado em https://exemplo.com")
     };
-    fixture.store.send(id, link, vec![]).await?;
+    fixture.store.send(id.clone(), link, vec![]).await?;
 
     let narrow = |filters: Filters| fixture.found("mercado", filters);
     let files = Filters {
@@ -205,7 +207,43 @@ async fn the_search_is_narrowed_by_who_when_and_what_came_along() -> Result<()> 
         who: Some("me".to_owned()),
         ..Filters::default()
     };
-    assert_eq!(narrow(me).await?.len(), 2);
+    assert_eq!(narrow(me.clone()).await?.len(), 2);
+
+    // A file that goes is no longer found by what it was.
+    fixture
+        .store
+        .remove_attachment(id.clone(), photo_id)
+        .await?;
+    assert!(narrow(kind(FoundKind::Image)).await?.is_empty());
+    let files = Filters {
+        files: true,
+        ..Filters::default()
+    };
+    assert!(narrow(files).await?.is_empty());
+
+    // Nor one taken off its message, which stays with its words.
+    let other = Attachment {
+        id: AttachmentId::random(),
+        ..photo_of_receipt
+    };
+    let other_id = other.id.clone();
+    fixture
+        .store
+        .add_attachment(id.clone(), other, PersonId::owner(), 35)
+        .await?;
+    let again = NewMessage {
+        at: 40,
+        ..message("outra nota do mercado")
+    };
+    let said = again.id.clone();
+    fixture.store.send(id.clone(), again, vec![]).await?;
+    assert_eq!(narrow(kind(FoundKind::Image)).await?.len(), 1);
+    fixture
+        .store
+        .erase(id, said, Some(other_id), PersonId::owner(), 50)
+        .await?;
+    assert!(narrow(kind(FoundKind::Image)).await?.is_empty());
+    assert_eq!(narrow(me).await?.len(), 3);
     Ok(())
 }
 
@@ -344,10 +382,18 @@ async fn an_answer_sent_on_says_whose_it_is_to_the_bots_of_the_group() -> Result
         at: 30,
         ..message(&sendable.text)
     };
-    fixture
+    let copies = vec![SentOn {
+        conversation_id: group.id.clone(),
+        message: copy,
+        files: sendable.files,
+    }];
+    let new = fixture
         .store
-        .send_on(group.id.clone(), copy, origin.clone(), sendable.files)
+        .send_on(copies.clone(), origin.clone())
         .await?;
+    assert_eq!(new, [true]);
+    let new = fixture.store.send_on(copies, origin.clone()).await?;
+    assert_eq!(new, [false]);
 
     let page = fixture
         .store

@@ -184,7 +184,11 @@ impl Store {
         conversation_id: ConversationId,
         id: AttachmentId,
     ) -> Result<Option<Attachment>, StoreError> {
-        let change = move |connection: &Connection| Ok(delete(connection, &conversation_id, &id)?);
+        let change = move |connection: &Connection| {
+            let removed = delete(connection, &conversation_id, &id)?;
+            recount(connection, &conversation_id)?;
+            Ok(removed)
+        };
         self.writer.write(change).await
     }
 
@@ -217,6 +221,25 @@ pub(crate) fn delete(
     connection
         .query_row(&sql, params![conversation_id, id], read)
         .optional()
+}
+
+/// Says again what came with the messages of a conversation, for the search, after files left
+/// it: the same sum as when each arrived, over those that carried something.
+pub(crate) fn recount(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+) -> rusqlite::Result<()> {
+    let sql = "UPDATE messages SET carries = ifnull(
+        (SELECT max(a.kind = 'image') + 2 * max(a.kind <> 'image') FROM attachments a
+            WHERE a.conversation_id = ?1 AND a.said_in IS NULL AND NOT a.taken
+                AND iif(a.made IS NULL,
+                    messages.agent_id IS NULL AND a.at <= messages.at AND a.at > ifnull(
+                        (SELECT max(p.at) FROM messages p
+                            WHERE p.conversation_id = ?1 AND p.seq < messages.seq), 0),
+                    a.made ->> 'message' = messages.id)), 0)
+        WHERE conversation_id = ?1 AND carries <> 0";
+    connection.prepare_cached(sql)?.execute([conversation_id])?;
+    Ok(())
 }
 
 pub(crate) fn of(
