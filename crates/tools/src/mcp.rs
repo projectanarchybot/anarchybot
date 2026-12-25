@@ -156,9 +156,14 @@ impl McpServer {
     /// Fails when the server does not answer in time, refuses the key or cannot be understood.
     pub async fn tools(&self) -> Result<Vec<McpTool>, McpError> {
         let bearer = self.bearer();
-        let listed = every_tool(&bearer.scrubber, async |params| {
-            self.request("tools/list", &params).await
-        });
+        let listed = async {
+            let mut pages = Pages::default();
+            while let Some(params) = pages.wanted() {
+                let result = self.request("tools/list", &params).await?;
+                pages.take(result, &bearer.scrubber)?;
+            }
+            Ok(pages.into_tools())
+        };
         timeout(LOOK, listed).await.map_err(|_| McpError::Offline)?
     }
 
@@ -353,29 +358,40 @@ pub(crate) fn greeting() -> Value {
     })
 }
 
-/// Every tool of a server, page after page up to a limit, as `ask` brings each.
-pub(crate) async fn every_tool(
-    scrubber: &Scrubber,
-    ask: impl AsyncFn(Value) -> Result<Value, McpError>,
-) -> Result<Vec<McpTool>, McpError> {
-    let mut tools = Vec::new();
-    let mut cursor = None;
-    for _ in 0..MOST_PAGES {
-        let params = cursor.map_or_else(|| json!({}), |cursor| json!({"cursor": cursor}));
-        let result = ask(params).await?;
+/// The tools of a server, as they come in pages, up to a limit.
+#[derive(Default)]
+pub(crate) struct Pages {
+    tools: Vec<McpTool>,
+    cursor: Option<String>,
+    read: usize,
+}
+
+impl Pages {
+    /// What asks for the next page, while there is one to ask for.
+    pub(crate) fn wanted(&self) -> Option<Value> {
+        match &self.cursor {
+            Some(cursor) => (self.read < MOST_PAGES && self.tools.len() < MOST_TOOLS)
+                .then(|| json!({"cursor": cursor})),
+            None => (self.read == 0).then(|| json!({})),
+        }
+    }
+
+    pub(crate) fn take(&mut self, result: Value, scrubber: &Scrubber) -> Result<(), McpError> {
         let page: Page = serde_json::from_value(result).map_err(|_| McpError::Unreadable)?;
         let listed = page.tools.into_iter().filter_map(Listed::into_tool);
-        tools.extend(listed.map(|mut tool| {
+        self.tools.extend(listed.map(|mut tool| {
             tool.description = scrubber.scrub(&tool.description);
             tool
         }));
-        cursor = page.next_cursor;
-        if cursor.is_none() || tools.len() >= MOST_TOOLS {
-            break;
-        }
+        self.cursor = page.next_cursor;
+        self.read += 1;
+        Ok(())
     }
-    tools.truncate(MOST_TOOLS);
-    Ok(tools)
+
+    pub(crate) fn into_tools(mut self) -> Vec<McpTool> {
+        self.tools.truncate(MOST_TOOLS);
+        self.tools
+    }
 }
 
 /// The result of a tool as the model reads it, without what proves who was calling.

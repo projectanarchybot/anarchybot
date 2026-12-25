@@ -14,7 +14,7 @@ use anarchy_engine::Action;
 use anarchy_store::{Connector, ConnectorError, ConnectorId, ConnectorUse, PersonId, StoreError};
 use anarchy_tools::{
     Address, ByKey, Challenge, Http, KeyedProblem, KeyedServer, McpError, McpServer, McpTool,
-    Oauth, ProgramServer, ToolReply, Waits,
+    Oauth, ProgramServer, ToolReply,
 };
 use serde_json::Value;
 use tokio::{

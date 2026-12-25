@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     McpError, McpTool, Scrubber, ToolReply,
-    mcp::{LARGEST, USE, every_tool, greeting, scrubbed_reply},
+    mcp::{LARGEST, Pages, USE, greeting, scrubbed_reply},
 };
 
 /// The most a program may say before answering one request, its own messages included.
@@ -81,10 +81,12 @@ impl ProgramServer {
     /// Fails when it cannot be started, ended, takes too long or cannot be understood.
     pub async fn tools(&self) -> Result<Vec<McpTool>, McpError> {
         let nothing = Scrubber::new([]);
-        every_tool(&nothing, async |params| {
-            self.request("tools/list", &params).await
-        })
-        .await
+        let mut pages = Pages::default();
+        while let Some(params) = pages.wanted() {
+            let result = self.request("tools/list", &params).await?;
+            pages.take(result, &nothing)?;
+        }
+        Ok(pages.into_tools())
     }
 
     /// Uses a tool.
