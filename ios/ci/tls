@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""A server over https with a certificate it makes for itself, at the port given: for the test of the app that
+takes such a certificate only after its print is compared. Says what that test is told."""
+import http.server
+import ssl
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+class Answer(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Set-Cookie", "anarchy=test")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
+def main(port, hosts):
+    folder = Path(tempfile.mkdtemp())
+    key, certificate = folder / "key.pem", folder / "certificate.pem"
+    names = ",".join(f"IP:{host}" for host in hosts)
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=anarchy",
+         "-addext", f"subjectAltName={names}", "-keyout", key, "-out", certificate],
+        check=True, capture_output=True,
+    )
+    shown = subprocess.run(
+        ["openssl", "x509", "-in", certificate, "-noout", "-fingerprint", "-sha256"],
+        check=True, capture_output=True, text=True,
+    ).stdout.strip().split("=", 1)[1]
+    print("TEST_RUNNER_ANARCHY_TLS=" + " ".join(f"https://{host}:{port}" for host in hosts))
+    print(f"TEST_RUNNER_ANARCHY_PRINT={shown}", flush=True)
+    server = http.server.HTTPServer(("0.0.0.0", port), Answer)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certificate, key)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    server.serve_forever()
+
+
+main(int(sys.argv[1]), sys.argv[2:])

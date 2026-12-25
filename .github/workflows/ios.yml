@@ -1,0 +1,234 @@
+name: iOS
+
+on:
+  push:
+    # Only where the app is changed, where work is joined and in what is out.
+    branches: ['ios*', 'juntar-*', main]
+    paths:
+      - 'ios/**'
+      - 'native/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Trixie has a libcurl that speaks WebSocket, which the Foundation of Linux takes from the system.
+  SWIFT: swift:6.4-trixie
+
+jobs:
+  shared:
+    name: The shared package, on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The words, colours and drawings are read from the sources of the web with its TypeScript.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: web
+      - name: Words, colours and drawings from the web
+        run: ios/ci/generate
+
+      - name: Server with the imitated engine
+        if: ${{ !cancelled() }}
+        run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice
+      - name: Unit tests, and the client against the real server
+        if: ${{ !cancelled() }}
+        run: |
+          code=$(android/ci/serve 4201)
+          docker run --rm --network host -v "$PWD:$PWD" -w "$PWD/ios/Shared" \
+            -e ANARCHY_ORIGIN=http://127.0.0.1:4201 -e ANARCHY_CODE="$code" "$SWIFT" bash -c \
+            'apt-get update -qq && apt-get install -qq -y libsqlite3-dev > /dev/null && swift test -Xswiftc -warnings-as-errors'
+
+      - name: Format
+        if: ${{ !cancelled() }}
+        run: |
+          mapfile -t files < <(git ls-files 'ios/*.swift')
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SWIFT" bash -c \
+            'swift format format --in-place "$@" && swift format lint --strict "$@"' format "${files[@]}" \
+            || failed=1
+          git diff --exit-code > "$RUNNER_TEMP/format.patch" || failed=1
+          cat "$RUNNER_TEMP/format.patch"
+          [ -z "${failed:-}" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: format
+          path: ${{ runner.temp }}/format.patch
+          if-no-files-found: ignore
+          retention-days: 7
+
+  app:
+    name: The app, on a simulator
+    needs: shared
+    # The Mac is disputed with the packages of what is out: one at a time, and only when asked for. The wait for one
+    # goes from minutes to more than a day.
+    if: ${{ !contains(github.event.head_commit.message, '[linux]') }}
+    # The one GitHub hands out to this repository, as to the packages. Apple ends Intel with macOS 26, so one day
+    # this moves to Apple silicon.
+    runs-on: macos-26-intel
+    timeout-minutes: 150
+    concurrency:
+      group: ios-mac
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        # Kept when the app fails too: the server takes eight minutes to build here.
+        with:
+          cache-on-failure: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: web
+      - name: Words, colours, drawings and the picture of the app, from the web
+        run: ios/ci/generate
+
+      # The project of Xcode is made from ios/project.yml by a tool held to this file.
+      - name: Make the project
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" |
+            shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          "$RUNNER_TEMP/xcodegen/xcodegen/bin/xcodegen" generate --spec ios/project.yml
+
+      - name: Server with the imitated engine
+        run: cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-servers --bin fake-voice
+      - name: Start the servers of the tests
+        run: |
+          echo "SHARED_CODE=$(android/ci/serve 4201)" >> "$GITHUB_ENV"
+          # The walk makes the first bot, so it has a server of its own, which is also reached through the wall
+          # of the tests, at a port it would not know.
+          {
+            echo "TEST_RUNNER_ANARCHY_PORT=4211"
+            echo "TEST_RUNNER_ANARCHY_CODE=$(android/ci/serve 4211 --address http://127.0.0.1:4299)"
+          } >> "$GITHUB_ENV"
+          # A certificate of the server's own, tried by this machine's address and by its address at home.
+          nohup ios/ci/tls 4221 127.0.0.1 "$(ipconfig getifaddr en0)" > "$RUNNER_TEMP/tls" 2>&1 < /dev/null &
+          for _ in $(seq 50); do
+            grep -q PRINT "$RUNNER_TEMP/tls" && break
+            sleep 0.2
+          done
+          grep '^TEST_RUNNER_' "$RUNNER_TEMP/tls" >> "$GITHUB_ENV"
+
+      - name: The shared package on the system of Apple, against the real server
+        working-directory: ios/Shared
+        run: ANARCHY_ORIGIN=http://127.0.0.1:4201 ANARCHY_CODE="$SHARED_CODE" swift test -Xswiftc -warnings-as-errors
+
+      # Apart from the tests, so that their limit is not spent compiling on a slow machine.
+      - name: Build the app and its tests
+        id: build
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        run: |
+          xcodebuild -version
+          device=$(xcrun simctl list devices available -j |
+            jq -r '[.devices | to_entries[] | select(.key | test("iOS-26")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcodebuild build-for-testing -project ios/Anarchy.xcodeproj -scheme Anarchy -destination "id=$device" \
+            -derivedDataPath "$RUNNER_TEMP/derived" -quiet -IDEBuildingContinueBuildingAfterErrors=YES
+      # The first start of a simulator takes more than ten minutes on this machine, so it is not on the clock of the tests.
+      - name: Start the simulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 25
+        # A keyboard never used shows a lesson over the screen.
+        run: |
+          xcrun simctl bootstatus "$DEVICE" -b
+          for of in com.apple.keyboard.preferences com.apple.Preferences; do
+            xcrun simctl spawn "$DEVICE" defaults write "$of" DidShowContinuousPathIntroduction -bool true
+          done
+      # A simulator that says it has started goes on with work of its own for minutes, and the first start of an app
+      # then takes longer than the runner of the tests waits. The app is opened once and taken away again, and the
+      # tests begin when the machine has a processor to spare.
+      - name: Let the simulator settle
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 25
+        run: |
+          xcrun simctl install "$DEVICE" "$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/Anarchy.app"
+          xcrun simctl launch "$DEVICE" anarchy.app
+          cores=$(sysctl -n hw.ncpu)
+          for _ in $(seq 60); do
+            sleep 15
+            load=$(sysctl -n vm.loadavg | awk '{ print $2 }')
+            echo "$(date +%T) load $load of $cores"
+            [ "${load%%[.,]*}" -lt "$cores" ] && break
+          done
+          xcrun simctl uninstall "$DEVICE" anarchy.app
+      # A test that hangs is ended by the runner of the tests and not by the limit of the step, which would take with
+      # it the pictures and all that was seen. What each test does is said as it goes.
+      - name: Unit tests, flows and pictures on a simulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 75
+        run: |
+          nohup ios/ci/standstill "$RUNNER_TEMP/standstill" > /dev/null 2>&1 < /dev/null &
+          xcodebuild test-without-building -project ios/Anarchy.xcodeproj -scheme Anarchy -destination "id=$DEVICE" \
+            -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/result.xcresult" \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 1500 -maximum-test-execution-time-allowance 1500
+      - name: Measures, on a simulator
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo '### Measures, on a simulator'
+            xcrun xcresulttool get test-results metrics --path "$RUNNER_TEMP/result.xcresult" |
+              jq -r '.[] | .testIdentifier as $test | .testRuns[].metrics[] |
+                "- \($test) \(.displayName): \(.measurements | add / length) \(.unitOfMeasurement)"'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The pictures
+        if: ${{ !cancelled() }}
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/result.xcresult" --output-path "$RUNNER_TEMP/pictures"
+      # With nothing chosen in it, the app takes the theme of the system.
+      - name: The app where the system is dark
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: |
+          mkdir -p "$RUNNER_TEMP/pictures"
+          xcrun simctl ui "$DEVICE" appearance dark
+          xcrun simctl launch "$DEVICE" anarchy.app
+          sleep 10
+          xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/pictures/system-dark.png"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures
+          path: |
+            ${{ runner.temp }}/pictures
+            ${{ runner.temp }}/standstill
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # Said in one place: a run on the Mac is hard to get, and each has to tell all it saw.
+      - name: What failed
+        if: ${{ failure() }}
+        run: |
+          [ -d "$RUNNER_TEMP/result.xcresult" ] || exit 0
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/result.xcresult" |
+            jq -r '.testFailures[] | "- \(.testName): \(.failureText)"' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # For a telephone, as it would go out, without the signature that asks for an account.
+      - name: The size of the app
+        if: ${{ !cancelled() }}
+        run: |
+          xcodebuild build -project ios/Anarchy.xcodeproj -scheme Anarchy -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/release" CODE_SIGNING_ALLOWED=NO -quiet
+          size=$(du -sk "$RUNNER_TEMP/release/Build/Products/Release-iphoneos/Anarchy.app" | cut -f1)
+          echo "### The app for a telephone: $size KiB" | tee -a "$GITHUB_STEP_SUMMARY"

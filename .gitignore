@@ -18,6 +18,10 @@ android/**/build/
 android/.gradle/
 android/.kotlin/
 android/local.properties
+ios/build/
+ios/**/.build/
+ios/**/Generated/
+ios/*.xcodeproj/
 *.jks
 *.keystore
 .svelte-kit/

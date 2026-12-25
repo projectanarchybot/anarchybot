@@ -1,0 +1,237 @@
+// The pieces every screen is made of, with the measures the web gives them on a phone (web/src/ui).
+import AnarchyShared
+import SwiftUI
+
+/// The title of a screen or of a part of it, which VoiceOver jumps between.
+struct Title: View {
+    let text: String
+    var size = Letters.s28
+
+    init(_ text: String, size: LetterSize = Letters.s28) {
+        self.text = text
+        self.size = size
+    }
+
+    var body: some View {
+        Text(text).letters(size, .semibold).accessibilityAddTraits(.isHeader)
+    }
+}
+
+enum Fill {
+    case outline, strong, quiet
+}
+
+/// As web/src/ui/Button.svelte: a pill, never smaller than the finger.
+struct PillButton: View {
+    let text: String
+    var fill = Fill.outline
+    var height = 48.0
+    /// Fills the width given.
+    var wide = false
+    let action: () -> Void
+
+    @Environment(\.isEnabled) var enabled
+
+    var body: some View {
+        Button(action: action) {
+            Text(text)
+                .letters(Letters.s15, .medium)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(ink)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
+                .frame(maxWidth: wide ? .infinity : nil, minHeight: height)
+                .background(fill == .strong ? Tint.strong : fill == .outline ? Tint.panel : .clear, in: Capsule())
+                .overlay { if fill == .outline { Capsule().strokeBorder(Tint.line) } }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1 : 0.6)
+    }
+
+    private var ink: Color {
+        switch fill {
+        case .strong: Tint.onStrong
+        case .quiet: Tint.muted
+        case .outline: Tint.ink
+        }
+    }
+}
+
+/// A button that is only its drawing: the label is what VoiceOver says.
+struct IconButton: View {
+    let art: Art
+    let label: String
+    var size = 48.0
+    var drawn = 20.0
+    var fill = Color.clear
+    var ink = Tint.ink
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Icon(art: art, ink: ink, size: drawn)
+                .frame(width: size, height: size)
+                .background(fill, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+struct Card<Content: View>: View {
+    var edge = Tint.line
+    var radius = 22.0
+    var spacing = 12.0
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing) { content }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .boxed(radius: radius, edge: edge, shade: 0.06)
+    }
+}
+
+extension View {
+    /// A panel with a thin edge.
+    func boxed(radius: Double, fill: Color = Tint.panel, edge: Color = Tint.line, shade: Double = 0) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius)
+        // Of the panel alone: the shadow of the whole falls under its words too.
+        let lifted = fill.shadow(.drop(color: .black.opacity(shade), radius: 1, y: 1))
+        return background(lifted, in: shape).overlay(shape.strokeBorder(edge))
+    }
+}
+
+/// A field of one or more lines in a pill, as the search and the box of the web.
+struct PillField: View {
+    let hint: String
+    /// What it asks for, where the hint is only an example of the answer.
+    var asks: String?
+    @Binding var text: String
+    var lines = 1
+    var leading: Art?
+    var ring = Tint.outline
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let leading { Icon(art: leading, ink: Tint.muted, size: 16) }
+            TextField(
+                "", text: $text, prompt: Text(hint).foregroundStyle(Tint.muted),
+                axis: lines > 1 ? .vertical : .horizontal
+            )
+            .lineLimit(1...lines)
+            .letters(Letters.s16)
+            .tint(Tint.blue)
+            .accessibilityLabel(asks ?? hint)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(minHeight: 48)
+        .boxed(radius: 24, edge: ring)
+    }
+}
+
+/// The bar on top of a screen that was opened from another.
+struct Header<Actions: View>: View {
+    @Environment(\.words) var words
+    @Environment(\.dismiss) var dismiss
+    let title: String
+    var under = ""
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(spacing: 4) {
+            IconButton(art: Icons.chevronLeft, label: words.back, size: 44, drawn: 22) { dismiss() }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).letters(Letters.s16, .semibold).lineLimit(2).accessibilityAddTraits(.isHeader)
+                if !under.isEmpty { Text(under).letters(Letters.s13).foregroundStyle(Tint.muted).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            actions
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+    }
+}
+
+extension Header where Actions == EmptyView {
+    init(title: String) {
+        self.init(title: title) { EmptyView() }
+    }
+}
+
+/// Orange, with how many wait for the person.
+struct Count: View {
+    let number: Int
+
+    var body: some View {
+        Text(String(number))
+            .letters(Letters.s12, .semibold)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
+            .frame(minWidth: 20, minHeight: 20)
+            .background(Tint.orange, in: Capsule())
+    }
+}
+
+/// A line that is on or off, the whole of it to touch.
+struct SwitchLine: View {
+    let label: String
+    @Binding var on: Bool
+
+    var body: some View {
+        Toggle(isOn: $on) { Text(label).letters() }
+            .tint(Tint.strong)
+            .frame(minHeight: 48)
+    }
+}
+
+/// Why something was not done, said as soon as it shows.
+struct Failure: View {
+    let text: String
+
+    var body: some View {
+        if !text.isEmpty {
+            Text(text)
+                .letters()
+                .foregroundStyle(Tint.redInk)
+                .onAppear { AccessibilityNotification.Announcement(text).post() }
+        }
+    }
+}
+
+/// Items side by side that go on to the next line when they do not fit, as when the letters are large.
+struct Flow: Layout {
+    var spacing = 8.0
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout Void) -> CGSize {
+        let found = places(subviews, within: proposal.width ?? .infinity)
+        return CGSize(width: found.map(\.maxX).max() ?? 0, height: found.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout Void) {
+        for (view, place) in zip(subviews, places(subviews, within: bounds.width)) {
+            view.place(
+                at: CGPoint(x: bounds.minX + place.minX, y: bounds.minY + place.minY),
+                proposal: ProposedViewSize(place.size))
+        }
+    }
+
+    private func places(_ subviews: Subviews, within width: Double) -> [CGRect] {
+        var at = CGPoint.zero
+        var row = 0.0
+        return subviews.map { view in
+            let size = view.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if at.x > 0 && at.x + size.width > width {
+                at = CGPoint(x: 0, y: at.y + row + spacing)
+                row = 0
+            }
+            let place = CGRect(origin: at, size: size)
+            at.x += size.width + spacing
+            row = max(row, size.height)
+            return place
+        }
+    }
+}

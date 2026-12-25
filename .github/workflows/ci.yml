@@ -5,7 +5,7 @@ on:
     # What is pushed to these was tried where it came from: `main` only moves to a commit that passed here, and the others start a workflow of their own.
     # A commit with nothing in it does not run this again: nothing in it is outside what is ignored.
     branches-ignore: [empacotar, vozes, servidor-nucleo, main]
-    paths-ignore: ['web/**', '.github/workflows/web.yml', 'android/**', 'native/**', '.github/workflows/android.yml']
+    paths-ignore: ['web/**', '.github/workflows/web.yml', 'android/**', 'native/**', '.github/workflows/android.yml', 'ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:

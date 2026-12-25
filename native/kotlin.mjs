@@ -2,6 +2,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { translate } from './formula.mjs'
 
 const PACKAGE = 'anarchy.shared.generated'
 const HEADER = `// Made from the web by native/from-web.mjs. Never edit it here.\n@file:Suppress("ktlint", "REDUNDANT_CALL_OF_CONVERSION_METHOD")\n\npackage ${PACKAGE}\n\n`
@@ -17,72 +18,33 @@ const KEYWORDS = new Set(
 )
 const id = (name) => (KEYWORDS.has(name) ? `\`${name}\`` : name)
 
-/** The Kotlin of a formula. `types` knows what each name holds, since Kotlin does not take a text for a yes. */
-function formulaBody({ parameters, body }, types) {
-  const held = new Map(types)
-  for (const one of parameters) held.set(one.name, one.type)
+/** How the formulas of the words are written in Kotlin. */
+const KOTLIN = {
+  id,
+  text,
+  operators: { '===': '==', '!==': '!=', '??': '?:' },
+  filled: (code) => `(${code}).isNotEmpty()`,
+  join: (parts) => `("" + ${parts.join(' + ')})`,
+  show: (code) => `(${code}).toString()`,
+  divided: (left, right) => `Math.round(${left}.toDouble() / ${right}).toInt()`,
+  round: (code) => `Math.round((${code}).toDouble()).toInt()`,
+  lower: (code) => `(${code}).lowercase()`,
+  upper: (code) => `(${code}).uppercase()`,
+  first: (code) => `(${code}).take(1)`,
+  rest: (code) => `(${code}).drop(1)`,
+  joined: (items, between) => `(${items}).joinToString(${between})`,
+  found: (pattern, code) => `Regex(${text(pattern)}).containsMatchIn(${code})`,
+  grouped: (code, locale) => `java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag(${locale})).format(${code})`,
+  when: (test, then, other) => `(if (${test}) ${then} else ${other})`,
+  pick: (items, at) => `listOf(${items}).getOrNull(${at})`,
+  orText: (left, right) => `(${left}).ifEmpty { ${right} }`,
+  giveIf: (test, give) => `if (${test}) return ${give}`,
+  constant: (name, value) => `val ${name} = ${value}`,
+  inner: (name, parameters, body) => `fun ${name}(${takes(parameters)}): String {\n${body}\n}`,
+}
 
-  const kindOf = (node) => {
-    if (['text', 'join', 'show', 'lower', 'upper', 'first', 'rest', 'joined', 'grouped'].some((key) => key in node)) return 'string'
-    if ('found' in node) return 'boolean'
-    if ('number' in node || 'round' in node) return 'number'
-    if ('name' in node) return held.get(node.name) ?? 'string'
-    if ('group' in node) return kindOf(node.group)
-    if ('if' in node) return kindOf(node.then)
-    if ('pick' in node || 'call' in node) return 'string'
-    if (['===', '!==', '<', '>', '<=', '>='].includes(node.op)) return 'boolean'
-    if (node.op === '+') return kindOf(node.left) === 'number' && kindOf(node.right) === 'number' ? 'number' : 'string'
-    if (node.op === '-' || node.op === '*' || node.op === '/') return 'number'
-    return kindOf(node.right)
-  }
-
-  const truth = (node) => {
-    const kind = kindOf(node)
-    if (kind === 'boolean') return expression(node)
-    return kind === 'string' ? `(${expression(node)}).isNotEmpty()` : `(${expression(node)}) != 0`
-  }
-
-  const expression = (node) => {
-    if ('text' in node) return text(node.text)
-    if ('number' in node) return node.number
-    if ('name' in node) return id(node.name)
-    if ('group' in node) return `(${expression(node.group)})`
-    if ('join' in node) return node.join.length === 0 ? '""' : `("" + ${node.join.map(expression).join(' + ')})`
-    if ('show' in node) return `(${expression(node.show)}).toString()`
-    // Divided as the web does, not as two whole numbers.
-    if (node.round?.op === '/') return `Math.round(${expression(node.round.left)}.toDouble() / ${expression(node.round.right)}).toInt()`
-    if ('round' in node) return `Math.round((${expression(node.round)}).toDouble()).toInt()`
-    if ('lower' in node) return `(${expression(node.lower)}).lowercase()`
-    if ('upper' in node) return `(${expression(node.upper)}).uppercase()`
-    if ('first' in node) return `(${expression(node.first)}).take(1)`
-    if ('rest' in node) return `(${expression(node.rest)}).drop(1)`
-    if ('joined' in node) return `(${expression(node.joined)}).joinToString(${expression(node.with)})`
-    if ('found' in node) return `Regex(${text(node.found.pattern)}).containsMatchIn(${expression(node.in)})`
-    if ('grouped' in node) {
-      return `java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag(${expression(node.locale)})).format(${expression(node.grouped)})`
-    }
-    if ('if' in node) return `(if (${truth(node.if)}) ${expression(node.then)} else ${expression(node.else)})`
-    if ('pick' in node) return `listOf(${node.pick.map(expression).join(', ')}).getOrNull(${expression(node.at)})`
-    if ('call' in node) return `${id(node.call)}(${node.args.map(expression).join(', ')})`
-    const { op, left, right } = node
-    if (op === '&&' && kindOf(left) === 'string') return `(if (${truth(left)}) ${expression(right)} else "")`
-    if (op === '||' && kindOf(left) === 'string') return `(${expression(left)}).ifEmpty { ${expression(right)} }`
-    const kotlin = { '===': '==', '!==': '!=', '??': '?:' }[op] ?? op
-    const space = op === '??' || op === '&&' || op === '||'
-    return space ? `(${expression(left)} ${kotlin} ${expression(right)})` : `${expression(left)} ${kotlin} ${expression(right)}`
-  }
-
-  const statement = (one) => {
-    if ('giveIf' in one) return `if (${truth(one.giveIf)}) return ${expression(one.give)}`
-    if ('give' in one) return `return ${expression(one.give)}`
-    if ('let' in one) {
-      held.set(one.let, kindOf(one.value))
-      return `val ${id(one.let)} = ${expression(one.value)}`
-    }
-    const takes = one.parameters.map((each) => `${id(each.name)}: ${KOTLIN_TYPES[each.type]}`).join(', ')
-    return `fun ${id(one.fun)}(${takes}): String {\n${formulaBody(one, held)}\n}`
-  }
-  return body.map(statement).join('\n')
+function takes(parameters) {
+  return parameters.map((one) => `${id(one.name)}: ${KOTLIN_TYPES[one.type]}`).join(', ')
 }
 
 function signature(name, word) {
@@ -92,7 +54,7 @@ function signature(name, word) {
     const lists = Object.values(word.value).some(Array.isArray)
     return `val ${name}: Map<String, ${lists ? 'List<String>' : 'String'}>`
   }
-  return `fun ${name}(${word.parameters.map((one) => `${id(one.name)}: ${KOTLIN_TYPES[one.type]}`).join(', ')}): String`
+  return `fun ${name}(${takes(word.parameters)}): String`
 }
 
 function definition(name, word) {
@@ -103,7 +65,7 @@ function definition(name, word) {
     const entries = Object.entries(word.value).map(([key, value]) => `${text(key)} to ${Array.isArray(value) ? list(value) : text(value)}`)
     return `${head} = mapOf(${entries.join(', ')})`
   }
-  return `${head} {\n${formulaBody(word, [])}\n}`
+  return `${head} {\n${translate(word, [], KOTLIN)}\n}`
 }
 
 /** An interface with every word, and one object for each language. */
