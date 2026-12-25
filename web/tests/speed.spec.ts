@@ -359,17 +359,24 @@ test('the wave behind the person costs little on a still screen', async ({ page,
   console.log(`wave of the person, 2 s still: ${median(without).toFixed(0)} ms of processor without it, ${median(withIt).toFixed(0)} ms with it`)
 })
 
-/** What a page costs with its six bots on it and nobody touching it, and which movement costs what. */
-test('a page at rest with six bots, movement by movement', async ({ page, browser }) => {
-  test.setTimeout(180_000)
+/**
+ * With its six bots on screen and nobody touching it, a page only puts together pictures it already
+ * has: whatever moves must be left to the compositor. What it spends is told, but not judged, for it
+ * depends on the machine far more than on the page.
+ */
+test('a page at rest with six bots paints nothing', async ({ page, browser }) => {
+  test.setTimeout(60_000)
   await atDrawingHour(page)
   const processor = await processorOf(browser)
-  const variants = {
-    'as it is': '',
-    'eyes still': '.eyes { animation: none !important }',
-    'shadows hidden': '.aura { display: none }',
-    'dots still': '.dots i { animation: none !important }',
-    'every CSS movement off': '*, ::before, ::after { animation: none !important }',
+  const rest = async (ms: number) => {
+    await painted(page)
+    const stop = await traced(browser, page)
+    const before = await processor()
+    await page.waitForTimeout(ms)
+    const spent = (await processor()) - before
+    const events = await stop()
+    const count = (name: string) => events.filter((one) => one.name === name).length
+    return { share: (spent / ms) * 100, paints: count('Paint'), frames: count('DrawFrame') }
   }
   const RESTS_MS = 6000
   for (const address of ['/?scene=day#/', '/?scene=day#/conversas']) {
@@ -377,21 +384,14 @@ test('a page at rest with six bots, movement by movement', async ({ page, browse
     await expect(page.locator('.aura').first()).toBeAttached()
     // Past what opens: nothing of it is what rest costs.
     await page.waitForTimeout(3000)
-    for (const [name, rules] of Object.entries(variants)) {
-      await styled(page, rules)
-      await painted(page)
-      const stop = await traced(browser, page)
-      const before = await processor()
-      await page.waitForTimeout(RESTS_MS)
-      const spent = (await processor()) - before
-      const events = await stop()
-      const count = (event: string) => events.filter((one) => one.name === event).length
-      console.log(
-        `at rest, ${address}, ${name}: ${((spent / RESTS_MS) * 100).toFixed(0)}% of a core, ${count('Paint')} paints and ${count('DrawFrame')} frames in ${RESTS_MS / 1000} s`,
-      )
-    }
-    await styled(page, '')
+    const { share, paints, frames } = await rest(RESTS_MS)
+    console.log(`at rest, ${address}: ${share.toFixed(0)}% of a core, ${paints} paints and ${frames} frames in ${RESTS_MS / 1000} s`)
+    // Painting at every frame would be some 360 of them: the few allowed are what else the page may redraw meanwhile.
+    expect(paints).toBeLessThan(30)
   }
+  // The count does see a movement that has to be painted.
+  await styled(page, '.eyes { animation: glow 1s linear infinite !important } @keyframes glow { to { fill: red; stroke: red } }')
+  expect((await rest(2000)).paints).toBeGreaterThan(60)
 })
 
 /** From the first screen being ready to the whole of it seen, and the frames of the way. */

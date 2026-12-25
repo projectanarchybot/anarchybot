@@ -78,6 +78,8 @@
     position: absolute;
     inset: 5px;
     scale: var(--grow);
+    /* `shadow` is also a utility of Tailwind: its own drew a darker square around each face. */
+    box-shadow: none;
     color: var(--own);
     transition:
       scale 1.2s,

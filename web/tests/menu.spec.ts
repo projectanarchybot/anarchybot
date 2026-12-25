@@ -115,6 +115,8 @@ test('behind each bot its shape turns by what it is doing, and stands still with
   await expect(atWork).toHaveClass(/\bworking\b/)
   await expect(shadowOf(page, 'Ivo')).toHaveClass(/\bwaiting\b/)
   await expect(shadowOf(page, 'Nina')).toHaveClass(/\bresting\b/)
+  // Its name is also one of Tailwind, which would draw a square around the face.
+  await expect(atWork).toHaveCSS('box-shadow', 'none')
   await expect.poll(() => turnsOf(atWork)).toEqual([['running', 3], ['running', 3]])
   await expect.poll(() => turnsOf(shadowOf(page, 'Nina'))).toEqual([['running', 1], ['running', 1]])
 
