@@ -137,6 +137,16 @@
     location.hash = storeHref('services')
   }
   const put = $derived(app.participates ? (card: ReadyCardData) => (opened = card) : undefined)
+
+  let wide = $state(0)
+  /**
+   * How tall a list of services is, told before it is drawn: its title and its lines, all of one height. A guess would
+   * have the page move under the finger as each list is drawn.
+   */
+  function heightOf(services: number): string {
+    const columns = Math.max(1, Math.floor((wide + 12) / (260 + 12)))
+    return `auto calc(var(--spacing) * ${9 + (3 + 17) * Math.ceil(services / columns)})`
+  }
 </script>
 
 {#snippet search()}
@@ -156,10 +166,13 @@
   </ul>
 {/snippet}
 
-{#snippet rows(list: Service[])}
-  <ul class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
-    {#each list as service (service.key)}<ServiceCard {service} standing={standing(service)} look="row" onopen={open} />{/each}
-  </ul>
+{#snippet lines(title: string, list: Service[])}
+  <section class="flex flex-col gap-3 [content-visibility:auto]" style:contain-intrinsic-size={heightOf(list.length)}>
+    {@render head(title)}
+    <ul class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
+      {#each list as service (service.key)}<ServiceCard {service} standing={standing(service)} look="row" onopen={open} />{/each}
+    </ul>
+  </section>
 {/snippet}
 
 {#snippet ready(cards: ReadyCardData[])}
@@ -203,7 +216,7 @@
   aside={narrow.current ? undefined : search}
   roomy
 >
-  <div class="flex flex-col gap-3.5">
+  <div class="flex flex-col gap-3.5" bind:clientWidth={wide}>
     {#if narrow.current}{@render search()}{/if}
     {#if view !== 'services'}
       <div class="flex-none overflow-x-auto">
@@ -217,10 +230,7 @@
 
     {#if found}
       {#if found.services.length > 0}
-        <section class="flex flex-col gap-3 [contain-intrinsic-size:auto_240px] [content-visibility:auto]">
-          {@render head(s.kinds.services)}
-          {@render rows(found.services)}
-        </section>
+        {@render lines(s.kinds.services, found.services)}
       {/if}
       {#each [{ title: r.bots, list: found.cards.filter((card) => card.bot) }, { title: r.tasks, list: found.cards.filter((card) => !card.bot) }] as section (section.title)}
         {#if section.list.length > 0}
@@ -241,10 +251,7 @@
       <Segmented label={s.chips} apart options={chips} bind:value={chip} />
       {#each groups as group (group.title)}
         {#if group.list.length > 0}
-          <section class="flex flex-col gap-3 [contain-intrinsic-size:auto_240px] [content-visibility:auto]">
-            {@render head(group.title)}
-            {@render rows(group.list)}
-          </section>
+          {@render lines(group.title, group.list)}
         {/if}
       {/each}
       {#if chip === 'linked' && linked.length === 0 && own.length === 0}<p class="text-muted">{s.nothingLinked}</p>{/if}

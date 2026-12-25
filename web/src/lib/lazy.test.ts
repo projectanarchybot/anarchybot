@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
+// The words are the whole of the program: what is judged here is only what comes before what.
+vi.mock('./page-texts', () => ({ speakPages: () => Promise.resolve() }))
+
 /** A part whose arrival the test decides. */
 function held() {
   let come = () => {}

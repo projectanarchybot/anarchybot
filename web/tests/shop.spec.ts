@@ -44,6 +44,22 @@ test('one search finds services and ready things, and says when there is nothing
   await expect(page.getByText('Nada com esse nome.')).toBeVisible()
 })
 
+test('the whole list is as tall before it is drawn as it is after', async ({ page }) => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, '/servicos')
+    const heading = page.getByRole('main').getByRole('heading', { level: 2, name: 'Tarefas e notas' })
+    const [told, drawn] = await heading.evaluate((title) => {
+      const all = title.closest('section')?.parentElement
+      if (!all) throw new Error('the list was not found')
+      const told = all.offsetHeight
+      for (const section of all.querySelectorAll('section')) section.style.contentVisibility = 'visible'
+      return [told, all.offsetHeight]
+    })
+    expect(Math.abs(drawn - told)).toBeLessThanOrEqual(2)
+  }
+})
+
 test('a service is linked, given to a bot and unlinked, from the keyboard', async ({ page }) => {
   const problems = problemsOf(page)
   await open(page, '/servicos')

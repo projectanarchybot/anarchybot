@@ -180,7 +180,7 @@ pub(crate) fn pays(tool: &str, moves_money: bool) -> bool {
 pub(crate) fn spends(tool: &str) -> bool {
     let words = words(tool);
     needed(tool) != Reach::Reads
-        && (pays(tool)
+        && (pays(tool, false)
             || any_of(&words, &MAKES_ALONE)
             || any_of(&words, &MAKES) && any_of(&words, &MEDIA))
 }
