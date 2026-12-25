@@ -164,22 +164,26 @@ jobs:
           sudo env XDG_RUNTIME_DIR=/run/user/0 "$PWD/target/debug/anarchy-bot" --data "$PWD/data" --web "$PWD/web" &
           for _ in $(seq 150); do held > /dev/null && break; sleep 0.2; done
           held
-          sudo pkill -KILL -f 'debug/anarchy-bot --data'
+          # Written so that the pattern is not found in the words of `sudo` itself.
+          sudo pkill -KILL -f 'debug/[a]narchy-bot --data'
           for _ in $(seq 150); do held > /dev/null || break; sleep 0.2; done
           if held; then echo 'still held after the program was killed' && exit 1; fi
       - name: Listed by macOS, and gone with a program that was killed
         if: runner.os == 'macOS'
         run: |
-          target/debug/anarchy-bot --data data --web web > /dev/null &
+          # The runner may keep itself awake by the same program: only what appears is of the server.
+          listed() { pmset -g assertions | grep -o 'pid [0-9]*(caffeinate).*PreventUserIdleSystemSleep' | cut -d'(' -f1 | sort; }
+          before=$(listed)
+          new() { comm -13 <(echo "$before") <(listed) | grep .; }
+          target/debug/anarchy-bot --data data --web web &
           server=$!
-          for _ in $(seq 150); do pgrep -P $server -x caffeinate > /dev/null && break; sleep 0.2; done
-          holder=$(pgrep -P $server -x caffeinate)
-          held() { pmset -g assertions | grep "pid $holder(caffeinate).*PreventUserIdleSystemSleep"; }
-          for _ in $(seq 50); do held > /dev/null && break; sleep 0.2; done
-          held
+          for _ in $(seq 150); do new > /dev/null && break; sleep 0.2; done
+          ps -axo pid,ppid,command | grep -E 'caffeinate|anarchy-bot| cat$' || true
+          pmset -g assertions
+          new
           kill -KILL $server
-          for _ in $(seq 150); do held > /dev/null || break; sleep 0.2; done
-          if held; then echo 'still held after the program was killed' && exit 1; fi
+          for _ in $(seq 150); do new > /dev/null || break; sleep 0.2; done
+          if new; then echo 'still held after the program was killed' && exit 1; fi
       - name: Listed by Windows, and gone with a program that was killed
         if: runner.os == 'Windows'
         shell: pwsh

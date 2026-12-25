@@ -123,6 +123,15 @@ test('the usage map is turned off and on, and shows word for word what goes', as
   await expect(told).toHaveCount(0)
 })
 
+test('starting with the computer is turned off, though the answer comes before the click is over', async ({ page }) => {
+  await openSettings(page)
+  const starts = card(page, 'O programa').getByRole('switch', { name: 'Começar junto com o computador' })
+  await expect(starts).toBeChecked()
+
+  await starts.click()
+  await expect(starts).not.toBeChecked()
+})
+
 test('the computer is kept awake with the code of the program, and let go without it', async ({ page }) => {
   await openSettings(page)
   const program = card(page, 'O programa')
