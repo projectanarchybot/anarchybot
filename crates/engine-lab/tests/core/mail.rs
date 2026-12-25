@@ -1,7 +1,7 @@
 //! The e-mail from end to end, against an account of ours on this machine: read on demand, a
 //! person's own, what came never an order, and nothing sent without a yes.
 
-use std::{collections::BTreeMap, fs};
+use std::{collections::BTreeMap, fs, time::Duration};
 
 use anarchy_core::{DraftInput, NewMailAccount, Secret};
 use anarchy_store::{Answer, Area, ItemFilter, Level, MailDraft, MailServer, Sign, Tools, Trust};
