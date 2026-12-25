@@ -15,7 +15,7 @@ use std::{
 use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
-    Autostart, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi, PING_EVERY, Plan,
+    Autostart, Awake, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi, PING_EVERY, Plan,
     Programs, SCHEMA_VERSION, Server, Updates, UsageMapSetting, back_up, check, end_visits, export,
     guard, guard_if_watching, hand_over, link, restore, restore_elsewhere, try_out,
     usage_map_choice, use_numbers, visit_link,
