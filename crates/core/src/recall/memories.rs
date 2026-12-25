@@ -388,8 +388,14 @@ pub async fn memories(
     let also = tied(store, &searcher, &terms, &looked).await?;
     widen(store, &searcher, &mut looked, also).await?;
 
-    let near = around(store, &searcher, &terms, looked.common).await?;
-    let ranked = ranked(&terms, &looked, &near, &typed);
+    let mut best = ranked(&terms, &looked, &[], &typed);
+    // What only goes with a word is asked for when the words themselves bring nothing.
+    let last_resort = best.is_empty();
+    if last_resort {
+        let near = around(store, &searcher, &terms, looked.common).await?;
+        best = ranked(&terms, &looked, &near, &typed);
+    }
+    let ranked = best;
     if ranked.is_empty() {
         return Ok(Vec::new());
     }

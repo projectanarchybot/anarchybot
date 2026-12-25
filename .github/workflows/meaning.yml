@@ -39,17 +39,17 @@ jobs:
             echo "=== $1"
             RECALL_DUMP=$PWD/$1 target/release/measure recall > words.log 2>&1 || true
             grep -E '^(Error|recall: (today|with|in all|looking))' words.log || cat words.log
-            if [ "$1" != before ]; then grep -E '^recall: "' words.log || true; fi
+            grep -E '^recall: "' words.log || true
           }
           git checkout --quiet $base -- crates/core/src/recall
           weigh before
           git checkout --quiet HEAD -- crates/core/src/recall
-          sed -i 's/term.own && !term.word.near.is_empty()/false \&\& term.own/' $memories
+          sed -i 's/if last_resort {/if false \&\& last_resort {/' $memories
           weigh list
           git checkout --quiet HEAD -- $memories
-          weigh list-near-06
+          weigh near-last-06
           sed -i 's/^const NEARLY: f64 = 0.6;/const NEARLY: f64 = 0.8;/' $memories
-          weigh list-near-08
-      - run: pip install --quiet numpy==2.2.6 onnxruntime==1.22.1 tokenizers==0.21.4
-      - run: python3 .github/meaning/weigh.py fetch
-      - run: python3 .github/meaning/weigh.py score before list-near-06
+          weigh near-last-08
+          git checkout --quiet HEAD -- $memories
+          sed -i 's/if last_resort {/if true || last_resort {/' $memories
+          weigh near-always-06
