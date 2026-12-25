@@ -18,7 +18,10 @@ for language in pt en; do
   done
   # The listing has no fewer than four, and no more than eight for a device.
   count=("$to/$language"/*.png)
-  [ "${#count[@]}" -ge 4 ]
+  if [ "${#count[@]}" -lt 4 ]; then
+    echo "only ${#count[@]} pictures of the store in $language: the walk of StoreTest did not end" >&2
+    exit 1
+  fi
 done
 
 # Square, 384 pixels or more: those of the round screen of the walk, in the language of the drawings.
