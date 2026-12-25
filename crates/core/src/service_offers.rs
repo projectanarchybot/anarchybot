@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::{
     Core, CoreError, Event, Inner,
-    catalogue::{self, Enters, Service},
+    catalogue::{Enters, Listing, Service, Table},
     log, now,
     registrations::Provider,
     toolbox::{asker_of, own_reply, own_use},
@@ -91,10 +91,12 @@ fn names(text: &[String], service: &Service) -> bool {
 
 /// What the store has for these words: the one they name, or else all that hold every word.
 /// Only one the person links by signing in, or by nothing, is offered.
-fn found(words: &str) -> Vec<&'static Service> {
+fn found<'a>(table: &'a Table, words: &str) -> Vec<&'a Service> {
     let asked = words_of(words);
-    let mut offered = catalogue::services()
-        .filter(|service| matches!(service.enters, Enters::Browser | Enters::Open));
+    let mut offered = table.services().filter(|service| {
+        matches!(service.enters, Enters::Browser | Enters::Open)
+            && service.listing == Listing::Checked
+    });
     if asked.is_empty() {
         return Vec::new();
     }
@@ -138,7 +140,8 @@ impl ServiceOfferer {
     }
 
     async fn offer(&self, words: &str) -> Result<String, CoreError> {
-        let matches = found(words);
+        let table = self.inner.catalogue.now();
+        let matches = found(&table, words);
         let service = match matches.as_slice() {
             [] => return Ok(NONE.to_owned()),
             [one] => *one,
@@ -241,7 +244,10 @@ impl Inner {
         Ok(connectors.iter().any(|one| {
             one.owner.as_ref().is_none_or(|owner| owner == person)
                 && one.error.is_none()
-                && catalogue::of(one.service.as_deref(), &one.address)
+                && self
+                    .catalogue
+                    .now()
+                    .of(one.service.as_deref(), &one.address)
                     .is_some_and(|of| of.key == service.key)
         }))
     }
@@ -270,7 +276,8 @@ impl Inner {
 
     async fn close_offers_of(self: &Arc<Self>, id: &ConnectorId) -> Result<(), CoreError> {
         let connector = self.connector(id).await?;
-        let of = catalogue::of(connector.service.as_deref(), &connector.address);
+        let table = self.catalogue.now();
+        let of = table.of(connector.service.as_deref(), &connector.address);
         let Some(service) = of else {
             return Ok(());
         };
@@ -339,8 +346,12 @@ mod tests {
     use super::*;
     use crate::toolbox::told_size;
 
-    fn keys(words: &str) -> Vec<&'static str> {
-        found(words).iter().map(|one| one.key.as_str()).collect()
+    fn keys(words: &str) -> Vec<String> {
+        let table = Table::bundled();
+        found(&table, words)
+            .iter()
+            .map(|one| one.key.clone())
+            .collect()
     }
 
     #[test]
@@ -357,7 +368,8 @@ mod tests {
 
     #[test]
     fn a_name_counts_only_as_whole_words() {
-        let mem = catalogue::service("mem");
+        let table = Table::bundled();
+        let mem = table.service("mem");
         let said = |text: &str| mem.is_some_and(|mem| names(&words_of(text), mem));
         assert!(said("guarde no Mem"));
         assert!(!said("lembre-me do mercado"));

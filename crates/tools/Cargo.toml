@@ -25,7 +25,7 @@ serde_json.workspace = true
 sha2.workspace = true
 tar.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "sync", "time"] }
 tokio-util.workspace = true
 tokio-rustls.workspace = true
 tokio-tungstenite.workspace = true

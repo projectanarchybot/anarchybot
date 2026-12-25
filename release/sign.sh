@@ -3,13 +3,18 @@
 # A script of openssl and not a program of ours: signing never runs anything that GitHub built.
 #
 #   release/sign.sh keys <file>              makes a pair: the private key in <file>, and prints the public
-#   release/sign.sh sign <key> <file>...     writes <file>.sig beside each, giving stable.json and
-#                                            test.json their serial
+#   release/sign.sh sign <key> <file>...     writes <file>.sig beside each, giving stable.json,
+#                                            test.json and store-list.json their serial
 #   release/sign.sh check <file> [<keys>]    says whether <file>.sig is of one of the keys
 set -eu
 
-# The public keys the program carries.
-carried=$(dirname "$0")/../crates/server/release-keys.txt
+# The public keys the program carries for a file: the list of the store has its own.
+carried() {
+    case $(basename "$1") in
+    store-list.json) echo "$(dirname "$0")/../crates/server/list-keys.txt" ;;
+    *) echo "$(dirname "$0")/../crates/server/release-keys.txt" ;;
+    esac
+}
 
 die() {
     echo "sign.sh: $*" >&2
@@ -20,6 +25,14 @@ die() {
 public() { openssl pkey -in "$1" -pubout | sed -n 2p; }
 
 keys_of() { grep -v -e '^#' -e '^[[:space:]]*$' "$1" || true; }
+
+# Each signing is later than the one before, so that an older file is not taken again.
+number() {
+    numbered=$(mktemp)
+    sed -E "s/(\"serial\": *)[0-9]+/\1$(date +%s)/" "$1" >"$numbered"
+    cat "$numbered" >"$1"
+    rm -f "$numbered"
+}
 
 # The app of Android is signed with the key of the app before this: its size and sum in <file> are
 # those of the one that lies beside it.
@@ -73,20 +86,18 @@ sign)
     key=$1
     shift
     [ -r "$key" ] || die "there is no key at $key"
-    keys_of "$carried" | grep -qxF "$(public "$key")" ||
-        echo "sign.sh: this key is not in release-keys.txt: no program takes what it signs" >&2
     for file in "$@"; do
         [ -f "$file" ] || die "there is no file at $file"
+        keys=$(carried "$file")
+        keys_of "$keys" | grep -qxF "$(public "$key")" ||
+            echo "sign.sh: this key is not in $(basename "$keys"): no program takes $(basename "$file") signed with it" >&2
         case $(basename "$file") in
         stable.json | test.json)
             ! grep -qE '"(pt|en)": *(""|\[\])' "$file" || die "say in $file what changed, in pt and in en"
-            # Each signing is later than the one before, so that an older file is not taken again.
-            numbered=$(mktemp)
-            sed -E "s/(\"serial\": *)[0-9]+/\1$(date +%s)/" "$file" >"$numbered"
-            cat "$numbered" >"$file"
-            rm -f "$numbered"
+            number "$file"
             measure_apk "$file"
             ;;
+        store-list.json) number "$file" ;;
         esac
         openssl pkeyutl -sign -inkey "$key" -rawin -in "$file" -out "$file.sig"
         echo "signed: $file.sig"
@@ -94,7 +105,7 @@ sign)
     ;;
 check)
     [ $# -ge 1 ] || die 'say the file that was signed'
-    signed_by "$1" "${2:-$carried}" || die "$1 is not signed by any of the keys"
+    signed_by "$1" "${2:-$(carried "$1")}" || die "$1 is not signed by any of the keys"
     echo "good: $1"
     ;;
 *)

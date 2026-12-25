@@ -7,6 +7,7 @@ use anarchy_core::{
     Provider as Registrable, RegistrationStatus, Retiring, SendCopies, Way, now,
 };
 
+use crate::programs::ProgramsPlace;
 use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
 use anarchy_core::{
@@ -16,7 +17,8 @@ use anarchy_core::{
     LinkCard, Listened, Look, MailAccountSummary, MailList, MailMessage, Make, MuteSpan, NewBot,
     NewCalendar, NewMailAccount, Offer, OfferingState, Performance, Phone, ProofCost, Proved,
     ProviderProblem, ReadyBot, ReadyService, ReadyTeam, Secret, ServiceProblem, SheetView,
-    SkillVerdict, Sources, Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
+    SkillVerdict, Sources, Spoken, SpokenLanguage, StoreChanges, StoreListing, TeamRequest,
+    TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerTimes,
@@ -644,6 +646,12 @@ pub(crate) enum Command {
         /// Of a service that is only looked at, by its key. Without it, one stays as it was.
         #[serde(default)]
         by_key: Option<ByKey>,
+        /// Of a program of this computer, what is typed to run it. It has no address.
+        #[serde(default)]
+        command: Option<String>,
+        /// The yes of the person to that command.
+        #[serde(default)]
+        agreed: bool,
     },
     /// Reads, once and keeping nothing, a service read by its key.
     TestConnector {
@@ -2266,6 +2274,12 @@ pub(crate) struct Settings {
     /// Whether links are looked at for their cards.
     #[serde(rename = "linkCards")]
     pub(crate) link_cards: bool,
+    /// What a list of the releases changed in the services of the store.
+    #[serde(skip_serializing_if = "StoreChanges::is_empty")]
+    pub(crate) store: StoreChanges,
+    /// Whether whoever asks may add a program of this computer. Told to the owner.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) programs: Option<ProgramsPlace>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2522,6 +2536,9 @@ pub(crate) struct ConnectorInfo {
     /// Its key in the list of the store, when it came from there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) service: Option<String>,
+    /// Of a program of this computer, the exact command. Told to the owner.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) command: Option<String>,
     /// The asker's own account, not the house's.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) mine: bool,
@@ -2531,6 +2548,9 @@ pub(crate) struct ConnectorInfo {
     /// The bots that use it, of those the asker sees.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) bots: Vec<BotLevel>,
+    /// How its service stands against the list of the store.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) listing: Option<StoreListing>,
 }
 
 /// What a bot may do with a linked app.

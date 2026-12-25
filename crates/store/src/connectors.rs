@@ -28,6 +28,8 @@ pub struct Connector {
     pub service: Option<String>,
     /// Has a picture of its site. Never written with the rest.
     pub icon: bool,
+    /// Of a program of this computer: the words of its command, as JSON. It has no address.
+    pub program: Option<String>,
 }
 
 impl Connector {
@@ -58,7 +60,7 @@ impl Store {
         self.read(|connection| {
             let sql = "SELECT c.id, c.name, c.address, c.nonce, c.value, c.enabled, c.tools,
                     c.error, COALESCE(l.signed_in, 0), c.by_key, c.owner, c.service,
-                    c.icon IS NOT NULL
+                    c.icon IS NOT NULL, c.program
                 FROM connectors c LEFT JOIN connector_logins l ON l.connector_id = c.id
                 ORDER BY c.name, c.id";
             let mut query = connection.prepare_cached(sql)?;
@@ -82,6 +84,7 @@ impl Store {
                     owner: row.get(10)?,
                     service: row.get(11)?,
                     icon: row.get(12)?,
+                    program: row.get(13)?,
                 })
             })?;
             Ok(connectors.collect::<Result<_, _>>()?)
@@ -109,18 +112,20 @@ impl Store {
                 owner,
                 service,
                 icon: _,
+                program,
             } = connector;
             let (nonce, value) = key.map(|key| (key.nonce, key.value)).unzip();
             // Whose it is and from where it came never change.
             let sql = "INSERT INTO connectors
-                (id, name, address, nonce, value, enabled, tools, error, by_key, owner, service)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                (id, name, address, nonce, value, enabled, tools, error, by_key, owner, service,
+                    program)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
                 ON CONFLICT (id) DO UPDATE
                 SET name = ?2, address = ?3, nonce = ?4, value = ?5, enabled = ?6, tools = ?7,
-                    error = ?8, by_key = ?9, icon = iif(address = ?3, icon, NULL),
+                    error = ?8, by_key = ?9, program = ?12, icon = iif(address = ?3, icon, NULL),
                     icon_kind = iif(address = ?3, icon_kind, NULL)";
             let values = params![
-                id, name, address, nonce, value, on, tools, error, by_key, owner, service
+                id, name, address, nonce, value, on, tools, error, by_key, owner, service, program
             ];
             connection.execute(sql, values)?;
             Ok(())

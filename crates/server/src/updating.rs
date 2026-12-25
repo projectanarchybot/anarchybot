@@ -9,6 +9,7 @@ mod calm;
 mod channel;
 mod kept;
 mod notes;
+mod store_list;
 mod watch;
 
 use std::{
@@ -40,6 +41,7 @@ use kept::{Keeping, Noted};
 pub(crate) use apk::{APP, APP_FILE, file as app_file, offered as app_offered};
 pub(crate) use back::WentBack;
 pub(crate) use notes::WhatChanged;
+use store_list::kept as kept_store_list;
 use watch::start_guard;
 pub use watch::{Alive, GuardPace, guard};
 
@@ -146,6 +148,8 @@ pub(crate) struct Program {
     path: PathBuf,
     releases: String,
     keys: Vec<channel::Key>,
+    /// Those of the list of the store.
+    list_keys: Vec<channel::Key>,
     /// Where what a change needs is put, and the last good file of a release is kept.
     folder: PathBuf,
     /// Where the attachments are, which going back needs.
@@ -173,24 +177,34 @@ impl Program {
         path: PathBuf,
         releases: Option<String>,
         keys: Option<String>,
+        list_keys: Option<String>,
         contained: bool,
         folder: PathBuf,
         files: PathBuf,
     ) -> Result<Self> {
-        let (releases, keys) = match releases {
-            None => (RELEASES.to_owned(), KEYS.to_owned()),
+        let (releases, keys, list_keys) = match releases {
+            None => (
+                RELEASES.to_owned(),
+                KEYS.to_owned(),
+                store_list::KEYS.to_owned(),
+            ),
             Some(other) => {
                 ensure!(
                     other.starts_with("http://127.0.0.1:"),
                     "releases are only taken from GitHub or from this machine"
                 );
-                (other, keys.unwrap_or_else(|| KEYS.to_owned()))
+                (
+                    other,
+                    keys.unwrap_or_else(|| KEYS.to_owned()),
+                    list_keys.unwrap_or_else(|| store_list::KEYS.to_owned()),
+                )
             }
         };
         Ok(Self {
             path,
             releases,
             keys: channel::keys(&keys)?,
+            list_keys: channel::keys(&list_keys)?,
             kept: Keeping::open(&folder),
             folder,
             files,
@@ -222,6 +236,11 @@ impl Program {
         let mut state = self.state();
         state.busy = None;
         state.problem = problem;
+    }
+
+    /// Takes the list of the store kept from before, while it is still good.
+    pub(crate) fn restore_store_list(&self, core: &Core) {
+        kept_store_list(&self.folder, &self.list_keys, core);
     }
 
     /// The newer version of the program that was found, when there is one.
@@ -394,6 +413,10 @@ impl App {
             tracing::error!(%error, "could not read which versions are wanted");
             Problem::Write
         })?;
+        // Whoever asks to look, looks at the store too.
+        if by == By::Person {
+            self.refresh_store_list().await;
+        }
         let newer = self
             .program
             .newer(looking.test, by)
@@ -557,6 +580,10 @@ pub(crate) async fn by_itself(app: Arc<App>, stop: CancellationToken) {
         let Ok(looking) = app.core.looking().await else {
             continue;
         };
+        // Turned off by the owner, nothing is asked by itself.
+        if looking.self_update {
+            app.refresh_store_list_when_due().await;
+        }
         if looking.looked_at.is_none_or(|at| now() - at >= LOOK_AFTER)
             && app.program.take(Busy::Looking)
         {

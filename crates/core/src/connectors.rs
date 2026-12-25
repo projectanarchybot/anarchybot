@@ -14,7 +14,7 @@ use anarchy_engine::Action;
 use anarchy_store::{Connector, ConnectorError, ConnectorId, ConnectorUse, PersonId, StoreError};
 use anarchy_tools::{
     Address, ByKey, Challenge, Http, KeyedProblem, KeyedServer, McpError, McpServer, McpTool,
-    Oauth, ToolReply,
+    Oauth, ProgramServer, ToolReply, Waits,
 };
 use serde_json::Value;
 use tokio::{
@@ -39,13 +39,15 @@ pub(crate) enum Server {
     Mcp(McpServer),
     /// A service that is only looked at, by its key.
     Keyed(KeyedServer),
+    /// A program of this computer, spoken to by its input and output.
+    Program(ProgramServer),
 }
 
 impl Server {
     pub(crate) fn challenge(&self) -> Option<Challenge> {
         match self {
             Self::Mcp(server) => server.challenge(),
-            Self::Keyed(_) => None,
+            Self::Keyed(_) | Self::Program(_) => None,
         }
     }
 
@@ -53,6 +55,7 @@ impl Server {
         match self {
             Self::Mcp(server) => server.tools().await,
             Self::Keyed(server) => Ok(server.tools()),
+            Self::Program(server) => server.tools().await,
         }
     }
 
@@ -76,7 +79,8 @@ pub(crate) struct Link {
     /// Its key in the store and its address as written, which tell which service it is.
     pub(crate) service: Option<String>,
     pub(crate) written: String,
-    pub(crate) address: Address,
+    /// None for a program.
+    pub(crate) address: Option<Address>,
     pub(crate) server: Server,
     /// The person gave it a key, so it never signs in.
     pub(crate) typed_key: bool,
@@ -308,6 +312,13 @@ impl Connectors {
             std::mem::take(&mut *asking)
         };
         asking.shutdown().await;
+        // The programs of the person end with this one.
+        let links: Vec<_> = self.links().values().cloned().collect();
+        for link in links {
+            if let Server::Program(program) = &link.server {
+                program.stop().await;
+            }
+        }
     }
 }
 
@@ -351,17 +362,22 @@ impl Inner {
             None => None,
         };
         let typed_key = key.is_some();
-        let address = address(&connector.address)?;
-        let server = match &connector.by_key {
-            Some(by_key) => {
+        let address = match connector.program {
+            Some(_) => None,
+            None => Some(address(&connector.address)?),
+        };
+        let server = match (&connector.program, &connector.by_key) {
+            (Some(program), _) => Server::Program(self.program_server(&connector.id, program)?),
+            (None, Some(by_key)) => {
                 let by_key: ByKey = serde_json::from_str(by_key)
                     .map_err(|_| CoreError::Invalid("what may be read of it cannot be used"))?;
                 Server::Keyed(self.keyed_server(&connector.address, by_key, key.as_ref())?)
             }
-            None => {
+            (None, None) => {
                 let key = key.map(|key| Zeroizing::new(key.expose().to_owned()));
                 let http = self.connectors.http.clone();
-                Server::Mcp(McpServer::new(http, address.clone(), key))
+                let address = self::address(&connector.address)?;
+                Server::Mcp(McpServer::new(http, address, key))
             }
         };
         let link = Arc::new(Link {
@@ -438,8 +454,12 @@ impl Inner {
             Some(_) => return ConnectorError::SignIn,
             None => {}
         }
+        // A program never asks who is calling.
+        let Some(address) = link.address.clone() else {
+            return ConnectorError::Refused;
+        };
         let challenge = link.server.challenge();
-        let oauth = Oauth::new(self.connectors.guarded.clone(), link.address.clone());
+        let oauth = Oauth::new(self.connectors.guarded.clone(), address);
         match oauth.discover(challenge.as_ref()).await {
             Ok(_) => ConnectorError::SignIn,
             Err(_) => ConnectorError::Refused,
@@ -466,6 +486,12 @@ impl Inner {
         let server = match &link.server {
             Server::Mcp(server) => server,
             Server::Keyed(server) => return self.read_by_key(link, server, tool, arguments).await,
+            Server::Program(server) => {
+                let done = server.call(tool, arguments).await;
+                return done.unwrap_or_else(|failed| {
+                    ToolReply::failed(format!("{}: {failed}.", link.name))
+                });
+            }
         };
         let seen_token = self.authorize(link, None).await;
         let mut done = server.call(tool, arguments).await;
@@ -800,6 +826,9 @@ impl Core {
             ..Asked::default()
         };
         let connectors = self.inner.store.connectors().await?;
+        let program = connectors
+            .iter()
+            .any(|one| one.id == id && one.program.is_some());
         // Its site is looked at once, and again only when it leads elsewhere. One read by its key
         // is asked for nothing but what the person declared.
         let spared = connectors.iter().any(|one| {
@@ -807,7 +836,7 @@ impl Core {
         });
         self.write_connector(id.clone(), name, address, asked)
             .await?;
-        if !keyed && !spared {
+        if !keyed && !program && !spared {
             self.inner.fetch_icon(id, address.trim().to_owned());
         }
         Ok(())
@@ -842,12 +871,12 @@ impl Core {
             key,
             on,
             by_key,
+            program,
             whose,
         } = asked;
         let inner = &self.inner;
         let name = named(name)?;
         let address = address.trim().to_owned();
-        let parsed = self::address(&address)?;
         let connectors = inner.store.connectors().await?;
         let before = connectors.iter().find(|one| one.id == id).cloned();
         let Whose { owner, service } = match &before {
@@ -863,6 +892,13 @@ impl Core {
         if connectors.iter().any(taken) {
             return Err(StoreError::Taken.into());
         }
+        let program = program.or_else(|| before.as_ref().and_then(|one| one.program.clone()));
+        // A program leads nowhere, and takes no key.
+        let parsed = match program {
+            Some(_) if address.is_empty() && key.is_none() => None,
+            Some(_) => return Err(CoreError::Invalid("a program has no address and no key")),
+            None => Some(self::address(&address)?),
+        };
         let kept = before.clone().filter(|one| one.address == address);
         let typed = inner
             .accounts
@@ -871,7 +907,7 @@ impl Core {
         let key = typed
             .flatten()
             .or_else(|| kept.as_ref().and_then(|kept| kept.key.clone()));
-        if key.is_some() && !parsed.may_carry_a_key() {
+        if key.is_some() && parsed.is_some_and(|parsed| !parsed.may_carry_a_key()) {
             return Err(CoreError::Invalid(
                 "a key only goes over https, or to this machine or a private network",
             ));
@@ -896,6 +932,7 @@ impl Core {
             owner,
             service,
             icon: false,
+            program,
         };
         // Of a service read by its key, one that is off is checked all the same.
         let link = match on || connector.by_key.is_some() {
@@ -912,7 +949,7 @@ impl Core {
                     link.known(refused.then_some(ConnectorError::Refused));
                     matches!(problem, Some(KeyedProblem::Offline | KeyedProblem::Slow))
                 }
-                Server::Mcp(_) => {
+                Server::Mcp(_) | Server::Program(_) => {
                     inner.ask(&link).await.map_err(kind) == Err(ConnectorError::Offline)
                 }
             };
@@ -935,6 +972,23 @@ impl Core {
         inner.store.put_connector(connector).await?;
         inner.connectors.set(id, link);
         Ok(())
+    }
+
+    /// A program of this computer, which only the owner puts.
+    pub(crate) async fn put_program(
+        &self,
+        id: ConnectorId,
+        name: &str,
+        written: String,
+        on: bool,
+    ) -> Result<(), CoreError> {
+        self.inner.of_the_owners(&id).await?;
+        let asked = Asked {
+            on,
+            program: Some(written),
+            ..Asked::default()
+        };
+        self.write_connector(id, name, "", asked).await
     }
 
     /// Removes a connector, also from the agents that used it.
@@ -962,6 +1016,7 @@ struct Asked {
     key: Option<Secret>,
     on: bool,
     by_key: Option<String>,
+    program: Option<String>,
     whose: Whose,
 }
 

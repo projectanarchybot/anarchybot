@@ -84,6 +84,8 @@ mod offering;
 mod paths;
 #[path = "core/permissions.rs"]
 mod permissions;
+#[path = "core/programs.rs"]
+mod programs;
 #[path = "core/recall.rs"]
 mod recall;
 #[path = "core/recipes.rs"]

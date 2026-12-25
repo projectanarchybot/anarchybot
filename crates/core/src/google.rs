@@ -239,8 +239,9 @@ impl Inner {
         // Google ends every token of an account at once: the accounts linked as connectors keep
         // theirs, so it is only told when there are none.
         let connectors = self.store.connectors().await?;
+        let table = self.catalogue.now();
         let others = connectors.iter().any(|one| {
-            let of = one.service.as_deref().and_then(crate::catalogue::service);
+            let of = one.service.as_deref().and_then(|key| table.service(key));
             let google = of.and_then(|service| service.registration.as_deref())
                 == Some(Provider::Google.as_str());
             google && one.owner.as_ref().is_none_or(|owner| owner == person)

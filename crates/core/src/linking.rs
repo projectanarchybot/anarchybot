@@ -6,7 +6,7 @@ use anarchy_store::{
 
 use crate::{
     Core, CoreError, Event, Inner,
-    catalogue::{self, Enters, Service},
+    catalogue::{Enters, Listing, Service},
     connectors::Whose,
     registrations::Provider,
     signin::SignInStep,
@@ -80,7 +80,8 @@ impl Core {
                 "only who runs the house makes a house account",
             ));
         }
-        let service = catalogue::service(key).ok_or(StoreError::NotFound("service"))?;
+        let table = self.inner.catalogue.now();
+        let service = table.service(key).ok_or(StoreError::NotFound("service"))?;
         match service.enters {
             Enters::Browser | Enters::Open => {}
             Enters::App if house => {
@@ -92,7 +93,7 @@ impl Core {
                     .await;
             }
             Enters::Key => return Err(CoreError::Invalid("this service takes a key")),
-            Enters::Parts | Enters::Chat | Enters::Vault => {
+            Enters::Parts | Enters::Chat | Enters::Vault | Enters::Local => {
                 return Err(CoreError::Invalid("this service is not linked so"));
             }
         }
@@ -103,28 +104,33 @@ impl Core {
         let owner = (!house).then(|| by.person.clone());
         let connectors = self.inner.store.connectors().await?;
         let found = connectors.iter().find(|one| {
-            let of = catalogue::of(one.service.as_deref(), &one.address);
+            let of = table.of(one.service.as_deref(), &one.address);
             one.owner == owner && of.is_some_and(|of| of.key == service.key)
         });
+        let address = self.inner.address_of(service);
         let id = match found {
             Some(one) => {
                 by.check(one)?;
-                if !one.on {
+                // The person asked to enter: only now does an account leave its old address.
+                let moves = one.service.is_some() && one.address != address;
+                if moves || !one.on {
                     let whose = Whose::default();
-                    self.keep_connector(one.id.clone(), &one.name, &one.address, None, whose)
+                    let address = if moves { address } else { &one.address };
+                    self.keep_connector(one.id.clone(), &one.name, address, None, whose)
                         .await?;
                 }
                 one.id.clone()
             }
             None => {
+                if service.listing != Listing::Checked {
+                    return Err(CoreError::Invalid("this service is not offered now"));
+                }
                 let id = ConnectorId::random();
                 let name = free_name(&connectors, owner.as_ref(), service);
                 let whose = Whose {
                     owner,
                     service: Some(service.key.clone()),
                 };
-                let tested = self.inner.store_address.as_deref();
-                let address = tested.unwrap_or(&service.address);
                 self.keep_connector(id.clone(), &name, address, None, whose)
                     .await?;
                 id
@@ -211,6 +217,15 @@ impl Core {
 }
 
 impl Inner {
+    /// Where an account of a service is to lead. A test takes every service for one of this
+    /// machine, but not one that a list moved.
+    pub(crate) fn address_of<'a>(&'a self, service: &'a Service) -> &'a str {
+        match &self.store_address {
+            Some(tested) if service.moved_from.is_none() => tested,
+            _ => &service.address,
+        }
+    }
+
     /// Takes the accounts of a person from here and, when it can, back at each service.
     pub(crate) async fn drop_accounts_of(&self, person: &PersonId) -> Result<(), CoreError> {
         let connectors = self.store.connectors().await?;

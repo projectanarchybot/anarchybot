@@ -19,6 +19,17 @@ Each prints one line, the public key. Put both lines in `crates/server/release-k
 The files with the private keys never go to GitHub, to the repository or to a message. Keep a copy
 of each off this computer. Until the two public lines are there, no program takes any update.
 
+The list of the store has two more pairs of its own, so that losing one of these keys does not give
+away what the other signs:
+
+```sh
+release/sign.sh keys ~/anarchy-list.key
+release/sign.sh keys ~/anarchy-list-spare.key
+```
+
+Put their public lines in `crates/server/list-keys.txt` and commit. While that file has no key, no
+program asks for a list: each goes on with the one it came with.
+
 ## Each version
 
 1. **Number.** Change `version` in `Cargo.toml` (three numbers, the last two below 1000), run
@@ -61,6 +72,10 @@ of each off this computer. Until the two public lines are there, no program take
    ../release/sign.sh sign ~/anarchy-main.key stable.json SHA256SUMS
    ../release/sign.sh check stable.json
    ```
+
+   If the list of the store has a key, sign it too: download `store-list.json` with the others, run
+   `../release/sign.sh sign ~/anarchy-list.key store-list.json`, and upload it in step 7 with its
+   `.sig`.
 
 7. **Upload** and publish:
 
@@ -123,6 +138,30 @@ gh release upload v1.4.2 stable.json stable.json.sig --clobber
 
 A server refuses a file with a lower `serial` than one it has seen, so an old file cannot bring a
 stopped version back.
+
+## The list of the store
+
+`store-list.json` of the newest release is the table of the services of the store. A program asks
+for it once a day, and takes it only when it is signed by a key of `list-keys.txt`, was made for its
+version or a newer one and has a higher `serial` than the one it has. Between releases, change it
+and sign it again:
+
+```sh
+gh release download --pattern store-list.json   # the newest
+# change it
+../release/sign.sh sign ~/anarchy-list.key store-list.json
+gh release upload v1.4.2 store-list.json store-list.json.sig --clobber
+```
+
+- Add the key of a service to `down` while it does not answer: the store says so and no new link is
+  made. Take it out when it is back.
+- Add it to `left` when it is gone for good: it leaves the store, and whoever linked it goes on using
+  it, told that it is no longer checked.
+- Change its words, name or pages, or add a new service that is entered in the browser or is open.
+  The address of a linked account never changes by itself: the person is asked to enter again.
+
+The workflow "Services" knocks at the addresses once a week and writes what it found in the summary
+of its run. It changes nothing.
 
 ## The programs for Mac
 

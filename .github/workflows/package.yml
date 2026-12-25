@@ -460,7 +460,7 @@ jobs:
         run: |
           keys=$(grep -v -e '^#' -e '^$' crates/server/release-keys.txt | tr '\n' ' ' | sed 's/ $//')
           sed "s|^keys=''\$|keys='$keys'|" docker/install-server.sh > files/install-server.sh
-      - name: The file of the release and the sums
+      - name: The file of the release, the list of the store and the sums
         run: |
           node .github/scripts/release.mjs channel files
           cd files && sha256sum *.tar.gz *.zip *.exe install-server.sh > SHA256SUMS
@@ -474,7 +474,11 @@ jobs:
           sh "$sign" sign "$RUNNER_TEMP/key" stable.json SHA256SUMS
           sh "$sign" check stable.json keys
           sh "$sign" check SHA256SUMS keys
-          rm "$RUNNER_TEMP/key"
+          # The list of the store is signed with a key of its own.
+          sh "$sign" keys "$RUNNER_TEMP/list-key" > list-keys
+          sh "$sign" sign "$RUNNER_TEMP/list-key" store-list.json
+          sh "$sign" check store-list.json list-keys
+          rm "$RUNNER_TEMP/key" "$RUNNER_TEMP/list-key"
       - name: A release without the programs of Mac says so
         if: needs.mac.result != 'success'
         run: |

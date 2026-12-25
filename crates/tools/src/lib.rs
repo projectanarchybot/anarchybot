@@ -19,6 +19,7 @@ mod mcp;
 mod oauth;
 mod pass;
 mod ports;
+mod program;
 mod push;
 mod scrub;
 mod secret_request;
@@ -57,6 +58,7 @@ pub use oauth::{
 };
 pub use pass::{bridge, drop_hop_by_hop, send_over};
 pub use ports::listening;
+pub use program::{ProgramServer, Waits};
 pub use push::{BadSubscription, Delivery, PushError, PushMessage, Subscription, VapidKey};
 pub use scrub::Scrubber;
 pub use secret_request::{REQUEST_TOOL, SecretRequest, request_tool};

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use anarchy_core::{Changer, Holder, LinkOutcome, Returned};
+use anarchy_core::{Changer, Holder, LinkOutcome, Returned, StoreList, StoreListing};
 use anarchy_store::{
     AgentId, Autonomy, BrowserId, ConnectorError, ConnectorId, Engine, PersonId, ServiceLevel, When,
 };
@@ -319,5 +319,40 @@ async fn a_service_is_given_up_entered_ended_entered_again_and_unlinked() -> Res
         .await?;
     assert_eq!(linked, LinkOutcome::Unwelcome);
     assert!(team.core.connectors().await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_address_the_list_moved_is_only_taken_when_the_person_enters_again() -> Result<()> {
+    let shop = shop().await?;
+    let owner = PersonId::owner();
+    let id = linked(&shop, &owner, false, ServiceLevel::Asks).await?;
+    let kept = |connectors: Vec<anarchy_store::Connector>| {
+        let found = connectors.into_iter().find(|one| one.id == id);
+        found.context("gone")
+    };
+    let before = kept(shop.team.core.connectors().await?)?;
+    assert_eq!(shop.team.core.store_listing(&before), None);
+
+    let list = serde_json::json!({
+        "list": "store", "format": 1, "version": env!("CARGO_PKG_VERSION"), "serial": 1,
+        "services": [{"key": "notion", "name": "Notion", "subject": "tasks",
+            "address": "https://moved.invalid/mcp", "enters": "browser",
+            "site": "https://notion.com"}],
+    });
+    let list = StoreList::read(list.to_string().as_bytes()).context("refused")?;
+    shop.team.core.take_store_list(&list);
+
+    // The account stays where it was until the person asks.
+    let still = kept(shop.team.core.connectors().await?)?;
+    assert_eq!(still.address, before.address);
+    assert_eq!(
+        shop.team.core.store_listing(&still),
+        Some(StoreListing::Moved)
+    );
+    // Entering again takes it to the new one, which nothing answers here.
+    assert!(link(&shop.team, &owner, false).await.is_err());
+    let moved = kept(shop.team.core.connectors().await?)?;
+    assert_eq!(moved.address, "https://moved.invalid/mcp");
     Ok(())
 }

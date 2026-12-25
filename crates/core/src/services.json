@@ -3,6 +3,7 @@
   {"key": "ticktick", "name": "TickTick", "address": "https://mcp.ticktick.com", "enters": "browser", "subject": "tasks", "site": "https://ticktick.com", "privacy": "https://ticktick.com/about/privacy"},
   {"key": "notion", "name": "Notion", "address": "https://mcp.notion.com/mcp", "enters": "browser", "subject": "tasks", "site": "https://notion.com", "privacy": "https://www.notion.com/help/privacy"},
   {"key": "evernote", "name": "Evernote", "address": "https://mcp.evernote.com/mcp", "enters": "browser", "subject": "tasks", "site": "https://evernote.com", "privacy": "https://evernote.com/en-us/privacy/policy"},
+  {"key": "obsidian", "name": "Obsidian", "address": "http://127.0.0.1:27123/mcp/", "enters": "local", "subject": "tasks", "site": "https://obsidian.md", "privacy": "https://obsidian.md/privacy"},
   {"key": "craft", "name": "Craft", "address": "https://mcp.craft.do/my/mcp", "enters": "browser", "subject": "tasks", "site": "https://craft.do", "privacy": "https://www.craft.do/privacy"},
   {"key": "mem", "name": "Mem", "address": "https://mcp.mem.ai/mcp", "enters": "browser", "subject": "tasks", "site": "https://mem.ai", "privacy": "https://mem.ai/legal/privacy"},
   {"key": "roam-research", "name": "Roam Research", "address": "https://mcp.roamresearch.com/mcp", "enters": "browser", "subject": "tasks", "site": "https://roamresearch.com", "privacy": "https://roamresearch.com/#/privacy-policy"},

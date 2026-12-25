@@ -29,16 +29,16 @@ use crate::{
     unseen::brought,
 };
 
-const PROTOCOL: &str = "2025-06-18";
+pub(crate) const PROTOCOL: &str = "2025-06-18";
 const SESSION: HeaderName = HeaderName::from_static("mcp-session-id");
 const VERSION: HeaderName = HeaderName::from_static("mcp-protocol-version");
 
 /// For what is asked before a turn, which should not be kept waiting.
-const LOOK: Duration = Duration::from_secs(10);
+pub(crate) const LOOK: Duration = Duration::from_secs(10);
 /// For the use of a tool.
-const USE: Duration = Duration::from_secs(60);
+pub(crate) const USE: Duration = Duration::from_secs(60);
 /// The most one answer may weigh.
-const LARGEST: usize = 4 * 1024 * 1024;
+pub(crate) const LARGEST: usize = 4 * 1024 * 1024;
 /// The most of an answer the model reads.
 pub(crate) const MODEL_READS: usize = 50_000;
 const MOST_TOOLS: usize = 64;
@@ -155,28 +155,10 @@ impl McpServer {
     ///
     /// Fails when the server does not answer in time, refuses the key or cannot be understood.
     pub async fn tools(&self) -> Result<Vec<McpTool>, McpError> {
-        let listed = async {
-            let bearer = self.bearer();
-            let mut tools = Vec::new();
-            let mut cursor = None;
-            for _ in 0..MOST_PAGES {
-                let params = cursor.map_or_else(|| json!({}), |cursor| json!({"cursor": cursor}));
-                let result = self.request("tools/list", &params).await?;
-                let page: Page =
-                    serde_json::from_value(result).map_err(|_| McpError::Unreadable)?;
-                let listed = page.tools.into_iter().filter_map(Listed::into_tool);
-                tools.extend(listed.map(|mut tool| {
-                    tool.description = bearer.scrubber.scrub(&tool.description);
-                    tool
-                }));
-                cursor = page.next_cursor;
-                if cursor.is_none() || tools.len() >= MOST_TOOLS {
-                    break;
-                }
-            }
-            tools.truncate(MOST_TOOLS);
-            Ok(tools)
-        };
+        let bearer = self.bearer();
+        let listed = every_tool(&bearer.scrubber, async |params| {
+            self.request("tools/list", &params).await
+        });
         timeout(LOOK, listed).await.map_err(|_| McpError::Offline)?
     }
 
@@ -191,12 +173,7 @@ impl McpServer {
         let result = timeout(USE, self.request("tools/call", &params))
             .await
             .map_err(|_| McpError::Offline)??;
-        let ToolReply { text, ok, .. } = reply_of(&result);
-        Ok(ToolReply {
-            picture: None,
-            text: cut(bearer.scrubber.scrub(&text), MODEL_READS),
-            ok,
-        })
+        Ok(scrubbed_reply(&bearer.scrubber, &result))
     }
 
     /// Asks within a session, opening one when there is none or the server forgot it.
@@ -215,11 +192,7 @@ impl McpServer {
     }
 
     async fn open(&self) -> Result<Session, McpError> {
-        let params = json!({
-            "protocolVersion": PROTOCOL,
-            "capabilities": {},
-            "clientInfo": {"name": "anarchy-bot", "version": env!("CARGO_PKG_VERSION")},
-        });
+        let params = greeting();
         let id = self.next_id();
         let message = json!({"jsonrpc": "2.0", "id": id, "method": "initialize", "params": params});
         let response = self.post(&message, None).await?;
@@ -369,6 +342,50 @@ fn response_to(data: &[u8], id: u64) -> Option<Value> {
     let message: Value = serde_json::from_slice(data).ok()?;
     let is_answer = message.get("method").is_none() && message.get("id")?.as_u64() == Some(id);
     is_answer.then_some(message)
+}
+
+/// What a server is told of who greets it.
+pub(crate) fn greeting() -> Value {
+    json!({
+        "protocolVersion": PROTOCOL,
+        "capabilities": {},
+        "clientInfo": {"name": "anarchy-bot", "version": env!("CARGO_PKG_VERSION")},
+    })
+}
+
+/// Every tool of a server, page after page up to a limit, as `ask` brings each.
+pub(crate) async fn every_tool(
+    scrubber: &Scrubber,
+    ask: impl AsyncFn(Value) -> Result<Value, McpError>,
+) -> Result<Vec<McpTool>, McpError> {
+    let mut tools = Vec::new();
+    let mut cursor = None;
+    for _ in 0..MOST_PAGES {
+        let params = cursor.map_or_else(|| json!({}), |cursor| json!({"cursor": cursor}));
+        let result = ask(params).await?;
+        let page: Page = serde_json::from_value(result).map_err(|_| McpError::Unreadable)?;
+        let listed = page.tools.into_iter().filter_map(Listed::into_tool);
+        tools.extend(listed.map(|mut tool| {
+            tool.description = scrubber.scrub(&tool.description);
+            tool
+        }));
+        cursor = page.next_cursor;
+        if cursor.is_none() || tools.len() >= MOST_TOOLS {
+            break;
+        }
+    }
+    tools.truncate(MOST_TOOLS);
+    Ok(tools)
+}
+
+/// The result of a tool as the model reads it, without what proves who was calling.
+pub(crate) fn scrubbed_reply(scrubber: &Scrubber, result: &Value) -> ToolReply {
+    let ToolReply { text, ok, .. } = reply_of(result);
+    ToolReply {
+        picture: None,
+        text: cut(scrubber.scrub(&text), MODEL_READS),
+        ok,
+    }
 }
 
 /// The text of the result of a tool, with a word for what is not text.
