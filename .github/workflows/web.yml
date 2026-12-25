@@ -45,13 +45,13 @@ jobs:
         if: ${{ !cancelled() }}
 
   browser:
-    name: Build and browser, ${{ matrix.part }} of 6
+    name: Build and browser, ${{ matrix.part }} of 8
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - *checkout
       - *node
@@ -60,7 +60,7 @@ jobs:
         run: npm run build && npm run extension
       - run: npm run size
       # The machine already has Chrome.
-      - run: npm run browser -- --shard ${{ matrix.part }}/6
+      - run: npm run browser -- --shard ${{ matrix.part }}/8
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
