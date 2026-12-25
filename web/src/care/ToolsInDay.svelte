@@ -38,7 +38,7 @@
     return changedAt === undefined ? t.care.inDay.unchanged : t.care.inDay.changed(dayOf(changedAt, now()), timeOfDay(changedAt))
   }
 
-  const turn = (on: boolean) => void asking.run(async () => (kept = await app.ask({ type: 'setToolsInDay', on })))
+  const turn = (on: boolean) => void asking.inTurn(on, async () => (kept = await app.ask({ type: 'setToolsInDay', on })))
 </script>
 
 <!-- Nothing is told where the tools run elsewhere, or none is here. -->

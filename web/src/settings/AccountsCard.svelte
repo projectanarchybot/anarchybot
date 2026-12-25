@@ -50,7 +50,7 @@
 
   function pickForNewBots(value: string) {
     const picked = groups.flatMap((group) => group.options).find((one) => `${one.engine} ${one.model}` === value)
-    if (picked) void asking.run(() => tools.ask(app, { type: 'setNewBot', engine: picked.engine, model: picked.model }))
+    if (picked) void asking.inTurn(value, () => tools.ask(app, { type: 'setNewBot', engine: picked.engine, model: picked.model }))
   }
 
   function titleOf({ engine, name, account }: AccountInfo): string {
@@ -69,10 +69,10 @@
     return installed(one) ? (signsIn ? t.models.signedOut : t.models.noKey) : t.models.notInstalled
   }
 
-  const use = (id: string) => void asking.run(() => app.change({ type: 'useAccount', id }))
+  const use = (id: string) => void asking.inTurn(id, () => app.change({ type: 'useAccount', id }))
 
   const choose = (change: Partial<Settings['choices']>) =>
-    void asking.run(() => app.change({ type: 'setAccountChoices', ...choices, ...change }))
+    void asking.inTurn(change, () => app.change({ type: 'setAccountChoices', ...choices, ...change }))
 </script>
 
 {#snippet toggle(title: string, note: string, checked: boolean, turn: (on: boolean) => void)}

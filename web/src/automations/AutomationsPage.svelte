@@ -60,7 +60,7 @@
   }
 
   function turn(automation: Automation, on: boolean) {
-    void changing.run(async () => (changed = await app.ask({ type: 'setAutomation', id: automation.id, on })))
+    void changing.inTurn([automation.id, on], async () => (changed = await app.ask({ type: 'setAutomation', id: automation.id, on })))
   }
 </script>
 

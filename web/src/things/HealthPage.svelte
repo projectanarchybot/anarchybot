@@ -69,7 +69,7 @@
   const add = (first: KindName = 'medicine', start?: Start) => (writing = { kinds: [first, ...kinds.filter((one) => one !== first)], start })
   const open = (item: Item) => app.participates && (writing = { kinds: [item.kind as KindName], item })
 
-  const take = (medicine: Item, time: string, done: boolean) => void doing.run(() => app.ask({ type: 'finishItem', id: medicine.id, done, at: time }))
+  const take = (medicine: Item, time: string, done: boolean) => void doing.inTurn([medicine.id, time, done], () => app.ask({ type: 'finishItem', id: medicine.id, done, at: time }))
 
   const about = (medicine: Item) => {
     const until = medicine.data.until as string | undefined

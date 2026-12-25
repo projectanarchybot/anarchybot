@@ -89,15 +89,23 @@ test('a step is said beside the small visor, changes with the next, and a short 
   await expect(face(page)).toHaveClass(/working/)
 
   // Ends and another begins and ends at once: the sentence stays, and the short one never shows.
+  // Every sentence is written down as it shows, whatever the pace of the machine.
+  const shown = await answer(page).evaluateHandle((article) => {
+    const said: string[] = []
+    const look = () => {
+      const now = [...article.querySelectorAll('[aria-hidden] > span')].map((one) => one.textContent).find((one) => one?.startsWith('Lendo')) ?? ''
+      if (said.at(-1) !== now) said.push(now)
+    }
+    look()
+    new MutationObserver(look).observe(article, { subtree: true, childList: true, characterData: true })
+    return said
+  })
   step(server, 'a.rs', 'done')
   step(server, 'curto.rs', 'running')
-  await page.waitForTimeout(150)
-  await expect(sentence(page, 'Lendo a.rs')).toBeVisible()
-  await expect(sentence(page, 'Lendo curto.rs')).toHaveCount(0)
   step(server, 'curto.rs', 'done')
   step(server, 'b.rs', 'running')
   await expect(sentence(page, 'Lendo b.rs')).toBeVisible()
-  await expect(sentence(page, 'Lendo curto.rs')).toHaveCount(0)
+  expect(await shown.jsonValue()).toEqual(['Lendo a.rs', 'Lendo b.rs'])
   step(server, 'b.rs', 'done')
   server.activities({ agentId: 'nina', state: 'working', since: Date.now() })
   await expect(sentence(page, 'Lendo b.rs')).toHaveCount(0)

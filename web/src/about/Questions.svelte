@@ -36,8 +36,8 @@
   /** The ones to be told only to the bot that proposed them. */
   const onlyOne = new SvelteSet<string>()
 
-  const answer = (question: MemoryQuestion) => void answering.run(() => app.ask(question))
-  const decide = (id: string, verdict: 'join' | 'one' | 'other' | 'neither') => void answering.run(() => app.ask({ type: 'answerFinding', id, verdict }))
+  const answer = (question: MemoryQuestion) => void answering.inTurn(question, () => app.ask(question))
+  const decide = (id: string, verdict: 'join' | 'one' | 'other' | 'neither') => void answering.inTurn(id, () => app.ask({ type: 'answerFinding', id, verdict }))
 
   /** Both are sentences kept, so that one of them may be chosen or the two become one. */
   const kept = ({ one, other }: Finding): boolean => one.noteId !== undefined && other.noteId !== undefined

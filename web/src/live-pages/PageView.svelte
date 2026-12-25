@@ -45,7 +45,7 @@
   let sharing = $state(false)
   let removing = $state(false)
 
-  const tell = (question: Question) => void doing.run(() => app.ask(question))
+  const tell = (question: Question) => void doing.inTurn(question, () => app.ask(question))
 
   function remove() {
     removing = false

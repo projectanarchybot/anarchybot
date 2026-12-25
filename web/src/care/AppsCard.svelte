@@ -40,7 +40,7 @@
 
   function remove(key: AppKey) {
     removing = undefined
-    void asking.run(async () => ({ keys } = await app.ask({ type: 'removeAppKey', id: key.id })))
+    void asking.inTurn(key.id, async () => ({ keys } = await app.ask({ type: 'removeAppKey', id: key.id })))
   }
 
   function askToRemove(key: AppKey) {

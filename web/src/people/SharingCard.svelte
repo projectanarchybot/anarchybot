@@ -29,7 +29,7 @@
   )
 
   function divide(share: Share, on: boolean) {
-    void asking.run(async () => (divided = await app.ask({ type: 'setShare', share, on })))
+    void asking.inTurn([share, on], async () => (divided = await app.ask({ type: 'setShare', share, on })))
   }
 </script>
 

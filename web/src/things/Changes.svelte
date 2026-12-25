@@ -33,7 +33,7 @@
           <span class="text-13 text-muted">{ago(change.at, roughNow())}</span>
         </span>
         {#if change.latest && app.participates}
-          <Button look="quiet" class="h-11 px-2" aria-label={t.things.undoNamed(sentence(change))} onclick={() => void undoing.run(() => app.ask({ type: 'undoItem', id: change.id }))}>
+          <Button look="quiet" class="h-11 px-2" aria-label={t.things.undoNamed(sentence(change))} onclick={() => void undoing.inTurn(change.id, () => app.ask({ type: 'undoItem', id: change.id }))}>
             {t.things.undo}
           </Button>
         {/if}

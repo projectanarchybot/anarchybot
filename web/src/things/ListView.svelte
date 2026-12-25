@@ -95,7 +95,7 @@
     if (written.length === 0) return
     const before = typed
     typed = ''
-    const added = await doing.run(async () => {
+    const added = await doing.inTurn(before, async () => {
       for (const one of written) {
         const { title, quantity } = quantityOf(one)
         const item = { id: newId(), version: 0, kind: 'entry', title, list: name, everybody, ...(quantity && { data: { quantity } }) }
@@ -105,26 +105,26 @@
     if (!added && typed === '') typed = before
   }
 
-  const mark = (item: Item, value: boolean) => void doing.run(() => app.ask({ type: 'finishItem', id: item.id, done: value }))
+  const mark = (item: Item, value: boolean) => void doing.inTurn([item.id, value], () => app.ask({ type: 'finishItem', id: item.id, done: value }))
 
   async function clear() {
     clearing = false
     const ids = done.map((one) => one.id)
-    await doing.run(async () => {
+    await doing.inTurn(ids, async () => {
       for (const id of ids) await app.ask({ type: 'removeItem', id })
       cleared = ids
     })
   }
 
   async function restore() {
-    await doing.run(async () => {
+    await doing.inTurn('restore', async () => {
       for (const id of cleared) await app.ask({ type: 'undoItem', id })
       cleared = []
     })
   }
 
   async function change(more: { to?: string; everybody?: boolean; remove?: boolean }) {
-    if (!(await doing.run(() => app.ask({ type: 'changeList', list: name, ...more })))) return
+    if (!(await doing.inTurn(more, () => app.ask({ type: 'changeList', list: name, ...more })))) return
     if (more.remove) location.hash = LISTS
     else if (more.to) location.hash = `${LISTS}/${encodeURIComponent(more.to)}`
   }

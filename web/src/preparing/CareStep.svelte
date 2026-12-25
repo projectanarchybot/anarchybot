@@ -34,10 +34,10 @@
   const telling = $derived(ways.some((way) => settings?.notices[way].routines))
 
   const tell = (on: boolean) =>
-    void asking.run(async () => {
+    void asking.inTurn(['tell', on], async () => {
       for (const way of ways) await app.change({ type: 'setNotices', way, kinds: { ...app.settings!.notices[way], routines: on } })
     })
-  const keepCopies = (on: boolean) => void asking.run(() => app.change({ type: 'setDailyBackup', on }))
+  const keepCopies = (on: boolean) => void asking.inTurn(['keep', on], () => app.change({ type: 'setDailyBackup', on }))
 
   const said = (row: { name: string; help: string; short: string; shortHelp: string }) =>
     narrow.current ? { title: row.short, detail: row.shortHelp } : { title: row.name, detail: row.help }

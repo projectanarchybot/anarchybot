@@ -72,7 +72,7 @@
     if (await doing.run(() => app.ask({ type: 'putFileFolder', id, name, parent }))) folderId = id
   }
 
-  const move = (file: FileEntry, to?: string) => void doing.run(() => app.ask({ type: 'moveFile', fileId: file.id, folderId: to }))
+  const move = (file: FileEntry, to?: string) => void doing.inTurn([file.id, to], () => app.ask({ type: 'moveFile', fileId: file.id, folderId: to }))
 
   const movesOf = (file: FileEntry) => [
     ...folders.filter((one) => one.id !== file.folder).map((one) => ({ name: t.shelf.moveTo(one.name), icon: 'folder' as const, chosen: () => move(file, one.id) })),

@@ -39,13 +39,17 @@
     return chosen ? (chosen.changes ? 'change' : 'use') : 'none'
   }
 
-  function save(audience: BotPeople['audience'], people: BotPeople['people']) {
-    void asking.run(async () => (told = await app.ask({ type: 'setBotPeople', agentId, audience, people })))
+  /** The people are read when its turn comes, so that one change does not undo the one before it. */
+  function save(audience: BotPeople['audience'], people: () => BotPeople['people'], what: unknown = audience) {
+    void asking.inTurn(what, async () => (told = await app.ask({ type: 'setBotPeople', agentId, audience, people: people() })))
   }
 
   function give(person: string, use: Use) {
-    const rest = (told?.people ?? []).filter((one) => one.id !== person)
-    save('chosen', use === 'none' ? rest : [...rest, { id: person, changes: use === 'change' }])
+    const given = () => {
+      const rest = (told?.people ?? []).filter((one) => one.id !== person)
+      return use === 'none' ? rest : [...rest, { id: person, changes: use === 'change' }]
+    }
+    save('chosen', given, [person, use])
   }
 </script>
 
@@ -64,7 +68,7 @@
             class="size-5.5 flex-none accent-blue"
             name="{id}-audience"
             checked={told.audience === audience}
-            onchange={() => save(audience, told!.people)}
+            onchange={() => save(audience, () => told!.people)}
           />
           <span class="font-semibold">{t.botUse.audience[audience]}</span>
         </label>

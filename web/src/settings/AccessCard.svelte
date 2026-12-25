@@ -52,7 +52,7 @@
               label={t.access.end}
               title={t.access.endTitle(name)}
               text={t.access.endText}
-              onremove={() => void asking.run(() => app.change({ type: 'endSession', id: session.id }))}
+              onremove={() => void asking.inTurn(session.id, () => app.change({ type: 'endSession', id: session.id }))}
             />
           {/if}
         {/snippet}
@@ -71,7 +71,7 @@
       help={t.conversing.cardsNote}
       largerHelp
       get={() => linkCards}
-      set={(on) => void asking.run(() => app.change({ type: 'setLinkCards', on }))}
+      set={(on) => void asking.inTurn(on, () => app.change({ type: 'setLinkCards', on }))}
     />
     {#if app.advanced}<TerminalSwitch {terminal} />{/if}
     <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (pairing = true)}>{t.places.pair}</Button>

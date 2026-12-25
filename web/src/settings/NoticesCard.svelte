@@ -29,9 +29,11 @@
   const way = $derived(ways.some((one) => one.value === chosen) ? chosen : 'push')
   const kinds = $derived(notices[way])
 
-  const turn = (kind: keyof NoticeKinds, on: boolean) =>
-    void asking.run(() => app.change({ type: 'setNotices', way, kinds: { ...kinds, [kind]: on } }))
-  const turnText = (on: boolean) => void asking.run(() => app.change({ type: 'setNoticeText', on }))
+  function turn(kind: keyof NoticeKinds, on: boolean) {
+    const of = way
+    void asking.inTurn([of, kind, on], () => app.change({ type: 'setNotices', way: of, kinds: { ...notices[of], [kind]: on } }))
+  }
+  const turnText = (on: boolean) => void asking.inTurn(on, () => app.change({ type: 'setNoticeText', on }))
 </script>
 
 {#snippet row(title: string, detail: string, on: boolean, set: (on: boolean) => void)}

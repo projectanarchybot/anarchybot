@@ -75,7 +75,7 @@
   }
 
   function takeBack(id: string) {
-    void changing.run(async () => {
+    void changing.inTurn(id, async () => {
       try {
         await app.ask({ type: 'undoDeed', id })
       } finally {

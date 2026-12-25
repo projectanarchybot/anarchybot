@@ -32,8 +32,8 @@
 
   const change = (one: Item, written: ItemInput) =>
     doing.run(() => app.ask({ type: 'saveItem', item: { id: one.id, version: one.version, ...written } }))
-  const remove = (one: Item) => void doing.run(() => app.ask({ type: 'removeItem', id: one.id }))
-  const finish = (part: Item) => void doing.run(() => app.ask({ type: 'finishItem', id: part.id, done: part.stage !== 'done' }))
+  const remove = (one: Item) => void doing.inTurn(one.id, () => app.ask({ type: 'removeItem', id: one.id }))
+  const finish = (part: Item) => void doing.inTurn([part.id, part.stage], () => app.ask({ type: 'finishItem', id: part.id, done: part.stage !== 'done' }))
   const running = (part: Item): string | undefined => {
     const live = workspace.live.find((one) => one.conversationId === part.conversationId && one.activity.agentId === part.agentId)
     return live?.activity.state === 'working' ? stopwatch(now() - live.activity.since) : undefined

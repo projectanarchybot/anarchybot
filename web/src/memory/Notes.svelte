@@ -31,7 +31,7 @@
 
   function remove(note: Note) {
     doomed = undefined
-    void removing.run(() => app.ask({ type: 'removeMemoryNote', id: note.id }))
+    void removing.inTurn(note.id, () => app.ask({ type: 'removeMemoryNote', id: note.id }))
   }
 </script>
 

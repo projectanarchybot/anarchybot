@@ -49,20 +49,20 @@
     })
 
   /** What a change of the accounts asks of the server, and what it then says of their limits. */
-  function change(asked: () => Promise<unknown>) {
-    void choosing.run(asked).then(refresh)
+  function change(what: unknown, asked: () => Promise<unknown>) {
+    void choosing.inTurn(what, asked).then(refresh)
   }
   const use = (id: string) => {
     opened = undefined
-    change(() => app.change({ type: 'useAccount', id }))
+    change(id, () => app.change({ type: 'useAccount', id }))
   }
-  const move = (id: string, before: string | undefined) => change(() => app.change({ type: 'moveAccount', id, before }))
+  const move = (id: string, before: string | undefined) => change([id, before], () => app.change({ type: 'moveAccount', id, before }))
   function edit(id: string) {
     opened = undefined
     editing = id
   }
   const goOnByKey = (autoSwitch: boolean) =>
-    change(() => app.change({ type: 'setAccountChoices', autoWait: app.settings!.choices.autoWait, autoSwitch }))
+    change(autoSwitch, () => app.change({ type: 'setAccountChoices', autoWait: app.settings!.choices.autoWait, autoSwitch }))
 
   onMount(() => {
     refresh()

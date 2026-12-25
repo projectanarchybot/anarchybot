@@ -72,7 +72,7 @@
   })
 
   function turn(routine: Routine, on: boolean) {
-    void changing.run(async () => (routines = await app.ask({ type: 'putRoutine', routine: { ...planOf(routine), on } })))
+    void changing.inTurn([routine.id, on], async () => (routines = await app.ask({ type: 'putRoutine', routine: { ...planOf(routine), on } })))
   }
 
   function begin(plan: RoutinePlan) {

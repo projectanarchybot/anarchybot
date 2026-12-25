@@ -50,7 +50,7 @@
   function lineUp(ids: string[]) {
     const project = workspace.project?.id
     if (!project) return
-    void doing.run(async () => {
+    void doing.inTurn(ids, async () => {
       await app.ask({ type: 'lineUp', projectId: project, ids })
       line = ids
     })
@@ -89,7 +89,7 @@
   /** `agent` is who was chosen to do it: a name, or `none` for whoever is free. */
   async function start(item: Item, agent?: string) {
     refused = undefined
-    await doing.run(async () => {
+    await doing.inTurn(['start', item.id], async () => {
       if (agent !== undefined) await app.ask({ type: 'saveItem', item: { id: item.id, agent, version: item.version } })
       await app.ask({ type: 'startItem', id: item.id })
       told = t.board.moved(item.title, t.board.columns.doing)
@@ -106,7 +106,7 @@
       if (item.agentId === undefined && !tasks.get(item.id)?.taken.length) picking = { item, start: true }
       else void start(item)
     } else if (plan.kind === 'move') {
-      void doing.run(async () => {
+      void doing.inTurn([id, plan], async () => {
         await app.ask({ type: 'moveItem', id, stage: plan.stage, before: plan.before })
         told = t.board.moved(item.title, t.board.columns[plan.stage])
       })
@@ -124,7 +124,7 @@
     if (!asked) return
     const agent = bot?.name ?? (asked.item.agentId === undefined ? undefined : 'none')
     if (asked.start) void start(asked.item, agent)
-    else if (agent !== undefined) void doing.run(() => app.ask({ type: 'saveItem', item: { id: asked.item.id, agent, version: asked.item.version } }))
+    else if (agent !== undefined) void doing.inTurn([asked.item.id, agent], () => app.ask({ type: 'saveItem', item: { id: asked.item.id, agent, version: asked.item.version } }))
   }
 
   function begin(title: string) {
@@ -253,7 +253,7 @@
     onconfirm={() => {
       const id = removing!.id
       removing = undefined
-      void doing.run(() => app.ask({ type: 'removeItem', id }))
+      void doing.inTurn(id, () => app.ask({ type: 'removeItem', id }))
     }}
     oncancel={() => (removing = undefined)}
   />

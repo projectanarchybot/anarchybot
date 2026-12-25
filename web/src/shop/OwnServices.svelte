@@ -38,7 +38,7 @@
   }
 
   const turn = ({ id, name, address }: Connector, on: boolean) =>
-    void asking.run(() => app.change({ type: 'putConnector', id, name, address, on }))
+    void asking.inTurn([id, on], () => app.change({ type: 'putConnector', id, name, address, on }))
 </script>
 
 <section class="flex flex-col gap-3 rounded-[22px] border border-line bg-card p-4.5" aria-label={s.own}>

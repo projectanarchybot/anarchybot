@@ -88,7 +88,7 @@
       <Select
         look="chip"
         value={String(app.workspace?.largestFile ?? LARGEST_FILE)}
-        onchoose={(chosen) => void asking.run(() => app.ask({ type: 'setLargestFile', bytes: Number(chosen) }))}
+        onchoose={(chosen) => void asking.inTurn(chosen, () => app.ask({ type: 'setLargestFile', bytes: Number(chosen) }))}
       >
         {#each CHOICES as bytes (bytes)}<option value={String(bytes)}>{fileSize(bytes)}</option>{/each}
       </Select>

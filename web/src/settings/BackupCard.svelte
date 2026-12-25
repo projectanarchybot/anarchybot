@@ -49,7 +49,7 @@
       title={t.preparing.care.copy.name}
       help={t.preparing.care.copy.help}
       on={backup.daily}
-      set={(on) => void asking.run(() => app.change({ type: 'setDailyBackup', on }))}
+      set={(on) => void asking.inTurn(on, () => app.change({ type: 'setDailyBackup', on }))}
     />
   </ul>
   <div class="flex flex-wrap gap-1">

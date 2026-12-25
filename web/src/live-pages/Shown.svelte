@@ -31,7 +31,7 @@
 
   let acting = $state.raw<Extract<BlockBody, { kind: 'button' }>>()
 
-  const tell = (question: Question) => void doing.run(() => app.ask(question))
+  const tell = (question: Question) => void doing.inTurn(question, () => app.ask(question))
   const tick = (block: Block, item: number, checked: boolean) => tell({ type: 'tickPage', id, block: block.id, item, done: checked })
 </script>
 
