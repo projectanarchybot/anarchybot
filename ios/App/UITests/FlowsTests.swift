@@ -133,6 +133,10 @@ final class FlowsTests: XCTestCase {
 
     private func say(_ words: String) {
         write(words, in: "ask")
+        // A slow simulator goes on writing after it says that it wrote.
+        let whole = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", words), object: element("ask"))
+        wait(for: [whole], timeout: 3 * patience)
         tap(element("send"))
     }
 
