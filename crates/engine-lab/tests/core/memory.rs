@@ -191,3 +191,133 @@ async fn what_is_kept_is_told_without_restarting_what_already_runs() -> Result<(
     }
     Ok(())
 }
+
+/// The text of a page as it is kept, seen once nothing is hidden any more.
+async fn as_kept(team: &Team, id: PageId) -> Result<String> {
+    let core = &team.core;
+    core.set_hidden_word(PersonId::owner(), "abacaxi", false)
+        .await?;
+    Ok(core.memory_page(team.project_id.clone(), id).await?.text)
+}
+
+/// A team that hides a word, with a page that has it.
+async fn hiding_on_a_page(autonomy: Autonomy) -> Result<(Team, AgentId, PageId)> {
+    let team = Team::start(fake(), 4).await?;
+    let nina = team
+        .agent_with("Nina", Engine::Claude, |profile| {
+            profile.autonomy = autonomy
+        })
+        .await?;
+    let draft = page("Banco", "Senha do banco: abacaxi.\nTrocar em maio.");
+    let id = draft.id.clone();
+    save(&team, draft).await?;
+    team.core
+        .set_hidden_word(PersonId::owner(), "abacaxi", true)
+        .await?;
+    Ok((team, nina, id))
+}
+
+fn rewrite(id: &PageId, text: &str) -> PageDraft {
+    PageDraft {
+        id: id.clone(),
+        version: 1,
+        ..page("Banco", text)
+    }
+}
+
+#[tokio::test]
+async fn a_person_who_saves_a_page_read_with_a_mask_keeps_the_word_under_it() -> Result<()> {
+    let (team, _, id) = hiding_on_a_page(Autonomy::Ask).await?;
+
+    let lost = save(&team, rewrite(&id, "Outra coisa: ••••")).await;
+    assert!(lost.is_err(), "a mask was written over the word");
+    save(
+        &team,
+        rewrite(&id, "Senha do banco: ••••.\nTrocar em junho."),
+    )
+    .await?;
+
+    let kept = as_kept(&team, id).await?;
+    assert_eq!(kept, "Senha do banco: abacaxi.\nTrocar em junho.");
+    Ok(())
+}
+
+/// A bot that sends its own rewrite of that page, as it read it.
+async fn rewritten_by_a_bot(autonomy: Autonomy) -> Result<(Team, PageId)> {
+    let (team, nina, id) = hiding_on_a_page(autonomy).await?;
+    let text = "Senha do banco: ••••.\nTrocar em junho.";
+    let say = propose(json!({"title": "Banco", "text": text, "version": 1}));
+    converse_and_wait(&team, &nina, &say).await?;
+    Ok((team, id))
+}
+
+#[tokio::test]
+async fn a_bot_that_rewrites_a_page_it_read_with_a_mask_keeps_the_word_under_it() -> Result<()> {
+    let (team, id) = rewritten_by_a_bot(Autonomy::Act).await?;
+
+    let kept = as_kept(&team, id).await?;
+    assert_eq!(kept, "Senha do banco: abacaxi.\nTrocar em junho.");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_proposal_answered_with_a_text_read_with_a_mask_keeps_the_word_under_it() -> Result<()> {
+    let (team, id) = rewritten_by_a_bot(Autonomy::Ask).await?;
+    let proposal = waiting(&team).await?.pop().context("nothing waits")?;
+
+    let answer = ProposalAnswer {
+        project_id: team.project_id.clone(),
+        id: proposal.id,
+        keep: true,
+        text: Some("Senha do banco: ••••.\nTrocar em julho.".to_owned()),
+        everyone: false,
+    };
+    team.core.answer_proposal(owner(), answer).await?;
+
+    let kept = as_kept(&team, id).await?;
+    assert_eq!(kept, "Senha do banco: abacaxi.\nTrocar em julho.");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_memory_corrected_elsewhere_keeps_the_word_under_its_mask() -> Result<()> {
+    let (team, nina, _) = hiding_on_a_page(Autonomy::Act).await?;
+    let say = propose(json!({"text": "A senha é abacaxi."}));
+    converse_and_wait(&team, &nina, &say).await?;
+    let core = &team.core;
+    let fact = core
+        .facts(owner(), false, 0)
+        .await?
+        .pop()
+        .context("no fact")?;
+    assert_eq!(fact.text, "A senha é ••••.");
+
+    let corrected = "A senha é ••••. Trocar em maio.";
+    core.correct_fact(owner(), fact.id, corrected, None, None)
+        .await?;
+
+    core.set_hidden_word(PersonId::owner(), "abacaxi", false)
+        .await?;
+    let fact = core
+        .facts(owner(), false, 0)
+        .await?
+        .pop()
+        .context("no fact")?;
+    assert_eq!(fact.text, "A senha é abacaxi. Trocar em maio.");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_bot_writes_no_mask_into_what_is_kept() -> Result<()> {
+    let (team, nina, _) = hiding_on_a_page(Autonomy::Act).await?;
+    let say = format!(
+        "tool things_put {}",
+        json!({"kind": "note", "title": "Senha do banco: ••••"})
+    );
+
+    let id = converse_and_wait(&team, &nina, &say).await?;
+
+    let answer = last_text(&team, &id).await?;
+    assert!(answer.starts_with("error: Nothing was written"), "{answer}");
+    Ok(())
+}

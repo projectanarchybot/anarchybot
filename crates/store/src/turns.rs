@@ -49,6 +49,7 @@ impl Store {
         of_one: u32,
         codex_models: Option<Vec<String>>,
     ) -> Result<Option<Next>, StoreError> {
+        let mask = self.mask();
         let change = move |connection: &Connection| {
             // What a teammate waits for starts beside it, but never beside who is speaking. What
             // was left to be done beside a talk starts at once, and so does a step of a flow beside
@@ -124,6 +125,7 @@ impl Store {
                 turn.joined =
                     together::begin_joined(connection, &turn, at, codex_models.as_deref())?;
             }
+            mask.turn(&mut turn);
             Ok(Some(Next::Started(Box::new(turn))))
         };
         self.writer.write(change).await
@@ -205,6 +207,7 @@ impl Store {
         &self,
         turn: TurnId,
     ) -> Result<(Vec<Line>, Option<Recalled>), StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
             let sql = "SELECT conversation_id, agent_id, seen FROM turns WHERE id = ?1";
             let (conversation_id, agent_id, seen) = connection
@@ -213,13 +216,10 @@ impl Store {
                 .optional()?
                 .ok_or(StoreError::NotFound("turn"))?;
             let asker = asker::now(connection, turn)?;
-            Ok(resting::from_the_start(
-                connection,
-                &conversation_id,
-                &agent_id,
-                &asker,
-                seen,
-            )?)
+            let (mut news, recalled) =
+                resting::from_the_start(connection, &conversation_id, &agent_id, &asker, seen)?;
+            mask.lines(&mut news);
+            Ok((news, recalled))
         })
         .await
     }

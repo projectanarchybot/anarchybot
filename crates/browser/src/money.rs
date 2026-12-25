@@ -19,6 +19,20 @@ pub(crate) fn amount_of(texts: &[String]) -> Option<String> {
     found.map(|(shown, _, _)| shown)
 }
 
+/// The currency and the cents of an amount as [`amount_of`] writes it, `None` when it names no
+/// single sum.
+#[must_use]
+pub fn money_of(shown: &str) -> Option<(&'static str, u64)> {
+    let [(_, mark, cents)] = <[_; 1]>::try_from(sums(shown)).ok()?;
+    let currency = match mark {
+        "R$" => "BRL",
+        "€" => "EUR",
+        "£" => "GBP",
+        _ => "USD",
+    };
+    Some((currency, cents))
+}
+
 /// Every sum in a text: as written, its currency and its value in cents.
 fn sums(text: &str) -> Vec<(String, &'static str, u64)> {
     let mut found = Vec::new();
@@ -103,5 +117,14 @@ mod tests {
         assert_eq!(read(&["Total R$ 84,90", "Total R$ 184,90"]), None);
         assert_eq!(read(&["Total: 12x de R$ 7,08 ou R$ 84,90"]), None);
         assert_eq!(read(&["Total de itens: 3", "Pagar"]), None);
+    }
+
+    #[test]
+    fn a_sum_is_told_in_its_currency_and_cents() {
+        assert_eq!(money_of("R$ 1.234,50"), Some(("BRL", 123_450)));
+        assert_eq!(money_of("US$ 12.00"), Some(("USD", 1_200)));
+        assert_eq!(money_of("84,90 €"), Some(("EUR", 8_490)));
+        assert_eq!(money_of("£3"), Some(("GBP", 300)));
+        assert_eq!(money_of("R$ 1,00 ou R$ 2,00"), None);
     }
 }

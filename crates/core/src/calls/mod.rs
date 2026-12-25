@@ -17,7 +17,7 @@ use std::{
 
 pub(crate) use beside::{Aside, Beside};
 
-use anarchy_engine::ToolCall;
+use anarchy_engine::{OfferedTool, ToolCall};
 use anarchy_store::{
     AgentId, Answer, ApprovalId, BrowserId, CallId, CallStart, ConversationId, May, MessageId,
     Named, PersonId, StoreError,
@@ -30,6 +30,22 @@ use crate::{Core, CoreError, Inner, log, now};
 
 /// News and commands that may wait, each way.
 const WAITING: usize = 256;
+
+/// The tool by which a bot ends the call it is on.
+pub(crate) const END_CALL: &str = "call_end";
+
+/// Offered to every bot where there is a voice, on a call or not, so that a session never restarts
+/// over it.
+pub(crate) fn end_call_tool() -> OfferedTool {
+    OfferedTool::new(
+        END_CALL,
+        "Ends the live call, once your answer has been heard. Only when the person on the call \
+         clearly says goodbye or asks you to hang up. A goodbye they want passed on to somebody \
+         else, or one they only talk about, is not that.",
+        &[],
+        &[],
+    )
+}
 
 /// The times a call works with.
 #[derive(Debug, Clone, Copy)]
@@ -204,6 +220,8 @@ struct Live {
     shown: Option<Arc<[u8]>>,
     /// The person spoke and the answer to it has not looked yet.
     unseen: bool,
+    /// The bot said goodbye: the call ends once that is heard.
+    leaving: bool,
 }
 
 impl Inner {
@@ -344,12 +362,46 @@ impl Calls {
             a few short sentences, made to be heard. Leave lists, tables, code and addresses for \
             the end: what comes from the first of them on is shown on the screen, not read."
                 .to_owned();
+        // Who leads a meeting is the only one who ends it.
+        if call.agent_id == *agent_id {
+            note.push_str(
+                " If the person says goodbye or asks to hang up, say a short goodbye and use \
+                 call_end in the same answer.",
+            );
+        }
         if let Some(heard) = call.interrupted.take() {
             note.push_str(" The person spoke over your last answer, having heard it up to: \"");
             note.push_str(&heard);
             note.push('"');
         }
         Some(note)
+    }
+
+    /// Marks the call this bot is heard in to end once its answer is, or says why it cannot.
+    pub(crate) fn goodbye(
+        &self,
+        conversation_id: &ConversationId,
+        agent_id: &AgentId,
+    ) -> Result<(), &'static str> {
+        let mut live = lock(&self.live);
+        let call = heard_by(&mut live, conversation_id, agent_id)
+            .ok_or("The person is not on a call with you.")?;
+        if call.agent_id != *agent_id {
+            return Err("Only who leads the meeting ends it.");
+        }
+        call.leaving = true;
+        Ok(())
+    }
+
+    fn leaving(&self, id: &CallId) -> bool {
+        lock(&self.live).get(id).is_some_and(|call| call.leaving)
+    }
+
+    /// The person spoke: the call goes on.
+    fn stay(&self, id: &CallId) {
+        if let Some(call) = lock(&self.live).get_mut(id) {
+            call.leaving = false;
+        }
     }
 
     /// Decides, as a request is made, whether a spoken yes may answer it.
@@ -548,6 +600,7 @@ impl Core {
                 conversation_id: conversation_id.clone(),
                 agent_id: agent_id.clone(),
                 meeting: meeting.is_some(),
+                leaving: false,
                 orders,
                 microphone,
                 on_hold: false,

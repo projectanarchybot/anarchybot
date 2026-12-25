@@ -27,7 +27,7 @@
 <AskForm
   {approval}
   refuseLabel={t.requests.no}
-  submitLabel={t.sites.pay(approval.command ?? '')}
+  submitLabel={t.sites.pay(approval.command)}
   written={() => ({ type: 'writePayment', approvalId: approval.id, code })}
 >
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}

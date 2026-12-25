@@ -167,6 +167,7 @@ const pt = {
     noRoom: 'Grande demais para guardar, ou já há coisas demais guardadas.',
     limit: 'O limite do mês acabou.',
     role: 'O seu papel aqui não permite isso.',
+    masked: 'Não salvei: uma palavra escondida se perderia. Deixe cada •••• com o texto em volta.',
     wrongCode: 'Esse código não confere.',
     tooManyTries: 'Muitas tentativas. Espere alguns minutos.',
     codeShown: 'O código atual foi criado pelo navegador. Reinicie o programa e use o que aparecer na janela dele.',

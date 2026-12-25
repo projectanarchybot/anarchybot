@@ -687,6 +687,28 @@ function siteScreens(): Screen[] {
         await expect(page.getByRole('button', { name: 'Trazer 3' })).toBeVisible()
       },
     },
+    {
+      name: 'senhas-cartao',
+      path: `${settings}/dados`,
+      prepare: async (page) => {
+        await page.getByRole('button', { name: /^Cartão final 4021/ }).click()
+        await expect(page.getByRole('dialog', { name: 'Cartão' }).getByLabel('Teto por dia')).toBeVisible()
+      },
+    },
+    {
+      name: 'senhas-palavras',
+      path: `${settings}/dados`,
+      prepare: async (page) => {
+        await page.getByRole('button', { name: /^Palavras escondidas/ }).click()
+        const form = page.getByRole('dialog', { name: 'Palavras escondidas' })
+        for (const word of ['abacaxi', 'goiaba']) {
+          await form.getByLabel(/^Palavra para esconder/).fill(word)
+          await form.getByRole('button', { name: 'Esconder' }).click()
+          await expect(form.getByLabel(/^Palavra para esconder/)).toHaveValue('')
+        }
+        await expect(form.getByRole('listitem')).toHaveCount(2)
+      },
+    },
     { name: 'senhas-entrar', path: '/?scene=sites#/conversa/luz', prepare: signing },
     { name: 'senhas-pagar', path: '/?scene=sites#/conversa/petshop', prepare: (page) => expect(page.getByText('Cartão final 4021')).toBeVisible() },
     { name: 'senhas-inicio', path: '/?scene=sites', prepare: (page) => expect(page.getByLabel('Código de trás do cartão')).toBeVisible() },

@@ -12,8 +12,8 @@ use std::{
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{
     Agent, AgentId, AnswerSource, Autonomy, ConversationId, FactSubject, Item, ItemFilter, ItemId,
-    Kept, KeptNote, Learned, NewNote, Origin, PIN_ROOM, PersonId, ProjectId, ProposedPage, Sight,
-    SourceKind, StoreError, TurnId, Within, plain,
+    Kept, KeptNote, Learned, Mask, NewNote, Origin, PIN_ROOM, PersonId, ProjectId, ProposedPage,
+    Sight, SourceKind, StoreError, TurnId, Within, plain,
 };
 use jiff::tz::TimeZone;
 use serde::Deserialize;
@@ -270,6 +270,11 @@ impl Desk {
         }
     }
 
+    /// The words hidden, which nothing remembered brings back.
+    pub(crate) fn mask(&self) -> Arc<Mask> {
+        self.inner.store.mask()
+    }
+
     pub(crate) async fn run(&self, request: MemoryRequest) -> ToolReply {
         let done = match request {
             MemoryRequest::Search { query, past: false } => self.search(&query).await,
@@ -300,6 +305,9 @@ impl Desk {
         };
         match done {
             Err(CoreError::Store(StoreError::Changed)) => ToolReply::failed(CHANGED),
+            Err(CoreError::Store(error @ StoreError::Masked)) => {
+                ToolReply::failed(format!("Nothing was written: {error}."))
+            }
             done => own_reply(done, "an agent could not use the memory", FAILED),
         }
     }

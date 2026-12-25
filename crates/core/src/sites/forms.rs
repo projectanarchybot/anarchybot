@@ -7,7 +7,7 @@ use anarchy_store::{
     StoreError,
 };
 
-use super::{check_password, password_id, user_of};
+use super::{cents_in, check_password, password_id, user_of};
 use crate::{Core, CoreError, Inner, vault::Secret};
 
 const GONE: &str = "this request is no longer waiting";
@@ -188,8 +188,9 @@ impl Core {
     ///
     /// # Errors
     ///
-    /// Fails when the request is not theirs to answer, the page no longer asks for the amount
-    /// they saw, or nothing could be written: the request then goes on waiting.
+    /// Fails when the request is not theirs to answer, the purchase would pass a ceiling of the
+    /// card, the page no longer asks for the amount they saw, or nothing could be written: the
+    /// request then goes on waiting.
     pub async fn pay(
         &self,
         id: ApprovalId,
@@ -206,7 +207,18 @@ impl Core {
             .card_of(form.person.clone())
             .await?
             .ok_or(CoreError::Invalid("there is no card kept"))?;
-        let amount = form.asked.approval.command.as_deref().unwrap_or_default();
+        let amount = form.asked.approval.command.as_deref();
+        let day = inner.paying_day(form.person.clone()).await?;
+        // Counted before it is written, so that two said yes to at once never pass together.
+        let cents = cents_in(&card.ceilings.currency, amount);
+        let counted = inner
+            .store
+            .count_payment(form.person.clone(), id.clone(), day, cents);
+        if counted.await?.is_some() {
+            return Err(CoreError::Invalid(
+                "this purchase is over the ceiling of the card",
+            ));
+        }
         let fill = Fill::Card {
             number: number.expose(),
             holder: &card.holder,
@@ -214,7 +226,10 @@ impl Core {
             code: digits,
             amount,
         };
-        inner.write_form(&form, fill).await?;
+        if let Err(error) = inner.write_form(&form, fill).await {
+            inner.store.uncount_payment(id).await?;
+            return Err(error);
+        }
         inner.settle_request(id, Answer::Once, by).await
     }
 }

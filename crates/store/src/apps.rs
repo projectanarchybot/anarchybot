@@ -175,6 +175,7 @@ impl Store {
     ///
     /// Fails when the key asked nothing with this number.
     pub async fn app_answer(&self, key: String, number: i64) -> Result<AppAnswer, StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
             let sql = "SELECT a.refused, t.state, m.text FROM app_asks a
                 LEFT JOIN turns t ON t.id =
@@ -193,7 +194,7 @@ impl Store {
                 Some("queued" | "running") => AppAnswer::Working,
                 // It tried what it may not: nothing it says of that is taken for done.
                 _ if refused => AppAnswer::Refused,
-                Some("done") => AppAnswer::Done(text),
+                Some("done") => AppAnswer::Done(mask.apply(&text).into_owned()),
                 _ => AppAnswer::Failed,
             })
         })

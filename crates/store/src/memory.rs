@@ -105,8 +105,14 @@ impl Store {
         origin: Origin,
         at: i64,
     ) -> Result<(), StoreError> {
-        let change =
-            move |connection: &Connection| write_page(connection, &project_id, &draft, &origin, at);
+        let mask = self.mask();
+        let change = move |connection: &Connection| {
+            let mut draft = draft;
+            // Of another version nothing is put back: writing it is refused as changed.
+            let before = text_at(connection, &draft.id, Some(draft.version))?;
+            draft.text = mask.unmask(before.as_deref().as_slice(), draft.text)?;
+            write_page(connection, &project_id, &draft, &origin, at)
+        };
         self.writer.write(change).await
     }
 
@@ -276,6 +282,19 @@ impl Store {
 
 /// Saves a page, keeping what it was before. Saving what it already is changes nothing, so that
 /// sending a change again after a lost answer is harmless.
+/// The text a page has now, when it is at `version`, or whatever its version.
+pub(crate) fn text_at(
+    connection: &Connection,
+    id: &PageId,
+    version: Option<u32>,
+) -> rusqlite::Result<Option<String>> {
+    let sql = "SELECT text FROM memory_pages WHERE id = ?1 AND version = ifnull(?2, version)";
+    connection
+        .prepare_cached(sql)?
+        .query_row(params![id, version], |row| row.get(0))
+        .optional()
+}
+
 pub(crate) fn write_page(
     connection: &Connection,
     project_id: &ProjectId,

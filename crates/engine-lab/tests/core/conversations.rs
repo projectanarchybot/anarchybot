@@ -133,3 +133,41 @@ async fn who_leaves_the_line_gives_nothing_back_and_a_larger_pace_lets_the_next_
     assert!(team.core.set_pace(none).await.is_err());
     Ok(())
 }
+
+#[tokio::test]
+async fn a_hidden_word_never_shows_in_what_a_bot_says() -> Result<()> {
+    let team = Team::start(fake(), 4).await?;
+    let nina = team.agent("Nina", Engine::Claude).await?;
+    let person = PersonId::owner();
+    team.core
+        .set_hidden_word(person.clone(), "Abacaxi", true)
+        .await?;
+    let mut events = team.core.watch();
+
+    let conversation = team
+        .converse(&[&nina], "echo A senha é abacaxi mesmo.")
+        .await?;
+
+    let mut told = String::new();
+    let answered = |event: &Event| {
+        match event {
+            Event::Message { message, .. } if message.agent_id.is_some() => {
+                told.push_str(&message.text);
+            }
+            Event::Text { text, .. } => told.push_str(text),
+            _ => {}
+        }
+        matches!(event, Event::Closed { .. })
+    };
+    events_until(&mut events, answered).await?;
+    assert_eq!(told, "A senha é •••• mesmo.");
+    assert_eq!(last_text(&team, &conversation).await?, told);
+    // What the person wrote stays theirs.
+    let written = messages(&team, &conversation).await?;
+    assert!(written.iter().any(|one| one.text.contains("abacaxi")));
+
+    team.core.set_hidden_word(person, "abacaxi", false).await?;
+    let shown = last_text(&team, &conversation).await?;
+    assert_eq!(shown, "A senha é abacaxi mesmo.");
+    Ok(())
+}

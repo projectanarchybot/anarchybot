@@ -54,12 +54,14 @@ impl Store {
         project_id: ProjectId,
         person: PersonId,
     ) -> Result<Vec<ConversationSummary>, StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
             Ok(conversations::summaries(
                 connection,
                 &project_id,
                 Some(&person),
                 Some(&person),
+                &mask,
             )?)
         })
         .await

@@ -518,6 +518,17 @@ pub(crate) enum Command {
         expiry: String,
     },
     RemoveCard,
+    /// The most a purchase with the card kept, and all of a day, may be: in cents, absent for none.
+    SetCardCeilings {
+        currency: String,
+        each_limit: Option<i64>,
+        day_limit: Option<i64>,
+    },
+    /// Hides a word from all that is shown, or shows it again.
+    SetHiddenWord {
+        word: String,
+        hide: bool,
+    },
     PutPersonalData {
         data: PersonalData,
     },
@@ -1618,6 +1629,8 @@ pub(crate) enum Reason {
     Limit,
     Changed,
     NoRoom,
+    /// Saving would write the mask of a hidden word over the word.
+    Masked,
     Server,
     WrongCode,
     TooManyTries,

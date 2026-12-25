@@ -133,6 +133,36 @@ test('the details and the card of the person are written, and the card forgotten
   await expect(data).toContainText('Cartão final 1111')
 })
 
+test('the ceilings of a card kept are set without typing its number again', async ({ page }) => {
+  await openSettings(page, 'dados')
+  const data = card(page, 'Seus dados')
+  const kept = data.getByRole('button', { name: /^Cartão final 4021/ })
+  await kept.click()
+  const form = dialog(page, 'Cartão')
+  await form.getByLabel('Teto por compra').fill('150,00')
+  await keep(form)
+  await expect(form).toHaveCount(0)
+
+  await kept.click()
+  await expect(form.getByLabel('Teto por compra')).toHaveValue('150,00')
+  await expect(form.getByLabel('Teto por dia')).toHaveValue('')
+})
+
+test('a hidden word is listed covered, shown when asked and taken off the list', async ({ page }) => {
+  await openSettings(page, 'dados')
+  await card(page, 'Seus dados').getByRole('button', { name: /^Palavras escondidas/ }).click()
+  const form = dialog(page, 'Palavras escondidas')
+  await form.getByLabel(/^Palavra para esconder/).fill('abacaxi')
+  await form.getByRole('button', { name: 'Esconder' }).click()
+  await expect(form.getByRole('listitem')).toContainText('••••')
+  await expect(form).not.toContainText('abacaxi')
+
+  await form.getByRole('button', { name: 'Mostrar' }).click()
+  await expect(form.getByRole('listitem')).toContainText('abacaxi')
+  await form.getByRole('button', { name: 'Tirar' }).click()
+  await expect(form.getByRole('listitem')).toHaveCount(0)
+})
+
 test('what is written to sign in goes to the site, not to the conversation', async ({ page }) => {
   await page.goto('/?scene=sites#/conversa/luz')
   const asking = card(page, 'Entrar em luz.exemplo.com')

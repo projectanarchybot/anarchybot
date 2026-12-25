@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ApprovalId, PersonId, Sealed, SitePasswordId, Store, StoreError,
+    AgentId, ApprovalId, Ceilings, PersonId, Sealed, SitePasswordId, Store, StoreError,
     secrets::{grant, granted_to},
 };
 
@@ -66,6 +66,8 @@ pub struct CardKept {
     /// As MM/YY.
     pub expiry: String,
     pub tail: String,
+    #[serde(flatten)]
+    pub ceilings: Ceilings,
 }
 
 /// The plain details of a person, put into forms.
@@ -402,13 +404,19 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn card(&self, owner: PersonId) -> Result<Option<(CardKept, Sealed)>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT holder, expiry, tail, nonce, value FROM cards WHERE owner = ?1";
+            let sql = "SELECT holder, expiry, tail, nonce, value, currency, each_limit, day_limit
+                FROM cards WHERE owner = ?1";
             let mut query = connection.prepare_cached(sql)?;
             let found = query.query_row([&owner], |row| {
                 let card = CardKept {
                     holder: row.get(0)?,
                     expiry: row.get(1)?,
                     tail: row.get(2)?,
+                    ceilings: Ceilings {
+                        currency: row.get(5)?,
+                        each_limit: row.get(6)?,
+                        day_limit: row.get(7)?,
+                    },
                 };
                 let sealed = Sealed {
                     nonce: row.get(3)?,
@@ -437,8 +445,10 @@ impl Store {
                 connection.execute("DELETE FROM cards WHERE owner = ?1", [&owner])?;
                 return Ok(());
             };
-            let sql = "INSERT OR REPLACE INTO cards (owner, holder, expiry, tail, nonce, value)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+            // A card put in place of another keeps the ceilings the person set.
+            let sql = "INSERT INTO cards (owner, holder, expiry, tail, nonce, value)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (owner) DO UPDATE
+                SET holder = ?2, expiry = ?3, tail = ?4, nonce = ?5, value = ?6";
             let row = params![
                 owner,
                 card.holder,

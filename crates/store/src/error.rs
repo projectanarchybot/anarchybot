@@ -32,6 +32,9 @@ pub enum StoreError {
     /// Another change arrived first, and nothing was overwritten.
     #[error("it was changed meanwhile")]
     Changed,
+    /// A text read with words hidden, saved in a way that does not tell which word each mask is.
+    #[error("a hidden word would be lost: leave each •••• with the words around it")]
+    Masked,
     /// A change that does not make sense, said in words whoever asked can act on.
     #[error("{0}")]
     Refused(String),

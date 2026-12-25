@@ -73,6 +73,8 @@ pub(crate) async fn hear(
 #[derive(Deserialize)]
 pub(crate) struct Spoken {
     language: SpokenLanguage,
+    /// What is selected of the message, to be read alone.
+    piece: Option<String>,
 }
 
 /// Raw samples: 16 bits, one channel, at the rate named in the type.
@@ -82,7 +84,8 @@ pub(crate) async fn speak(
     Path(id): Path<MessageId>,
     Query(spoken): Query<Spoken>,
 ) -> Response {
-    sounded(app.core.speak(who.person, id, spoken.language).await).await
+    let Spoken { language, piece } = spoken;
+    sounded(app.core.speak(who.person, id, language, piece).await).await
 }
 
 /// The same, of the sample of one voice of the list. Any other name is refused.

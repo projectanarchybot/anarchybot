@@ -5,8 +5,8 @@ use serde::de::DeserializeOwned;
 
 use crate::{
     AgentId, AnswerTimes, Attachment, Chosen, Conversation, ConversationId, ConversationSummary,
-    Engine, Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Sight, Store,
-    StoreError, SwitchWhy, Switched, TurnId, Voice, Why,
+    Engine, HiddenStream, LONGEST_HIDDEN, Mask, Message, MessageId, NewMessage, News, Page,
+    PersonId, ProjectId, Sight, Store, StoreError, SwitchWhy, Switched, TurnId, Voice, Why,
     access::{owner_of_new, seen},
     approvals, attachments, board, conversing,
     items::json,
@@ -16,6 +16,8 @@ use crate::{
 
 /// How much of the last message a summary carries.
 const PREVIEW_CHARS: u32 = 160;
+/// A little further is read, so that no hidden word is cut in half before it is looked for.
+const READ_CHARS: u32 = PREVIEW_CHARS + LONGEST_HIDDEN as u32;
 
 /// What has to be ended outside the database when a conversation goes.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -66,15 +68,22 @@ impl Store {
         &self,
         id: MessageId,
     ) -> Result<(ConversationId, String, Voice), StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
             // Of a bot, its voice; of anyone else, the usual one.
-            let sql = "SELECT m.conversation_id, m.text, ifnull(a.voice, 'eve')
+            let sql = "SELECT m.conversation_id, m.text, ifnull(a.voice, 'eve'), a.id IS NOT NULL
                 FROM messages m LEFT JOIN agents a ON a.id = m.agent_id WHERE m.id = ?1";
-            connection
+            let found = connection
                 .prepare_cached(sql)?
-                .query_row([&id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-                .optional()?
-                .ok_or(StoreError::NotFound("message"))
+                .query_row([&id], |row| {
+                    let mut text: String = row.get(1)?;
+                    if row.get(3)? {
+                        mask.hide(&mut text);
+                    }
+                    Ok((row.get(0)?, text, row.get(2)?))
+                })
+                .optional()?;
+            found.ok_or(StoreError::NotFound("message"))
         })
         .await
     }
@@ -205,8 +214,17 @@ impl Store {
         project_id: ProjectId,
         sight: Sight,
     ) -> Result<Vec<ConversationSummary>, StoreError> {
-        self.read(move |connection| Ok(summaries(connection, &project_id, None, sight.as_ref())?))
-            .await
+        let mask = self.mask();
+        self.read(move |connection| {
+            Ok(summaries(
+                connection,
+                &project_id,
+                None,
+                sight.as_ref(),
+                &mask,
+            )?)
+        })
+        .await
     }
 
     /// # Errors
@@ -247,6 +265,7 @@ impl Store {
         through: Option<MessageId>,
         limit: u32,
     ) -> Result<Page, StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
             let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq, m.routine,
                     m.answered_by, m.answered_why, m.read_by, m.switched_to, m.switched_why,
@@ -323,6 +342,13 @@ impl Store {
                 });
             }
             messages.reverse();
+            for message in &mut messages {
+                // One still being written may end in half of a word: it comes with the rest.
+                if message.open && !mask.is_empty() {
+                    message.text = HiddenStream::default().push(&mask, &message.text);
+                }
+                mask.message(message);
+            }
             Ok(Page {
                 messages,
                 has_older,
@@ -449,6 +475,7 @@ pub(crate) fn summaries(
     project_id: &ProjectId,
     unkept_of: Option<&PersonId>,
     sight: Option<&PersonId>,
+    mask: &Mask,
 ) -> rusqlite::Result<Vec<ConversationSummary>> {
     let seen = seen("c", 4);
     let sql = format!(
@@ -465,16 +492,25 @@ pub(crate) fn summaries(
         ORDER BY c.updated_at DESC, c.rowid DESC"
     );
     let mut query = connection.prepare_cached(&sql)?;
-    let mut rows = query.query(params![project_id, PREVIEW_CHARS, unkept_of, sight])?;
+    let mut rows = query.query(params![project_id, READ_CHARS, unkept_of, sight])?;
     let mut summaries: Vec<ConversationSummary> = Vec::new();
     // Where the oldest conversation of each agent on its own is, and how old.
     let mut firsts: HashMap<AgentId, (i64, usize)> = HashMap::new();
     while let Some(row) = rows.next()? {
         let id = row.get(0)?;
-        let author = row.get(3)?;
+        let author: Option<AgentId> = row.get(3)?;
+        let latest = row.get::<_, Option<String>>(4)?.map(|mut text| {
+            if author.is_some() {
+                mask.hide(&mut text);
+            }
+            if let Some((cut, _)) = text.char_indices().nth(PREVIEW_CHARS as usize) {
+                text.truncate(cut);
+            }
+            (author, text)
+        });
         summaries.push(ConversationSummary {
             waiting: row.get(5)?,
-            latest: row.get::<_, Option<String>>(4)?.map(|text| (author, text)),
+            latest,
             updated_at: row.get(2)?,
             folder_id: row.get(6)?,
             first: false,

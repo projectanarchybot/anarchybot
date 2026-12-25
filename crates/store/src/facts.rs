@@ -80,6 +80,7 @@ impl Store {
         archived: bool,
         page: u32,
     ) -> Result<Vec<Fact>, StoreError> {
+        let mask = self.mask();
         self.read(move |connection| {
             let mine = access::seen("n", 1);
             let sql = format!(
@@ -94,10 +95,16 @@ impl Store {
                 ORDER BY n.subject, n.at DESC, n.seq DESC LIMIT ?3 OFFSET ?4"
             );
             let offset = page.saturating_mul(PAGE);
-            let facts = connection
+            let mut facts: Vec<Fact> = connection
                 .prepare_cached(&sql)?
                 .query_map(params![sight, archived, PAGE, offset], read_fact)?
                 .collect::<rusqlite::Result<_>>()?;
+            for fact in &mut facts {
+                mask.hide(&mut fact.text);
+                if let Some(former) = &mut fact.former {
+                    mask.hide(&mut former.text);
+                }
+            }
             Ok(facts)
         })
         .await
@@ -118,8 +125,10 @@ impl Store {
         until: Option<String>,
         at: i64,
     ) -> Result<(), StoreError> {
+        let mask = self.mask();
         let change = move |connection: &Connection| {
             let current = seen(connection, sight.as_ref(), &id)?;
+            let text = mask.unmask(&[&current.text], text)?;
             if current.text != text {
                 if current.pinned {
                     pin_fits(connection, sight.as_ref(), &id, &text)?;

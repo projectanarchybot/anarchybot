@@ -83,6 +83,7 @@ const LEFT_HERE: &str = "
     UPDATE secrets SET nonce = x'', value = x'', tail = '';
     DELETE FROM site_passwords;
     DELETE FROM cards;
+    DELETE FROM card_spending;
     UPDATE browser_profiles SET nonce = NULL, value = NULL;
     UPDATE providers SET nonce = NULL, value = NULL, tail = '';
     UPDATE connectors SET nonce = NULL, value = NULL;

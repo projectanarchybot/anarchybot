@@ -151,6 +151,8 @@ pub(super) struct Session {
     began: Instant,
     warned: bool,
     fallen: Option<Instant>,
+    /// The goodbye was answered: the call ends once it is heard.
+    leaving: bool,
 }
 
 impl Session {
@@ -199,6 +201,7 @@ impl Session {
             began: Instant::now(),
             warned: false,
             fallen: None,
+            leaving: false,
         }
     }
 
@@ -250,7 +253,10 @@ impl Session {
             }
             self.pace().await;
             self.say_at_silence();
-            if self.sitting.as_ref().is_some_and(|sitting| sitting.over) && !self.busy() {
+            let said_goodbye = self.leaving && self.queued == 0 && !self.sounding;
+            if said_goodbye
+                || self.sitting.as_ref().is_some_and(|sitting| sitting.over) && !self.busy()
+            {
                 break CallEnd::HungUp;
             }
         };
@@ -446,6 +452,9 @@ impl Session {
     }
 
     async fn hear(&mut self, heard: Heard) {
+        // Whatever is said before it hangs up keeps the call.
+        self.leaving = false;
+        self.inner.calls.stay(&self.id);
         self.asking = None;
         self.quiet_since = Instant::now();
         self.talking = (!matches!(heard, Heard::Said(_))).then(Instant::now);
@@ -625,6 +634,7 @@ impl Session {
                     }
                     self.show(shown).await;
                 }
+                self.leaving = self.inner.calls.leaving(&self.id);
             }
             Event::Closed { message_id, .. } => self.inner.calls.closed(&message_id),
             Event::Approval {

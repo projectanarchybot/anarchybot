@@ -14,8 +14,9 @@ const drawn: Kept = {
     { ...plain, id: 'luz', site: 'https://luz.exemplo.com', user: 'marina', agentIds: ['tobias'] },
     { ...plain, id: 'escola', site: 'https://escola.exemplo.com', user: 'marina', agentIds: [] },
   ],
-  card: { holder: 'Marina', expiry: '08/29', tail: '4021' },
+  card: { holder: 'Marina', expiry: '08/29', tail: '4021', currency: 'BRL' },
   details: { ...none, name: 'Marina', street: 'Rua das Acácias, 120' },
+  hidden: [],
 }
 
 /** The code on the back that makes the demonstration say the amount of the page changed. */
@@ -118,7 +119,7 @@ export class DemoKept {
   #kept: Kept
 
   constructor(isNew: boolean) {
-    this.#kept = isNew ? { sites: [], details: none } : drawn
+    this.#kept = isNew ? { sites: [], details: none, hidden: [] } : drawn
   }
 
   ask(question: KeptQuestion): Kept {
@@ -145,12 +146,22 @@ export class DemoKept {
         break
       case 'putCard': {
         const { holder, expiry, number } = question
-        this.#kept = { ...kept, card: { holder, expiry, tail: number.slice(-4) } }
+        this.#kept = { ...kept, card: { currency: 'BRL', ...kept.card, holder, expiry, tail: number.slice(-4) } }
         break
       }
       case 'removeCard':
         this.#kept = { ...kept, card: undefined }
         break
+      case 'setCardCeilings': {
+        const { currency, eachLimit, dayLimit } = question
+        if (kept.card) this.#kept = { ...kept, card: { ...kept.card, currency, eachLimit, dayLimit } }
+        break
+      }
+      case 'setHiddenWord': {
+        const others = kept.hidden.filter((one) => one !== question.word.toLowerCase())
+        this.#kept = { ...kept, hidden: question.hide ? [...others, question.word.toLowerCase()] : others }
+        break
+      }
       case 'putPersonalData':
         this.#kept = { ...kept, details: question.data }
     }

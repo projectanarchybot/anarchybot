@@ -477,6 +477,7 @@ impl Inner {
                 text,
                 made,
             } => {
+                let text = self.store.mask().apply(&text).into_owned();
                 let agent = self.store.agent(agent_id.clone()).await?;
                 let who = agent.profile.name;
                 answered = self
@@ -593,6 +594,8 @@ impl Inner {
         if quiet {
             return Ok(());
         }
+        let mut notice = notice;
+        self.store.mask().hide(&mut notice.about);
         self.send_notice(&notice, &answered).await
     }
 

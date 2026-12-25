@@ -242,7 +242,7 @@ impl Core {
             .collect())
     }
 
-    /// The sound of a message, made as it is taken.
+    /// The sound of a message, or of the `piece` of it that is selected, made as it is taken.
     ///
     /// # Errors
     ///
@@ -252,9 +252,14 @@ impl Core {
         person: PersonId,
         id: MessageId,
         language: Language,
+        piece: Option<String>,
     ) -> Result<Speech, CoreError> {
-        let (conversation_id, text, voice) = self.inner.store.message_text(id).await?;
+        let (conversation_id, mut text, voice) = self.inner.store.message_text(id).await?;
         self.reach(&person, &conversation_id).await?;
+        // A selection is what the screen shows of the message: never more than the message.
+        if let Some(piece) = piece.filter(|piece| !piece.trim().is_empty()) {
+            text = piece.chars().take(text.chars().count()).collect();
+        }
         self.inner.want_voice_of(&text).await;
         let client = self.inner.voice_client()?;
         Ok(client.speak(text, language, voice.as_str()).await?)

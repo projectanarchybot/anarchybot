@@ -165,6 +165,7 @@ const en: Words = {
     noRoom: 'Too big to keep, or too much is kept already.',
     limit: 'The monthly limit is used up.',
     role: 'Your role here does not allow this.',
+    masked: 'Not saved: a hidden word would be lost. Leave each •••• with the text around it.',
     wrongCode: 'That code is not right.',
     tooManyTries: 'Too many tries. Wait a few minutes.',
     codeShown: 'The current code was made by the browser. Restart the program and use the one in its window.',

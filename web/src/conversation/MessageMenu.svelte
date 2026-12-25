@@ -85,7 +85,7 @@
     ...(app.participates && conversation.title !== ''
       ? [{ ...pinItem(app, conversation, message.id), icon: more.pin }, ...linkItems(conversation.id, message.id, () => (copied = t.kept.linkCopied))]
       : []),
-    ...(listens ? [{ name: t.voice.listen, icon: more.volume, chosen: () => listenTo(app, message.id) }] : []),
+    ...(listens ? [{ name: t.voice.listen, icon: more.volume, chosen: () => listenTo(app, message.id, selected) }] : []),
     // What is not kept leaves nothing behind, so nothing is learned from it.
     ...(app.participates && conversation.title !== '' ? [{ name: t.sharing.learn, icon: 'bookOpen' as const, chosen: () => (learning = true) }] : []),
   ])

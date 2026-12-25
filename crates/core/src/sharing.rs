@@ -417,8 +417,10 @@ impl Core {
         let values = secrets.iter().map(|secret| secret.expose());
         let scrubber = Scrubber::new(values.chain(folders));
         let names = words_of(&names);
+        let mask = store.mask();
         let hide = |text: &mut String| {
             *text = without_words(&without_addresses(&scrubber.scrub(text)), &names);
+            mask.hide(text);
         };
         for bot in bots {
             hide(&mut bot.role);

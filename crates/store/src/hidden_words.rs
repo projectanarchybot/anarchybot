@@ -1,0 +1,546 @@
+//! The words people want hidden. What is kept stays as it was written: the words are taken out of
+//! what is read to be shown, sent or told to a bot.
+
+use std::{
+    borrow::Cow,
+    collections::{BTreeSet, HashSet},
+    ops::Range,
+    sync::{Arc, PoisonError, RwLock},
+};
+
+use rusqlite::{Connection, params};
+
+use crate::{Line, Message, PersonId, StartedTurn, Store, StoreError};
+
+/// What stands where a hidden word was.
+pub const HIDDEN_WORD: &str = "••••";
+/// Shorter words are too common to hide.
+pub const SHORTEST_HIDDEN: usize = 4;
+/// Longer ones are no word.
+pub const LONGEST_HIDDEN: usize = 40;
+/// The words one person may keep.
+pub const MOST_HIDDEN: usize = 100;
+
+/// Whether it can be hidden: one whole word, neither too short nor too long.
+#[must_use]
+pub fn can_hide(word: &str) -> bool {
+    let length = word.chars().count();
+    (SHORTEST_HIDDEN..=LONGEST_HIDDEN).contains(&length) && word.chars().all(char::is_alphanumeric)
+}
+
+/// The words hidden, of everybody of the house: what one hides shows to nobody.
+#[derive(Debug, Default)]
+pub struct Mask {
+    /// In order, so that whether one begins so is found at once, at every piece of a stream.
+    words: BTreeSet<String>,
+    /// The characters of the longest, so that longer runs are passed over at once.
+    longest: usize,
+}
+
+impl Mask {
+    #[must_use]
+    pub fn new(words: impl IntoIterator<Item = String>) -> Self {
+        let words: BTreeSet<String> = words.into_iter().map(|word| word.to_lowercase()).collect();
+        let longest = words.iter().map(|word| word.chars().count()).max();
+        Self {
+            longest: longest.unwrap_or_default(),
+            words,
+        }
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+
+    /// Where each hidden word stands in a text, whole and in any case.
+    fn ranges(&self, text: &str) -> Vec<Range<usize>> {
+        let mut found = Vec::new();
+        if self.is_empty() {
+            return found;
+        }
+        let mut lower = String::new();
+        let mut start = None;
+        let ends = text.char_indices().chain([(text.len(), ' ')]);
+        let mut length = 0;
+        for (at, c) in ends {
+            if c.is_alphanumeric() {
+                if start.is_none() {
+                    start = Some(at);
+                    length = 0;
+                }
+                length += 1;
+                continue;
+            }
+            let Some(from) = start.take() else { continue };
+            if length >= SHORTEST_HIDDEN && length <= self.longest {
+                lower.clear();
+                lower.extend(text[from..at].chars().flat_map(char::to_lowercase));
+                if self.words.contains(&lower) {
+                    found.push(from..at);
+                }
+            }
+        }
+        found
+    }
+
+    /// The text with each hidden word replaced.
+    #[must_use]
+    pub fn apply<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        let found = self.ranges(text);
+        if found.is_empty() {
+            return Cow::Borrowed(text);
+        }
+        let mut hidden = String::with_capacity(text.len());
+        let mut kept = 0;
+        for range in found {
+            hidden.push_str(&text[kept..range.start]);
+            hidden.push_str(HIDDEN_WORD);
+            kept = range.end;
+        }
+        hidden.push_str(&text[kept..]);
+        Cow::Owned(hidden)
+    }
+
+    /// As [`Mask::apply`], in place.
+    pub fn hide(&self, text: &mut String) {
+        if let Cow::Owned(hidden) = self.apply(text) {
+            *text = hidden;
+        }
+    }
+
+    /// Takes the words out of what a bot said in a message, of its steps and of what is quoted.
+    pub fn message(&self, message: &mut Message) {
+        if self.is_empty() {
+            return;
+        }
+        if message.agent_id.is_some() {
+            self.hide(&mut message.text);
+            if let Some(next) = &mut message.next {
+                self.hide(next);
+            }
+        }
+        for step in &mut message.steps {
+            self.hide(&mut step.target);
+        }
+        for quote in &mut message.quotes {
+            self.hide(&mut quote.piece);
+        }
+    }
+
+    /// What the person wrote stays as it is: a bot is only kept from the words of the others.
+    pub fn lines(&self, lines: &mut [Line]) {
+        for line in lines.iter_mut().filter(|line| !line.by_person) {
+            self.hide(&mut line.text);
+        }
+    }
+
+    /// The same, of all that a turn is told of what other bots said.
+    pub fn turn(&self, turn: &mut StartedTurn) {
+        if self.is_empty() {
+            return;
+        }
+        self.lines(&mut turn.news);
+        // What a teammate asks of it, in the words of that bot.
+        if let Some(errand) = turn
+            .errand
+            .as_mut()
+            .filter(|errand| !errand.own && !errand.outside)
+        {
+            self.hide(&mut errand.task);
+        }
+        if let Some(step) = &mut turn.step {
+            for (author, text) in &mut step.delivered {
+                if author.is_some() {
+                    self.hide(text);
+                }
+            }
+        }
+        if let Some((_, said)) = turn
+            .meeting
+            .as_mut()
+            .and_then(|meeting| meeting.colleague.as_mut())
+        {
+            self.hide(said);
+        }
+        turn.joined.iter_mut().for_each(|joined| self.turn(joined));
+    }
+
+    /// Whether the start of a word may still turn out to be a hidden one.
+    fn may_begin(&self, start: &str) -> bool {
+        let lower = start.to_lowercase();
+        let mut from = self.words.range(lower.clone()..);
+        from.next().is_some_and(|word| word.starts_with(&lower))
+    }
+}
+
+/// Characters of its line around a mask that must be as they were for it to be told which it is,
+/// and the fewest that count when only one whole side of it is.
+const CONTEXT: usize = 8;
+const SIDE: usize = 4;
+
+/// A text as it is shown, cut at each mask, and what each mask stands for.
+struct Shown<'a> {
+    text: String,
+    under: Vec<&'a str>,
+}
+
+impl<'a> Shown<'a> {
+    fn of(mask: &Mask, original: &'a str) -> Self {
+        let mut text = String::with_capacity(original.len());
+        let mut under = Vec::new();
+        let mut kept = 0;
+        let end = original.len()..original.len();
+        for range in mask.ranges(original).into_iter().chain([end]) {
+            let plain = &original[kept..range.start];
+            // The very mask, written there by someone, stands for itself.
+            under.extend(plain.matches(HIDDEN_WORD));
+            text.push_str(plain);
+            if !range.is_empty() {
+                text.push_str(HIDDEN_WORD);
+                under.push(&original[range.clone()]);
+            }
+            kept = range.end;
+        }
+        Self { text, under }
+    }
+}
+
+/// What stands on the line of a mask before and after it: the rest of the text says nothing of
+/// which one it is.
+fn line<'a>(before: &'a str, after: &'a str) -> (&'a str, &'a str) {
+    let left = before.rfind('\n').map_or(before, |at| &before[at + 1..]);
+    let right = after.find('\n').map_or(after, |at| &after[..at]);
+    (left, right)
+}
+
+/// Characters alike from the start of both, or from their end.
+fn alike(one: impl Iterator<Item = char>, other: impl Iterator<Item = char>) -> usize {
+    one.zip(other).take_while(|(a, b)| a == b).count()
+}
+
+impl Mask {
+    /// A text written from one that was read with words hidden, with each word put back where its
+    /// mask stayed, so that saving never writes a mask over a word. `originals` are the texts it
+    /// may have been read from; with none, nothing is written over.
+    pub(crate) fn unmask(&self, originals: &[&str], text: String) -> Result<String, StoreError> {
+        if originals.is_empty() || !text.contains('•') {
+            return Ok(text);
+        }
+        let shown: Vec<_> = originals.iter().map(|one| Shown::of(self, one)).collect();
+        // As it was read, or as it is kept.
+        for (original, shown) in originals.iter().zip(&shown) {
+            if text == shown.text || text == *original {
+                return Ok((*original).to_owned());
+            }
+        }
+        let parts: Vec<&str> = text.split(HIDDEN_WORD).collect();
+        // What is left of a mask taken away by half would be written over its word.
+        let broken = parts.iter().any(|part| part.contains("••"))
+            || parts
+                .windows(2)
+                .any(|pair| pair[0].ends_with('•') || pair[1].starts_with('•'));
+        if broken && shown.iter().any(|one| !one.under.is_empty()) {
+            return Err(StoreError::Masked);
+        }
+        let around: Vec<Vec<&str>> = shown
+            .iter()
+            .map(|one| one.text.split(HIDDEN_WORD).collect())
+            .collect();
+        let mut restored = parts[0].to_owned();
+        let mut used = HashSet::new();
+        let mut twice = HashSet::new();
+        for pair in parts.windows(2) {
+            let after = pair[1];
+            let (left, right) = line(pair[0], after);
+            let mut most = 0;
+            let mut best = Vec::new();
+            for (which, around) in around.iter().enumerate() {
+                for (at, read) in around.windows(2).enumerate() {
+                    let (read_left, read_right) = line(read[0], read[1]);
+                    let score = alike(read_left.chars().rev(), left.chars().rev())
+                        + alike(read_right.chars(), right.chars());
+                    let (same_left, same_right) = (read_left == left, read_right == right);
+                    let sure = score >= CONTEXT
+                        || same_left && (same_right || left.len() >= SIDE)
+                        || same_right && right.len() >= SIDE;
+                    if !sure || score < most {
+                        continue;
+                    }
+                    if score > most {
+                        best.clear();
+                        most = score;
+                    }
+                    best.push((which, at));
+                }
+            }
+            let Some(&first) = best.first() else {
+                return Err(StoreError::Masked);
+            };
+            let word = shown[first.0].under[first.1];
+            if best
+                .iter()
+                .any(|&(which, at)| shown[which].under[at] != word)
+            {
+                return Err(StoreError::Masked);
+            }
+            match best.iter().find(|place| !used.contains(*place)) {
+                Some(&place) => {
+                    used.insert(place);
+                }
+                None => {
+                    twice.insert(first.0);
+                }
+            }
+            restored.push_str(word);
+            restored.push_str(after);
+        }
+        // Two masks read as the same one while another is nowhere: one word would take its place.
+        if twice
+            .iter()
+            .any(|&which| (0..shown[which].under.len()).any(|at| !used.contains(&(which, at))))
+        {
+            return Err(StoreError::Masked);
+        }
+        Ok(restored)
+    }
+}
+
+/// A text that arrives in pieces: the end of a piece that may be half of a hidden word waits for
+/// the rest of it.
+#[derive(Debug, Default)]
+pub struct Stream {
+    held: String,
+    /// The last character given out was part of a word, so what follows is more of it.
+    inside: bool,
+}
+
+impl Stream {
+    /// What of the text so far can be shown.
+    pub fn push(&mut self, mask: &Mask, piece: &str) -> String {
+        if mask.is_empty() && self.held.is_empty() {
+            self.inside = piece.ends_with(char::is_alphanumeric);
+            return piece.to_owned();
+        }
+        let mut text = std::mem::take(&mut self.held);
+        text.push_str(piece);
+        // Where the word that may go on begins.
+        let tail = text
+            .char_indices()
+            .rev()
+            .take_while(|(_, c)| c.is_alphanumeric())
+            .last()
+            .map_or(text.len(), |(at, _)| at);
+        // A tail that begins the text may be the rest of a word already shown.
+        let more_of_one = tail == 0 && self.inside;
+        if tail < text.len() && !more_of_one && mask.may_begin(&text[tail..]) {
+            self.held = text.split_off(tail);
+        }
+        self.give(mask, text)
+    }
+
+    /// The text has ended: what waited is whole.
+    pub fn end(&mut self, mask: &Mask) -> String {
+        let held = std::mem::take(&mut self.held);
+        let shown = self.give(mask, held);
+        self.inside = false;
+        shown
+    }
+
+    fn give(&mut self, mask: &Mask, mut text: String) -> String {
+        if text.is_empty() {
+            return text;
+        }
+        // The rest of a word already shown is no whole word.
+        let rest = if self.inside {
+            text.find(|c: char| !c.is_alphanumeric())
+                .unwrap_or(text.len())
+        } else {
+            0
+        };
+        self.inside = text.ends_with(char::is_alphanumeric);
+        let after = text.split_off(rest);
+        text.push_str(&mask.apply(&after));
+        text
+    }
+}
+
+/// The mask in use, replaced when a list changes.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Hidden(Arc<RwLock<Arc<Mask>>>);
+
+impl Hidden {
+    pub(crate) fn now(&self) -> Arc<Mask> {
+        // What is kept under this lock is whole at every moment.
+        Arc::clone(&self.0.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub(crate) fn set(&self, mask: Mask) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(mask);
+    }
+
+    /// Reads every list again.
+    pub(crate) fn read(&self, connection: &Connection) -> rusqlite::Result<()> {
+        let mut query = connection.prepare_cached("SELECT word FROM hidden_words")?;
+        let words = query
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<Vec<String>>>()?;
+        self.set(Mask::new(words));
+        Ok(())
+    }
+}
+
+impl Store {
+    /// The mask of the words hidden now.
+    #[must_use]
+    pub fn mask(&self) -> Arc<Mask> {
+        self.hidden.now()
+    }
+
+    /// The words a person hides, in the order they were added.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn hidden_words(&self, owner: PersonId) -> Result<Vec<String>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT word FROM hidden_words WHERE owner = ?1 ORDER BY added_at, word";
+            let mut query = connection.prepare_cached(sql)?;
+            let words = query.query_map([&owner], |row| row.get(0))?;
+            Ok(words.collect::<rusqlite::Result<_>>()?)
+        })
+        .await
+    }
+
+    /// Hides a word, in small letters, or shows it again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person already hides as many as may be, or the database cannot be written.
+    pub async fn set_hidden_word(
+        &self,
+        owner: PersonId,
+        word: String,
+        hide: bool,
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let hidden = self.hidden.clone();
+        let change = move |connection: &Connection| {
+            if hide {
+                let sql = "SELECT count(*) >= ?3 FROM hidden_words
+                    WHERE owner = ?1 AND word <> ?2";
+                let most = i64::try_from(MOST_HIDDEN).unwrap_or(i64::MAX);
+                let full: bool =
+                    connection.query_row(sql, params![owner, word, most], |row| row.get(0))?;
+                if full {
+                    return Err(StoreError::NoRoom("hidden words"));
+                }
+                let sql = "INSERT OR IGNORE INTO hidden_words (owner, word, added_at)
+                    VALUES (?1, ?2, ?3)";
+                connection.execute(sql, params![owner, word, at])?;
+            } else {
+                let sql = "DELETE FROM hidden_words WHERE owner = ?1 AND word = ?2";
+                connection.execute(sql, params![owner, word])?;
+            }
+            hidden.read(connection)?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mask() -> Mask {
+        Mask::new(["Banana", "maçã", "cofre"].map(str::to_owned))
+    }
+
+    #[test]
+    fn whole_words_of_four_letters_or_more_are_hidden_in_any_case() {
+        assert!(can_hide("maçã") && can_hide("cofre2"));
+        for other in ["ovo", "duas palavras", "a-b-c-d", ""] {
+            assert!(!can_hide(other), "{other}");
+        }
+        let mask = mask();
+        assert_eq!(mask.apply("BANANA, Maçã e cofre."), "••••, •••• e ••••.");
+        for other in ["bananada e abanana", "um cofrezinho", "maçãs"] {
+            assert!(matches!(mask.apply(other), Cow::Borrowed(_)), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_word_split_over_two_pieces_is_hidden_however_it_is_cut() {
+        let mask = mask();
+        for text in [
+            "a maçã no cofre",
+            "banana",
+            "uma bananada",
+            "abanana e cofre2 e o cofre",
+        ] {
+            let whole = mask.apply(text);
+            let cuts = text.char_indices().map(|(at, _)| at).chain([text.len()]);
+            for cut in cuts {
+                let mut stream = Stream::default();
+                let mut shown = stream.push(&mask, &text[..cut]);
+                shown.push_str(&stream.push(&mask, &text[cut..]));
+                shown.push_str(&stream.end(&mask));
+                assert_eq!(shown, whole, "{text:?} cut at {cut}");
+            }
+            let mut stream = Stream::default();
+            let mut shown: String = text
+                .chars()
+                .map(|c| stream.push(&mask, c.encode_utf8(&mut [0; 4])))
+                .collect();
+            shown.push_str(&stream.end(&mask));
+            assert_eq!(shown, whole, "{text:?} a letter at a time");
+        }
+    }
+
+    const KEPT: &str = "Senha do banco: cofre.\nSenha do email: banana.\nOutra linha.";
+
+    fn unmasked(text: &str) -> Result<String, StoreError> {
+        mask().unmask(&[KEPT], text.to_owned())
+    }
+
+    #[test]
+    fn saving_what_was_read_puts_each_word_back_where_its_mask_stayed() -> anyhow::Result<()> {
+        let read = mask().apply(KEPT).into_owned();
+        assert_eq!(unmasked(&read)?, KEPT);
+        let edited = read.replace("Outra linha.", "Mais uma, nova.");
+        assert_eq!(
+            unmasked(&edited)?,
+            KEPT.replace("Outra linha.", "Mais uma, nova.")
+        );
+        // The words follow their lines, and a line taken away takes its word.
+        let swapped = "Senha do email: ••••.\nSenha do banco: ••••.\nOutra linha.";
+        assert_eq!(
+            unmasked(swapped)?,
+            "Senha do email: banana.\nSenha do banco: cofre.\nOutra linha."
+        );
+        assert_eq!(
+            unmasked("Senha do email: ••••.\nOutra linha.")?,
+            "Senha do email: banana.\nOutra linha."
+        );
+        assert_eq!(unmasked("Nada escondido.")?, "Nada escondido.");
+        Ok(())
+    }
+
+    #[test]
+    fn what_cannot_be_told_for_certain_is_not_saved() {
+        for text in [
+            "Outra coisa •••• aqui",
+            "Senha do banco: •••.\nOutra linha.",
+            "Senha do banco: ••••.\nSenha do banco: ••••.\nOutra linha.",
+        ] {
+            assert!(
+                matches!(unmasked(text), Err(StoreError::Masked)),
+                "{text:?}"
+            );
+        }
+        let twins = "Senha: cofre\nSenha: banana\n";
+        let one_left = mask().unmask(&[twins], "Senha: ••••\n".to_owned());
+        assert!(matches!(one_left, Err(StoreError::Masked)));
+    }
+}

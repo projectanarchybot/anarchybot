@@ -1555,6 +1555,8 @@ impl Session {
             | Command::ImportSitePasswords { .. }
             | Command::PutCard { .. }
             | Command::RemoveCard
+            | Command::SetCardCeilings { .. }
+            | Command::SetHiddenWord { .. }
             | Command::PutPersonalData { .. }
             | Command::WriteSignIn { .. }
             | Command::WritePayment { .. }) => return self.kept(command).await,
@@ -2259,6 +2261,7 @@ fn refusal(error: &CoreError) -> Refusal {
         CoreError::Busy => Reason::Busy,
         CoreError::Store(StoreError::Changed) => Reason::Changed,
         CoreError::Store(StoreError::NoRoom(_)) => Reason::NoRoom,
+        CoreError::Store(StoreError::Masked) => Reason::Masked,
         _ => Reason::Server,
     };
     Refusal {
@@ -2283,6 +2286,7 @@ fn explain(error: &CoreError) -> String {
             | StoreError::Taken
             | StoreError::Changed
             | StoreError::NoRoom(_)
+            | StoreError::Masked
             | StoreError::Refused(_),
         ) => error.to_string(),
         _ => {

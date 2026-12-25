@@ -197,6 +197,8 @@ export const ANSWERED_IN = {
   importSitePasswords: 'kept',
   putCard: 'kept',
   removeCard: 'kept',
+  setCardCeilings: 'kept',
+  setHiddenWord: 'kept',
   putPersonalData: 'kept',
   setLinkCards: 'settings',
   setLargestFile: 'settings',

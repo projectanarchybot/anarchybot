@@ -13,8 +13,8 @@ use std::{
 use anarchy_browser::{Request, browser_tools};
 use anarchy_engine::{Action, Deed, Needs, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, Cause, ConnectorId, ConversationId, MeetingPart, MessageId, PersonId,
-    Sight, StartedTurn, StoreError, Tools, TurnId,
+    Agent, AgentId, Autonomy, Cause, ConnectorId, ConversationId, HIDDEN_WORD, Mask, MeetingPart,
+    MessageId, PersonId, Sight, StartedTurn, StoreError, Tools, TurnId,
 };
 use anarchy_tools::{
     Http, REQUEST_TOOL, SecretRequest, request_tool,
@@ -28,6 +28,7 @@ use crate::{
     adjusting::{AdjustRequest, Adjuster, adjusting_tools},
     agent_browser::{self, Browse, BrowserOf, Readings},
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
+    calls::{END_CALL, end_call_tool},
     connectors::Link,
     family_note::{Messenger, NoteRequest, note_tool},
     flows::tools::{StepRequest, Stepping, step_tools},
@@ -89,7 +90,7 @@ pub(crate) struct OneTurn {
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 25] = [
+const ONLY_READ: [&str; 26] = [
     PLAN,
     "nothing_new",
     "research_begin",
@@ -119,6 +120,8 @@ const ONLY_READ: [&str; 25] = [
     "offer_later",
     // What it leaves only reads.
     RECIPE,
+    // Of the call itself.
+    END_CALL,
 ];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
@@ -157,6 +160,11 @@ pub(crate) fn synced_reply(
         Err(CoreError::Store(StoreError::Changed)) => ToolReply::failed(changed),
         done => own_reply(done, what, failed),
     }
+}
+
+fn without(mask: &Mask, mut reply: ToolReply) -> ToolReply {
+    mask.hide(&mut reply.text);
+    reply
 }
 
 /// Reads a use of one of the tools `names`, which `T` tells apart by name. `None` for another.
@@ -229,6 +237,8 @@ pub(crate) struct Toolbox {
     readings: Arc<Readings>,
     /// What is written into a page for the person, when the agent may change what is in one.
     sites: Option<Arc<SiteDesk>>,
+    /// Whose call may be ended, and in which conversation: absent where there is no voice.
+    call: Option<(ConversationId, AgentId)>,
 }
 
 /// One use of one of these tools, ready to be done.
@@ -355,6 +365,11 @@ pub(crate) enum Use {
         /// Set when the use ends with the person having to sign in themselves.
         called: Arc<OnceLock<PersonCall>>,
     },
+    EndCall {
+        inner: Arc<Inner>,
+        conversation: ConversationId,
+        agent: AgentId,
+    },
     /// The rest of an answer too long to have gone whole.
     Kept {
         number: u32,
@@ -385,8 +400,15 @@ impl Use {
 
     async fn answer(self, cause: Cause) -> ToolReply {
         match self {
-            Self::Ask { envoy, request } => envoy.ask(request).await,
-            Self::Memory { request, desk } => desk.run(request).await,
+            // What a teammate answers, and what is remembered, reach it without the hidden words.
+            Self::Ask { envoy, request } => {
+                let mask = envoy.mask();
+                without(&mask, envoy.ask(request).await)
+            }
+            Self::Memory { request, desk } => {
+                let mask = desk.mask();
+                without(&mask, desk.run(request).await)
+            }
             Self::Skill { request, desk } => desk.run(request).await,
             Self::Table { request, desk } => desk.run(request).await,
             Self::Things { request, counter } => counter.run(request).await,
@@ -455,6 +477,14 @@ impl Use {
                 ToolReply::done("Nobody is waiting to approve it. Go on with it.")
             }
             Self::Browse(browse) => browse.run().await,
+            Self::EndCall {
+                inner,
+                conversation,
+                agent,
+            } => match inner.calls.goodbye(&conversation, &agent) {
+                Ok(()) => ToolReply::done("The call ends once your answer is heard."),
+                Err(why) => ToolReply::failed(why),
+            },
             Self::Locate {
                 inner,
                 conversation,
@@ -723,6 +753,7 @@ impl Toolbox {
                 about: about.unwrap_or_default(),
             };
         } else if call.tool == RECIPE
+            || call.tool == END_CALL
             || WaitRequest::parse(&call.tool, &call.input).is_some()
             || PageRequest::parse(&call.tool, &call.input).is_some()
             || WhyRequest::parse(&call.tool, &call.input).is_some()
@@ -805,6 +836,20 @@ impl Toolbox {
                 || AdjustRequest::parse(tool, input).is_some())
     }
 
+    /// Whether a use would keep the mask of a hidden word, which may be over the word itself. A
+    /// page of memory is not of these: what it is written over puts its words back.
+    fn would_write_a_mask(&self, tool: &str, input: &Value) -> bool {
+        let writes = Self::would_keep(tool, input)
+            || !only_reads(tool)
+                && (CalendarRequest::parse(tool, input).is_some()
+                    || NoteRequest::parse(tool, input).is_some());
+        let of_a_page = tool == memory::PROPOSE && input["title"].is_string();
+        writes
+            && !of_a_page
+            && !self.inner.store.mask().is_empty()
+            && input.to_string().contains(HIDDEN_WORD)
+    }
+
     /// The one place where an answer of a tool of ours that is too long is cut.
     pub(crate) async fn trimmed(&self, mut reply: ToolReply) -> ToolReply {
         let Some(turn) = self.desk.turn().filter(|_| reply.text.len() > LONGEST) else {
@@ -840,6 +885,15 @@ impl Toolbox {
         if self.guested && !in_a_meeting_of_guests(&call.tool) {
             return Err(ToolReply::failed(NOT_WITH_GUESTS));
         }
+        if let Some((conversation, agent)) = &self.call
+            && call.tool == END_CALL
+        {
+            return Ok(Use::EndCall {
+                inner: Arc::clone(&self.inner),
+                conversation: conversation.clone(),
+                agent: agent.clone(),
+            });
+        }
         if let Some((inner, conversation)) = self.locating(&call.tool) {
             locating::parse(&call.input).map_err(|why| agent_browser::misused(&why))?;
             return Ok(Use::Locate {
@@ -873,6 +927,12 @@ impl Toolbox {
                 envoy: Arc::clone(envoy),
                 request: request.map_err(ToolReply::failed)?,
             });
+        }
+        if self.would_write_a_mask(&call.tool, &call.input) {
+            return Err(ToolReply::failed(
+                "Nothing was written: •••• stands for a word hidden from you, and writing it \
+                 would erase the word. Leave that part out, or ask the person to change it.",
+            ));
         }
         if self.unkept && Self::would_keep(&call.tool, &call.input) {
             return Err(ToolReply::failed("Nothing is kept in this conversation."));
@@ -1204,6 +1264,7 @@ impl Inner {
         let mut brief = desk.brief(sight.clone()).await + &skills.brief().await;
         brief.push_str(&self.rules_brief(sight).await);
         brief.push_str(&self.panel_brief(conversation_id).await);
+        self.store.mask().hide(&mut brief);
         let mut offered = memory_tools();
         offered.extend(skill_tools().into_iter().map(OfferedTool::rare));
         offered.extend(thing_tools());
@@ -1394,6 +1455,10 @@ impl Inner {
             }
             _ => None,
         };
+        let call = self.voice_client().is_ok().then(|| {
+            offered.push(end_call_tool());
+            (conversation_id.clone(), agent.id.clone())
+        });
         offered.push(file_tool().rare());
         // A process started ahead only offers the tools: it uses none before its turn.
         let answer = turn.map_or_else(MessageId::random, |turn| turn.answer.id.clone());
@@ -1569,6 +1634,7 @@ impl Inner {
             browsing,
             readings: Arc::default(),
             sites,
+            call,
         })
     }
 }

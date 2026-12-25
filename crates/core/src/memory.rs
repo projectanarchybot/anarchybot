@@ -27,7 +27,12 @@ impl Core {
         project_id: ProjectId,
         sight: Sight,
     ) -> Result<MemoryOverview, CoreError> {
-        Ok(self.inner.store.memory(project_id, sight).await?)
+        let mut overview = self.inner.store.memory(project_id, sight).await?;
+        let mask = self.inner.store.mask();
+        for proposal in &mut overview.proposals {
+            mask.hide(&mut proposal.text);
+        }
+        Ok(overview)
     }
 
     /// # Errors
@@ -53,7 +58,13 @@ impl Core {
         project_id: ProjectId,
         id: PageId,
     ) -> Result<MemoryPage, CoreError> {
-        Ok(self.inner.store.page(project_id, id).await?)
+        Ok(self.shown(self.inner.store.page(project_id, id).await?))
+    }
+
+    /// The page as the screen shows it.
+    fn shown(&self, mut page: MemoryPage) -> MemoryPage {
+        self.inner.store.mask().hide(&mut page.text);
+        page
     }
 
     /// Creates a page, or changes one, and returns it as it was saved.
@@ -81,7 +92,7 @@ impl Core {
         // One that was renamed begins its sessions anew.
         self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
-        Ok(store.page(project_id, id).await?)
+        Ok(self.shown(store.page(project_id, id).await?))
     }
 
     /// # Errors
@@ -108,7 +119,12 @@ impl Core {
         project_id: ProjectId,
         id: PageId,
     ) -> Result<Vec<PageVersion>, CoreError> {
-        Ok(self.inner.store.page_versions(project_id, id).await?)
+        let mut versions = self.inner.store.page_versions(project_id, id).await?;
+        let mask = self.inner.store.mask();
+        for version in &mut versions {
+            mask.hide(&mut version.text);
+        }
+        Ok(versions)
     }
 
     /// # Errors
@@ -125,7 +141,7 @@ impl Core {
             .restore_page(project_id.clone(), id.clone(), version, now())
             .await?;
         self.inner.tell(Event::Memory);
-        Ok(store.page(project_id, id).await?)
+        Ok(self.shown(store.page(project_id, id).await?))
     }
 
     /// # Errors
