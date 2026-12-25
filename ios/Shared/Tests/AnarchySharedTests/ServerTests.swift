@@ -134,3 +134,35 @@ private func joined(_ server: Server) async throws -> Session {
     await reading.stop()
     await owning.stop()
 }
+
+@Test func whatIsWrittenOnAPageWithoutNetworkGoesOnceAndNoneIsLost() async throws {
+    let session = try await joined(owner())
+    let (bread, call) = (newId(), newId())
+    for (id, title) in [(bread, "Comprar pão"), (call, "Ligar para a Bia")] {
+        await session.write(.saveItem(["id": .text(id), "kind": "task", "title": .text(title), "version": .number(0)]))
+    }
+    let ours = [bread, call]
+    let stands = { @Sendable (state: TeamState, stage: String) in
+        state.things([Questions.cards("todo"), Questions.cards("done")])
+            .filter { ours.contains($0.id) && $0.stage == stage }.count
+    }
+    _ = try await until(session, "written") { $0.writes.allSatisfy(\.taken) }
+    await session.read(Questions.cards("todo"))
+    _ = try await until(session, "read") { stands($0, "todo") == 2 && $0.writes.isEmpty }
+
+    // Without network, the second mark does not take the place of the first.
+    await session.stop()
+    await session.write(.finishItem(bread, done: true))
+    await session.write(.finishItem(call, done: true))
+    #expect(stands(await session.state, "done") == 2)
+    await session.start()
+    _ = try await until(session, "taken") { $0.writes.allSatisfy(\.taken) }
+    await session.read(Questions.cards("todo"))
+    await session.read(Questions.cards("done"))
+    _ = try await until(session, "kept by the server") { $0.writes.isEmpty && stands($0, "done") == 2 }
+
+    // What the server does not take is said, and leaves the screen.
+    await session.write(.saveItem(["id": .text(bread), "title": "Outro", "version": .number(99)]))
+    _ = try await until(session, "refused") { $0.denied != nil && $0.writes.isEmpty }
+    await session.stop()
+}

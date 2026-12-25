@@ -33,13 +33,13 @@ public enum LinkState: Sendable, Equatable {
 protocol Listener: AnyObject {
     func linked(_ state: LinkState)
     func frame(_ frame: Frame)
-    /// A message of the person got there.
+    /// What the person wrote got there.
     func taken(_ command: Command)
     /// The server did not take it: the screen already showed it.
     func refused(_ command: Command, reason: String)
 }
 
-/// Where messages wait that have not been taken by the server, to outlive the app.
+/// Where what the person wrote waits until the server takes it, to outlive the app.
 @TeamActor
 public protocol Outbox: AnyObject {
     func waiting() -> [Command]
@@ -115,8 +115,8 @@ final class Link {
         if command.type == "open", let conversationId, shown[conversationId] == nil {
             shown.updateValue(nil, forKey: conversationId)
         }
+        if command.key != nil { outbox.hold(command) }
         if command.isMessage {
-            outbox.hold(command)
             if command.type == "create", let conversationId { shown.updateValue(nil, forKey: conversationId) }
             if let conversationId, held[conversationId] != nil {
                 held[conversationId]?.commands.append(command)
@@ -262,7 +262,7 @@ final class Link {
 
     private func settle(_ reply: Reply) {
         guard let one = waiting.removeValue(forKey: reply.request) else { return }
-        if one.command.isMessage {
+        if one.command.key != nil {
             outbox.release(one.command)
             if reply.error == nil { listener?.taken(one.command) }
         }

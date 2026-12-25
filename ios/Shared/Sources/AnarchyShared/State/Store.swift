@@ -18,6 +18,9 @@ public protocol Store: Outbox {
     func keep(_ workspace: Workspace)
     func keep(_ home: Home)
     func keep(_ conversation: Conversation)
+    /// What a page read, as text, under the name of its question.
+    func keep(_ name: String, _ json: String)
+    func kept(_ name: String) -> String?
     /// Whatever conversation is not among these is taken off the device.
     func keepOnly(_ conversationIds: Set<String>)
     func erase()

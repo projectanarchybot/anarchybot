@@ -28,6 +28,9 @@ public final class Session: Listener {
     private var watcher = 0
     private var keeping: Task<Void, Never>?
     private var kept = TeamState()
+    /// The pages being read, each with how to ask it again when it was asked for meanwhile.
+    private var asking: Set<String> = []
+    private var again: [String: @TeamActor () -> Void] = [:]
 
     public private(set) var state = TeamState() {
         didSet {
@@ -48,7 +51,9 @@ public final class Session: Listener {
         kept.workspace = loaded.workspace
         kept.home = loaded.home
         kept.conversations = Dictionary(loaded.conversations.map { ($0.id, $0) }) { _, last in last }
-        kept.queued = Set(store.waiting().compactMap(\.messageId))
+        let waiting = store.waiting()
+        kept.queued = Set(waiting.compactMap(\.messageId))
+        kept.writes = waiting.filter { $0.messageId == nil }.map { Write(command: $0) }
         state = kept
         link.listener = self
     }
@@ -91,6 +96,65 @@ public final class Session: Listener {
 
     public func watching(_ conversationId: String?) {
         link.watching(conversationId)
+    }
+
+    /// Asks what a page shows. What was kept of it shows meanwhile, and stays without network.
+    public func read<Answer>(_ question: Question<Answer>) {
+        let name = question.name
+        if state.read[name] == nil, let text = store.kept(name), let before = question.kept(text) {
+            state.read[name] = before
+        }
+        if asking.contains(name) {
+            again[name] = { [weak self] in self?.read(question) }
+            return
+        }
+        asking.insert(name)
+        // What was taken before it was asked is in the answer.
+        let settled = state.writes.filter { $0.taken && question.shows.contains($0.command.type) }
+        page(question, nil, 0, settled)
+    }
+
+    private func page<Answer>(_ question: Question<Answer>, _ before: Answer?, _ index: Int, _ settled: [Write]) {
+        link.tell(question.command(index)) { [weak self] reply in
+            guard let self else { return }
+            if let one = reply.read(Answer.self, at: question.field) {
+                var whole = one
+                if let more = question.more {
+                    let (joined, going) = more(before, one)
+                    if going {
+                        page(question, joined, index + 1, settled)
+                        return
+                    }
+                    whole = joined
+                }
+                take(question, whole, settled)
+            }
+            asking.remove(question.name)
+            again.removeValue(forKey: question.name)?()
+        }
+    }
+
+    private func take<Answer>(_ question: Question<Answer>, _ answer: Answer, _ settled: [Write]) {
+        guard let answered = question.answered(answer) else { return }
+        var next = state
+        next.writes.removeAll { settled.contains($0) }
+        if next.read[question.name] != answered {
+            next.read[question.name] = answered
+            store.keep(question.name, answered.text)
+        }
+        state = next
+    }
+
+    /// Something the person writes that is not a message: it shows at once and waits for the network. One
+    /// does not wait for the other to be answered, so that none is lost.
+    public func write(_ command: Command) {
+        var kept = command
+        kept.written = newId()
+        var next = state
+        next.writes.append(Write(command: kept))
+        next.denied = nil
+        state = next
+        link.tell(kept)
     }
 
     /// The person's own message as it is shown before the server says it.
@@ -150,7 +214,8 @@ public final class Session: Listener {
         await refusal(Commands.addBot(newId(), name: name, does: does, shape: shape, color: color))
     }
 
-    private func refusal(_ command: Command) async -> String? {
+    /// Something whose answer the screen waits for, and nothing keeps. The result is why it was not taken.
+    public func refusal(_ command: Command) async -> String? {
         let reply = await ask(command)
         return reply.error == nil ? nil : reply.reason
     }
@@ -250,11 +315,30 @@ public final class Session: Listener {
     }
 
     func taken(_ command: Command) {
-        if let id = command.messageId { state.queued.remove(id) }
+        if let id = command.messageId {
+            state.queued.remove(id)
+            return
+        }
+        for at in state.writes.indices where state.writes[at].command.key == command.key {
+            state.writes[at].taken = true
+        }
+        // Nothing says by itself that the line changed.
+        if command.type == "lineUp" { read(Questions.line) }
+    }
+
+    /// A write sent twice, when the answer to the first was lost, is refused for what it already did.
+    private func deny(_ command: Command, reason: String) {
+        let made = command.fields["item"]?["version"] == .number(0)
+        let done = (made && reason == "changed") || (command.type == "removeItem" && reason == "missing")
+        var next = state
+        next.writes.removeAll { $0.command.key == command.key }
+        next.denied = done ? nil : reason
+        state = next
     }
 
     func refused(_ command: Command, reason: String) {
-        guard let id = command.conversationId, let messageId = command.messageId else { return }
+        guard let messageId = command.messageId else { return deny(command, reason: reason) }
+        guard let id = command.conversationId else { return }
         var next = state
         if command.type == "create" {
             next.conversations[id] = nil

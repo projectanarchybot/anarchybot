@@ -48,8 +48,8 @@ const SWIFT = {
   inner: (name, parameters, body) => `func ${name}(${takes(parameters)}) -> String {\n${body}\n}`,
 }
 
-const HELPERS = `private func picked(_ items: [String], _ at: Int) -> String? { items.indices.contains(at) ? items[at] : nil }
-private func either(_ first: String, _ second: String) -> String { first.isEmpty ? second : first }
+const HELPERS = `func picked(_ items: [String], _ at: Int) -> String? { items.indices.contains(at) ? items[at] : nil }
+func either(_ first: String, _ second: String) -> String { first.isEmpty ? second : first }
 `
 
 function typeOf(word) {
@@ -74,13 +74,14 @@ function definition(name, word) {
   return `  private static let table_${name}: ${typeOf(word)} = ${table}\n  public ${head} { Self.table_${name} }`
 }
 
-function words({ pt, en }) {
+/** A protocol with every word, and one type for each language. */
+function words(protocol, { pt, en }, helpers = '') {
   const contract = Object.entries(pt).map(([name, word]) => `  ${signature(name, word)}`)
   const language = (type, said) =>
-    `public struct ${type}: Words {\n  public init() {}\n${Object.entries(said)
+    `public struct ${type}: ${protocol} {\n  public init() {}\n${Object.entries(said)
       .map(([name, word]) => definition(name, word))
       .join('\n')}\n}\n`
-  return `${HEADER}import Foundation\n\npublic protocol Words: Sendable {\n${contract.join('\n')}\n}\n\n${language('PtWords', pt)}\n${language('EnWords', en)}\n${HELPERS}`
+  return `${HEADER}import Foundation\n\npublic protocol ${protocol}: Sendable {\n${contract.join('\n')}\n}\n\n${language(`Pt${protocol}`, pt)}\n${language(`En${protocol}`, en)}\n${helpers}`
 }
 
 const camel = (name) => name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())
@@ -234,9 +235,11 @@ function reasons({ pt, en }) {
   ]
 }
 
-export function writeApple(out, said, held) {
+export function writeApple(out, said, pages, held) {
   const files = [
-    ['shared/Words.swift', words(said)],
+    ['shared/Words.swift', words('Words', said, HELPERS)],
+    // Apart from those of the first screen, as on the web: they are of what opens later.
+    ['shared/PageWords.swift', words('PageWords', pages)],
     ['shared/Tokens.swift', tokens(held)],
     ['app/Tint.swift', tints(held)],
     ['app/Assets.xcassets/Contents.json', JSON.stringify(catalog)],
