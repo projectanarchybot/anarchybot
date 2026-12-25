@@ -474,7 +474,7 @@ class PagesTest : Walking("pages") {
         }
         openApp("email")
         tap(hasText("Domingo", substring = true))
-        node(tag("replyText")).performTextInput("Levo a sobremesa. ")
+        node(tag("replyText")).performTextInput(" Levo a sobremesa.")
         elsewhere { tell(written("Oi, Théo! Chego ao meio-dia.", id)) }
         await(hasText(pages.mailPage_changedNote))
         picture("rascunho-conflito")
@@ -500,7 +500,7 @@ class PagesTest : Walking("pages") {
                 putJsonArray("agentIds") {}
             }
         elsewhere { tell(mode(true), Command("putSkill", buildJsonObject { put("skill", skill) })) }
-        for ((name, title) in listOf("bot-modelo-limite" to pages.form_limit, "bot-habilidades" to pages.skills_title)) {
+        for ((name, title) in listOf("bot-modelo-limite" to pages.form_limit, "bot-habilidades" to "Planejar viagem")) {
             node(hasText(title)).performScrollTo()
             picture(name)
         }
@@ -547,9 +547,10 @@ class PagesTest : Walking("pages") {
         node(tag("leave")).performScrollTo()
         assertTrue(compose.onAllNodes(tag("people")).fetchSemanticsNodes().isEmpty())
         goBack()
-        tap(hasText(words.apps["apps"]!!))
-        openApp("agentes")
+        // The app of the bots is of the advanced mode: its page is reached from the conversation.
+        tap(hasText(words.apps["conversas"]!!))
         tap(hasText("Nina"))
+        tap(hasText("Nina") and hasClickAction())
         await(hasText(pages.deeds_title))
         val hidden = listOf(pages.trust_title, pages.botUse_title("Nina"), pages.form_newUnasked, pages.sharing_haveFile)
         for (title in hidden) assertTrue(title, compose.onAllNodes(hasText(title)).fetchSemanticsNodes().isEmpty())
@@ -557,6 +558,7 @@ class PagesTest : Walking("pages") {
         picture("bot-so-ve")
         goBack()
         goBack()
+        tap(hasText(words.apps["apps"]!!))
     }
 
     private fun leaving() {
