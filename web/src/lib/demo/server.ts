@@ -538,6 +538,9 @@ export class DemoServer implements Connection {
       case 'setNetwork':
       case 'cancelJoin':
       case 'leaveAccount':
+      case 'joinedAccount':
+      case 'confirmPerson':
+      case 'setAccountSure':
       case 'linkExtension':
         return this.#places.ask(question)
       case 'joinAccount': {
