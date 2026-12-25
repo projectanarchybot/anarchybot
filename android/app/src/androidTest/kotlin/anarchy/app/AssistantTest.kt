@@ -133,13 +133,14 @@ class AssistantTest : Walking("assist") {
         shell("input keyevent KEYCODE_WAKEUP")
         shell("input keyevent KEYCODE_ASSIST")
         val pin = By.pkg("com.android.systemui").clazz("android.widget.EditText")
-        val field = requireNotNull(device.wait(Until.findObject(pin), SHOWN_MS)) { "the phone did not ask to be unlocked" }
+        assertTrue("the phone did not ask to be unlocked", device.wait(Until.hasObject(pin), SHOWN_MS))
         // Nothing of the app is over the lock.
         assertFalse(device.hasObject(By.pkg(app)))
         // The screen is the one of the system: there is nothing of ours to take a picture of.
         keep("assistente-bloqueado", instrumentation.uiAutomation.takeScreenshot())
-        field.text = PIN
-        device.pressEnter()
+        // The field of the lock takes keys, not text put in it.
+        shell("input text $PIN")
+        shell("input keyevent KEYCODE_ENTER")
         arrives(tag("recorder"))
         device.pressBack()
         awaitGone(tag("recorder"))
