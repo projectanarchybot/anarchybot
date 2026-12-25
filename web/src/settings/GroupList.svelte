@@ -14,6 +14,7 @@
   import BackgroundCard from './BackgroundCard.svelte'
   import { ADVANCED_GROUPS, connectorsStand, groupLooks, hasGroup } from './groups'
   import LanguageCard from './LanguageCard.svelte'
+  import LeavingCard from './LeavingCard.svelte'
   import RulesCard from './RulesCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
   import VoiceCard from './VoiceCard.svelte'
@@ -70,6 +71,7 @@
 
 {@render group(['modelos', 'servicos', 'ferramentas', 'limite', 'avisos'])}
 {@render group(['conectores', 'cofre', 'senhas', 'dados', 'backup'])}
+{#if !app.owns && app.participates}<LeavingCard />{/if}
 <ThemeCard />
 <BackgroundCard />
 <LanguageCard />

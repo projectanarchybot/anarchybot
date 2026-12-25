@@ -381,9 +381,11 @@ pub(crate) fn recall(
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     done.reverse();
-    let sql = "SELECT tool, target, answer <> 'refuse' FROM approvals
-        WHERE conversation_id = ?1 AND agent_id = ?2 AND message <= ?3 AND answer IS NOT NULL
-        ORDER BY rowid DESC LIMIT ?4";
+    // Through the messages, which leave out what is of a version not on the screen.
+    let sql = "SELECT p.tool, p.target, p.answer <> 'refuse' FROM approvals p
+        JOIN messages m ON m.seq = p.message
+        WHERE m.conversation_id = ?1 AND p.agent_id = ?2 AND m.seq <= ?3 AND p.answer IS NOT NULL
+        ORDER BY p.rowid DESC LIMIT ?4";
     let mut answered = connection
         .prepare_cached(sql)?
         .query_map(params![conversation_id, agent_id, upto, DONE], |row| {

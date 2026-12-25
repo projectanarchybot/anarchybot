@@ -328,6 +328,11 @@ impl Hub {
                 };
                 workspace_changed = before != working;
             }
+            // Its title may have changed with what it says.
+            Event::Rewritten { conversation_id } => {
+                state.read_anew(conversation_id);
+                workspace_changed = true;
+            }
             // Whatever a turn that is being stopped still says reaches nobody: see below.
             Event::Removed { conversation_id } => {
                 state.working.remove(conversation_id);
@@ -673,6 +678,28 @@ impl State {
             };
             self.kept_bytes -= oldest.frame.len();
             self.forgotten.insert(oldest.conversation_id, oldest.seq);
+        }
+    }
+
+    /// Drops what was kept of a conversation whose past changed, so that no tab gets the words
+    /// that left it, and has whoever follows it read it anew.
+    fn read_anew(&mut self, conversation_id: &ConversationId) {
+        self.seq += 1;
+        let mut bytes = 0;
+        self.kept.retain(|change| {
+            let of = change.conversation_id == *conversation_id;
+            if of {
+                bytes += change.frame.len();
+            }
+            !of
+        });
+        self.kept_bytes -= bytes;
+        self.forgotten.insert(conversation_id.clone(), self.seq);
+        for tab in self.tabs.values() {
+            if tab.following.contains(conversation_id) {
+                // Failing means the connection is ending.
+                let _ = tab.stale.send(conversation_id.clone());
+            }
         }
     }
 

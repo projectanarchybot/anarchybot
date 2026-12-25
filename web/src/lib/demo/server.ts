@@ -642,6 +642,16 @@ export class DemoServer implements Connection {
         // Only another model is said in the conversation, not how much it thinks.
         return before.engine === engine && before.model === model ? undefined : this.#told(this.#inside.ask(question))
       }
+      // The demonstration keeps what it shows as it is drawn.
+      case 'mend':
+      case 'showVersion':
+      case 'erase':
+      case 'explain':
+        return
+      case 'leaving':
+      case 'leaveOld':
+      case 'keepOld':
+        return { conversations: [] }
       case 'offered':
       case 'room':
       case 'summarizeNow':

@@ -8,7 +8,7 @@
 
 use std::{
     cell::Cell,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
@@ -288,6 +288,11 @@ impl Turn<'_> {
         let offered = (self.offered)();
         if offered.iter().any(|name| name == "judge") {
             return self.judge(data);
+        }
+        if offered.iter().any(|name| name == "explain_request") {
+            let text = "Vou rodar um comando aqui. Por exemplo: como arrumar uma gaveta.";
+            (self.call)("explain_request", &json!({"text": text}));
+            return;
         }
         if offered.iter().any(|name| name == "report_noticed") {
             (self.call)("report_noticed", &self.noticed(data));
@@ -903,6 +908,21 @@ fn saw(folder: &Path, how: &str, data: &str) -> io::Result<()> {
     writeln!(record?, "{how} {data}")
 }
 
+/// What the real ones keep of a session on disk: every prompt, in a file of its own.
+fn keep(variable: &str, place: &str, session: &str, text: &str) -> io::Result<()> {
+    let Some(folder) = std::env::var_os(variable) else {
+        return Ok(());
+    };
+    let folder = PathBuf::from(folder).join(place);
+    fs::create_dir_all(&folder)?;
+    let mut record = fs::OpenOptions::new();
+    let record = record.create(true).append(true);
+    writeln!(
+        record.open(folder.join(format!("{session}.jsonl")))?,
+        "{text}"
+    )
+}
+
 fn claude() -> io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let session = args
@@ -1012,6 +1032,16 @@ fn claude() -> io::Result<()> {
         if let Some(data) = message["message"]["content"][1]["source"]["data"].as_str() {
             let copy = args.iter().any(|arg| arg == "--fork-session");
             saw(Path::new("."), if copy { "copy" } else { "new" }, data)?;
+        }
+        let kept = !args.iter().any(|arg| arg == "--no-session-persistence");
+        if let Some((_, id)) = session.split_once(' ').filter(|_| kept) {
+            let text = message["message"]["content"][0]["text"].as_str();
+            keep(
+                "CLAUDE_CONFIG_DIR",
+                "projects/fake",
+                id,
+                text.unwrap_or_default(),
+            )?;
         }
         turns += 1;
         stop.store(false, Ordering::Release);
@@ -1290,6 +1320,7 @@ fn codex() -> io::Result<()> {
     // Who the agent of each thread was last said to be.
     let mut told: HashMap<String, String> = HashMap::new();
     let mut services: HashMap<String, String> = HashMap::new();
+    let mut ephemeral = HashSet::new();
     let service = |params: &Value| {
         let given = |value: &Value| value.as_str().unwrap_or("own").to_owned();
         let provider = &params["config"]["model_providers"]["anarchy"];
@@ -1325,7 +1356,11 @@ fn codex() -> io::Result<()> {
             }),
             Some("thread/start") => {
                 threads += 1;
-                let thread = format!("thread-{threads}");
+                // Unlike another process's, as the real ones are.
+                let thread = format!("thread-{}-{threads}", std::process::id());
+                if params["ephemeral"] == true {
+                    ephemeral.insert(thread.clone());
+                }
                 folders.insert(thread.clone(), params["cwd"].clone());
                 let tools = params["dynamicTools"].as_array().cloned();
                 let names = tools
@@ -1354,6 +1389,14 @@ fn codex() -> io::Result<()> {
                 told.insert(thread.to_owned(), instructions(params));
                 services.insert(thread.to_owned(), service(params));
                 json!({"thread": {"id": thread}})
+            }
+            Some("thread/delete") => {
+                let thread = params["threadId"].as_str().unwrap_or_default();
+                if let Some(home) = std::env::var_os("CODEX_HOME") {
+                    let record = format!("sessions/{thread}.jsonl");
+                    drop(fs::remove_file(PathBuf::from(home).join(record)));
+                }
+                json!({})
             }
             Some("turn/interrupt") => {
                 let turn = params["turnId"].as_str().unwrap_or_default();
@@ -1398,6 +1441,10 @@ fn codex() -> io::Result<()> {
                 let folder = folder.unwrap_or_default().to_owned();
                 if let Some(url) = params["input"][1]["url"].as_str() {
                     saw(Path::new(&folder), "thread", url)?;
+                }
+                if !ephemeral.contains(thread) {
+                    let text = params["input"][0]["text"].as_str();
+                    keep("CODEX_HOME", "sessions", thread, text.unwrap_or_default())?;
                 }
                 let offered = offered.get(thread).cloned().unwrap_or_default();
                 let told = told.get(thread).cloned().unwrap_or_default();

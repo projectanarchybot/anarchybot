@@ -184,15 +184,7 @@ impl Store {
         conversation_id: ConversationId,
         id: AttachmentId,
     ) -> Result<Option<Attachment>, StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = format!(
-                "DELETE FROM attachments WHERE conversation_id = ?1 AND id = ?2
-                RETURNING {COLUMNS}"
-            );
-            Ok(connection
-                .query_row(&sql, params![conversation_id, id], read)
-                .optional()?)
-        };
+        let change = move |connection: &Connection| Ok(delete(connection, &conversation_id, &id)?);
         self.writer.write(change).await
     }
 
@@ -213,6 +205,20 @@ impl Store {
     }
 }
 
+/// Forgets one file of a conversation, returning it when it was there.
+pub(crate) fn delete(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    id: &AttachmentId,
+) -> rusqlite::Result<Option<Attachment>> {
+    let sql = format!(
+        "DELETE FROM attachments WHERE conversation_id = ?1 AND id = ?2 RETURNING {COLUMNS}"
+    );
+    connection
+        .query_row(&sql, params![conversation_id, id], read)
+        .optional()
+}
+
 pub(crate) fn of(
     connection: &Connection,
     conversation_id: &ConversationId,
@@ -222,7 +228,7 @@ pub(crate) fn of(
         "SELECT {COLUMNS}, (SELECT m.id FROM messages m WHERE m.conversation_id = ?1
                 AND m.agent_id IS NULL AND m.routine IS NULL AND m.at >= attachments.at
                 ORDER BY m.seq LIMIT 1)
-        FROM attachments WHERE conversation_id = ?1 ORDER BY at, rowid"
+        FROM attachments WHERE conversation_id = ?1 AND NOT taken ORDER BY at, rowid"
     );
     connection
         .prepare_cached(&sql)?
@@ -249,7 +255,7 @@ pub(crate) fn for_turn(
         "SELECT {COLUMNS}, ?4 = 0 OR at >= ifnull(
             (SELECT max(started_at) FROM turns WHERE conversation_id = ?1 AND agent_id = ?2
                 AND id < ?3 AND state IN ('done', 'stopped')), 0)
-        FROM attachments WHERE conversation_id = ?1 ORDER BY at, rowid"
+        FROM attachments WHERE conversation_id = ?1 AND NOT taken ORDER BY at, rowid"
     );
     connection
         .prepare_cached(&sql)?
@@ -274,7 +280,7 @@ pub(crate) fn given_with(
 ) -> rusqlite::Result<Vec<Attachment>> {
     let sql = format!(
         "SELECT {COLUMNS} FROM attachments a, (SELECT seq, at FROM messages WHERE id = ?2) m
-        WHERE a.conversation_id = ?1 AND (a.said_in = ?2 OR a.said_in IS NULL AND a.at <= m.at
+        WHERE a.conversation_id = ?1 AND NOT a.taken AND (a.said_in = ?2 OR a.said_in IS NULL AND a.at <= m.at
             AND a.at > ifnull((SELECT max(at) FROM messages
                 WHERE conversation_id = ?1 AND seq < m.seq), 0))"
     );

@@ -38,6 +38,7 @@ mod elsewhere;
 mod engines;
 mod error;
 mod event;
+mod explaining;
 mod extension;
 mod faces;
 mod family_note;
@@ -55,6 +56,7 @@ mod items;
 mod kept_servers;
 mod keyed;
 mod learning;
+mod leaving;
 mod limit;
 mod limits;
 mod linking;
@@ -68,6 +70,7 @@ mod mail;
 mod making;
 mod meetings;
 mod memory;
+mod mending;
 mod mention;
 mod model_changes;
 mod models;
@@ -141,7 +144,7 @@ mod why;
 mod writing;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     future::Future,
     path::{Path, PathBuf},
     sync::{
@@ -154,9 +157,9 @@ use std::{
 use anarchy_platform::files;
 use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Call, Chosen, Conversation,
-    ConversationId, ConversationSummary, DEEPEST, Engine, Meeting, MessageId, NewMessage, Page,
-    PersonId, PersonName, Picked, Profile, Project, ProjectId, Quote, Sent, Sight, Store,
-    StoreError, TurnId, model_of,
+    ConversationId, ConversationSummary, DEEPEST, Engine, LONGEST_TITLE, Meeting, MessageId,
+    NewMessage, Page, PersonId, PersonName, Picked, Profile, Project, ProjectId, Quote, Sent,
+    Sight, Store, StoreError, TurnId, model_of, title_of as title,
 };
 use anarchy_tools::{Fetcher, Http, TELEGRAM_API, WHATSAPP_API, text::is_hidden};
 use tokio::{
@@ -274,7 +277,6 @@ const LONGEST_ROLE: usize = 80;
 const LONGEST_INSTRUCTIONS: usize = 20_000;
 /// A model of a service is named with the service before it.
 const LONGEST_MODEL: usize = 150;
-const LONGEST_TITLE: usize = 120;
 const LONGEST_MESSAGE: usize = 200_000;
 const MOST_USD: f64 = 1e9;
 
@@ -292,6 +294,8 @@ pub struct Settings {
     pub turns_at_once: usize,
     /// A folder of its own for Codex, so that the settings of the person do not apply.
     pub codex_home: PathBuf,
+    /// Where the first account of Claude Code keeps things, instead of where it does by itself.
+    pub claude_home: Option<PathBuf>,
     /// Where the accounts added by the person keep their things.
     pub accounts: AccountFolders,
     /// What the command shown for signing in begins with, when the tools run somewhere else.
@@ -371,6 +375,7 @@ impl Settings {
             programs,
             turns_at_once,
             codex_home: data.join("codex"),
+            claude_home: None,
             accounts: AccountFolders {
                 path: data.join("accounts"),
                 owned: true,
@@ -540,6 +545,10 @@ struct Inner {
     entries: sites::entering::Entries,
     /// The questions asked apart, and the answers that may still be kept.
     apart: sync::Mutex<apart::Held>,
+    /// The requests being said again in other words, each asked once at a time.
+    explaining: sync::Mutex<HashSet<ApprovalId>>,
+    /// When the old conversations were last looked at.
+    looked_old: AtomicI64,
     approval_wait: Duration,
     approval_lifetime: Duration,
     code_wait: Duration,
@@ -609,7 +618,7 @@ impl Core {
             ahead: settings.ahead,
             engines: Engines::new(
                 settings.programs,
-                settings.codex_home,
+                (settings.codex_home, settings.claude_home),
                 AccountFolders {
                     path: std::path::absolute(&settings.accounts.path)?,
                     ..settings.accounts
@@ -662,6 +671,8 @@ impl Core {
             quotas: quotas::Quotas::new(settings.limits_answer_within, settings.limits_asked_every),
             waiting: AtomicUsize::new(0),
             apart: sync::Mutex::default(),
+            explaining: sync::Mutex::default(),
+            looked_old: AtomicI64::new(0),
             approval_wait: settings.approval_wait,
             approval_lifetime: settings.approval_lifetime,
             code_wait: settings.code_wait,
@@ -683,6 +694,8 @@ impl Core {
         inner.load_connectors().await?;
         inner.take_up_downloaded().await?;
         inner.load_browser().await?;
+        // What a stop in the middle left to be deleted.
+        inner.delete_later();
         inner.keep_to(inner.store.pace().await?);
         let watched = inner.events.subscribe();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
@@ -1250,6 +1263,15 @@ impl Inner {
     }
 }
 
+impl Inner {
+    fn explaining(&self) -> sync::MutexGuard<'_, HashSet<ApprovalId>> {
+        // Nothing done under this lock can panic.
+        self.explaining
+            .lock()
+            .unwrap_or_else(sync::PoisonError::into_inner)
+    }
+}
+
 fn log(what: &str, error: &(dyn std::error::Error + 'static)) {
     tracing::error!(error, "{what}");
 }
@@ -1326,12 +1348,6 @@ fn accepted(
         quotes,
         uses,
     })
-}
-
-/// The first line with something in it.
-fn title(text: &str) -> String {
-    let line = text.trim().lines().next().unwrap_or_default();
-    line.chars().take(LONGEST_TITLE).collect()
 }
 
 /// A name the person gives to something, without what could not be seen in it.

@@ -85,6 +85,7 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
             log("could not look for plans that clash", &error);
         }
         inner.end_idle_unkept().await;
+        inner.look_at_old(now()).await;
         match inner.take_quiet(now()).await {
             Ok(readings) if !readings.is_empty() => {
                 let reader = Arc::clone(&inner);
@@ -122,6 +123,7 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
         inner.store.next_clash_at(),
     )?;
     let quiet = inner.store.next_quieted(now()).await?;
+    let old = inner.next_old_at().await?;
     let times = routine.into_iter().chain(item).chain(automation);
     Ok(times
         .chain(calendar)
@@ -133,6 +135,7 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
         .chain(offer)
         .chain(clash)
         .chain(quiet)
+        .chain(old)
         .chain(unkept.map(|last| last + LEFT_FOR))
         .min())
 }

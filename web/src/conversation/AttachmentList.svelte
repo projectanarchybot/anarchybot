@@ -6,6 +6,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
+  import EraseDialog, { mayErase } from './EraseDialog.svelte'
 
   type Props = {
     attachments: Attachment[]
@@ -16,6 +17,17 @@
   let { attachments, onremove, roomy = false }: Props = $props()
 
   const app = useApp()
+  /** A file that went with a message takes the answer along: it is asked first. */
+  let erasing = $state.raw<{ file: Attachment; messageId: string }>()
+  /** The message a file the person sent went with. */
+  const sentWith = (file: Attachment) => (file.made ? undefined : (file.saidIn ?? file.messageId))
+  function mayRemove(file: Attachment) {
+    const id = sentWith(file)
+    if (!id || !app.current) return app.participates
+    const message = app.current.messages.find((one) => one.id === id)
+    // One further back than what is on screen is left for the server to judge.
+    return message ? mayErase(app, app.current, message) : app.participates
+  }
 </script>
 
 {#if attachments.length > 0}
@@ -36,16 +48,24 @@
           >
           <span class="text-13 text-muted tabular-nums">{fileSize(attachment.bytes)}</span>
         </div>
-        {#if app.participates}
+        {#if mayRemove(attachment)}
           <IconButton
             icon="x"
             label={t.takeOut(attachment.name)}
             size={roomy ? 44 : 28}
             iconSize={roomy ? 18 : 14}
-            onclick={() => onremove(attachment.id)}
+            onclick={() => {
+              const messageId = sentWith(attachment)
+              if (messageId) erasing = { file: attachment, messageId }
+              else onremove(attachment.id)
+            }}
           />
         {/if}
       </li>
     {/each}
   </ul>
+{/if}
+
+{#if erasing && app.current}
+  <EraseDialog conversation={app.current} {...erasing} onclose={() => (erasing = undefined)} />
 {/if}

@@ -27,8 +27,11 @@ export class MessageView {
   readonly agentId: string | undefined
   readonly routine: string | undefined
   readonly app: string | undefined
+  readonly automation: string | undefined
   /** Which person wrote it. */
   readonly by: string | undefined
+  /** Of one the person mended, which version this is. */
+  readonly versions: Message['versions']
   readonly switched: Message['switched']
   readonly asked: Message['asked']
   readonly news: Message['news']
@@ -76,7 +79,9 @@ export class MessageView {
     this.agentId = message.agentId
     this.routine = message.routine
     this.app = message.app
+    this.automation = message.automation
     this.by = message.by
+    this.versions = message.versions
     this.switched = message.switched
     this.asked = message.asked
     this.news = message.news
@@ -214,6 +219,10 @@ export class ConversationView {
   using = $state.raw<Picked[]>([])
   /** The ids of the pinned messages. */
   pins = $state.raw<string[]>([])
+  /** This person's, who may take away anything said in it. */
+  owned = $state<true | undefined>()
+  /** The message of the person that is open to be mended. */
+  mending = $state<string | undefined>()
   /** What could not be done with a message, until something else is tried. */
   notice = $state<string | undefined>()
   /** The messages that did not go, below the others until the person says what to do with each. */
@@ -239,6 +248,7 @@ export class ConversationView {
     this.attachments = conversation.attachments ?? []
     this.calls = conversation.calls ?? []
     this.pins = conversation.pins ?? []
+    this.owned = conversation.owned
     this.meetings = conversation.meetings ?? []
     const { recap, offer, from, trips, modelChanges } = conversation
     this.beside = { recap, offer, from, trips, modelChanges }

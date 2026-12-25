@@ -41,6 +41,47 @@ const en: PageWords = {
     cards: 'Link cards',
     cardsNote: 'Fetches the title and description of the addresses bots write.',
   },
+  said: {
+    edit: 'Edit',
+    erase: 'Delete',
+    again: 'Send again',
+    field: 'Your message, to edit',
+    keptNote: 'The old answer is kept. What was already sent does not come back.',
+    answerFirst: 'Answer the request before editing.',
+    versions: 'Versions of the message',
+    older: 'Previous version',
+    newer: 'Next version',
+    version: (at: number, of: number) => `${at} of ${of}`,
+    eraseMessage: 'Delete this message?',
+    eraseFile: (photo: boolean) => (photo ? 'Delete this photo?' : 'Delete this file?'),
+    erasing: (answered: boolean, along: 'photo' | 'file' | 'files' | undefined, bots: string, many: boolean) => {
+      const also = along && { photo: 'the photo with it', file: 'the file with it', files: 'the files with it' }[along]
+      const goes = answered
+        ? also
+          ? `Its answer and ${also} go too.`
+          : 'Its answer goes too.'
+        : also
+          ? `${also.charAt(0).toUpperCase()}${also.slice(1)} ${along === 'files' ? 'go' : 'goes'} too.`
+          : 'It is gone for everybody who sees the conversation.'
+      return bots ? `${goes} ${bots} ${many ? 'stop' : 'stops'} taking it into account.` : goes
+    },
+    notUnderstood: 'I did not understand',
+    explaining: 'Explaining…',
+    fromTaken: 'Came from something that was deleted',
+  },
+  leaving: {
+    title: 'Delete idle conversations',
+    note: 'Pinned ones and ones with an open task stay',
+    after: 'After',
+    months: { 6: '6 months with nobody writing', 12: '1 year with nobody writing', 24: '2 years with nobody writing' },
+    leaves: (count: number, day: string) => (count === 1 ? `1 leaves on ${day}` : `${count} leave on ${day}`),
+    warned: 'You are told 7 days before',
+    none: 'No conversation is about to leave',
+    see: 'See',
+    list: 'Conversations about to leave',
+    on: (day: string) => `Leaves on ${day}`,
+    keep: 'Keep it',
+  },
   kept: {
     copyLink: 'Copy link',
     linkCopied: 'Link copied',
@@ -948,6 +989,7 @@ const en: PageWords = {
       extensao: 'In your Chrome',
       lugar: 'Use from anywhere',
       aperto: 'When an account runs low',
+      antigas: 'Old conversations',
       fora: 'Copy away from here',
       tema: 'Theme',
       fundo: 'Background',

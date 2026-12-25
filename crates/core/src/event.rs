@@ -76,6 +76,8 @@ pub enum Event {
     },
     /// The conversation was deleted, with everything in it.
     Removed { conversation_id: ConversationId },
+    /// What the conversation holds was changed above its end: it is to be read anew.
+    Rewritten { conversation_id: ConversationId },
     /// The meetings of a conversation, when one of them changed.
     Meetings {
         conversation_id: ConversationId,

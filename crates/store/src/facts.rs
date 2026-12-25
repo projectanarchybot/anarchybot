@@ -55,6 +55,9 @@ pub struct Fact {
     pub used_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conversation: Option<Source>,
+    /// It came from something the person took away since.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub source_taken: bool,
     /// What it said before its latest change.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub former: Option<Former>,
@@ -501,7 +504,7 @@ pub(crate) fn fact(
 /// The columns of a sentence, for `read_fact`.
 const FACTS: &str = "SELECT n.id, n.agent_id, n.text, n.subject, n.origin, n.confirmed, n.pinned,
         n.everyone, n.owner IS NULL, n.archived_at IS NOT NULL, n.at, c.id, c.title,
-        f.text, f.since, f.until, n.used_at, n.until
+        f.text, f.since, f.until, n.used_at, n.until, n.source_taken
     FROM memory_notes n LEFT JOIN conversations c
         ON c.id = n.conversation_id AND c.removed_at IS NULL
     LEFT JOIN memory_former f
@@ -530,6 +533,7 @@ fn read_fact(row: &Row<'_>) -> rusqlite::Result<Fact> {
         },
         used_at: row.get(16)?,
         until: row.get(17)?,
+        source_taken: row.get(18)?,
         former: match row.get::<_, Option<String>>(13)? {
             Some(_) => Some(read_former(row, 13)?),
             None => None,

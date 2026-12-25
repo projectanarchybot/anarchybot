@@ -102,6 +102,13 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             conversation_id, ..
         }
         | Command::RemoveConversation { conversation_id }
+        | Command::Mend {
+            conversation_id, ..
+        }
+        | Command::ShowVersion {
+            conversation_id, ..
+        }
+        | Command::KeepOld { conversation_id }
         | Command::Call(CallCommand::Start {
             conversation_id, ..
         })
@@ -205,6 +212,15 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             conversation_id,
             id,
         } => vec![Conversation(conversation_id), Attachment(id)],
+        Command::Erase {
+            conversation_id,
+            attachment_id,
+            ..
+        } => {
+            let mut things = vec![Conversation(conversation_id)];
+            things.extend(attachment_id.iter_mut().map(Attachment));
+            things
+        }
         Command::KeepDocument { attachment_id, .. } => vec![Attachment(attachment_id)],
         Command::StartAssistant {
             bot,
@@ -250,6 +266,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::AnswerRecipe { id, .. }
         | Command::NewCallAddress { id } => vec![Routine(id)],
         Command::Answer { approval_id, .. }
+        | Command::Explain { approval_id }
         | Command::AnswerSaid { approval_id, .. }
         | Command::Call(CallCommand::CardShown { approval_id, .. })
         | Command::ShareLocation { approval_id, .. }
@@ -424,6 +441,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::ItemLists
         | Command::KeepPage { .. }
         | Command::KeepRoutines { .. }
+        | Command::LeaveOld { .. }
+        | Command::Leaving
         | Command::LinkPage { .. }
         | Command::LivePage { .. }
         | Command::LivePages

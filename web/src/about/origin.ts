@@ -20,11 +20,12 @@ export const SUBJECTS: Record<FactSubject, { icon: IconSource; tone: AgentColor 
   other: { icon: 'sparkle', tone: 'violet' },
 }
 
-type Learnt = Pick<Fact, 'origin' | 'at' | 'agentId'> & Partial<Pick<Fact, 'former' | 'conversation'>>
+type Learnt = Pick<Fact, 'origin' | 'at' | 'agentId'> & Partial<Pick<Fact, 'former' | 'conversation' | 'sourceTaken'>>
 
 /** Where a sentence came from, or what it was before. `brief` where there is little room. */
-export function originOf({ origin, at, agentId, former, conversation }: Learnt, app: App, now: number, brief = false): string {
+export function originOf({ origin, at, agentId, former, conversation, sourceTaken }: Learnt, app: App, now: number, brief = false): string {
   if (former) return t.about.wasUntil(former.text, monthSaid(former.until, now))
+  if (sourceTaken) return t.said.fromTaken
   switch (origin) {
     case 'told':
       return t.about.told(monthSaid(at, now))

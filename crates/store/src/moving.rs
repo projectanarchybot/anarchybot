@@ -71,6 +71,7 @@ pub struct TypedAgain {
 const LEFT_HERE: &str = "
     DELETE FROM changes;
     DELETE FROM sessions;
+    DELETE FROM transcripts;
     DELETE FROM browsers;
     DELETE FROM invitations;
     DELETE FROM app_keys;
@@ -101,7 +102,7 @@ const LEFT_HERE: &str = "
     UPDATE mail_accounts SET password_nonce = x'', password = x'';
     DELETE FROM accounts WHERE id NOT IN ('claude', 'codex');
     UPDATE accounts SET nonce = NULL, value = NULL, tail = '', chosen = 1,
-        limited_at = NULL, resets_at = NULL;
+        limited_at = NULL, resets_at = NULL, return_to = NULL;
     UPDATE agents SET folder = NULL WHERE removed_at IS NOT NULL;
     -- A notice decided and not yet sent is this program's to send: there too, it would come
     -- twice, or late.

@@ -210,7 +210,12 @@ impl Engines {
             Engine::Acp => return self.tool_launch(access, cwd.into()),
         };
         let mut launch = Launch::new(self.program(access.engine), cwd);
-        if let Home::Own(folder) = &access.home {
+        let folder = match &access.home {
+            Home::Own(folder) => Some(folder),
+            Home::Inherited => self.claude_home.as_ref(),
+            Home::Shared => None,
+        };
+        if let Some(folder) = folder {
             launch.env.push((variable.into(), folder.clone().into()));
         }
         launch

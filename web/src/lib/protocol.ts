@@ -633,6 +633,8 @@ export type Approval = Doing & {
   cost?: string
   /** A call for a proof of being human: the browser is opened already in the hands of the person. */
   proof?: true
+  /** What the bot said in other words, each time the person did not understand it. */
+  explained?: string[]
 }
 
 /** A request, with where it was made. */
@@ -702,6 +704,8 @@ export type Message = {
   text: string
   /** Who wrote it, when it was one of the people and not the owner. */
   by?: string
+  /** Of a message the person mended: the version on screen, counted from 1, and how many are kept. */
+  versions?: { at: number; of: number }
   steps?: Step[]
   /** What a watch brought, told by this answer. */
   news?: News
@@ -868,6 +872,8 @@ export type Conversation = Beside & {
   calls?: Call[]
   /** The ids of the pinned messages. */
   pins?: string[]
+  /** Made for this person, who may take away anything in it. Never said to the owner of the server. */
+  owned?: true
   /** The one marked or going on, and the ended ones, the oldest first. */
   meetings?: Meeting[]
 }
@@ -1393,6 +1399,8 @@ export type MemoryPage = PageListing & {
   at: number
   /** The conversation it came from. */
   conversation?: { id: string; title: string }
+  /** It came from something that was taken away since. */
+  sourceTaken?: true
   /** The pages that mention it. */
   mentions: { id: string; title: string }[]
 }
@@ -1445,6 +1453,8 @@ export type Fact = {
   /** When it was last found, confirmed or changed. */
   usedAt: number
   conversation?: { id: string; title: string }
+  /** It came from something that was taken away since. */
+  sourceTaken?: true
   /** What it said before its latest change. */
   former?: Former
 }
@@ -2421,7 +2431,25 @@ export type NotingQuestion =
   /** `today` is the day where the person is, `YYYY-MM-DD`. Answers whether anything was heard. */
   | { type: 'notingFinish'; id: string; today: string }
 
+/** Mending, taking away and explaining again what was said, and old conversations that leave. */
+export type SaidQuestion =
+  /** The person's last message, mended and sent again. What came before is kept, unread by bots. */
+  | { type: 'mend'; conversationId: string; messageId: string; message: NewMessage }
+  /** `version` counts from 1. */
+  | { type: 'showVersion'; conversationId: string; messageId: string; version: number }
+  /** With `attachmentId`, only that file, with what was answered. There is no going back. */
+  | { type: 'erase'; conversationId: string; messageId: string; attachmentId?: string }
+  | { type: 'explain'; approvalId: string }
+  | { type: 'leaving' }
+  /** `months` absent keeps every conversation. */
+  | { type: 'leaveOld'; months?: number }
+  | { type: 'keepOld'; conversationId: string }
+
+/** What the person chose about old conversations, and which are about to leave. */
+export type Leaving = { months?: number; conversations: { conversationId: string; title: string; on: number }[] }
+
 export type Question =
+  | SaidQuestion
   | NotingQuestion
   /** A piece of an answer goes to a side subject, a new conversation. */
   | { type: 'takeAside'; conversationId: string; messageId: string; newConversationId: string }
@@ -3475,6 +3503,7 @@ type ReplyData = {
   /** Null when there is nothing to show. */
   linkCard: LinkCard | null
   linked: LinkedNext
+  leaving: Leaving
 }
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers

@@ -40,6 +40,7 @@
   import { ADVANCED_GROUPS, connectorsStand, groupLooks, hasGroup } from './groups'
   import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
+  import LeavingCard from './LeavingCard.svelte'
   import ModeCard from './ModeCard.svelte'
   import AccountsCard from './AccountsCard.svelte'
   import NoticesCard from './NoticesCard.svelte'
@@ -80,7 +81,10 @@
 </script>
 
 {#snippet card(name: SettingsGroup)}
-  {#if settings && hasGroup(app, name) && (app.advanced || !ADVANCED_GROUPS.includes(name) || group === name)}
+  <!-- The backup is the owner's; old conversations are each person's own, so others have only those. -->
+  {#if name === 'backup' && settings && !app.owns && app.participates}
+    <LeavingCard wanted={group === name} />
+  {:else if settings && hasGroup(app, name) && (app.advanced || !ADVANCED_GROUPS.includes(name) || group === name)}
     {#if name === 'modelos'}
       <AccountsCard {settings} wanted={group === name} />
     {:else if name === 'servicos'}
@@ -111,6 +115,7 @@
       <DataCard wanted={group === name} />
     {:else if name === 'backup'}
       <BackupCard backup={settings.backup} wanted={group === name} />
+      <LeavingCard />
       {#if app.owns}<CopiesCard />{/if}
       <SpaceCard />
     {:else if name === 'lugar'}

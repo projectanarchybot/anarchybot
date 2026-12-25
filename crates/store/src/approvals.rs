@@ -5,12 +5,14 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use crate::{
     AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, FlowRunId,
     MessageId, PersonId, Sight, StepKind, Store, StoreError, TurnId, access::seen, asker, board,
-    flows, team,
+    conversations::listed, flows, team,
 };
 
 const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
     a.asked_at, a.id, a.kind, a.target, a.command, a.reason, a.expires_at, a.answer, a.answered_at,
-    a.person_id, a.each_time, a.cost, a.proof
+    a.person_id, a.each_time, a.cost, a.proof,
+    (SELECT json_group_array(text) FROM
+        (SELECT text FROM explanations WHERE approval_id = a.id ORDER BY place))
     FROM approvals a JOIN conversations c ON c.id = a.conversation_id
     JOIN messages m ON m.seq = a.message";
 
@@ -695,7 +697,7 @@ fn give_up(connection: &Connection, id: &ApprovalId, at: i64) -> rusqlite::Resul
     Ok(())
 }
 
-fn one(connection: &Connection, id: &ApprovalId) -> Result<Asked, StoreError> {
+pub(crate) fn one(connection: &Connection, id: &ApprovalId) -> Result<Asked, StoreError> {
     let found = many(connection, "a.id = ?1", [id])?;
     found
         .into_iter()
@@ -740,6 +742,7 @@ fn read_asked(row: &Row<'_>) -> rusqlite::Result<Asked> {
             each_time: row.get(15)?,
             cost: row.get(16)?,
             proof: row.get(17)?,
+            explained: listed(row, 18)?,
         },
         answered_at: row.get(13)?,
     })

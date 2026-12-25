@@ -968,6 +968,13 @@ pub struct ConversationSummary {
     pub first: bool,
 }
 
+/// Which version of something mended is on the screen, counted from 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Versions {
+    pub at: u32,
+    pub of: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
@@ -1039,6 +1046,9 @@ pub struct Message {
     /// What a form brought, on the message that opens its run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form: Option<Box<Arrived>>,
+    /// Of one mended, which of its versions this is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub versions: Option<Versions>,
 }
 
 /// Where the time of one answer went, in milliseconds.
@@ -1084,6 +1094,7 @@ impl Message {
             app: None,
             spent: None,
             form: None,
+            versions: None,
         }
     }
 }
@@ -1165,6 +1176,9 @@ pub struct Approval {
     /// A call for the person that is for a proof of being human.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub proof: bool,
+    /// What the bot said in other words, each time the person did not understand it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub explained: Vec<String>,
 }
 
 /// A request and where it was made, for the lists of all projects.

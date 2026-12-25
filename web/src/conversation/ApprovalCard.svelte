@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { useApp } from '../lib/app.svelte'
+  import { Asking } from '../lib/asking.svelte'
   import type { Agent, Approval } from '../lib/protocol'
   import { t } from '../lib/page-texts'
+  import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
+  import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
@@ -15,8 +19,16 @@
     agent: Agent
     /** The card showed the result and is gone from view. */
     onleave: () => void
+    /** In the conversation the person may say they did not understand. In a call they just ask. */
+    explainable?: boolean
   }
-  let { approval, agent, onleave }: Props = $props()
+  let { approval, agent, onleave, explainable = false }: Props = $props()
+
+  const app = useApp()
+  const asking = new Asking()
+  /** As often as the server lets one request be said again. */
+  const MOST_EXPLAINED = 2
+  const unclear = $derived(explainable && app.participates && !approval.answer && (approval.explained?.length ?? 0) < MOST_EXPLAINED)
 
   const change = $derived(approval.change)
   const form = $derived(titleOfForm(approval))
@@ -27,6 +39,13 @@
       : (form ?? (change ? titleOf(change) : t.wants(agent.name, t.requestNames[approval.kind]))),
   )
 </script>
+
+<!-- What the bot says in other words is read above the request, which waits as it was. -->
+<div class="contents" aria-live="polite">
+  {#each approval.explained ?? [] as said, at (at)}
+    <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{said}</p>
+  {/each}
+</div>
 
 <section
   class={['card', (change || whereabouts) && 'plain', approval.answer && 'leaving']}
@@ -92,6 +111,18 @@
 
     <AnswerButtons {approval} />
   {/if}
+
+  <!-- Under the answers, at the side the words start on, so that none of them moves. -->
+  {#if unclear}
+    <div class="flex">
+      <Button look="quiet" class="h-11 px-3" inert={asking.busy} onclick={() => void asking.run(() => app.ask({ type: 'explain', approvalId: approval.id }))}>
+        {asking.busy ? t.said.explaining : t.said.notUnderstood}
+      </Button>
+      <!-- Not on the button's own words: a status inside one takes its name away. -->
+      <span class="sr-only" role="status">{asking.busy ? t.said.explaining : ''}</span>
+    </div>
+  {/if}
+  {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
 </section>
 
 <style>

@@ -1,4 +1,5 @@
 mod access;
+mod records;
 
 /// The level at which Claude Code splits the work among many helpers, by its tool `Workflow`.
 const HELPERS: &str = "ultracode";
@@ -68,6 +69,8 @@ pub(crate) struct Engines {
     programs: sync::RwLock<Programs>,
     /// Where Codex keeps its own things, apart from the person's.
     codex_home: PathBuf,
+    /// Where the first account of Claude Code keeps things, when not where it does by itself.
+    claude_home: Option<PathBuf>,
     accounts: AccountFolders,
     runner: Option<PathBuf>,
     bridge: Option<PathBuf>,
@@ -119,7 +122,7 @@ pub(crate) struct Answer {
 impl Engines {
     pub(crate) fn new(
         programs: Programs,
-        codex_home: PathBuf,
+        (codex_home, claude_home): (PathBuf, Option<PathBuf>),
         accounts: AccountFolders,
         tools: ToolsRun,
         search_tools: bool,
@@ -129,6 +132,7 @@ impl Engines {
             search_tools,
             programs: sync::RwLock::new(programs),
             codex_home,
+            claude_home,
             accounts,
             runner: tools.runner,
             bridge: tools.bridge,
@@ -281,8 +285,17 @@ impl Engines {
                         session: None,
                     });
                 }
+                let keeps = (!options.ephemeral).then(|| session_id.to_string());
+                if let Some(session) = &keeps {
+                    draft.kept_on_disk(Engine::Claude, session);
+                }
                 let mut conversation = self.claude.checkout(options)?;
-                let outcome = converse(&mut conversation, prompt, stop, draft).await?;
+                let outcome = converse(&mut conversation, prompt, stop, draft).await;
+                // Again, for one deleted while it was being written.
+                if let Some(session) = &keeps {
+                    draft.kept_on_disk(Engine::Claude, session);
+                }
+                let outcome = outcome?;
                 // After a failure the next turn may not continue this session, and a process that
                 // went silent serves no other.
                 if !asked
@@ -339,7 +352,16 @@ impl Engines {
                 if let Some(picture) = picture {
                     conversation.show(picture.to_owned());
                 }
-                let outcome = converse(&mut conversation, prompt, stop, draft).await?;
+                let keeps = (!options.ephemeral).then(|| conversation.thread_id().to_owned());
+                if let Some(thread) = &keeps {
+                    draft.kept_on_disk(Engine::Codex, thread);
+                }
+                let outcome = converse(&mut conversation, prompt, stop, draft).await;
+                // Again, for one deleted while it was being written.
+                if let Some(thread) = &keeps {
+                    draft.kept_on_disk(Engine::Codex, thread);
+                }
+                let outcome = outcome?;
                 if draft.quota.is_empty() {
                     draft.quota.clone_from(&limits.borrow());
                     draft.quota_is_old = !limits.has_changed().unwrap_or(false);
@@ -476,8 +498,10 @@ impl Engines {
     ) -> Result<ClaudeConversation, EngineError> {
         let session = Uuid::parse_str(&resting.session)
             .map_err(|error| self.not_started(access.engine, io::Error::other(error)))?;
+        // Nothing comes back to the copy, so it leaves no record that would outlive the words.
         let options = ClaudeOptions {
             offered,
+            ephemeral: true,
             ..self.claude_options(
                 access,
                 &resting.agent,

@@ -101,6 +101,8 @@
   let menu = $state<{ open: () => void }>()
   // What a person said can be pinned too, by a held finger or the button beside it.
   const pinnable = $derived(!agent && app.participates && conversation.title !== '')
+  // While the box that mends it stands in its place, nothing else of the message does.
+  const mending = $derived(conversation.mending === message.id)
   const held = holding(() => {
     if (!menuable && !pinnable) return
     if (menu) menu.open()
@@ -221,7 +223,7 @@
       {#if message.approval && !joined}
         {#key message.approval.id}
           {#await approvalCard() then { default: ApprovalCard }}
-            {#if message.approval}<ApprovalCard approval={message.approval} {agent} onleave={forgetApproval} />{/if}
+            {#if message.approval}<ApprovalCard approval={message.approval} {agent} onleave={forgetApproval} explainable />{/if}
           {/await}
         {/key}
       {/if}
@@ -253,7 +255,8 @@
         <span class="flex-none text-13 text-muted empty:hidden" role="status">{message.readBy ? t.readBy(app.agent(message.readBy).name) : ''}</span>
         {#if pinnable}
           <!-- Seen with the pointer on the message; under fingers it takes no room, and holding opens it. -->
-          <span class="flex flex-none opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[:popover-open]:opacity-100 pointer-coarse:sr-only">
+          <!-- Hidden, not taken down: built again it would open its menu by itself. -->
+          <span class={[mending ? 'hidden' : 'flex', 'flex-none opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[:popover-open]:opacity-100 pointer-coarse:sr-only']}>
             {#snippet said()}
               <IconButton icon="ellipsis" label={t.saidOptions} size={32} onclick={() => (asked = 'press')} />
             {/snippet}
@@ -268,16 +271,23 @@
             {/if}
           </span>
         {/if}
-        <svelte:element
-          this={recording ? 'div' : 'p'}
-          class={[SAID, !recording && 'whitespace-pre-wrap', message.readBy ? 'bg-blue-soft' : SAID_PLAIN]}
-        >
-          {#if recording}
-            {#await audioMessage() then { default: AudioMessage }}<AudioMessage {recording} />{/await}
-            <p class="whitespace-pre-wrap">{message.plainText}</p>
-          {:else}{message.plainText}{/if}
-        </svelte:element>
+        {#if mending}
+          {#await loadConversing() then { MendBox }}<MendBox {conversation} {message} />{/await}
+        {:else}
+          <svelte:element
+            this={recording ? 'div' : 'p'}
+            class={[SAID, !recording && 'whitespace-pre-wrap', message.readBy ? 'bg-blue-soft' : SAID_PLAIN]}
+          >
+            {#if recording}
+              {#await audioMessage() then { default: AudioMessage }}<AudioMessage {recording} />{/await}
+              <p class="whitespace-pre-wrap">{message.plainText}</p>
+            {:else}{message.plainText}{/if}
+          </svelte:element>
+        {/if}
       </div>
+    {/if}
+    {#if message.versions && !mending}
+      {#await loadConversing() then { Versions }}<Versions {conversation} {message} {newest} />{/await}
     {/if}
     {#if files.length > 0}
       {#await loadConversing() then { SentFiles }}<SentFiles {files} />{/await}
