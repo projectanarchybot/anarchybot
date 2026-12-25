@@ -36,6 +36,8 @@ In-app reporting: the menu of an answer (hold the name of the bot) has **Report 
 | Type | Collected | Optional | Where |
 |---|---|---|---|
 | Name | Yes, when invited | No | `crates/server/src/entry.rs` |
+| Email address, emails and calendar events (when the person links an e-mail or calendar) | Yes | Yes | `android/app/src/main/kotlin/anarchy/app/screens/MailPage.kt`, `android/app/src/main/kotlin/anarchy/app/screens/MailLetter.kt`, `android/app/src/main/kotlin/anarchy/app/screens/CalendarLink.kt` |
+| Other info (the password of what is linked, kept on the server) | Yes | Yes | `android/app/src/main/kotlin/anarchy/app/screens/MailPage.kt`, `android/app/src/main/kotlin/anarchy/app/screens/CalendarLink.kt` |
 | Messages (other in-app messages) | Yes | No | `android/shared/src/main/kotlin/anarchy/shared/contract/Commands.kt` |
 | Photos, files and documents | Yes | Yes | `android/app/src/main/kotlin/anarchy/app/screens/Attach.kt` |
 | Voice or sound recordings | Yes | Yes | `android/app/src/main/kotlin/anarchy/app/call/LiveCall.kt`, `android/app/src/main/kotlin/anarchy/app/screens/Composer.kt` |

@@ -17,6 +17,7 @@ The address of your server and the key of this device's session, your choices (l
 Only to the server whose address you gave:
 
 - what you write, the files and photos you attach and what you share to the app from other apps;
+- what you fill in to link an e-mail or a calendar (address, password), and the e-mails you write on the Mail screen;
 - what you say: voice messages and calls. Speech is turned into text by a program on the server itself;
 - what the camera sees during a call, only while its button is on. Reading the code of a server with the camera stays on the phone;
 - your location, only when a bot asks and you approve that request, rounded to the city, the neighbourhood or the street, as asked;

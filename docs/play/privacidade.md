@@ -17,6 +17,7 @@ O endereço do seu servidor e a chave da sessão deste aparelho, as suas escolha
 Só para o servidor do endereço que você informou:
 
 - o que você escreve, os arquivos e fotos que anexa e o que compartilha com o app a partir de outros apps;
+- o que você preenche para ligar um e-mail ou uma agenda (endereço, senha) e os e-mails que escreve na tela de e-mail;
 - o que você fala: mensagens de voz e ligações. A fala vira texto num programa do próprio servidor;
 - o que a câmera vê durante uma ligação, só enquanto o botão dela está ligado. Ler o código de um servidor com a câmera fica no celular;
 - a sua localização, só quando um bot pede e você aprova aquele pedido, arredondada para a cidade, o bairro ou a rua, conforme o pedido;
