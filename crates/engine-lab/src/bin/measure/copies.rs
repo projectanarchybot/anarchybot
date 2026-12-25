@@ -12,6 +12,7 @@ use anyhow::{Context, Result, ensure};
 use engine_lab::{Browser, wire_profile};
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use tokio::time::sleep;
 
 use super::{config, report, report_percentiles, since};
 
@@ -21,6 +22,8 @@ const BLOB: u32 = 4 * 1024 * 1024;
 const PIECES: usize = 200;
 /// Answers measured with nothing being sent.
 const IDLE: usize = 20;
+/// Between two answers, so that the processor counted is of the copy and not of answering.
+const PAUSE: Duration = Duration::from_secs(2);
 /// Clock ticks a second, as Linux counts the time of a program.
 const TICKS: u64 = 100;
 
@@ -125,6 +128,7 @@ pub(crate) async fn run() -> Result<()> {
         if copies["care"]["sentAt"].is_i64() {
             break;
         }
+        sleep(PAUSE).await;
     }
     report("copies: 1 GB locked, sent and read back", started.elapsed());
     if let (Some(spent), Some(now)) = (spent, processor()) {
