@@ -46,6 +46,8 @@ struct Tabs: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(current ? .isSelected : [])
+        // The number is said as the value, with what it counts.
+        .accessibilityLabel(words.apps[key] ?? "")
         .accessibilityValue(count > 0 ? "\(count) \(words.waitingForYou)" : "")
     }
 }
