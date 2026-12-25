@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use anarchy_core::{
-    Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Busy, FreeBusyChoices, GoogleApps,
-    Models, Offers, Pace, Provider as Registrable, RegistrationStatus, Retiring, SendCopies, Way,
-    now,
+    Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Busy as BusyTime, FreeBusyChoices,
+    GoogleApps, Models, Offers, Pace, Provider as Registrable, RegistrationStatus, Retiring,
+    SendCopies, Way, now,
 };
 
 use crate::programs::ProgramsPlace;
@@ -2076,7 +2076,7 @@ pub(crate) enum Payload {
     MailRuleCount(usize),
     MailReplies(Vec<String>),
     FreeBusyChoices(FreeBusyChoices),
-    Busy(Vec<Busy>),
+    Busy(Vec<BusyTime>),
     Agenda(Box<Agenda>),
     /// Told once: only what proves it is kept.
     CalendarAddress(String),
