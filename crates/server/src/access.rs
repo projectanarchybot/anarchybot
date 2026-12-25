@@ -641,7 +641,8 @@ mod tests {
             name("Mozilla/5.0 (Windows NT) Firefox/140.0"),
             "Firefox · Windows"
         );
-        assert_eq!(name("anarchy-android (Android)"), "anarchy · Android");
+        // What tells a phone to the alarms of the core.
+        assert_eq!(name("anarchy-android (Android)"), anarchy_core::PHONE_APP);
         assert_eq!(name("anarchy-android (Wear OS 14)"), "anarchy · Wear OS");
         assert_eq!(name("<b>evil</b>"), "");
     }

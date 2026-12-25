@@ -575,7 +575,8 @@ export class LiveServer implements Connection {
       this.#settle(frame)
     } else if (frame.type === 'call') {
       this.#call?.news(frame)
-    } else {
+    } else if (frame.type !== 'alarm') {
+      // The alarms are asked of the app of a phone alone, and no page is one.
       if (frame.type === 'conversation') this.#shown.set(frame.conversation.id, frame.seq)
       else if (frame.type === 'workspace') {
         this.#projectId = frame.workspace.project?.id

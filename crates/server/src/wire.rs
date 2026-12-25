@@ -1,6 +1,9 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
-use anarchy_core::{AppTool, BotDefaults, Models, Offers, Pace, Retiring, SendCopies, Way, now};
+use anarchy_core::{
+    Alarm, AlarmAsked, AlarmProblem, AppTool, BotDefaults, Models, Offers, Pace, Retiring,
+    SendCopies, Way, now,
+};
 
 use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
@@ -14,24 +17,24 @@ use anarchy_core::{
     SkillVerdict, Sources, Spoken, SpokenLanguage, TeamRequest, TextView, VoiceStatus,
 };
 use anarchy_store::{
-    AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
-    ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation,
-    AutomationId, AutomationPlan, Background, BackgroundChoice, Batch, BatchId, BotLimits,
-    BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
-    ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, ExampleId, Face, Fact,
-    FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion,
-    FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home, InitialColor, InvitationId,
-    Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving, Linked, ListChange,
-    LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
-    MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
-    MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
-    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId,
-    Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId,
-    Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, ServiceLevel, Shape, Share,
-    ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile,
-    SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team,
-    Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
+    AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerTimes,
+    Approval, ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience,
+    Automation, AutomationId, AutomationPlan, Background, BackgroundChoice, Batch, BatchId,
+    BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Chosen, Color,
+    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine,
+    ExampleId, Face, Fact, FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun,
+    FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home,
+    InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving,
+    Linked, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited,
+    MailDraft, MailDraftId, MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview,
+    MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind,
+    NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft,
+    PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData,
+    Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction,
+    Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, ServiceLevel,
+    Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample,
+    SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind,
+    Tally, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -709,6 +712,14 @@ pub(crate) enum Command {
         app: bool,
     },
     Unsubscribe,
+    /// What the app of a phone says of an ask about its alarms.
+    AlarmDone {
+        id: AlarmAskId,
+        #[serde(default)]
+        problem: Option<AlarmProblem>,
+        #[serde(default)]
+        alarms: Vec<Alarm>,
+    },
     SetNotices {
         way: NoticeWay,
         kinds: NoticeKinds,
@@ -1766,6 +1777,11 @@ pub(crate) enum Notice<'a> {
     /// How the calls of whoever the tab is stand: sent as it opens, and again when they change.
     Phone {
         phone: &'a Phone,
+    },
+    /// The app of this phone is asked about its alarms.
+    Alarm {
+        #[serde(flatten)]
+        asked: &'a AlarmAsked,
     },
     /// This browser is to look otherwise: a bot changed it when asked from here.
     Appearance {
@@ -3167,7 +3183,8 @@ impl Change {
             | Event::Rewritten { .. }
             | Event::Background { .. }
             | Event::Phone { .. }
-            | Event::Appearance { .. } => return None,
+            | Event::Appearance { .. }
+            | Event::AlarmAsked { .. } => return None,
             Event::Pins {
                 conversation_id,
                 message_ids,

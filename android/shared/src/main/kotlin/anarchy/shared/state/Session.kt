@@ -2,6 +2,7 @@
 // the car, only read `state` and call these.
 package anarchy.shared.state
 
+import anarchy.shared.contract.AlarmAsk
 import anarchy.shared.contract.Arrangement
 import anarchy.shared.contract.CallNews
 import anarchy.shared.contract.Command
@@ -73,6 +74,9 @@ class Session(
 
     /** A look the server asks this device to take, `theme` or `language` and its value. */
     var onLook: (String, String) -> Unit = { _, _ -> }
+
+    /** An ask about the alarms of this device, which only the app of a phone answers. */
+    var onAlarm: (AlarmAsk) -> Unit = {}
 
     /** Who hears the call of this app, while there is one. */
     var call: CallListener? = null
@@ -439,6 +443,7 @@ class Session(
                 keepSoon()
             }
             is Frame.Look -> onLook(frame.setting, frame.value)
+            is Frame.Ring -> onAlarm(frame.ask)
             is Frame.Call -> call?.news(frame.news)
             is Frame.Phoned -> mutable.update { it.copy(phone = frame.phone) }
             // The server says the calls again where there are any.

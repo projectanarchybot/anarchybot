@@ -53,13 +53,7 @@ class PagesTest : Walking("pages") {
     }
 
     private fun comingIn() {
-        await(hasText(words.enter_title))
-        enter()
-        await(hasText(words.noBot_title))
-        tap(hasText(words.createBot))
-        makeBot()
-        reach(tag("createBot"))
-        await(tag("ask"))
+        comeInWithABot()
         tap(hasText(words.apps["apps"]!!))
         await(hasText(words.appsPage_work))
     }

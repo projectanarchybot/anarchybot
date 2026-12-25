@@ -75,11 +75,11 @@ jobs:
         run: |
           # Ten apart, because each server also takes the port after its own. One at a time, so
           # that a server that does not start stops the run here.
-          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 WATCH:4131 CALLS:4141 PAGES:4151; do
+          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 WATCH:4131 CALLS:4141 PAGES:4151 ASSIST:4161; do
             # The walks talk, so their servers have the imitated voice. The measures stay without it, to
             # be of the same screens as before.
             voice=()
-            case "${try%:*}" in FLOWS | WATCH | CALLS) voice=(--voice "$PWD/target/debug/fake-voice") ;; esac
+            case "${try%:*}" in FLOWS | WATCH | CALLS | ASSIST) voice=(--voice "$PWD/target/debug/fake-voice") ;; esac
             code=$(android/ci/serve "${try#*:}" "${voice[@]}")
             echo "${try%:*}_CODE=$code" >> "$GITHUB_ENV"
           done

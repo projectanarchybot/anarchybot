@@ -22,6 +22,7 @@
     "addProject",
     "addRule",
     "agenda",
+    "alarmDone",
     "answer",
     "answerArrival",
     "answerFinding",

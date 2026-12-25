@@ -27,6 +27,7 @@ use crate::{
     CoreError, Inner,
     adjusting::{AdjustRequest, Adjuster, adjusting_tools},
     agent_browser::{self, Browse, BrowserOf, Readings},
+    alarms::tools::{self as alarm, AlarmRequest, Clocks, alarm_tools},
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     calls::{END_CALL, end_call_tool},
     catalogue,
@@ -92,8 +93,9 @@ pub(crate) struct OneTurn {
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 26] = [
+const ONLY_READ: [&str; 27] = [
     PLAN,
+    alarm::LIST,
     "nothing_new",
     "research_begin",
     "search_memory",
@@ -210,6 +212,8 @@ pub(crate) struct Toolbox {
     proposer: Option<Arc<Proposer>>,
     /// Only the main assistant changes settings.
     adjuster: Option<Arc<Adjuster>>,
+    /// Only for a person with a phone linked.
+    clocks: Option<Arc<Clocks>>,
     /// Someone is there to approve a plan: the turn answers a person.
     attended: bool,
     /// Nothing new to remember is proposed in this turn, which nobody asked for.
@@ -335,6 +339,10 @@ pub(crate) enum Use {
     Plan {
         attended: bool,
     },
+    Alarm {
+        request: AlarmRequest,
+        clocks: Arc<Clocks>,
+    },
     Step {
         request: StepRequest,
         stepping: Arc<Stepping>,
@@ -452,6 +460,7 @@ impl Use {
                 agreed,
             } => adjuster.run(request, agreed.as_deref()).await,
             Self::Step { request, stepping } => stepping.run(request).await,
+            Self::Alarm { request, clocks } => clocks.run(request).await,
             Self::Meeting { request, minutes } => minutes.run(request).await,
             Self::Connector {
                 inner,
@@ -761,6 +770,10 @@ impl Toolbox {
                     .map(|request| request.map(|request| request.about()))
             })
             .or_else(|| {
+                AlarmRequest::parse(&call.tool, &call.input)
+                    .map(|request| request.map(|request| request.about()))
+            })
+            .or_else(|| {
                 ReportRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
             })
@@ -857,7 +870,8 @@ impl Toolbox {
                 || ReportRequest::parse(tool, input).is_some()
                 || FileRequest::parse(tool, input).is_some()
                 || ShelfRequest::parse(tool, input).is_some()
-                || AdjustRequest::parse(tool, input).is_some())
+                || AdjustRequest::parse(tool, input).is_some()
+                || AlarmRequest::parse(tool, input).is_some())
     }
 
     /// Whether a use would keep the mask of a hidden word, which may be over the word itself. A
@@ -1125,6 +1139,14 @@ impl Toolbox {
             return Ok(Use::Step {
                 request: request.map_err(ToolReply::failed)?,
                 stepping: Arc::clone(stepping),
+            });
+        }
+        if let Some(clocks) = &self.clocks
+            && let Some(request) = AlarmRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Alarm {
+                request: request.map_err(ToolReply::failed)?,
+                clocks: Arc::clone(clocks),
             });
         }
         if let Some(minutes) = &self.minutes
@@ -1485,6 +1507,17 @@ impl Inner {
             Some(turn) => self.is_looking(turn.id).await,
             None => false,
         };
+        // Not in the routine that only looks for something to offer, which nobody asked for, nor
+        // in a meeting, where no one person is asking.
+        let asks_phone = !looking && turn.is_none_or(|turn| turn.meeting.is_none());
+        let phone = match whose_bots.as_ref().filter(|_| asks_phone) {
+            Some(person) => self.has_phone(person).await,
+            None => false,
+        };
+        let clocks = phone.then(|| {
+            offered.extend(alarm_tools().into_iter().map(OfferedTool::rare));
+            Arc::new(Clocks::new(Arc::clone(self), turn_id))
+        });
         let one_turn = Arc::new(OneTurn {
             inner: Arc::clone(self),
             turn: turn_id,
@@ -1692,6 +1725,7 @@ impl Inner {
             learner,
             proposer,
             adjuster,
+            clocks,
             attended,
             learns_nothing: !learns && !attended,
             stepping,

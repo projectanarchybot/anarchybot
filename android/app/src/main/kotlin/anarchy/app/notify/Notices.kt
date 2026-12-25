@@ -5,6 +5,7 @@ package anarchy.app.notify
 
 import anarchy.app.EXTRA_PLACE
 import anarchy.app.MainActivity
+import anarchy.app.alarms.Ringing
 import anarchy.app.call.RingActivity
 import anarchy.app.graph
 import anarchy.app.wear.Watch
@@ -144,6 +145,7 @@ object Notices {
                 NotificationChannel(OPEN_CHANNEL, words.app_channelOpen, NotificationManager.IMPORTANCE_MIN),
                 NotificationChannel(CALLS, words.app_channelCall, NotificationManager.IMPORTANCE_DEFAULT),
                 ringingChannel(words),
+                Ringing.channel(words),
                 NotificationChannel(WORKING_CHANNEL, words.app_channelWorking, NotificationManager.IMPORTANCE_LOW),
             ),
         )

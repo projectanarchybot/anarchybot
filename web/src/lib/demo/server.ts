@@ -1113,6 +1113,8 @@ export class DemoServer implements Connection {
       case 'newCalendarFeed':
       case 'endCalendarFeed':
       case 'itemHistory':
+      // Said by the app of a phone alone.
+      case 'alarmDone':
         throw new Refusal('invalid')
       case 'quiet':
       case 'offering':

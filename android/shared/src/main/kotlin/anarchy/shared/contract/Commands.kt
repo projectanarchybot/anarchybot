@@ -2,10 +2,12 @@
 // which a test holds this against.
 package anarchy.shared.contract
 
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 
 /** Every command the app may send. */
@@ -23,6 +25,7 @@ val COMMANDS_SENT =
         "answer",
         "answerSaid",
         "shareLocation",
+        "alarmDone",
         "listening",
         "arrange",
         "home",
@@ -253,6 +256,17 @@ object Commands {
     }
 
     fun unsubscribe() = plain("unsubscribe")
+
+    /** What was done about an ask of the alarms; `problem` says why nothing was. */
+    fun alarmDone(
+        id: String,
+        problem: String?,
+        alarms: List<Alarm> = emptyList(),
+    ) = plain("alarmDone") {
+        put("id", id)
+        problem?.let { put("problem", it) }
+        put("alarms", Wire.encodeToJsonElement(ListSerializer(Alarm.serializer()), alarms))
+    }
 
     /** The things that pass, a page at a time. Without `kind`, of all of them. */
     fun items(

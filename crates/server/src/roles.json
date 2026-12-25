@@ -86,6 +86,7 @@
     {"type": "skillFindings"},
     {"type": "settings"},
     {"type": "unsubscribe"},
+    {"type": "alarmDone", "id": "a1"},
     {"type": "memoryPage", "id": "a"},
     {"type": "memoryVersions", "id": "a"},
     {"type": "skill", "id": "a"},

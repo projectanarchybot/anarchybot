@@ -4,7 +4,7 @@ use anarchy_store::{
     ModelChange, PersonId, Reaction, Step, StepKind, Trip, TurnState,
 };
 
-use crate::{Changes, Offer, Phone};
+use crate::{AlarmAsked, Changes, Offer, Phone};
 
 /// Something that happened, for whoever is watching.
 #[derive(Debug, Clone, PartialEq)]
@@ -167,6 +167,11 @@ pub enum Event {
         /// `theme`, `language` or `letters`.
         setting: &'static str,
         value: String,
+    },
+    /// A phone is asked about its alarms.
+    AlarmAsked {
+        browser: BrowserId,
+        asked: AlarmAsked,
     },
     /// An answer read something of somebody, which each asks for with their own eyes.
     Sourced {

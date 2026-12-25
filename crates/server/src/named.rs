@@ -598,6 +598,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::UndoRun { .. }
         | Command::UnlinkPage { .. }
         | Command::Unsubscribe
+        | Command::AlarmDone { .. }
         | Command::UnsubscribeMail { .. }
         | Command::UntieChat { .. }
         | Command::Upkeep
@@ -869,6 +870,8 @@ mod tests {
         "fileChanges",
         "keepApart",
         "forgetServer",
+        // An ask of the server itself, which only the phone it was asked of answers.
+        "alarmDone",
     ];
 
     fn carries_an_id(written: &Value) -> bool {

@@ -10,6 +10,7 @@ import anarchy.shared.state.Session
 import android.app.Activity
 import android.content.Context
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -21,6 +22,9 @@ import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
 
 private const val PATIENCE_MS = 8_000L
+
+/** The tag of a message that only wakes the app, to hear what is asked of the phone (crates/core/src/notices). */
+private const val PHONE = "phone"
 
 /** The tag the server puts on the notice of a call (crates/core/src/calls). */
 private const val CALLING = "calling"
@@ -97,6 +101,7 @@ class Push : PushService() {
         val graph = graph
         val session = graph.session ?: return
         val context = applicationContext
+        if (told.tag == PHONE) return listen(graph)
         val notice = Notice(told.tag, told.title, told.body, told.url)
         if (told.tag == CALLING) return waitForTheRing(graph, session, notice)
         Notices.show(context, graph.words(), notice)
@@ -123,6 +128,15 @@ class Push : PushService() {
                 val words = graph.words()
                 Notices.show(context, words, noticeOf(request, name, words))
             }
+            letGo()
+        }
+    }
+
+    /** The link is held for what the server asks as it opens: an alarm to set, list or take away. */
+    private fun listen(graph: Graph) {
+        val letGo = graph.hold()
+        graph.scope.launch {
+            delay(PATIENCE_MS)
             letGo()
         }
     }
