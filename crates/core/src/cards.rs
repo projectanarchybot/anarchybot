@@ -16,8 +16,14 @@ const LONGEST_TITLE: usize = 80;
 const LONGEST_TEXT: usize = 4_000;
 
 #[derive(Debug, Deserialize)]
+pub(crate) enum CardRequest {
+    #[serde(rename = "answer_card")]
+    Card(Asked),
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct CardRequest {
+pub(crate) struct Asked {
     #[serde(default)]
     proposal: bool,
     #[serde(default)]
@@ -45,7 +51,7 @@ pub(crate) fn card_tool() -> OfferedTool {
     )
 }
 
-impl CardRequest {
+impl Asked {
     /// What to show, or why nothing can be.
     fn card(self) -> Result<Card, &'static str> {
         let fits =
@@ -76,7 +82,8 @@ impl CardRequest {
 
 impl OneTurn {
     pub(crate) async fn show_card(&self, request: CardRequest) -> ToolReply {
-        let card = match request.card() {
+        let CardRequest::Card(asked) = request;
+        let card = match asked.card() {
             Ok(card) => card,
             Err(why) => return ToolReply::failed(format!("Nothing is shown: {why}.")),
         };
