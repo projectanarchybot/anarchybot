@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import type { HTMLTextareaAttributes, KeyboardEventHandler } from 'svelte/elements'
   import { touch, useApp } from '../lib/app.svelte'
   import { choices, EVERYONE_ID, mentionAt, offersEveryone, optionId } from '../lib/mention'
@@ -73,6 +74,8 @@
     onpick?.(agent)
   }
 
+  const listButton = () => document.querySelector<HTMLElement>('[data-mentions] button')
+
   const onkeydown: KeyboardEventHandler<HTMLTextAreaElement> = (event) => {
     if (!menu || event.isComposing) return
     if (event.key === 'Escape') closedAt = menu.start
@@ -80,6 +83,8 @@
     else if (event.key === 'ArrowUp' && count > 0) at = at <= 0 ? count - 1 : at - 1
     else if (event.key === 'Enter' && !event.shiftKey && marked) pick(marked)
     else if (event.key === 'Enter' && !event.shiftKey && markedId) write(t.everyone)
+    // With nobody of that name, Tab goes to the button of the list: one typed before the list came waits for it.
+    else if (event.key === 'Tab' && !event.shiftKey && count === 0 && !listButton()) void loadConversing().then(tick).then(() => listButton()?.focus())
     else return
     event.preventDefault()
   }
