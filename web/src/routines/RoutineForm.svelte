@@ -3,7 +3,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { accepted } from '../flows/flow'
   import ModelDialog from '../inside/ModelDialog.svelte'
-  import { modelGroups } from '../lib/page-agents'
+  import { effortName, modelGroups } from '../lib/page-agents'
   import type { CallAddress, FilledForm, Flow, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
   import { newId, routineHref, ROUTINES } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -77,7 +77,8 @@
     const found = options.find((one) => one.engine === own.engine && one.model === own.model)
     // Which models Codex has is not known until it has told.
     const unknown = own.engine === 'codex' && !own.model.startsWith('@') && workspace.models.codex.length === 0
-    return { label: found?.label ?? own.model.replace(/^@[^:]*:/, ''), gone: !found && !unknown }
+    const label = found?.label ?? own.model.replace(/^@[^:]*:/, '')
+    return { label: own.effort ? `${label}, ${effortName(own.effort).toLowerCase()}` : label, gone: !found && !unknown }
   })
   const callable = $derived(routine !== undefined && saved.when.kind === 'call')
 
@@ -242,8 +243,10 @@
     own={{
       model: draft.model,
       onpick: (model) => {
+        // Another level of the same model is picked without closing what it is picked in.
+        const stays = model !== undefined && model.engine === draft.model?.engine && model.model === draft.model.model
         draft.model = model
-        choosingModel = false
+        choosingModel = stays
       },
     }}
     onclose={() => (choosingModel = false)}

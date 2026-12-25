@@ -3,12 +3,11 @@
 use std::time::Duration;
 
 use jiff::Timestamp;
-use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::time::timeout;
 
-use super::{FIVE_HOURS, SEVEN_DAYS};
-use crate::{AccountLimits, EngineError, Launch, QuotaWindow, lines::encode, process::CliProcess};
+use super::{FIVE_HOURS, SEVEN_DAYS, ask::Asker};
+use crate::{AccountLimits, EngineError, Launch, QuotaWindow};
 
 const REQUEST: &str = "get_usage";
 
@@ -22,69 +21,12 @@ pub async fn account_limits(
     launch: &Launch,
     limit: Duration,
 ) -> Result<AccountLimits, EngineError> {
-    let mut launch = launch.clone();
-    launch.harden();
-    let args = [
-        "-p",
-        "--input-format",
-        "stream-json",
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--strict-mcp-config",
-        "--no-chrome",
-        "--setting-sources",
-        "",
-    ];
-    let mut process = CliProcess::spawn(&launch, &args)?;
-    let asked = async {
-        let request = serde_json::json!({
-            "type": "control_request",
-            "request_id": REQUEST,
-            "request": {"subtype": REQUEST, "skip_behaviors": true},
-        });
-        process.stdin.send(encode(&request)?).await?;
-        loop {
-            let Some(line) = process.stdout.next_line().await? else {
-                return Err(EngineError::Exited(process.exit_info().await));
-            };
-            // Whatever else it says first is not the answer.
-            if let Ok(line) = serde_json::from_slice::<Line>(line)
-                && line.response.request_id == REQUEST
-            {
-                return read(line.response);
-            }
-        }
-    };
-    let answer = timeout(limit, asked)
+    let mut asker = Asker::start(launch)?;
+    let answer = timeout(limit, asker.ask(REQUEST, json!({"skip_behaviors": true})))
         .await
         .map_err(|_| EngineError::TimedOut { method: REQUEST })?;
-    process.shutdown().await;
-    answer
-}
-
-#[derive(Deserialize)]
-struct Line {
-    response: Response,
-}
-
-#[derive(Deserialize)]
-struct Response {
-    request_id: String,
-    subtype: String,
-    #[serde(default)]
-    response: Value,
-}
-
-fn read(response: Response) -> Result<AccountLimits, EngineError> {
-    if response.subtype != "success" {
-        return Err(EngineError::Refused {
-            method: REQUEST,
-            code: 0,
-            message: String::new(),
-        });
-    }
-    Ok(limits_of(&response.response))
+    asker.end().await;
+    Ok(limits_of(&answer?))
 }
 
 /// Each field is read on its own: one that is missing, or of another shape, is only unknown.
@@ -124,8 +66,6 @@ fn window_of(window: &Value, name: Option<String>, minutes: Option<u64>) -> Quot
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     /// 2026-12-23T01:00:00Z.

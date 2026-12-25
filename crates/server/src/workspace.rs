@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::{CoreError, Models, Who};
+use anarchy_core::{CoreError, Models, Offers, Who};
 use anarchy_store::{
     Agent, AgentId, ConversationSummary, Group, Mode, PersonId, ProjectId, ProjectUse, Role,
     Spending, StoreError, Team,
@@ -116,6 +116,12 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         spending,
         board_rev,
     })
+}
+
+/// What the tools told of their models, once they did.
+fn told(models: &Models) -> Option<&Offers> {
+    let offers = &models.offers;
+    (!offers.claude.is_empty() || !offers.codex.is_empty()).then_some(offers)
 }
 
 /// The conversations as the list shows them, the latest message said by name.
@@ -287,13 +293,14 @@ async fn read(
                     .iter()
                     .find(|spent| spent.agent_id == agent.id);
                 let free_since = common.free_since.get(&agent.id).copied();
-                Member::new(agent, free_since, spent, &limits)
+                Member::new(agent, free_since, spent, &limits, &common.models)
             })
             .collect(),
         modes: &modes,
         models: Choices {
-            claude: common.models.claude,
+            claude: &common.models.claude,
             codex: &common.models.codex,
+            offers: told(&common.models),
             providers: &common.providers,
             tools: &common.tools,
             new_bot: common.new_bot.as_ref(),
@@ -410,6 +417,7 @@ async fn to_guest(
         models: Choices {
             claude: &[],
             codex: &[],
+            offers: None,
             providers: &[],
             tools: &[],
             new_bot: None,

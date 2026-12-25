@@ -14,6 +14,7 @@ use super::{
     connectors::connect,
     conversations::attach,
     items::tool,
+    models::using,
     routines::{kept, plan, save},
     *,
 };
@@ -637,6 +638,37 @@ impl Assistant {
         // Of the whole installation, not the part of one person.
         Ok(self.team.core.spending(None).await?.limit_usd)
     }
+}
+
+#[tokio::test]
+async fn a_model_and_how_hard_it_thinks_are_asked_by_talking() -> Result<()> {
+    let at = assistant().await?;
+    let nina = at.team.agent("Nina", Engine::Claude).await?;
+    let says = json!({
+        "models": [{"value": "sonnet", "displayName": "Sonnet 5.6", "supportsEffort": true,
+            "supportedEffortLevels": ["low", "medium", "high"]}],
+        "applied": {"sonnet": {"effort": "medium"}},
+    });
+    using(&at.team, Engine::Claude, "One", &says).await?;
+    let asked = several(&[
+        json!({"what": "bot_model", "to": "Sonnet 5.6", "which": "Nina"}),
+        json!({"what": "bot_effort", "to": "max", "which": "Nina"}),
+    ]);
+
+    at.say_and_answer(&asked, Answer::Once).await?;
+
+    // The model takes no level above high, and the bot is told to say so.
+    let said = last_text(&at.team, &at.id).await?;
+    assert!(
+        said.contains("does not take the level max: it is high"),
+        "{said}"
+    );
+    let agents = at.team.core.agents().await?;
+    let found = agents.into_iter().find(|one| one.id == nina);
+    let profile = found.context("no bot")?.profile;
+    assert_eq!(profile.model, "sonnet");
+    assert_eq!(profile.effort.as_deref(), Some("high"));
+    Ok(())
 }
 
 fn several(changes: &[Value]) -> String {

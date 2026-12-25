@@ -320,8 +320,9 @@ impl Setting {
             Self::BotEffort => row(
                 Shown,
                 Member,
-                "fast|balanced|careful; which: bot",
-                "bot esforço pensar rápido cuidadoso effort think fast careful",
+                "default|low|medium|high|xhigh|max, or ultracode|ultra|persistent only when \
+                 asked by name (they spend much more); which: bot",
+                "bot esforço pensar rápido cuidadoso máximo effort think fast careful max",
             ),
             Self::BotTools => row(
                 Shown,

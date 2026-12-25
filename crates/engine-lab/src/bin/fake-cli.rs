@@ -86,6 +86,14 @@ fn emit(line: &str) {
     }
 }
 
+/// What the tool of an account says of its models: what the file `models.json` of its folder
+/// says, for one that has such a file.
+fn models_answer(variable: &str) -> Option<Value> {
+    let folder = PathBuf::from(std::env::var_os(variable)?);
+    let told = fs::read_to_string(folder.join("models.json")).ok()?;
+    serde_json::from_str(&told).ok()
+}
+
 /// What the account is told of its limits: what the file `limits.json` of its folder says, and
 /// nothing when there is none. Each question is written down beside it. `None` is a tool that
 /// never answers, which the file asks for with `silent`.
@@ -931,6 +939,8 @@ fn claude() -> io::Result<()> {
     let answers = Answers::default();
     let mut turns = 0_u32;
     let mut has_tools = false;
+    // The model last asked for, which tells what `get_settings` says.
+    let mut asked_model = model.clone();
     let mut running: Option<thread::JoinHandle<()>> = None;
     let mut saying: Option<mpsc::Sender<Told>> = None;
     for line in io::stdin().lock().lines() {
@@ -940,6 +950,18 @@ fn claude() -> io::Result<()> {
             match message["request"]["subtype"].as_str() {
                 Some("initialize") => {
                     has_tools = message["request"]["sdkMcpServers"][0] == SERVER;
+                    if let Some(said) = models_answer("CLAUDE_CONFIG_DIR") {
+                        told = json!({"models": said["models"]});
+                    }
+                }
+                Some("set_model") => {
+                    let asked = message["request"]["model"].as_str();
+                    asked.unwrap_or_default().clone_into(&mut asked_model);
+                }
+                Some("get_settings") => {
+                    if let Some(said) = models_answer("CLAUDE_CONFIG_DIR") {
+                        told = json!({"applied": said["applied"][&asked_model]});
+                    }
                 }
                 Some("get_usage") => match limits_answer("CLAUDE_CONFIG_DIR") {
                     Some(limits) => told = limits,
@@ -1295,10 +1317,12 @@ fn codex() -> io::Result<()> {
                 Some(limits) => limits,
                 None => continue,
             },
-            Some("model/list") => json!({"data": [
-                {"model": "fake-codex", "hidden": false},
-                {"model": "fake-hidden", "hidden": true},
-            ], "nextCursor": null}),
+            Some("model/list") => models_answer("CODEX_HOME").unwrap_or_else(|| {
+                json!({"data": [
+                    {"model": "fake-codex", "hidden": false},
+                    {"model": "fake-hidden", "hidden": true},
+                ], "nextCursor": null})
+            }),
             Some("thread/start") => {
                 threads += 1;
                 let thread = format!("thread-{threads}");

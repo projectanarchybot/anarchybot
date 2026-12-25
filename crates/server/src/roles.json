@@ -104,7 +104,7 @@
     {"type": "putTable", "id": "a", "agentId": "a", "name": "x", "columns": [{"name": "y", "kind": "yesno"}]},
     {"type": "removeTable", "id": "a"},
     {"type": "putRows", "tableId": "a", "rows": [{"id": 1, "values": [[0, "x"]]}]},
-    {"type": "setModel", "agentId": "a", "engine": "claude", "model": "opus", "care": "balanced", "conversationId": "a"},
+    {"type": "setModel", "agentId": "a", "engine": "claude", "model": "opus", "effort": "max", "conversationId": "a"},
     {"type": "removeRows", "tableId": "a", "ids": [1]},
     {"type": "setBotPeople", "agentId": "a", "audience": "chosen", "people": [{"id": "a", "changes": true}]},
     {"type": "setShare", "share": "shopping", "on": true},

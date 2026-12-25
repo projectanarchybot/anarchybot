@@ -57,20 +57,45 @@ test('another model is picked beside the menu, holds, and the conversation says 
   await open(page)
   const models = await openModels(page)
   await expect(models.getByRole('radio', { name: /^Sonnet/ })).toBeChecked()
-  await expect(models.getByRole('radio', { name: 'Normal' })).toBeChecked()
+  await expect(models.getByRole('radio', { name: 'Médio' })).toBeChecked()
   await clean(page)
 
   // How much it thinks is kept, and is not said in the conversation.
-  await models.getByRole('radio', { name: 'Com calma' }).check()
+  await models.getByRole('radio', { name: 'Alto' }).check()
   await models.getByRole('radio', { name: /^Opus/ }).check()
   await expect(page.getByText('Nina agora usa')).toHaveCount(1)
-  await expect(page.getByRole('button', { name: 'Modelo Opus' })).toBeVisible()
-  await expect(models.getByRole('radio', { name: 'Com calma' })).toBeChecked()
+  await expect(page.getByRole('button', { name: 'Modelo Opus, alto' })).toBeVisible()
+  await expect(models.getByRole('radio', { name: 'Alto' })).toBeChecked()
 
   await page.keyboard.press('Escape')
   await expect(models).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(menuOf(page)).toHaveCount(0)
+  expect(problems).toEqual([])
+})
+
+test('how hard a bot works is picked on a ruler, and another model says when it cannot', async ({ page }) => {
+  const problems = problemsOf(page)
+  await open(page)
+  const models = await openModels(page)
+  await models.getByRole('radio', { name: 'Máximo' }).check()
+  await expect(page.getByRole('button', { name: 'Modelo Sonnet, máximo' })).toBeVisible()
+  await expect(models.getByText('Demora e gasta bem mais.')).toBeVisible()
+
+  await models.getByRole('button', { name: 'Outros modelos 2' }).click()
+  await models.getByRole('radio', { name: /^Opus 4.6/ }).check()
+  await expect(models.getByRole('status')).toHaveText('Opus 4.6 não tem Máximo. Ficou em Médio.')
+  await expect(page.getByRole('button', { name: 'Modelo Opus 4.6, médio' })).toBeVisible()
+
+  // A way of working is turned on in its own row, works at the highest level and is left again.
+  await models.getByRole('radio', { name: 'Codex' }).check()
+  await models.getByRole('radio', { name: /^GPT-5.6 Sol/ }).check()
+  await models.getByRole('switch', { name: /^Ultra/ }).check()
+  await expect(models.getByRole('radio', { name: 'Máximo' })).toBeChecked()
+  await expect(page.getByRole('button', { name: 'Modelo GPT-5.6 Sol, ultra' })).toBeVisible()
+  await clean(page)
+  await models.getByRole('switch', { name: /^Ultra/ }).uncheck()
+  await expect(page.getByRole('button', { name: 'Modelo GPT-5.6 Sol, máximo' })).toBeVisible()
   expect(problems).toEqual([])
 })
 
@@ -85,6 +110,7 @@ test.describe('by touch', () => {
     const models = page.getByRole('dialog', { name: 'Modelo de Nina' })
     await expect(menuOf(page)).toHaveCount(0)
     await clean(page)
+    await models.getByRole('radio', { name: 'Codex' }).check()
     await models.getByRole('radio', { name: /^GPT-5.6 Luna/ }).check()
     await models.getByRole('button', { name: 'Fechar' }).tap()
     await expect(models).toHaveCount(0)

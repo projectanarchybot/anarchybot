@@ -7,7 +7,7 @@ use anarchy_engine::{
     Conversation, Decision, EngineError, EngineEvent, FailureKind, OfferedTool, ToolReply,
     TurnOutcome, TurnStatus,
 };
-use anarchy_store::{Autonomy, Care, Color, Engine, Profile, Shape, Teamwork, Tools, Voice};
+use anarchy_store::{Autonomy, Color, Engine, Profile, Shape, Teamwork, Tools, Voice};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::{Instant, sleep_until};
@@ -308,7 +308,7 @@ impl Taker for Proposal {
                     delegates: proposed.delegates,
                     ..Teamwork::default()
                 },
-                care: Care::default(),
+                effort: None,
                 voice: Voice::default(),
                 shape: SHAPES[number % SHAPES.len()],
                 color: COLORS[number % COLORS.len()],

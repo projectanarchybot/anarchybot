@@ -388,9 +388,6 @@ text_enums! {
     }
     /// How an assistant talks.
     Manner { Direct = "direct", Close = "close", Formal = "formal" }
-    /// How much a bot thinks before it answers.
-    #[derive(Default)]
-    Care { Fast = "fast", #[default] Balanced = "balanced", Careful = "careful" }
     /// How long its answers are.
     AnswerLength { Short = "short", Medium = "medium", Complete = "complete" }
     /// What a person wants help with.
@@ -692,13 +689,6 @@ pub struct Project {
     pub path: String,
 }
 
-impl Care {
-    /// What most bots keep, which is not worth saying.
-    fn is_balanced(&self) -> bool {
-        *self == Self::Balanced
-    }
-}
-
 impl Voice {
     /// The one most bots keep, which is not worth saying.
     fn is_eve(&self) -> bool {
@@ -727,8 +717,9 @@ pub struct Profile {
     pub limit_usd: Option<f64>,
     #[serde(default)]
     pub team: Teamwork,
-    #[serde(default, skip_serializing_if = "Care::is_balanced")]
-    pub care: Care,
+    /// How hard it thinks, by the name of a level its model takes. Absent: that of the model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
     #[serde(default, skip_serializing_if = "Voice::is_eve")]
     pub voice: Voice,
 }
@@ -750,7 +741,7 @@ impl Profile {
             tools: Tools::default(),
             limit_usd: None,
             team: Teamwork::default(),
-            care: Care::default(),
+            effort: None,
             voice: Voice::default(),
         }
     }

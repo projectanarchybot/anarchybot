@@ -757,6 +757,7 @@ pub(crate) fn begin(
     {
         agent.profile.engine = own.engine;
         agent.profile.model = own.model;
+        agent.profile.effort = own.effort;
     }
     let mut via = via(connection, &agent)?;
     let early = limits::early_spare(connection, &via, at)?;

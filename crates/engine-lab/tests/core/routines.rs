@@ -274,6 +274,7 @@ async fn a_routine_with_a_model_of_its_own_runs_on_it_while_it_exists() -> Resul
     plan.rules.model = Some(RoutineModel {
         engine: Engine::Claude,
         model: "haiku".to_owned(),
+        effort: None,
     });
 
     let told = ran_with(&team, &plan).await?;
@@ -286,6 +287,7 @@ async fn a_routine_with_a_model_of_its_own_runs_on_it_while_it_exists() -> Resul
     plan.rules.model = Some(RoutineModel {
         engine: Engine::Codex,
         model: "@gone:some".to_owned(),
+        effort: None,
     });
     let told = ran_with(&team, &plan).await?;
     assert!(told.contains("--model fake"), "{told}");

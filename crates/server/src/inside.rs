@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use anarchy_core::{Aside, CoreError, Offered};
 use anarchy_store::{
-    About, AgentId, BotRow, BotTable, BotTableId, Care, Column, ConversationId, Engine, Language,
+    About, AgentId, BotRow, BotTable, BotTableId, Column, ConversationId, Engine, Language,
     MessageId, Pin, Room, RowChange,
 };
 use serde::{Deserialize, Serialize};
@@ -91,7 +91,9 @@ pub(crate) enum InsideCommand {
         agent_id: AgentId,
         engine: Engine,
         model: String,
-        care: Care,
+        /// The level kept, by its name. Absent: that of the model.
+        #[serde(default)]
+        effort: Option<String>,
         conversation_id: Option<ConversationId>,
     },
 }
@@ -281,10 +283,10 @@ impl Session {
                 agent_id,
                 engine,
                 model,
-                care,
+                effort,
                 conversation_id,
             } => {
-                core.set_model(agent_id, engine, model, care, conversation_id)
+                core.set_model(agent_id, engine, model, effort, conversation_id)
                     .await?;
                 return Ok(None);
             }

@@ -249,7 +249,7 @@ impl Engines {
     }
 
     /// Where a Claude Code turn starts, with the key when there is one.
-    pub(super) fn claude_launch(&self, access: &Access, folder: &str) -> Launch {
+    pub(crate) fn claude_launch(&self, access: &Access, folder: &str) -> Launch {
         let mut launch = self.launch(access, folder);
         if let Some(key) = &access.key {
             let variable = match &access.gateway {

@@ -32,6 +32,7 @@ mod deeds;
 mod defaults;
 mod documents;
 mod driving;
+mod effort;
 mod elsewhere;
 mod engines;
 mod error;
@@ -66,6 +67,7 @@ mod meetings;
 mod memory;
 mod mention;
 mod model_changes;
+mod models;
 mod next_ask;
 mod notices;
 mod noticing;
@@ -161,13 +163,14 @@ use tokio_util::{
     task::TaskTracker,
 };
 
-pub use accounts::{AccountStatus, Models};
+pub use accounts::AccountStatus;
 pub use acp_tools::{
     AddedTool, InstallFailure, InstallStep, Installation, ToolOffer, ToolTrial, ToolsStatus,
 };
 pub use adjusting::{Look, Setting};
 pub use agent_browser::{Browsing, bot_of_profile};
 pub use anarchy_browser::{Ask, Ending, Tab, Wanted};
+pub use anarchy_engine::ModelOffer;
 pub use anarchy_store::{Looking, MapNote, Pace};
 pub use anarchy_tools::{ByKey, KeyedProblem, KeyedRead, LinkCard, ServiceProblem};
 pub use anarchy_voice::{
@@ -211,6 +214,7 @@ pub use long::Offer;
 pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };
+pub use models::{Models, Offers};
 pub use notices::{Most, NoticeStatus, TelegramStatus, WhatsappStatus};
 pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};
@@ -761,10 +765,17 @@ impl Core {
     ///
     /// Fails when the profile is not valid, the name is taken or there is no such agent.
     pub async fn update_agent(&self, id: AgentId, profile: Profile) -> Result<(), CoreError> {
-        let profile = checked(profile).await?;
+        let mut profile = checked(profile).await?;
         let store = &self.inner.store;
         if profile.engine == Engine::Acp && !store.seen_folders(id.clone()).await?.is_empty() {
             return Err(CoreError::Invalid(seen::NOT_WITH_THIS_MODEL));
+        }
+        let before = store.agent(id.clone()).await?.profile;
+        let was = (before.engine, &before.model, &before.effort);
+        if was != (profile.engine, &profile.model, &profile.effort) {
+            let kept = profile.effort.as_deref();
+            let catalog = &self.inner.engines.catalog;
+            profile.effort = catalog.kept_by(profile.engine, &profile.model, kept);
         }
         store.update_agent(id, profile).await?;
         self.inner.tell(Event::Workspace);

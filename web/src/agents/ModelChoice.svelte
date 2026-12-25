@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { modelGroups } from '../lib/page-agents'
+  import { modelGroups, type ModelGroup } from '../lib/page-agents'
   import type { Engine, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { engineOptions } from '../lib/texts'
@@ -44,16 +44,21 @@
 <Select aria-label={t.form.model} value={model} onchoose={(value) => (model = value)}>
   {#if !listed}<option value={model}>{model}</option>{/if}
   {#each groups as group (group.name)}
-    {#if group.own || bare}
-      {#each group.options as one (one.model)}
-        <option value={one.model}>{one.label}</option>
-      {/each}
+    {#if group.own}
+      {@render listedOf(group.options.filter((one) => !one.older))}
+      {#if group.options.some((one) => one.older)}
+        <optgroup label={t.inside.otherModels}>{@render listedOf(group.options.filter((one) => one.older))}</optgroup>
+      {/if}
+    {:else if bare}
+      {@render listedOf(group.options)}
     {:else}
-      <optgroup label={group.name}>
-        {#each group.options as one (one.model)}
-          <option value={one.model}>{one.label}</option>
-        {/each}
-      </optgroup>
+      <optgroup label={group.name}>{@render listedOf(group.options)}</optgroup>
     {/if}
   {/each}
 </Select>
+
+{#snippet listedOf(options: ModelGroup['options'])}
+  {#each options as one (one.model)}
+    <option value={one.model}>{one.label}</option>
+  {/each}
+{/snippet}

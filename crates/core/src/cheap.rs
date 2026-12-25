@@ -93,11 +93,10 @@ impl Inner {
             // Its model is named with it.
             Engine::Acp => None,
             Engine::Codex => self
-                .accounts
-                .codex_models
-                .get()
-                .and_then(|models| prices::cheapest(models))
-                .map(str::to_owned),
+                .engines
+                .catalog
+                .codex_ids()
+                .and_then(|models| prices::cheapest(&models).map(str::to_owned)),
         }
     }
 

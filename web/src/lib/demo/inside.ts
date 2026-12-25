@@ -9,6 +9,7 @@ import {
   type Made,
   type Message,
   type ModelChange,
+  type ModelOffer,
   type Pin,
   type ServerEvent,
   type TableRow,
@@ -18,7 +19,7 @@ import { at, DAY, yesterday } from './data'
 import { routine } from './routines'
 import { replaced, without } from './settings'
 
-const nina: Agent = { id: 'nina', name: 'Nina', role: 'Agenda e lembretes', shape: 'arch', color: 'orange', engine: 'claude', model: 'Sonnet', spentUsd: 4.1 }
+const nina: Agent = { id: 'nina', name: 'Nina', role: 'Agenda e lembretes', shape: 'arch', color: 'orange', engine: 'claude', model: 'Sonnet', effort: 'medium', spentUsd: 4.1 }
 const tobias: Agent = { id: 'tobias', name: 'Tobias', role: 'Contas e gastos', shape: 'clover', color: 'blue', engine: 'claude', model: 'Sonnet 5.6' }
 
 const said = (id: string, when: number, text: string, agentId?: string, more: Partial<Message> = {}): Message => ({ id, at: when, text, agentId, ...more })
@@ -64,10 +65,27 @@ export const insideConversations: Conversation[] = [
   },
 ]
 
+const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
+const offered = (id: string, name: string, efforts: string[]): ModelOffer => ({ id, name, efforts, ...(efforts.length > 0 && { defaultEffort: 'medium' }) })
+
 export const insideWorkspace: Workspace = {
   project: { id: 'casa', name: 'assistant', path: '~/assistant' },
   projects: [],
-  models: { claude: ['Opus', 'Sonnet', 'Haiku'], codex: ['GPT-5.6 Sol', 'GPT-5.6 Luna'] },
+  models: {
+    claude: ['Opus', 'Fable', 'Sonnet', 'Haiku'],
+    codex: ['GPT-5.6 Sol', 'GPT-5.6 Luna'],
+    offers: {
+      claude: [
+        offered('Opus', 'Opus 5.6', [...LEVELS, 'ultracode']),
+        offered('Fable', 'Fable 5.2', [...LEVELS, 'ultracode']),
+        offered('Sonnet', 'Sonnet 5.6', [...LEVELS, 'ultracode']),
+        offered('Haiku', 'Haiku 5.5', []),
+        { ...offered('claude-opus-4-6', 'Opus 4.6', LEVELS.slice(0, 3)), older: true },
+        { ...offered('claude-sonnet-5', 'Sonnet 5', LEVELS.slice(0, 3)), older: true },
+      ],
+      codex: [offered('GPT-5.6 Sol', 'GPT-5.6 Sol', [...LEVELS, 'ultra', 'persistent']), offered('GPT-5.6 Luna', 'GPT-5.6 Luna', LEVELS)],
+    },
+  },
   agents: [nina, tobias],
   modes: [{ personId: 'owner', advanced: false, assistantId: 'nina', callsMe: 'Marina' }],
   conversations: insideConversations.map(({ id, title, agentIds, messages }) => {

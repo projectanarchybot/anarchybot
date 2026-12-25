@@ -1627,6 +1627,13 @@ const modelChanged = async (page: Page) => {
   await page.keyboard.press('Escape')
   await expect(page.getByText('Nina agora usa')).toBeVisible()
 }
+const modelModes = async (page: Page) => {
+  await modelList(page)
+  await page.getByRole('radio', { name: 'Codex' }).check()
+  await page.getByRole('radio', { name: /^GPT-5.6 Sol/ }).check()
+  await page.getByRole('switch', { name: /^Ultra/ }).check()
+  await expect(page.getByRole('radio', { name: 'Máximo' })).toBeChecked()
+}
 const plusMenu = async (page: Page) => {
   await press(page, 'Anexar arquivo')
   await expect(page.getByRole('button', { name: /^Espaço da conversa/ })).toBeVisible()
@@ -1653,6 +1660,7 @@ screens.push(
     { name: 'conversa-assuntos', path: 'conversa/dentista', prepare: nameMenu },
     { name: 'conversa-modelo', path: 'conversa/dentista', prepare: modelList },
     { name: 'conversa-modelo-depois', path: 'conversa/dentista', prepare: modelChanged },
+    { name: 'conversa-modelo-modos', path: 'conversa/dentista', prepare: modelModes },
     { name: 'conversa-mais', path: 'conversa/dentista', prepare: plusMenu },
     { name: 'conversa-usar', path: 'conversa/dentista', prepare: inPlus('Usar habilidade ou app') },
     { name: 'conversa-espaco', path: 'conversa/dentista', prepare: inPlus(/^Espaço da conversa/) },

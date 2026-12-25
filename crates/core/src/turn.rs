@@ -289,7 +289,7 @@ impl Inner {
                     MessageId::random(),
                     now(),
                     self.turns_of_one_bot(),
-                    self.accounts.codex_models.get().cloned(),
+                    self.engines.catalog.codex_ids(),
                 )
                 .await?
             {
