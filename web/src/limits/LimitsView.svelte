@@ -41,16 +41,17 @@
   /** The id of the account whose details are open. */
   let opened = $state<string>()
 
+  async function read() {
+    await app.askLimits()
+    answeredAt = Date.now()
+  }
   // Asked when opened and on refresh, never by a loop.
-  const refresh = () =>
-    void asking.run(async () => {
-      await app.askLimits()
-      answeredAt = Date.now()
-    })
+  const refresh = () => void asking.run(read)
 
   /** What a change of the accounts asks of the server, and what it then says of their limits. */
   function change(what: unknown, asked: () => Promise<unknown>) {
-    void choosing.inTurn(what, asked).then(refresh)
+    // What was being read when it changed is already old, and is read again.
+    void choosing.inTurn(what, asked).then(() => asking.inTurn(what, read))
   }
   const use = (id: string) => {
     opened = undefined

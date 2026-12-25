@@ -26,8 +26,8 @@
   let seeing = $state.raw<AppKey>()
   let removing = $state.raw<AppKey>()
 
-  const look = () => asking.run(async () => ({ keys } = await app.ask({ type: 'appKeys' })))
-  onMount(() => void look())
+  const read = async () => ({ keys } = await app.ask({ type: 'appKeys' }))
+  onMount(() => void asking.run(read))
 
   function detail({ bots, until }: AppKey): string {
     const names = list(bots.map((id) => app.agent(id).name))
@@ -84,7 +84,7 @@
   <AppKeyDialog
     onclose={() => {
       giving = false
-      void look()
+      void asking.inTurn('given', read)
     }}
   />
 {/if}

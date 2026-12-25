@@ -32,7 +32,7 @@
   const shown = (address: string) => address.slice(address.indexOf('://') + 3)
 
   function change(command: Extract<Question, { type: 'keepServer' | 'forgetServer' }>) {
-    void changing.run(async () => {
+    void changing.inTurn(command, async () => {
       await app.ask(command)
       await load()
     })
@@ -94,7 +94,7 @@
     onclose={() => (adding = false)}
     onkept={() => {
       adding = false
-      void changing.run(load)
+      void changing.inTurn('kept', load)
     }}
   />
 {/if}
