@@ -78,6 +78,7 @@
     {"type": "startMenu", "keys": ["quadro"]},
     {"type": "setBackground", "way": "home", "scene": "sea", "hour": true, "daily": false, "plain": false},
     {"type": "removeBackgroundPhoto"},
+    {"type": "setMe", "name": "n", "callsMe": "", "color": "blue", "photo": null},
     {"type": "undoAdjustment", "id": "a"},
     {"type": "flows"},
     {"type": "memory"},

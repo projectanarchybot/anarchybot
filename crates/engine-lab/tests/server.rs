@@ -28,6 +28,8 @@ mod conversations;
 mod copies;
 #[path = "server/entering.rs"]
 mod entering;
+#[path = "server/faces.rs"]
+mod faces;
 #[path = "server/files.rs"]
 mod files;
 #[path = "server/forms.rs"]
@@ -384,6 +386,14 @@ impl Running {
     async fn tab(&self) -> Result<Tab> {
         self.tab_with(json!({"type": "start", "open": []})).await
     }
+}
+
+/// A server, the owner in a tab of it, and the id of a bot they made.
+async fn with_nina() -> Result<(Running, Tab, String)> {
+    let running = Running::start().await?;
+    let mut tab = running.tab().await?;
+    let nina = tab.new_agent("Nina").await?;
+    Ok((running, tab, nina))
 }
 
 /// A server with the imitated voice, on, and a tab of it.

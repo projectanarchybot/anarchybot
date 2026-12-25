@@ -15,6 +15,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import Logo from '../ui/Logo.svelte'
   import AppItem from './AppItem.svelte'
+  import { myFace } from './parts'
 
   const app = useApp()
   const shown = $derived(shownApps(app.advanced, app.bar, app.linked))
@@ -60,7 +61,10 @@
     {#await rings() then { default: Rings }}<Rings beside={tight} />{/await}
   {/if}
   <span class="text-muted"><IconButton icon="settings" label={t.settings} size={44} iconSize={20} href={SETTINGS} /></span>
-  <a class="flex size-10 flex-none items-center justify-center rounded-full bg-strong font-semibold text-on-strong" href={SETTINGS} aria-label={me} title={me}>
-    {me.slice(0, 1).toUpperCase()}
+  {#snippet letter()}
+    <span class="flex size-10 flex-none items-center justify-center rounded-full bg-strong font-semibold text-on-strong">{me.slice(0, 1).toUpperCase()}</span>
+  {/snippet}
+  <a class="flex flex-none rounded-full" href={SETTINGS} aria-label={me} title={me}>
+    {#await myFace()}{@render letter()}{:then { default: MyFace }}<MyFace name={me} size={40} {letter} />{/await}
   </a>
 </nav>

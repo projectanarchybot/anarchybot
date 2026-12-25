@@ -308,6 +308,7 @@ impl Core {
         // What they signed in to goes with them.
         self.inner.sweep_browsers().await?;
         self.forget_heard(&id).await?;
+        self.inner.read_people().await?;
         Ok(ended)
     }
 
@@ -346,10 +347,12 @@ impl Inner {
         Ok(())
     }
 
-    /// Reads the names again after one was added or changed, and has the screens told.
+    /// Reads again who is in and how they are drawn, and has the screens told.
     pub(crate) async fn read_people(&self) -> Result<(), CoreError> {
         let names = self.store.person_names().await?.into();
         *self.people.write().unwrap_or_else(PoisonError::into_inner) = names;
+        let faces = self.store.faces().await?.into();
+        *self.faces.write().unwrap_or_else(PoisonError::into_inner) = faces;
         self.tell(Event::Workspace);
         Ok(())
     }
@@ -366,9 +369,9 @@ fn given(role: Role) -> Result<Role, CoreError> {
 }
 
 /// A name an agent is told a person by, so it cannot look like anything else.
-fn person_name(name: &str) -> Result<String, CoreError> {
+pub(crate) fn person_name(name: &str) -> Result<String, CoreError> {
     let name = named(name)?;
-    if name.contains(forges) {
+    if name.contains(forges) || name.contains(char::is_control) {
         return Err(CoreError::Invalid("this name cannot be used"));
     }
     Ok(name)

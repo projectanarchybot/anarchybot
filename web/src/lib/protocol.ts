@@ -401,6 +401,11 @@ export type Linked = 'app' | 'key' | 'file'
 /** A team in the list of conversations: its conversation and what is kept of it. */
 export type Team = { conversationId: string; ready?: ReadyTeam['key']; icon: string; color: AgentColor; pageId: string; linked?: Linked }
 
+export type InitialColor = 'pink' | 'blue' | 'violet' | 'green' | 'orange' | 'red'
+
+/** One who is in, as the screens draw them. */
+export type Face = { id: string; name: string; color?: InitialColor; photo?: number }
+
 /** How one person has the program. Whoever is not listed has the simple screens. */
 export type Mode = {
   personId: string
@@ -420,6 +425,8 @@ export type Workspace = {
   visit?: { until: number }
   /** What to call whoever wrote or answered. Absent while only the owner ever entered. */
   people?: Pick<Person, 'id' | 'name'>[]
+  /** How each one who is in is drawn. A guest has names alone. */
+  faces?: Face[]
   /** Absent while there is none. */
   project?: Project
   projects: (Project & { conversations: number })[]
@@ -2434,6 +2441,8 @@ export type Question =
   | { type: 'startMenu'; keys: string[] }
   | ({ type: 'setBackground' } & BackgroundChoice)
   | { type: 'removeBackgroundPhoto' }
+  /** What whoever asks writes about themselves. `photo` is a new one, in base64. */
+  | { type: 'setMe'; name: string; callsMe: string; color?: InitialColor; photo?: string; dropPhoto?: boolean }
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
@@ -3491,6 +3500,8 @@ export interface Connection {
   attach?(conversationId: string, files: File[]): void
   /** Keeps the person's photo for the background, with the colour of the menu under it. */
   keepPhoto?(photo: Blob, color: string): Promise<void>
+  /** Where the photo of a person kept at `taken` is shown from. */
+  faceAddress?(person: string, taken: number): string
   /** Where the photo kept at `taken` is shown from. */
   photoAddress?(taken: number): string
   removeAttachment?(conversationId: string, id: string): void

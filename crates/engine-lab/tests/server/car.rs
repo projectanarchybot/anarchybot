@@ -7,13 +7,6 @@ fn said(approval: &str, said: &str) -> Value {
     json!({"type": "answerSaid", "approvalId": approval, "said": said, "language": "pt"})
 }
 
-async fn with_nina() -> Result<(Running, Tab, String)> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
-    Ok((running, tab, nina))
-}
-
 #[tokio::test]
 async fn a_thing_kept_to_read_later_is_spoken_once_and_goes_when_it_is_done() -> Result<()> {
     let (running, mut tab) = voiced().await?;

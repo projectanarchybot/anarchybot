@@ -308,6 +308,7 @@
     "setLargestFile",
     "setLimit",
     "setLinkCards",
+    "setMe",
     "setMode",
     "setModel",
     "setNetwork",

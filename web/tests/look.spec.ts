@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { SCENES, type BackgroundWay, type Doing, type Scene, type Workspace } from '../src/lib/protocol'
 import { botList, contacts, folded, groupList, itemOf, lineOf, moreOf, openMore, unfolded } from './arranged'
 import { pictureFillsRoom } from './browserPicture'
-import { changeBackground } from './chooser'
+import { changeBackground, givePhoto } from './chooser'
 import { askApart, nameButton, openModels, openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
 import { givenAsDrawn, imitatedPanel } from './extensionPanel'
@@ -1869,6 +1869,46 @@ screens.push(
   { name: 'equipe-convidado', path: '/?scene=guest', setup: atDrawingHour },
   { name: 'celular-equipe-convidado', size: phone, path: '/?scene=guest', setup: atDrawingHour },
   { name: 'equipe-ligar', path: '/?scene=teams#/conversa/faculdade', setup: atDrawingHour, prepare: linkingSystem },
+)
+
+/** The card "Você" and its window, with a name, a photo and the colour, on a wide screen and a phone. */
+const youSaid = async (page: Page) => {
+  await page.getByRole('region', { name: 'Você' }).getByRole('button', { name: 'Dizer' }).click()
+  const window = page.getByRole('dialog', { name: 'Você' })
+  await window.getByRole('textbox', { name: 'Seu nome' }).fill('Marina')
+  await window.getByRole('textbox', { name: 'Como os bots chamam você' }).fill('Má')
+}
+const youEmptyWindow = async (page: Page) => {
+  await youSaid(page)
+  await page.getByRole('radio', { name: 'Violeta' }).check()
+}
+const youAdjusting = async (page: Page) => {
+  await youSaid(page)
+  await givePhoto(page, 'someone')
+  await expect(page.getByRole('dialog', { name: 'Ajustar foto' })).toBeVisible()
+}
+const youWithPhoto = async (page: Page) => {
+  await youAdjusting(page)
+  await page.getByRole('button', { name: 'Usar foto' }).click()
+  await expect(page.getByRole('dialog', { name: 'Você' }).getByRole('button', { name: 'Trocar foto' })).toBeVisible()
+}
+const youSaved = async (page: Page) => {
+  await youWithPhoto(page)
+  await page.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.getByRole('region', { name: 'Você' }).locator('img')).toBeVisible()
+}
+screens.push(
+  ...[
+    { name: '', size: undefined },
+    { name: 'celular-', size: phone },
+  ].flatMap(({ name, size }): Screen[] =>
+    Object.entries({ cor: youEmptyWindow, ajustar: youAdjusting, foto: youWithPhoto, cartao: youSaved }).map(([state, prepare]) => ({
+      name: `${name}voce-${state}`,
+      size,
+      path: '/?scene=still#/configuracoes',
+      prepare,
+    })),
+  ),
 )
 
 for (const theme of ['light', 'dark'] as const) {

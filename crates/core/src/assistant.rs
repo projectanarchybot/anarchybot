@@ -292,16 +292,22 @@ fn ready_of(new: &NewBot) -> Option<&'static ReadyBot> {
     READY_BOTS.iter().find(|one| one.key == key)
 }
 
-/// The fields go into what the engine is told: none may pass for another part of it.
-fn checked_persona(mut persona: Persona) -> Result<Persona, CoreError> {
-    persona.calls_me = persona.calls_me.trim().to_owned();
-    if persona.calls_me.chars().count() > LONGEST_NAME
-        || persona.calls_me.contains(forges)
-        || persona.calls_me.contains(char::is_control)
-        || persona.calls_me.contains(is_hidden)
+/// What a bot is told to call a person, or nothing.
+pub(crate) fn checked_calls_me(name: &str) -> Result<String, CoreError> {
+    let name = name.trim();
+    if name.chars().count() > LONGEST_NAME
+        || name.contains(forges)
+        || name.contains(char::is_control)
+        || name.contains(is_hidden)
     {
         return Err(CoreError::Invalid("this name cannot be used"));
     }
+    Ok(name.to_owned())
+}
+
+/// The fields go into what the engine is told: none may pass for another part of it.
+fn checked_persona(mut persona: Persona) -> Result<Persona, CoreError> {
+    persona.calls_me = checked_calls_me(&persona.calls_me)?;
     persona.remember = persona.remember.trim().to_owned();
     if persona.remember.chars().count() > LONGEST_REMEMBER {
         return Err(CoreError::Invalid("the description is too long"));

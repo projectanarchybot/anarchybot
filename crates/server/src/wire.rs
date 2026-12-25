@@ -18,17 +18,17 @@ use anarchy_store::{
     ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation,
     AutomationId, AutomationPlan, Background, BackgroundChoice, Batch, BatchId, BotLimits,
     BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
-    ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, ExampleId, Fact,
+    ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, ExampleId, Face, Fact,
     FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion,
-    FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item,
-    ItemChange, ItemId, KeptServer, KindCount, Language, Linked, ListChange, LivePage, LivePageId,
-    LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, MarkedPlace, Meeting,
-    MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode,
-    ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
-    NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId, PageVersion,
-    PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId, Profile,
-    ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine,
-    RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, ServiceLevel, Shape, Share,
+    FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home, InitialColor, InvitationId,
+    Item, ItemChange, ItemId, KeptServer, KindCount, Language, Linked, ListChange, LivePage,
+    LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
+    MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
+    MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId,
+    Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId,
+    Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, ServiceLevel, Shape, Share,
     ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile,
     SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team,
     Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
@@ -850,6 +850,19 @@ pub(crate) enum Command {
     /// How whoever asks wants the background of their menu.
     SetBackground(BackgroundChoice),
     RemoveBackgroundPhoto,
+    /// What whoever asks writes about themselves, all at once.
+    SetMe {
+        name: String,
+        /// What their bots call them. Empty for the name.
+        calls_me: String,
+        /// The colour of their initial. Absent keeps none chosen.
+        color: Option<InitialColor>,
+        /// A new photo, in base64.
+        photo: Option<String>,
+        /// Takes the photo away.
+        #[serde(default)]
+        drop_photo: bool,
+    },
     /// The menu a browser already had, taken when whoever asks has none here.
     StartMenu {
         keys: Vec<String>,
@@ -2445,6 +2458,8 @@ pub(crate) struct Workspace<'a> {
     /// only the owner ever entered.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) people: &'a [PersonName],
+    /// How each one who is in is drawn. A guest has names alone.
+    pub(crate) faces: &'a [Face],
     /// Another one means the things are to be asked for again.
     #[serde(rename = "itemsRev", skip_serializing_if = "is_zero")]
     pub(crate) items_rev: u32,

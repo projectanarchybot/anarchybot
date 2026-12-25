@@ -34,6 +34,15 @@ impl Running {
         answer.cookie()
     }
 
+    /// Invites Rui to see one conversation, lets them in, and returns their
+    /// cookie.
+    pub(super) async fn guest(&self, owner: &mut Tab, group: &str) -> Result<String> {
+        let invite =
+            json!({"type": "invite", "label": "Rui", "role": "guest", "conversationId": group});
+        let token = Self::token(owner, invite).await?;
+        self.accept(&token, "Rui", "").await?.cookie()
+    }
+
     /// A tab of this browser, with what the server says it is.
     pub(super) async fn greeted(&self, cookie: &str) -> Result<(Tab, Value)> {
         let mut tab = self.connect_as(cookie).await?;
@@ -132,9 +141,7 @@ const OF_GUESTS: [&str; 6] = ["start", "open", "older", "send", "typing", "watch
 
 #[tokio::test]
 async fn a_guest_has_one_group_and_nothing_of_the_work_in_it() -> Result<()> {
-    let running = Running::start().await?;
-    let mut owner = running.tab().await?;
-    let nina = owner.new_agent("Nina").await?;
+    let (running, mut owner, nina) = with_nina().await?;
     let (group, other) = (new_id(), new_id());
     owner.done(create(&other, &nina, "hello")).await?;
     owner.done(create(&group, &nina, "use bash make")).await?;
@@ -142,10 +149,7 @@ async fn a_guest_has_one_group_and_nothing_of_the_work_in_it() -> Result<()> {
     let workspace = owner.workspace_where(asks).await?;
     let request = workspace["requests"][0]["approval"]["id"].clone();
 
-    let invite =
-        json!({"type": "invite", "label": "Rui", "role": "guest", "conversationId": group});
-    let token = Running::token(&mut owner, invite).await?;
-    let cookie = running.accept(&token, "Rui", "").await?.cookie()?;
+    let cookie = running.guest(&mut owner, &group).await?;
     let mut rui = running.connect_as(&cookie).await?;
     rui.say(json!({"type": "start", "open": [{"id": group}]}))
         .await?;

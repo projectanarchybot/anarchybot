@@ -16,6 +16,7 @@ mod elsewhere;
 mod entry;
 mod errors;
 mod extension;
+mod faces;
 mod figures;
 mod files;
 mod flow_forms;

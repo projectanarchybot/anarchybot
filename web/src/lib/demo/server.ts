@@ -98,6 +98,7 @@ import { DemoSkills } from './skills'
 import { changeAutomations, demoAutomations, demoOwn, demoPast, demoRuns, drawnAutomations, takenBack } from './automations'
 import { arranged, muted, shelved } from './arranging'
 import { DemoBackground } from './background'
+import { DemoFaces } from './faces'
 import { contactsConversations, contactsOrder, contactsWorkspace } from './contacts'
 import { DemoPages, pagesConversations, pagesOrder, pagesWorkspace } from './pages'
 import { learnedConversations, learnedRoutines, learnedWorkspace } from './learned'
@@ -190,6 +191,7 @@ export class DemoServer implements Connection {
   /** The question about the routines, while it waits for an answer. */
   #away: Home['away']
   #desk = new DemoDesk()
+  #faces = new DemoFaces()
   #background = new DemoBackground((background) => this.#emit({ type: 'background', background }))
   #tools = new DemoTools()
   #care: DemoCare
@@ -478,7 +480,7 @@ export class DemoServer implements Connection {
       this.#workspace = { ...this.#workspace, conversations: [{ id, title, agentIds, latest: title }, ...this.#workspace.conversations] }
     }
     onEvent({ type: 'arranged', order: this.#order })
-    onEvent({ type: 'workspace', workspace: this.#workspace })
+    onEvent({ type: 'workspace', workspace: this.#faces.told(this.#workspace) })
     if (this.#call) onEvent({ type: 'phone', phone: this.#call.phone() })
     if (this.#scene === 'offline') onEvent({ type: 'link', link: { state: 'offline', retryAt: Date.now() + 3000 } })
   }
@@ -741,6 +743,16 @@ export class DemoServer implements Connection {
       }
       case 'removeBackgroundPhoto':
         return this.#background.removePhoto()
+      case 'setMe': {
+        this.#faces.write(question)
+        this.#persona = { ...this.#persona, callsMe: question.callsMe }
+        const personId = this.#workspace.me?.id ?? 'owner'
+        const kept = this.#workspace.modes?.find((one) => one.personId === personId)
+        return this.#setWorkspace({
+          modes: [{ ...kept, personId, advanced: kept?.advanced ?? false, callsMe: question.callsMe }],
+          ...(this.#workspace.people && { people: this.#workspace.people.map((one) => (one.id === personId ? { ...one, name: question.name } : one)) }),
+        })
+      }
       case 'setMode': {
         const personId = this.#workspace.me?.id ?? 'owner'
         return this.#setWorkspace({ modes: [{ personId, advanced: question.advanced }] })
@@ -1725,6 +1737,10 @@ export class DemoServer implements Connection {
     this.#background.keepPhoto(photo, color)
   }
 
+  faceAddress(): string {
+    return this.#faces.address
+  }
+
   photoAddress(): string {
     return this.#background.address
   }
@@ -1742,7 +1758,7 @@ export class DemoServer implements Connection {
 
   #setWorkspace(change: Partial<Workspace>): void {
     this.#workspace = { ...this.#workspace, ...change }
-    this.#emit({ type: 'workspace', workspace: this.#workspace })
+    this.#emit({ type: 'workspace', workspace: this.#faces.told(this.#workspace) })
   }
 
   #newId(): string {

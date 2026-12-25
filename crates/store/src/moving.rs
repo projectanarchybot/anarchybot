@@ -378,6 +378,8 @@ mod tests {
         "connectors.icon",
         // A hash of the pairs the tidying last compared.
         "memory_tidying.compared",
+        // The photo of a person, which goes wherever they do.
+        "person_photos.photo",
         "secret_agents.secret_id",
         // The files of the skills, which go wherever they do.
         "skill_blobs.bytes",

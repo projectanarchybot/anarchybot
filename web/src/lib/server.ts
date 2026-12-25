@@ -255,6 +255,10 @@ export class LiveServer implements Connection {
     if (!response.ok) throw new Refusal(refusalOf(response.status), 'not kept')
   }
 
+  faceAddress(person: string, taken: number): string {
+    return `/faces/${person}?taken=${taken}`
+  }
+
   photoAddress(taken: number): string {
     return `/background?taken=${taken}`
   }

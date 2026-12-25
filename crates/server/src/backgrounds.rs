@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use anarchy_core::Who;
+use anarchy_core::{CoreError, Who};
 use axum::{
     body::Bytes,
     extract::{Extension, Query, State},
@@ -34,12 +34,20 @@ pub(crate) async fn keep(
     }
 }
 
-/// Each photo has an address of its own, so that the browser keeps it, and nothing between does.
 pub(crate) async fn photo(State(app): State<Arc<App>>, Extension(who): Extension<Who>) -> Response {
-    match app.core.background_photo(who.person).await {
+    let photo = app.core.background_photo(who.person).await;
+    kept_for_good(photo, |_| "image/webp")
+}
+
+/// Each photo has an address of its own, so that the browser keeps it, and nothing between does.
+pub(crate) fn kept_for_good(
+    photo: Result<Option<Vec<u8>>, CoreError>,
+    kind: impl FnOnce(&[u8]) -> &'static str,
+) -> Response {
+    match photo {
         Ok(Some(photo)) => {
             let headers = [
-                (header::CONTENT_TYPE, "image/webp"),
+                (header::CONTENT_TYPE, kind(&photo)),
                 (
                     header::CACHE_CONTROL,
                     "private, max-age=31536000, immutable",
