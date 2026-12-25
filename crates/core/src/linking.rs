@@ -106,7 +106,7 @@ impl Core {
                     owner,
                     service: Some(service.key.clone()),
                 };
-                let tested = self.inner.connectors.store_address.as_deref();
+                let tested = self.inner.store_address.as_deref();
                 let address = tested.unwrap_or(&service.address);
                 self.keep_connector(id.clone(), &name, address, None, whose)
                     .await?;

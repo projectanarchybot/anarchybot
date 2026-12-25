@@ -27,12 +27,14 @@ test('a connector added by the person gives its tool to an agent, who asks to us
   const mcp = await connectorServer()
   await enter(page, server)
   await page.evaluate(() => (location.hash = '#/configuracoes'))
-  await page.getByRole('button', { name: 'Novo conector' }).click()
-  const form = page.getByRole('dialog', { name: 'Novo conector' })
+  // The connectors are kept in the store: the settings lead there.
+  await page.getByRole('main').getByRole('link', { name: /^Conectores/ }).click()
+  await page.getByRole('button', { name: 'Adicionar o seu' }).click()
+  const form = page.getByRole('dialog', { name: 'Adicionar o seu' })
   await form.getByRole('textbox', { name: 'Nome' }).fill('Crm')
   await form.getByRole('textbox', { name: 'Endereço' }).fill(mcp.address)
   await form.getByRole('button', { name: 'Salvar' }).click()
-  await expect(page.getByRole('region', { name: 'Conectores' })).toContainText('1 ferramenta')
+  await expect(page.getByRole('region', { name: 'Adicionados por você' })).toContainText('1 ferramenta')
 
   await createAgent(page, 'Nina')
   await page.getByRole('switch', { name: /Crm/ }).check()

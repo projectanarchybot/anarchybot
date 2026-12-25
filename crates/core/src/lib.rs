@@ -470,6 +470,8 @@ struct Inner {
     hiding: hiding::Hiding,
     /// See [`Settings::watched_origin`].
     watched_origin: Option<String>,
+    /// See [`Settings::store_address`].
+    store_address: Option<String>,
     /// Held from a change until it is told, so that events come in the order things happened.
     order: Mutex<()>,
     /// Held while the order of a person is changed or read and then told, so that what is told
@@ -583,6 +585,7 @@ impl Core {
             web: Fetcher::new(true).map_err(|_| CoreError::Crypto)?,
             server_id,
             watched_origin: settings.watched_origin,
+            store_address: settings.store_address,
             store,
             people,
             ahead: settings.ahead,
@@ -607,7 +610,6 @@ impl Core {
                 Http::guarded().map_err(|_| CoreError::Crypto)?,
                 public_only,
                 settings.keyed_origin,
-                settings.store_address,
                 settings.connector_stale_after,
                 settings.connector_kept_for,
                 settings.sign_in_lasts,

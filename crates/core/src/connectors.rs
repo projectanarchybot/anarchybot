@@ -178,8 +178,6 @@ pub(crate) struct Connectors {
     pub(crate) public: Http,
     /// See [`crate::Settings::keyed_origin`].
     pub(crate) keyed_origin: Option<String>,
-    /// See [`crate::Settings::store_address`].
-    pub(crate) store_address: Option<String>,
     logins: Mutex<HashMap<ConnectorId, Arc<Held>>>,
     pub(crate) flows: Mutex<Flows>,
     pub(crate) sign_in_lasts: Duration,
@@ -196,7 +194,6 @@ impl Connectors {
         guarded: Http,
         public: Http,
         keyed_origin: Option<String>,
-        store_address: Option<String>,
         stale_after: Duration,
         kept_for: Duration,
         sign_in_lasts: Duration,
@@ -206,7 +203,6 @@ impl Connectors {
             guarded,
             public,
             keyed_origin,
-            store_address,
             logins: Mutex::default(),
             flows: Mutex::default(),
             sign_in_lasts,
@@ -782,6 +778,7 @@ impl Core {
         by_key: Option<String>,
     ) -> Result<(), CoreError> {
         self.inner.of_the_owners(&id).await?;
+        let keyed = by_key.is_some();
         let asked = Asked {
             key,
             on,
@@ -789,13 +786,14 @@ impl Core {
             ..Asked::default()
         };
         let connectors = self.inner.store.connectors().await?;
-        // Its site is looked at once, and again only when it leads elsewhere.
-        let kept = connectors
-            .iter()
-            .any(|one| one.id == id && one.address == address.trim() && one.icon);
+        // Its site is looked at once, and again only when it leads elsewhere. One read by its key
+        // is asked for nothing but what the person declared.
+        let spared = connectors.iter().any(|one| {
+            one.id == id && (one.by_key.is_some() || one.address == address.trim() && one.icon)
+        });
         self.write_connector(id.clone(), name, address, asked)
             .await?;
-        if !kept {
+        if !keyed && !spared {
             self.inner.fetch_icon(id, address.trim().to_owned());
         }
         Ok(())

@@ -360,7 +360,9 @@ mod tests {
         "whatsapp.nonce",
     ];
     /// Named like them, and nothing to hide.
-    const GOES: [&str; 2] = [
+    const GOES: [&str; 3] = [
+        // The picture of a site, as anyone finds it there.
+        "connectors.icon",
         // A hash of the pairs the tidying last compared.
         "memory_tidying.compared",
         "secret_agents.secret_id",

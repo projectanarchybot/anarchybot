@@ -75,7 +75,7 @@ test('a request opens a conversation with the words typed and not sent', async (
   await open(page, '/servicos', 'store')
   await tile(page, 'Notion').click()
   await dialog(page, 'Notion').getByRole('button', { name: 'Ache a receita que salvei no Notion' }).click()
-  await expect(dialog(page, 'Nova conversa').getByRole('textbox', { name: 'O que pedir' })).toHaveValue('Ache a receita que salvei no Notion')
+  await expect(dialog(page, 'Nova conversa').getByRole('textbox', { name: 'O que você precisa' })).toHaveValue('Ache a receita que salvei no Notion')
 })
 
 test('an entry that ended says so and is entered again', async ({ page }) => {
