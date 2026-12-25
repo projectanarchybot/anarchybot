@@ -11,7 +11,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn set_card(
+    pub async fn put_message_card(
         &self,
         turn: TurnId,
         card: &Card,

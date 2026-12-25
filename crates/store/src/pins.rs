@@ -1,8 +1,9 @@
 //! The messages pinned in a conversation.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::Serialize;
 
+use crate::conversations::position;
 use crate::{AgentId, ConversationId, MessageId, PersonId, Store, StoreError};
 
 /// Pins one conversation holds.
@@ -77,11 +78,7 @@ impl Store {
         at: i64,
     ) -> Result<Vec<MessageId>, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT seq FROM messages WHERE id = ?1 AND conversation_id = ?2";
-            let message: i64 = connection
-                .prepare_cached(sql)?
-                .query_row(params![message_id, conversation_id], |row| row.get(0))
-                .optional()?
+            let message = position(connection, &conversation_id, &message_id)?
                 .ok_or(StoreError::NotFound("message"))?;
             if pin {
                 let sql = "INSERT INTO pins (message, conversation_id, person_id, at)

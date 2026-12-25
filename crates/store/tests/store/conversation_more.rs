@@ -294,7 +294,7 @@ async fn a_card_stays_with_the_answer_and_an_idea_waits_until_the_person_writes(
             text: "Boa tarde".to_owned(),
         }),
     };
-    let put = fixture.store.set_card(turn.id, &card).await?;
+    let put = fixture.store.put_message_card(turn.id, &card).await?;
     assert_eq!(
         put,
         Some((fixture.conversation.id.clone(), turn.answer.id.clone()))

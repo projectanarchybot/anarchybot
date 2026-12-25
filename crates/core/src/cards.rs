@@ -83,7 +83,7 @@ impl OneTurn {
         let Some(turn) = self.turn else {
             return ToolReply::failed("Nothing is shown here.");
         };
-        match self.inner.store.set_card(turn, &card).await {
+        match self.inner.store.put_message_card(turn, &card).await {
             Ok(Some((conversation_id, message_id))) => {
                 self.inner.tell(Event::Carded {
                     conversation_id,

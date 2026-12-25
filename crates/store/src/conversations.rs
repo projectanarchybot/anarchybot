@@ -460,7 +460,7 @@ pub(crate) fn create(
 }
 
 /// Where a message is in its conversation.
-fn position(
+pub(crate) fn position(
     connection: &Connection,
     conversation_id: &ConversationId,
     id: &MessageId,
@@ -697,7 +697,9 @@ pub(crate) fn receive(
         .then(|| serde_json::to_string(&message.uses))
         .transpose()
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
-    let lined = (!answering.is_empty()).then(|| queue::lined(answering));
+    let lined = (!answering.is_empty())
+        .then(|| queue::lined(answering))
+        .transpose()?;
     let answered = message.answered.as_ref();
     let added = connection.prepare_cached(sql)?.execute(params![
         message.id,
