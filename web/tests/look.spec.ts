@@ -977,6 +977,9 @@ function programScreens(): Screen[] {
     { name: 'letras-larger-celular-versoes-janela', path: at(''), size: phone, setup: larger, prepare: updates },
     { name: 'letras-larger-celular-versoes-mudou', path: at('new'), size: phone, setup: larger, prepare: changes },
     { name: 'letras-larger-celular-versoes-voltou', path: at('apart'), size: phone, setup: larger, prepare: shown },
+    // At twice the zoom.
+    { name: 'zoom-versoes-janela', path: at(''), size: { width: 720, height: 450 }, prepare: updates },
+    { name: 'zoom-versoes-mudou', path: at('new'), size: { width: 720, height: 450 }, prepare: changes },
   ]
 }
 
