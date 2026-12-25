@@ -1600,14 +1600,7 @@ screens.push(
     { name: 'celular-equipe', path: '#/conversas', size: phone, prepare: (page: Page) => expect(page.getByText('2 bots escondidos')).toBeVisible() },
     { name: 'celular-equipe-pausar', path: '#/conversas', size: phone, prepare: careMenu('Pausar') },
     { name: 'celular-equipe-aposentar', path: '#/agentes/rui', size: phone, prepare: retireDialog },
-  ].map((screen): Screen => ({
-    ...screen,
-    path: `/?scene=care${screen.path}`,
-    setup: async (page) => {
-      await atDrawingHour(page)
-      await screen.setup?.(page)
-    },
-  })),
+  ].map((screen): Screen => ({ ...screen, path: `/?scene=care${screen.path}`, setup: atDrawingHour })),
 )
 
 /** What is inside a conversation and what a bot keeps there, as their drawings show it. */
