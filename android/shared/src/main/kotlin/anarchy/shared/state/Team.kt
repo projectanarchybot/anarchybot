@@ -41,6 +41,8 @@ data class TeamState(
     val writes: List<Write> = emptyList(),
     /** Why the last thing written here was not taken. */
     val denied: String? = null,
+    /** The version of the server, as it greeted. */
+    val serverVersion: String? = null,
 ) {
     val me: String get() = workspace?.me?.id ?: OWNER
 

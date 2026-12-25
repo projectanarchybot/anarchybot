@@ -30,12 +30,13 @@ test('the file of a release names each package by its size and sum, for the owne
   const folder = temporary()
   writeFileSync(join(folder, 'one.tar.gz'), 'abc')
   writeFileSync(join(folder, 'install-server.sh'), 'x')
+  writeFileSync(join(folder, 'anarchy-bot.apk'), 'y')
   writeFileSync(join(folder, 'NOTICES.txt'), 'not a package')
 
   const channel = channelOf(folder, '1.0.0', 1, '2027-01-01')
 
-  assert.deepEqual(channel.packages.map((one) => one.name), ['install-server.sh', 'one.tar.gz'])
-  assert.deepEqual(channel.packages[1], { name: 'one.tar.gz', size: 3, sha256: sha256('abc') })
+  assert.deepEqual(channel.packages.map((one) => one.name), ['anarchy-bot.apk', 'install-server.sh', 'one.tar.gz'])
+  assert.deepEqual(channel.packages[2], { name: 'one.tar.gz', size: 3, sha256: sha256('abc') })
   assert.deepEqual([channel.channel, channel.serial, channel.share, channel.stopped], ['stable', 0, 100, []])
   assert.deepEqual(channel.changes, { pt: [], en: [] })
 })

@@ -8,6 +8,7 @@ import anarchy.shared.contract.Event
 import anarchy.shared.contract.Frame
 import anarchy.shared.contract.Me
 import anarchy.shared.contract.frameOf
+import anarchy.shared.generated.Contract
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,6 +33,9 @@ private const val SPREAD = 0.3
 private const val STEADY_MS = 5_000L
 private const val ENDED = 1008
 private const val DONE = 1000
+
+/** How the server closes on an app of a contract it no longer takes (crates/server/src/contract.rs). */
+private const val APP_TOO_OLD = 4426
 private const val MOST_DOUBLINGS = 10
 
 /** The first byte of a binary frame says what the rest is (crates/server/src/talking.rs). */
@@ -52,7 +56,22 @@ sealed interface LinkState {
     ) : LinkState
 
     data object SignedOut : LinkState
+
+    /** The server no longer takes this app: it has to be updated. */
+    data object AppTooOld : LinkState
+
+    /** The server is older than this app can speak with. It is tried again until it is updated. */
+    data class ServerTooOld(
+        /** What the person calls its computer, when they gave it a name. */
+        val name: String?,
+    ) : LinkState
 }
+
+/** The contract this app speaks, and the oldest one of a server it takes. A test says others. */
+data class Numbers(
+    val speaks: Int = Contract.SPEAKS,
+    val least: Int = Contract.LEAST,
+)
 
 /** Where what the person wrote waits until the server takes it, to outlive the app. */
 interface Outbox {
@@ -91,6 +110,7 @@ class Link(
     private val outbox: Outbox,
     private val zone: String,
     private val now: () -> Long = System::currentTimeMillis,
+    private val numbers: Numbers = Numbers(),
 ) {
     private class Waiting(
         val command: Command,
@@ -101,11 +121,13 @@ class Link(
 
     private var socket: WebSocket? = null
     private var welcomed: Long? = null
-    private var open = false
     private var retry: Job? = null
     private var failures = 0
     private var requests = 0L
     private var run: String? = null
+
+    /** Why the two do not understand each other, until a greeting says that they do. */
+    private var apart: LinkState? = null
 
     /** Who is in, when not the owner: said on each connection, and part of every workspace of it. */
     private var me: Me? = null
@@ -137,7 +159,6 @@ class Link(
         retry = null
         socket?.close(DONE, null)
         socket = null
-        open = false
         welcomed = null
         giveUpOnce()
     }
@@ -220,15 +241,18 @@ class Link(
         kind: Byte,
         rest: ByteArray,
     ) {
-        if (open) socket?.send(byteArrayOf(kind, *rest).toByteString())
+        if (welcomed != null) socket?.send(byteArrayOf(kind, *rest).toByteString())
     }
 
+    /** Nothing goes before the server said that it understands this app. */
     private fun write(frame: String) {
-        if (open) socket?.send(frame)
+        if (welcomed != null) socket?.send(frame)
     }
+
+    private fun say(state: LinkState) = listener.link(apart ?: state)
 
     private fun connect() {
-        listener.link(LinkState.Connecting)
+        say(LinkState.Connecting)
         val request = door.request(server, "/live").build()
         socket =
             door.client.newWebSocket(
@@ -278,7 +302,6 @@ class Link(
     }
 
     private fun opened() {
-        open = true
         val seen =
             shown.map { (id, seq) ->
                 buildJsonObject {
@@ -286,29 +309,58 @@ class Link(
                     seq?.let { put("seq", it) }
                 }
             }
-        write(
+        socket?.send(
             buildJsonObject {
                 put("type", "start")
                 run?.let { put("run", it) }
                 project?.let { put("projectId", it) }
                 put("zone", zone)
+                put("contract", numbers.speaks)
+                put("least", numbers.least)
                 put("open", JsonArray(seen))
             }.toString(),
         )
+    }
+
+    /** What was written while the server had not yet spoken goes to it now. */
+    private fun greeted() {
+        welcomed = now()
+        listener.link(LinkState.Online)
         if (watched != null) writeWatched()
         writeLook()
         waiting.forEach { (request, one) -> write(one.command.frame(request)) }
     }
 
+    /**
+     * Whether the two understand each other. When they do not, the connection is let go of and what
+     * waits is kept: an app too old waits to be updated, a server too old is tried again.
+     */
+    private fun understood(frame: Frame.Welcome): Boolean {
+        val why =
+            when {
+                frame.least > numbers.speaks -> LinkState.AppTooOld
+                frame.contract < numbers.least -> LinkState.ServerTooOld(frame.name)
+                else -> null
+            }
+        apart = why
+        if (why == null) return true
+        socket?.close(DONE, null)
+        socket = null
+        giveUpOnce()
+        if (why == LinkState.AppTooOld) wanted = false else later()
+        listener.link(why)
+        return false
+    }
+
     private fun receive(frame: Frame) {
         when (frame) {
             is Frame.Welcome -> {
+                if (!understood(frame)) return
                 // Another run of the server counts from the start again.
                 if (frame.run != run) shown.keys.toList().forEach { shown[it] = null }
                 run = frame.run
                 me = frame.me
-                welcomed = now()
-                listener.link(LinkState.Online)
+                greeted()
             }
             is Frame.Reply -> settle(frame)
             is Frame.Teams -> project = frame.workspace.project?.id
@@ -342,12 +394,17 @@ class Link(
     /** A refused connection does not say why, so the server is asked whether the app may come in at all. */
     private fun fell(code: Int?) {
         socket = null
-        open = false
         val steady = welcomed?.let { now() - it >= STEADY_MS } == true
         val wasIn = welcomed != null
         welcomed = null
         giveUpOnce()
         if (!wanted) return
+        if (code == APP_TOO_OLD) {
+            apart = LinkState.AppTooOld
+            wanted = false
+            listener.link(LinkState.AppTooOld)
+            return
+        }
         if (steady) failures = 0
         scope.launch {
             if ((!wasIn || code == ENDED) && withContext(Dispatchers.IO) { door.lockedOut(server) }) {
@@ -373,7 +430,7 @@ class Link(
         val usual = min(LONGEST_WAIT_MS, FIRST_WAIT_MS shl min(failures, MOST_DOUBLINGS))
         val wait = (usual * (1 - SPREAD * Random.nextDouble())).toLong()
         failures++
-        listener.link(LinkState.Offline(now() + wait))
+        say(LinkState.Offline(now() + wait))
         retry =
             scope.launch {
                 delay(wait)

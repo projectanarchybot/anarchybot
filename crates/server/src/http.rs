@@ -106,6 +106,8 @@ pub(crate) fn router(app: Arc<App>) -> Router {
             updating::PATH,
             post(updating::asked).layer(DefaultBodyLimit::max(LARGEST_BODY)),
         )
+        .route(updating::APP, get(updating::app_offered))
+        .route(updating::APP_FILE, get(updating::app_file))
         .route("/figures", get(figures::numbers))
         .route(SESSION, sign_in.get(entry::session))
         // Read as it arrives and held to its own limit.
@@ -282,6 +284,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     // that browser has, which is judged where it is read: the session is not sent from another site.
     let private = socket
         || updating
+        || path.starts_with(updating::APP)
         || path.starts_with(FILES)
         || path.starts_with(DOCUMENTS)
         || path.starts_with(CONNECTORS)
@@ -335,9 +338,12 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
             return Err(entry::CLOSED.into_response());
         };
         // A guest and whoever visits have the live connection alone, which holds the one to their
-        // group and the other to what reads nothing.
+        // group and the other to what reads nothing. The app of a guest is theirs to update: it
+        // is the same for everybody and says nothing of anyone.
         let narrow = matches!(who.role, Role::Guest | Role::Visitor);
-        if narrow && path != LIVE || !narrow && who.role < least(path, uploading) {
+        let open_to_narrow =
+            path == LIVE || who.role == Role::Guest && path.starts_with(updating::APP);
+        if narrow && !open_to_narrow || !narrow && who.role < least(path, uploading) {
             return refuse(StatusCode::FORBIDDEN, "Your role does not reach this.");
         }
         request.extensions_mut().insert(who);
@@ -393,6 +399,7 @@ async fn live(
         run: &app.run,
         version: env!("CARGO_PKG_VERSION"),
         numbers: contract::NUMBERS,
+        name: app.anywhere.greeting().map(|(name, _)| name).as_deref(),
         me,
     });
     let Some((tab, inbox)) = app.hub.join(welcome, who.clone()) else {

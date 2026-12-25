@@ -24,6 +24,7 @@ import anarchy.shared.link.Door
 import anarchy.shared.link.Link
 import anarchy.shared.link.LinkState
 import anarchy.shared.link.Listener
+import anarchy.shared.link.Numbers
 import anarchy.shared.link.Server
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +69,7 @@ class Session(
     private val scope: CoroutineScope,
     zone: String,
     private val clock: () -> Long = System::currentTimeMillis,
+    numbers: Numbers = Numbers(),
 ) {
     private val mutable = MutableStateFlow(TeamState())
     val state: StateFlow<TeamState> = mutable.asStateFlow()
@@ -126,6 +128,7 @@ class Session(
             store,
             zone,
             clock,
+            numbers,
         )
 
     init {
@@ -227,6 +230,12 @@ class Session(
 
     /** A sound of the server, at `path`. */
     fun sound(path: String): Call = door.fetch(server, path)
+
+    suspend fun appOffer(): String? = withContext(Dispatchers.IO) { door.appOffer(server) }
+
+    fun appFile(): Call = door.appFile(server)
+
+    suspend fun askUpdate(): Int? = withContext(Dispatchers.IO) { door.askUpdate(server) }
 
     fun openProject(projectId: String) = link.tell(Commands.project(projectId))
 
@@ -447,7 +456,8 @@ class Session(
             is Frame.Call -> call?.news(frame.news)
             is Frame.Phoned -> mutable.update { it.copy(phone = frame.phone) }
             // The server says the calls again where there are any.
-            is Frame.Welcome -> mutable.update { it.copy(phone = Phone()) }
+            is Frame.Welcome ->
+                mutable.update { it.copy(phone = Phone(), serverVersion = frame.version) }
             else -> Unit
         }
     }

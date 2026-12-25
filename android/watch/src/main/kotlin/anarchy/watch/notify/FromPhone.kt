@@ -1,11 +1,11 @@
 // What the phone tells the watch: how to come in, the notices to show and those to take off.
 package anarchy.watch.notify
 
-import anarchy.shared.contract.Wire
 import anarchy.shared.link.Invitation
 import anarchy.shared.link.Paired
 import anarchy.shared.link.Rung
 import anarchy.shared.link.Told
+import anarchy.shared.link.told
 import anarchy.watch.glance.Glances
 import anarchy.watch.graph
 import android.content.Context
@@ -25,22 +25,22 @@ object FromPhone {
     ) {
         val words = data.decodeToString()
         if (path == Paired.ENTRY) {
-            answered.tryEmit(Wire.decodeFromString(Invitation.serializer(), words))
+            told(Invitation.serializer(), data)?.let(answered::tryEmit)
             return
         }
         // Signed out, the watch shows nothing of a server.
         if (context.graph.session == null) return
         when (path) {
             Paired.NOTICE -> {
-                val told = Wire.decodeFromString(Told.serializer(), words)
-                Notices.show(context, context.graph.words(), told)
-                if (told.approvalId != null) Glances.asked(context, told.tag)
+                val notice = told(Told.serializer(), data) ?: return
+                Notices.show(context, context.graph.words(), notice)
+                if (notice.approvalId != null) Glances.asked(context, notice.tag)
             }
             Paired.RING -> {
                 // A watch that is looked at rings by itself, and one on a call is not rung.
                 val graph = context.graph
                 if (!graph.visible && graph.live == null) {
-                    Notices.rings(context, graph.words(), Wire.decodeFromString(Rung.serializer(), words))
+                    told(Rung.serializer(), data)?.let { Notices.rings(context, graph.words(), it) }
                 }
             }
             Paired.RING_OVER -> Notices.rang(context)

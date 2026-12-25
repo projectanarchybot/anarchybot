@@ -55,6 +55,12 @@ fun Root(activity: MainActivity) {
     LaunchedEffect(calling) { if (!calling) activity.graph.live?.hangUp() }
     // The server took this watch out of the devices: there is nothing of it to keep.
     LaunchedEffect(state.link) { if (state.link == LinkState.SignedOut) activity.graph.leave() }
+    // Out of step with the server, there is nothing else to do with this watch.
+    when (state.link) {
+        LinkState.AppTooOld -> return WatchOld()
+        is LinkState.ServerTooOld -> return ServerOld()
+        else -> Unit
+    }
     // Who rings takes the screen until the person says, as long as the server rings.
     val ringing = state.phone.ringing?.takeIf { it.id != activity.graph.dismissed && activity.graph.live == null }
     LaunchedEffect(state.phone.ringing == null) { if (state.phone.ringing == null) Notices.rang(activity) }

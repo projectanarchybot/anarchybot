@@ -160,10 +160,11 @@ fun Root(
                 if (!graph.locked) opened[0] = true
                 if (opened[0]) {
                     val state by session.state.collectAsState()
-                    if (state.link == LinkState.SignedOut) {
-                        Entrance(activity, expired = true)
-                    } else {
-                        Inside(activity, state)
+                    when (val link = state.link) {
+                        LinkState.SignedOut -> Entrance(activity, expired = true)
+                        LinkState.AppTooOld -> AppOld(activity)
+                        is LinkState.ServerTooOld -> ServerOld(activity, link.name, state)
+                        else -> Inside(activity, state)
                     }
                 }
                 if (graph.locked) Locked(activity)
@@ -192,6 +193,7 @@ private fun placeOf(address: String): Place? {
         "pedidos" -> Place.Requests
         "novo-bot" -> Place.NewBot
         "rotinas" -> Place.Page("rotinas")
+        "configuracoes" -> Place.Settings
         else -> null
     }
 }

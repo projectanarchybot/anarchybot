@@ -2,10 +2,12 @@
 package anarchy.watch.screens
 
 import anarchy.shared.link.Address
+import anarchy.shared.link.Behind
 import anarchy.shared.link.Entry
 import anarchy.shared.link.Invitation
 import anarchy.shared.link.Paired
 import anarchy.shared.link.addressOf
+import anarchy.shared.link.behind
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.Mark
 import anarchy.shared.look.named
@@ -19,6 +21,7 @@ import anarchy.watch.ui.Say
 import anarchy.watch.ui.Screen
 import anarchy.watch.ui.Small
 import anarchy.watch.ui.Strong
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +48,7 @@ fun Entrance(activity: MainActivity) {
     var said by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var unknown by remember { mutableStateOf<Pair<Address.Good, String>?>(null) }
+    var behind by rememberSaveable { mutableStateOf<Behind?>(null) }
 
     fun knock(
         to: Address.Good,
@@ -82,6 +86,8 @@ fun Entrance(activity: MainActivity) {
         val origin = invitation.origin
         val given = invitation.code
         busy = false
+        behind = invitation.behind()
+        if (behind != null) return
         // The phone is trusted for the print it kept: it is the one the person compared there.
         if (origin == null || given == null) said = w.app_watch_unlockPhone else come(origin, given, invitation.print)
     }
@@ -90,6 +96,12 @@ fun Entrance(activity: MainActivity) {
 
     val typeAddress = typing(w.app_address) { address = it.trim() }
     val typeCode = typing(w.enter_code) { code = it.filter(Char::isDigit).take(DIGITS) }
+
+    behind?.let {
+        BackHandler { behind = null }
+        if (it == Behind.Watch) WatchOld() else PhoneOld()
+        return
+    }
 
     Screen {
         val shown = unknown

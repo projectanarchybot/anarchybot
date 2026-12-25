@@ -54,7 +54,8 @@ object Watch {
     ) {
         when (path) {
             Paired.ENTER -> {
-                val invitation = Wire.encodeToString(Invitation.serializer(), invitation(context))
+                val asked = invitation(context).copy(paired = Paired.SPEAKS, pairedLeast = Paired.LEAST)
+                val invitation = Wire.encodeToString(Invitation.serializer(), asked)
                 Paired.send(context, Paired.ENTRY, invitation.encodeToByteArray())
             }
 

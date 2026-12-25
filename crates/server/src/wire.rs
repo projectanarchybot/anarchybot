@@ -1793,6 +1793,10 @@ pub(crate) enum Notice<'a> {
         version: &'static str,
         #[serde(flatten)]
         numbers: Numbers,
+        /// What the person calls this computer, when they gave it a name, for an app too new to
+        /// speak with it to say which one is to be updated.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        name: Option<&'a str>,
         /// Who the tab is, when it is not the owner.
         #[serde(skip_serializing_if = "Option::is_none")]
         me: Option<Me<'a>>,

@@ -3,6 +3,7 @@
 //! is signed by (see [`channel`]), it is tried against a copy of the database before it takes the
 //! place of this one, and it is watched over in its first minutes (see [`watch`]).
 
+mod apk;
 mod back;
 mod calm;
 mod channel;
@@ -36,6 +37,7 @@ use crate::{
 };
 use kept::{Keeping, Noted};
 
+pub(crate) use apk::{APP, APP_FILE, file as app_file, offered as app_offered};
 pub(crate) use back::WentBack;
 pub(crate) use notes::WhatChanged;
 use watch::start_guard;
@@ -154,6 +156,8 @@ pub(crate) struct Program {
     /// Inside a container the program is changed with the image.
     contained: bool,
     state: Mutex<State>,
+    /// The app of Android of this version, once the signed file told of it.
+    app: apk::Kept,
     /// Cancelled when the server is to be started again.
     pub(crate) restart: CancellationToken,
     /// Cancelled when who waits for the bots wants it at once.
@@ -193,6 +197,7 @@ impl Program {
             unsigned: Once::new(),
             contained,
             state: Mutex::default(),
+            app: apk::Kept::default(),
             restart: CancellationToken::new(),
             at_once: Mutex::new(CancellationToken::new()),
         })
@@ -217,6 +222,14 @@ impl Program {
         let mut state = self.state();
         state.busy = None;
         state.problem = problem;
+    }
+
+    /// The newer version of the program that was found, when there is one.
+    fn newer_version(&self) -> Option<String> {
+        self.state()
+            .newer
+            .as_ref()
+            .map(|newer| newer.version.clone())
     }
 
     pub(crate) async fn report(&self, core: &Core) -> Result<ProgramState, CoreError> {
@@ -262,9 +275,28 @@ impl Program {
             });
             return Ok(None);
         }
+        let release = "latest/download";
+        let Some((told, bytes, signature)) = self.signed_file(release, channel).await? else {
+            return Ok(None);
+        };
+        // An older file than one already seen may name a version found to be bad since.
+        if told.serial < channel::seen(&self.folder, channel) {
+            return Err(DownloadError::Checksum);
+        }
+        channel::keep(&self.folder, channel, &bytes, &signature)?;
+        Ok(Some(told))
+    }
+
+    /// The file of a channel in one release, whole and signed by a key of ours, with what proves
+    /// it. `None` when that release has none.
+    async fn signed_file(
+        &self,
+        release: &str,
+        channel: &str,
+    ) -> Result<Option<(channel::Channel, Vec<u8>, Vec<u8>)>, DownloadError> {
         let http = Http::new().map_err(|_| DownloadError::Network)?;
         let file = channel::file(channel);
-        let address = format!("{}/latest/download/{file}", self.releases);
+        let address = format!("{}/{release}/{file}", self.releases);
         let bytes = match read(&http, &address, LONGEST_ANSWER).await {
             // Nothing was released yet.
             Err(DownloadError::Missing) => return Ok(None),
@@ -277,12 +309,7 @@ impl Program {
         };
         let told = channel::signed(&bytes, &signature, &self.keys, channel)
             .ok_or(DownloadError::Checksum)?;
-        // An older file than one already seen may name a version found to be bad since.
-        if told.serial < channel::seen(&self.folder, channel) {
-            return Err(DownloadError::Checksum);
-        }
-        channel::keep(&self.folder, channel, &bytes, &signature)?;
-        Ok(Some(told))
+        Ok(Some((told, bytes, signature)))
     }
 
     /// The file that names the newest version this server may hear of. Whoever takes the ones

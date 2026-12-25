@@ -448,6 +448,8 @@ fun Tag(
     tone: String = "field",
     /** Drawn before the word, and the pill is taller for it. */
     icon: Art? = null,
+    /** A small round mark of the tone before the word, for how something stands. */
+    dot: Boolean = false,
 ) {
     val colors = LocalColors.current
     Row(
@@ -459,6 +461,7 @@ fun Tag(
         Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, colors.inkOf(tone), size = 14.dp)
+        if (dot) Box(Modifier.size(6.dp).background(colors.inkOf(tone), CircleShape))
         Say(text, size = LetterSizes.s12, color = colors.inkOf(tone), weight = FontWeight.Medium, lines = 1)
     }
 }

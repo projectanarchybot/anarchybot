@@ -28,6 +28,8 @@ const PACKAGE: &str = if cfg!(windows) {
     "anarchy-bot-linux-x64.tar.gz"
 };
 const OLD: &str = "the program there is";
+/// Where the files of the release of the version that runs are.
+const OWN_RELEASE: &str = concat!("/download/v", env!("CARGO_PKG_VERSION"), "/");
 
 /// How a release is wrong, or what is special about it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -81,6 +83,8 @@ struct Releases {
     file: Served,
     /// `test.json` and its signature, once there is one.
     tried: Arc<Mutex<Option<Signed>>>,
+    /// Other files, by their path.
+    others: Arc<Mutex<HashMap<String, Vec<u8>>>>,
 }
 
 /// A file of a release and its signature.
@@ -142,14 +146,17 @@ impl Releases {
         }
         let file = Arc::new(Mutex::new(file));
         let tried = Arc::new(Mutex::new(None::<Signed>));
+        let others = Arc::new(Mutex::new(HashMap::<String, Vec<u8>>::new()));
 
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let address = format!("http://{}", listener.local_addr()?);
         let (served, served_tried) = (Arc::clone(&file), Arc::clone(&tried));
+        let served_others = Arc::clone(&others);
         tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
                 let served = Arc::clone(&served);
                 let tried = Arc::clone(&served_tried);
+                let others = Arc::clone(&served_others);
                 let package = package.clone();
                 tokio::spawn(async move {
                     let mut asked = [0; 4096];
@@ -159,7 +166,11 @@ impl Releases {
                     let (told, signature) = now_told(&served);
                     let tried = now_told(&tried);
                     let is_package = path.ends_with(PACKAGE);
+                    let other = now_told(&others).remove(path);
                     let body = match path {
+                        _ if other.is_some() => other,
+                        // What was not put there, of the release of the version that runs.
+                        _ if path.starts_with(OWN_RELEASE) => None,
                         "/latest/download/stable.json" => Some(told),
                         "/latest/download/stable.json.sig" => Some(signature),
                         "/latest/download/test.json" => tried.map(|(told, _)| told),
@@ -196,6 +207,7 @@ impl Releases {
             told,
             file,
             tried,
+            others,
         })
     }
 
@@ -209,6 +221,28 @@ impl Releases {
     /// Serves from now on the release with `change` made to it.
     fn tells(&self, change: impl FnOnce(&mut Value)) {
         *self.file.lock().unwrap_or_else(PoisonError::into_inner) = self.changed(change);
+    }
+
+    /// Keeps the app of the version that runs beside its signed file, both as given.
+    fn keeps_the_app(&self, sum: &str, app: &[u8], signer: &Ed25519KeyPair) {
+        let version = env!("CARGO_PKG_VERSION");
+        let mut told = self.told.clone();
+        told["version"] = json!(version);
+        told["changes"] = json!({"pt": [{"icon": "shield", "title": "Consertos", "text": "t"}]});
+        told["packages"] = json!([{"name": "anarchy-bot.apk", "size": app.len(), "sha256": sum}]);
+        let (told, signature) = signed(&told, signer);
+
+        let files = [
+            ("stable.json", told),
+            ("stable.json.sig", signature),
+            ("anarchy-bot.apk", app.to_vec()),
+        ];
+        let mut others = self.others.lock().unwrap_or_else(PoisonError::into_inner);
+        others.extend(
+            files
+                .into_iter()
+                .map(|(name, content)| (format!("{OWN_RELEASE}{name}"), content)),
+        );
     }
 
     /// Serves `test.json` too, of this version.
@@ -544,6 +578,62 @@ async fn the_words_on_what_changed_come_with_the_newer_version() -> Result<()> {
 
     assert_eq!(told["changes"]["version"], "99.0.0");
     assert_eq!(told["changes"]["pt"], json!([item]));
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_app_of_this_version_is_told_and_handed_only_to_who_entered() -> Result<()> {
+    let releases = Releases::serving(Flaw::Stuck).await?;
+    let app = b"the app of the phone";
+    releases.keeps_the_app(&sha256_hex(app), app, &releases.main);
+    let (running, _, _) = updating(&releases).await?;
+    let cookie = [("Cookie", running.cookie.as_str())];
+
+    assert_eq!(running.get("/app/android", &[]).await?.status, 401);
+    let told = running.get("/app/android", &cookie).await?;
+    let handed = running.get("/app/android/apk", &cookie).await?;
+
+    let told: Value = serde_json::from_str(&told.body)?;
+    assert_eq!(told["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(told["bytes"], app.len());
+    assert_eq!(told["changes"]["pt"][0]["title"], "Consertos");
+    assert_eq!((handed.status, handed.body.as_bytes()), (200, &app[..]));
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_app_that_is_not_what_was_signed_is_never_handed() -> Result<()> {
+    let app = b"the app of the phone";
+    for (sum, stranger, refused) in [
+        ("0".repeat(64), false, "/app/android/apk"),
+        (sha256_hex(app), true, "/app/android"),
+    ] {
+        let releases = Releases::serving(Flaw::Stuck).await?;
+        let other = key()?;
+        let signer = if stranger { &other } else { &releases.main };
+        releases.keeps_the_app(&sum, app, signer);
+        let (running, _, _) = updating(&releases).await?;
+        let cookie = [("Cookie", running.cookie.as_str())];
+
+        assert_eq!(
+            running.get(refused, &cookie).await?.status,
+            502,
+            "{refused}"
+        );
+        running.server.shutdown().await;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_release_with_no_app_offers_none() -> Result<()> {
+    let releases = Releases::serving(Flaw::Stuck).await?;
+    let (running, _, _) = updating(&releases).await?;
+    let cookie = [("Cookie", running.cookie.as_str())];
+
+    assert_eq!(running.get("/app/android", &cookie).await?.status, 404);
     running.server.shutdown().await;
     Ok(())
 }

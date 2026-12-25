@@ -65,7 +65,7 @@ import java.time.YearMonth
 
 private const val PATIENCE_MS = 30_000L
 
-private class Memory : Store {
+internal class Memory : Store {
     private val waiting = mutableListOf<Command>()
 
     override fun load() = Kept(null, null, emptyList(), null, emptyMap())

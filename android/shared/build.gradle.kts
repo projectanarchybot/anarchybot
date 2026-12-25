@@ -66,6 +66,8 @@ val fromWeb =
             repository.resolve("native"),
             repository.resolve("web/src/lib/words"),
             repository.resolve("web/src/lib/apps.ts"),
+            repository.resolve("web/src/lib/protocol.ts"),
+            repository.resolve(".github/scripts/contract.mjs"),
             repository.resolve("web/src/app.css"),
             repository.resolve("web/src/ui"),
             repository.resolve("web/src/opening"),

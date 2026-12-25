@@ -75,6 +75,7 @@ fun SettingsScreen(
                 Say(session.server.origin)
                 session.server.print?.let { Say(it, size = LetterSizes.s12, color = colors.muted) }
             }
+            VersionCard(activity, state)
             Card {
                 Title(w.app_chooseLook, size = LetterSizes.s16)
                 Say(w.settingsPage_groups["tema"].orEmpty(), size = LetterSizes.s13, color = colors.muted)
