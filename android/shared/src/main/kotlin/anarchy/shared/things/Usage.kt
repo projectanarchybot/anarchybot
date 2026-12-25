@@ -25,6 +25,17 @@ fun dollars(
     return format.format(value)
 }
 
+/** An amount of money in the currency it was written in, as the phone writes it. */
+fun amountIn(
+    cents: Long,
+    currency: String,
+): String {
+    val format = NumberFormat.getCurrencyInstance()
+    // A currency nobody knows leaves the one of the device.
+    Currency.getAvailableCurrencies().find { it.currencyCode == currency }?.let { format.currency = it }
+    return format.format(cents / 100.0)
+}
+
 /** What the month ends at, keeping the pace of the days so far. The first ones say too little. */
 fun forecast(
     spent: Double,

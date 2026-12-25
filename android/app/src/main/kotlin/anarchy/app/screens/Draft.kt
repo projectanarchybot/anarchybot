@@ -4,12 +4,14 @@ package anarchy.app.screens
 
 import anarchy.app.MainActivity
 import anarchy.app.graph
+import anarchy.shared.contract.Command
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.Wire
 import anarchy.shared.generated.Words
 import anarchy.shared.look.LocalWords
 import anarchy.shared.state.TeamState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,4 +83,47 @@ fun <T> rememberDraft(
     val kept = rememberSaveable { mutableStateOf(Wire.encodeToString(serializer, opened)) }
     val saved = rememberSaveable { mutableStateOf(kept.value) }
     return remember(words) { Draft(serializer, kept, saved, words) }
+}
+
+/**
+ * A whole value sent at each change. What was chosen shows at once and goes along with the next
+ * choice, so that two quick touches lose neither; the server's shows again once it tells something newer.
+ */
+class Sent<T> {
+    private var mine by mutableStateOf<T?>(null)
+    private var waiting = 0
+
+    fun value(told: T?): T? = mine ?: told
+
+    /** `settled` asks the server again for what it has, once nothing is on its way or it refused. */
+    fun send(
+        activity: MainActivity,
+        next: T,
+        command: Command,
+        refused: (String) -> Unit,
+        settled: () -> Unit,
+    ) {
+        mine = next
+        waiting += 1
+        activity.change(command, {
+            waiting -= 1
+            mine = null
+            refused(it)
+            settled()
+        }) {
+            waiting -= 1
+            if (waiting == 0) settled()
+        }
+    }
+
+    fun heard() {
+        if (waiting == 0) mine = null
+    }
+}
+
+@Composable
+fun <T> rememberSent(told: T?): Sent<T> {
+    val sent = remember { Sent<T>() }
+    LaunchedEffect(told) { sent.heard() }
+    return sent
 }

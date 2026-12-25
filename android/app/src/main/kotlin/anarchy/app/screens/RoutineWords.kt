@@ -1,6 +1,7 @@
 // When a routine runs and how it stands, in words (web/src/routines/words.ts and watch.ts).
 package anarchy.app.screens
 
+import anarchy.app.ui.capitalized
 import anarchy.app.ui.shortDay
 import anarchy.app.ui.timeOf
 import anarchy.shared.contract.Routine
@@ -31,10 +32,8 @@ private val WORKDAYS = listOf(1, 2, 3, 4, 5)
 
 private fun dayAt(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
 
-private fun Words.capitalized(text: String) = text.replaceFirstChar { it.titlecase(locale) }
-
 /** 1 is Monday. */
-private fun Words.dayName(
+internal fun Words.dayName(
     day: Int,
     style: TextStyle = TextStyle.FULL,
 ): String =

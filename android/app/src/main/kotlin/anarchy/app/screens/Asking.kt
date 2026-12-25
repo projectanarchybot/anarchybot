@@ -12,9 +12,12 @@ import anarchy.app.ui.Say
 import anarchy.app.ui.WaitingBot
 import anarchy.app.ui.request
 import anarchy.shared.contract.Approval
+import anarchy.shared.contract.Command
 import anarchy.shared.contract.Request
 import anarchy.shared.contract.Way
+import anarchy.shared.contract.Wire
 import anarchy.shared.generated.LetterSizes
+import anarchy.shared.generated.Words
 import anarchy.shared.look.GeistMono
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
@@ -46,6 +49,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.KSerializer
 
 /** A sign in, a payment or a confirmation is written in a form the app does not have. */
 private val WRITTEN = setOf("signIn", "pay", "confirm")
@@ -233,4 +237,31 @@ fun ApprovalCard(
 fun Failure(text: String) {
     if (text.isEmpty()) return
     Say(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = LocalColors.current.redInk)
+}
+
+/** Asks the server something a sheet waits for: what came, or why nothing did. */
+internal class Answer<T> {
+    var value by mutableStateOf<T?>(null)
+    var failure by mutableStateOf("")
+
+    fun ask(
+        activity: MainActivity,
+        words: Words,
+        command: Command,
+        field: String,
+        serializer: KSerializer<T>,
+        then: (T) -> Unit = {},
+    ) = activity.graph.tell {
+        askOnce(command) { reply ->
+            val told = reply.body[field]
+            if (told == null) {
+                failure = words.refusal[reply.reason] ?: reply.error.orEmpty()
+            } else {
+                Wire.decodeFromJsonElement(serializer, told).let {
+                    value = it
+                    then(it)
+                }
+            }
+        }
+    }
 }

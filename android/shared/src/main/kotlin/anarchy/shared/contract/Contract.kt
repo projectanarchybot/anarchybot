@@ -158,6 +158,7 @@ data class Live(
 data class Project(
     val id: String,
     val name: String = "",
+    val path: String = "",
 )
 
 /** What was spent this month, and the limit of everybody. */
@@ -174,6 +175,9 @@ data class Workspace(
     val people: List<Person> = emptyList(),
     val spend: Spend? = null,
     val project: Project? = null,
+    val projects: List<Project> = emptyList(),
+    /** A browser for the bots is on the server. */
+    val browser: Boolean = false,
     val agents: List<Agent> = emptyList(),
     val modes: List<Mode> = emptyList(),
     val conversations: List<ConversationSummary> = emptyList(),

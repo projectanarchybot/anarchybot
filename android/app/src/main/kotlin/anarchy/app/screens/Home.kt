@@ -35,6 +35,7 @@ import anarchy.shared.state.Questions
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
 import anarchy.shared.state.stateOf
+import anarchy.shared.things.amountIn
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.text.format.DateUtils
@@ -74,10 +75,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.util.Currency
 
 /** The greeting of a phone, which web/src/home/HomePage.svelte writes apart from the sizes. */
 private val GREETING = LetterSize(24f, 30f)
@@ -396,10 +395,7 @@ private fun about(item: Item): String {
         (item.data["amount"] as? JsonObject)?.let { amount ->
             val cents = (amount["cents"] as? JsonPrimitive)?.longOrNull ?: return@let null
             val currency = amount.word("currency") ?: return@let null
-            val format = NumberFormat.getCurrencyInstance()
-            // A currency nobody knows leaves the one of the device.
-            Currency.getAvailableCurrencies().find { it.currencyCode == currency }?.let { format.currency = it }
-            format.format(cents / 100.0)
+            amountIn(cents, currency)
         }
     return listOfNotNull(amount, item.data.word("where"), item.text.lineSequence().first())
         .filter { it.isNotEmpty() }

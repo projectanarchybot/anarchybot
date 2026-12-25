@@ -188,6 +188,8 @@ fun Pick(
     unchosen: String = name,
     /** Drawn before what is chosen, as the face of a bot. */
     lead: (@Composable () -> Unit)? = null,
+    /** Drawn before each of what is offered. */
+    mark: @Composable (String) -> Unit = {},
     choose: (String) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -218,7 +220,7 @@ fun Pick(
                 Option(text, value == chosen, {
                     choose(value)
                     open = false
-                })
+                }, lead = { mark(value) })
             }
         }
     }

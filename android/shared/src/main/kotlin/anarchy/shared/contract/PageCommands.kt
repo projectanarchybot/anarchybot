@@ -23,6 +23,8 @@ internal val PAGE_COMMANDS =
             .plus(listOf("people", "invite", "inviteLink", "removeInvite", "setRole", "removePerson", "rename"))
             .plus(listOf("profile", "updateAgent", "removeAgent", "pause", "retiring", "retire", "unretire"))
             .plus(listOf("putFolder", "removeFolder", "moveConversation", "voiceRemove"))
+            .plus(listOf("trust", "setTrust", "appTools", "botPeople", "setBotPeople", "deeds", "undoDeed", "madeBy"))
+            .plus(listOf("readBots", "acceptBots", "shares", "setShare", "automationPast", "automationRuns", "undoRun"))
 
 object PageCommands {
     /** The menu the person already had, kept by the server before it is moved. */
@@ -243,6 +245,21 @@ object PageCommands {
     fun putAutomation(automation: JsonObject) = plain("putAutomation") { put("automation", automation) }
 
     fun removeAutomation(id: String) = plain("removeAutomation") { put("id", id) }
+
+    /** What this plan would have done with what already happened. Spends nothing. */
+    fun automationPast(automation: JsonObject) = plain("automationPast") { put("automation", automation) }
+
+    /** The runs of an automation that ended, with what each did. */
+    fun automationRuns(id: String) = plain("automationRuns") { put("id", id) }
+
+    /** Takes one run back, once, and is answered with what stayed. */
+    fun undoRun(
+        id: String,
+        run: Long,
+    ) = plain("undoRun") {
+        put("id", id)
+        put("run", run)
+    }
 
     /** Says in a conversation made for it what it would do, changing nothing. */
     fun testAutomation(

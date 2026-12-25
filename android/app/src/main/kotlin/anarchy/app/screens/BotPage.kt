@@ -15,12 +15,17 @@ import anarchy.app.ui.Say
 import anarchy.app.ui.Segmented
 import anarchy.app.ui.Switch
 import anarchy.app.ui.Title
+import anarchy.app.ui.Toggle
 import anarchy.shared.contract.Agent
 import anarchy.shared.contract.BotCommands
+import anarchy.shared.contract.Made
+import anarchy.shared.contract.PageCommands
+import anarchy.shared.generated.Art
 import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.generated.PageWords
 import anarchy.shared.look.BotFace
+import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.named
@@ -28,6 +33,7 @@ import anarchy.shared.look.pageWords
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.stateOf
+import anarchy.shared.things.planOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -129,6 +136,12 @@ private fun BotForm(
     val profile = draft.value
     var removing by rememberSaveable { mutableStateOf(false) }
     var copying by rememberSaveable { mutableStateOf(false) }
+    var sendingTeam by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf("profile") }
+    LaunchedEffect(id, state.workspace?.pagesRev) { activity.graph.tell { read(PageQuestions.madeBy(id)) } }
+    // Only of one that made something is there a second tab.
+    val made = state.readAs("madeBy:$id", ListSerializer(Made.serializer())).orEmpty().isNotEmpty()
+    val team = state.bots.filter { !it.retired && !it.useOnly }
     var saved by rememberSaveable { mutableStateOf(false) }
     val bot = state.agent(id)
     // A bot lent only to be used is not changed, as who only reads changes none.
@@ -190,11 +203,24 @@ private fun BotForm(
                 )
             }
             if (mayChange) {
-                val copy = Choice(pages.sharing_duplicate) { copying = true }
-                BotCare(activity, state, bot, { draft.failure = it }, listOf(copy)) { way.back() }
+                val first =
+                    listOfNotNull(
+                        Choice(pages.sharing_duplicate) { copying = true },
+                        Choice(pages.sharing_download) { copying = true },
+                        Choice(pages.sharing_team) { sendingTeam = true }.takeIf { team.size > 1 },
+                    )
+                BotCare(activity, state, bot, { draft.failure = it }, first) { way.back() }
             }
         },
     ) {
+        if (made) {
+            val tabs = listOf("profile" to pages.livePages_tabs_profile, "made" to pages.livePages_tabs_made)
+            Segmented(pages.livePages_tabs_label, tabs, tab, { tab = it }, Modifier.testTag("botTabs"))
+            if (tab == "made") {
+                MadeList(activity, state, way, id)
+                return@SideForm
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             val doing = state.stateOf(id, System.currentTimeMillis())
             BotFace(profile.text("shape"), colors.named(profile.text("color")), size = 64.dp, state = doing)
@@ -233,9 +259,17 @@ private fun BotForm(
         }
         Autonomy(pages, state.advanced, profile.text("autonomy")) { set("autonomy", it) }
         val tools = profile.part("tools")
-        Tools(pages, state.advanced, tools) { change(JsonObject(profile + ("tools" to it))) }
+        val connectors = tools["connectors"]?.jsonArray?.map { it.jsonPrimitive.contentOrNull.orEmpty() }.orEmpty()
+        val browses = tools.on("browser") || tools.on("web")
+        TrustCards(activity, state, id, profile.text("autonomy"), connectors, browses)
+        Tools(pages, state.advanced, state.workspace?.browser == true, tools) { change(JsonObject(profile + ("tools" to it))) }
+        if (state.workspace?.people?.isNotEmpty() == true) BotUseCard(activity, state, id, bot.name)
+        BotRoutines(activity, state, way, id)
+        DeedsCard(activity, state, id)
         if (state.advanced) {
-            Model(state, bot, profile.text("engine"), profile.text("model")) { engine, model ->
+            Model(state, bot, profile.text("engine"), profile.text("model"), profile.text("folder"), {
+                change(if (it.isEmpty()) JsonObject(profile - "folder") else profile.with("folder", it))
+            }) { engine, model ->
                 change(profile.with("engine", engine).with("model", model))
             }
             if (state.owns) {
@@ -253,6 +287,7 @@ private fun BotForm(
         if (saved && !dirty) Say(pages.form_saved, size = LetterSizes.s13, color = colors.muted)
         if (mayChange) Button(w.form_removeConfirm(bot.name), { removing = true }, look = Look.Quiet, height = 44.dp)
     }
+    if (sendingTeam) TakeTeam(activity, state, team, { sendingTeam = false }) { draft.failure = it }
     if (copying) {
         BotDuplicate(activity, bot, { copying = false }, { draft.failure = it }) { way.go(Place.Page("agentes", it)) }
     }
@@ -301,25 +336,42 @@ private fun Autonomy(
 private fun Tools(
     pages: PageWords,
     advanced: Boolean,
+    /** A browser for the bots is on the server. */
+    installed: Boolean,
     tools: JsonObject,
     change: (JsonObject) -> Unit,
 ) {
+    val colors = LocalColors.current
     val all =
         listOf(
-            Triple("mail", pages.form_toolNames_mail, pages.form_toolHelp_mail),
-            Triple("calendar", pages.form_toolNames_calendar, pages.form_toolHelp_calendar),
-            Triple("files", pages.form_toolNames_files, pages.form_toolHelp_files),
-            Triple("commands", pages.form_toolNames_commands, pages.form_toolHelp_commands),
-            Triple("web", pages.form_toolNames_web, pages.form_toolHelp_web),
-            Triple("browser", pages.form_toolNames_browser, pages.form_toolHelp_browser),
+            Tool("mail", Icons.mail, "blue", pages.form_toolNames_mail, pages.form_toolHelp_mail),
+            Tool("calendar", Icons.calendar, "red", pages.form_toolNames_calendar, pages.form_toolHelp_calendar),
+            Tool("files", Icons.filePen, "yellow", pages.form_toolNames_files, pages.form_toolHelp_files),
+            Tool("commands", Icons.squareTerminal, "orange", pages.form_toolNames_commands, pages.form_toolHelp_commands),
+            Tool("web", Icons.globe, "blue", pages.form_toolNames_web, pages.form_toolHelp_web),
+            Tool("browser", Icons.appWindow, "violet", pages.form_toolNames_browser, pages.form_toolHelp_browser),
         )
     Card {
         Title(if (advanced) pages.form_tools else pages.form_appsUsed, size = LetterSizes.s16)
-        all.filter { advanced || (it.first != "files" && it.first != "commands") }.forEach { (key, name, help) ->
-            Switch(name, tools.on(key), help) { change(JsonObject(tools + (key to JsonPrimitive(it)))) }
+        all.filter { advanced || (it.key != "files" && it.key != "commands") }.forEach { tool ->
+            // Without one on the machine of the server, the line says what to install.
+            val missing = tool.key == "browser" && !installed
+            val help = if (missing) pages.form_noBrowser else tool.help
+            val lead = @Composable { Icon(tool.art, colors.named(tool.tone), size = 36.dp, lit = true) }
+            Switch(tool.name, tools.on(tool.key), help, lead, !missing) {
+                change(JsonObject(tools + (tool.key to JsonPrimitive(it))))
+            }
         }
     }
 }
+
+private class Tool(
+    val key: String,
+    val art: Art,
+    val tone: String,
+    val name: String,
+    val help: String,
+)
 
 /** Who it may ask. None chosen means anyone, so taking the last one out stops it from asking. */
 @Composable
@@ -372,6 +424,41 @@ private fun Team(
                 change(JsonObject(if (it.isEmpty()) team - "fallback" else team + ("fallback" to JsonPrimitive(it))))
             }
             Say(pages.team_fallbackHelp, size = LetterSizes.s13, color = colors.muted)
+        }
+    }
+}
+
+/** What the bot does without being asked, with the switch of each. */
+@Composable
+private fun BotRoutines(
+    activity: MainActivity,
+    state: TeamState,
+    way: Way,
+    id: String,
+) {
+    val w = LocalWords.current
+    val pages = pageWords()
+    val colors = LocalColors.current
+    val routines =
+        routinesOf(activity, state)
+            ?.list
+            .orEmpty()
+            .filter { it.agentId == id }
+    Card(radius = 24.dp, padding = 20.dp) {
+        Title(pages.form_unasked, size = LetterSizes.s16)
+        routines.forEach { routine ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).clickable(role = Role.Button) { way.go(Place.Page("rotinas", routine.id)) }) {
+                    Say(routine.name, weight = FontWeight.SemiBold, lines = 2)
+                    Say(briefWhen(w, pages, routine.`when`), size = LetterSizes.s13, color = colors.muted)
+                }
+                Toggle(pages.routinesPage_turn(routine.name), routine.on, state.participates) { on ->
+                    activity.graph.tell { write(PageCommands.putRoutine(planOf(routine.copy(on = on)))) }
+                }
+            }
+        }
+        if (state.participates) {
+            Button(pages.form_newUnasked, { way.go(Place.Page("rotinas", NEW_ONE)) }, height = 44.dp, icon = Icons.plus)
         }
     }
 }

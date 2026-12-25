@@ -62,6 +62,7 @@ fun NewBotScreen(
     var failed by remember { mutableStateOf("") }
     Header(w.form_newAgent, way::back)
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        if (state.participates) FromFile(activity, way, elsewhere = true)
         Say(w.form_name, size = LetterSizes.s13, color = colors.muted)
         Field(name, { name = it }, w.form_name, Modifier.testTag("botName"))
         Say(w.form_does, size = LetterSizes.s13, color = colors.muted)

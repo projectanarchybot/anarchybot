@@ -3,7 +3,6 @@ package anarchy.shared.contract
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonObject
 
 /**
  * A step of an automation or of a flow. In a flow one without a bot is of the person, and one still
@@ -38,8 +37,58 @@ data class Condition(
     val value: String = "",
 )
 
+/** The day by which something has to happen: of a week, 1 is Monday; without `hour`, the end of it. */
+@Serializable
+data class Missing(
+    val every: String,
+    val day: Int,
+    val hour: Int? = null,
+)
+
+/** What a plan would have done with the events of the last 30 days. */
+@Serializable
+data class AutomationPast(
+    val total: Int = 0,
+    val would: Int = 0,
+    /** What a bot would have had to judge. */
+    val maybe: Int = 0,
+    val since: Long? = null,
+    /** The latest first. */
+    val entries: List<PastEntry> = emptyList(),
+)
+
+/** `verdict` is `would`, `maybe` or `no`. */
+@Serializable
+data class PastEntry(
+    val at: Long,
+    val title: String = "",
+    val verdict: String = "no",
+)
+
+/** One thing a run did; `back` is as in what the bots did, or `changed`. */
+@Serializable
+data class RunEntry(
+    val id: String,
+    val kind: String = "",
+    val title: String = "",
+    val itemKind: String? = null,
+    val list: String? = null,
+    val amount: Price? = null,
+    val back: String = "never",
+)
+
+@Serializable
+data class RunBack(
+    val seq: Long,
+    val undoneAt: Long? = null,
+    val entries: List<RunEntry> = emptyList(),
+)
+
 @Serializable
 data class AutomationRun(
+    /** Its number, by which it is taken back. */
+    val seq: Long = 0,
+    val undoneAt: Long? = null,
     val at: Long,
     val state: String,
     val conversationId: String? = null,
@@ -56,9 +105,9 @@ data class Automation(
     /** What the event must carry. */
     @SerialName("with") val filters: Map<String, String> = emptyMap(),
     val onlyIf: Condition? = null,
-    /** With it, the run is for what did not happen by a day. Kept as it came: the page of the web is where it is chosen. */
-    val missing: JsonObject? = null,
-    /** How long what comes is waited for, kept as it came. */
+    /** With it, the run is for what did not happen by a day. */
+    val missing: Missing? = null,
+    /** How long what comes is waited for, to run once with all of it: `tenMinutes`, `hour` or `day`. */
     val gather: String? = null,
     val steps: List<PathStep> = emptyList(),
     /** `always`, `outside` or `never`. */

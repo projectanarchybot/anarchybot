@@ -5,22 +5,36 @@ package anarchy.shared
 import anarchy.shared.contract.AccountLimit
 import anarchy.shared.contract.Arrangement
 import anarchy.shared.contract.Automation
+import anarchy.shared.contract.AutomationPast
+import anarchy.shared.contract.BotCommands
+import anarchy.shared.contract.BotDownload
+import anarchy.shared.contract.BotPageCommands
+import anarchy.shared.contract.BotPeople
+import anarchy.shared.contract.BotSource
+import anarchy.shared.contract.BotsRead
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.Conversation
+import anarchy.shared.contract.Deed
 import anarchy.shared.contract.Flow
+import anarchy.shared.contract.Frame
 import anarchy.shared.contract.Home
 import anarchy.shared.contract.KindCount
 import anarchy.shared.contract.ListChange
 import anarchy.shared.contract.Listed
+import anarchy.shared.contract.Made
+import anarchy.shared.contract.Missing
 import anarchy.shared.contract.MoneyOfMonth
 import anarchy.shared.contract.MonthUsage
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.PathStep
 import anarchy.shared.contract.People
 import anarchy.shared.contract.Routine
+import anarchy.shared.contract.RunBack
 import anarchy.shared.contract.ServerSettings
 import anarchy.shared.contract.SettingsCommands
+import anarchy.shared.contract.Trust
+import anarchy.shared.contract.Wire
 import anarchy.shared.contract.Workspace
 import anarchy.shared.link.Address
 import anarchy.shared.link.Door
@@ -34,9 +48,11 @@ import anarchy.shared.state.Session
 import anarchy.shared.state.Store
 import anarchy.shared.state.TeamState
 import anarchy.shared.state.newId
+import anarchy.shared.things.Slim
 import anarchy.shared.things.newAutomation
 import anarchy.shared.things.newRoutine
 import anarchy.shared.things.planOf
+import anarchy.shared.things.slim
 import anarchy.shared.things.stepsOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +64,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -310,12 +328,7 @@ class ServerTest {
         val automation =
             newAutomation(newId()).copy(
                 name = "Avisar",
-                missing =
-                    buildJsonObject {
-                        put("every", "week")
-                        put("day", 5)
-                        put("hour", 9)
-                    },
+                missing = Missing("week", 5, 9),
                 steps = listOf(PathStep(agentId = bot, task = "echo chegou")),
             )
         val steps = listOf(PathStep(agentId = bot, task = "echo um"), PathStep(task = "conferir"))
@@ -348,6 +361,61 @@ class ServerTest {
                 .steps,
         )
         theSettingsAreAnswered(session)
+        thePageOfABotIsAnswered(session, bot, kept)
+        theFileOfABotComesBack(session, bot)
+    }
+
+    private suspend fun Session.reply(command: Command): Frame.Reply {
+        val told = CompletableDeferred<Frame.Reply>()
+        run { ask(command) { told.complete(it) } }
+        return withTimeout(PATIENCE_MS) { told.await() }.also { assertNull(command.type, it.error) }
+    }
+
+    private suspend fun <T> Session.told(
+        command: Command,
+        field: String,
+        serializer: KSerializer<T>,
+    ): T = Wire.decodeFromJsonElement(serializer, requireNotNull(reply(command).body[field]) { "no $field" })
+
+    private suspend fun thePageOfABotIsAnswered(
+        session: Session,
+        bot: String,
+        automation: Automation,
+    ) {
+        val chosen = Trust(areas = mapOf("mail" to "looks", "calendar" to "does"), sites = listOf("example.com"))
+        session.reply(BotPageCommands.setTrust(bot, chosen))
+        assertEquals(chosen.areas, session.told(BotPageCommands.trust(bot), "trust", Trust.serializer()).areas)
+        session.told(BotPageCommands.botPeople(bot), "botPeople", BotPeople.serializer())
+        session.told(BotPageCommands.deeds(bot), "deeds", ListSerializer(Deed.serializer()))
+        session.told(BotPageCommands.madeBy(bot), "made", ListSerializer(Made.serializer()))
+        // Two switches, one after the other without waiting: the second does not lose the first.
+        session.run {
+            ask(SettingsCommands.setShare("shopping", true))
+            ask(SettingsCommands.setShare("bills", true))
+        }
+        val shares = session.told(SettingsCommands.shares(), "shares", ListSerializer(String.serializer()))
+        assertEquals(setOf("shopping", "bills"), shares.toSet())
+        session.told(PageCommands.automationPast(planOf(automation)), "automationPast", AutomationPast.serializer())
+        session.told(PageCommands.automationRuns(automation.id), "automationRuns", ListSerializer(RunBack.serializer()))
+    }
+
+    private suspend fun theFileOfABotComesBack(
+        session: Session,
+        bot: String,
+    ) {
+        suspend fun fileOf(id: String) = session.told(BotCommands.botFile(listOf(id)), "botDownload", BotDownload.serializer())
+
+        suspend fun read(file: BotDownload): Pair<Slim, BotsRead> {
+            val slimmed = slim(BotSource("bot.bot.json", file.text))
+            return slimmed to session.told(BotCommands.readBots(listOf(slimmed.source)), "botsRead", BotsRead.serializer())
+        }
+        val (slimmed, out) = read(fileOf(bot))
+        assertNull(out.problem)
+        val copy = newId()
+        session.reply(BotCommands.acceptBots(listOf(slimmed.kept()), listOf(0), copy))
+        session.until("has the bot that came") { state -> state.bots.any { it.id == copy } }
+        val again = read(fileOf(copy)).second
+        assertEquals(out.bots.map { it.copy(name = "") }, again.bots.map { it.copy(name = "") })
     }
 
     private suspend fun theSettingsAreAnswered(session: Session) {

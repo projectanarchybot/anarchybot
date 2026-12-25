@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -133,6 +134,9 @@ internal fun Model(
     bot: Agent,
     engine: String,
     model: String,
+    /** The folder it works in; empty: that of the project. */
+    folder: String,
+    chooseFolder: (String) -> Unit,
     choose: (engine: String, model: String) -> Unit,
 ) {
     val pages = pageWords()
@@ -164,6 +168,12 @@ internal fun Model(
             }
         })
         Pick(pages.form_model, options, model) { choose(engine, it) }
+        // The one it has is always among them.
+        val paths = state.workspace?.projects.orEmpty().map { it.path } + listOfNotNull(folder.ifEmpty { null })
+        val folders = listOf("" to pages.form_projectFolder) + paths.distinct().map { it to it }
+        Pick(pages.form_folder, folders, folder, Modifier.testTag("botFolder"), lead = { Tile(Icons.folder, "field") }) {
+            chooseFolder(it)
+        }
         Say(status(state, bot), size = LetterSizes.s13, color = LocalColors.current.muted)
     }
 }

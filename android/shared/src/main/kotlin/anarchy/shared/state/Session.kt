@@ -42,6 +42,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
 import okhttp3.RequestBody
 import java.io.File
@@ -409,6 +410,15 @@ class Session(
         if (folder != null && id != null) write(PageCommands.moveFile(id, folder))
         return why(kept?.first)
     }
+
+    /** Keeps a file of a skill that comes with a bot. Its id there, nothing when it was not taken. */
+    suspend fun keepSkillFile(
+        name: String,
+        body: RequestBody,
+    ): String? =
+        withContext(Dispatchers.IO) { door.keepSkillFile(server, name, body) }
+            ?.takeIf { why(it.first) == null }
+            ?.let { (_, said) -> runCatching { Wire.parseToJsonElement(said).jsonObject["id"]?.jsonPrimitive?.content }.getOrNull() }
 
     /** Brings what a path of the server serves into a file of the phone. */
     suspend fun download(

@@ -5,7 +5,6 @@ package anarchy.app
 import anarchy.app.call.DialActivity
 import anarchy.shared.contract.Command
 import anarchy.shared.link.LinkState
-import anarchy.shared.link.Server
 import anarchy.testing.RINGS_MS
 import anarchy.testing.dueSoon
 import anarchy.testing.shell
@@ -23,12 +22,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -375,34 +371,7 @@ class CallFlowsTest : Walking() {
 
     /** Who was invited only to look is offered no call and no meeting. */
     private fun onlyLooking() {
-        var link: String? = null
-        graph.tell {
-            ask(
-                Command(
-                    "invite",
-                    buildJsonObject {
-                        put("label", "Visita")
-                        put("role", "viewer")
-                    },
-                ),
-            ) { link = (it.body["link"] as? JsonPrimitive)?.content }
-        }
-        until("no invitation was made") { link != null }
-        val origin = requireNotNull(graph.session).server.origin
-        val door = graph.door()
-        val joining =
-            buildJsonObject {
-                put("invite", requireNotNull(link).substringAfter("#invite="))
-                put("name", "Rui")
-            }.toString().toRequestBody("application/json".toMediaType())
-        val cookie =
-            door.client.newCall(door.request(origin, "/session").post(joining).build()).execute().use {
-                requireNotNull(it.header("Set-Cookie")) { "the invitation was not taken: ${it.code}" }.substringBefore(';')
-            }
-        instrumentation.runOnMainSync {
-            graph.leave()
-            graph.enter(Server(origin, cookie))
-        }
+        enterAs(invited("Rui", "viewer"))
         until("not in as one who only looks", MEETING_MS) { state?.watches == true }
         for (conversation in listOf(alone, group)) {
             comeBack("#/conversa/$conversation")

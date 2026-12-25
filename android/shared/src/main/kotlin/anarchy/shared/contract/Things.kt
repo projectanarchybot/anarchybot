@@ -116,6 +116,8 @@ data class Arrangement(
     val shelved: List<Shelved> = emptyList(),
     /** The apps of the menu. Empty until the person chooses. */
     val apps: List<String> = emptyList(),
+    /** What was pinned of what the bots made. */
+    val made: List<String> = emptyList(),
 )
 
 /** A message with the words searched for, and the piece of it around them. */

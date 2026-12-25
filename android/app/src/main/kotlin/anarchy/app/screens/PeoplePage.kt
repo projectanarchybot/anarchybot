@@ -4,11 +4,12 @@ package anarchy.app.screens
 
 import anarchy.app.MainActivity
 import anarchy.app.graph
-import anarchy.app.ui.Button
 import anarchy.app.ui.Card
+import anarchy.app.ui.Choice
 import anarchy.app.ui.Confirm
 import anarchy.app.ui.Field
 import anarchy.app.ui.IconButton
+import anarchy.app.ui.Menu
 import anarchy.app.ui.NameSheet
 import anarchy.app.ui.Pick
 import anarchy.app.ui.Say
@@ -25,14 +26,23 @@ import anarchy.shared.generated.Icons
 import anarchy.shared.generated.LetterSizes
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
+import anarchy.shared.look.inkOf
 import anarchy.shared.look.pageWords
+import anarchy.shared.look.soft
 import anarchy.shared.state.PageQuestions
 import anarchy.shared.state.TeamState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,7 +52,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -79,14 +91,19 @@ fun PeopleScreen(
 
     val report = state.readAs("people", People.serializer())
     Section(pages.settingsPage_groups["pessoas"].orEmpty(), way, state) {
-        Listing(activity, state, "peoplePage", 12) {
+        Listing(activity, state, "peoplePage", 14) {
             item { Failure(failure) }
+            // Who takes care of nobody is told of nobody: only what they divide.
+            if (!state.manages) {
+                item { SharingCard(activity, state) }
+                return@Listing
+            }
             if (report == null) {
                 item { Say(pages.settingsPage_loading, color = LocalColors.current.muted) }
                 return@Listing
             }
             item {
-                Card {
+                Card(radius = 24.dp, padding = 20.dp) {
                     Title(pages.people_invite, size = LetterSizes.s16)
                     val ways = listOf(false to pages.people_one, true to pages.people_several)
                     Segmented(pages.people_howMany, ways, several, { several = it })
@@ -105,40 +122,96 @@ fun PeopleScreen(
                     Say(pages.people_trust, size = LetterSizes.s13, color = colors.muted)
                 }
             }
-            item { Heading("${pages.people_withAccess} · ${pages.people_count(report.people.size)}") }
-            items(report.people, key = { it.id }) { person -> PersonCard(activity, report, person, ::change) }
-            items(report.invitations, key = { it.id }) { invitation ->
-                val colors = LocalColors.current
-                val name = invitation.label.ifEmpty { pages.people_severalLink }
-                val days = ((invitation.endsAt - System.currentTimeMillis()) / DAY_MS).toInt().coerceAtLeast(0)
-                Card {
-                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Say(name, weight = FontWeight.Medium, lines = 1)
-                            val ends = pages.people_ends(days)
-                            val several = invitation.places > 1
-                            val used = invitation.used.toString()
-                            val entered = if (several) "${pages.people_entered(used, invitation.places.toString())} · " else ""
-                            Say(entered + ends, size = LetterSizes.s13, color = colors.muted)
-                        }
-                        IconButton(
-                            Icons.x,
-                            if (invitation.places > 1) pages.people_turnOff else pages.people_cancelInvite(name),
-                            { change(SettingsCommands.removeInvite(invitation.id)) },
-                            size = 44.dp,
-                        )
-                    }
-                    Button(
-                        pages.people_copyLink,
-                        { change(SettingsCommands.inviteLink(invitation.id)) { link = it } },
-                        Modifier.fillMaxWidth(),
-                    )
-                }
+            item {
+                WithAccess(activity, report, ::change) { link = it }
             }
+            if (report.people.size > 1) item { SharingCard(activity, state) }
             item { NamedRoles(state, report, ::change) }
+            item { RolesCard() }
         }
     }
 }
+
+/** Everybody who is in and every invitation still open, in one card with a line between them. */
+@Composable
+private fun WithAccess(
+    activity: MainActivity,
+    report: People,
+    change: (Command, (String) -> Unit) -> Unit,
+    linked: (String) -> Unit,
+) {
+    val pages = pageWords()
+    val colors = LocalColors.current
+    Card(radius = 24.dp, padding = 20.dp, spacing = 0.dp) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Title(pages.people_withAccess, Modifier.weight(1f), LetterSizes.s16)
+            Say(pages.people_count(report.people.size), size = LetterSizes.s13, color = colors.muted)
+        }
+        report.people.forEachIndexed { at, person ->
+            Divider()
+            PersonRow(activity, report, person, at, change)
+        }
+        report.invitations.forEachIndexed { at, invitation ->
+            val name = invitation.label.ifEmpty { pages.people_severalLink }
+            val days = ((invitation.endsAt - System.currentTimeMillis()) / DAY_MS).toInt().coerceAtLeast(0)
+            val several = invitation.places > 1
+            val used = invitation.used.toString()
+            val entered = if (several) "${pages.people_entered(used, invitation.places.toString())} · " else ""
+            Divider()
+            PersonLine(name, entered + pages.people_ends(days), report.people.size + at) {
+                IconButton(
+                    Icons.link,
+                    pages.people_copyLink,
+                    { change(SettingsCommands.inviteLink(invitation.id), linked) },
+                    size = 44.dp,
+                )
+                IconButton(
+                    Icons.x,
+                    if (several) pages.people_turnOff else pages.people_cancelInvite(name),
+                    { change(SettingsCommands.removeInvite(invitation.id)) {} },
+                    size = 44.dp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(LocalColors.current.line))
+
+/** A line of who has access: what is done with it goes under the name once the letters are large. */
+@Composable
+private fun PersonLine(
+    name: String,
+    detail: String,
+    tone: Int,
+    actions: @Composable () -> Unit,
+) {
+    val large = LocalDensity.current.fontScale > LARGE_LETTERS
+    val said: @Composable (Modifier) -> Unit = { modifier ->
+        Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Initial(name, tone)
+            Column(Modifier.weight(1f)) {
+                Say(name, weight = FontWeight.Medium, lines = 2)
+                Say(detail, size = LetterSizes.s13, color = LocalColors.current.muted)
+            }
+        }
+    }
+    val row = Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(vertical = 10.dp)
+    if (large) {
+        Column(row, Arrangement.spacedBy(8.dp), Alignment.End) {
+            said(Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
+        }
+    } else {
+        Row(row, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            said(Modifier.weight(1f))
+            actions()
+        }
+    }
+}
+
+private const val LARGE_LETTERS = 1.3f
 
 private const val DAY_MS = 86_400_000L
 
@@ -175,16 +248,32 @@ private fun Invite(
     }
 }
 
+/** The first letter of a name on a soft circle: `tone` picks the tint, so that neighbours differ. */
 @Composable
-private fun PersonCard(
+internal fun Initial(
+    name: String,
+    tone: Int,
+) {
+    val colors = LocalColors.current
+    val tint = TONES[tone % TONES.size]
+    Box(Modifier.size(40.dp).background(colors.soft(tint), CircleShape).clearAndSetSemantics {}, Alignment.Center) {
+        Say(name.take(1).uppercase(), color = colors.inkOf(tint), weight = FontWeight.SemiBold)
+    }
+}
+
+private val TONES = listOf("blue", "violet", "green", "orange")
+
+@Composable
+private fun PersonRow(
     activity: MainActivity,
     report: People,
     person: Person,
+    tone: Int,
     change: (Command, (String) -> Unit) -> Unit,
 ) {
     val w = LocalWords.current
     val pages = pageWords()
-    val colors = LocalColors.current
+    var menu by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     val you = person.id == report.you
@@ -193,15 +282,11 @@ private fun PersonCard(
         person.seenAt?.let { whenOf(it) }
             ?: person.at?.let(pages::people_hereAt)
             ?: pages.people_here
-    Card {
-        Column {
-            Say(name, weight = FontWeight.Medium, lines = 2)
-            Say(detail, size = LetterSizes.s13, color = colors.muted)
-        }
+    PersonLine(name, detail, tone) {
         when (person.role) {
             "owner" -> {
                 Tag(w.people_roles["owner"].orEmpty())
-                if (you) Button(pages.people_rename, { renaming = true }, Modifier.fillMaxWidth())
+                if (you) IconButton(Icons.pencil, pages.people_rename, { renaming = true }, size = 44.dp)
             }
 
             // Let in to one group: the role of one is not changed, only taken out.
@@ -212,13 +297,16 @@ private fun PersonCard(
                     listOf("admin", "member", "viewer").map { it to w.people_roles[it].orEmpty() } +
                         report.roles.map { "role:${it.id}" to it.name }
                 val chosen = person.roleId?.let { "role:$it" } ?: person.role
-                Pick(pages.people_roleOf(name), given, chosen) { picked ->
+                Pick(pages.people_roleOf(name), given, chosen, Modifier.width(150.dp)) { picked ->
                     val named = report.roles.find { "role:${it.id}" == picked }
                     change(SettingsCommands.setRole(person.id, named?.role ?: picked, named?.id)) {}
                 }
             }
         }
-        if (person.role != "owner") Button(pages.people_remove, { removing = true }, Modifier.fillMaxWidth())
+        if (person.role != "owner") IconButton(Icons.ellipsis, pages.people_more(name), { menu = true }, size = 44.dp)
+    }
+    if (menu) {
+        Menu(pages.people_more(name), listOf(Choice(pages.people_remove, danger = true) { removing = true }), { menu = false })
     }
     if (removing) {
         Confirm(Icons.trash, pages.people_removeTitle(name), pages.people_removeText, pages.people_remove, {

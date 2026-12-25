@@ -1,9 +1,12 @@
 // What every walk through the app of the phone does, on top of the pieces of every walk.
 package anarchy.app
 
+import anarchy.shared.contract.Command
+import anarchy.shared.link.Server
 import anarchy.shared.look.pageWordsOf
 import anarchy.testing.Walk
 import anarchy.testing.shell
+import anarchy.testing.until
 import android.Manifest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,6 +18,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.rule.GrantPermissionRule
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
 import org.junit.Rule
 
@@ -72,6 +80,45 @@ abstract class Walking(
 
     /** By the arrow on the screen: the back of the system first closes the keyboard, when there is one. */
     protected fun goBack() = tap(hasContentDescription(words.back))
+
+    /** Invites somebody and takes the invitation as their browser would: what they come in with. */
+    protected fun invited(
+        name: String,
+        role: String,
+    ): Server {
+        var link: String? = null
+        graph.tell {
+            ask(
+                Command(
+                    "invite",
+                    buildJsonObject {
+                        put("label", name)
+                        put("role", role)
+                    },
+                ),
+            ) { link = (it.body["link"] as? JsonPrimitive)?.content }
+        }
+        until("no invitation was made") { link != null }
+        val origin = requireNotNull(graph.session).server.origin
+        val door = graph.door()
+        val joining =
+            buildJsonObject {
+                put("invite", requireNotNull(link).substringAfter("#invite="))
+                put("name", name)
+            }.toString().toRequestBody("application/json".toMediaType())
+        val cookie =
+            door.client.newCall(door.request(origin, "/session").post(joining).build()).execute().use {
+                requireNotNull(it.header("Set-Cookie")) { "the invitation was not taken: ${it.code}" }.substringBefore(';')
+            }
+        return Server(origin, cookie)
+    }
+
+    /** As that one, on this phone. */
+    protected fun enterAs(server: Server) =
+        instrumentation.runOnMainSync {
+            graph.leave()
+            graph.enter(server)
+        }
 
     protected fun say(text: String) {
         node(tag("ask")).performTextInput(text)

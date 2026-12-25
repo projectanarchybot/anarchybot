@@ -5,12 +5,17 @@ package anarchy.app
 import anarchy.shared.contract.Commands
 import anarchy.shared.state.newId
 import anarchy.shared.things.dollars
+import anarchy.testing.until
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isOn
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
@@ -48,6 +53,7 @@ class PagesTest : Walking("pages") {
             leavingTheBotsAtWork()
             seeingToTheServer()
             changingABot()
+            onlyLooking()
             leaving()
         }
     }
@@ -290,6 +296,7 @@ class PagesTest : Walking("pages") {
         await(hasText("Avisar"))
         picture("automacoes")
         everythingIsNamed()
+        waitingForWhatDoesNotCome()
         goBack()
 
         openApp("fluxos")
@@ -309,6 +316,31 @@ class PagesTest : Walking("pages") {
         picture("fluxos")
         everythingIsNamed()
         goBack()
+    }
+
+    /** What it would have done with the past, gathering what comes, and waiting for what does not. */
+    private fun waitingForWhatDoesNotCome() {
+        tap(hasText("Avisar"))
+        reach(hasText(pages.automations_past))
+        await(tag("pastCount"))
+        picture("automacao-passado")
+        everythingIsNamed()
+        device.pressBack()
+        val more = hasContentDescription(pages.automations_more(pages.automations_when))
+        reach(more)
+        tap(hasText(pages.automations_gather))
+        node(hasText(pages.automations_once)).performScrollTo()
+        picture("automacao-juntar")
+        reach(more)
+        tap(hasText(pages.automations_ifMissing))
+        node(hasText(pages.automations_monthDay(5))).performScrollTo()
+        assertTrue(compose.onAllNodes(hasText(pages.automations_once)).fetchSemanticsNodes().isEmpty())
+        picture("automacao-se-nao")
+        everythingIsNamed()
+        largeAndBack("automacao")
+        goBack()
+        tap(hasText(pages.form_discard))
+        await(hasText("Avisar"))
     }
 
     private fun seeingToTheServer() {
@@ -336,9 +368,38 @@ class PagesTest : Walking("pages") {
         everythingIsNamed()
         compose.onNode(tag("peoplePage")).performScrollToNode(hasText(pages.people_invite))
         picture("pessoas")
-        goBack()
+        dividingWithAnother()
         goBack()
         await(hasText(words.appsPage_work))
+    }
+
+    /** With two in the house, what is divided and what each role may do are on the page. */
+    private fun dividingWithAnother() {
+        invited("Marina", "member")
+        val divided = listOf(pages.divides_shopping_name, pages.divides_bills_name)
+        val shown = { matcher: SemanticsMatcher ->
+            waitOnScreen("never ${matcher.description}") {
+                runCatching { compose.onNode(tag("peoplePage")).performScrollToNode(matcher) }.isSuccess
+            }
+        }
+        // Two switches, the second while the first is still on its way: neither is lost.
+        for (name in divided) {
+            shown(hasText(name) and isToggleable())
+            press(hasText(name) and isToggleable())
+        }
+        picture("pessoas-dividido")
+        everythingIsNamed()
+        shown(tag("rolesCard"))
+        picture("pessoas-papeis")
+        largeAndBack("pessoas")
+        goBack()
+        node(tag("people")).performScrollTo()
+        press(tag("people"))
+        for (name in divided) {
+            shown(hasText(name) and isToggleable())
+            await(hasText(name) and isToggleable() and isOn())
+        }
+        goBack()
     }
 
     private fun changingABot() {
@@ -349,6 +410,8 @@ class PagesTest : Walking("pages") {
         await(tag("botForm"))
         picture("bot")
         everythingIsNamed()
+        choosingWhatItDoesAlone()
+        takingItElsewhere()
         node(tag("botDoes")).performScrollTo().performTextInput(" sempre")
         tap(hasText(words.form_save))
         await(hasText(pages.form_saved))
@@ -358,6 +421,57 @@ class PagesTest : Walking("pages") {
         goBack()
         tap(hasText(words.apps["apps"]!!))
         await(hasText(words.appsPage_work))
+    }
+
+    /** Two areas touched one right after the other are both kept, and are there on coming back. */
+    private fun choosingWhatItDoesAlone() {
+        val does = { area: String -> hasAnyAncestor(tag("trust-$area")) and hasText(pages.trust_levels_does) }
+        reach(does("calendar"))
+        reach(does("mail"))
+        picture("bot-confianca")
+        goBack()
+        tap(hasText("Nina") and hasClickAction())
+        for (area in listOf("calendar", "mail")) await(does(area) and isSelected())
+        node(hasText(pages.form_unasked)).performScrollTo()
+        picture("bot-rotinas")
+        node(hasText(pages.deeds_title)).performScrollTo()
+        picture("bot-feito")
+    }
+
+    /** A copy and a file of one, and one file of the whole team. */
+    private fun takingItElsewhere() {
+        tap(hasContentDescription(pages.teamCare_more))
+        tap(hasText(pages.sharing_duplicate))
+        await(hasText(pages.sharing_never))
+        picture("bot-levar")
+        everythingIsNamed()
+        device.pressBack()
+        tap(hasContentDescription(pages.teamCare_more))
+        tap(hasText(pages.sharing_team))
+        await(hasText(pages.sharing_teamNever))
+        picture("bot-time")
+        everythingIsNamed()
+        reach(hasText(words.cancel))
+    }
+
+    /** Who was invited only to look is shown nothing of what they may not do. */
+    private fun onlyLooking() {
+        enterAs(invited("Carla", "viewer"))
+        until("not in as one who only looks") { state?.watches == true }
+        tap(hasContentDescription(words.settings))
+        node(tag("leave")).performScrollTo()
+        assertTrue(compose.onAllNodes(tag("people")).fetchSemanticsNodes().isEmpty())
+        goBack()
+        tap(hasText(words.apps["apps"]!!))
+        openApp("agentes")
+        tap(hasText("Nina"))
+        await(hasText(pages.deeds_title))
+        val hidden = listOf(pages.trust_title, pages.botUse_title("Nina"), pages.form_newUnasked, pages.sharing_haveFile)
+        for (title in hidden) assertTrue(title, compose.onAllNodes(hasText(title)).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(hasContentDescription(pages.teamCare_more)).fetchSemanticsNodes().isEmpty())
+        picture("bot-so-ve")
+        goBack()
+        goBack()
     }
 
     private fun leaving() {

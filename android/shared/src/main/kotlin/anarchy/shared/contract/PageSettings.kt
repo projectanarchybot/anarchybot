@@ -3,8 +3,10 @@
 package anarchy.shared.contract
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -78,12 +80,20 @@ data class Device(
     val by: String? = null,
 )
 
+/** A linked app of the server, by the name the person gave it. */
+@Serializable
+data class Connector(
+    val id: String,
+    val name: String = "",
+)
+
 /** The part of the settings of the server these pages show. */
 @Serializable
 data class ServerSettings(
     val limitUsd: Double? = null,
     val dayLimitUsd: Double? = null,
     val sessions: List<Device> = emptyList(),
+    val connectors: List<Connector> = emptyList(),
 )
 
 /** With `places` over one it is a link for several, `used` of which came in. */
@@ -143,6 +153,17 @@ object SettingsCommands {
     fun newCode() = plain("newCode")
 
     fun people() = plain("people")
+
+    /** What the person asking divides with who lives with them. */
+    fun shares() = plain("shares")
+
+    fun setShare(
+        share: String,
+        on: Boolean,
+    ) = plain("setShare") {
+        put("share", share)
+        put("on", on)
+    }
 
     /** With `places` and `endsAt`, a link for that many people. */
     fun invite(
@@ -231,13 +252,32 @@ object BotCommands {
 
     fun skills() = plain("skills")
 
-    /** Asked only for what it says would go along with a copy. */
-    fun botFile(agentId: String) =
-        plain("botFile") {
-            putJsonArray("agentIds") { add(agentId) }
-            put("skills", true)
-            put("tasks", true)
-        }
+    /** Also asked for what it says would go along with a copy. */
+    fun botFile(
+        agentIds: List<String>,
+        skills: Boolean = true,
+        tasks: Boolean = true,
+    ) = plain("botFile") {
+        putJsonArray("agentIds") { agentIds.forEach { add(it) } }
+        put("skills", skills)
+        put("tasks", tasks)
+    }
+
+    /** What the files the person chose would bring, with nothing of it kept yet. */
+    fun readBots(files: List<BotSource>) = plain("readBots") { put("files", sources(files)) }
+
+    /** `chosen` counts over the bots first and then the skills of nobody; `agentId` is of the first bot. */
+    fun acceptBots(
+        files: List<BotSource>,
+        chosen: List<Int>,
+        agentId: String,
+    ) = plain("acceptBots") {
+        put("files", sources(files))
+        putJsonArray("chosen") { chosen.forEach { add(it) } }
+        put("agentId", agentId)
+    }
+
+    private fun sources(files: List<BotSource>) = Wire.encodeToJsonElement(ListSerializer(BotSource.serializer()), files)
 
     fun duplicateBot(
         agentId: String,
@@ -266,11 +306,13 @@ data class SkillsOverview(
     val skills: List<SkillLine> = emptyList(),
 )
 
-/** What would go along with a copy of a bot. */
+/** The file of the bots asked for, named after the first, and how much goes with a copy. */
 @Serializable
 data class BotDownload(
     val skills: Int = 0,
     val tasks: Int = 0,
+    val name: String = "",
+    val text: String = "",
 )
 
 @Serializable
