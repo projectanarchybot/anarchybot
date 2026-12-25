@@ -731,7 +731,23 @@ export type Message = {
   uses?: Picked[]
   /** How long the answer took, once it ended. */
   tookMs?: number
+  /** What the bot put under its answer for the person to act on. */
+  card?: Card
+  /** Of an answer sent on to a group: whose it is and where it was written. */
+  origin?: { bot: string; title: string }
 }
+
+/** An idea that waits for a go-ahead, next steps to tick or a text ready to be sent. */
+export type Card = { proposal?: true; steps?: string[]; ready?: { title: string; text: string } }
+
+/** A message kept to be sent at an hour. With `failed`, no bot could answer it then. */
+export type Scheduled = { id: string; conversationId: string; text: string; at: number; failed: boolean }
+
+/** What a person does with what of theirs waits behind a bot that is working. */
+export type QueueChange = { kind: 'order'; ids: string[] } | { kind: 'text'; id: string; text: string } | { kind: 'drop'; id: string }
+
+/** What narrows a search: `who` is `me` or the id of a bot. */
+export type SearchFilters = { who?: string; since?: number; kind?: 'image' | 'document' | 'link'; favourites?: true; files?: true }
 
 /** A skill or an app picked for one message. It gives the bot nothing it could not use already. */
 export type Picked = {
@@ -863,6 +879,12 @@ export type Conversation = Beside & {
   pins?: string[]
   /** The one marked or going on, and the ended ones, the oldest first. */
   meetings?: Meeting[]
+  /** The messages that wait behind the bots, in the order they will be read. */
+  waiting?: string[]
+  /** Those of the person among their favourites. */
+  favourites?: string[]
+  /** What the person keeps for later here. */
+  scheduled?: Scheduled[]
 }
 
 /** A call that ended, as its conversation shows it. */
@@ -2228,7 +2250,10 @@ export type ConversationEvent =
   | { type: 'adjusted'; conversationId: string; messageId: string; adjustment: Adjustment }
   | { type: 'sourced'; conversationId: string; messageId: string }
   /** The whole list: it replaces the one before. */
-  | { type: 'activities'; conversationId: string; activities: Activity[] }
+  | { type: 'activities'; conversationId: string; activities: Activity[]; waiting?: string[] }
+  /** A message that waited says something else. */
+  | { type: 'reworded'; conversationId: string; messageId: string; text: string }
+  | { type: 'carded'; conversationId: string; messageId: string; card: Card }
   | { type: 'changes'; conversationId: string; changes?: Changes }
   | { type: 'attachments'; conversationId: string; attachments: Attachment[] }
   | { type: 'calls'; conversationId: string; calls: Call[] }
@@ -2321,7 +2346,13 @@ export type Phoned = { type: 'phone'; phone: Phone }
 /** Where one thing is taken: ahead of `before`, or last. */
 export type Move = { pinned: boolean; before?: string }
 
+/** What is of one person in a conversation, sent to their tabs alone. Each replaces what was there. */
+export type OwnNews =
+  | { type: 'favourites'; conversationId: string; messageIds: string[] }
+  | { type: 'scheduled'; conversationId: string; scheduled: Scheduled[] }
+
 export type ServerEvent =
+  | OwnNews
   | Arranged
   | BackgroundTold
   | Phoned
@@ -2338,6 +2369,7 @@ export type ServerFrame =
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason; code?: string } & Partial<ReplyData>)
   | WorkspaceEvent
   | CallNews
+  | OwnNews
   | Arranged
   | BackgroundTold
   | Phoned
@@ -2381,7 +2413,18 @@ export type NotingQuestion =
   /** `today` is the day where the person is, `YYYY-MM-DD`. Answers whether anything was heard. */
   | { type: 'notingFinish'; id: string; today: string }
 
+/** What a person does with a conversation that the screen waits to hear it could not. */
+export type ConversationQuestion =
+  | { type: 'favourite'; conversationId: string; messageId: string; on: boolean }
+  | { type: 'queue'; conversationId: string; change: QueueChange }
+  | { type: 'schedule'; conversationId: string; message: NewMessage; at: number }
+  | { type: 'reschedule'; conversationId: string; messageId: string; text: string; at: number }
+  | { type: 'unschedule'; conversationId: string; messageId: string }
+  /** An answer sent on to groups, each with the id of its copy there. */
+  | { type: 'sendOn'; conversationId: string; messageId: string; targets: { conversationId: string; messageId: string }[] }
+
 export type Question =
+  | ConversationQuestion
   | NotingQuestion
   /** A piece of an answer goes to a side subject, a new conversation. */
   | { type: 'takeAside'; conversationId: string; messageId: string; newConversationId: string }
@@ -2395,7 +2438,7 @@ export type Question =
   | { type: 'sources'; conversationId: string; messageId: string }
   /** `until` is an older message that has to come, with everything in between. */
   | { type: 'older'; conversationId: string; before: string; until?: string }
-  | { type: 'search'; text: string; projectId?: string }
+  | { type: 'search'; text: string; projectId?: string; filters?: SearchFilters }
   /** `offset` is how far the clock here is ahead of UTC, in minutes. */
   | { type: 'usage'; month: string; offset: number }
   /** Asks the tools what they have not been asked lately, which spends nothing. */

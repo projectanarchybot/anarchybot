@@ -7,7 +7,7 @@
   import { more } from '../ui/moreIcons'
   import { openOnArrival } from '../ui/openOnArrival'
   import RowMenu from '../ui/RowMenu.svelte'
-  import { pinItem } from './pin'
+  import { favouriteItem, pinItem } from './pin'
 
   /** What can be done with what a person said. `held`: asked for by a held finger. */
   let { conversation, messageId, held }: { conversation: ConversationView; messageId: string; held: boolean } = $props()
@@ -17,6 +17,7 @@
   let own = $state<HTMLElement>()
   let copied = $state(false)
   const items = $derived([
+    { ...favouriteItem(app, conversation, messageId), icon: more.bookmark },
     { ...pinItem(app, conversation, messageId), icon: more.pin },
     ...linkItems(conversation.id, messageId, () => (copied = true)),
   ])

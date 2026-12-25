@@ -215,6 +215,9 @@
         {#if steps.length > 0}<Steps {steps} spent={message.spent} />{/if}
         {@render parts()}
       {/if}
+      {#if message.card && !message.open}
+        {#await loadConversing() then { Cards }}<Cards {conversation} {message} row={row!} />{/await}
+      {/if}
       {#if message.adjustments.length > 0}
         {#await adjustmentRows() then { default: Adjustments }}<Adjustments {conversation} adjustments={message.adjustments} />{/await}
       {/if}
@@ -269,10 +272,12 @@
           </span>
         {/if}
         <svelte:element
-          this={recording ? 'div' : 'p'}
-          class={[SAID, !recording && 'whitespace-pre-wrap', message.readBy ? 'bg-blue-soft' : SAID_PLAIN]}
+          this={recording || message.origin ? 'div' : 'p'}
+          class={[SAID, !recording && !message.origin && 'whitespace-pre-wrap', message.readBy ? 'bg-blue-soft' : SAID_PLAIN]}
         >
-          {#if recording}
+          {#if message.origin}
+            {#await loadConversing() then { Forwarded }}<Forwarded {message} />{/await}
+          {:else if recording}
             {#await audioMessage() then { default: AudioMessage }}<AudioMessage {recording} />{/await}
             <p class="whitespace-pre-wrap">{message.plainText}</p>
           {:else}{message.plainText}{/if}

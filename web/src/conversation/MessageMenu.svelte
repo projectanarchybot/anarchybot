@@ -9,7 +9,7 @@
   import type { Agent } from '../lib/protocol'
   import { conversationHref, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import { pinItem } from '../inside/pin'
+  import { favouriteItem, pinItem } from '../inside/pin'
   import IconButton from '../ui/IconButton.svelte'
   import { more } from '../ui/moreIcons'
   import { openOnArrival } from '../ui/openOnArrival'
@@ -17,6 +17,7 @@
   import { listenTo } from '../voice/listen'
   import { linkItems } from './linkItems'
   import QuotePicker from './QuotePicker.svelte'
+  import SendOn from './SendOn.svelte'
   import { excerpt, piecesOf, quote, selectedIn } from './quoting'
 
   /** `row`: the message on screen, where its words are read. `held`: asked for by a held finger. */
@@ -32,6 +33,7 @@
   let own = $state<HTMLElement>()
   let picking = $state<string[]>()
   let learning = $state(false)
+  let sending = $state(false)
   /** What was asked before this answer, while it is being kept as an example. */
   let example = $state<string>()
   /** What was selected when the menu opened: pressing its button lets go of it. */
@@ -92,7 +94,12 @@
     ...(canCopy ? [{ name: t.conversing.copy, icon: more.copy, chosen: () => void copyAnswer() }] : []),
     // One that keeps nothing has no list to find it in, nor an address to give.
     ...(app.participates && conversation.title !== ''
-      ? [{ ...pinItem(app, conversation, message.id), icon: more.pin }, ...linkItems(conversation.id, message.id, () => (copied = t.kept.linkCopied))]
+      ? [
+          { ...favouriteItem(app, conversation, message.id), icon: more.bookmark },
+          { ...pinItem(app, conversation, message.id), icon: more.pin },
+          { name: t.sendOn.title, icon: 'send' as const, chosen: () => (sending = true) },
+          ...linkItems(conversation.id, message.id, () => (copied = t.kept.linkCopied)),
+        ]
       : []),
     ...(listens ? [{ name: t.voice.listen, icon: more.volume, chosen: () => listenTo(app, message.id, selected) }] : []),
     // What is not kept leaves nothing behind, so nothing is learned from it.
@@ -144,6 +151,9 @@
   </RowMenu>
 </span>
 <span class="sr-only" role="status">{copied}</span>
+{#if sending}
+  <SendOn {conversation} messageId={message.id} onclose={() => (sending = false)} onsent={() => (copied = t.sendOn.sent)} />
+{/if}
 {#if picking}<QuotePicker pieces={picking} onpick={say} onclose={() => (picking = undefined)} />{/if}
 {#if learning}
   {#await learnDialog() then { default: LearnDialog }}

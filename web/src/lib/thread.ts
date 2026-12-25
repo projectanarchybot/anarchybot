@@ -24,12 +24,16 @@ export function thread<T extends { at: number }, C extends Span>(messages: T[], 
   return rows.concat(waiting.slice(next).map((card) => ({ card })))
 }
 
+/** A pause longer than this has the hour said again. */
+const PAUSE_MS = 3_600_000
+
 /**
- * The messages that begin a day, and the answers that end what a routine asked for, by the name of
+ * The messages that begin a day or come after a pause in one, and the answers that end what a routine asked for, by the name of
  * the routine. With older ones still to come, the first loaded may be of a day already begun.
  */
 export function marks(messages: { id: string; at: number; agentId?: string; routine?: string }[], hasOlder: boolean, changes: ModelChange[] = []) {
   const days = new Set<string>()
+  const hours = new Set<string>()
   const ended = new Map<string, string>()
   // Under the last message said before each, when that one was loaded; '' is before the first of all.
   const models = new Map<string, ModelChange[]>()
@@ -42,9 +46,10 @@ export function marks(messages: { id: string; at: number; agentId?: string; rout
   messages.forEach((message, index) => {
     const own = startOfDay(message.at)
     if (own !== day) days.add(message.id)
+    else if (index > 0 && message.at - messages[index - 1]!.at > PAUSE_MS) hours.add(message.id)
     day = own
     if (message.agentId === undefined) routine = message.routine
     else if (routine !== undefined && messages[index + 1]?.agentId === undefined) ended.set(message.id, routine)
   })
-  return { days, ended, models }
+  return { days, hours, ended, models }
 }

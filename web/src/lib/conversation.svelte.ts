@@ -3,7 +3,7 @@ import { MarkdownStream } from './markdown'
 import type { Unsent } from './kept'
 import type { Block } from './markdown-blocks'
 import { portion } from './pace'
-import type { Activity, Adjustment, AnswerTimes, Approval, Attachment, Beside, Call, Changes, Conversation, Meeting, Message, Picked, Quote, Reaction, Step, Upload } from './protocol'
+import type { Activity, Adjustment, AnswerTimes, Approval, Attachment, Beside, Call, Card, Changes, Conversation, Meeting, Message, Picked, Quote, Reaction, Scheduled, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
@@ -41,7 +41,7 @@ export class MessageView {
   /** How long the answer took, once it ended. */
   tookMs = $state<number | undefined>()
   /** What the person wrote, shown as it is. Agents write markdown, shown through `blocks`. */
-  readonly plainText: string
+  plainText = $state('')
   blocks = $state.raw<Block[]>([])
   steps = $state.raw<Step[]>([])
   /** The request on screen. One answered before it was ever shown is only told by its step. */
@@ -61,6 +61,10 @@ export class MessageView {
   reactions = $state.raw<Reaction[]>([])
   /** What the answer suggests the person ask next. */
   next = $state<string | undefined>()
+  /** What the bot put under its answer for the person to act on. */
+  card = $state.raw<Card>()
+  /** Of an answer sent on to a group, whose it is and where from. */
+  readonly origin: Message['origin']
   /** All of the text so far, as it was written. */
   said: string
   #markdown = new MarkdownStream()
@@ -89,6 +93,8 @@ export class MessageView {
     this.tookMs = message.tookMs
     this.reactions = message.reactions ?? []
     this.next = message.next
+    this.card = message.card
+    this.origin = message.origin
     this.steps = message.steps ?? []
     this.approval = message.approval?.answer ? undefined : message.approval
     this.#asked = message.approval !== undefined
@@ -110,7 +116,13 @@ export class MessageView {
 
   /** Nothing to show: the answer ended before saying or doing anything. */
   get isEmpty(): boolean {
-    return !this.#hasText && this.steps.length === 0 && !this.#asked && this.adjustments.length === 0
+    return !this.#hasText && this.steps.length === 0 && !this.#asked && this.adjustments.length === 0 && !this.card
+  }
+
+  /** Says something else: of a message of the person that waited. */
+  reword(text: string): void {
+    this.plainText = text
+    this.said = text
   }
 
   write(piece: string): void {
@@ -214,6 +226,12 @@ export class ConversationView {
   using = $state.raw<Picked[]>([])
   /** The ids of the pinned messages. */
   pins = $state.raw<string[]>([])
+  /** The messages that wait behind the bots, in the order they will be read. */
+  waiting = $state.raw<string[]>([])
+  /** Those of the person among their favourites. */
+  favourites = $state.raw<string[]>([])
+  /** What the person keeps for later here. */
+  scheduled = $state.raw<Scheduled[]>([])
   /** What could not be done with a message, until something else is tried. */
   notice = $state<string | undefined>()
   /** The messages that did not go, below the others until the person says what to do with each. */
@@ -239,6 +257,9 @@ export class ConversationView {
     this.attachments = conversation.attachments ?? []
     this.calls = conversation.calls ?? []
     this.pins = conversation.pins ?? []
+    this.waiting = conversation.waiting ?? []
+    this.favourites = conversation.favourites ?? []
+    this.scheduled = conversation.scheduled ?? []
     this.meetings = conversation.meetings ?? []
     const { recap, offer, from, trips, modelChanges } = conversation
     this.beside = { recap, offer, from, trips, modelChanges }

@@ -46,7 +46,7 @@ import type {
 import { apps, menuOf, type AppKey } from './apps'
 import { Newest } from './newest'
 import { renewWhenQuiet } from './renew'
-import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
+import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, SEARCH_MARK, type PanelName, type Route } from './route'
 import { botState, type BotState } from './state'
 import { watchLook, wear } from './preferences'
 import { remembered } from './storage'
@@ -94,7 +94,8 @@ export class App {
   linking = $state<string>()
   /** The panels beside the conversation. A phone gives each a screen of its own instead. */
   docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
-  searching = $state(false)
+  /** Open from the start where the address keeps its filters. */
+  searching = $state(location.hash.includes(SEARCH_MARK))
   /** The quick note, asked from any page. */
   noting = $state(false)
   /** The window of the limits of the accounts. A phone gives them a screen of their own instead. */
@@ -818,6 +819,21 @@ export class App {
         break
       case 'activities':
         conversation.setActivities(event.activities)
+        conversation.waiting = event.waiting ?? []
+        break
+      case 'reworded':
+        conversation.message(event.messageId)?.reword(event.text)
+        break
+      case 'carded': {
+        const message = conversation.message(event.messageId)
+        if (message) message.card = event.card
+        break
+      }
+      case 'favourites':
+        conversation.favourites = event.messageIds
+        break
+      case 'scheduled':
+        conversation.scheduled = event.scheduled
         break
       case 'changes':
         conversation.changes = event.changes

@@ -167,7 +167,11 @@ export const CHART = agentHref(CHART_ID)
 /** The form of a new agent, with the name the person was looking for. */
 export const newAgentHref = (name = ''): string => agentHref(NEW_AGENT_ID) + (name && `?nome=${encodeURIComponent(name)}`)
 
-export function readRoute(hash: string): Route {
+/** What the search keeps at the end of an address, and no page reads. */
+export const SEARCH_MARK = '?busca='
+
+export function readRoute(address: string): Route {
+  const [hash = ''] = address.split(SEARCH_MARK)
   const [, conversation, message] = /^#\/conversa\/([^/]+)(?:\/(.+))?$/.exec(hash) ?? []
   if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation), ...(message && { messageId: decodeURIComponent(message) }) }
   const [, inside, of] = /^#\/(assuntos|fixadas|tabelas|tabela)\/(.+)$/.exec(hash) ?? []
