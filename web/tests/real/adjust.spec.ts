@@ -10,6 +10,8 @@ async function talking(page: Page, server: RealServer): Promise<void> {
   await say(page, 'echo oi')
   // Its answer is in the conversation: the next one is not typed on the first screen, which is leaving.
   await expect(said(page, 'oi')).toBeVisible()
+  // Its words are seen before its turn is over, and only at rest is a simple request done without it.
+  await expect(page.getByRole('button', { name: 'Parar Lia' })).toHaveCount(0)
 }
 
 test('the main bot changes the theme of this browser when asked, and it is undone', async ({ page, server }) => {
