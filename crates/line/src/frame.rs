@@ -172,7 +172,7 @@ mod tests {
                 .map(|_| u8::try_from(random.next() % 256).unwrap_or(0))
                 .collect();
             // Small kinds and lengths too, so that whole frames come up.
-            if length > HEADER && random.next() % 2 == 0 {
+            if length > HEADER && random.next().is_multiple_of(2) {
                 held[0] %= 9;
                 held[5] = 0;
                 held[6] %= 16;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
   import type { Places } from '../lib/protocol'
@@ -13,6 +13,8 @@
   import Switch from '../ui/Switch.svelte'
   import Tag from '../ui/Tag.svelte'
   import Window from '../ui/Window.svelte'
+  import AccountDialogs from './AccountDialogs.svelte'
+  import { Accounting } from './accounting.svelte'
   import PairDialog from './PairDialog.svelte'
   import PlaceRow from './PlaceRow.svelte'
   import ServerDialog from './ServerDialog.svelte'
@@ -27,9 +29,16 @@
   let places = $state.raw<Places>()
   let open = $state<'lock' | 'server' | 'pair'>()
 
-  const switching = new Switching({ app, places: () => places, keep: (kept) => (places = kept) })
+  const kept = { app, places: () => places, keep: (heard: Places) => (places = heard) }
+  const switching = new Switching(kept)
+  const accounting = new Accounting(kept)
   const asking = switching.asking
-  onMount(() => void switching.look())
+  // Another number means the account changed: what the card shows is asked again.
+  const rev = $derived(app.workspace?.anywhere?.rev)
+  $effect(() => {
+    void rev
+    untrack(() => void switching.look())
+  })
 
   const network = $derived(places?.private)
   const house = $derived(places?.network)
@@ -39,6 +48,9 @@
     return problem === undefined ? undefined : { days, problem }
   })
   const trouble = $derived(network?.on ? network.trouble : undefined)
+  const account = $derived(places?.account)
+  /** Of this computer in the account, and reached through it as far as is known. */
+  const reached = $derived(account?.name !== undefined && account.trouble !== 'offline')
 
   /** The switch only moves once it is done: turning it on waits for the code. */
   function turnHouse(event: MouseEvent) {
@@ -51,9 +63,15 @@
   <Button class="h-11 px-4" onclick={press}>{t.places.see}</Button>
 {/snippet}
 
+<!-- Of the private network. -->
+{#snippet off()}
+  <Button look="quiet" class="ml-auto h-11 px-3" onclick={() => switching.turn('devices', false)}>{t.places.turnOff}</Button>
+{/snippet}
+
 <!-- Shown once it has its size, or the bottom of it stays out of sight. -->
 <SettingsCard group="lugar" wanted={wanted && (places !== undefined || asking.failure !== undefined)}>
   {#if asking.failure && switching.open !== 'on' && switching.open !== 'off'}<Alert>{asking.failure}</Alert>{/if}
+  {#if accounting.asking.failure && !accounting.open}<Alert>{accounting.asking.failure}</Alert>{/if}
   {#if !places || !network}
     {#if asking.busy}<Spinner label={t.settingsPage.loading} />{/if}
   {:else}
@@ -68,21 +86,42 @@
           {#snippet end()}<Switch aria-label={t.places.house} checked={house.on} onclick={turnHouse} />{/snippet}
         </PlaceRow>
       {/if}
-      <PlaceRow
-        title={t.places.devices}
-        detail={trouble && trouble !== 'missing' ? t.places.trouble[trouble].row : network.on && network.name ? network.name : t.places.devicesNote}
-      >
-        {#snippet start()}<IconTile icon={more.smartphone} tone="violet" />{/snippet}
-        {#snippet end()}
-          {#if trouble}
-            {@render see(() => switching.showTrouble())}
-          {:else if !network.on}
-            <Button class="h-11 px-4" onclick={() => switching.turn('devices', true)}>{t.places.turnOn}</Button>
-          {:else if network.name}
-            <CopyButton text="https://{network.name}" label={t.places.copyAddress} size={44} />
-          {/if}
-        {/snippet}
-      </PlaceRow>
+      {#if account}
+        <PlaceRow
+          title={t.places.account}
+          detail={account.trouble ? t.places.accountTrouble[account.trouble] : account.name ? (account.preparing ? t.places.preparing : account.name) : t.places.accountNote}
+        >
+          {#snippet start()}<IconTile icon={more.smartphone} tone="violet" />{/snippet}
+          {#snippet end()}
+            {#if !account.name}
+              <Button class="h-11 px-4" onclick={() => accounting.join()}>{t.places.turnOn}</Button>
+            {:else if account.trouble}
+              <Tag tone="orange">{t.places.stopped}</Tag>
+            {:else if !account.preparing}
+              <CopyButton text="https://{account.name}" label={t.places.copyAddress} size={44} />
+            {/if}
+          {/snippet}
+        </PlaceRow>
+      {/if}
+      <!-- With an account, the private network stays only for who has it on. -->
+      {#if !account || network.on}
+        <PlaceRow
+          title={t.places.devices}
+          detail={trouble && trouble !== 'missing' ? t.places.trouble[trouble].row : network.on && network.name ? network.name : t.places.devicesNote}
+        >
+          {#snippet start()}<IconTile icon={more.smartphone} tone="violet" />{/snippet}
+          {#snippet end()}
+            {#if trouble}
+              {@render see(() => switching.showTrouble())}
+            {:else if !network.on}
+              <Button class="h-11 px-4" onclick={() => switching.turn('devices', true)}>{t.places.turnOn}</Button>
+            {:else if network.name}
+              <CopyButton text="https://{network.name}" label={t.places.copyAddress} size={44} />
+            {/if}
+            {#if account}{@render off()}{/if}
+          {/snippet}
+        </PlaceRow>
+      {/if}
       {#if lock}
         <PlaceRow title={lock.days === undefined ? t.places.noLock : t.places.lockEnds(lock.days)} detail={t.places.lock[lock.problem].row}>
           {#snippet start()}<IconTile icon={more.warning} tone="orange" size={24} />{/snippet}
@@ -101,21 +140,28 @@
         </PlaceRow>
       {/if}
     </ul>
-    {#if network.on || house?.on || places.own}
+    {#if network.on || house?.on || places.own || reached}
       <div class="flex flex-wrap gap-2">
         <Button class="h-11 flex-1 px-4 whitespace-nowrap" onclick={() => (open = 'pair')}>{t.places.pair}</Button>
-        {#if network.on}<Button look="quiet" class="ml-auto h-11 px-3" onclick={() => switching.turn('devices', false)}>{t.places.turnOff}</Button>{/if}
+        {#if reached}
+          <Button look="quiet" class="ml-auto h-11 px-3" onclick={() => accounting.leave()}>{t.places.turnOff}</Button>
+        {:else if !account && network.on}
+          {@render off()}
+        {/if}
       </div>
     {/if}
     {#if trouble || lock}
       <p class="text-13 text-muted">{t.places.workingNote}</p>
-    {:else if !network.on && !house?.on && !places.own}
+    {:else if account?.name && account.trouble}
+      <p class="text-13 text-muted">{t.places.homeNote}</p>
+    {:else if !network.on && !house?.on && !places.own && !account?.name}
       <p class="text-13 text-muted">{t.places.closedNote}</p>
     {/if}
   {/if}
 </SettingsCard>
 
 <SwitchDialogs {switching} />
+<AccountDialogs {accounting} />
 {#if open === 'lock' && lock}
   <Window title={t.places.lockTitle} onclose={() => (open = undefined)}>
     <p class="text-15 leading-[22px] text-muted">{t.places.lock[lock.problem].what}</p>

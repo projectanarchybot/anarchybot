@@ -20,13 +20,14 @@ async function connect(): Promise<Connection> {
   const { CALL_SCENES } = await import('./lib/demo/call')
   const voice = address.get('voice')
   const call = CALL_SCENES.find((scene) => scene === address.get('call'))
-  const places = address.get('places')
+  const asked = address.get('places')
+  const { PLACES_STARTS } = await import('./lib/demo/places')
   const copies = address.get('copies')
   return new DemoServer(
     readScene(scene),
     voice === 'off' || voice === 'on' || voice === 'old' || voice === 'unable' ? voice : undefined,
     call,
-    places === 'on' || places === 'failing' || places === 'missing' ? places : undefined,
+    PLACES_STARTS.find((start) => start === asked),
     copies === 'off' || copies === 'failed' ? copies : undefined,
   )
 }

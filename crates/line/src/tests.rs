@@ -92,7 +92,7 @@ async fn exchange(stream: Stream, sent: Vec<u8>) -> Result<Vec<u8>> {
 
 #[tokio::test]
 async fn bytes_go_both_ways_far_past_the_window_and_end_in_order() -> Result<()> {
-    let (mut home, mut bridge) = pair(limits());
+    let (mut home, bridge) = pair(limits());
     let visiting = bridge.line.open(visitor()).context("no room")?;
     let (served, from) = home.opened().await?;
     assert_eq!(from, visitor());

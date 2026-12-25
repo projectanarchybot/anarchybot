@@ -368,6 +368,14 @@ describe('a session that is not there', () => {
     expect(last()).toEqual({ type: 'link', link: { state: 'signedOut', expired: true } })
   })
 
+  it('says how the door of the account stands, when that is the door', async () => {
+    const door = { door: 'account', arrival: 'waiting', computer: 'Casa', site: 'https://exemplo.com/' }
+    vi.stubGlobal('fetch', async () => ({ status: 401, json: async () => door }))
+    started()
+    await drop()
+    expect(last()).toEqual({ type: 'link', link: { state: 'signedOut', expired: false, door } })
+  })
+
   it('goes on trying after a refused connection when the server says it may come in', async () => {
     started()
     await drop()

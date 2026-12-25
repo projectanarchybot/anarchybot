@@ -456,6 +456,13 @@ export type Workspace = {
   spend?: Spend
   /** Every request waiting for the person, of all projects. */
   requests: Request[]
+  /** The account of the service, for the owner of a program that has one. */
+  anywhere?: {
+    /** Another one means `places` is to be asked for again. */
+    rev: number
+    /** Who came with a ticket and waits to be let in, oldest first. */
+    arrivals: Arrival[]
+  }
   /** Another one means the pages are to be asked for again. */
   pagesRev?: number
   /** What one file may weigh. */
@@ -1708,11 +1715,14 @@ export type MailQuestion =
 /** Told once. */
 export type CallAddress = { url: string; secret: string }
 
-/** `signedOut` asks for the code of the program. `expired` says this browser was in before. */
+/** How a browser stands at the door of the account, as `GET /session` says it there, and of which computer. */
+export type Door = { door: 'account'; arrival: 'none' | 'waiting' | 'refused'; computer: string; site: string }
+
+/** `signedOut` asks for the code of the program, or waits at `door`. `expired` says this browser was in before. */
 export type Link =
   /** `renew`: the server is another one than this page came from, of this version when it says it. */
   | { state: 'online'; renew?: string }
-  | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
+  | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean; door?: Door }
 
 /** Why the server refused. The screen writes the words. */
 export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'masked' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role' | 'unread' | 'unknown'
@@ -1976,6 +1986,22 @@ export type HouseTrouble = 'noNetwork' | 'taken' | 'failed'
 /** Why the certificate of the server is not being replaced. */
 export type CertificateProblem = 'port' | 'name' | 'refused' | 'unreachable' | 'files'
 
+/** Someone at the door of the account. `device` is the browser and system they use, and `at` in milliseconds. */
+export type Arrival = { id: string; device: string; near?: string; at: number }
+
+/** The account of the service, through which this computer is reached from anywhere. */
+export type AccountPlace = {
+  /** The name of this computer, once of an account. */
+  name?: string
+  /** There is no certificate for the name yet. */
+  preparing: boolean
+  trouble?: 'offline' | 'clock' | 'certificate' | 'refused'
+  /** A code to compare on the site of the account, at `url`. */
+  joining?: { code: string; url: string }
+  /** Where the accounts are. */
+  site: string
+}
+
 /** Where the server is reached from. */
 export type Places = {
   /** At its own computer. */
@@ -1988,6 +2014,8 @@ export type Places = {
   own?: string
   /** Of the certificate the program takes care of. `days` until it ends. */
   certificate?: { days?: number; problem?: CertificateProblem }
+  /** Absent while the program has no service of accounts. */
+  account?: AccountPlace
   /** Turning the private network or the one of the house off takes the code of the program. */
   needsCode: boolean
 }
@@ -1999,6 +2027,11 @@ export type Pairing = { code: string; seconds: number; url?: string }
 export type PlacesQuestion =
   | { type: 'places' }
   | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string }
+  /** Away from the computer of the server, both take the code of the program. */
+  | { type: 'joinAccount' | 'leaveAccount'; code?: string }
+  | { type: 'cancelJoin' }
+  /** Whether who waits at the door is the person. */
+  | { type: 'answerArrival'; id: string; yes: boolean }
   | { type: 'pair' }
   /** A code for the extension, typed in it with the address it is answered with. */
   | { type: 'linkExtension' }

@@ -1,5 +1,5 @@
 import type { Page, WebSocketRoute } from '@playwright/test'
-import type { ServerFrame, TabFrame, Workspace } from '../src/lib/protocol'
+import type { Door, ServerFrame, TabFrame, Workspace } from '../src/lib/protocol'
 
 const project = { id: 'loja', name: 'loja', path: '~/loja' }
 
@@ -14,12 +14,14 @@ const workspace: Workspace = {
 }
 
 /** A program that lets no one in until its code is typed. `tries` answers each attempt in turn. */
-export async function signedOut(page: Page, tries: { status: number; headers?: Record<string, string> }[] = []) {
+export async function signedOut(page: Page, tries: { status: number; headers?: Record<string, string> }[] = [], arrival?: Door['arrival']) {
+  /** How the door of the account answers, when the program is reached through one. */
+  let door: Door | undefined = arrival && { door: 'account', arrival, computer: 'Casa', site: 'https://exemplo.com/' }
   const seen: string[] = []
   let inside = false
   let open: WebSocketRoute | undefined
   await page.route('**/session', async (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ status: inside ? 204 : 401 })
+    if (route.request().method() === 'GET') return route.fulfill(inside ? { status: 204 } : { status: 401, ...(door && { json: door }) })
     seen.push((route.request().postDataJSON() as { code: string }).code)
     const answer = tries.shift() ?? { status: 204 }
     inside = answer.status === 204
@@ -40,6 +42,11 @@ export async function signedOut(page: Page, tries: { status: number; headers?: R
   return {
     /** The codes typed, in order. */
     seen,
+    /** The person answers on a device already in. */
+    answer: (yes: boolean) => {
+      if (yes) inside = true
+      else if (door) door = { ...door, arrival: 'refused' }
+    },
     /** Ends the session, as another browser may. */
     end: async () => {
       inside = false

@@ -143,6 +143,15 @@ function anywhereScreens(): Screen[] {
     { name: 'config-lugar-servidor', path: at(''), prepare: press('Como fazer') },
     { name: 'config-lugar-par', path: at('&places=on'), prepare: press('Entrar em outro aparelho') },
     { name: 'celular-config-lugar-par', path: at('&places=on'), size: phone, prepare: press('Entrar em outro aparelho') },
+    ...[
+      { name: 'config-conta', path: at('&places=account'), prepare: loaded },
+      { name: 'config-conta-ligada', path: at('&places=linked'), prepare: loaded },
+      { name: 'config-conta-parada', path: at('&places=offline'), prepare: loaded },
+      { name: 'config-conta-e-rede', path: at('&places=both'), prepare: loaded },
+      { name: 'config-conta-ligar', path: at('&places=account'), prepare: press('Ligar') },
+      { name: 'config-conta-ligar-de-fora', path: at('&places=away'), prepare: press('Ligar') },
+      { name: 'conta-chegada', path: '/?scene=still&places=arrival#/', prepare: appears('dialog', 'É você entrando?') },
+    ].flatMap((screen) => [screen, { ...screen, name: `celular-${screen.name}`, size: phone }]),
   ]
 }
 
@@ -1260,6 +1269,10 @@ const screens: Screen[] = [
   ...contactScreens(),
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
+  ...(['waiting', 'none', 'refused'] as const).flatMap((arrival) => {
+    const door = { name: `porta-${arrival}`, path: '/', setup: (page: Page) => signedOut(page, [], arrival), expected: REFUSED_SESSION }
+    return [door, { ...door, name: `celular-${door.name}`, size: phone }]
+  }),
   { name: 'pessoas', path: people, prepare: peopleLoaded },
   { name: 'tablet-pessoas', path: people, size: tablet, prepare: peopleLoaded },
   { name: 'celular-pessoas', path: people, size: phone, prepare: peopleLoaded },

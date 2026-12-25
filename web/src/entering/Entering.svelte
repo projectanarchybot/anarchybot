@@ -1,81 +1,64 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
-  import { now } from '../lib/clock.svelte'
-  import { CODE_DIGITS, codeDigits, enter, type Entry } from '../lib/session'
+  import { CODE_DIGITS, codeDigits } from '../lib/session'
   import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
+  import { CodeEntry } from './code.svelte'
   import EntryCard from './EntryCard.svelte'
 
   /** `expired` says this browser was in before. */
   type Props = { expired: boolean }
   let { expired }: Props = $props()
 
-  const app = useApp()
   const id = $props.id()
   const errorId = `${id}-error`
 
-  let code = $state('')
-  let busy = $state(false)
-  let outcome = $state.raw<Entry>()
+  const entry = new CodeEntry(useApp())
   let field = $state<HTMLInputElement>()
-
-  const wait = $derived(outcome?.is === 'locked' ? Math.max(0, Math.ceil((outcome.until - now()) / 1000)) : 0)
-  const problem = $derived.by(() => {
-    if (outcome?.is === 'wrong') return t.enter.wrong
-    if (outcome?.is === 'unreachable') return t.enter.unreachable
-    return wait > 0 ? t.enter.tooMany(wait) : undefined
-  })
 
   function type() {
     if (!field) return
-    code = codeDigits(field.value)
-    field.value = code
-    if (outcome?.is !== 'locked') outcome = undefined
+    entry.code = codeDigits(field.value)
+    field.value = entry.code
+    if (entry.outcome?.is !== 'locked') entry.outcome = undefined
   }
 
   /** Typing goes on where it stopped, wherever the press landed. */
-  const toEnd = () => field?.setSelectionRange(code.length, code.length)
+  const toEnd = () => field?.setSelectionRange(entry.code.length, entry.code.length)
 
   async function submit() {
-    if (code.length < CODE_DIGITS || busy || wait > 0) return
-    busy = true
-    outcome = await enter(code)
-    // The screen gives way once the server welcomes this tab, so the button stays busy until then.
-    if (outcome.is === 'in') return app.reconnect()
-    busy = false
-    if (outcome.is === 'wrong') code = ''
-    field?.focus()
+    if (await entry.submit()) field?.focus()
   }
 </script>
 
 <EntryCard title={expired ? t.enter.expired : t.enter.title} ask={expired ? t.enter.again : t.enter.ask} onsubmit={() => void submit()}>
   <div class="flex flex-col gap-2">
     <!-- One field, so typing, pasting, erasing and filling in work as anywhere. Six boxes draw it. -->
-    <div class={['code', problem && 'refused']}>
+    <div class={['code', entry.problem && 'refused']}>
       <label class="sr-only" for={id}>{t.enter.code}</label>
       <input
         {id}
         {@attach (input) => input.focus()}
         bind:this={field}
-        value={code}
+        value={entry.code}
         type="text"
         inputmode="numeric"
         autocomplete="one-time-code"
-        aria-invalid={problem !== undefined}
-        aria-describedby={problem ? errorId : undefined}
+        aria-invalid={entry.problem !== undefined}
+        aria-describedby={entry.problem ? errorId : undefined}
         oninput={type}
         onfocus={toEnd}
         onclick={toEnd}
         onkeyup={toEnd}
       />
       {#each { length: CODE_DIGITS }, index (index)}
-        <span class={['digit', index === code.length && 'next']} aria-hidden="true">{code[index] ?? ''}</span>
+        <span class={['digit', index === entry.code.length && 'next']} aria-hidden="true">{entry.code[index] ?? ''}</span>
       {/each}
     </div>
-    {#if problem}<p class="text-13 text-red-ink" id={errorId} role="alert">{problem}</p>{/if}
+    {#if entry.problem}<p class="text-13 text-red-ink" id={errorId} role="alert">{entry.problem}</p>{/if}
   </div>
 
-  <Button look="strong" type="submit" class="h-13 text-16" disabled={code.length < CODE_DIGITS || wait > 0} aria-busy={busy}>
+  <Button look="strong" type="submit" class="h-13 text-16" disabled={entry.code.length < CODE_DIGITS || entry.wait > 0} aria-busy={entry.busy}>
     {t.enter.button}
   </Button>
   {#if !narrow.current}<p class="text-13 text-muted">{t.enter.link}</p>{/if}
