@@ -64,7 +64,7 @@ async fn somebody_leaves_the_server_and_the_owner_cannot() -> Result<()> {
     let (_, reason) = owner.refusal(erase.clone()).await?;
     assert_eq!(reason, "invalid");
 
-    bia.ask(erase).await?;
+    bia.done(erase).await?;
     while bia.next().await.is_ok() {}
     let session = running.get("/session", &[("Cookie", &cookie)]).await?;
     assert_eq!(session.status, 401);

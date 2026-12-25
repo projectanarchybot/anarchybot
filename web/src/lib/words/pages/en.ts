@@ -81,6 +81,7 @@ const en: PageWords = {
     owner: 'whoever takes care of the server',
     copy: 'Copy to send',
     done: 'Done',
+    forward: 'Send on',
   },
   account: {
     erase: 'Erase the account',

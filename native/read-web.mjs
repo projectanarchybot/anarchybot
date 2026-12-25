@@ -60,7 +60,7 @@ const SAID = [
 const TABLES = [
   'requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes',
   'form.colors', 'apps', 'settingsPage.groups', 'voice.unable', 'voice.failed', 'board.columns', 'board.short', 'board.hints', 'agendaPage.yes',
-  'linking.errors', 'call.states', 'meetings.every', 'things.categories', 'things.fields', 'things.ready',
+  'linking.errors', 'call.states', 'meetings.every', 'things.categories', 'things.fields', 'things.ready', 'report.reasons',
 ]
 /** A table of kinds whose words are asked one at a time, turned into a table for each word. */
 const TURNED = new Set(['things.kinds'])
@@ -74,7 +74,7 @@ const ON_PAGES = ['appsPage', 'things', 'about', 'shelf', 'linking', 'files', 'm
   'browser.proof', 'sharing.duplicate', 'sharing.alongTitle', 'sharing.face', 'sharing.knows', 'sharing.learned', 'sharing.tasks',
   'sharing.arriveOffCount', 'sharing.never', 'skills.title', 'otherTools.ownChoice', 'namedRoles', 'meanwhile',
   'flowForm.from', 'flowForm.arrivedNow', 'flowForm.arrived', 'flowForm.began', 'flowForm.read', 'flowForm.onDay',
-  'general.upToDate', 'general.newVersion', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update']
+  'general.upToDate', 'general.newVersion', 'general.version', 'general.changed', 'general.changedIn', 'general.notNow', 'general.update', 'report', 'account']
 /** Of the flow laid out in space and of its versions, which the apps do not show: what they take cannot be carried. */
 const NOT_ON_APPS = new Set(['flows.leads', 'flows.savedBy'])
 

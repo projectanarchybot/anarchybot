@@ -82,6 +82,7 @@ const pt = {
     owner: 'quem cuida do servidor',
     copy: 'Copiar para enviar',
     done: 'Resolvido',
+    forward: 'Encaminhar',
   },
   account: {
     erase: 'Apagar a conta',

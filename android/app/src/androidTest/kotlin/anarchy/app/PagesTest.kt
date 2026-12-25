@@ -3,8 +3,14 @@
 package anarchy.app
 
 import anarchy.shared.contract.Commands
+import anarchy.shared.contract.SettingsCommands
+import anarchy.shared.link.Address
+import anarchy.shared.link.Entry
+import anarchy.shared.link.addressOf
 import anarchy.shared.state.newId
 import anarchy.shared.things.dollars
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -13,14 +19,17 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -32,6 +41,11 @@ import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class PagesTest : Walking("pages") {
+    private var invitation = ""
+
+    /** What holding opens something on: an answer of a bot, not the top of its conversation. */
+    private val held = SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
+
     @Test
     fun aWalkThroughThePages() {
         graph.guarded = false
@@ -46,9 +60,11 @@ class PagesTest : Walking("pages") {
             keepingMoneyAndHealth()
             knowingAndKeeping()
             leavingTheBotsAtWork()
+            reportingAnAnswer()
             seeingToTheServer()
             changingABot()
             leaving()
+            comingAsAGuestOfTheHouseAndErasingTheAccount()
         }
     }
 
@@ -311,8 +327,32 @@ class PagesTest : Walking("pages") {
         goBack()
     }
 
+    /** From the menu of an answer, held, to the card of who takes care of the server. */
+    private fun reportingAnAnswer() {
+        tap(hasText(words.apps["conversas"]!!))
+        tap(hasText("Nina"))
+        say("echo bom dia")
+        await(hasText("bom dia"))
+        node(hasText("Nina") and held).performSemanticsAction(SemanticsActions.OnLongClick)
+        tap(hasText(pages.report_menu))
+        await(tag("reportSend"))
+        picture("denuncia")
+        everythingIsNamed()
+        reach(tag("reportSend"))
+        await(hasText(pages.report_sent))
+        tap(hasText(words.close))
+        goBack()
+        tap(hasText(words.apps["apps"]!!))
+        await(hasText(words.appsPage_work))
+    }
+
     private fun seeingToTheServer() {
         tap(hasContentDescription(words.settings))
+        node(hasText(pages.report_done)).performScrollTo()
+        picture("denuncias")
+        everythingIsNamed()
+        reach(hasText(pages.report_done))
+        awaitGone(hasText(pages.report_done))
         node(tag("changeLimit")).performScrollTo()
         press(tag("changeLimit"))
         node(tag("monthLimit")).performTextInput("20")
@@ -345,7 +385,7 @@ class PagesTest : Walking("pages") {
         tap(hasText(words.apps["conversas"]!!))
         tap(hasText("Nina"))
         await(tag("ask"))
-        tap(hasText("Nina") and hasClickAction())
+        tap(hasText("Nina") and hasClickAction() and !held)
         await(tag("botForm"))
         picture("bot")
         everythingIsNamed()
@@ -361,11 +401,28 @@ class PagesTest : Walking("pages") {
     }
 
     private fun leaving() {
+        elsewhere { invitation = tell(SettingsCommands.invite("Carla", "member")).single()["link"]!!.jsonPrimitive.content }
         tap(hasContentDescription(words.settings))
         node(tag("leave")).performScrollTo()
         press(tag("leave"))
         node(tag("leaveNow")).performScrollTo()
         press(tag("leaveNow"))
+        await(hasText(words.enter_title))
+    }
+
+    /** By the link of an invitation, as after it is scanned: who takes care of the server has no such card. */
+    private fun comingAsAGuestOfTheHouseAndErasingTheAccount() {
+        val link = addressOf("$address/enter?${invitation.substringAfter("/enter?")}") as Address.Good
+        val entry = runBlocking(Dispatchers.IO) { graph.door().follow(link) } as Entry.In
+        instrumentation.runOnMainSync { graph.enter(entry.server) }
+        tap(hasContentDescription(words.settings))
+        node(tag("eraseAccount")).performScrollTo()
+        picture("apagar-conta")
+        everythingIsNamed()
+        press(tag("eraseAccount"))
+        await(hasText(pages.account_sure))
+        picture("apagar-conta-confirmar")
+        tap(hasText(pages.account_erase) and hasAnyAncestor(isDialog()))
         await(hasText(words.enter_title))
     }
 }

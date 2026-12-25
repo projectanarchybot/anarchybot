@@ -4,6 +4,7 @@ package anarchy.shared.state
 import anarchy.shared.contract.BotCommands
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.PageCommands
+import anarchy.shared.contract.ReportCommands
 import anarchy.shared.contract.SettingsCommands
 
 object PageQuestions {
@@ -47,6 +48,7 @@ object PageQuestions {
     val inbox = Question("mail", "mail", PageCommands.mailList())
     val mailDrafts = Question("mailDrafts", "mailDrafts", Commands.mailDrafts())
     val mailAwaited = Question("mailAwaited", "mailAwaited", PageCommands.mailAwaited())
+    val answerReports = Question("answerReports", "answerReports", ReportCommands.reports())
 
     fun mailMessage(id: String) = Question("mailMessage:$id", "mailMessage", PageCommands.mailMessage(id))
 
