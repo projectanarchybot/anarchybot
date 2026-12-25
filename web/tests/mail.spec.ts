@@ -153,6 +153,8 @@ test('what was just sent is stopped and is a draft again', async ({ page }) => {
   await expect(page.getByText('Enviado para Escola Girassol')).toBeVisible()
   await press(page, 'Desfazer')
   await expect(page.getByText('Enviado para Escola Girassol')).toHaveCount(0)
+  // Sending closed it: it is back among the ones ready, and opens as it was left.
+  await row(page, 'Escola Girassol').click()
   await expect(written(page)).toHaveValue(/Confirmo a presença do Théo/)
 })
 
@@ -182,13 +184,15 @@ test('new mail is told by a dot until it is looked at', async ({ page }) => {
 for (const [theme, colorScheme] of [['claro', 'light'], ['escuro', 'dark']] as const) {
   for (const width of [1440, 390]) {
     test(`the pieces of the whole e-mail, ${theme} at ${width}`, async ({ page }) => {
-      const shot = (name: string) => page.screenshot({ path: `shots/${name}-${theme}-${width}.png` })
+      // What fades in is taken as it ends, not half way.
+      const shot = (name: string) => page.screenshot({ path: `shots/${name}-${theme}-${width}.png`, animations: 'disabled' })
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
       await page.emulateMedia({ colorScheme })
       await answering(page)
       await atDrawingHour(page)
       await page.goto('/?scene=life&mail=new#/')
       await expect(page.getByText('E-mail novo')).toHaveCount(1)
+      await expect(page.locator('#opening')).toHaveCount(0)
       await shot('f462')
       await page.goto('/?scene=life#/email')
       if (width === 390) await row(page, 'Escola Girassol').click()
