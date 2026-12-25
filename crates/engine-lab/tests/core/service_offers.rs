@@ -2,19 +2,19 @@
 //! the conversation going on once it is linked.
 
 use anarchy_core::{Changer, Event, LinkOutcome};
-use anarchy_store::{AgentId, BrowserId, ConversationId, Engine, PersonId};
+use anarchy_store::{AgentId, BrowserId, ConversationId, PersonId};
 use anyhow::{Context, Result, bail};
-use engine_lab::{FakeSignIn, Team, events_until, request};
+use engine_lab::{Team, events_until, request};
 use rusqlite::Connection;
 use tokio::sync::broadcast::Receiver;
 
 use super::{
     ask,
     connectors::allowing_all,
-    converse_and_wait, fake,
+    converse_and_wait,
     guests::invited,
     joined, last_text,
-    linking::{allow, shop},
+    linking::{allow, by_page, shop},
     until_done,
 };
 
@@ -172,14 +172,7 @@ async fn what_a_page_asks_for_is_not_offered() -> Result<()> {
 
 #[tokio::test]
 async fn a_card_stays_while_the_way_is_left_halfway_or_refused_and_goes_on_later() -> Result<()> {
-    let server = FakeSignIn::start().await?;
-    let address = server.address();
-    let team = Team::start_with(fake(), 4, |settings| {
-        settings.store_address = Some(address);
-    })
-    .await?;
-    let nina = team.agent("Nina", Engine::Claude).await?;
-    let browser = team.core.add_browser([7; 32], "test".to_owned()).await?;
+    let (server, team, nina, browser) = by_page().await?;
     let owner = PersonId::owner();
     let (id, said) = asked(&team, &nina, BY_NAME).await?;
     assert!(said.starts_with(PUT), "{said}");

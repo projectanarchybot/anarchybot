@@ -244,8 +244,8 @@ pub(super) async fn allow(
     Ok(())
 }
 
-#[tokio::test]
-async fn a_service_is_given_up_entered_ended_entered_again_and_unlinked() -> Result<()> {
+/// A store whose services are entered by their page, with a bot and the browser of the owner.
+pub(super) async fn by_page() -> Result<(FakeSignIn, Team, AgentId, BrowserId)> {
     let server = FakeSignIn::start().await?;
     let address = server.address();
     let team = Team::start_with(fake(), 4, |settings| {
@@ -254,6 +254,12 @@ async fn a_service_is_given_up_entered_ended_entered_again_and_unlinked() -> Res
     .await?;
     let nina = team.agent("Nina", Engine::Claude).await?;
     let browser = team.core.add_browser([7; 32], "test".to_owned()).await?;
+    Ok((server, team, nina, browser))
+}
+
+#[tokio::test]
+async fn a_service_is_given_up_entered_ended_entered_again_and_unlinked() -> Result<()> {
+    let (server, team, nina, browser) = by_page().await?;
     let owner = PersonId::owner();
 
     // Given up: the page was never allowed, and nothing is left once unlinked.
