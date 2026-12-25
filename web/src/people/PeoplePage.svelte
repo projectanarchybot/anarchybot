@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { useApp, wide } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { choosable } from '../lib/agents'
@@ -38,6 +39,7 @@
   let { workspace }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
   const id = $props.id()
 
@@ -154,12 +156,12 @@
               {#if link}
                 <Command command={link} label={t.people.copyLink} />
                 <InviteMail address={invitedAs} {link} />
-                {#if !report.public}<p class="text-13 text-orange-ink">{t.people.onlyHere}</p>{/if}
+                {#if !report.public}<p class="text-13 text-orange-ink">{t.people.onlyHereAt(computer.in)}</p>{/if}
               {/if}
             </div>
           {/if}
-          {#if !report.public && invited === 'several'}<p class="text-13 text-orange-ink">{t.people.onlyHere}</p>{/if}
-          <p class="text-13 text-muted">{t.people.trust}</p>
+          {#if !report.public && invited === 'several'}<p class="text-13 text-orange-ink">{t.people.onlyHereAt(computer.in)}</p>{/if}
+          <p class="text-13 text-muted">{t.people.trustAt(computer.in)}</p>
         </section>
         <section class="card flex-none gap-3! rounded-3xl! p-5!">
           <header class="flex items-baseline gap-3">

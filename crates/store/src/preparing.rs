@@ -76,6 +76,32 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// What the person calls the server, when they gave it a name.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn server_name(&self) -> Result<Option<String>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT server_name FROM settings";
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_row([], |row| row.get(0))?)
+        })
+        .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_server_name(&self, name: Option<String>) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            connection.execute("UPDATE settings SET server_name = ?1", params![name])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
     /// The folder the owner chose for the files of the bots.
     ///
     /// # Errors
@@ -127,6 +153,28 @@ mod tests {
         assert_eq!(preparing(&upgraded(before, "")?)?, Some(0));
         assert_eq!(preparing(&upgraded(before, bot)?)?, None);
         assert_eq!(preparing(&upgraded(before, person)?)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn whoever_was_in_the_middle_of_the_five_steps_loses_nothing() -> Result<()> {
+        // Every step before the one of the name of the server.
+        let before = 101;
+        for (was, is) in [(0, 0), (1, 1), (2, 2), (4, 2), (6, 2)] {
+            let step = format!("UPDATE settings SET preparing = {was}, daily_backup = 0");
+            let connection = upgraded(before, &step)?;
+            assert_eq!(preparing(&connection)?, Some(is), "{was}");
+            let sql = "SELECT daily_backup, server_name IS NULL FROM settings";
+            let kept: (bool, bool) =
+                connection.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            assert_eq!(
+                kept,
+                (false, true),
+                "what was chosen stays, and no name is made up"
+            );
+        }
+        let over = upgraded(before, "UPDATE settings SET preparing = NULL")?;
+        assert_eq!(preparing(&over)?, None);
         Ok(())
     }
 }

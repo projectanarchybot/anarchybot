@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { onDestroy, untrack } from 'svelte'
   import { choosable } from '../lib/agents'
   import { useApp } from '../lib/app.svelte'
@@ -42,6 +43,7 @@
   let { service, connector, workspace, onown, onkey, onopen, ontalk, onclose }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const flow = new LinkFlow(app)
   const asking = new Asking()
   onDestroy(() => flow.stop())
@@ -217,7 +219,7 @@
       {:else}
         <p>{words[1]}</p>
       {/if}
-      {#if local && !connector && elsewhere}{@render note('shield', t.connectors.program.elsewhere[elsewhere])}{/if}
+      {#if local && !connector && elsewhere}{@render note('shield', elsewhere === 'away' ? t.connectors.program.away(computer.in) : t.connectors.program.elsewhere[elsewhere])}{/if}
       {#if service.middle}{@render note('shield', s.middleWarning(service.name), 'text-red-ink')}{/if}
       {#if vault}{@render registration()}{/if}
       {#if service.enters === 'parts'}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
@@ -13,6 +14,7 @@
   let { terminal }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
   const id = $props.id()
 
@@ -41,7 +43,7 @@
 <div class="flex items-center gap-3">
   <label class="min-w-0 flex-1" for={id}>
     <span class="block font-medium">{t.terminal.setting}</span>
-    <span class="block text-13 text-muted">{t.terminal.settingNote}</span>
+    <span class="block text-13 text-muted">{t.terminal.settingNote(computer.in)}</span>
   </label>
   <Switch {id} checked={terminal.on} onclick={toggle} />
 </div>
@@ -56,7 +58,7 @@
     onsubmit={() => code.length === CODE_DIGITS && void change(true, code)}
   >
     <div class="flex flex-col gap-3">
-      <p class="text-muted">{t.terminal.askCode}</p>
+      <p class="text-muted">{t.terminal.askCode(computer.in)}</p>
       <CodeField bind:code />
       {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     </div>

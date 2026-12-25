@@ -48,6 +48,8 @@ struct Common {
     mail_new: Vec<PersonId>,
     held_mail: Vec<MailHeld>,
     preparing: Option<u8>,
+    /// The one the person chose.
+    server_name: Option<String>,
     largest_file: u64,
 }
 
@@ -93,6 +95,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         tools,
         new_bot,
         preparing,
+        server_name,
         largest_file,
         teams,
     ) = tokio::try_join!(
@@ -112,6 +115,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.ready_tools(),
         app.core.new_bot(),
         app.core.preparing(),
+        app.core.server_name(),
         app.core.largest_file(),
         app.core.teams(),
     )?;
@@ -124,6 +128,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         mail_new,
         held_mail,
         preparing,
+        server_name,
         largest_file,
         teams,
         free_since,
@@ -317,6 +322,7 @@ async fn read(
     };
     let people = app.core.person_names();
     let faces = app.core.faces();
+    let called = app.called(common.server_name.clone());
     let shown = uses
         .iter()
         .find(|one| one.project.id == shown.project.id)
@@ -331,6 +337,8 @@ async fn read(
         visit: visit(app),
         anywhere: app.anywhere.shown().filter(|_| who.role == Role::Owner),
         preparing: common.preparing,
+        server_name: called.as_deref(),
+        server_named: common.server_name.is_some(),
         largest_file: common.largest_file,
         project: listing(shown).project,
         projects: uses.iter().map(listing).collect(),
@@ -461,6 +469,11 @@ async fn to_guest(
             ..one.clone()
         })
         .collect();
+    // Whoever enters reads what the server is called, and who only visits does not.
+    let called = match who.role {
+        Role::Visitor => None,
+        _ => app.called(common.server_name.clone()),
+    };
     // The folder of the project is named after the group: its own name and path stay here.
     let project = || Project {
         id: shown.project.id.clone(),
@@ -478,6 +491,8 @@ async fn to_guest(
         visit: visit(app).filter(|_| who.role == Role::Visitor),
         anywhere: None,
         preparing: None,
+        server_name: called.as_deref(),
+        server_named: who.role != Role::Visitor && common.server_name.is_some(),
         largest_file: 0,
         project: project(),
         projects: vec![ProjectListing {

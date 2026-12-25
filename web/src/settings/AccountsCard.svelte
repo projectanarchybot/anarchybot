@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
@@ -30,6 +31,7 @@
   let { settings, wanted }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
   const connecting = new Asking()
   /** The id of the account on the dialog, which may be one still to be made. */
@@ -65,7 +67,7 @@
     if (one.resetsAt !== undefined) return t.accounts.resets(comingAt(one.resetsAt, now()))
     if (one.account === 'included') return t.accounts.includedNote
     if (one.account === 'key') return t.models.keyEnding(one.keyEnd ?? '')
-    if (one.account === 'login') return one.id === one.engine ? t.models.login : t.accounts.ownLogin
+    if (one.account === 'login') return one.id === one.engine ? t.models.login(computer.of) : t.accounts.ownLogin
     return installed(one) ? (signsIn ? t.models.signedOut : t.models.noKey) : t.models.notInstalled
   }
 
@@ -120,7 +122,7 @@
     {/each}
   </ul>
   {#if connecting.busy}
-    <p class="flex items-center gap-2.5 text-13 text-muted" role="status"><Spinner size={16} />{t.models.finishLogin}</p>
+    <p class="flex items-center gap-2.5 text-13 text-muted" role="status"><Spinner size={16} />{t.models.finishLogin(computer.at)}</p>
   {/if}
   {#if several}<p class="text-13 text-muted">{t.accounts.oneAtATime}</p>{/if}
   <ul class="flex flex-col gap-2 border-t border-line pt-3">

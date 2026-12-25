@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { onDestroy, untrack } from 'svelte'
   import ConnectorUseField from '../care/ConnectorUseField.svelte'
   import { useApp } from '../lib/app.svelte'
@@ -34,6 +35,7 @@
   let { connector, pick, suggested, onclose }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const words = $derived(t.connectors.keyed)
   /** A service read by its key is changed where it was described. */
   const keyed = untrack(() => connector?.byKey !== undefined)
@@ -129,7 +131,7 @@
       ]}
       bind:value={() => way, choose}
     />
-    {#if elsewhere}<p class="text-13 text-muted">{t.connectors.program.elsewhere[elsewhere]}</p>{/if}
+    {#if elsewhere}<p class="text-13 text-muted">{elsewhere === 'away' ? t.connectors.program.away(computer.in) : t.connectors.program.elsewhere[elsewhere]}</p>{/if}
   {/if}
   {#if form?.failure && form.failure !== 'refused'}
     <p class="flex items-start gap-2 text-13 text-red-ink" role="alert">
@@ -198,7 +200,7 @@
       {/if}
     {:else}
       <Command {command} />
-      {#if elsewhere}<p class="text-13 text-muted">{t.connectors.program.elsewhere[elsewhere]}</p>{/if}
+      {#if elsewhere}<p class="text-13 text-muted">{elsewhere === 'away' ? t.connectors.program.away(computer.in) : t.connectors.program.elsewhere[elsewhere]}</p>{/if}
     {/if}
     <label class="flex min-h-11 items-center justify-between gap-3 font-medium">
       {t.connectors.on}<Switch bind:checked={on} />

@@ -370,6 +370,7 @@
     "setTrust",
     "setUpdates",
     "setUsageMap",
+    "setServerName",
     "shareLocation",
     "sharePage",
     "shares",

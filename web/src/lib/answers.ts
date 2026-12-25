@@ -58,6 +58,7 @@ export const ANSWERED_IN = {
   setSelfUpdate: 'general',
   setUpdates: 'general',
   setUsageMap: 'general',
+  setServerName: 'general',
   restart: 'general',
   stopProgram: 'general',
   setBotDefault: 'general',

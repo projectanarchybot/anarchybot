@@ -1,10 +1,10 @@
 <script lang="ts">
-  import SwitchDialog from '../anywhere/SwitchDialog.svelte'
-  import { useApp } from '../lib/app.svelte'
-  import { Asking } from '../lib/asking.svelte'
-  import type { Upkeep } from '../lib/protocol'
-  import Alert from '../ui/Alert.svelte'
-  import Switch from '../ui/Switch.svelte'
+  import SwitchDialog from '../../anywhere/SwitchDialog.svelte'
+  import { useApp } from '../../lib/app.svelte'
+  import { Asking } from '../../lib/asking.svelte'
+  import type { Upkeep } from '../../lib/protocol'
+  import Alert from '../../ui/Alert.svelte'
+  import Switch from '../../ui/Switch.svelte'
 
   /** Starting with the computer, or keeping it awake: both change it, and take the code alike. */
   type Props = { of: 'computer' | 'awake'; upkeep: Upkeep; label: string; onchange: (upkeep: Upkeep) => void }

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
+  import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
   import { CODE_DIGITS } from '../lib/session'
   import Alert from '../ui/Alert.svelte'
@@ -23,8 +25,11 @@
   }
   let { on, of, name, busy, failure, onclose, onconfirm }: Props = $props()
 
+  const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
+
   let code = $state('')
-  const words = $derived(t.places.turning[of])
+  const words = $derived(t.places.turning(computer)[of])
 </script>
 
 <Window

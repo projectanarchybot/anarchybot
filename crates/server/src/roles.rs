@@ -374,7 +374,8 @@ pub(crate) fn least(command: &Command) -> Role {
             GeneralCommand::SetPace { .. }
             | GeneralCommand::SetBotDefault { .. }
             | GeneralCommand::UndoBotDefault
-            | GeneralCommand::SetUsageMap { .. },
+            | GeneralCommand::SetUsageMap { .. }
+            | GeneralCommand::SetServerName { .. },
         ) => Role::Admin,
         // The accounts, the keys, the money and the computer.
         Command::AccountLimits
@@ -516,7 +517,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 450);
+        assert_eq!(kinds.len(), 451);
         Ok(())
     }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import type { Snippet } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import type { Connector, Profile } from '../lib/protocol'
@@ -15,6 +16,7 @@
   let { tools = $bindable(), connectors }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   type Own = 'mail' | 'calendar' | 'files' | 'commands' | 'web' | 'browser'
   const own: { key: Own; icon: IconSource; color: AgentColor | 'red' }[] = [
     { key: 'mail', icon: 'mail', color: 'blue' },
@@ -50,7 +52,7 @@
       {@render line(
         lead,
         t.form.toolNames[key],
-        missing ? t.form.noBrowser : t.form.toolHelp[key],
+        missing ? t.form.noBrowserAt(computer.in) : t.form.toolHelp[key],
         () => (tools[key] ?? false) && !missing,
         (on) => (tools[key] = on),
         missing,

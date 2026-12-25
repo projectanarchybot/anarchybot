@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
@@ -18,6 +19,7 @@
   let { engines, onclose }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
 
   let engine = $state<CliEngine>(untrack(() => engines.find((one) => !one.account)?.engine ?? 'claude'))
@@ -55,7 +57,7 @@
     {#if current?.account === 'key'}
       <div class="flex items-center justify-between gap-3">
         <p class="text-13 text-muted">{t.models.keyEnding(current.keyEnd ?? '')}</p>
-        <RemoveButton label={t.models.removeKey} title={t.models.removeKeyTitle} text={t.models.removeKeyText} onremove={() => void set()} />
+        <RemoveButton label={t.models.removeKey} title={t.models.removeKeyTitle} text={t.models.removeKeyText(computer.of)} onremove={() => void set()} />
       </div>
     {/if}
   </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { computerSaid } from '../lib/computer'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
@@ -13,6 +14,7 @@
   let { id, onclose }: Props = $props()
 
   const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
   const asking = new Asking()
   const words = $derived(t.otherTools)
   const tool = $derived(tools.status?.added.find((one) => one.id === id))
@@ -31,7 +33,7 @@
       <p class="text-13 text-muted">{[tool.version && words.version(tool.version), tool.licence, tool.from && words.from(tool.from)].filter(Boolean).join(' · ')}</p>
       {#if tool.unasked}<p class="text-13 text-orange-ink">{words.unasked}</p>{/if}
       {#if tool.signIn}
-        <p class="text-13 text-muted">{t.accounts.signIn}</p>
+        <p class="text-13 text-muted">{t.accounts.signIn(computer.of)}</p>
         <div class="self-stretch"><Command command={tool.signIn} /></div>
       {/if}
       <RemoveTool {tool} onremoved={onclose} />

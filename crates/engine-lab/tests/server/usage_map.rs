@@ -160,6 +160,11 @@ impl Folders {
         database.execute(sql, [value])?;
         Ok(())
     }
+
+    /// A day since this server first started, which is what it waits before saying anything.
+    fn a_day_passed(&self) -> Result<()> {
+        self.settings("UPDATE settings SET map_since = ?1", now() - DAY)
+    }
 }
 
 /// What the owner is shown of the map, after this command.
@@ -178,14 +183,15 @@ fn firsts(day: bool, week: bool, month: bool, ever: bool) -> Value {
 }
 
 #[tokio::test]
-async fn once_the_line_was_seen_exactly_this_is_sent_once_a_day() -> Result<()> {
+async fn after_the_first_day_exactly_this_is_sent_once_a_day() -> Result<()> {
     let mut receiver = Receiver::listening().await?;
     let (running, mut tab) = on_the_map(&receiver).await?;
     receiver.quiet().await?;
-    // The step that shows the line is not the end of it.
-    tab.done(json!({"type": "prepare", "step": 4})).await?;
+    // Ending the first time does not cut the day short.
+    tab.done(json!({"type": "prepare", "step": 2})).await?;
+    tab.done(json!({"type": "botLater"})).await?;
     receiver.quiet().await?;
-    tab.done(json!({"type": "prepare", "step": 5})).await?;
+    running.folders.a_day_passed()?;
 
     let asked = receiver.asked().await?;
 
@@ -233,7 +239,7 @@ async fn once_the_line_was_seen_exactly_this_is_sent_once_a_day() -> Result<()> 
 }
 
 #[tokio::test]
-async fn a_server_prepared_without_the_screen_waits_a_day() -> Result<()> {
+async fn a_new_server_waits_a_whole_day() -> Result<()> {
     let mut receiver = Receiver::listening().await?;
     let (running, _tab) = on_the_map(&receiver).await?;
     let started = "UPDATE settings SET map_since = ?1";
@@ -253,7 +259,7 @@ async fn what_was_not_taken_is_sent_again_and_noted_only_then() -> Result<()> {
     let mut receiver = Receiver::listening().await?;
     receiver.answers(500);
     let (running, mut tab) = on_the_map(&receiver).await?;
-    tab.done(json!({"type": "prepare", "step": 5})).await?;
+    running.folders.a_day_passed()?;
 
     receiver.asked().await?;
     receiver.asked().await?;
@@ -275,7 +281,7 @@ async fn turning_it_off_holds_at_once_from_the_screen_and_from_a_terminal() -> R
     let mut receiver = Receiver::listening().await?;
     receiver.answers(HELD);
     let (running, mut tab) = on_the_map(&receiver).await?;
-    tab.done(json!({"type": "prepare", "step": 5})).await?;
+    running.folders.a_day_passed()?;
     let data = running.folders.root.path().join("data");
 
     receiver.asked().await?;
@@ -303,7 +309,7 @@ async fn who_asks_at_the_start_to_stay_off_never_sends() -> Result<()> {
     let running = Running::configured(folders, config).await?;
     let mut tab = running.tab().await?;
     assert_eq!(running.server.usage_map_notice(), None);
-    tab.done(json!({"type": "prepare", "step": 5})).await?;
+    running.folders.a_day_passed()?;
     receiver.quiet().await?;
     running.server.shutdown().await;
 
@@ -323,7 +329,7 @@ async fn a_terminal_is_told_once_and_turns_it_off_with_the_server_stopped() -> R
     let (running, mut tab) = on_the_map(&receiver).await?;
     let told = running.server.usage_map_notice().context("not told")?;
     assert!(told[1].starts_with("To turn it off: anarchy-bot") || told[1].starts_with("Para"));
-    tab.done(json!({"type": "prepare", "step": 3})).await?;
+    tab.done(json!({"type": "prepare", "step": 2})).await?;
     running.server.shutdown().await;
 
     usage_map_choice(&running.folders.root.path().join("data"), Some(false))?;
@@ -331,11 +337,7 @@ async fn a_terminal_is_told_once_and_turns_it_off_with_the_server_stopped() -> R
     let config = told_to(&receiver, false)(&running.folders);
     let again = Running::configured(running.folders, config).await?;
     assert_eq!(again.server.usage_map_notice(), None);
-    again
-        .tab()
-        .await?
-        .done(json!({"type": "prepare", "step": 5}))
-        .await?;
+    again.folders.a_day_passed()?;
     receiver.quiet().await?;
     again.server.shutdown().await;
     Ok(())

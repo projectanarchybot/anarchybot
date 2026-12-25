@@ -405,11 +405,20 @@ async fn live(
             role => role,
         },
     });
+    // An app too new to speak with this server says by name which one is to be updated. Whoever
+    // visits is not told.
+    let name = match who.role {
+        Role::Visitor => None,
+        _ => {
+            let called = app.server_name().await.ok().flatten();
+            called.or_else(|| app.anywhere.greeting().map(|(name, _)| name))
+        }
+    };
     let welcome = frame(&Notice::Welcome {
         run: &app.run,
         version: env!("CARGO_PKG_VERSION"),
         numbers: contract::NUMBERS,
-        name: app.anywhere.greeting().map(|(name, _)| name).as_deref(),
+        name: name.as_deref(),
         me,
     });
     let Some((tab, inbox)) = app.hub.join(welcome, who.clone()) else {

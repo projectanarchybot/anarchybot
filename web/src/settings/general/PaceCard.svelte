@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { computerSaid } from '../../lib/computer'
+  import { useApp } from '../../lib/app.svelte'
   import { t } from '../../lib/page-texts'
   import type { General, Pace } from '../../lib/protocol'
   import Alert from '../../ui/Alert.svelte'
@@ -13,6 +15,9 @@
 
   type Props = { general: GeneralSettings; state: NonNullable<General['pace']> }
   let { general, state: shown }: Props = $props()
+
+  const app = useApp()
+  const computer = $derived(computerSaid(app.workspace))
 
   const AUTOMATIC = 'auto'
   const COUNTS = [1, 2, 4, 8]
@@ -44,7 +49,7 @@
 <SettingsCard group="ritmo">
   {#if general.asking.failure && !changing}<Alert>{general.asking.failure}</Alert>{/if}
   <ul class="flex flex-col gap-3">
-    <ItemRow title={t.general.atOnce} detail={shown.atOnce === null ? t.general.automaticHere(shown.automatic) : t.general.botsAtOnce(shown.atOnce)} wrap>
+    <ItemRow title={t.general.atOnce} detail={shown.atOnce === null ? t.general.automaticHere(shown.automatic, computer.in) : t.general.botsAtOnce(shown.atOnce)} wrap>
       {#snippet end()}
         <Button class="h-11 px-4" aria-label={t.general.changeAtOnce} onclick={open}>{t.tight.change}</Button>
       {/snippet}

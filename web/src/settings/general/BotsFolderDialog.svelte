@@ -1,12 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { useApp } from '../lib/app.svelte'
-  import { wholeFolder } from '../lib/folders'
-  import { t } from '../lib/page-texts'
-  import type { Upkeep } from '../lib/protocol'
-  import { why } from '../lib/refusal'
-  import FolderField from '../projects/FolderField.svelte'
-  import Dialog from '../ui/Dialog.svelte'
+  import { useApp } from '../../lib/app.svelte'
+  import { wholeFolder } from '../../lib/folders'
+  import { t } from '../../lib/page-texts'
+  import type { Upkeep } from '../../lib/protocol'
+  import { why } from '../../lib/refusal'
+  import FolderField from '../../projects/FolderField.svelte'
+  import Dialog from '../../ui/Dialog.svelte'
 
   type Props = { folder: string; onclose: () => void; onchange: (upkeep: Upkeep) => void }
   let { folder, onclose, onchange }: Props = $props()

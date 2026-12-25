@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { openNewConversation } from '../organize'
-import { makeBot, toStep } from '../preparing'
+import { makeBot, pastAccount } from '../preparing'
 import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer, type AddressInfo } from 'node:net'
@@ -200,7 +200,7 @@ export async function turnVoiceOn(page: Page, button: string): Promise<void> {
 /** The preparing of a new server, up to its first bot, `Lia`, which is the main one. */
 export async function meetAssistant(page: Page, server: RealServer): Promise<void> {
   await page.goto(server.link)
-  await toStep(page, 7)
+  await pastAccount(page)
   await makeBot(page, 'Lia')
   await expect(composer(page)).toBeVisible()
 }

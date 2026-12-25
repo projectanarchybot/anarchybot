@@ -34,16 +34,16 @@ const guides: Guides = {
   onepassword: [
     'In 1Password, create a vault only for the bots and put the logins in it, each with the address of its site.',
     'Create a service account that only reads that vault and copy its token.',
-    'Install the op program on this computer, version 2.18 or later.',
+    'Install the op program {here}, version 2.18 or later.',
   ],
   bitwarden: [
     'In Bitwarden, create a free organization and a collection only for the bots, and put the logins in it with the address of the site.',
     'Under Settings, Security, Keys, view your API key: client_id and client_secret.',
-    'Install the bw program on this computer and paste here the client_id, the client_secret and your master password.',
+    'Install the bw program {here} and paste here the client_id, the client_secret and your master password.',
   ],
   protonpass: [
     'In Proton Pass, create a vault only for the bots and put the logins in it with the address of the site. Access for programs is part of the paid plans.',
-    'Install the pass-cli program on this computer.',
+    'Install the pass-cli program {here}.',
     'Create a token that expires in a year. It is shown only once.',
     'Give it read-only access to the vault of the bots, with NAME replaced by the name of the vault.',
   ],
