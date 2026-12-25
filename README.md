@@ -43,6 +43,8 @@ Abra o link que ele mostra. Só este computador consegue acessar. Para usar de o
 
 `anarchy-bot health` diz se o servidor está bem. `anarchy-bot backup` faz um backup na hora, com o servidor ligado, na pasta dos backups diários. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
 
+O backup também pode ser guardado fora daqui (em **Configurações › Backup**), em outro servidor seu ou em um lugar que fala S3. A cópia sai trancada com uma chave que aparece uma vez e nunca vai junto: guarde-a, porque sem ela nada abre. Para voltar a última cópia numa máquina vazia, com o servidor parado, use o endereço no lugar do arquivo: `anarchy-bot restore https://exemplo.com`. Ele pergunta a chave do outro servidor (ou as chaves do lugar S3) e a chave das cópias; também aceita `ANARCHY_COPY_SECRET`, `ANARCHY_COPY_KEY`, `ANARCHY_COPY_ACCESS_KEY` e `ANARCHY_COPY_REGION` no ambiente.
+
 ## De onde usar
 
 Os três jeitos valem juntos: cada endereço entra e é conferido por si, e qualquer outro é recusado. Em **Configurações › Usar de qualquer lugar** a tela mostra os que valem. Para pôr outro aparelho para dentro, use **Entrar em outro aparelho**: um desenho para a câmera (e um código para digitar) que vale por cinco minutos, uma vez só.
