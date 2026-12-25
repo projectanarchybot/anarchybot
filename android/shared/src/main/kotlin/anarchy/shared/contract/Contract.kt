@@ -158,6 +158,7 @@ data class Live(
 data class Project(
     val id: String,
     val name: String = "",
+    val path: String = "",
 )
 
 /** What was spent this month, and the limit of everybody. */
@@ -174,6 +175,9 @@ data class Workspace(
     val people: List<Person> = emptyList(),
     val spend: Spend? = null,
     val project: Project? = null,
+    val projects: List<Project> = emptyList(),
+    /** A browser for the bots is on the server. */
+    val browser: Boolean = false,
     val agents: List<Agent> = emptyList(),
     val modes: List<Mode> = emptyList(),
     val conversations: List<ConversationSummary> = emptyList(),
@@ -195,6 +199,8 @@ data class Workspace(
     /** Another one means the files are to be asked for again. */
     val filesRev: Long = 0,
     val automationsRev: Long = 0,
+    /** Another one means what the bots made is to be asked for again. */
+    val pagesRev: Long = 0,
     val flowsRev: Long = 0,
     /** `off` or `on`, and nothing where the server cannot hear and speak. */
     val voice: String? = null,

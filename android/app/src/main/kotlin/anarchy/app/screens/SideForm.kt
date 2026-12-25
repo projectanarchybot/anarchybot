@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -111,10 +110,10 @@ fun SideForm(
             content()
         }
         if (top == null && form.participates) {
-            Row(
+            FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                Arrangement.spacedBy(8.dp),
-                Alignment.CenterVertically,
+                Arrangement.spacedBy(8.dp, Alignment.End),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 run?.let { (label, chosen) -> Button(label, chosen) }
                 if (removal != null) Button(w.remove, { removing = true }, look = Look.Quiet)

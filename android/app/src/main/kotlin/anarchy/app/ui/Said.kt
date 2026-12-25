@@ -61,7 +61,7 @@ fun comingAt(at: Long): String {
     return w.onDay("${DateFormat.getDateFormat(LocalContext.current).format(Date(at))}, $time")
 }
 
-private fun Words.capitalized(text: String): String = text.replaceFirstChar { it.titlecase(Locale.forLanguageTag(language)) }
+internal fun Words.capitalized(text: String): String = text.replaceFirstChar { it.titlecase(Locale.forLanguageTag(language)) }
 
 /** "Quinta": a day of the week by its name, in the language of the app. */
 fun Words.weekday(day: LocalDate): String =

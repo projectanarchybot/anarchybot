@@ -206,6 +206,13 @@ class Door(
         body: RequestBody,
     ): Pair<Int, String>? = post(server, "/documents", mapOf("name" to name), body)
 
+    /** A file that comes with a skill of a file of bots, kept before the bots are accepted. */
+    fun keepSkillFile(
+        server: Server,
+        name: String,
+        body: RequestBody,
+    ): Pair<Int, String>? = post(server, "/skill-files", mapOf("name" to name), body)
+
     private fun post(
         server: Server,
         path: String,

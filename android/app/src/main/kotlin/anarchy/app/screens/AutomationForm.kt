@@ -7,7 +7,6 @@ import anarchy.app.graph
 import anarchy.app.ui.Button
 import anarchy.app.ui.Look
 import anarchy.app.ui.Say
-import anarchy.app.ui.Sheet
 import anarchy.app.ui.Switch
 import anarchy.shared.contract.Automation
 import anarchy.shared.contract.Commands
@@ -100,6 +99,8 @@ private fun AutomationFields(
     val editing = rememberDraft(Automation.serializer(), opened)
     var testedIn by rememberSaveable { mutableStateOf<String?>(null) }
     var showing by rememberSaveable { mutableStateOf(false) }
+    // The plan being looked at with what already happened.
+    var looked by remember { mutableStateOf<JsonObject?>(null) }
     val draft = editing.value
     val change = editing::change
     val automation = automations.list.find { it.id == draft.id }
@@ -201,7 +202,7 @@ private fun AutomationFields(
                 change(Wire.decodeFromJsonElement(Automation.serializer(), plan).copy(id = draft.id))
             }
         }
-        AutomationBlocks(activity, state, draft, change)
+        AutomationBlocks(activity, state, draft, automations, change)
         if (draft.event == "call") {
             val callable = automation != null && automation.event == "call"
             CallAddressPart(activity, editing.address, callable, automations.public, ::makeAddress)
@@ -209,20 +210,19 @@ private fun AutomationFields(
         if (state.participates) {
             Say(testedIn?.let { pages.automations_tested } ?: pages.automations_testNote, color = colors.muted)
             testedIn?.let { Button(pages.automations_see, { way.go(Place.Chat(it)) }, look = Look.Quiet, height = 44.dp) }
+            Button(pages.automations_past, { looked = planOf(draft) })
             Button(pages.automations_test, ::test, enabled = !unchosen)
         }
     }
-    if (showing && automation != null) {
-        Sheet(pages.automations_latest, { showing = false }) {
-            automation.runs.forEach { run ->
-                val why = if (run.state == "failed") reasonOf(state, draft, run.reason) else null
-                RunLine(
-                    momentSaid(run.at) + ": " + stateOf(pages, run.state),
-                    why,
-                    run.conversationId?.let { id -> { way.go(Place.Chat(id)) } },
-                )
-            }
-        }
+    if (showing && automation != null) RunsSheet(activity, state, way, automation, draft) { showing = false }
+    looked?.let { plan ->
+        // What did not happen has no condition to change.
+        val condition =
+            {
+                looked = null
+                change(draft.copy(onlyIf = draft.onlyIf ?: Condition("sentence")))
+            }.takeIf { draft.missing == null && state.participates }
+        PastSheet(activity, plan, condition) { looked = null }
     }
 }
 

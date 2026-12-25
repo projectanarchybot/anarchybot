@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -76,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 private val LEAST_FITTED = 10.dp
+private val LEAST_TITLE = 140.dp
 
 @Composable
 fun Say(
@@ -324,14 +327,15 @@ fun Header(
     open: (() -> Unit)? = null,
     actions: @Composable () -> Unit = {},
 ) {
-    Row(
+    // A row that breaks: with large letters what is done with the page goes under its title, never off it.
+    FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-        Arrangement.spacedBy(4.dp),
-        Alignment.CenterVertically,
+        Arrangement.spacedBy(4.dp, Alignment.End),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(Icons.chevronLeft, LocalWords.current.back, onBack, size = 44.dp, drawn = 22.dp)
         val opens = if (open == null) Modifier else Modifier.clickable(role = Role.Button, onClick = open)
-        Column(Modifier.weight(1f).then(opens)) {
+        Column(Modifier.weight(1f).widthIn(min = LEAST_TITLE).then(opens)) {
             val size = if (section) LetterSizes.s22 else LetterSizes.s16
             Say(title, Modifier.semantics { heading() }, size, weight = FontWeight.SemiBold, lines = 2)
             if (under.isNotEmpty()) Say(under, size = LetterSizes.s13, color = LocalColors.current.muted, lines = 1)
@@ -522,6 +526,8 @@ fun Check(
     on: Boolean,
     note: String = "",
     enabled: Boolean = true,
+    /** Drawn after the box, as the face of a bot. */
+    lead: @Composable () -> Unit = {},
     change: (Boolean) -> Unit = {},
 ) {
     val colors = LocalColors.current
@@ -539,6 +545,7 @@ fun Check(
                 .border(2.dp, if (on) colors.blue else colors.outline, box),
             Alignment.Center,
         ) { if (on) Icon(Icons.check, Color.White, size = 14.dp) }
+        lead()
         Column(Modifier.weight(1f)) {
             Say(label)
             if (note.isNotEmpty()) Say(note, size = LetterSizes.s13, color = colors.muted)

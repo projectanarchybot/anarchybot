@@ -83,7 +83,8 @@ internal fun ServerCards(
         DevicesCard(activity, state, settings.sessions)
     }
     if (state.owns && state.workspace?.voice == "on") VoiceCard(activity)
-    if (state.manages) {
+    // Who only looks divides nothing and takes care of nobody.
+    if (state.participates) {
         Button(pages.settingsPage_groups["pessoas"].orEmpty(), { way.go(Place.Page("pessoas")) }, Modifier.fillMaxWidth().testTag("people"))
     }
 }

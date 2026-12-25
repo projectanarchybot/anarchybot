@@ -14,31 +14,16 @@ import anarchy.app.update.Stage
 import anarchy.app.update.Trouble
 import anarchy.app.update.isNewer
 import anarchy.shared.generated.PtWords
-import anarchy.shared.look.AnarchyTheme
-import anarchy.shared.look.LocalColors
 import anarchy.shared.look.pageWordsOf
-import anarchy.testing.keep
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -81,21 +66,12 @@ private val CARDS =
         "proibido" to MINE.copy(stage = Stage.Failed(Trouble.Forbidden)),
     )
 
-private class Look(
-    val theme: String,
-    val letters: Float,
-    val name: String,
-)
-
-private val LOOKS = listOf(Look("light", 1f, "claro"), Look("dark", 1f, "escuro"), Look("light", 2f, "letras-grandes"))
-
 @RunWith(AndroidJUnit4::class)
 class VersionsScreenTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private var look by mutableStateOf(LOOKS.first())
-    private var shown by mutableStateOf<@Composable () -> Unit>({})
+    private val drawn = Drawn(compose, "versoes")
     private val pressed = mutableListOf<String>()
     private val buttons =
         Buttons(
@@ -105,70 +81,43 @@ class VersionsScreenTest {
             { pressed += "dismiss" },
         )
 
-    private fun show() =
-        compose.setContent {
-            AnarchyTheme(look.theme, PtWords) {
-                val system = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(system.density, look.letters)) {
-                    Box(Modifier.fillMaxSize().background(LocalColors.current.window)) { shown() }
-                }
-            }
-        }
-
-    private fun pictures(
-        name: String,
-        content: @Composable () -> Unit,
-    ) {
-        shown = content
-        for (one in LOOKS) {
-            look = one
-            compose.waitForIdle()
-            keep("versoes-$name-${one.name}", compose.onRoot().captureToImage().asAndroidBitmap())
-        }
-        look = LOOKS.first()
-    }
-
     private fun press(text: String) = compose.onNodeWithText(text).performClick()
 
     @Test
     fun theCardSaysHowThingsStandAndItsButtonsAnswer() {
-        show()
+        drawn.show()
         for ((name, versions) in CARDS) {
-            pictures(name) {
+            drawn.pictures(name) {
                 Box(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { VersionCard(versions, buttons) }
             }
         }
-        shown = { Box(Modifier.verticalScroll(rememberScrollState())) { VersionCard(MINE, buttons) } }
+        drawn.shown = { Box(Modifier.verticalScroll(rememberScrollState())) { VersionCard(MINE, buttons) } }
         press(PtWords.app_version_update)
-        shown = { VersionCard(MINE.copy(stage = Stage.Downloading(1, SIZE)), buttons) }
+        drawn.shown = { VersionCard(MINE.copy(stage = Stage.Downloading(1, SIZE)), buttons) }
         press(PtWords.app_version_stop)
-        shown = { VersionCard(MINE.copy(stage = Stage.Metered(SIZE)), buttons) }
+        drawn.shown = { VersionCard(MINE.copy(stage = Stage.Metered(SIZE)), buttons) }
         press(PtWords.app_version_download)
         compose.runOnIdle { assertEquals(listOf("update", "stop", "agreed"), pressed) }
     }
 
     @Test
     fun whatChangedOpensInAWindowThatUpdatesFromThere() {
-        show()
-        shown = { VersionCard(MINE, buttons) }
+        drawn.show()
+        drawn.shown = { VersionCard(MINE, buttons) }
         press(PAGES.general_changed)
-        for (theme in LOOKS.take(2)) {
-            look = theme
-            compose.waitForIdle()
-            keep("versoes-mudou-${theme.name}", compose.onNode(isDialog()).captureToImage().asAndroidBitmap())
-        }
+        drawn.themes("mudou") { compose.onNode(isDialog()) }
         compose.onNodeWithText(PAGES.general_update).performClick()
         compose.runOnIdle { assertEquals(listOf("update"), pressed) }
     }
 
     @Test
     fun theScreensOfUpdatingAlwaysHaveAWayOut() {
-        show()
-        pictures("app-antigo") { AppOld(MINE, buttons) }
-        pictures("servidor-antigo") { ServerOld("Casa", owner = true, asked = null, late = false) { pressed += "server" } }
-        pictures("servidor-atualizando") { ServerOld("Casa", owner = true, asked = 202, late = false) {} }
-        pictures("servidor-de-outra-pessoa") { ServerOld(null, owner = false, asked = null, late = false) {} }
-        shown = { ServerOld("Casa", owner = true, asked = 409, late = false) { pressed += "server" } }
+        drawn.show()
+        drawn.pictures("app-antigo") { AppOld(MINE, buttons) }
+        drawn.pictures("servidor-antigo") { ServerOld("Casa", owner = true, asked = null, late = false) { pressed += "server" } }
+        drawn.pictures("servidor-atualizando") { ServerOld("Casa", owner = true, asked = 202, late = false) {} }
+        drawn.pictures("servidor-de-outra-pessoa") { ServerOld(null, owner = false, asked = null, late = false) {} }
+        drawn.shown = { ServerOld("Casa", owner = true, asked = 409, late = false) { pressed += "server" } }
         compose.onNodeWithText(PtWords.app_version_serverBusy).assertExists()
         press(PtWords.app_version_updateServer)
         compose.runOnIdle { assertEquals(listOf("server"), pressed) }

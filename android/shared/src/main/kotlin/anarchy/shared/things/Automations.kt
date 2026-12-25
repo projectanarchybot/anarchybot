@@ -32,6 +32,28 @@ val EVENT_FIELDS =
         "event_changed" to listOf("calendar"),
         "call" to emptyList(),
         "telegram" to emptyList(),
+        "page_changed" to listOf("watch"),
+        "price_under" to listOf("watch", "under"),
+        "spent_over" to listOf("over"),
+        "meeting_ended" to emptyList(),
+        "place" to listOf("place", "moved"),
+    )
+
+/** Whether its not happening can be waited for. */
+val MISSABLE =
+    setOf(
+        "mail_arrived",
+        "file_arrived",
+        "item_made",
+        "item_done",
+        "bot_done",
+        "event_changed",
+        "call",
+        "telegram",
+        "page_changed",
+        "price_under",
+        "meeting_ended",
+        "place",
     )
 
 /** A new one, of nobody: the person says who does it. */
@@ -92,7 +114,13 @@ fun planOf(automation: Automation): JsonObject =
             putJsonObject("with") { automation.filters.forEach { (field, value) -> put(field, JsonPrimitive(value)) } }
         }
         automation.onlyIf?.let { put("onlyIf", conditionOf(it)) }
-        automation.missing?.let { put("missing", it) }
+        automation.missing?.let { missing ->
+            putJsonObject("missing") {
+                put("every", missing.every)
+                put("day", missing.day)
+                missing.hour?.let { put("hour", it) }
+            }
+        }
         automation.gather?.let { put("gather", it) }
         put("steps", stepsOf(automation.steps))
         put("ask", automation.ask)

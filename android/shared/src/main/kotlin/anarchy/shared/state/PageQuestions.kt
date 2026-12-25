@@ -2,6 +2,7 @@
 package anarchy.shared.state
 
 import anarchy.shared.contract.BotCommands
+import anarchy.shared.contract.BotPageCommands
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.PageCommands
 import anarchy.shared.contract.SettingsCommands
@@ -68,6 +69,16 @@ object PageQuestions {
 
     val persona = Question("persona", "persona", BotCommands.persona())
     val skills = Question("skills", "skills", BotCommands.skills())
+
+    val shares = Question("shares", "shares", SettingsCommands.shares())
+
+    fun trust(agentId: String) = Question("trust:$agentId", "trust", BotPageCommands.trust(agentId))
+
+    fun botPeople(agentId: String) = Question("botPeople:$agentId", "botPeople", BotPageCommands.botPeople(agentId))
+
+    fun deeds(agentId: String) = Question("deeds:$agentId", "deeds", BotPageCommands.deeds(agentId))
+
+    fun madeBy(agentId: String) = Question("madeBy:$agentId", "made", BotPageCommands.madeBy(agentId))
 
     fun retiring(agentId: String) = Question("retiring:$agentId", "retiring", BotCommands.retiring(agentId))
 }

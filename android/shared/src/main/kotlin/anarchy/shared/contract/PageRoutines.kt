@@ -84,6 +84,17 @@ data class Routine(
 data class Listed<T>(
     val list: List<T> = emptyList(),
     val public: Boolean = false,
+    /** What of the person's an automation can listen to. */
+    val watches: List<OwnThing> = emptyList(),
+    val places: List<OwnThing> = emptyList(),
+)
+
+/** A page or price being watched (`kind`), or a place the person marked. */
+@Serializable
+data class OwnThing(
+    val id: String,
+    val name: String = "",
+    val kind: String = "",
 )
 
 /** What a bot is still to come back to. Without `when`, it returns at `until`. */

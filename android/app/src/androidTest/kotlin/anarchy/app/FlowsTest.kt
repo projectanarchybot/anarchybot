@@ -14,6 +14,7 @@ import android.content.pm.ShortcutManager
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
@@ -339,7 +340,19 @@ class FlowsTest : Walking() {
         tap(tag("listen"))
         waitOnScreen("the answer was not heard") { graph.player.elapsed > 0 }
         assertNull(graph.player.failed)
+        pickingItsVoice()
         goBack()
+    }
+
+    /** The card of the voice is on the page of a bot only where the server speaks. */
+    private fun pickingItsVoice() {
+        tap(hasText("Nina") and hasClickAction())
+        await(tag("botForm"))
+        node(hasContentDescription(pages.form_hearVoice)).performScrollTo()
+        picture("bot-voz")
+        everythingIsNamed()
+        goBack()
+        await(tag("ask"))
     }
 
     /** Until some of it was recorded: finishing right away would send nothing. */
