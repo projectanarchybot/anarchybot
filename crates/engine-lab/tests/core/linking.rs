@@ -21,14 +21,14 @@ use super::{
 
 const ORIGIN: &str = "http://127.0.0.1:4317";
 
-struct Shop {
+pub(super) struct Shop {
     /// The services of the store answer while it is kept.
     _mcp: FakeMcp,
-    team: Team,
-    nina: AgentId,
+    pub(super) team: Team,
+    pub(super) nina: AgentId,
 }
 
-async fn shop() -> Result<Shop> {
+pub(super) async fn shop() -> Result<Shop> {
     let mcp = FakeMcp::start().await?;
     let address = mcp.address("marked");
     let team = Team::start_with(fake(), 4, |settings| {
@@ -224,13 +224,24 @@ async fn enter(team: &Team, server: &FakeSignIn, browser: &BrowserId) -> Result<
     let LinkOutcome::Visit { id, state, .. } = linked else {
         bail!("{linked:?}");
     };
-    let (address, nonce) = team.core.sign_in_page(&state, browser).context("no page")?;
+    allow(team, server, browser, &state).await?;
+    Ok(id)
+}
+
+/// The page of a service opened and allowed, and the way back.
+pub(super) async fn allow(
+    team: &Team,
+    server: &FakeSignIn,
+    browser: &BrowserId,
+    state: &str,
+) -> Result<()> {
+    let (address, nonce) = team.core.sign_in_page(state, browser).context("no page")?;
     let back = server.approve(&address)?;
     let returned = Returned::read(&back).context("no state")?;
     team.core
         .finish_sign_in(returned, Holder::Nonce(&nonce))
         .await?;
-    Ok(id)
+    Ok(())
 }
 
 #[tokio::test]

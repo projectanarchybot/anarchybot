@@ -1,15 +1,20 @@
 //! The card a bot puts under an answer to link a service: who gets it, what they say of it, and
 //! the conversation going on once it is linked.
 
-use anarchy_core::{Changer, Event, Holder, LinkOutcome, Returned};
-use anarchy_store::{AgentId, Autonomy, BrowserId, ConversationId, Engine, PersonId};
+use anarchy_core::{Changer, Event, LinkOutcome};
+use anarchy_store::{AgentId, BrowserId, ConversationId, Engine, PersonId};
 use anyhow::{Context, Result, bail};
-use engine_lab::{FakeMcp, FakeSignIn, Team, events_until, request};
+use engine_lab::{FakeSignIn, Team, events_until, request};
 use rusqlite::Connection;
 use tokio::sync::broadcast::Receiver;
 
 use super::{
-    ask, connectors::allowing_all, converse_and_wait, fake, guests::invited, joined, last_text,
+    ask,
+    connectors::allowing_all,
+    converse_and_wait, fake,
+    guests::invited,
+    joined, last_text,
+    linking::{allow, shop},
     until_done,
 };
 
@@ -19,32 +24,6 @@ const BY_NAME: &str = r#"tool offer_service {"words":"Todoist"}"#;
 const UNNAMED: &str = r#"tool offer_service {"words":"\u0074odoist"}"#;
 const PUT: &str = "ok: Its card";
 const REFUSED: &str = "ok: They said not now";
-
-struct House {
-    /// The services of the store answer while it is kept.
-    _mcp: FakeMcp,
-    team: Team,
-    nina: AgentId,
-}
-
-async fn house() -> Result<House> {
-    let mcp = FakeMcp::start().await?;
-    let address = mcp.address("marked");
-    let team = Team::start_with(fake(), 4, |settings| {
-        settings.store_address = Some(address);
-    })
-    .await?;
-    let nina = team
-        .agent_with("Nina", Engine::Claude, |profile| {
-            profile.autonomy = Autonomy::Act;
-        })
-        .await?;
-    Ok(House {
-        _mcp: mcp,
-        team,
-        nina,
-    })
-}
 
 /// The services with a card waiting for `person` there.
 async fn waiting(team: &Team, id: &ConversationId, person: &PersonId) -> Result<Vec<String>> {
@@ -98,8 +77,8 @@ async fn until_closed(events: &mut Receiver<Event>, id: &ConversationId) -> Resu
 
 #[tokio::test]
 async fn an_offer_accepted_ends_with_the_conversation_going_on() -> Result<()> {
-    let house = house().await?;
-    let (team, nina) = (&house.team, &house.nina);
+    let shop = shop().await?;
+    let (team, nina) = (&shop.team, &shop.nina);
     let (id, said) = asked(team, nina, BY_NAME).await?;
     assert!(said.starts_with(PUT), "{said}");
     let owner = PersonId::owner();
@@ -121,8 +100,8 @@ async fn an_offer_accepted_ends_with_the_conversation_going_on() -> Result<()> {
 
 #[tokio::test]
 async fn linked_without_the_button_the_card_goes_and_nobody_is_woken() -> Result<()> {
-    let house = house().await?;
-    let (team, nina) = (&house.team, &house.nina);
+    let shop = shop().await?;
+    let (team, nina) = (&shop.team, &shop.nina);
     let (id, _) = asked(team, nina, BY_NAME).await?;
     let mut events = team.core.watch();
     link(team, &BrowserId::random()).await?;
@@ -136,19 +115,19 @@ async fn linked_without_the_button_the_card_goes_and_nobody_is_woken() -> Result
 
 #[tokio::test]
 async fn an_answer_offers_one_service_at_most() -> Result<()> {
-    let house = house().await?;
+    let shop = shop().await?;
     let both = format!(r#"all {BY_NAME} && tool offer_service {{"words":"Notion"}}"#);
-    let (id, said) = asked(&house.team, &house.nina, &both).await?;
+    let (id, said) = asked(&shop.team, &shop.nina, &both).await?;
     assert!(said.contains("offers a service already"), "{said}");
     let owner = PersonId::owner();
-    assert_eq!(waiting(&house.team, &id, &owner).await?, ["todoist"]);
+    assert_eq!(waiting(&shop.team, &id, &owner).await?, ["todoist"]);
     Ok(())
 }
 
 #[tokio::test]
 async fn not_now_holds_in_the_conversation_and_after_two_days_everywhere() -> Result<()> {
-    let house = house().await?;
-    let (team, nina) = (&house.team, &house.nina);
+    let shop = shop().await?;
+    let (team, nina) = (&shop.team, &shop.nina);
     let owner = PersonId::owner();
     for day in 0..2 {
         let (id, said) = asked(team, nina, BY_NAME).await?;
@@ -173,8 +152,8 @@ async fn not_now_holds_in_the_conversation_and_after_two_days_everywhere() -> Re
 
 #[tokio::test]
 async fn what_a_page_asks_for_is_not_offered() -> Result<()> {
-    let house = house().await?;
-    let (team, nina) = (&house.team, &house.nina);
+    let shop = shop().await?;
+    let (team, nina) = (&shop.team, &shop.nina);
     let owner = PersonId::owner();
     // With nothing read, the same words are the person's own request.
     let (id, said) = asked(team, nina, UNNAMED).await?;
@@ -222,16 +201,8 @@ async fn a_card_stays_while_the_way_is_left_halfway_or_refused_and_goes_on_later
     let LinkOutcome::Visit { state, .. } = link(&team, &browser).await? else {
         bail!("no page to visit");
     };
-    let (address, nonce) = team
-        .core
-        .sign_in_page(&state, &browser)
-        .context("no page")?;
-    let back = server.approve(&address)?;
-    let returned = Returned::read(&back).context("no state")?;
     let mut events = team.core.watch();
-    team.core
-        .finish_sign_in(returned, Holder::Nonce(&nonce))
-        .await?;
+    allow(&team, &server, &browser, &state).await?;
     until_done(&mut events, &id, &nina).await?;
     assert_eq!(last_text(&team, &id).await?, "ok");
     assert!(waiting(&team, &id, &owner).await?.is_empty());
@@ -240,8 +211,8 @@ async fn a_card_stays_while_the_way_is_left_halfway_or_refused_and_goes_on_later
 
 #[tokio::test]
 async fn in_a_conversation_of_two_only_who_asked_has_the_card_and_a_guest_none() -> Result<()> {
-    let house = house().await?;
-    let (team, nina) = (&house.team, &house.nina);
+    let shop = shop().await?;
+    let (team, nina) = (&shop.team, &shop.nina);
     let bia = joined(team, "Bia").await?;
     let owner = PersonId::owner();
     let (id, _) = asked(team, nina, "Bom dia").await?;
@@ -275,8 +246,8 @@ async fn in_a_conversation_of_two_only_who_asked_has_the_card_and_a_guest_none()
 
 #[tokio::test]
 async fn a_guest_is_not_offered_the_tool() -> Result<()> {
-    let house = house().await?;
-    let (team, nina) = (&house.team, &house.nina);
+    let shop = shop().await?;
+    let (team, nina) = (&shop.team, &shop.nina);
     let (id, offered) = asked(team, nina, "tools").await?;
     assert!(offered.contains("offer_service"), "{offered}");
     invited(team, &id).await?;

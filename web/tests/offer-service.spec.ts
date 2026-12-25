@@ -2,7 +2,8 @@
 
 import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
-import { faultless, problemsOf } from './problems'
+import { photographed } from './photos'
+import { problemsOf } from './problems'
 import { card, dialog } from './regions'
 
 const open = async (page: Page) => {
@@ -14,19 +15,10 @@ const open = async (page: Page) => {
 const offer = (page: Page) => card(page, 'Ligar Todoist')
 const link = (page: Page) => offer(page).getByRole('button', { name: 'Ligar Todoist' })
 
-for (const [where, width, height] of [['computer', 1440, 900], ['phone', 390, 844]] as const)
-  for (const scheme of ['light', 'dark'] as const)
-    test(`the card of a service is under the answer, ${where} ${scheme}`, async ({ page }) => {
-      const problems = problemsOf(page)
-      await page.setViewportSize({ width, height })
-      await page.emulateMedia({ colorScheme: scheme })
-      await open(page)
-      await expect(offer(page)).toContainText('Depois de ligar, a conversa continua de onde parou.')
-      await page.evaluate(() => document.fonts.ready)
-      await expect(page.locator('#opening')).toHaveCount(0)
-      await page.screenshot({ path: `shots/offer-service-${where}-${scheme}.png` })
-      await faultless(page, problems)
-    })
+photographed('the card of a service is under the answer', 'offer-service', async (page) => {
+  await open(page)
+  await expect(offer(page)).toContainText('Depois de ligar, a conversa continua de onde parou.')
+})
 
 test('not now takes the card away, from the keyboard', async ({ page }) => {
   await open(page)

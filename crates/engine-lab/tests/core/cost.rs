@@ -299,7 +299,7 @@ async fn claude_code_looks_for_tools_only_when_the_server_says_so() -> Result<()
 /// that makes it grow says so by changing these numbers.
 const FIRST_REQUEST: [(&str, usize); 4] = [
     ("instructions", 895),
-    ("tools", 9113),
+    ("tools", 9550),
     ("memory", 282),
     ("day", 186),
 ];
