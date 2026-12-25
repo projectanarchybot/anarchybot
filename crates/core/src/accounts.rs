@@ -7,11 +7,7 @@ use std::{collections::HashMap, env, time::Duration};
 use anarchy_engine::{EngineError, Launch, ToolOutput, run_tool};
 use anarchy_platform::program::command_line;
 use anarchy_store::{Account, AccountId, Engine, Sealed, StoreError, Via};
-use tokio::{
-    sync::Mutex,
-    task::JoinSet,
-    time::{Instant, timeout},
-};
+use tokio::{sync::Mutex, task::JoinSet, time::Instant};
 
 use crate::{
     Core, CoreError, Event, Inner,

@@ -86,6 +86,14 @@ async fn heard(team: &Team, agent: &AgentId, what: &str) -> Result<String> {
     last_text(team, &id).await
 }
 
+/// Checks the level the bot keeps and the one its next turn is asked for.
+async fn thinks(team: &Team, agent: &AgentId, kept: Option<&str>, asked: &str) -> Result<()> {
+    assert_eq!(effort_of(team, agent).await?.as_deref(), kept);
+    let said = heard(team, agent, "effort").await?;
+    assert_eq!(said, format!("effort: {asked}"));
+    Ok(())
+}
+
 fn ids(offers: &[anarchy_core::ModelOffer], older: bool) -> Vec<&str> {
     let of = offers.iter().filter(|one| one.older == older);
     of.map(|one| one.id.as_str()).collect()
@@ -128,18 +136,15 @@ async fn a_level_is_kept_and_goes_under_with_a_model_that_lacks_it() -> Result<(
     using(&team, Engine::Claude, "One", &claude_says()).await?;
 
     put(&team, &nina, Engine::Claude, "opus", Some("max")).await?;
-    assert_eq!(effort_of(&team, &nina).await?.as_deref(), Some("max"));
-    assert_eq!(heard(&team, &nina, "effort").await?, "effort: max");
+    thinks(&team, &nina, Some("max"), "max").await?;
 
     let team = team.restart().await?;
     // Before the tool says anything, the level goes as it was kept.
-    assert_eq!(effort_of(&team, &nina).await?.as_deref(), Some("max"));
-    assert_eq!(heard(&team, &nina, "effort").await?, "effort: max");
+    thinks(&team, &nina, Some("max"), "max").await?;
     team.core.learn_models().await;
 
     put(&team, &nina, Engine::Claude, "sonnet", Some("max")).await?;
-    assert_eq!(effort_of(&team, &nina).await?.as_deref(), Some("high"));
-    assert_eq!(heard(&team, &nina, "effort").await?, "effort: high");
+    thinks(&team, &nina, Some("high"), "high").await?;
 
     // A level this program does not know goes by its own name, and above all when it goes.
     put(&team, &nina, Engine::Claude, "next", Some("turbo")).await?;
@@ -148,8 +153,7 @@ async fn a_level_is_kept_and_goes_under_with_a_model_that_lacks_it() -> Result<(
     assert_eq!(effort_of(&team, &nina).await?.as_deref(), Some("max"));
 
     put(&team, &nina, Engine::Claude, "haiku", Some("max")).await?;
-    assert_eq!(effort_of(&team, &nina).await?, None);
-    assert_eq!(heard(&team, &nina, "effort").await?, "effort: ");
+    thinks(&team, &nina, None, "").await?;
     Ok(())
 }
 
@@ -161,9 +165,8 @@ async fn a_level_the_account_no_longer_has_is_asked_as_the_one_under_it() -> Res
 
     using(&team, Engine::Claude, "Two", &claude_says_less()).await?;
 
-    assert_eq!(heard(&team, &nina, "effort").await?, "effort: high");
     // What the person chose stays, for the day the level is back.
-    assert_eq!(effort_of(&team, &nina).await?.as_deref(), Some("max"));
+    thinks(&team, &nina, Some("max"), "high").await?;
     Ok(())
 }
 
