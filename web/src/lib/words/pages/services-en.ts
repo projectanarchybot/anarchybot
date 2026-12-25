@@ -93,6 +93,7 @@ const words: ServiceWords = {
   lucid: ['Diagrams', 'Flowcharts and visual boards. Bots create and read diagrams.', 'Draw the steps of an order', 'Explain this diagram', 'Update the org chart'],
   navan: ['Business travel', 'Travel booking and expenses for teams. Bots look up and prepare; booking always waits for your yes.', 'When is my next trip?', 'Find flights to Recife on Friday', 'Which expenses still need sending?'],
   tessie: ['Your electric car', 'Follows battery, trips and charging of Tesla cars. Bots check and warn.', 'How much battery is left?', 'What did charging cost this month?', 'Where is the car?'],
+  trivago: ['Hotels and prices', 'Compares hotels and inns by place, date and price. Bots show options with the link to each.', 'Find a hotel near the beach from the 15th to the 17th', 'Which month is cheapest in Lisbon?', 'Compare three inns with breakfast'],
   hospitable: ['Short term rentals', 'Looks after bookings and messages for rented homes. Bots see arrivals and draft replies.', 'Who arrives this week?', 'Any free nights in March?', 'Write the welcome for the next guest'],
   'wellness-project': ['Training, sleep and food', 'Follows workouts, meals and sleep, with watch data. Bots help make sense of habits.', 'How did I sleep this week?', 'Record today’s lunch', 'How often did I train this month?'],
   airtable: ['Tables that become systems', 'Linked tables for stock, projects and records. Bots look up and fill in.', 'Which orders are late?', 'Add the new supplier', 'Sum up the stock'],

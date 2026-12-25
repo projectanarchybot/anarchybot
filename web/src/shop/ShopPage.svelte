@@ -14,6 +14,7 @@
   import { r } from '../ready/words'
   import SectionPage from '../SectionPage.svelte'
   import ChatBotDialog from '../settings/ChatBotDialog.svelte'
+  import { botOf } from '../settings/chats'
   import ConnectorDialog from '../settings/ConnectorDialog.svelte'
   import { SKILL_ICONS } from '../skills/drafts'
   import { keptOf, storeSkills, type StoreSkill } from '../skills/store'
@@ -32,6 +33,7 @@
   import OwnServices from './OwnServices.svelte'
   import ServiceCard from './ServiceCard.svelte'
   import ServiceDialog from './ServiceDialog.svelte'
+  import ServiceHead from './ServiceHead.svelte'
   import ServiceMark from './ServiceMark.svelte'
   import { linkOf, matches, ownOf, servicesOf, standingIn, SUBJECTS, type Service, type Standing, type Subject } from './services'
   import { s } from './words'
@@ -418,7 +420,13 @@
 {/if}
 
 {#if talking}
-  <ChatBotDialog way={talking} onclose={() => (talking = undefined)} />
+  {@const service = services.find((one) => one.key === talking)}
+  {@const bot = app.settings && botOf(app.settings.notices, talking)}
+  <ChatBotDialog way={talking} onclose={() => (talking = undefined)}>
+    {#snippet head()}
+      {#if service}<ServiceHead {service} status={bot && !bot.error ? [s.isLinked, 'text-green-ink'] : [s.official(service.name), 'text-muted']} />{/if}
+    {/snippet}
+  </ChatBotDialog>
 {/if}
 
 {#if adding}

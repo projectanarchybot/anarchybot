@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { untrack, type Snippet } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
@@ -12,8 +12,13 @@
   import { botOf, chatNames } from './chats'
 
   /** The bot of Slack or of Discord: registered once by who runs the house, then tied by each person. */
-  type Props = { way: AppChat; onclose: () => void }
-  let { way, onclose }: Props = $props()
+  type Props = {
+    way: AppChat
+    /** What the store says of it, above the rest. */
+    head?: Snippet
+    onclose: () => void
+  }
+  let { way, head, onclose }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -25,13 +30,15 @@
   )
 
   const bot = $derived(app.settings && botOf(app.settings.notices, way))
-  const primary = $derived(bot ? { label: t.close, run: onclose } : form.action)
+  /** Once it is linked there is nothing to submit: only the way out is left. */
+  const primary = $derived(bot ? undefined : form.action)
 
   const change = (question: SettingsQuestion) => asking.run(() => app.change(question))
 </script>
 
-<Dialog title={name} width={420} submitLabel={primary?.label} busy={asking.busy || form.asking.busy} {onclose} onsubmit={() => primary?.run()}>
+<Dialog title={name} width={420} submitLabel={primary?.label} cancelLabel={bot && t.close} busy={asking.busy || form.asking.busy} {onclose} onsubmit={() => primary?.run()}>
   <div class="flex flex-col gap-4">
+    {@render head?.()}
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     {#if bot}
       {#if bot.error}<Alert>{t.notices.appErrors[bot.error](name)}</Alert>{/if}

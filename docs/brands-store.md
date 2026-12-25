@@ -199,6 +199,7 @@ without a ground, put on a white one, and goes with its line here when it is tak
 | `tradingview` | TradingView | tradingview.com |
 | `transcriptapi` | TranscriptAPI | transcriptapi.com |
 | `trello` | Trello | trello.com |
+| `trivago` | trivago | App Store |
 | `truthifi` | Truthifi | truthifi.com |
 | `trypost` | TryPost | trypost.it |
 | `twilio-docs` | Twilio Docs | twilio.com |

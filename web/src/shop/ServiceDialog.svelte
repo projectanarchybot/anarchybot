@@ -19,7 +19,7 @@
   import { Registering } from './registering.svelte'
   import RegistrationFields from './RegistrationFields.svelte'
   import ServiceCard from './ServiceCard.svelte'
-  import ServiceMark from './ServiceMark.svelte'
+  import ServiceHead from './ServiceHead.svelte'
   import { partsOf, servicesOf, standingIn, standingOf, wordsOf, type Service } from './services'
   import WhoUses from './WhoUses.svelte'
   import { s } from './words'
@@ -184,13 +184,7 @@
 
 <Dialog title={service.name} width={420} submitLabel={primary?.label} {busy} {aside} onback={whole ? () => onopen(whole) : undefined} {onclose} onsubmit={() => primary?.run()}>
   <div class="flex flex-col gap-4">
-    <div class="flex items-center gap-3.5">
-      <ServiceMark {service} size={60} />
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <span class="text-15 font-medium">{words[0]}</span>
-        <span class={['text-13', status[1]]} role="status">{status[0]}</span>
-      </div>
-    </div>
+    <ServiceHead {service} {status} />
     {#if failure}<Alert>{failure}</Alert>{/if}
 
     {#if waiting}

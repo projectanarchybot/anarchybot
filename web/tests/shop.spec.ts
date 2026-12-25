@@ -173,6 +173,9 @@ test('the bot of Discord is registered and then tied with a code', async ({ page
   await discord.getByLabel('Token do bot').fill('token-de-exemplo')
   await discord.getByRole('button', { name: 'Salvar' }).click()
   await expect(discord).toContainText('K7QM4XWP')
+  await expect(discord.locator('img').first()).toHaveAttribute('src', /discord/)
+  // Nothing is left to submit, so there is one way out besides the cross.
+  await expect(discord.getByRole('button', { name: 'Cancelar' })).toHaveCount(0)
   await dialogAccessible(page)
   expect(problems).toEqual([])
 })

@@ -86,6 +86,7 @@
   {"key": "lucid", "name": "Lucid", "address": "https://mcp.lucid.app/mcp", "enters": "browser", "subject": "files", "site": "https://lucid.co", "privacy": "https://lucid.co/privacy"},
   {"key": "navan", "name": "Navan", "address": "https://mcp.navan.com/mcp", "enters": "browser", "subject": "home", "site": "https://navan.com", "privacy": "https://navan.com/privacy", "money": true},
   {"key": "tessie", "name": "Tessie", "address": "https://mcp.tessie.com", "enters": "browser", "subject": "home", "site": "https://tessie.com", "privacy": "https://www.tessie.com/privacy"},
+  {"key": "trivago", "name": "trivago", "address": "https://mcp.trivago.com/mcp", "enters": "open", "subject": "home", "site": "https://trivago.com", "privacy": "https://www.trivago.com/privacy-policy"},
   {"key": "hospitable", "name": "Hospitable", "address": "https://mcp.hospitable.com/mcp", "enters": "browser", "subject": "home", "site": "https://hospitable.com", "privacy": "https://hospitable.com/legal/privacy-policy"},
   {"key": "wellness-project", "name": "Wellness Project", "address": "https://wellnessproject.ai/api/mcp", "enters": "browser", "subject": "home", "site": "https://wellnessproject.ai", "privacy": "https://wellnessproject.ai/privacy"},
   {"key": "airtable", "name": "Airtable", "address": "https://mcp.airtable.com/mcp", "enters": "browser", "subject": "work", "site": "https://airtable.com", "privacy": "https://www.airtable.com/company/privacy"},
