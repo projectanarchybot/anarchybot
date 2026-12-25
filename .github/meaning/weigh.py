@@ -167,10 +167,8 @@ def said(total):
 
 def fused(case, floor, margin, most_added, dropped, skill_floor):
     """The words' keys and what the model adds: the best memories not there yet."""
-    things, sims = case["things"], case["sims"]
-    kinds = {key: kind for kind, key, _, _ in things}
-    lines = {key: told for _, key, _, told in things}
-    memories = sorted((key for key in sims if kinds[key] != "skill"), key=lambda key: -sims[key])
+    sims, kinds, lines = case["sims"], case["kinds"], case["lines"]
+    memories, skills = case["memories"], case["skills"]
     kept = lambda keys: [key for key in keys if kinds.get(key) == "skill" or sims.get(key, 1) >= dropped]
     best = sims[memories[0]] if memories else 0
 
@@ -188,11 +186,9 @@ def fused(case, floor, margin, most_added, dropped, skill_floor):
             adds.append(key)
             room -= size
             count += 1
-        skills = [key for key in sims if kinds[key] == "skill"]
         if skills and not any(kinds.get(key) == "skill" for key in there):
-            top = max(skills, key=lambda key: sims[key])
-            if sims[top] >= skill_floor:
-                adds.append(top)
+            if sims[skills[0]] >= skill_floor:
+                adds.append(skills[0])
         return adds
 
     with_message = kept(case["with"])
@@ -217,8 +213,14 @@ def weigh(name, cases, sets):
         if case["before"] and words_of(text) <= 4:
             text = f"{case['before']} {text}"
         query = embedder.one(text, True)
-        case["things"] = sets[case["set"]]
-        case["sims"] = {key: float(query @ vector) for key, vector in kept[case["set"]].items()}
+        things = sets[case["set"]]
+        sims = {key: float(query @ vector) for key, vector in kept[case["set"]].items()}
+        kinds = {key: kind for kind, key, _, _ in things}
+        nearest = sorted(sims, key=lambda key: -sims[key])
+        case["sims"], case["kinds"] = sims, kinds
+        case["lines"] = {key: told for _, key, _, told in things}
+        case["memories"] = [key for key in nearest if kinds[key] != "skill"]
+        case["skills"] = [key for key in nearest if kinds[key] == "skill"]
 
     seen = [case for case in cases if not case["apart"]]
     apart = [case for case in cases if case["apart"]]
@@ -234,16 +236,16 @@ def weigh(name, cases, sets):
 
     every = np.array(sorted(sim for case in seen for sim in case["sims"].values()))
     # Thresholds among the nearest of everything, where a choice changes something.
-    floors = sorted({float(np.quantile(every, q)) for q in np.linspace(0.90, 0.9995, 40)}) + [2.0]
-    drops = [-1.0] + [float(np.quantile(every, q)) for q in (0.3, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9)]
-    skill_floors = [float(np.quantile(every, q)) for q in (0.97, 0.99, 0.995, 0.999)] + [2.0]
+    floors = sorted({float(np.quantile(every, q)) for q in np.linspace(0.93, 0.999, 18)}) + [2.0]
+    drops = [-1.0] + [float(np.quantile(every, q)) for q in (0.5, 0.7, 0.8, 0.9)]
+    skill_floors = [float(np.quantile(every, q)) for q in (0.98, 0.995, 0.999)] + [2.0]
     base = score(seen, words_alone)
     bounds = {
         "no more wrong than today": base["wrong"],
         "wrong up to 1.00 a message": base["messages"],
     }
     best = {label: (None, None) for label in bounds}
-    grid = itertools.product(floors, (0.01, 0.03, 0.05, 0.1, 1.0), (1, 2, 3), drops, skill_floors)
+    grid = itertools.product(floors, (0.02, 0.05, 0.1, 1.0), (1, 2, 3), drops, skill_floors)
     for params in grid:
         total = score(seen, lambda case: fused(case, *params))
         for label, most_wrong in bounds.items():
