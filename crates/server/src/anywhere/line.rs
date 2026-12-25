@@ -4,7 +4,7 @@
 use std::{pin::pin, sync::Arc, time::Duration};
 
 use anarchy_line::{
-    ALPN, EXPORTER, Event, Identity, Limits, Line, Message, Purpose, Stream, VERSION,
+    ALPN, EXPORTER, Event, Identity, Join, Limits, Line, Message, Purpose, Stream, VERSION,
 };
 use anarchy_tools::{Http, provider};
 use anyhow::{Context, Result, bail};
@@ -296,6 +296,7 @@ impl Talk<'_> {
                 label,
                 ticket_key,
                 time,
+                ..
             }) => {
                 anywhere.welcomed(name, label, ticket_key, time)?;
             }
@@ -330,7 +331,8 @@ impl Talk<'_> {
                 self.line.say(&Message::Leave {});
             }
             Owes::Join(code) if self.joining.as_ref() != Some(&code) => {
-                self.line.say(&Message::Join { code: code.clone() });
+                let asked = Join::Code { code: code.clone() };
+                self.line.say(&Message::Join(asked));
                 self.joining = Some(code);
             }
             Owes::Join(_) => {}
@@ -351,6 +353,7 @@ impl Talk<'_> {
         };
         let reach = Message::Reach {
             house: served.direct.then(house::address).flatten(),
+            house_port: None,
             internet: served.direct.then(house::internet_address).flatten(),
         };
         if self.reach.as_ref() != Some(&reach) {

@@ -1,8 +1,16 @@
 //! What the two sides say of the line itself, in JSON.
 
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::{
+    fmt,
+    net::{Ipv4Addr, Ipv6Addr},
+};
 
 use serde::{Deserialize, Serialize};
+
+use crate::PORTS;
+
+/// How long the value of a `dns-01` challenge is written.
+const CHALLENGE_VALUE: usize = 43;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
@@ -17,17 +25,26 @@ pub enum Message {
         key: String,
         proof: String,
     },
-    /// From a home of no account: `code` is what the person compares on the site.
-    Join { code: String },
+    /// From a home of no account: what puts it in one.
+    Join(Join),
     /// Where the home can be reached without the bridge, when it can.
     Reach {
         #[serde(skip_serializing_if = "Option::is_none")]
         house: Option<Ipv4Addr>,
+        /// Where the home answers with the certificate of its name, on either address.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        house_port: Option<u16>,
         #[serde(skip_serializing_if = "Option::is_none")]
         internet: Option<Ipv6Addr>,
     },
     /// The account at the certificate authority the home asks its certificates with.
     Issuer { account: String, proof: String },
+    /// From the home: put this value at `_acme-challenge.<name>`.
+    Certify { value: String },
+    /// From the bridge: every name server of the domain gives it.
+    Certifying { value: String },
+    /// From the home: the authority looked, however it went.
+    Certified {},
     /// From the home: take me out of the account.
     Leave {},
     /// From the bridge: the home is of an account, and answers to `name`.
@@ -35,10 +52,16 @@ pub enum Message {
         name: String,
         /// What the person calls this computer on the site.
         label: String,
+        /// Where the bridge takes the visitors of the name.
+        #[serde(default = "first_port")]
+        port: u16,
         /// Checks the tickets of the visitors.
         ticket_key: String,
         /// The time there, in seconds since 1970.
         time: i64,
+        /// The e-mail of the account with its middle left out, to be shown.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
     },
     /// From the bridge: the home is of no account.
     Unlinked { time: i64 },
@@ -48,6 +71,40 @@ pub enum Message {
     Bye {},
 }
 
+fn first_port() -> u16 {
+    PORTS[0]
+}
+
+/// What a home of no account is put in one with.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Join {
+    /// What the site gave the browser of this computer, and the secret the home made for it.
+    Grant { grant: String, secret: String },
+    /// The code a terminal shows, which the person compares on the site.
+    Code { code: String },
+}
+
+/// Neither a grant, a secret nor a code is ever written to a log.
+impl fmt::Debug for Join {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str(match self {
+            Self::Grant { .. } => "Grant",
+            Self::Code { .. } => "Code",
+        })
+    }
+}
+
+/// Whether `value` is written as the digest of a `dns-01` challenge, which is all that may go in
+/// the record of a name.
+#[must_use]
+pub fn is_challenge_value(value: &str) -> bool {
+    value.len() == CHALLENGE_VALUE
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Refusal {
@@ -55,7 +112,7 @@ pub enum Refusal {
     Version,
     /// The proof of who the home is does not hold.
     Proof,
-    /// The code of joining was not confirmed in time.
+    /// What a joining was asked with is not good, or not confirmed in time.
     Expired,
     /// Too many of this home, or of this account.
     Busy,

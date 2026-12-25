@@ -210,6 +210,7 @@ mod tests {
             id: id.to_string(),
             until: 0,
             near: None,
+            sure: false,
         }
     }
 

@@ -345,3 +345,87 @@ async fn a_side_that_closes_right_after_its_goodbye_is_not_an_error() -> Result<
     told_to(&[goodbye]).await??;
     Ok(())
 }
+
+/// Another program reads these: each is written exactly as `docs/line.md` has it.
+#[test]
+fn each_message_is_written_as_the_protocol_says() -> Result<()> {
+    let text = String::from;
+    let welcome = |port, account| Message::Welcome {
+        name: text("q4x7.example.org"),
+        label: text("Home"),
+        port,
+        ticket_key: text("k"),
+        time: 1,
+        account,
+    };
+    let reach = Message::Reach {
+        house: Some([192, 168, 0, 10].into()),
+        house_port: Some(4318),
+        internet: None,
+    };
+    for (message, written) in [
+        (
+            Message::Join(Join::Grant {
+                grant: text("g"),
+                secret: text("s"),
+            }),
+            r#"{"type":"join","grant":"g","secret":"s"}"#,
+        ),
+        (
+            Message::Join(Join::Code {
+                code: text("KD74MQ"),
+            }),
+            r#"{"type":"join","code":"KD74MQ"}"#,
+        ),
+        (
+            reach,
+            r#"{"type":"reach","house":"192.168.0.10","housePort":4318}"#,
+        ),
+        (
+            Message::Certify { value: text("v") },
+            r#"{"type":"certify","value":"v"}"#,
+        ),
+        (
+            Message::Certifying { value: text("v") },
+            r#"{"type":"certifying","value":"v"}"#,
+        ),
+        (Message::Certified {}, r#"{"type":"certified"}"#),
+        (Message::Leave {}, r#"{"type":"leave"}"#),
+        (
+            welcome(4443, Some(text("m…@exemplo.com"))),
+            r#"{"type":"welcome","name":"q4x7.example.org","label":"Home","port":4443,"ticketKey":"k","time":1,"account":"m…@exemplo.com"}"#,
+        ),
+    ] {
+        assert_eq!(serde_json::to_string(&message)?, written);
+        assert_eq!(serde_json::from_str::<Message>(written)?, message);
+    }
+    // A bridge that says no port is at the first one.
+    let short =
+        r#"{"type":"welcome","name":"q4x7.example.org","label":"Home","ticketKey":"k","time":1}"#;
+    assert_eq!(serde_json::from_str::<Message>(short)?, welcome(443, None));
+    Ok(())
+}
+
+#[test]
+fn what_joins_an_account_never_shows_in_a_log() {
+    let grant = Message::Join(Join::Grant {
+        grant: "the-grant".to_owned(),
+        secret: "the-secret".to_owned(),
+    });
+    let code = Message::Join(Join::Code {
+        code: "KD74MQ".to_owned(),
+    });
+
+    let shown = format!("{grant:?} {code:?}");
+
+    assert_eq!(shown, "Join(Grant) Join(Code)");
+}
+
+#[test]
+fn only_the_digest_of_a_challenge_goes_in_a_record() {
+    let digest = "a-_Z".repeat(10) + "abc";
+    assert!(is_challenge_value(&digest));
+    for other in ["", "abc", &"a".repeat(42), &"a".repeat(44), &"=".repeat(43)] {
+        assert!(!is_challenge_value(other), "{other}");
+    }
+}

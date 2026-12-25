@@ -5,7 +5,7 @@ use std::io;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ring::{
-    digest::{SHA256, digest},
+    digest::{Digest, SHA256, digest},
     rand::SystemRandom,
     signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey},
 };
@@ -18,7 +18,10 @@ pub enum Purpose {
     Hello,
     /// Of the account at the certificate authority.
     Issuer,
+    /// Of what brings a visitor to the door of a home.
     Ticket,
+    /// Of the person having typed the password of the account again.
+    Confirm,
 }
 
 impl Purpose {
@@ -27,6 +30,7 @@ impl Purpose {
             Self::Hello => b"anarchy-line hello\n",
             Self::Issuer => b"anarchy-line issuer\n",
             Self::Ticket => b"anarchy-line ticket\n",
+            Self::Confirm => b"anarchy-line confirm\n",
         };
         [name, what].concat()
     }
@@ -36,14 +40,25 @@ impl Purpose {
 /// that has it.
 const MARK: usize = 12;
 
+/// The digest of what is written in base64url, the form both keys and secrets travel in.
+fn hashed(written: &str) -> Option<Digest> {
+    let bytes = URL_SAFE_NO_PAD.decode(written).ok()?;
+    Some(digest(&SHA256, &bytes))
+}
+
 /// The short mark of a public key, which the link that joins an account carries. Whoever links a
 /// code of joining does it only to the key of this mark, so that a bridge cannot put another
 /// computer in its place. `None` when `key` is not written as one.
 #[must_use]
 pub fn mark(key: &str) -> Option<String> {
-    let key = URL_SAFE_NO_PAD.decode(key).ok()?;
-    let digest = digest(&SHA256, &key);
-    Some(URL_SAFE_NO_PAD.encode(digest.as_ref().get(..MARK)?))
+    Some(URL_SAFE_NO_PAD.encode(hashed(key)?.as_ref().get(..MARK)?))
+}
+
+/// What a page shows the site of a secret it keeps: only who holds the secret itself can show it
+/// later. `None` when `secret` is not written as bytes.
+#[must_use]
+pub fn challenge(secret: &str) -> Option<String> {
+    Some(URL_SAFE_NO_PAD.encode(hashed(secret)?))
 }
 
 pub struct Identity(Ed25519KeyPair);
@@ -110,6 +125,8 @@ mod tests {
         assert!(verify(&same, Purpose::Hello, b"session", &signed));
         assert!(!verify(&same, Purpose::Hello, b"another", &signed));
         assert!(!verify(&same, Purpose::Issuer, b"session", &signed));
+        let ticket = identity.sign(Purpose::Ticket, b"session");
+        assert!(!verify(&same, Purpose::Confirm, b"session", &ticket));
         let another = Identity::make()?.0.public();
         assert!(!verify(&another, Purpose::Hello, b"session", &signed));
         assert!(!verify("not a key", Purpose::Hello, b"session", &signed));
@@ -129,6 +146,12 @@ mod tests {
         // SHA-256 of thirty-two zero bytes, so that another language can check its own.
         let zeros = "A".repeat(43);
         assert_eq!(mark(&zeros).as_deref(), Some("Zmh6rfhivXdsj8GL"));
+        // The same digest whole, of the bytes and not of how they are written.
+        assert_eq!(
+            challenge(&zeros).as_deref(),
+            Some("Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU")
+        );
+        assert_eq!(challenge("not written so"), None);
         Ok(())
     }
 }

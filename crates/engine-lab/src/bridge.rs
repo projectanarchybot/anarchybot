@@ -13,8 +13,8 @@ use std::{
 };
 
 use anarchy_line::{
-    ALPN, EXPORTER, Event, Identity, Limits, Line, Message, Purpose, Refusal, Ticket, VERSION,
-    mark, verify,
+    ALPN, EXPORTER, Event, Identity, Join, Limits, Line, Message, PORTS, Purpose, Refusal, Ticket,
+    VERSION, mark, verify,
 };
 use anarchy_tools::provider;
 use anyhow::{Context, Result, bail, ensure};
@@ -96,8 +96,10 @@ impl Shared {
         Message::Welcome {
             name: lie.clone().unwrap_or(name),
             label: home.label.clone(),
+            port: PORTS[0],
             ticket_key: self.tickets.public(),
             time: self.time(),
+            account: None,
         }
     }
 
@@ -278,6 +280,7 @@ impl Bridge {
             id: number.to_string(),
             until,
             near: Some("Fortaleza".to_owned()),
+            sure: false,
         };
         Ok(ticket.sign(&self.shared.tickets))
     }
@@ -456,7 +459,7 @@ async fn hear(
             .unwrap_or_else(PoisonError::into_inner)
             .push((key.clone(), message.clone()));
         match message {
-            Message::Join { code } => {
+            Message::Join(Join::Code { code }) => {
                 shared.homes().entry(key.clone()).or_default().code = Some(code);
             }
             Message::Leave {} => {
