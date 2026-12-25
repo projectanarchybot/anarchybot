@@ -984,6 +984,7 @@ impl<'a> Draft<'a> {
             each_time,
             cost,
             proof: asks_a_proof(call),
+            explained: Vec::new(),
         };
         let id = approval.id.clone();
         inner.calls.weigh(&id, call);

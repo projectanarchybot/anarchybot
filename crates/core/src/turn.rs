@@ -150,6 +150,11 @@ pub(crate) struct Draft<'a> {
 }
 
 impl<'a> Draft<'a> {
+    /// Notes that the engine keeps this answer on disk in the record `session`.
+    pub(crate) fn kept_on_disk(&self, engine: Engine, session: &str) {
+        self.inner.store.note_record(self.turn.id, engine, session);
+    }
+
     /// Where the agent of this answer works.
     pub(crate) fn folder(&self) -> &'a Path {
         Path::new(&self.turn.folder)
@@ -711,6 +716,8 @@ impl Inner {
         let finished = self.store.finish_turn(turn.id, engine, end).await;
         self.signals.lock().await.remove(&turn.id);
         self.ended.send_replace(());
+        // What it wrote of words taken away meanwhile goes now that it wrote it.
+        self.delete_later();
         if let Ok(true) = finished {
             // Deleted while it ran: the process given back for the next turn has none to wait for.
             drop(order);

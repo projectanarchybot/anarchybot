@@ -48,6 +48,8 @@ mod items;
 mod jump;
 #[path = "server/memory.rs"]
 mod memory;
+#[path = "server/mending.rs"]
+mod mending;
 #[path = "server/moving.rs"]
 mod moving;
 #[path = "server/notices.rs"]

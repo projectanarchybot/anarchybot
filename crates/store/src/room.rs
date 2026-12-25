@@ -84,7 +84,7 @@ fn told_of(
 }
 
 fn files_of(connection: &Connection, conversation_id: &ConversationId) -> rusqlite::Result<u32> {
-    let sql = "SELECT kind, bytes, pages FROM attachments WHERE conversation_id = ?1";
+    let sql = "SELECT kind, bytes, pages FROM attachments WHERE conversation_id = ?1 AND NOT taken";
     let mut query = connection.prepare_cached(sql)?;
     let mut rows = query.query([conversation_id])?;
     let mut tokens = 0_u32;

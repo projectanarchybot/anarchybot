@@ -43,7 +43,9 @@ mod deeds;
 mod documents;
 mod elsewhere;
 mod engine_versions;
+mod erasing;
 mod error;
+mod explaining;
 mod facts;
 mod family_notes;
 mod files;
@@ -58,6 +60,7 @@ mod health;
 mod hidden_words;
 mod items;
 mod kept_servers;
+mod leaving;
 mod limits;
 mod line;
 mod listening;
@@ -67,6 +70,7 @@ mod long;
 mod mail;
 mod meetings;
 mod memory;
+mod mending;
 mod model_changes;
 mod moments;
 mod moving;
@@ -112,6 +116,7 @@ mod teams;
 mod tidying;
 mod together;
 mod transcript;
+mod transcripts;
 mod trust;
 mod turns;
 mod types;
@@ -169,14 +174,16 @@ pub use clashes::ClashLook;
 pub use connector_use::ConnectorUse;
 pub use connectors::Connector;
 pub use contacts::{About, Muted, MutedKind, Shelved};
-pub use conversations::{Removed, Sent};
+pub use conversations::{LONGEST_TITLE, Removed, Sent, title_of};
 pub use conversing::{Picked, Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed, UseKind};
 pub use day::{Around, DayKept};
 pub use deeds::{Back, Deed, DeedDone};
 pub use documents::{Document, DocumentFound};
 pub use elsewhere::{Elsewhere, PlaceKind};
 pub use engine_versions::EngineVersion;
+pub use erasing::Erased;
 pub use error::StoreError;
+pub use explaining::MOST_EXPLAINED;
 pub use facts::{Fact, Former, PIN_ROOM};
 pub use family_notes::FamilyNote;
 pub use files::{make_folder, open_to_agents};
@@ -204,6 +211,7 @@ pub use items::{
     MoneyMonth, Period, Progress, Repeat, Sight, Subscriptions, Undo, Undone,
 };
 pub use kept_servers::KeptServer;
+pub use leaving::{Leaving, LeavingOne, Swept};
 pub use limits::{LimitChoices, Spare, Spent};
 pub use listening::Hearable;
 pub use live_pages::{
@@ -218,6 +226,7 @@ pub use meetings::{
     TopicEdit, TopicState,
 };
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
+pub use mending::Mended;
 pub use model_changes::ModelChange;
 pub use moments::moments_folder;
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
@@ -267,6 +276,7 @@ pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdraw
 pub use teams::{Linked, NewTeam, Team};
 pub use tidying::{Finding, Matched, NewFinding, Sentence, Side, TidyEvery, Verdict};
 pub use transcript::Written;
+pub use transcripts::EngineRecord;
 pub use trust::{Area, Level, Reach, Rule, Trust};
 pub use turns::{ASK_AFTER_MS, Next};
 pub use types::{
@@ -285,7 +295,7 @@ pub use types::{
     Scene, SecretId, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon,
     SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus,
     Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult,
-    TurnState, Usage, Voice, WaitId, Why,
+    TurnState, Usage, Versions, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

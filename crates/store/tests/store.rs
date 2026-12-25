@@ -670,6 +670,7 @@ impl Fixture {
             expires_at,
             answer: None,
             by: None,
+            explained: Vec::new(),
             each_time: false,
             cost: None,
             proof: false,

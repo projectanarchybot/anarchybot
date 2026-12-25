@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     AgentId, ConversationId, MessageId, NewMessage, PersonId, Sent, Store, StoreError,
     conversations::{self, is_removed},
+    mending,
 };
 
 /// Quotes one message may carry, and how long each piece may be.
@@ -546,6 +547,7 @@ pub(crate) fn with_asides(
             "\n\n[Marked with {sign} what {who} wrote: \"{said}\". It asks for nothing.]"
         ));
     }
+    mending::done_before(connection, seq, text)?;
     let sql = "SELECT c.title, t.text FROM trips t JOIN conversations c ON c.id = t.child
         WHERE t.told = ?1 ORDER BY t.id";
     let mut query = connection.prepare_cached(sql)?;

@@ -204,6 +204,13 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveAttachment { .. }
         | Command::RemoveCalendar { .. }
         | Command::RemoveConversation { .. }
+        | Command::Mend { .. }
+        | Command::ShowVersion { .. }
+        | Command::Erase { .. }
+        | Command::Explain { .. }
+        | Command::Leaving
+        | Command::LeaveOld { .. }
+        | Command::KeepOld { .. }
         | Command::RemoveFolder { .. }
         | Command::RemoveGroup { .. }
         | Command::RemoveMailAccount { .. }
@@ -379,6 +386,7 @@ pub(crate) fn is_answer(command: &Command) -> bool {
     matches!(
         command,
         Command::Answer { .. }
+            | Command::Explain { .. }
             | Command::Call(CallCommand::CardShown { .. })
             | Command::WriteSignIn { .. }
             | Command::WritePayment { .. }
@@ -437,7 +445,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 398);
+        assert_eq!(kinds.len(), 405);
         Ok(())
     }
 }

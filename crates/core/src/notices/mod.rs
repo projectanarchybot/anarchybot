@@ -111,6 +111,8 @@ pub(crate) enum Happened {
     Away {
         conversation_id: Option<ConversationId>,
     },
+    /// Conversations of a person leave in seven days.
+    Leaving { person: PersonId, count: u32 },
     /// A turn cost this much, in dollars.
     Spent(f64),
     /// The disk of the server is nearly full.
@@ -168,6 +170,8 @@ enum Kind {
     Flow(FlowNews),
     GaveUp(FailureKind),
     Away,
+    /// How many conversations leave soon.
+    Leaving(u32),
     NearLimit,
     LimitReached,
     DiskFilling,
@@ -204,7 +208,7 @@ impl Kind {
             | Self::MemoryFilling(_)
             | Self::CameBack { .. }
             | Self::ToolKept => kinds.limit,
-            Self::Reminder => kinds.reminders,
+            Self::Reminder | Self::Leaving(_) => kinds.reminders,
             // Each of them was wanted when it was held, and a call by who marked it.
             Self::Held(_) | Self::Calling => true,
         }
@@ -330,6 +334,7 @@ impl Notice {
                 ("automations".to_owned(), "#/automacoes".to_owned())
             }
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
+            (None, Kind::Leaving(_)) => ("leaving".to_owned(), "#/configuracoes/backup".to_owned()),
             (None, Kind::Calling) => ("calling".to_owned(), "#/".to_owned()),
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::MemoryFilling(_)) => ("memory".to_owned(), "#/configuracoes".to_owned()),
@@ -603,6 +608,10 @@ impl Inner {
             } => Notice {
                 conversation_id: Some(conversation_id),
                 ..Notice::of(Kind::GaveUp(failure), name)
+            },
+            Happened::Leaving { person, count } => Notice {
+                person: Some(person),
+                ..Notice::of(Kind::Leaving(count), PROGRAM)
             },
             Happened::Away { conversation_id } => Notice {
                 conversation_id,
@@ -986,6 +995,10 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::Flow(news) => words.flow[news as usize],
         Kind::GaveUp(failure) => words.gave_up_over(failure),
         Kind::Away => words.away,
+        Kind::Leaving(count) => {
+            let said = words.leaving[usize::from(count != 1)];
+            return format!("{count} {said}");
+        }
         Kind::NearLimit => words.near_limit,
         Kind::LimitReached => words.limit_reached,
         Kind::DiskFilling => words.disk_filling,

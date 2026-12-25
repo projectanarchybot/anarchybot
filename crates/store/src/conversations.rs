@@ -10,9 +10,44 @@ use crate::{
     access::{owner_of_new, seen},
     approvals, attachments, board, conversing,
     items::json,
-    long, steps, team,
+    long, steps, team, transcripts,
     turns::enqueue,
 };
+
+/// How long the title a conversation takes from its first message may be.
+pub const LONGEST_TITLE: usize = 120;
+
+/// The title a conversation takes from a message.
+#[must_use]
+pub fn title_of(text: &str) -> String {
+    let line = text.trim().lines().next().unwrap_or_default();
+    line.chars().take(LONGEST_TITLE).collect()
+}
+
+/// A title that came from what is no longer there gives way to one from what is. `seq` is where
+/// it was.
+pub(crate) fn retitle(
+    connection: &Connection,
+    conversation: &ConversationId,
+    seq: i64,
+) -> rusqlite::Result<()> {
+    // Only what was taken away from the beginning gave the title.
+    let sql = "SELECT EXISTS (SELECT 1 FROM messages
+        WHERE conversation_id = ?1 AND seq < ?2 AND agent_id IS NULL)";
+    if connection.query_row(sql, params![conversation, seq], |row| row.get(0))? {
+        return Ok(());
+    }
+    let sql = "SELECT text FROM messages WHERE conversation_id = ?1 AND text <> ''
+        ORDER BY agent_id IS NOT NULL, seq LIMIT 1";
+    let first: Option<String> = connection
+        .query_row(sql, [conversation], |row| row.get(0))
+        .optional()?;
+    let sql = "UPDATE conversations SET title = ?2, titled = 0
+        WHERE id = ?1 AND titled <> 1 AND title <> ''";
+    let title = title_of(&first.unwrap_or_default());
+    connection.execute(sql, params![conversation, title])?;
+    Ok(())
+}
 
 /// How much of the last message a summary carries.
 const PREVIEW_CHARS: u32 = 160;
@@ -290,7 +325,11 @@ impl Store {
                     (SELECT json_object('waited', x.waited_ms, 'opened', x.opened_ms, 'thought',
                             x.thought_ms, 'tools', x.tools_ms, 'wrote', x.wrote_ms)
                         FROM turns x WHERE x.answer = m.seq AND x.waited_ms IS NOT NULL),
-                    m.form
+                    m.form,
+                    (SELECT json_object('at', (SELECT count(*) FROM versions o
+                                WHERE o.root = v.root AND o.message <= v.message),
+                            'of', (SELECT count(*) FROM versions o WHERE o.root = v.root))
+                        FROM versions v WHERE v.message = m.seq)
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -339,6 +378,7 @@ impl Store {
                     news: row.get::<_, Option<News>>(18)?.map(Box::new),
                     spent: spent(row, 23)?,
                     form: json(row, 24)?,
+                    versions: json(row, 25)?,
                 });
             }
             messages.reverse();
@@ -792,8 +832,14 @@ pub(crate) fn remove(
         .prepare_cached(sql)?
         .query_map(params![id, Engine::Claude], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
+    transcripts::gone(connection, id, None)?;
     // Messages take their steps and requests with them.
     for sql in [
+        // The versions that were not on the screen go first.
+        "DELETE FROM trips WHERE parent IN (SELECT id FROM conversations WHERE shadow_of = ?1)",
+        "DELETE FROM messages WHERE conversation_id IN
+                    (SELECT id FROM conversations WHERE shadow_of = ?1)",
+        "DELETE FROM conversations WHERE shadow_of = ?1",
         "DELETE FROM handoffs WHERE turn IN
                     (SELECT id FROM turns WHERE conversation_id = ?1)",
         "DELETE FROM turns WHERE conversation_id = ?1 AND state IN ('queued', 'limit', 'paused')",

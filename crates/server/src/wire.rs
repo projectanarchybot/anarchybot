@@ -21,14 +21,14 @@ use anarchy_store::{
     ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, ExampleId, Fact,
     FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion,
     FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item,
-    ItemChange, ItemId, KeptServer, KindCount, Language, Linked, ListChange, LivePage, LivePageId,
-    LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, MarkedPlace, Meeting,
-    MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode,
-    ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
-    NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId, PageVersion,
-    PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId, Profile,
-    ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine,
-    RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, Shape, Share, ShelfChange,
+    ItemChange, ItemId, KeptServer, KindCount, Language, Leaving, Linked, ListChange, LivePage,
+    LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
+    MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
+    MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId,
+    Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId,
+    Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, Shape, Share, ShelfChange,
     ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding,
     SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork,
     TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
@@ -212,6 +212,38 @@ pub(crate) enum Command {
         title: String,
     },
     RemoveConversation {
+        conversation_id: ConversationId,
+    },
+    /// The person's last message, mended and sent again. What was said before is kept aside,
+    /// where no bot reads it.
+    Mend {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        message: Written,
+    },
+    /// Shows the version `version`, from 1, of a message the person mended.
+    ShowVersion {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        version: u32,
+    },
+    /// Takes away a message, or one file of it, with what was answered. There is no going back.
+    Erase {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        attachment_id: Option<AttachmentId>,
+    },
+    /// The bot says again, in other words, what a request that waits asks.
+    Explain {
+        approval_id: ApprovalId,
+    },
+    /// Which of the person's conversations leave by themselves, and when.
+    Leaving,
+    LeaveOld {
+        /// Absent keeps every one.
+        months: Option<u32>,
+    },
+    KeepOld {
         conversation_id: ConversationId,
     },
     Stop {
@@ -1753,6 +1785,7 @@ pub(crate) enum Payload {
     Code(String),
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
+    Leaving(Leaving),
     Home(Home),
     ReadyBots(&'static [ReadyBot]),
     ReadyTeams(&'static [ReadyTeam]),
@@ -2970,6 +3003,8 @@ impl Change {
             | Event::Connectors
             | Event::Tables
             | Event::Arranged { .. }
+            // The hub has the conversation read anew, which is no change of it.
+            | Event::Rewritten { .. }
             | Event::Background { .. }
             | Event::Phone { .. }
             | Event::Appearance { .. } => return None,

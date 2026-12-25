@@ -12,8 +12,8 @@ use anarchy_core::{
     READY_SERVICES, READY_TEAMS, Request, Secret, Who,
 };
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId, FlowId,
-    ItemFilter, LongView, May, Message, MessageId, Month, Move, Named, NoticeWay, Profile,
+    AgentId, ApprovalId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId,
+    FlowId, ItemFilter, LongView, May, Message, MessageId, Month, Move, Named, NoticeWay, Profile,
     ProjectId, ProposalAnswer, ProposalId, ProviderId, PushSubscription, Role, RoutineId, Sign,
     Skill, StoreError,
 };
@@ -502,6 +502,7 @@ impl Session {
                 conversation_id,
                 text,
             }) => return self.ask_apart(request, id, conversation_id, text),
+            Command::Explain { approval_id } => return self.explain_request(request, approval_id),
             Command::Inside(command) => self.inside(command).await,
             command => self.act(command).await,
         };
@@ -623,6 +624,16 @@ impl Session {
         self.later(request, |app, who| async move {
             let joined = app.core.join_skills(who.person, id).await;
             joined.map(Payload::JoinedSkill)
+        });
+    }
+
+    /// Asked of a model, which takes as long as an answer does.
+    fn explain_request(&self, request: u64, approval_id: ApprovalId) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
+            let done = app.core.explain(approval_id).await;
+            sender.send(reply(request, done.map(|()| None)));
         });
     }
 
@@ -820,6 +831,46 @@ impl Session {
             Command::SetLinkCards { on } => core.set_link_cards(on).await?,
             Command::RemoveConversation { conversation_id } => {
                 core.remove_conversation(conversation_id).await?;
+            }
+            Command::Mend {
+                conversation_id,
+                message_id,
+                message,
+            } => {
+                core.spoke_from(conversation_id.clone(), Some(self.who.browser.clone()));
+                core.mend(conversation_id, message_id, self.said(message))
+                    .await?;
+            }
+            Command::ShowVersion {
+                conversation_id,
+                message_id,
+                version,
+            } => {
+                let person = self.who.person.clone();
+                core.show_version(conversation_id, message_id, version, person)
+                    .await?;
+            }
+            Command::Erase {
+                conversation_id,
+                message_id,
+                attachment_id,
+            } => {
+                let person = self.who.person.clone();
+                core.erase(conversation_id, message_id, attachment_id, person)
+                    .await?;
+            }
+            Command::Leaving => {
+                let leaving = core.leaving(self.who.person.clone()).await?;
+                return Ok(Some(Payload::Leaving(leaving)));
+            }
+            Command::LeaveOld { months } => {
+                let leaving = core.leave_old(self.who.person.clone(), months).await?;
+                return Ok(Some(Payload::Leaving(leaving)));
+            }
+            Command::KeepOld { conversation_id } => {
+                let person = self.who.person.clone();
+                let leaving = core.keep_old(person, conversation_id).await?;
+                return Ok(Some(Payload::Leaving(leaving)));
             }
             Command::Handoffs { since } => {
                 return Ok(Some(Payload::Handoffs(

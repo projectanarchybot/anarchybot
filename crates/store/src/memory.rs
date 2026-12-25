@@ -63,6 +63,9 @@ pub struct MemoryPage {
     pub at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conversation: Option<Source>,
+    /// It came from something the person took away since.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub source_taken: bool,
     /// The pages that mention it.
     pub mentions: Vec<PageName>,
 }
@@ -438,7 +441,7 @@ fn select_page(
 ) -> rusqlite::Result<Option<MemoryPage>> {
     let sql = format!(
         "SELECT p.id, p.folder, p.title, p.text, p.version, p.agent_id, p.changed_at,
-            c.id, c.title, p.owner
+            c.id, c.title, p.owner, p.source_taken
         FROM memory_pages p LEFT JOIN conversations c ON c.id = p.conversation_id
         WHERE p.project_id = ?1 AND {filter}"
     );
@@ -487,6 +490,7 @@ fn read_page(row: &Row<'_>) -> rusqlite::Result<MemoryPage> {
             }),
             None => None,
         },
+        source_taken: row.get(10)?,
         mentions: Vec::new(),
     })
 }

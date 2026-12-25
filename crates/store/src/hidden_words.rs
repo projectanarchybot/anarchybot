@@ -134,6 +134,11 @@ impl Mask {
         for quote in &mut message.quotes {
             self.hide(&mut quote.piece);
         }
+        if let Some(approval) = &mut message.approval {
+            for said in &mut approval.explained {
+                self.hide(said);
+            }
+        }
     }
 
     /// What the person wrote stays as it is: a bot is only kept from the words of the others.

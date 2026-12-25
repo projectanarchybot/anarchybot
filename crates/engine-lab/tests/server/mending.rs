@@ -1,0 +1,165 @@
+//! Mending and taking away what was said, with two screens on the same conversation, a restart
+//! in the middle and a long conversation.
+
+use std::time::Instant;
+
+use rusqlite::{Connection, params};
+
+use super::*;
+
+/// How long mending the last message of a long conversation may take.
+const MENDED_WITHIN: Duration = Duration::from_millis(100);
+
+fn mend(id: &str, message: &str, text: &str) -> Value {
+    json!({"type": "mend", "conversationId": id, "messageId": message, "message": written(text)})
+}
+
+fn says(view: &View, asked: &str, answer: &str) -> bool {
+    view.is_whole(2) && view.messages[0].1 == asked && view.messages[1].1 == answer
+}
+
+/// Follows a conversation until the mended words are all there, refusing any frame that still
+/// carries `gone`.
+async fn read_without(tab: &mut Tab, id: &str, view: &mut View, gone: &str) -> Result<()> {
+    while !says(view, "echo margarida", "margarida") {
+        let frame = tab.next().await?;
+        ensure!(!frame.to_string().contains(gone), "{frame}");
+        view.take(id, &frame);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn every_screen_gets_the_mended_words_and_none_the_ones_that_left() -> Result<()> {
+    let running = Running::start().await?;
+    let mut here = running.tab().await?;
+    let nina = here.new_agent("Nina").await?;
+    let id = new_id();
+    let mut view = View::default();
+    here.converse(&id, &mut view, create(&id, &nina, "echo girassol"), 2)
+        .await?;
+    let mut there = running.tab().await?;
+    let mut other = View::default();
+    let open = json!({"type": "open", "conversationId": id});
+    there.converse(&id, &mut other, open, 2).await?;
+    // A screen that was away comes back with what it had seen before the change.
+    let away = here.start_again(&[&id]);
+
+    let of = view.messages[0].0.clone();
+    view.take_all(&id, &here.done(mend(&id, &of, "echo margarida")).await?);
+    here.whole(&id, &mut view, 2).await?;
+    there
+        .read_until(&id, &mut other, |view| {
+            says(view, "echo margarida", "margarida")
+        })
+        .await?;
+    let mut back = running.tab_with(away).await?;
+    let mut again = View::default();
+    read_without(&mut back, &id, &mut again, "girassol").await?;
+
+    // Nor is it in what is told of the conversation from now on.
+    let mut new = running.tab().await?;
+    let mut fresh = View::default();
+    new.say(json!({"type": "open", "conversationId": id}))
+        .await?;
+    read_without(&mut new, &id, &mut fresh, "girassol").await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn versions_and_what_was_taken_away_outlast_a_restart() -> Result<()> {
+    let running = Running::start().await?;
+    let mut tab = running.tab().await?;
+    let nina = tab.new_agent("Nina").await?;
+    let id = new_id();
+    let mut view = View::default();
+    tab.converse(&id, &mut view, create(&id, &nina, "echo oi"), 2)
+        .await?;
+    tab.converse(&id, &mut view, send(&id, "echo girassol"), 4)
+        .await?;
+    let of = view.messages[2].0.clone();
+    tab.done(mend(&id, &of, "echo margarida")).await?;
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+
+    let running = Running::over(folders, PING_EVERY).await?;
+    let mut tab = running.tab().await?;
+    let mut view = View::default();
+    let open = json!({"type": "open", "conversationId": id});
+    tab.converse(&id, &mut view, open, 4).await?;
+    assert_eq!(view.messages[2].1, "echo margarida");
+    let shown = view.messages[2].0.clone();
+    let show = json!({"type": "showVersion", "conversationId": id, "messageId": shown,
+        "version": 1});
+    view.take_all(&id, &tab.done(show).await?);
+    tab.read_until(&id, &mut view, |view| {
+        view.is_whole(4) && view.messages[2].1 == "echo girassol"
+    })
+    .await?;
+
+    let erased = view.messages[2].0.clone();
+    let erase = json!({"type": "erase", "conversationId": id, "messageId": erased});
+    view.take_all(&id, &tab.done(erase).await?);
+    tab.whole(&id, &mut view, 2).await?;
+    let database = Connection::open(running.folders.root.path().join("data/anarchy.db"))?;
+    let kept: i64 = database.query_row(
+        "SELECT count(*) FROM messages
+            WHERE instr(text, 'girassol') OR instr(text, 'margarida')",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(kept, 0);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn mending_the_last_of_five_thousand_messages_is_quick() -> Result<()> {
+    let running = Running::start().await?;
+    let mut tab = running.tab().await?;
+    let nina = tab.new_agent("Nina").await?;
+    let id = new_id();
+    let mut view = View::default();
+    tab.converse(&id, &mut view, create(&id, &nina, "echo oi"), 2)
+        .await?;
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    // Half of them the person's and half answers, as a long conversation is.
+    let database = Connection::open(folders.root.path().join("data/anarchy.db"))?;
+    let filled = database.execute(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4996)
+        INSERT INTO messages (id, conversation_id, agent_id, at, text)
+        SELECT printf('00000000-0000-4000-8000-%012d', i), ?1,
+            CASE WHEN i % 2 = 0 THEN ?2 END, i, 'recado ' || i FROM n",
+        params![id, nina],
+    )?;
+    assert_eq!(filled, 4996);
+    drop(database);
+
+    let running = Running::over(folders, PING_EVERY).await?;
+    let mut tab = running.tab().await?;
+    let mut view = View::default();
+    view.take_all(&id, &tab.done(send(&id, "echo girassol")).await?);
+    let open = json!({"type": "open", "conversationId": id});
+    view.take_all(&id, &tab.done(open).await?);
+    tab.read_until(&id, &mut view, |view| {
+        view.messages.iter().all(|one| !one.2)
+            && view.messages.last().is_some_and(|one| one.1 == "girassol")
+    })
+    .await?;
+    let of = view.messages[view.messages.len() - 2].0.clone();
+
+    let started = Instant::now();
+    tab.done(mend(&id, &of, "echo margarida")).await?;
+    let took = started.elapsed();
+
+    println!("mending the last of 5,000 messages took {took:?}");
+    ensure!(took < MENDED_WITHIN, "mending took {took:?}");
+    running.server.shutdown().await;
+    Ok(())
+}
