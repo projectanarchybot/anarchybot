@@ -7,11 +7,15 @@ const offered = (page: Page) => page.getByRole('main').getByRole('button', { nam
 
 /** Removes what was just put, from the page it opened on. */
 async function remove(page: Page): Promise<void> {
+  const opened = page.url()
   // An automation keeps it in the menu of what sets it off.
   if (page.url().includes('#/automacoes/')) await page.getByRole('button', { name: 'Mais sobre Quando' }).click()
   await page.getByRole('button', { name: /^Apagar/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Apagar/ }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  // It leads back to its own list once the server answers. Led back late, the page would leave the
+  // store under the next click.
+  await expect(page).not.toHaveURL(opened)
 }
 
 test('every ready thing is read, accepted and removed', async ({ page, server }) => {
@@ -28,11 +32,8 @@ test('every ready thing is read, accepted and removed', async ({ page, server })
     read += things
 
     for (let at = 0; at < things; at++) {
-      // What was just removed may still lead back to its own list, once the server answers.
-      await expect(async () => {
-        await go(page, part)
-        await expect(offered(page)).toHaveCount(things, { timeout: 1000 })
-      }).toPass()
+      await go(page, part)
+      await expect(offered(page)).toHaveCount(things)
       await offered(page).nth(at).click()
       const dialog = page.getByRole('dialog')
       await putReady(dialog, 'Vera')
