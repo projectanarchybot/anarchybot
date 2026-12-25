@@ -72,6 +72,8 @@ export class NotingSession {
   #counted = 0
   #quiet = 0
   #loud = false
+  /** The microphone was taken away, which may be before it begins to listen. */
+  #lost = false
   /** Keeping is done in turn, so that the end waits for it. */
   #keeping: Promise<unknown> = Promise.resolve()
 
@@ -204,6 +206,12 @@ export class NotingSession {
       this.#microphone = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       })
+      this.#lost = false
+      for (const track of this.#microphone.getAudioTracks())
+        track.onended = () => {
+          this.#lost = true
+          this.pause(t.noting.stopped)
+        }
       await this.#wire()
       return true
     } catch {
@@ -240,7 +248,6 @@ export class NotingSession {
       if (this.#screen) context.createMediaStreamSource(this.#screen).connect(this.#worklet)
     }
     context.createMediaStreamSource(this.#microphone!).connect(this.#worklet!)
-    for (const track of this.#microphone!.getAudioTracks()) track.onended = () => this.pause(t.noting.stopped)
     await context.resume()
   }
 
@@ -251,6 +258,7 @@ export class NotingSession {
     this.#clock = setInterval(() => this.#tick(), EVERY_MS)
     // A call may have begun while the microphone was asked for.
     if (this.#app.call) this.pause()
+    else if (this.#lost) this.pause(t.noting.stopped)
   }
 
   #count(): void {
