@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { atDrawingHour } from './drawingDay'
 import { openConversation, Server, showCart, workspace } from './imitated'
 import { said } from './longScene'
 import { composer } from './steer'
@@ -55,6 +56,21 @@ async function metrics(page: Page) {
   return async (name: string) =>
     (await inspector.send('Performance.getMetrics')).metrics.find((one) => one.name === name)?.value ?? Number.NaN
 }
+
+/** The time of processor of every process of the browser, for what moves is put together away from the page's own thread. */
+async function processorOf(browser: Browser) {
+  const inspector = await browser.newBrowserCDPSession()
+  return async () =>
+    (await inspector.send('SystemInfo.getProcessInfo')).processInfo.reduce((sum, one) => sum + one.cpuTime, 0) * 1000
+}
+
+/** Puts these rules over the page, in the place of the ones put before. */
+const styled = (page: Page, rules: string) =>
+  page.evaluate((rules) => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(rules)
+    document.adoptedStyleSheets = [sheet]
+  }, rules)
 
 /** Follows the frames of the page from now on, and gives what the browser traced when asked. */
 async function traced(browser: Browser, page: Page) {
@@ -288,16 +304,8 @@ test('the shadows of sixty bots cost little while typing', async ({ page, browse
   // And the wave behind the person at the foot of the menu.
   await expect(page.locator('.aura')).toHaveCount(61)
 
-  // Every process of the browser, for what turns is put together away from the page's own thread.
-  const inspector = await browser.newBrowserCDPSession()
-  const processor = async () =>
-    (await inspector.send('SystemInfo.getProcessInfo')).processInfo.reduce((sum, one) => sum + one.cpuTime, 0) * 1000
-  const shadows = (shown: boolean) =>
-    page.evaluate((rules) => {
-      const sheet = new CSSStyleSheet()
-      sheet.replaceSync(rules)
-      document.adoptedStyleSheets = [sheet]
-    }, shown ? '' : '.aura { display: none }')
+  const processor = await processorOf(browser)
+  const shadows = (shown: boolean) => styled(page, shown ? '' : '.aura { display: none }')
   await composer(page).focus()
   await watchTyping(page)
 
@@ -334,15 +342,9 @@ test('the wave behind the person costs little on a still screen', async ({ page,
   await page.goto('/#/conversas')
   await server.welcome(workspace)
   await expect(page.locator('footer .aura')).toHaveCount(1)
-  const inspector = await browser.newBrowserCDPSession()
-  const processor = async () =>
-    (await inspector.send('SystemInfo.getProcessInfo')).processInfo.reduce((sum, one) => sum + one.cpuTime, 0) * 1000
+  const processor = await processorOf(browser)
   const spent = async (hidden: boolean) => {
-    await page.evaluate((rules) => {
-      const sheet = new CSSStyleSheet()
-      sheet.replaceSync(rules)
-      document.adoptedStyleSheets = [sheet]
-    }, hidden ? 'footer .aura { display: none }' : '')
+    await styled(page, hidden ? 'footer .aura { display: none }' : '')
     await painted(page)
     const before = await processor()
     await page.waitForTimeout(2000)
@@ -355,6 +357,41 @@ test('the wave behind the person costs little on a still screen', async ({ page,
     withIt.push(await spent(false))
   }
   console.log(`wave of the person, 2 s still: ${median(without).toFixed(0)} ms of processor without it, ${median(withIt).toFixed(0)} ms with it`)
+})
+
+/**
+ * With its six bots on screen and nobody touching it, a page only puts together pictures it already
+ * has: whatever moves must be left to the compositor. What it spends is told, but not judged, for it
+ * depends on the machine far more than on the page.
+ */
+test('a page at rest with six bots paints nothing', async ({ page, browser }) => {
+  test.setTimeout(60_000)
+  await atDrawingHour(page)
+  const processor = await processorOf(browser)
+  const rest = async (ms: number) => {
+    await painted(page)
+    const stop = await traced(browser, page)
+    const before = await processor()
+    await page.waitForTimeout(ms)
+    const spent = (await processor()) - before
+    const events = await stop()
+    const count = (name: string) => events.filter((one) => one.name === name).length
+    return { share: (spent / ms) * 100, paints: count('Paint'), frames: count('DrawFrame') }
+  }
+  const RESTS_MS = 6000
+  for (const address of ['/?scene=day#/', '/?scene=day#/conversas']) {
+    await page.goto(address)
+    await expect(page.locator('.aura').first()).toBeAttached()
+    // Past what opens: nothing of it is what rest costs.
+    await page.waitForTimeout(3000)
+    const { share, paints, frames } = await rest(RESTS_MS)
+    console.log(`at rest, ${address}: ${share.toFixed(0)}% of a core, ${paints} paints and ${frames} frames in ${RESTS_MS / 1000} s`)
+    // Painting at every frame would be some 360 of them: the few allowed are what else the page may redraw meanwhile.
+    expect(paints).toBeLessThan(30)
+  }
+  // The count does see a movement that has to be painted.
+  await styled(page, '.eyes { animation: glow 1s linear infinite !important } @keyframes glow { to { fill: red; stroke: red } }')
+  expect((await rest(2000)).paints).toBeGreaterThan(60)
 })
 
 /** From the first screen being ready to the whole of it seen, and the frames of the way. */
