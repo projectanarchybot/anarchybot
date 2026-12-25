@@ -82,7 +82,7 @@ internal fun BotUseCard(
         }
         if (use.audience != "chosen") return@TitledCard
         // Whoever a bot is of uses it anyway, and so does who says it of one that is nobody's.
-        val owner = use.owner ?: state.me ?: "owner"
+        val owner = use.owner ?: state.me
         state.workspace
             ?.people
             .orEmpty()
