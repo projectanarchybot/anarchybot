@@ -32,6 +32,8 @@
   /** The conversations have their lists right below, and no line of their own. */
   const rows = $derived(inView.filter((one) => one.key !== 'conversas'))
   const me = $derived(app.myName || t.owner)
+  /** E-mail, or the way to it when it is not in view. */
+  const mailEntry = $derived(marked('email', inView.map((one) => one.key)))
 </script>
 
 {#snippet letter()}
@@ -65,7 +67,7 @@
             <Icon name={one.icon} size={19} color={one.key === current ? one.color : undefined} class={one.key === current ? '' : 'text-muted'} />
             <span class="min-w-0 flex-1 truncate">{t.apps[one.key]}</span>
             {#if one.key === 'inicio' && app.requestsWaiting > 0}<Count value={app.requestsWaiting} solid />{/if}
-            {#if one.key === 'email' && app.newMail}<span class="relative size-5.5 flex-none"><NewDot /></span>{/if}
+            {#if one.key === mailEntry && app.newMail}<span class="relative size-5.5 flex-none"><NewDot /></span>{/if}
           </AppItem>
         {/each}
       </ul>

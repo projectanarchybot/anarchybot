@@ -116,6 +116,6 @@ export default defineConfig({
     rolldownOptions: { output: { codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: firstScreen() }] } } },
   },
   // The address of the app of the demo, added as the server adds the one of its preview.
-  preview: { headers: { 'Content-Security-Policy': `${contentSecurityPolicy}; frame-src http://127.0.0.1:4174` } },
+  preview: { headers: { 'Content-Security-Policy': contentSecurityPolicy.replace("frame-src 'self'", "frame-src http://127.0.0.1:4174 'self'") } },
   test: { include: ['src/**/*.test.ts'], environment: 'node', setupFiles: './src/lib/words/for-tests.ts' },
 })

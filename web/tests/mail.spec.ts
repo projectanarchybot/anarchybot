@@ -158,7 +158,7 @@ test('what was just sent is stopped and is a draft again', async ({ page }) => {
 
 test('the signature and the other address of an account are kept', async ({ page }) => {
   await atDrawingHour(page)
-  await page.goto('/?scene=life#/email/link')
+  await page.goto('/?scene=life#/email/ligar')
   await press(page, 'Assinatura e envio: Pessoal')
   const form = page.getByRole('dialog')
   await expect(form.getByLabel('Assinatura')).toHaveValue(/Marina Souza/)
@@ -213,7 +213,7 @@ for (const [theme, colorScheme] of [['claro', 'light'], ['escuro', 'dark']] as c
       await form.getByRole('button', { name: 'Enviar' }).click()
       await expect(page.getByText('Enviado para escola@exemplo.com')).toBeVisible()
       await shot('f454')
-      await page.goto('/?scene=life#/email/link')
+      await page.goto('/?scene=life#/email/ligar')
       await press(page, 'Assinatura e envio: Pessoal')
       await expect(page.getByRole('dialog')).toBeVisible()
       await shot('f457')
