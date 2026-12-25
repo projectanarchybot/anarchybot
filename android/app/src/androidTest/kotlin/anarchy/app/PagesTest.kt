@@ -5,7 +5,6 @@ package anarchy.app
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.PageCommands
-import anarchy.shared.contract.SettingsCommands
 import anarchy.shared.link.Server
 import anarchy.shared.state.newId
 import anarchy.shared.things.dollars
@@ -35,8 +34,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,7 +42,7 @@ import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class PagesTest : Walking("pages") {
-    private var invitation = ""
+    private lateinit var guest: Server
 
     /** What holding opens something on: an answer of a bot, not the top of its conversation. */
     private val held = SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
@@ -556,6 +553,8 @@ class PagesTest : Walking("pages") {
 
     /** Who was invited only to look is shown nothing of what they may not do. */
     private fun onlyLooking() {
+        // The one who comes in last, while who takes care of the server is here to invite them.
+        guest = invited("Paulo", "member")
         enterAs(invited("Carla", "viewer"))
         until("not in as one who only looks") { state?.watches == true }
         tap(hasContentDescription(words.settings))
@@ -577,7 +576,6 @@ class PagesTest : Walking("pages") {
     }
 
     private fun leaving() {
-        elsewhere { invitation = tell(SettingsCommands.invite("Carla", "member")).single()["link"]!!.jsonPrimitive.content }
         tap(hasContentDescription(words.settings))
         node(tag("leave")).performScrollTo()
         press(tag("leave"))
@@ -586,20 +584,9 @@ class PagesTest : Walking("pages") {
         await(hasText(words.enter_title))
     }
 
-    /**
-     * A member who was invited, with the session of a member: who takes care of the server has no
-     * such card. The app has no screen that takes an invitation, so the test takes it for the phone.
-     */
+    /** A member who was invited: who takes care of the server has no such card. */
     private fun comingAsAGuestOfTheHouseAndErasingTheAccount() {
-        val token = invitation.substringAfter("#invite=")
-        val asked =
-            graph
-                .door()
-                .request(address, "/session")
-                .post("""{"invite":"$token","name":"Carla"}""".toRequestBody("application/json".toMediaType()))
-                .build()
-        val cookie = OkHttpClient().newCall(asked).execute().use { it.headers("Set-Cookie").first().substringBefore(';') }
-        instrumentation.runOnMainSync { graph.enter(Server(address, cookie)) }
+        enterAs(guest)
         tap(hasText(words.apps["apps"]!!))
         tap(hasContentDescription(words.settings))
         node(tag("eraseAccount")).performScrollTo()
