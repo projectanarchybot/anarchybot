@@ -25,7 +25,8 @@ for language in pt en; do
 done
 
 # Square, 384 pixels or more: those of the round screen of the walk, in the language of the drawings.
-for picture in "$from"/watch/{inicio,resposta,pedido,compras,hoje}.png; do
+# Only the ones that show the life of a person, with the names of the listing.
+for picture in "$from"/watch/{compras,hoje}.png; do
   flat "$picture" "$to/watch/${picture##*/}"
 done
 
