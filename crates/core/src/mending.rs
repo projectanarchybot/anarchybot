@@ -49,8 +49,8 @@ impl Core {
     ///
     /// # Errors
     ///
-    /// Fails when the message is not theirs, others wrote after it, or an answer or a request is
-    /// under way.
+    /// Fails when the message is not theirs, something was said after it, or an answer or a
+    /// request is under way.
     pub async fn show_version(
         &self,
         conversation_id: ConversationId,

@@ -36,6 +36,19 @@ async fn read_without(tab: &mut Tab, id: &str, view: &mut View, gone: &str) -> R
     Ok(())
 }
 
+/// Follows a conversation until `echo word` is its last message and was answered in full. The
+/// answer may repeat more than the word, as a session is told what it missed.
+async fn answered(tab: &mut Tab, id: &str, view: &mut View, word: &str) -> Result<()> {
+    let asked = format!("echo {word}");
+    let done = |view: &View| {
+        matches!(
+            view.messages.as_slice(),
+            [.., (_, said, false), (_, told, false)] if *said == asked && told.contains(word)
+        )
+    };
+    tab.read_until(id, view, done).await
+}
+
 #[tokio::test]
 async fn every_screen_gets_the_mended_words_and_none_the_ones_that_left() -> Result<()> {
     let (team, id, mut view) = begun("echo girassol").await?;
@@ -144,23 +157,22 @@ async fn mending_the_last_of_five_thousand_messages_is_quick() -> Result<()> {
     view.take_all(&id, &tab.done(send(&id, "echo girassol")).await?);
     let open = json!({"type": "open", "conversationId": id});
     view.take_all(&id, &tab.done(open).await?);
-    // The answer may repeat what was written meanwhile, as a session is told what it missed.
-    tab.read_until(&id, &mut view, |view| {
-        matches!(
-            view.messages.as_slice(),
-            [.., (_, asked, false), (_, told, false)]
-                if asked == "echo girassol" && told.contains("girassol")
-        )
-    })
-    .await?;
-    let of = view.messages[view.messages.len() - 2].0.clone();
+    answered(&mut tab, &id, &mut view, "girassol").await?;
 
-    let started = Instant::now();
-    tab.done(mend(&id, &of, "echo margarida")).await?;
-    let took = started.elapsed();
+    // Several, so that one busy moment of the machine does not stand for how long it takes.
+    let mut took = Vec::new();
+    for word in ["margarida", "tulipa", "violeta"] {
+        let of = view.messages[view.messages.len() - 2].0.clone();
+        let started = Instant::now();
+        let frames = tab.done(mend(&id, &of, &format!("echo {word}"))).await?;
+        took.push(started.elapsed());
+        view.take_all(&id, &frames);
+        answered(&mut tab, &id, &mut view, word).await?;
+    }
+    took.sort();
 
     println!("mending the last of 5,000 messages took {took:?}");
-    ensure!(took < MENDED_WITHIN, "mending took {took:?}");
+    ensure!(took[1] < MENDED_WITHIN, "mending took {took:?}");
     running.server.shutdown().await;
     Ok(())
 }

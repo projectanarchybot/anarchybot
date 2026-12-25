@@ -61,12 +61,17 @@ test('the last message is mended where it stands, and the arrows go back to what
   expect(await server.reply('mend')).toMatchObject({ conversationId: 'c1', messageId: 'p1', message: { text: 'marca a revisão do carro para segunda' } })
   await expect(field).toHaveCount(0)
 
-  server.tell({ type: 'conversation', conversation: conversation([{ id: 'p2', at: Date.now(), text: 'marca para segunda', versions: { at: 2, of: 2 } }, answered]) })
+  const mended = { id: 'p2', at: Date.now(), text: 'marca para segunda', versions: { at: 2, of: 2 } }
+  server.tell({ type: 'conversation', conversation: conversation([mended, answered]) })
   const versions = page.getByRole('group', { name: 'Versões da mensagem' })
   await expect(versions).toContainText('2 de 2')
   await expect(versions.getByRole('button', { name: 'Próxima versão' })).toBeDisabled()
   await versions.getByRole('button', { name: 'Versão anterior' }).click()
   expect(await server.reply('showVersion')).toMatchObject({ conversationId: 'c1', messageId: 'p2', version: 1 })
+  // Once something was said after it, the arrows go and only which version it is stays.
+  server.tell({ type: 'conversation', conversation: conversation([mended, answered, { id: 'p3', at: Date.now(), text: 'obrigada' }]) })
+  await expect(versions.getByRole('button')).toHaveCount(0)
+  await expect(versions).toContainText('2 de 2')
 })
 
 test('a request that waits is taken back before the message is mended', async ({ page }) => {

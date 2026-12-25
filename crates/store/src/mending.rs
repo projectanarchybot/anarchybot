@@ -39,7 +39,7 @@ impl Store {
     ) -> Result<NewMessage, StoreError> {
         self.read(move |connection| {
             let (seq, message) = own(connection, &conversation_id, &message_id, &person)?;
-            last_and_free(connection, &conversation_id, seq, None)?;
+            last_and_free(connection, &conversation_id, seq)?;
             Ok(message)
         })
         .await
@@ -61,7 +61,7 @@ impl Store {
         let change = move |connection: &Connection| {
             let person = conversations::sender(&message);
             let (seq, old) = own(connection, &conversation_id, &of, &person)?;
-            last_and_free(connection, &conversation_id, seq, None)?;
+            last_and_free(connection, &conversation_id, seq)?;
             let root: i64 = connection.query_row(
                 "SELECT ifnull((SELECT root FROM versions WHERE message = ?1), ?1)",
                 [seq],
@@ -105,7 +105,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Fails when the message is not theirs, someone else wrote after it, an answer is being
+    /// Fails when the message is not theirs, something was said after it, an answer is being
     /// written or a request waits.
     pub async fn show_version(
         &self,
@@ -117,7 +117,7 @@ impl Store {
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let (seq, _) = own(connection, &conversation_id, &message_id, &person)?;
-            last_and_free(connection, &conversation_id, seq, Some(&person))?;
+            last_and_free(connection, &conversation_id, seq)?;
             let sql = "SELECT EXISTS (SELECT 1 FROM turns
                 WHERE conversation_id = ?1 AND state IN ('queued', 'running'))";
             if connection.query_row(sql, [&conversation_id], |row| row.get(0))? {
@@ -205,19 +205,16 @@ fn own(
     Ok((seq, message))
 }
 
-/// Nobody but `but` wrote after `seq`, nothing waits for an answer of the person, and no flow or
+/// Nothing was said after `seq`, nothing waits for an answer of the person, and no flow or
 /// meeting is going on.
 fn last_and_free(
     connection: &Connection,
     conversation_id: &ConversationId,
     seq: i64,
-    but: Option<&PersonId>,
 ) -> Result<(), StoreError> {
     let sql = "SELECT EXISTS (SELECT 1 FROM messages
-        WHERE conversation_id = ?1 AND seq > ?2 AND agent_id IS NULL
-            AND (?3 IS NULL OR routine IS NOT NULL OR automation IS NOT NULL OR app IS NOT NULL
-                OR ifnull(person_id, 'owner') <> ?3))";
-    if connection.query_row(sql, params![conversation_id, seq, but], |row| row.get(0))? {
+        WHERE conversation_id = ?1 AND seq > ?2 AND agent_id IS NULL)";
+    if connection.query_row(sql, params![conversation_id, seq], |row| row.get(0))? {
         return Err(refused("only the last message can be changed"));
     }
     let sql = "SELECT EXISTS (SELECT 1 FROM approvals a JOIN messages m ON m.seq = a.message

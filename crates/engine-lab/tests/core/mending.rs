@@ -217,6 +217,8 @@ async fn an_erased_message_is_gone_everywhere_and_the_rest_stays() -> Result<()>
         let id = converse_and_wait(&team, &nina, "echo oi").await?;
         let file = attach(&team, &id).await?;
         ask(&team, &id, &nina, "echo tulipa").await?;
+        // What it said before is taken away with it.
+        mend(&team, &id, &nina, "echo tulipa de novo").await?;
 
         let of = mine(&team, &id).await?;
         team.core
@@ -245,6 +247,7 @@ async fn one_file_goes_alone_with_the_answer_and_the_message_stays() -> Result<(
     let id = converse_and_wait(&team, &nina, "echo oi").await?;
     let file = attach(&team, &id).await?;
     ask(&team, &id, &nina, "echo veja").await?;
+    mend(&team, &id, &nina, "echo veja bem").await?;
     let opened = team.core.open(id.clone(), 50).await?;
     let Attachment { id: taken, .. } = opened.attachments.first().context("no file")?.clone();
 
@@ -253,7 +256,7 @@ async fn one_file_goes_alone_with_the_answer_and_the_message_stays() -> Result<(
         .erase(id.clone(), of, Some(taken), PersonId::owner())
         .await?;
 
-    assert_eq!(texts(&team, &id).await?, ["echo oi", "oi", "echo veja"]);
+    assert_eq!(texts(&team, &id).await?, ["echo oi", "oi", "echo veja bem"]);
     assert!(!file.exists(), "the file stayed");
     let left = team.core.open(id.clone(), 50).await?.attachments;
     assert!(left.is_empty(), "{left:?}");

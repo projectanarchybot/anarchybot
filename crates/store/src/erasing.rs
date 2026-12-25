@@ -117,7 +117,8 @@ fn erase(
             continue;
         }
         for (other, holder) in siblings(connection, head)? {
-            if other == head || !hidden.insert(holder.clone()) {
+            // The one on the screen shares the conversation with all that stays.
+            if holder == *conversation || !hidden.insert(holder.clone()) {
                 continue;
             }
             for one in messages_of(connection, &holder)? {

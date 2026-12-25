@@ -9,7 +9,7 @@
   import { wrote } from './EraseDialog.svelte'
 
   /** The arrows of a mended message, between what was said and answered before and now. */
-  let { conversation, message }: { conversation: ConversationView; message: MessageView } = $props()
+  let { conversation, message, newest }: { conversation: ConversationView; message: MessageView; newest: boolean } = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -20,9 +20,9 @@
   }
 </script>
 
-<!-- One who did not write it, or only reads, sees which version this is and no arrows. -->
+<!-- Which version this is, with no arrows for who did not write it or only reads, nor once something was said after it. -->
 <div class="flex items-center justify-end gap-1 text-13 text-muted tabular-nums" role="group" aria-label={t.said.versions}>
-  {#if app.participates && wrote(app, message)}
+  {#if newest && app.participates && wrote(app, message)}
     <IconButton icon="chevronLeft" label={t.said.older} size={44} look="muted" disabled={versions.at <= 1} onclick={() => show(versions.at - 1)} />
     <span role="status">{t.said.version(versions.at, versions.of)}</span>
     <IconButton icon={more.chevronRight} label={t.said.newer} size={44} look="muted" disabled={versions.at >= versions.of} onclick={() => show(versions.at + 1)} />

@@ -287,7 +287,7 @@
       </div>
     {/if}
     {#if message.versions && !mending}
-      {#await loadConversing() then { Versions }}<Versions {conversation} {message} />{/await}
+      {#await loadConversing() then { Versions }}<Versions {conversation} {message} {newest} />{/await}
     {/if}
     {#if files.length > 0}
       {#await loadConversing() then { SentFiles }}<SentFiles {files} />{/await}
