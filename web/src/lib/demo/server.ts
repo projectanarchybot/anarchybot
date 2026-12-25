@@ -519,6 +519,8 @@ export class DemoServer implements Connection {
       case 'setToolsInDay':
       case 'checkup':
       case 'repair':
+      case 'setAwayAddress':
+      case 'setFigures':
       case 'appKeys':
       case 'makeAppKey':
       case 'removeAppKey':

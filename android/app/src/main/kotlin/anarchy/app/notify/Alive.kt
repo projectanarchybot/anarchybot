@@ -3,17 +3,22 @@
 package anarchy.app.notify
 
 import anarchy.app.graph
+import anarchy.shared.link.LinkState
+import anarchy.shared.state.AWAY_AFTER_MS
 import anarchy.shared.state.Endings
 import anarchy.shared.state.Questions
 import anarchy.shared.state.TeamState
+import anarchy.shared.state.whenAway
 import android.app.Notification
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.IBinder
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import anarchy.shared.R as Shared
@@ -23,6 +28,7 @@ private const val ID = 1
 class Alive : Service() {
     private var letGo: (() -> Unit)? = null
     private var watching: Job? = null
+    private var missing: Job? = null
     private val endings = Endings()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -64,6 +70,10 @@ class Alive : Service() {
                         before = now
                     }
                 }
+            missing =
+                graph.scope.launch {
+                    session.state.map { it.link == LinkState.Online }.whenAway(AWAY_AFTER_MS, ::tellAway)
+                }
         }
         return START_STICKY
     }
@@ -79,6 +89,13 @@ class Alive : Service() {
         if (before != null && before.read["ahead"] == now.read["ahead"] && before.writes == now.writes) return
         if (graph.choices.notices && Deliverer.name(this) != null) return
         remindNext(this, now.things("ahead"), System.currentTimeMillis())
+    }
+
+    /** Says nothing when it is the phone that has no network. */
+    private fun tellAway() {
+        if (getSystemService(ConnectivityManager::class.java).activeNetwork == null) return
+        val words = graph.words()
+        Notices.show(this, words, Notice("away", words.app_openAway, ""))
     }
 
     /** A request that was not there, and a bot that was at work and is not. */
@@ -125,6 +142,7 @@ class Alive : Service() {
 
     override fun onDestroy() {
         watching?.cancel()
+        missing?.cancel()
         letGo?.invoke()
         letGo = null
         remindNext(this, emptyList(), 0)

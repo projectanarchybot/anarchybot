@@ -70,7 +70,7 @@ pub(crate) async fn mcp(State(app): State<Arc<App>>, headers: HeaderMap, body: B
     Json(json!({"jsonrpc": "2.0", "id": id, "result": result})).into_response()
 }
 
-fn bearer(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn bearer(headers: &HeaderMap) -> Option<&str> {
     headers
         .get(header::AUTHORIZATION)?
         .to_str()
@@ -79,7 +79,7 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
         .filter(|key| key.starts_with(KEY_PREFIX))
 }
 
-fn failed(error: &CoreError) -> Response {
+pub(crate) fn failed(error: &CoreError) -> Response {
     tracing::error!(
         error = error as &dyn std::error::Error,
         "could not answer an app"

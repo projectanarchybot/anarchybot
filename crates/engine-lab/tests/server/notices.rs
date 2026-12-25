@@ -3,14 +3,9 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use engine_lab::FakeAway;
+use engine_lab::{FakeAway, PUSH_KEYS};
 
 use super::*;
-
-/// The keys of the subscription in the example of RFC 8291.
-const P256DH: &str =
-    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
-const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 
 /// Who ties the chat.
 pub(super) const PERSON: i64 = 10;
@@ -23,7 +18,7 @@ const SETTLED: Duration = Duration::from_millis(500);
 pub(super) fn subscribe(endpoint: &str) -> Value {
     json!({
         "type": "subscribe", "endpoint": endpoint,
-        "p256dh": P256DH, "auth": AUTH, "language": "pt",
+        "p256dh": PUSH_KEYS.0, "auth": PUSH_KEYS.1, "language": "pt",
     })
 }
 

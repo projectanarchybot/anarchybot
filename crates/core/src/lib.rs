@@ -97,6 +97,7 @@ mod routines;
 mod second_look;
 mod secrets;
 mod seen;
+mod server_state;
 mod sharing;
 mod shelf;
 mod shortcuts;
@@ -206,7 +207,7 @@ pub use long::Offer;
 pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };
-pub use notices::{NoticeStatus, TelegramStatus, WhatsappStatus};
+pub use notices::{Most, NoticeStatus, TelegramStatus, WhatsappStatus};
 pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};
 pub use patience::{Patience, Retries, Summaries};

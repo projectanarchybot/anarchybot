@@ -1680,10 +1680,13 @@ export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSigne
 
 export class Refusal extends Error {
   readonly reason: Reason
+  /** What the person can tell someone who looks at the record of the server. */
+  readonly code?: string
 
-  constructor(reason: Reason, message: string = reason) {
+  constructor(reason: Reason, message: string = reason, code?: string) {
     super(message)
     this.reason = reason
+    this.code = code
   }
 }
 
@@ -1995,17 +1998,34 @@ export type PreparingQuestion =
   | { type: 'botLater' }
 
 /** The disk of the server, in bytes. `voice`: with the browsers, without what can be cleaned. */
-export type Space = { total: number; used: number; files: number; backups: number; voice: number; cleanable: number }
+/** `bots`: what the conversations, files and browser of each take, the most first. */
+export type Space = { total: number; used: number; files: number; backups: number; voice: number; cleanable: number; bots: { agentId: string; bytes: number }[] }
 
 /** `went`: how the last time asked for went, and `failed` when everything stayed as it was. */
 export type Moments = { points: { at: number; name: string }[]; earliest?: number; went?: { at: number; failed: boolean } }
 
 export type ToolsInDay = { on: boolean; tools: { engine: CliEngine; version: string; changedAt?: number; failed?: string }[] }
 
-export type CheckKind = 'backup' | 'disk' | 'database' | 'claude' | 'codex' | 'signIn' | 'apps' | 'calendars' | 'mail' | 'private'
+export type CheckKind = 'backup' | 'disk' | 'database' | 'tidy' | 'claude' | 'codex' | 'signIn' | 'apps' | 'calendars' | 'mail' | 'private'
+
+/**
+ * How the server is. `room`: what is left of the disk and all of it; `memory`: what is in use and all
+ * of it. `fall`: the last stop nobody asked for. `away`: the address that waits for signs of life.
+ */
+export type ServerHealth = {
+  since: number
+  fall?: { from: number; to: number }
+  room?: [number, number]
+  memory?: [number, number]
+  working: number
+  copyAt?: number
+  away?: string
+  unanswered: boolean
+  figures: boolean
+}
 
 /** How many things are in order, and each that is not. `days`: since the last copy. */
-export type Checkup = { ok: number; problems: { kind: CheckKind; name?: string; days?: number }[] }
+export type Checkup = { ok: number; problems: { kind: CheckKind; name?: string; days?: number }[]; server?: ServerHealth }
 
 /** Another program that may ask some bots. Without `until`, it has no end. */
 export type AppKey = { id: string; name: string; bots: string[]; until?: number }
@@ -2025,6 +2045,9 @@ type CareAnswers = {
   setToolsInDay: ToolsInDay
   checkup: Checkup
   repair: Checkup
+  setAwayAddress: Checkup
+  /** The key comes only when they were just turned on. */
+  setFigures: { key?: string; address: string }
   appKeys: { keys: AppKey[] }
   /** The one time the key is shown. */
   makeAppKey: { key: string; address: string }
@@ -2045,6 +2068,8 @@ export type CareQuestion =
   | { type: 'setToolsInDay'; on: boolean }
   | { type: 'checkup' }
   | { type: 'repair'; check: CheckKind }
+  | { type: 'setAwayAddress'; address?: string }
+  | { type: 'setFigures'; on: boolean }
   | { type: 'appKeys' }
   | { type: 'makeAppKey'; name: string; bots: string[]; until?: number }
   | { type: 'removeAppKey'; id: string }
@@ -2185,7 +2210,7 @@ export type ServerEvent =
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
 export type ServerFrame =
   | { type: 'welcome'; run: string; me?: Me; version?: string; contract?: number; least?: number }
-  | ({ type: 'reply'; request: number; error?: string; reason?: Reason } & Partial<ReplyData>)
+  | ({ type: 'reply'; request: number; error?: string; reason?: Reason; code?: string } & Partial<ReplyData>)
   | WorkspaceEvent
   | CallNews
   | Arranged

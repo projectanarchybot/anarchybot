@@ -42,6 +42,21 @@ pub enum StoreError {
     Damaged,
 }
 
+impl StoreError {
+    /// What failed, without a word of what was being kept: it may be written down and handed to
+    /// somebody.
+    #[must_use]
+    pub fn cause(&self) -> String {
+        match self {
+            Self::Files(error) => format!("files: {:?}", error.kind()),
+            Self::Sqlite(error) => format!("database: {:?}", error.sqlite_error_code()),
+            Self::NotSaved(error) => format!("not saved: {:?}", error.sqlite_error_code()),
+            Self::Damaged => "database: damaged".to_owned(),
+            _ => "database".to_owned(),
+        }
+    }
+}
+
 impl From<rusqlite::Error> for StoreError {
     fn from(error: rusqlite::Error) -> Self {
         match error.sqlite_extended_error_code() {

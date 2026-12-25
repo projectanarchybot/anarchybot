@@ -20,8 +20,32 @@ const asks: AppAsk[] = [
 ]
 
 export class DemoCare {
-  #space: Space = { total: 120 * GB, used: 38 * GB, files: 21 * GB, backups: 9 * GB, voice: 5 * GB, cleanable: 3 * GB }
-  #checkup: Checkup = { ok: 11, problems: [{ kind: 'backup', days: 3 }] }
+  #space: Space = {
+    total: 120 * GB,
+    used: 38 * GB,
+    files: 21 * GB,
+    backups: 9 * GB,
+    voice: 5 * GB,
+    cleanable: 3 * GB,
+    bots: [
+      { agentId: 'ivo', bytes: 12 * GB },
+      { agentId: 'dora', bytes: 6 * GB },
+    ],
+  }
+  #checkup: Checkup = {
+    ok: 11,
+    problems: [{ kind: 'backup', days: 3 }],
+    server: {
+      since: at(8, 5),
+      fall: { from: at(7, 40), to: at(8, 5) },
+      room: [82 * GB, 120 * GB],
+      memory: [3 * GB, 8 * GB],
+      working: 2,
+      copyAt: yesterday(2),
+      unanswered: false,
+      figures: false,
+    },
+  }
   #tools: ToolsInDay = {
     on: true,
     tools: [
@@ -63,6 +87,11 @@ export class DemoCare {
         return this.#checkup
       case 'checkup':
         return this.#checkup
+      case 'setAwayAddress':
+        return this.#told({ away: question.address })
+      case 'setFigures':
+        this.#told({ figures: question.on })
+        return { address: 'http://localhost:4317/figures', ...(question.on && { key: 'anb-exemplo-9c1d7b6e4a504f2a' }) }
       case 'makeAppKey': {
         const { name, bots, until } = question
         this.#keys = [...this.#keys, { id: name, name, bots, ...(until !== undefined && { until }) }]
@@ -81,6 +110,12 @@ export class DemoCare {
       case 'connectorUses':
         return { uses: this.#uses }
     }
+  }
+
+  #told(change: Partial<NonNullable<Checkup['server']>>): Checkup {
+    const server = this.#checkup.server
+    if (server) this.#checkup = { ...this.#checkup, server: { ...server, ...change } }
+    return this.#checkup
   }
 
   #moments() {

@@ -1,5 +1,9 @@
 import { Refusal } from './protocol'
 import { t } from './texts'
 
-/** What went wrong, in words for the person. */
-export const why = (error: unknown): string => t.refusal[error instanceof Refusal ? error.reason : 'server']
+/** What went wrong, in words for the person, with the code to tell someone when there is one. */
+export const why = (error: unknown): string => {
+  if (!(error instanceof Refusal)) return t.refusal.server
+  const said = t.refusal[error.reason]
+  return error.code === undefined ? said : `${said} ${t.errorCode(error.code)}`
+}

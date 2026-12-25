@@ -1,13 +1,14 @@
 //! "Is all well?": checks of the server, each with one repair, which the screen shows before it
 //! is done.
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
 use anarchy_core::{CoreError, Who};
+use anarchy_platform::machine;
 use anarchy_store::{Engine, StoreError};
 use serde::{Deserialize, Serialize};
 
-use crate::{App, places, space};
+use crate::{App, going_back, places, pulse::Fall, space};
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
 /// Without a copy for longer than this, something is wrong: one is made every day.
@@ -21,8 +22,10 @@ pub(crate) enum Check {
     Backup,
     /// By cleaning what can be made again.
     Disk,
-    /// By building the indexes of the database again.
+    /// A damaged database: by going back to the last copy that is whole.
     Database,
+    /// By building the indexes and search tables again and giving back the empty room.
+    Tidy,
     /// The rest of the tools and accounts are put right by the person on their own screens.
     Claude,
     Codex,
@@ -53,6 +56,33 @@ pub(crate) struct Checkup {
     /// How many are in order.
     ok: u32,
     problems: Vec<Problem>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    server: Option<Health>,
+}
+
+/// How the server is, in numbers a person cares about.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Health {
+    since: i64,
+    /// The last stop nobody asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fall: Option<Fall>,
+    /// What is left of the disk of the data, and all of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    room: Option<(u64, u64)>,
+    /// What is in use of the memory, and all of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memory: Option<(u64, u64)>,
+    working: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    copy_at: Option<i64>,
+    /// The address that waits for signs of life, and whether it did not answer the last one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    away: Option<String>,
+    unanswered: bool,
+    /// The numbers for a program are on.
+    figures: bool,
 }
 
 impl Checkup {
@@ -86,10 +116,27 @@ pub(crate) async fn look(app: &App, who: &Who, now: i64) -> Result<Checkup, Core
     let data = app.folders.data.clone();
     let disk = tokio::task::spawn_blocking(move || space::disk(&data)).await;
     let disk = disk.map_err(|_| StoreError::Stopped)?;
-    let full = disk.is_ok_and(|(used, total)| space::is_full(used, total));
+    let disk = disk.ok();
+    let full = disk.is_some_and(|(used, total)| space::is_full(used, total));
     checkup.check(Check::Disk, full.then_some(None));
-    let broken = !core.database_is_whole().await?;
-    checkup.check(Check::Database, broken.then_some(None));
+    let whole = core.database_is_whole().await?;
+    checkup.check(Check::Database, (!whole).then_some(None));
+    // Nothing of a damaged one is asked further.
+    if whole {
+        let slack = core.database_has_slack().await?;
+        checkup.check(Check::Tidy, slack.then_some(None));
+    }
+    checkup.server = Some(Health {
+        since: app.pulse.started,
+        fall: app.pulse.fall,
+        room: disk.map(|(used, total)| (total - used, total)),
+        memory: machine::memory_use(),
+        working: core.turns_now().await?.0,
+        copy_at: latest,
+        away: core.away_address().await?,
+        unanswered: app.pulse.unanswered.load(Ordering::Relaxed),
+        figures: core.figures_key().await?.is_some(),
+    });
 
     let accounts = core.account_statuses(false).await?;
     for (engine, kind) in [
@@ -158,7 +205,23 @@ pub(crate) async fn repair(app: &Arc<App>, who: &Who, check: Check) -> Result<()
                 .map_err(|_| StoreError::Stopped)?
                 .map_err(StoreError::from)?;
         }
-        Check::Database => core.reindex_database().await?,
+        // The damaged file is never written to: it is moved aside and a copy takes its place.
+        Check::Database => {
+            if !core.database_is_whole().await? {
+                if app.backups.kept().await?.is_empty() {
+                    return Err(CoreError::Invalid("there is no copy to go back to"));
+                }
+                going_back::ask_for_copy(&app.data).map_err(StoreError::from)?;
+                app.restart(true);
+            }
+        }
+        Check::Tidy => {
+            app.backups.make(core).await;
+            if app.backups.failed().await {
+                return Err(CoreError::Invalid("nothing is tidied without a copy"));
+            }
+            core.tidy_database().await?;
+        }
         Check::Calendars => core.refresh_calendars(who.person.clone()).await?,
         Check::Mail => core.refresh_mail(who.person.clone()).await?,
         Check::Private => {

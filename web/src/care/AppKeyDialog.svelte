@@ -5,12 +5,10 @@
   import { t } from '../lib/page-texts'
   import AgentToggles from '../ui/AgentToggles.svelte'
   import Alert from '../ui/Alert.svelte'
-  import Button from '../ui/Button.svelte'
-  import Command from '../ui/Command.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
   import NameField from '../ui/NameField.svelte'
-  import Window from '../ui/Window.svelte'
+  import KeyWindow from './KeyWindow.svelte'
 
   type Props = { onclose: () => void }
   let { onclose }: Props = $props()
@@ -33,20 +31,7 @@
 </script>
 
 {#if made}
-  <Window title={name.trim()} {onclose}>
-    <p>{t.care.apps.made}</p>
-    <div class="flex flex-col gap-1">
-      <p class="font-medium">{t.care.apps.key}</p>
-      <Command command={made.key} label={t.care.apps.copyKey} />
-    </div>
-    <div class="flex flex-col gap-1">
-      <p class="font-medium">{t.care.apps.address}</p>
-      <Command command={made.address} label={t.care.apps.copyAddress} />
-    </div>
-    {#snippet actions()}
-      <Button look="strong" onclick={onclose}>{t.close}</Button>
-    {/snippet}
-  </Window>
+  <KeyWindow title={name.trim()} {made} {onclose} />
 {:else}
   <Dialog title={t.care.apps.give} submitLabel={t.care.apps.make} busy={asking.busy} {onclose} onsubmit={make}>
     <div class="flex flex-col gap-4">

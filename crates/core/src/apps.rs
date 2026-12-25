@@ -137,22 +137,6 @@ impl Core {
         self.inner.ended.subscribe()
     }
 
-    /// # Errors
-    ///
-    /// Fails when the database cannot be read at all.
-    pub async fn database_is_whole(&self) -> Result<bool, CoreError> {
-        Ok(self.inner.store.is_whole().await?)
-    }
-
-    /// Builds the indexes of the database again.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be written.
-    pub async fn reindex_database(&self) -> Result<(), CoreError> {
-        Ok(self.inner.store.reindex().await?)
-    }
-
     /// Tells the person that the disk of the server is nearly full.
     pub fn disk_is_filling(&self) {
         self.inner.notices.happened(Happened::DiskFilling);

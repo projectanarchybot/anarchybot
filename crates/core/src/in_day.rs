@@ -15,7 +15,7 @@ use anarchy_store::{Engine, EngineVersion};
 use anarchy_tools::{DownloadError, Http, Wanted, archive, download, read};
 use serde::Deserialize;
 
-use crate::{Core, CoreError, Event, Inner, accounts::version, log, now};
+use crate::{Core, CoreError, Event, Inner, accounts::version, log, notices::Happened, now};
 
 const CLAUDE: &str = "https://downloads.claude.ai/claude-code-releases";
 const CODEX: &str = "https://api.github.com/repos/openai/codex/releases/latest";
@@ -210,6 +210,13 @@ impl Inner {
                 if matches!(cause, Some(DownloadError::Network)) {
                     return Ok(());
                 }
+                // Told this once: one that failed is not tried again.
+                let name = if engine == Engine::Codex {
+                    "Codex"
+                } else {
+                    "Claude Code"
+                };
+                self.notices.happened(Happened::ToolKept(name));
                 EngineVersion {
                     engine,
                     version: kept.as_ref().map_or(current, |kept| kept.version.clone()),

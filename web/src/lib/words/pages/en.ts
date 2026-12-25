@@ -3515,6 +3515,7 @@ const en: PageWords = {
       voice: 'Voice and browser',
       cleanable: 'Can be cleaned',
       clean: (size) => `Clean ${size}`,
+      byBot: 'Each bot',
       note: 'Only what can be made again is removed.',
     },
     moments: {
@@ -3547,6 +3548,27 @@ const en: PageWords = {
       repair: 'Repair',
       note: 'Before repairing, it shows what it will do.',
       open: 'Open',
+      server: {
+        since: 'On since',
+        room: 'Free room',
+        memory: 'Memory in use',
+        working: 'Bots working',
+        copy: 'Last copy',
+        fall: 'Last fall',
+        never: 'None yet',
+        none: 'None',
+        of: (part, all) => `${part} of ${all}`,
+        fromTo: (from, to) => `from ${from} to ${to}`,
+        away: 'Tell when it is away',
+        change: 'Change',
+        changeAway: 'Change the notice of when it is away',
+        off: 'Off',
+        unanswered: (address) => `Did not answer: ${address}`,
+        address: 'Address that waits for a sign',
+        awayHelp: 'A sign goes every 5 minutes, with nothing of yours. Leave it empty to turn it off.',
+        figures: 'Numbers for programs',
+        figuresHelp: 'For who keeps the server with a program',
+      },
       problems: {
         backup: {
           title: (days) =>
@@ -3557,8 +3579,13 @@ const en: PageWords = {
         disk: { title: () => 'The disk is almost full', detail: 'Part of it can be cleaned', fix: 'Remove only what can be made again.' },
         database: {
           title: () => 'The data kept has a defect',
-          detail: 'Its order can be put right',
-          fix: 'Put the order of the data right again. Nothing is deleted.',
+          detail: 'It can go back to the last good copy',
+          fix: 'Go back to the last good copy and start again. What came after it goes, and the damaged file is kept.',
+        },
+        tidy: {
+          title: () => 'The data kept has empty room',
+          detail: 'It can be tidied and freed',
+          fix: 'Make a copy of everything and tidy the data. Nothing is erased.',
         },
         claude: { title: () => 'Claude Code does not answer', detail: 'See in Accounts', fix: 'Open Accounts, to see what is missing.' },
         codex: { title: () => 'Codex does not answer', detail: 'See in Accounts', fix: 'Open Accounts, to see what is missing.' },

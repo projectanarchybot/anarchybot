@@ -578,7 +578,7 @@ export class LiveServer implements Connection {
     this.#waiting.delete(reply.request)
     const { frame, asker, sent } = waiting
     if (sent !== undefined) this.#quality.delays = [...this.#quality.delays.slice(1 - DELAYS), performance.now() - sent]
-    const { error, reason = 'server' } = reply
+    const { error, reason = 'server', code } = reply
     if (error !== undefined) console.warn(`the server refused to ${frame.type}: ${error}`)
 
     if (!asker) {
@@ -586,7 +586,7 @@ export class LiveServer implements Connection {
       else if (saying(frame)) void loadKept().then((kept) => kept.forgetSent(frame.message.id))
       return
     }
-    if (error !== undefined) return asker.reject(new Refusal(reason, error))
+    if (error !== undefined) return asker.reject(new Refusal(reason, error, code))
     // Only a choice is remembered between visits, not whatever each tab happens to show.
     if (frame.type === 'project') remembered.write(PROJECT_KEY, frame.projectId)
     const { type: _, request, ...answer } = reply

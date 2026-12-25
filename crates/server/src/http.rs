@@ -16,7 +16,7 @@ use axum::{
 use crate::{
     App,
     access::{self, Door, Place},
-    apps, attachments, browsing, calls, connection, contract, entry, extension, files,
+    apps, attachments, browsing, calls, connection, contract, entry, extension, figures, files,
     form_page::{self, FORMS},
     moving::{self, EXPORT},
     noting, oauth,
@@ -96,6 +96,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
             updating::PATH,
             post(updating::asked).layer(DefaultBodyLimit::max(LARGEST_BODY)),
         )
+        .route("/figures", get(figures::numbers))
         .route(SESSION, sign_in.get(entry::session))
         // Read as it arrives and held to its own limit.
         .route(FILES, post(attachments::upload))

@@ -27,6 +27,7 @@ const en: AppWords = {
   channelAnswers: 'Answers and reminders',
   channelOpen: 'Open connection',
   openNotice: 'Waiting for notices',
+  openAway: 'The server has not answered for 10 minutes',
   queued: 'Goes when the connection is back',
   noRequests: 'No request is waiting for you.',
   whereRefused: 'This device did not allow seeing where you are.',

@@ -33,7 +33,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-pub use away::{FakeAway, Pushed};
+pub use away::{FakeAway, PUSH_KEYS, Pushed};
 pub use browser::Browser;
 pub use calendar::FakeCalendar;
 pub use delay::delayed;

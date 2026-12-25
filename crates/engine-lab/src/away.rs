@@ -28,6 +28,11 @@ const KEY: &str = "good-key";
 const PHONE_ID: &str = "100200300";
 const NUMBER: &str = "+55 11 90000-0000";
 const PATIENCE: Duration = Duration::from_secs(20);
+/// The keys of the subscription in the example of RFC 8291.
+pub const PUSH_KEYS: (&str, &str) = (
+    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+    "BTBZMqHH6r4Tts7J_aSIgg",
+);
 
 /// One message a push service was given.
 #[derive(Debug, Clone)]
@@ -127,6 +132,7 @@ impl FakeAway {
         let shared = Shared::default();
         let router = Router::new()
             .route("/push/{way}", post(take_push))
+            .route("/ping", get(take_ping))
             .route("/{bot}/{method}", post(answer_bot))
             .route("/file/{bot}/docs/{id}", get(bot_file))
             .route("/v23.0/{id}", get(look_up))
@@ -256,6 +262,14 @@ async fn take_push(
         body: body.to_vec(),
     });
     answer
+}
+
+/// The address that waits for signs of life: what came with the call is kept as the names of its
+/// headers, under the method `ping`.
+async fn take_ping(State(shared): State<Shared>, headers: HeaderMap) -> Response {
+    let names: Vec<&str> = headers.keys().map(header::HeaderName::as_str).collect();
+    let refused = shared.noted("ping", json!(names));
+    refused.unwrap_or_else(|| StatusCode::OK.into_response())
 }
 
 async fn answer_bot(

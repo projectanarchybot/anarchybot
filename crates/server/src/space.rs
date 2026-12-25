@@ -4,13 +4,15 @@
 //! know.
 
 use std::{
-    collections::HashSet,
+    cmp::Reverse,
+    collections::{BTreeMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
 };
 
+use anarchy_core::bot_of_profile;
 use anarchy_platform::{files, machine};
-use anarchy_store::moments_folder;
+use anarchy_store::{AgentId, moments_folder};
 use serde::Serialize;
 
 /// What Chromium keeps to open a page faster, inside the profile of a bot.
@@ -49,6 +51,15 @@ pub(crate) struct Space {
     /// The voice and the browsers, without what can be cleaned.
     voice: u64,
     cleanable: u64,
+    /// What the conversations, the files and the browser of each bot take, the most first.
+    bots: Vec<OfBot>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OfBot {
+    agent_id: AgentId,
+    bytes: u64,
 }
 
 /// How much of the disk that holds `folder` is in use, and how much it has.
@@ -64,7 +75,11 @@ pub(crate) fn is_full(used: u64, total: u64) -> bool {
 impl Folders {
     /// Walks the folders, which may take a while: call it off the threads of the connections.
     /// `old` are folders of the program that nothing uses anymore.
-    pub(crate) fn measure(&self, old: &[PathBuf]) -> io::Result<Space> {
+    pub(crate) fn measure(
+        &self,
+        old: &[PathBuf],
+        said: &[(String, AgentId, u64)],
+    ) -> io::Result<Space> {
         let (used, total) = disk(&self.data)?;
         let mut seen = HashSet::new();
         let caches = self.cleanable(old)?;
@@ -81,7 +96,40 @@ impl Folders {
             backups,
             voice,
             cleanable,
+            bots: self.of_bots(said),
         })
+    }
+
+    /// What is each bot's: the conversations it leads, with their files, and its browser.
+    fn of_bots(&self, said: &[(String, AgentId, u64)]) -> Vec<OfBot> {
+        let mut seen = HashSet::new();
+        let mut kept: BTreeMap<&str, u64> = BTreeMap::new();
+        for (conversation, agent, bytes) in said {
+            let files = self.files.first().map(|files| files.join(conversation));
+            let files = files.map_or(0, |files| size(&files, &[], &mut seen));
+            *kept.entry(agent.as_str()).or_default() += bytes + files;
+        }
+        let profiles = fs::read_dir(&self.profiles).into_iter().flatten().flatten();
+        for profile in profiles {
+            let name = profile.file_name();
+            let name = name.to_string_lossy();
+            // Only of a bot that is there: a shared profile belongs to none.
+            if let Some(bytes) = kept.get_mut(bot_of_profile(&name)) {
+                *bytes += size(&profile.path(), &[], &mut seen);
+            }
+        }
+        let agents = said.iter().map(|one| (one.1.as_str(), &one.1));
+        let agents: BTreeMap<&str, &AgentId> = agents.collect();
+        let mut bots: Vec<OfBot> = kept
+            .into_iter()
+            .filter(|(_, bytes)| *bytes > 0)
+            .filter_map(|(agent, bytes)| {
+                let agent_id = (*agents.get(agent)?).clone();
+                Some(OfBot { agent_id, bytes })
+            })
+            .collect();
+        bots.sort_by_key(|bot| Reverse(bot.bytes));
+        bots
     }
 
     /// The folders that may be removed: the caches of the browsers that are closed, and what
@@ -219,7 +267,7 @@ mod tests {
         put(&open.join("lockfile"), 0)?;
         put(&root.path().join("files/c"), 7)?;
 
-        let space = kept.measure(&[])?;
+        let space = kept.measure(&[], &[])?;
         ensure!(space.cleanable == 10, "{space:?}");
         ensure!(space.files == 7 && space.voice == 23, "{space:?}");
         ensure!(space.total >= space.used);
@@ -228,6 +276,25 @@ mod tests {
         ensure!(!closed.join("Default/Cache").exists());
         ensure!(closed.join("Default/Cookies").exists());
         ensure!(open.join("Default/Cache/b").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn what_each_bot_takes_is_counted_and_the_biggest_comes_first() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let kept = folders(root.path());
+        put(&root.path().join("files/c1/a"), 10)?;
+        put(&root.path().join("browser/bia@ana/b"), 100)?;
+        let (ana, bia): (AgentId, AgentId) = ("ana".parse()?, "bia".parse()?);
+        let said = [("c1".to_owned(), ana, 5), ("c2".to_owned(), bia, 1)];
+
+        let bots = kept.measure(&[], &said)?.bots;
+
+        let told: Vec<_> = bots
+            .iter()
+            .map(|bot| (bot.agent_id.as_str(), bot.bytes))
+            .collect();
+        ensure!(told == [("bia", 101), ("ana", 15)], "{told:?}");
         Ok(())
     }
 
@@ -245,7 +312,7 @@ mod tests {
         ensure!(kept.clean(&[]).is_err());
         ensure!(outside.join("photo").exists());
         // Nor is what a link leads to counted.
-        ensure!(kept.measure(&[])?.cleanable == 0);
+        ensure!(kept.measure(&[], &[])?.cleanable == 0);
         Ok(())
     }
 
@@ -263,7 +330,7 @@ mod tests {
                 fs::hard_link(folder.join("0"), folder.join(name.to_string()))?;
             }
         }
-        let space = folders(root.path()).measure(&[])?;
+        let space = folders(root.path()).measure(&[], &[])?;
         ensure!(space.files == 1_000, "{space:?}");
         Ok(())
     }

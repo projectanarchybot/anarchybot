@@ -12,7 +12,9 @@ mod connection;
 mod contract;
 mod desk;
 mod entry;
+mod errors;
 mod extension;
+mod figures;
 mod files;
 mod flow_forms;
 mod folders;
@@ -39,6 +41,7 @@ mod people;
 mod places;
 mod preview;
 mod public;
+mod pulse;
 mod roles;
 mod session;
 mod settings;
@@ -83,6 +86,7 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
+pub use figures::Figures;
 pub use health::check;
 pub use https::{CertificateSource, Https};
 pub use links::{code, link};
@@ -167,7 +171,8 @@ pub struct Config {
     pub telegram_api: Option<String>,
     /// Another address of the WhatsApp Cloud API, to test with.
     pub whatsapp_api: Option<String>,
-    /// An origin taken for a push service besides those of the browsers, to test with.
+    /// An origin taken for a push service besides those of the browsers, and for the address
+    /// that waits for signs of life besides those of the web, to test with.
     pub push_service: Option<String>,
     /// The Chromium agents are given. Without one, none of them has a browser.
     pub browser: Option<PathBuf>,
@@ -259,6 +264,10 @@ pub(crate) struct App {
     /// How going back to a moment went, when it was asked before this start.
     went: Option<going_back::Went>,
     house: House,
+    pulse: pulse::Pulse,
+    figures: Figures,
+    /// See [`Config::push_service`].
+    tested_origin: Option<String>,
 }
 
 impl App {
@@ -295,6 +304,8 @@ impl Server {
         );
         // Opened first: it also keeps a second server away from the same data.
         let store = Store::open(&config.data.join(DATABASE)).context("could not open the data")?;
+        // Only now too: the note is of the server that holds the data.
+        let (pulse, fell) = pulse::Pulse::read(&config.data);
         // Only now: what another server is making is its own.
         moving::clear_left_over(&config.data).context("could not clear the data")?;
         let listener = TcpListener::bind((config.listen, config.port))
@@ -339,7 +350,7 @@ impl Server {
         if let Some(api) = config.whatsapp_api {
             settings.whatsapp_api = api;
         }
-        settings.push_service = config.push_service;
+        settings.push_service.clone_from(&config.push_service);
         settings.address = access.is_public().then(|| access.address().to_owned());
         if let Some(files) = config.files {
             settings.files = files;
@@ -427,6 +438,8 @@ impl Server {
             preview_pairs(access.origins(), preview_address, preview_port)
         });
         let preview = Arc::new(Preview::new(pairs, own_ports, core.server_id()));
+        let figures = Figures::default();
+        figures.turn(core.figures_key().await?.is_some());
         let choice = core.terminal_choice().await?;
         let on = choice.unwrap_or(!access.is_public());
         let terminals = Terminals::new(config.shell, on, choice == Some(true));
@@ -478,6 +491,9 @@ impl Server {
             folders,
             went,
             house,
+            pulse,
+            figures,
+            tested_origin: config.push_service,
             browser,
             autostart: config.autostart,
             internet: config.internet,
@@ -495,6 +511,7 @@ impl Server {
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
         app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
         app.spawn(care::watch(Arc::clone(&app), stop.clone()));
+        app.spawn(pulse::beat(Arc::clone(&app), stop.clone()));
         if !contained {
             app.spawn(house::follow(Arc::clone(&app)));
         }
@@ -521,6 +538,11 @@ impl Server {
             router.into_make_service_with_connect_info::<SocketAddr>(),
         )
         .with_graceful_shutdown(stop.clone().cancelled_owned());
+        // Only a server that got this far has something to fall from.
+        app.pulse.beat(false);
+        if let Some(fall) = fell {
+            app.core.came_back(fall.from, fall.to);
+        }
         Ok(Self {
             app,
             stop,
@@ -596,6 +618,7 @@ impl Server {
         if timeout(GOODBYE, alone).await.is_err() {
             tracing::warn!("the data is still held, and is not closed");
         }
+        self.app.pulse.beat(true);
         if let Some(app) = Arc::into_inner(self.app) {
             app.core.shutdown().await;
         }

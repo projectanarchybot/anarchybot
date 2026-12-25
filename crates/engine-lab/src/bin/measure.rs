@@ -17,6 +17,8 @@
 //! measure signed-out claude|codex <program>     checks the protocol of a real tool, signed out
 //! measure translate <codex>                     the real Codex by a Chat Completions service
 //! measure moments                         what keeping every change adds to a write
+//! measure figures LIMIT_NS                what counting one command adds to it
+//! measure load LIMIT_US                   fifty people and twenty bots for a minute
 //! measure tools <id>...                         installs real tools of our list, signed out
 //! ```
 
@@ -28,6 +30,8 @@ mod browser;
 mod clashes;
 #[path = "measure/hidden.rs"]
 mod hidden;
+#[path = "measure/load.rs"]
+mod load;
 #[path = "measure/moments.rs"]
 mod moments;
 #[path = "measure/queue.rs"]
@@ -60,7 +64,7 @@ use anarchy_engine::{
     claude::ClaudeConversation,
     codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
 };
-use anarchy_server::{Config, PING_EVERY, Server, Updates, UsageMapSetting};
+use anarchy_server::{Config, Figures, PING_EVERY, Server, Updates, UsageMapSetting};
 use anarchy_store::{
     Agent, AgentId, Conversation as Stored, ConversationId, Engine, MessageId, NewMessage, Profile,
     Project, ProjectId, Store,
@@ -89,6 +93,8 @@ async fn main() -> Result<()> {
         ["hidden", limit] => hidden::run(Duration::from_micros(limit.parse()?)),
         ["words", limit] => words::run(Duration::from_micros(limit.parse()?)),
         ["moments"] => moments::run().await,
+        ["figures", limit] => figures(Duration::from_nanos(limit.parse()?)),
+        ["load", limit] => load::run(Duration::from_micros(limit.parse()?)).await,
         ["clashes"] => clashes::run(None).await,
         ["clashes", limit] => clashes::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["search"] => search::run(None).await,
@@ -108,6 +114,23 @@ async fn main() -> Result<()> {
         ["signed-out", "codex", program] => signed_out_codex(Path::new(program)).await,
         _ => bail!("see the top of measure.rs for the commands"),
     }
+}
+
+/// Counting a command for the numbers of the server is next to nothing.
+fn figures(limit: Duration) -> Result<()> {
+    const COUNTS: u32 = 1_000_000;
+
+    let figures = Figures::default();
+    figures.turn(true);
+    let frame = r#"{"request":1,"type":"items"}"#;
+    let started = Instant::now();
+    for _ in 0..COUNTS {
+        figures.count(black_box(frame), black_box(Duration::from_micros(50)));
+    }
+    let each = started.elapsed() / COUNTS;
+    println!("figures: to count one command {} ns", each.as_nanos());
+    ensure!(each <= limit, "{each:?} is above {limit:?}");
+    Ok(())
 }
 
 fn report(name: &str, time: Duration) {

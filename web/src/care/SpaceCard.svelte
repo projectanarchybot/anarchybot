@@ -30,6 +30,13 @@
       { name: t.care.space.cleanable, bytes: space.cleanable, color: 'var(--orange)' },
     ],
   )
+  // A bot that is gone has no name to say.
+  const bots = $derived(
+    (space?.bots ?? []).flatMap((bot) => {
+      const found = app.workspace?.agents.find((agent) => agent.id === bot.agentId && !agent.removed)
+      return found ? [{ ...bot, name: found.name }] : []
+    }),
+  )
   // Each bar is of what the program itself keeps, not of the whole disk.
   const kept = $derived((parts ?? []).reduce((sum, part) => sum + part.bytes, 0))
 </script>
@@ -53,6 +60,19 @@
         </li>
       {/each}
     </ul>
+    {#if bots.length > 0}
+      <div class="flex flex-col gap-1.5">
+        <h3 class="font-medium">{t.care.space.byBot}</h3>
+        <ul class="flex flex-col gap-1.5">
+          {#each bots as bot (bot.agentId)}
+            <li class="flex gap-2">
+              <span class="min-w-0 flex-1 truncate">{bot.name}</span>
+              <span class="font-medium tabular-nums">{fileSize(bot.bytes)}</span>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
     {#if space.cleanable > 0}
       <Button
         class="h-11 w-full px-4"

@@ -74,6 +74,8 @@ export const ANSWERED_IN = {
   setToolsInDay: 'care',
   checkup: 'care',
   repair: 'care',
+  setAwayAddress: 'care',
+  setFigures: 'care',
   appKeys: 'care',
   makeAppKey: 'care',
   removeAppKey: 'care',

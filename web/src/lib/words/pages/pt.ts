@@ -3530,6 +3530,7 @@ const pt = {
       voice: 'Voz e navegador',
       cleanable: 'Dá para limpar',
       clean: (size: string) => `Limpar ${size}`,
+      byBot: 'Cada bot',
       note: 'Só sai o que dá para fazer de novo.',
     },
     moments: {
@@ -3562,6 +3563,27 @@ const pt = {
       repair: 'Consertar',
       note: 'Antes de consertar, mostra o que vai fazer.',
       open: 'Abrir',
+      server: {
+        since: 'Ligado desde',
+        room: 'Espaço livre',
+        memory: 'Memória em uso',
+        working: 'Bots trabalhando',
+        copy: 'Última cópia',
+        fall: 'Última queda',
+        never: 'Nenhuma ainda',
+        none: 'Nenhuma',
+        of: (part: string, all: string) => `${part} de ${all}`,
+        fromTo: (from: string, to: string) => `de ${from} até ${to}`,
+        away: 'Avisar quando ficar fora',
+        change: 'Mudar',
+        changeAway: 'Mudar o aviso de quando ficar fora',
+        off: 'Desligado',
+        unanswered: (address: string) => `Não respondeu: ${address}`,
+        address: 'Endereço que espera um sinal',
+        awayHelp: 'A cada 5 minutos vai um sinal, sem nada seu. Deixe vazio para desligar.',
+        figures: 'Números para programas',
+        figuresHelp: 'Para quem cuida do servidor com um programa',
+      },
       problems: {
         backup: {
           title: (days: number | undefined) =>
@@ -3576,8 +3598,13 @@ const pt = {
         },
         database: {
           title: () => 'Os dados guardados têm um defeito',
-          detail: 'Dá para arrumar a ordem deles',
-          fix: 'Arrumar de novo a ordem dos dados. Nada é apagado.',
+          detail: 'Dá para voltar à última cópia boa',
+          fix: 'Voltar à última cópia boa e recomeçar. O que veio depois dela sai, e o arquivo com defeito fica guardado.',
+        },
+        tidy: {
+          title: () => 'Os dados guardados têm espaço vazio',
+          detail: 'Dá para arrumar e liberar',
+          fix: 'Fazer uma cópia de tudo e arrumar os dados. Nada é apagado.',
         },
         claude: { title: () => 'O Claude Code não responde', detail: 'Veja em Contas', fix: 'Abrir Contas, onde dá para ver o que falta.' },
         codex: { title: () => 'O Codex não responde', detail: 'Veja em Contas', fix: 'Abrir Contas, onde dá para ver o que falta.' },
