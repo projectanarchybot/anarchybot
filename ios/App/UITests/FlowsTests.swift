@@ -224,7 +224,10 @@ final class FlowsTests: XCTestCase {
 
     private func answering() throws {
         say("use bash make")
-        seen(element("allow"))
+        // On the screen and not only in the list: it was once left above what is seen.
+        let reachable = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hittable == true"), object: seen(element("allow")))
+        wait(for: [reachable], timeout: patience)
         picture("conversa-pedido")
         try everythingIsNamed()
         // The same request on the first screen and in the list of what waits.
