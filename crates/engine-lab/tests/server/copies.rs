@@ -10,16 +10,19 @@ use super::{backups::conversations_of, care::care, *};
 
 /// Waits until the screen would tell this about the copies.
 async fn copies_where(tab: &mut Tab, matches: impl Fn(&Value) -> bool) -> Result<Value> {
+    let mut copies = Value::Null;
     let waited = timeout(Duration::from_secs(60), async {
         loop {
-            let copies = care(tab, json!({"type": "copies"})).await?;
+            copies = care(tab, json!({"type": "copies"})).await?;
             if matches(&copies) {
-                return anyhow::Ok(copies);
+                return anyhow::Ok(());
             }
             sleep(Duration::from_millis(50)).await;
         }
     });
-    waited.await.context("the copy did not get there")?
+    let waited = waited.await;
+    waited.with_context(|| format!("the copy did not get there: {copies}"))??;
+    Ok(copies)
 }
 
 async fn key_of_the_copies(tab: &mut Tab) -> Result<String> {

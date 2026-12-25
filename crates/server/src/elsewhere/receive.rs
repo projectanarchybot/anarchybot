@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-use anarchy_platform::files::create_private_folder;
+use anarchy_platform::{files::create_private_folder, machine};
 use axum::{
     body::{Body, to_bytes},
     extract::{FromRequestParts, Path, State},
@@ -20,13 +20,15 @@ use super::{
     pack::inside,
     send::{DONE, PART},
 };
-use crate::{App, access, apps, space};
+use crate::{App, access, apps};
 
 /// The most one object may be.
 pub(crate) const LARGEST_PART: usize = PART + 1024;
 /// The copies the other keeps, the one it is sending and one it left.
 const MOST_COPIES: usize = 10;
 const LONGEST_STAMP: usize = 40;
+/// What the disk keeps for this server: a share of it would turn a big one, mostly free, away.
+const STAYS_FREE: u64 = 1024 * 1024 * 1024;
 
 /// Whether the one who asks has the key.
 async fn admitted(app: &App, headers: &HeaderMap) -> Result<(), Response> {
@@ -136,9 +138,8 @@ pub(crate) async fn write(State(app): State<Arc<App>>, Object(at): Object, body:
         let copy = at.parent().ok_or(io::ErrorKind::NotFound)?;
         create_private_folder(&folder)?;
         let too_many = !copy.is_dir() && names(&folder)?.len() >= MOST_COPIES;
-        let full = space::disk(&data).is_ok_and(|(used, total)| {
-            space::is_full(used.saturating_add(bytes.len() as u64), total)
-        });
+        let full = machine::free_space(&data)
+            .is_ok_and(|free| free < STAYS_FREE.saturating_add(bytes.len() as u64));
         if too_many || full {
             return Err(io::ErrorKind::StorageFull.into());
         }
