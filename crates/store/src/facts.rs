@@ -128,12 +128,7 @@ impl Store {
         let mask = self.mask();
         let change = move |connection: &Connection| {
             let current = seen(connection, sight.as_ref(), &id)?;
-            // Saved as it was shown, with its words hidden, it stays as it was written.
-            let text = if mask.apply(&current.text) == text {
-                current.text.clone()
-            } else {
-                text
-            };
+            let text = mask.unmask(&[&current.text], text)?;
             if current.text != text {
                 if current.pinned {
                     pin_fits(connection, sight.as_ref(), &id, &text)?;

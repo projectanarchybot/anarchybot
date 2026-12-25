@@ -12,7 +12,7 @@ use crate::{
     briefing::Told,
     facts,
     fuzzy::{self, Vocabulary},
-    memory::{named, title_key, write_page, written_for},
+    memory::{named, text_at, title_key, write_page, written_for},
     search::MOST,
 };
 
@@ -202,6 +202,7 @@ impl Store {
         now: bool,
         at: i64,
     ) -> Result<(), StoreError> {
+        let mask = self.mask();
         let change = move |connection: &Connection| {
             let key = title_key(&page.title);
             let owner = written_for(connection, &origin)?;
@@ -215,12 +216,17 @@ impl Store {
                 .folder
                 .or_else(|| current.map(|(.., folder)| folder))
                 .unwrap_or_default();
+            let before = match &page_id {
+                Some(id) => text_at(connection, id, None)?,
+                None => None,
+            };
+            let text = mask.unmask(before.as_deref().as_slice(), page.text)?;
             if now {
                 let draft = PageDraft {
                     id: page_id.unwrap_or_else(PageId::random),
                     folder,
                     title: page.title,
-                    text: page.text,
+                    text,
                     version,
                 };
                 return write_page(connection, &project_id, &draft, &origin, at);
@@ -245,7 +251,7 @@ impl Store {
                     folder,
                     page.title,
                     key,
-                    page.text,
+                    text,
                     owner
                 ],
             )?;
@@ -394,6 +400,7 @@ impl Store {
         answer: ProposalAnswer,
         at: i64,
     ) -> Result<(), StoreError> {
+        let mask = self.mask();
         let change = move |connection: &Connection| {
             let ProposalAnswer {
                 project_id,
@@ -421,7 +428,22 @@ impl Store {
             };
             if keep {
                 let chosen = text.is_some();
-                let text = text.unwrap_or(proposal.text);
+                let proposed = proposal.text;
+                // What they chose may come from what they read, of the proposal or of the page.
+                let restored = |page: Option<&PageId>| -> Result<String, StoreError> {
+                    let Some(text) = text else {
+                        return Ok(proposed.clone());
+                    };
+                    let current = match page {
+                        Some(id) => text_at(connection, id, None)?,
+                        None => None,
+                    };
+                    let originals: Vec<&str> = [Some(proposed.as_str()), current.as_deref()]
+                        .into_iter()
+                        .flatten()
+                        .collect();
+                    mask.unmask(&originals, text)
+                };
                 match (proposal.title, key) {
                     (Some(title), Some(key)) => {
                         let current = match &proposal.page_id {
@@ -433,6 +455,7 @@ impl Store {
                         if version != base && !chosen {
                             return Err(StoreError::Changed);
                         }
+                        let text = restored(current.as_ref().map(|(id, _)| id))?;
                         let draft = PageDraft {
                             id: current.map_or_else(PageId::random, |(id, _)| id),
                             folder: proposal.folder,
@@ -448,6 +471,7 @@ impl Store {
                         write_page(connection, &project_id, &draft, &origin, at)?;
                     }
                     _ => {
+                        let text = restored(None)?;
                         let note = NewNote {
                             agent_id: proposal.agent_id,
                             owner,

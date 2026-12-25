@@ -305,6 +305,9 @@ impl Desk {
         };
         match done {
             Err(CoreError::Store(StoreError::Changed)) => ToolReply::failed(CHANGED),
+            Err(CoreError::Store(error @ StoreError::Masked)) => {
+                ToolReply::failed(format!("Nothing was written: {error}."))
+            }
             done => own_reply(done, "an agent could not use the memory", FAILED),
         }
     }

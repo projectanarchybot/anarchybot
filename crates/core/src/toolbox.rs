@@ -13,8 +13,8 @@ use std::{
 use anarchy_browser::{Request, browser_tools};
 use anarchy_engine::{Action, Deed, Needs, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, Cause, ConnectorId, ConversationId, Mask, MeetingPart, MessageId,
-    PersonId, Sight, StartedTurn, StoreError, Tools, TurnId,
+    Agent, AgentId, Autonomy, Cause, ConnectorId, ConversationId, HIDDEN_WORD, Mask, MeetingPart,
+    MessageId, PersonId, Sight, StartedTurn, StoreError, Tools, TurnId,
 };
 use anarchy_tools::{
     Http, REQUEST_TOOL, SecretRequest, request_tool,
@@ -831,6 +831,20 @@ impl Toolbox {
                 || AdjustRequest::parse(tool, input).is_some())
     }
 
+    /// Whether a use would keep the mask of a hidden word, which may be over the word itself. A
+    /// page of memory is not of these: what it is written over puts its words back.
+    fn would_write_a_mask(&self, tool: &str, input: &Value) -> bool {
+        let writes = Self::would_keep(tool, input)
+            || !only_reads(tool)
+                && (CalendarRequest::parse(tool, input).is_some()
+                    || NoteRequest::parse(tool, input).is_some());
+        let of_a_page = tool == memory::PROPOSE && input["title"].is_string();
+        writes
+            && !of_a_page
+            && !self.inner.store.mask().is_empty()
+            && input.to_string().contains(HIDDEN_WORD)
+    }
+
     /// The one place where an answer of a tool of ours that is too long is cut.
     pub(crate) async fn trimmed(&self, mut reply: ToolReply) -> ToolReply {
         let Some(turn) = self.desk.turn().filter(|_| reply.text.len() > LONGEST) else {
@@ -908,6 +922,12 @@ impl Toolbox {
                 envoy: Arc::clone(envoy),
                 request: request.map_err(ToolReply::failed)?,
             });
+        }
+        if self.would_write_a_mask(&call.tool, &call.input) {
+            return Err(ToolReply::failed(
+                "Nothing was written: •••• stands for a word hidden from you, and writing it \
+                 would erase the word. Leave that part out, or ask the person to change it.",
+            ));
         }
         if self.unkept && Self::would_keep(&call.tool, &call.input) {
             return Err(ToolReply::failed("Nothing is kept in this conversation."));

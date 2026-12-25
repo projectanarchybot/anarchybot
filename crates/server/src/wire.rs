@@ -1587,6 +1587,8 @@ pub(crate) enum Reason {
     Limit,
     Changed,
     NoRoom,
+    /// Saving would write the mask of a hidden word over the word.
+    Masked,
     Server,
     WrongCode,
     TooManyTries,

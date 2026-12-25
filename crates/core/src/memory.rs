@@ -79,15 +79,9 @@ impl Core {
         draft: PageDraft,
         person: PersonId,
     ) -> Result<MemoryPage, CoreError> {
-        let mut draft = checked(draft)?;
+        let draft = checked(draft)?;
         let id = draft.id.clone();
         let store = &self.inner.store;
-        // Saved as it was shown, with its words hidden, the text stays as it was written.
-        if let Ok(before) = store.page(project_id.clone(), id.clone()).await
-            && store.mask().apply(&before.text) == draft.text
-        {
-            draft.text = before.text;
-        }
         let origin = Origin {
             person: Some(person),
             ..Origin::default()
