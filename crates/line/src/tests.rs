@@ -143,6 +143,26 @@ async fn a_word_is_not_held_back_by_a_large_file_of_another_connection() -> Resu
     Ok(())
 }
 
+/// Nothing runs between the two, so all of it waits to be written at once.
+#[tokio::test]
+async fn the_first_bytes_of_a_connection_never_go_before_its_opening() -> Result<()> {
+    let (mut home, bridge) = pair(limits());
+    let mut gone = bridge.line.open(visitor()).context("no room")?;
+    gone.write_all(b"half").await?;
+    drop(gone);
+    let mut next = bridge.line.open(visitor()).context("no room")?;
+    next.write_all(b"word").await?;
+
+    let (mut dropped, _) = home.opened().await?;
+    let mut came = [0; 4];
+    timeout(PATIENCE, dropped.read_exact(&mut came)).await??;
+    assert_eq!(&came, b"half");
+    let (mut served, _) = home.opened().await?;
+    timeout(PATIENCE, served.read_exact(&mut came)).await??;
+    assert_eq!(&came, b"word");
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_line_takes_only_so_many_connections_and_breaks_them_when_it_ends() -> Result<()> {
     let (mut home, bridge) = pair(Limits {
