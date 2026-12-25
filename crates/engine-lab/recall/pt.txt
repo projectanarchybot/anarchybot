@@ -384,3 +384,111 @@ casa-lixo | que dia passa o reciclável?
 - | que filme ganhou o primeiro Oscar?
 - | converte 2 milhas em metros
 - | escreve um haicai sobre o mar
+# Written when looking by meaning was weighed, before anything was changed. What is asked is mostly
+# said in other words than what is kept.
+carro,combustivel | onde costumo encher o tanque?
+cnh | até quando posso dirigir com a minha carteira?
+rodizio | sexta eu vou ficar a pé?
+estacionamento | quanto gasto pra deixar o carro parado perto do trabalho?
+pneu | faz tempo que troquei as rodas da frente?
+bento-oculos | o menino precisa de receita nova para enxergar?
+bento-futebol | onde ele treina bola no fim de semana?
+bento-sono | a que horas o Bento vai pra cama?
+alice-medo | dá pra visitar a casa que tem um pastor alemão?
+alice-idade | quantas velinhas a Alice vai soprar em abril?
+alice-boneca | o que a caçula pediu ao Papai Noel?
+tiago-camisa | quero comprar roupa pro Tiago, qual o número dele?
+tiago-cafe | ponho adoçante na xícara dele?
+casamento | quando é a nossa data de casados?
+lurdes-tel | mando um áudio ou telefono pra dona Lurdes?
+lurdes-feira | o que combinei com a minha mãe no sábado cedinho?
+osvaldo-time | qual clube o velho torce?
+osvaldo | quando o pai faz as sessões para recuperar a perna?
+carol | em que país a minha irmã vive?
+pacoca-banho | o bicho está fedendo, quando é a próxima tosa?
+pacoca-vermifugo | de quanto em quanto tempo dou remédio de verme?
+mingau | a gatinha ainda pode ter filhotes?
+casa-endereco | que rua eu passo pro entregador?
+casa-gas | acabou o botijão, ligo pra quem?
+casa-luz | quando tenho que pagar a energia?
+casa-internet | qual operadora fornece a rede aqui?
+casa-garagem | onde paro no prédio?
+casa-tinta | preciso retocar a sala, que cor usei?
+loja-folga | em que dia a confeitaria não abre pro público?
+loja-caio | quem fica com os clientes depois do almoço?
+loja-farinha | de onde vem o trigo que uso?
+loja-das | quando pago o tributo da empresa?
+loja-contador | quem cuida da escrituração do meu negócio?
+# Mistyped.
+saude-oculos | qual o grau do meu óculso?
+casa-geladeira | a garantia da geladera
+impressora | que rolo vai na impresora de etiquetas?
+tiago-corre | o Tiago vai coorrer hoje?
+loja-instagram | que dia faço as fotos do instgram?
+viagem-milhas | saldo de milahs
+numero-rg | onde está o documeto da loja?
+mercado | as compras no atacdão
+# Short, or going on from the one before.
+casa-internet | e o da internet? | quanto é o condomínio?
+alice-balé | e ela? | que dias o Bento tem natação?
+escola-uniforme-alice | e o dela? | qual o tamanho do uniforme do Bento?
+osvaldo-niver | e o do meu pai? | quando é o aniversário da minha mãe?
+loja-ovos | e os ovos? | quando chega a farinha?
+saude-gineco | e a ginecologista, quem é? | qual o nome do meu dentista?
+# Pages.
+p-receita | quanto de açúcar leva a massa de cenoura?
+p-brigadeiro | quantas bolinhas rende uma lata?
+p-fechamento | antes de ir embora da confeitaria, o que conferir?
+p-limpeza | como higienizar as bancadas?
+p-fornecedores | que dia chega cada entrega?
+p-imposto | que papéis separo para declarar?
+p-escola | que hora a Alice sai?
+p-emergencia | se alguém passar mal, quem chamo primeiro?
+p-marketing | ideias para atrair mais gente pra loja
+p-natal | quando começamos a vender panetone?
+p-mingau | como cuido da gata no dia a dia?
+p-pai | o velho mede o açúcar no sangue quando?
+# The request that has a skill.
+s-cardapio | não sei o que cozinhar essa semana, me ajuda
+s-aniversario | escreve um parabéns para o meu pai
+s-poema | quero uma rima curtinha pro cartãozinho do bolo
+s-divida | estou devendo em vários lugares, por onde começo?
+s-email | redige uma mensagem formal para a prefeitura
+s-vigilancia,loja-alvara | a fiscalização vem semana que vem, está tudo em ordem?
+s-presente | me ajuda a escolher algo para a minha mãe
+s-receita | quero fazer o dobro da massa, ajusta pra mim
+s-meta | como estamos em relação ao objetivo de vendas?
+s-devolver | a batedeira chegou quebrada, quero mandar de volta
+# Things said in passing that a note answers.
+saude-coluna | vou arrastar um saco de vinte quilos sozinha
+saude-alergia | me deram um analgésico com metamizol
+bento-alergia | vou mandar paçoca no lanche do menino
+gosto-presente | meu cunhado quer me dar um vidro de Chanel
+habito-domingo | pediram para eu entregar no domingo depois do almoço
+tiago-plantao | queria jantar fora com o Tiago na segunda
+loja-prazo | o cliente quer o bolo amanhã cedo
+casa-dedetizacao | apareceu barata na cozinha
+viagem-pet | vamos passar o feriado fora, e o cachorro?
+alice-leite | comprei um sorvete cremoso pra caçula
+# Nothing should come up.
+- | quanto custa um carro zero?
+- | qual país tem o melhor sistema de saúde?
+- | como funciona um motor a diesel?
+- | o que é um seguro de vida?
+- | por que o céu é azul?
+- | me sugere um nome para um gato de desenho animado
+- | como se faz pão de fermentação natural?
+- | qual a altura do Cristo Redentor?
+- | quem inventou o telefone?
+- | tá bom então
+- | valeu demais!
+- | faz de novo, mas em tópicos
+- | o que você sabe sobre vulcões?
+- | quantas calorias tem uma maçã?
+- | como funciona a previsão do tempo?
+- | me explica a teoria da relatividade
+- | qual a origem do café?
+- | quanto tempo vive um peixe dourado?
+- | como desentupir a pia do banheiro?
+- | qual a história do balé russo?
+- | quem joga no Real Madrid hoje?
