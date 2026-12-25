@@ -94,6 +94,14 @@ async fn thinks(team: &Team, agent: &AgentId, kept: Option<&str>, asked: &str) -
     Ok(())
 }
 
+/// Nina at Opus, asked for all it takes, on the first account.
+async fn at_most() -> Result<(Team, AgentId)> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    using(&team, Engine::Claude, "One", &claude_says()).await?;
+    put(&team, &nina, Engine::Claude, "opus", Some("max")).await?;
+    Ok((team, nina))
+}
+
 fn ids(offers: &[anarchy_core::ModelOffer], older: bool) -> Vec<&str> {
     let of = offers.iter().filter(|one| one.older == older);
     of.map(|one| one.id.as_str()).collect()
@@ -132,10 +140,7 @@ async fn each_account_tells_its_own_models() -> Result<()> {
 
 #[tokio::test]
 async fn a_level_is_kept_and_goes_under_with_a_model_that_lacks_it() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    using(&team, Engine::Claude, "One", &claude_says()).await?;
-
-    put(&team, &nina, Engine::Claude, "opus", Some("max")).await?;
+    let (team, nina) = at_most().await?;
     thinks(&team, &nina, Some("max"), "max").await?;
 
     let team = team.restart().await?;
@@ -159,9 +164,7 @@ async fn a_level_is_kept_and_goes_under_with_a_model_that_lacks_it() -> Result<(
 
 #[tokio::test]
 async fn a_level_the_account_no_longer_has_is_asked_as_the_one_under_it() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    using(&team, Engine::Claude, "One", &claude_says()).await?;
-    put(&team, &nina, Engine::Claude, "opus", Some("max")).await?;
+    let (team, nina) = at_most().await?;
 
     using(&team, Engine::Claude, "Two", &claude_says_less()).await?;
 
