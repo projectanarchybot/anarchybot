@@ -8,7 +8,7 @@ private let gap: CGFloat = 16
 
 /// Where the reading is. It is another only when the list or its room changes size, or when an end of the list comes
 /// into sight or leaves it.
-private struct Reading: Equatable {
+struct Reading: Equatable {
     let height: CGFloat
     let room: CGFloat
     let atTop: Bool
@@ -35,6 +35,8 @@ struct Chat: View {
     @State var listing = false
     /// The first message before older ones were asked for, to stay where one was reading.
     @State var oldest: String?
+    /// Where the list was when it last moved or changed its size.
+    @State var reading: Reading?
 
     private var conversation: Conversation? { id.flatMap { graph.team.conversations[$0] } }
 
@@ -111,7 +113,9 @@ struct Chat: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, gap)
-                .onGeometryChange(for: Reading.self, of: { Reading($0) }) { before, now in
+                .onGeometryChange(for: Reading.self, of: { Reading($0) }) { now in
+                    let before = reading ?? now
+                    reading = now
                     // Who reads the end goes on reading it, whatever grew or shrank.
                     if before.atEnd && (before.height, before.room) != (now.height, now.room) {
                         scroll.scrollTo(end, anchor: .bottom)
