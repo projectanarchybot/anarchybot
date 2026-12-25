@@ -10,6 +10,14 @@ const PAGE: &str = "<title>Orders</title><h1>Orders</h1>";
 
 /// The whole server with a browser, its project being a page served to it.
 pub(super) async fn with_site(page: &str) -> Result<(Running, Child, String)> {
+    with_site_set(page, |_| {}).await
+}
+
+/// The same, with other settings of the server.
+pub(super) async fn with_site_set(
+    page: &str,
+    adjust: impl FnOnce(&mut Config),
+) -> Result<(Running, Child, String)> {
     let folders = Folders::new()?;
     let project = folders.root.path().join("project");
     fs::write(project.join("index.html"), page)?;
@@ -17,6 +25,7 @@ pub(super) async fn with_site(page: &str) -> Result<(Running, Child, String)> {
     let mut config = folders.config(PING_EVERY);
     let chrome = anarchy_browser::find(None).context("this test needs Chrome")?;
     config.browser = Some(chrome);
+    adjust(&mut config);
     let running = Running::configured(folders, config).await?;
     Ok((running, site, url))
 }
