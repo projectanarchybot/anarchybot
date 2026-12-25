@@ -2,7 +2,7 @@
 
 use anarchy_store::{ConversationId, MessageId, PersonId};
 
-use crate::{Core, CoreError, Event, now};
+use crate::{Core, CoreError, Event};
 
 impl Core {
     /// Keeps a message among the favourites of a person, or takes it from them.
@@ -20,13 +20,7 @@ impl Core {
         let message_ids = self
             .inner
             .store
-            .favourite(
-                conversation_id.clone(),
-                message_id,
-                person.clone(),
-                on,
-                now(),
-            )
+            .favourite(conversation_id.clone(), message_id, person.clone(), on)
             .await?;
         self.inner.tell(Event::Favourites {
             person,

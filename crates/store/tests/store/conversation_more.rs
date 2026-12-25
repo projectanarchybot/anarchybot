@@ -124,7 +124,7 @@ async fn favourites_are_of_each_person_and_go_with_the_message() -> Result<()> {
 
     let of_owner = fixture
         .store
-        .favourite(id.clone(), kept.clone(), PersonId::owner(), true, 30)
+        .favourite(id.clone(), kept.clone(), PersonId::owner(), true)
         .await?;
 
     assert_eq!(of_owner, [kept.clone()]);

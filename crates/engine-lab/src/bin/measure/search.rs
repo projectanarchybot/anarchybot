@@ -139,7 +139,7 @@ async fn narrowed(store: &Store, favoured: &ConversationId) -> Result<Duration> 
     for one in &page.messages {
         let (id, message) = (favoured.clone(), one.id.clone());
         store
-            .favourite(id, message, PersonId::owner(), true, 1)
+            .favourite(id, message, PersonId::owner(), true)
             .await?;
     }
     let me = Filters {

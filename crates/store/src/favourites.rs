@@ -2,7 +2,6 @@
 
 use rusqlite::{Connection, params};
 
-use crate::conversations::position;
 use crate::{ConversationId, MessageId, PersonId, Store, StoreError};
 
 /// The favourites of this person in a conversation, the latest said first.
@@ -32,25 +31,23 @@ impl Store {
         message_id: MessageId,
         person: PersonId,
         on: bool,
-        at: i64,
     ) -> Result<Vec<MessageId>, StoreError> {
-        let change = move |connection: &Connection| {
-            let message = position(connection, &conversation_id, &message_id)?
-                .ok_or(StoreError::NotFound("message"))?;
-            if on {
-                let sql = "INSERT INTO favourites (person, message, at) VALUES (?1, ?2, ?3)
+        let write =
+            move |connection: &Connection, message: i64, conversation_id: ConversationId| {
+                if on {
+                    let sql = "INSERT INTO favourites (person, message) VALUES (?1, ?2)
                     ON CONFLICT DO NOTHING";
-                connection
-                    .prepare_cached(sql)?
-                    .execute(params![person, message, at])?;
-            } else {
-                let sql = "DELETE FROM favourites WHERE person = ?1 AND message = ?2";
-                connection
-                    .prepare_cached(sql)?
-                    .execute(params![person, message])?;
-            }
-            Ok(favourites(connection, &conversation_id, &person)?)
-        };
-        self.writer.write(change).await
+                    connection
+                        .prepare_cached(sql)?
+                        .execute(params![person, message])?;
+                } else {
+                    let sql = "DELETE FROM favourites WHERE person = ?1 AND message = ?2";
+                    connection
+                        .prepare_cached(sql)?
+                        .execute(params![person, message])?;
+                }
+                Ok(favourites(connection, &conversation_id, &person)?)
+            };
+        self.at_message(conversation_id, message_id, write).await
     }
 }

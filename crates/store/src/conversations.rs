@@ -459,8 +459,29 @@ pub(crate) fn create(
     Ok(true)
 }
 
+impl Store {
+    /// Writes something about a message of a conversation, which `write` is told the place of.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the conversation has no such message.
+    pub(crate) async fn at_message<T: Send + 'static>(
+        &self,
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        write: impl FnOnce(&Connection, i64, ConversationId) -> Result<T, StoreError> + Send + 'static,
+    ) -> Result<T, StoreError> {
+        let change = move |connection: &Connection| {
+            let message = position(connection, &conversation_id, &message_id)?
+                .ok_or(StoreError::NotFound("message"))?;
+            write(connection, message, conversation_id)
+        };
+        self.writer.write(change).await
+    }
+}
+
 /// Where a message is in its conversation.
-pub(crate) fn position(
+fn position(
     connection: &Connection,
     conversation_id: &ConversationId,
     id: &MessageId,

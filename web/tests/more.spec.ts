@@ -24,6 +24,8 @@ const menuOf = (page: Page) => page.locator('[popover]:popover-open')
 
 /** Writes something and asks for the menu of the button that sends, by the keyboard. */
 async function later(page: Page, text: string) {
+  // Holding the button is listened for once what was kept before is on screen.
+  await expect(page.getByText('Amanhã, 8:00')).toBeVisible()
   await composer(page).fill(text)
   await sendButton(page).focus()
   await page.keyboard.press('ArrowUp')
@@ -59,6 +61,7 @@ test('what waits is moved, changed and taken out, by the buttons and by dragging
 test('holding the button that sends keeps the message for later, and sends nothing', async ({ page }) => {
   const problems = problemsOf(page)
   await open(page, 'pedidos')
+  await expect(page.getByText('Amanhã, 8:00')).toBeVisible()
   const written = await page.locator('article').count()
   await composer(page).fill('lembra o Tobias da conta')
   await sendButton(page).hover()

@@ -47,7 +47,6 @@ CREATE INDEX messages_that_carry ON messages (seq) WHERE carries <> 0;
 CREATE TABLE favourites (
     person TEXT NOT NULL,
     message INTEGER NOT NULL REFERENCES messages (seq) ON DELETE CASCADE,
-    at INTEGER NOT NULL,
     PRIMARY KEY (person, message)
 ) STRICT, WITHOUT ROWID;
 
