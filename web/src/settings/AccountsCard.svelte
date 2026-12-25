@@ -11,6 +11,8 @@
   import { t } from '../lib/page-texts'
   import { engineNames, toolNames } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Button from '../ui/Button.svelte'
   import Field from '../ui/Field.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -89,6 +91,7 @@
   <ul class="flex flex-col gap-2">
     {#each accounts as account (account.id)}
       <ItemRow title={titleOf(account)} detail={detail(account)} onopen={account.account === 'included' ? undefined : () => (editing = account.id)}>
+        {#snippet start()}<BrandMark src={markOf(account.engine)} />{/snippet}
         {#snippet end()}
           {#if account.resetsAt !== undefined}
             <Tag tone="orange"><Icon name="clock" size={14} />{t.accounts.waiting}</Tag>

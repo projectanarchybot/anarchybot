@@ -8,7 +8,7 @@ import { more } from '../ui/moreIcons'
 import { addDays, dayLabel, dayStart, daysUntil, today } from './dates'
 import { isKind, lookOf, type Tone } from './kinds'
 
-type Lead = null | { check: boolean } | { letter: string; tone: Tone } | { icon: ReturnType<typeof lookOf>['icon']; tone: Tone }
+type Lead = null | { check: boolean } | { letter: string; tone: Tone } | { icon: ReturnType<typeof lookOf>['icon']; tone: Tone; mark?: string }
 
 export type RowView = {
   lead: Lead

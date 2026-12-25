@@ -5,6 +5,8 @@
   import { t } from '../lib/page-texts'
   import type { CliEngine } from '../lib/protocol'
   import { installCommands, toolNames } from '../lib/texts'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Button from '../ui/Button.svelte'
   import Command from '../ui/Command.svelte'
   import DoneMark from '../ui/DoneMark.svelte'
@@ -37,8 +39,6 @@
     const memory = computer.memory === undefined ? undefined : words.memory(gigabytes(computer.memory))
     return [SYSTEMS[computer.system], memory, free].filter((part) => part !== undefined).join(', ')
   })
-
-  const TONES = { claude: 'orange', codex: 'violet' } as const
 </script>
 
 {#snippet fine(label: string)}
@@ -68,7 +68,7 @@
     </PlaceRow>
     {#each ['claude', 'codex'] as const as engine (engine)}
       <PlaceRow tall title={toolNames[engine]} detail={!narrow.current ? words.why[engine] : installed(engine) ? words.installed : words.whyShort[engine]}>
-        {#snippet start()}<IconTile icon="squareTerminal" tone={TONES[engine]} />{/snippet}
+        {#snippet start()}<BrandMark src={markOf(engine)} />{/snippet}
         {#snippet end()}
           {#if installed(engine)}
             {@render fine(words.installed)}

@@ -9,6 +9,8 @@
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -132,10 +134,10 @@
   </ul>
   <h2 class="flex h-9 flex-none items-center px-2.5 text-13 font-medium text-muted">{t.shelf.elsewhere}</h2>
   <ul class="flex flex-col gap-0.5">
-    {#each ['Google Drive', 'OneDrive'] as place (place)}
+    {#each [['google-drive', 'Google Drive'], ['onedrive', 'OneDrive']] as const as [brand, place] (brand)}
       <li>
         <button type="button" class="flex h-12 w-full items-center gap-3 rounded-2xl px-3 text-left" onclick={() => (elsewhere = place)}>
-          <Icon name="folder" size={19} class="text-muted" />
+          <BrandMark src={markOf(brand)} size={24} />
           <span class="min-w-0 flex-1 truncate font-medium max-mid:text-16">{place}</span>
           <span class="text-13 text-muted">{t.shelf.link}</span>
         </button>

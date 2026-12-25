@@ -15,7 +15,7 @@
   import PickToolDialog from './PickToolDialog.svelte'
   import SettingsCard from './SettingsCard.svelte'
   import ToolDialog from './ToolDialog.svelte'
-  import { tools } from './tools.svelte'
+  import { toolLead, tools } from './tools.svelte'
 
   type Props = { wanted: boolean }
   let { wanted }: Props = $props()
@@ -86,7 +86,7 @@
   <ul class="flex flex-col gap-3">
     {#each status?.added ?? [] as tool (tool.id)}
       <li>
-        <Row view={{ lead: { icon: 'squareTerminal', tone: 'violet' }, title: tool.name, sub: detail(tool) }} onopen={() => open(tool)}>
+        <Row view={{ lead: toolLead(tool.id), title: tool.name, sub: detail(tool) }} onopen={() => open(tool)}>
           {#snippet end()}
             {#if tool.newer}
               <Button class="h-11 px-4" onclick={() => (consent = tool)}>{words.update}</Button>
@@ -102,7 +102,7 @@
     {#if installing && watched !== installing.id}
       <li>
         <Row
-          view={{ lead: { icon: 'squareTerminal', tone: 'violet' }, title: installing.name, sub: installing.failed ? words.failed[installing.failed] : words.installing(installing.name) }}
+          view={{ lead: toolLead(installing.id), title: installing.name, sub: installing.failed ? words.failed[installing.failed] : words.installing(installing.name) }}
           onopen={() => (watched = installing.id)}
         />
       </li>

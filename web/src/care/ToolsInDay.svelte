@@ -10,6 +10,8 @@
   import type { ToolsInDay } from '../lib/protocol'
   import { toolNames } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Button from '../ui/Button.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
@@ -51,7 +53,7 @@
     <ul class="flex flex-col gap-3">
       {#each kept.tools as tool (tool.engine)}
         <PlaceRow title={named(tool)} detail={detail(tool)}>
-          {#snippet start()}<IconTile icon={more.cpu} tone={tool.engine === 'claude' ? 'orange' : 'green'} />{/snippet}
+          {#snippet start()}<BrandMark src={markOf(tool.engine)} />{/snippet}
           {#snippet end()}
             {#if tool.failed !== undefined}
               <Button look="quiet" class="h-11 px-3" onclick={() => (seen = tool)}>{t.care.inDay.see}</Button>

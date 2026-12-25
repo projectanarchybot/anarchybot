@@ -6,6 +6,8 @@
   import { t } from '../lib/page-texts'
   import { toolNames } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
   import RemoveButton from '../ui/RemoveButton.svelte'
@@ -42,7 +44,9 @@
       fill
       options={engines.map((one) => ({ value: one.engine, label: toolNames[one.engine] }))}
       bind:value={engine}
-    />
+    >
+      {#snippet lead(engine)}<BrandMark src={markOf(engine)} size={18} />{/snippet}
+    </Segmented>
     <Field label={t.models.keyOf(toolNames[engine])}>
       {#snippet children(field)}
         <SecretInput {field} bind:value={key} />

@@ -571,6 +571,8 @@ export type AccountLimit = {
   engine?: CliEngine
   /** Empty while the person has given it none. */
   name: string
+  /** Where a service of models answers, which tells whose it is. */
+  address?: string
   plan?: string
   inUse: boolean
   /** It came with the server. */

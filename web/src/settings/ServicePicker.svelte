@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { ReadyService } from '../lib/protocol'
   import { t } from '../lib/page-texts'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
-  import type { IconSource } from '../ui/icons'
   import { more } from '../ui/moreIcons'
-  import type { Look } from './groups'
   import Spinner from '../ui/Spinner.svelte'
 
   type Props = {
@@ -18,20 +18,16 @@
   let { ready, last, onpick }: Props = $props()
 
   const words = $derived(t.connectors.keyed)
-  const LOOKS: Partial<Record<string, Look>> = {
-    hostinger: { icon: more.server, tone: 'violet' },
-    cloudflare: { icon: 'globe', tone: 'orange' },
-    digitalocean: { icon: more.cpu, tone: 'blue' },
-    asaas: { icon: 'wallet', tone: 'green' },
-  }
-  /** Of a ready one the screen has no drawing of. */
-  const PLAIN: Look = { icon: 'globe', tone: 'blue' }
 </script>
 
-{#snippet row(id: string, { icon, tone }: { icon: IconSource; tone: Look['tone'] | 'field' }, title: string, about: string, pick: () => void)}
+{#snippet row(id: string, title: string, about: string, pick: () => void)}
   <li>
     <button type="button" class="flex min-h-15 w-full items-center gap-3 rounded-[18px] bg-field px-3.5 text-left" onclick={pick} {@attach (node) => (last === id ? node.focus() : undefined)}>
-      <IconTile {icon} {tone} />
+      {#if id}
+        <BrandMark src={markOf(id)} other={{ icon: 'globe', tone: 'blue' }} />
+      {:else}
+        <IconTile icon="plus" tone="field" />
+      {/if}
       <span class="flex min-w-0 flex-1 flex-col">
         <span class="font-semibold">{title}</span>
         <span class="text-13 text-muted">{about}</span>
@@ -47,9 +43,9 @@
 </p>
 <ul class="flex flex-col gap-2">
   {#each ready ?? [] as service (service.key)}
-    {@render row(service.key, LOOKS[service.key] ?? PLAIN, service.name, words.ready[service.key]?.about ?? service.address, () => onpick(service))}
+    {@render row(service.key, service.name, words.ready[service.key]?.about ?? service.address, () => onpick(service))}
   {:else}
     {#if !ready}<li class="flex justify-center text-muted"><Spinner label={words.loading} /></li>{/if}
   {/each}
-  {@render row('', { icon: 'plus', tone: 'field' }, words.other, words.otherNote, () => onpick())}
+  {@render row('', words.other, words.otherNote, () => onpick())}
 </ul>

@@ -2,6 +2,8 @@
   import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
   import { engineNames } from '../lib/texts'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Icon from '../ui/Icon.svelte'
   import { ringsOf } from './limits'
 
@@ -46,7 +48,9 @@
         aria-label={ring.left === 0 ? t.limits.ringAtLimit(name) : t.limits.ring(name, ring.left)}
         onclick={() => app.showLimits()}
       >
-        <span class="text-12 font-medium text-muted">{name}</span>
+        <span class="flex items-center gap-1 text-12 font-medium text-muted">
+          {#if !beside}<BrandMark src={markOf(ring.engine)} size={14} />{/if}{name}
+        </span>
         <span class="relative flex size-9 items-center justify-center">
           <svg class="absolute inset-0 -rotate-90" viewBox="0 0 36 36" fill="none" stroke-width="4" aria-hidden="true">
             <circle cx="18" cy="18" r="16" stroke={ring.left === 0 ? COLORS[ring.tone] : 'var(--line)'} />

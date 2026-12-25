@@ -3,6 +3,8 @@
   import type { Engine, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { engineOptions } from '../lib/texts'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
 
@@ -33,7 +35,12 @@
       model = value === 'claude' || value === 'codex' ? (workspace.models[value][0] ?? '') : `${value}:`
     }
   }
-/>
+>
+  {#snippet lead(one)}
+    <!-- With more than three there is only room for the names. -->
+    {#if tools.length < 2}<BrandMark src={markOf(one.replace('@', ''))} size={18} />{/if}
+  {/snippet}
+</Segmented>
 <Select aria-label={t.form.model} value={model} onchoose={(value) => (model = value)}>
   {#if !listed}<option value={model}>{model}</option>{/if}
   {#each groups as group (group.name)}

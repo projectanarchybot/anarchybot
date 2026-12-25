@@ -2,8 +2,8 @@
   import type { Snippet } from 'svelte'
   import { narrow } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
+  import BrandMark from '../ui/BrandMark.svelte'
   import Icon from '../ui/Icon.svelte'
-  import IconTile from '../ui/IconTile.svelte'
   import Segments from '../ui/Segments.svelte'
   import Tag from '../ui/Tag.svelte'
   import type { RowView } from './describe'
@@ -79,7 +79,7 @@
   {:else if lead && 'letter' in lead}
     <span class={['flex size-9 flex-none items-center justify-center rounded-full font-semibold', LETTERS[lead.tone]]} aria-hidden="true">{lead.letter}</span>
   {:else if lead && 'icon' in lead}
-    <IconTile icon={lead.icon} tone={lead.tone} />
+    <BrandMark src={lead.mark} other={lead} />
   {/if}
   <div class="flex min-w-0 flex-1 flex-col gap-1">
     <svelte:element

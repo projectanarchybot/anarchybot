@@ -4,6 +4,8 @@
   import type { NoticeKinds, Notices, NoticeWay } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Segmented from '../ui/Segmented.svelte'
   import Switch from '../ui/Switch.svelte'
   import ItemRow from './ItemRow.svelte'
@@ -43,7 +45,9 @@
 <SettingsCard group="avisos" {wanted}>
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
   {#if ways.length > 1}
-    <Segmented label={t.notices.way} fill options={ways} bind:value={chosen} />
+    <Segmented label={t.notices.way} fill options={ways} bind:value={chosen}>
+      {#snippet lead(one)}<BrandMark src={markOf(one)} size={18} />{/snippet}
+    </Segmented>
   {/if}
   <ul class="flex flex-col gap-2">
     {#each ['requests', 'answers', 'routines', 'reminders', 'limit'] as const as kind (kind)}

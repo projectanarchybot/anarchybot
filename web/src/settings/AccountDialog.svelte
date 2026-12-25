@@ -6,6 +6,8 @@
   import { t } from '../lib/page-texts'
   import { engineOptions, installCommands, toolNames } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
+  import BrandMark from '../ui/BrandMark.svelte'
+  import { markOf } from '../ui/brands'
   import Button from '../ui/Button.svelte'
   import Command from '../ui/Command.svelte'
   import Field from '../ui/Field.svelte'
@@ -51,7 +53,9 @@
 >
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
   {#if !account}
-    <Segmented label={t.form.engine} fill options={engineOptions} bind:value={engine} />
+    <Segmented label={t.form.engine} fill options={engineOptions} bind:value={engine}>
+      {#snippet lead(engine)}<BrandMark src={markOf(engine)} size={18} />{/snippet}
+    </Segmented>
   {/if}
   <Field label={signsIn ? t.accounts.key : t.models.apiKey}>
     {#snippet children(field)}

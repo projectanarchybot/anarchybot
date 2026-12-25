@@ -100,6 +100,9 @@ pub struct AccountLimit {
     pub engine: Option<Engine>,
     /// Empty while the person has given it none.
     pub name: String,
+    /// Where a service of models answers, which tells whose it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
     pub in_use: bool,
@@ -416,6 +419,7 @@ impl Core {
                 id: account.id.to_string(),
                 engine: Some(account.engine),
                 name: account.name.clone(),
+                address: None,
                 plan: seen.and_then(|seen| seen.plan.clone()),
                 in_use: account.chosen,
                 included: account.id.is_included(),
@@ -435,6 +439,7 @@ impl Core {
                 id: provider.id.to_string(),
                 engine: None,
                 name: provider.name.clone(),
+                address: Some(provider.address.clone()),
                 plan: None,
                 in_use: agents
                     .iter()

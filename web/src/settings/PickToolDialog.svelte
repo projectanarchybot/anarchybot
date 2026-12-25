@@ -9,6 +9,7 @@
   import Tag from '../ui/Tag.svelte'
   import { more } from '../ui/moreIcons'
   import Row from '../things/Row.svelte'
+  import { toolLead } from './tools.svelte'
 
   type Props = {
     offers: ToolOffer[]
@@ -33,7 +34,7 @@
   <ul class="flex min-h-0 flex-col gap-2.5 overflow-y-auto">
     {#each found as offer (offer.id)}
       <li>
-        <Row view={{ lead: { icon: 'squareTerminal', tone: 'violet' }, title: offer.name, sub: offer.lacksNode ? words.needsNode : words.free(fileSize(offer.bytes)) }}>
+        <Row view={{ lead: toolLead(offer.id), title: offer.name, sub: offer.lacksNode ? words.needsNode : words.free(fileSize(offer.bytes)) }}>
           {#snippet end()}
             {#if offer.lacksNode}
               <Tag tone="orange">{words.noNode}</Tag>
