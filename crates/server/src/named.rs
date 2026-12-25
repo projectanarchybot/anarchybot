@@ -881,6 +881,7 @@ mod tests {
         "closeTerminal",
         "connectWhatsapp",
         // Made by who takes care of the installation, whose alone these commands are.
+        "closeAnswerReport",
         "removeAppKey",
         "appAsks",
         "limitConnector",
