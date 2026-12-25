@@ -20,7 +20,7 @@
   const asking = new Asking()
 
   /** A third way does not fit the card: only the first chat connected has choices of its own here. */
-  const chat = $derived<NoticeWay | undefined>(notices.bot ? 'telegram' : notices.number ? 'whatsapp' : notices.slackBot ? 'slack' : notices.discordBot ? 'discord' : undefined)
+  const chat = $derived<Exclude<NoticeWay, 'push'> | undefined>(notices.bot ? 'telegram' : notices.number ? 'whatsapp' : notices.slackBot ? 'slack' : notices.discordBot ? 'discord' : undefined)
   /** The ways there are, and which one the switches are about. */
   const ways = $derived<{ value: NoticeWay; label: string }[]>([{ value: 'push', label: t.notices.browser }, ...(chat ? [{ value: chat, label: chatNames[chat] }] : [])])
   let chosen = $state<NoticeWay>('push')
