@@ -20,8 +20,8 @@ use crate::{
     wire::{Change, Doing, Live, Notice, Stamped, frame},
 };
 
-/// Tabs open at the same time.
-const MOST_TABS: usize = 64;
+/// Tabs open at the same time, of everybody: room for fifty people with four pages each.
+const MOST_TABS: usize = 256;
 /// Changes kept for a tab that reconnects, at most so many and so big.
 const KEPT_CHANGES: usize = 8192;
 const KEPT_BYTES: usize = 4 * 1024 * 1024;
