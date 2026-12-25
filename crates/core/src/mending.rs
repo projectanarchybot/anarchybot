@@ -40,7 +40,9 @@ impl Core {
         inner.stop_answers(mended.running).await;
         inner.read_anew(&conversation_id);
         drop(order);
-        inner.follow_up(&conversation_id).await;
+        // Not waited for: telling who is at work waits for the answer to the new words to begin.
+        let after = Arc::clone(inner);
+        inner.spawn(async move { after.follow_up(&conversation_id).await });
         inner.delete_later();
         Ok(())
     }

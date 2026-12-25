@@ -116,7 +116,7 @@ fn erase(
         if !done.insert(head) {
             continue;
         }
-        for (other, holder) in siblings(connection, head)? {
+        for (_, holder) in siblings(connection, head)? {
             // The one on the screen shares the conversation with all that stays.
             if holder == *conversation || !hidden.insert(holder.clone()) {
                 continue;
