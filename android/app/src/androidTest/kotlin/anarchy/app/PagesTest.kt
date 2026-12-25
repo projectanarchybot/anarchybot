@@ -487,7 +487,19 @@ class PagesTest : Walking("pages") {
     /** The model, the limit and the skills are offered only to who turned the advanced mode on. */
     private fun picturingWhatTheAdvancedModeAdds() {
         val mode = { on: Boolean -> Command("setMode", buildJsonObject { put("advanced", on) }) }
-        elsewhere { tell(mode(true)) }
+        // The card of the skills shows only where the team has one.
+        val skill =
+            buildJsonObject {
+                put("id", newId())
+                put("name", "Planejar viagem")
+                put("about", "Monta o roteiro dia a dia")
+                put("text", "Pergunte as datas e monte o roteiro.")
+                put("icon", "globe")
+                put("color", "blue")
+                put("version", 0)
+                putJsonArray("agentIds") {}
+            }
+        elsewhere { tell(mode(true), Command("putSkill", buildJsonObject { put("skill", skill) })) }
         for ((name, title) in listOf("bot-modelo-limite" to pages.form_limit, "bot-habilidades" to pages.skills_title)) {
             node(hasText(title)).performScrollTo()
             picture(name)
