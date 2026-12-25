@@ -65,29 +65,27 @@ pub(crate) fn turn(
 #[cfg(test)]
 mod tests {
     use anyhow::Result;
-    use jiff::civil::DateTime;
+    use jiff::ZonedDateTime;
 
     use super::*;
 
-    fn at(zone: &TimeZone, local: &str) -> Result<i64> {
-        let local: DateTime = local.parse()?;
-        Ok(local
-            .to_zoned_datetime(zone.clone())?
-            .timestamp()
-            .as_millisecond())
+    /// The moment the clocks of `zone` show `local`.
+    fn at(zone: &str, local: &str) -> Result<i64> {
+        let shown: ZonedDateTime = format!("{local}[{zone}]").parse()?;
+        Ok(shown.timestamp().as_millisecond())
     }
 
     #[test]
     fn the_night_is_from_two_to_five_across_both_changes_of_summer_time() -> Result<()> {
         // The nights the clocks spring ahead and fall back, north of the line and south of it.
-        for (zone, spring, autumn) in [
+        for (name, spring, autumn) in [
             ("America/New_York", "2027-03-14", "2027-11-07"),
             ("Europe/Lisbon", "2027-03-28", "2027-10-31"),
             ("America/Santiago", "2027-09-05", "2027-04-04"),
         ] {
-            let zone = TimeZone::get(zone)?;
+            let zone = TimeZone::get(name)?;
             for day in [spring, autumn] {
-                let from = at(&zone, &format!("{day}T00:00"))?;
+                let from = at(name, &format!("{day}T00:00"))?;
                 // Each quarter of an hour of the first hours, counted as the clock shows them.
                 let in_the_night = (0..32)
                     .map(|quarter| from + quarter * 15 * 60 * 1000)
@@ -95,9 +93,10 @@ mod tests {
                     .count();
                 // Two to five as the clock shows them, however long the night was.
                 assert!((8..=16).contains(&in_the_night), "{zone:?} {day}");
-                assert!(night(at(&zone, &format!("{day}T03:30"))?, &zone).is_some());
-                assert!(night(at(&zone, &format!("{day}T05:00"))?, &zone).is_none());
-                assert!(night(at(&zone, &format!("{day}T01:30"))?, &zone).is_none());
+                assert!(night(at(name, &format!("{day}T03:30"))?, &zone).is_some());
+                assert!(night(at(name, &format!("{day}T05:00"))?, &zone).is_none());
+                // An hour the clocks never skip to the night.
+                assert!(night(at(name, &format!("{day}T00:30"))?, &zone).is_none());
             }
         }
         Ok(())
@@ -106,7 +105,7 @@ mod tests {
     #[test]
     fn any_hour_takes_it_as_soon_as_nobody_uses_the_server() -> Result<()> {
         let zone = TimeZone::UTC;
-        let noon = at(&zone, "2027-01-01T12:00")?;
+        let noon = at("UTC", "2027-01-01T12:00")?;
 
         let mut nights = Nights::default();
         assert_eq!(turn(&mut nights, false, true, noon, &zone), Turn::Update);
@@ -124,7 +123,7 @@ mod tests {
                 &mut nights,
                 true,
                 true,
-                at(&zone, "2027-01-01T12:00")?,
+                at("UTC", "2027-01-01T12:00")?,
                 &zone
             ),
             Turn::Wait
@@ -133,16 +132,16 @@ mod tests {
         for day in 1..=7 {
             // Two looks of one night count once.
             for hour in ["02:10", "04:10"] {
-                let now = at(&zone, &format!("2027-01-0{day}T{hour}"))?;
+                let now = at("UTC", &format!("2027-01-0{day}T{hour}"))?;
                 assert_eq!(turn(&mut nights, true, false, now, &zone), Turn::Wait);
             }
-            let after = at(&zone, &format!("2027-01-0{day}T06:00"))?;
+            let after = at("UTC", &format!("2027-01-0{day}T06:00"))?;
             let told = turn(&mut nights, true, false, after, &zone);
             assert_eq!(told == Turn::Tell, day == 7, "night {day}");
         }
-        let later = at(&zone, "2027-01-08T06:00")?;
+        let later = at("UTC", "2027-01-08T06:00")?;
         assert_eq!(turn(&mut nights, true, false, later, &zone), Turn::Wait);
-        let quiet = at(&zone, "2027-01-09T02:30")?;
+        let quiet = at("UTC", "2027-01-09T02:30")?;
         assert_eq!(turn(&mut nights, true, true, quiet, &zone), Turn::Update);
         Ok(())
     }

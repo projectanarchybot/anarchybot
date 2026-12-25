@@ -80,10 +80,12 @@ struct Releases {
     /// The file of the release and its signature, as served now.
     file: Served,
     /// `test.json` and its signature, once there is one.
-    tried: Arc<Mutex<Option<(Vec<u8>, Vec<u8>)>>>,
+    tried: Arc<Mutex<Option<Signed>>>,
 }
 
-type Served = Arc<Mutex<(Vec<u8>, Vec<u8>)>>;
+/// A file of a release and its signature.
+type Signed = (Vec<u8>, Vec<u8>);
+type Served = Arc<Mutex<Signed>>;
 
 fn now_told<T: Clone>(served: &Mutex<T>) -> T {
     served
@@ -139,7 +141,7 @@ impl Releases {
             file.0 = serial.into_bytes();
         }
         let file = Arc::new(Mutex::new(file));
-        let tried = Arc::new(Mutex::new(None::<(Vec<u8>, Vec<u8>)>));
+        let tried = Arc::new(Mutex::new(None::<Signed>));
 
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let address = format!("http://{}", listener.local_addr()?);
@@ -370,6 +372,16 @@ async fn a_restart_waits_for_the_bots_unless_it_is_wanted_at_once() -> Result<()
     Ok(())
 }
 
+/// A server that starts remembering this of new versions, in the file it keeps it in.
+async fn remembering(releases: &Releases, file: &str, content: &Value) -> Result<(Running, Tab)> {
+    let folders = Folders::new()?;
+    let kept = folders.root.path().join("data/update");
+    fs::create_dir_all(&kept)?;
+    fs::write(kept.join(file), content.to_string())?;
+    let (running, tab, _) = updating_over(folders, releases).await?;
+    Ok((running, tab))
+}
+
 impl Tab {
     /// Picks the hour and the kind of versions, and returns the program once it settled.
     async fn set_updates(&mut self, at_night: bool, test: bool) -> Result<Value> {
@@ -417,12 +429,8 @@ async fn the_hour_and_the_kind_of_versions_are_kept_over_a_restart() -> Result<(
 #[tokio::test]
 async fn it_is_heard_of_by_itself_only_when_the_share_reaches_the_number_drawn() -> Result<()> {
     let releases = Releases::serving(Flaw::Stuck).await?;
-    let folders = Folders::new()?;
-    let kept = folders.root.path().join("data/update");
-    fs::create_dir_all(&kept)?;
     let draws = json!({"draws": {"99.0.1": 1, "99.0.2": 50, "99.0.3": 100}});
-    fs::write(kept.join("state.json"), draws.to_string())?;
-    let (running, mut tab, _) = updating_over(folders, &releases).await?;
+    let (running, mut tab) = remembering(&releases, "state.json", &draws).await?;
 
     // With no `test.json`, changing the kind of versions looks by itself at the stable ones.
     let mut test = false;
@@ -461,12 +469,8 @@ async fn it_is_heard_of_by_itself_only_when_the_share_reaches_the_number_drawn()
 async fn one_gone_back_from_is_heard_of_only_when_asked_for_and_the_next_one_by_itself()
 -> Result<()> {
     let releases = Releases::serving(Flaw::Stuck).await?;
-    let folders = Folders::new()?;
-    let kept = folders.root.path().join("data/update");
-    fs::create_dir_all(&kept)?;
     let went = json!({"version": "99.0.0"});
-    fs::write(kept.join("went-back.json"), went.to_string())?;
-    let (running, mut tab, _) = updating_over(folders, &releases).await?;
+    let (running, mut tab) = remembering(&releases, "went-back.json", &went).await?;
 
     let told = tab.set_updates(false, true).await?;
     assert!(told["latest"].is_null(), "{told}");

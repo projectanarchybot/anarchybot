@@ -9,8 +9,8 @@ use std::{
 };
 
 use anarchy_platform::signals;
-use anarchy_server::{GuardPace, guard};
-use anarchy_store::{Store, back_up, backups};
+use anarchy_server::{GuardPace, back_up, guard};
+use anarchy_store::{Store, backups};
 use anyhow::{Context, Result, ensure};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -56,7 +56,7 @@ impl Change {
 
         let (database, files) = (data.join("anarchy.db"), data.join("files"));
         Store::open(&database)?.close();
-        back_up(&database, &files, &data.join("backups"), 1_000)?;
+        back_up(&data, None)?;
         let copy = backups(&data.join("backups"))?.pop().context("no copy")?;
         let connection = Connection::open(&database)?;
         connection.execute("CREATE TABLE written (text TEXT NOT NULL)", [])?;

@@ -87,7 +87,9 @@ test('inside a container neither the hour nor what changed is shown', async ({ p
 })
 
 test('it is all said in English too, without a thing a screen reader trips on', async ({ browser }) => {
-  const page = await browser.newPage({ locale: 'en-US', viewport: { width: 390, height: 844 } })
+  // A context of its own, which the look at what a screen reader trips on takes.
+  const context = await browser.newContext({ locale: 'en-US', viewport: { width: 390, height: 844 } })
+  const page = await context.newPage()
   const problems = problemsOf(page)
   await page.goto('/?scene=still&program=new#/configuracoes')
   const program = card(page, 'The program')
@@ -100,5 +102,5 @@ test('it is all said in English too, without a thing a screen reader trips on', 
   await program.getByRole('button', { name: 'What changed' }).click()
   await expect(dialog(page, 'What changed in 1.5')).toContainText('A form by link')
   await faultless(page, problems)
-  await page.close()
+  await context.close()
 })

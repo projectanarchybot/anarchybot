@@ -52,7 +52,9 @@ async fn main() -> Result<()> {
             continue;
         }
         let mut asked = [0; 1024];
-        let _ = socket.read(&mut asked).await?;
+        if socket.read(&mut asked).await? == 0 {
+            continue;
+        }
         let head = format!("HTTP/1.1 {answer}\r\nConnection: close\r\n\r\n");
         socket.write_all(head.as_bytes()).await?;
         socket.shutdown().await?;
