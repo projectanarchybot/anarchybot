@@ -15,7 +15,7 @@ use std::{
 use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
-    AnywhereSetting, Autostart, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi,
+    AnywhereSetting, Autostart, Awake, Config, CopyFrom, GuardPace, Https, INTERNET, IncludedAi,
     PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server, Updates, UsageMapSetting, back_up, check,
     end_visits, export, guard, guard_if_watching, hand_over, link, restore, restore_elsewhere,
     try_out, usage_map_choice, use_numbers, visit_link,
@@ -494,8 +494,14 @@ fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
             options: desktop::kept_options(&given)?,
         })
     };
+    let awake = if in_a_container() {
+        None
+    } else {
+        Awake::of_this_computer()
+    };
     Ok(Config {
         autostart,
+        awake,
         internet: INTERNET.map(str::to_owned).to_vec(),
         browser: found,
         browser_data,

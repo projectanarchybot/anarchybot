@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { WINDOW_CODE } from './preparing'
 import { card, dialog } from './regions'
 
 
@@ -121,3 +122,43 @@ test('the usage map is turned off and on, and shows word for word what goes', as
   await told.getByRole('button', { name: 'Fechar' }).last().click()
   await expect(told).toHaveCount(0)
 })
+
+test('starting with the computer is turned off, though the answer comes before the click is over', async ({ page }) => {
+  await openSettings(page)
+  const starts = card(page, 'O programa').getByRole('switch', { name: 'Começar junto com o computador' })
+  await expect(starts).toBeChecked()
+
+  await starts.click()
+  await expect(starts).not.toBeChecked()
+})
+
+test('the computer is kept awake with the code of the program, and let go without it', async ({ page }) => {
+  await openSettings(page)
+  const program = card(page, 'O programa')
+  const kept = program.getByRole('switch', { name: 'Não deixar o computador dormir' })
+  await expect(kept).not.toBeChecked()
+  await expect(program).toContainText('Se ele dormir, ninguém entra de fora e as rotinas esperam')
+
+  await kept.click()
+  const asked = dialog(page, 'Não deixar o computador dormir?')
+  await asked.getByRole('textbox', { name: 'Código da janela do programa' }).fill(WINDOW_CODE)
+  await asked.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await expect(asked).toHaveCount(0)
+  await expect(kept).toBeChecked()
+  await expect(program).toContainText('Acordado agora. A tela ainda apaga sozinha')
+
+  await kept.click()
+  await expect(kept).not.toBeChecked()
+})
+
+for (const [state, said, checked] of [
+  ['battery', 'Na bateria ele pode dormir. Volta a valer na tomada', true],
+  ['refused', 'Este computador não deixou. Mude em Energia, nas configurações dele', false],
+] as const) {
+  test(`what keeps the computer awake is said as it is: ${state}`, async ({ page }) => {
+    await page.goto(`/?scene=still&awake=${state}#/configuracoes`)
+    const program = card(page, 'O programa')
+    await expect(program).toContainText(said)
+    await expect(program.getByRole('switch', { name: 'Não deixar o computador dormir' })).toBeChecked({ checked })
+  })
+}

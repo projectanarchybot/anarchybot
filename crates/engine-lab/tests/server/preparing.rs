@@ -78,6 +78,11 @@ async fn the_owner_is_told_of_the_computer_and_chooses_how_it_is_looked_after() 
 
     let upkeep = owner.reply_to(json!({"type": "upkeep"}), "upkeep").await?;
     assert!(upkeep["autostart"].is_null(), "{upkeep}");
+    // Nor is its sleep for this one to hold, as in a container: there is no row of it.
+    assert!(upkeep["awake"].is_null(), "{upkeep}");
+    let code = running.server.code();
+    let on = json!({"type": "setAwake", "on": true, "code": code});
+    assert_eq!(owner.refusal(on).await?.1, "invalid");
     let folder = tempfile::tempdir()?;
     let mine = folder.path().join("my bots");
     fs::create_dir(&mine)?;

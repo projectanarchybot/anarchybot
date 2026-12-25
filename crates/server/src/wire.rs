@@ -638,6 +638,12 @@ pub(crate) enum Command {
         /// The code in the window of the program.
         code: Option<String>,
     },
+    /// Keeps the computer from sleeping while the server runs, or no longer does.
+    SetAwake {
+        on: bool,
+        /// The code in the window of the program.
+        code: Option<String>,
+    },
     SetBotsFolder {
         path: String,
     },

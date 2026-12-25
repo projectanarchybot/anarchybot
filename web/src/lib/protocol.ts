@@ -2083,6 +2083,11 @@ export type Computer = {
 export type Upkeep = {
   /** Whether it starts with the computer. Absent where it cannot be made to. */
   autostart?: boolean
+  /**
+   * Whether the computer is kept from sleeping: not asked, kept awake now, let go while on
+   * battery, or not taken by the system. Absent where that is not for the program.
+   */
+  awake?: 'off' | 'held' | 'battery' | 'refused'
   /** Where new bots work. */
   folder: string
   /** Turning it off takes the code of the program. */
@@ -2095,6 +2100,8 @@ export type PreparingQuestion =
   | { type: 'upkeep' }
   /** Turning it on takes the code of the program, always. */
   | { type: 'setAutostart'; on: boolean; code?: string }
+  /** The same rule of the code. */
+  | { type: 'setAwake'; on: boolean; code?: string }
   | { type: 'setBotsFolder'; path: string }
   | { type: 'prepare'; step: number }
   | { type: 'botLater' }

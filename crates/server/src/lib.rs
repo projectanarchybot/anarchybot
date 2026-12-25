@@ -4,6 +4,7 @@ mod access;
 mod anywhere;
 mod apps;
 mod attachments;
+mod awake;
 mod backgrounds;
 mod backups;
 mod browsing;
@@ -94,6 +95,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
 pub use anywhere::{AnywhereSetting, TestService};
+pub use awake::{Awake, LOOK_EVERY};
 pub use elsewhere::CopyFrom;
 pub use figures::Figures;
 pub use health::check;
@@ -202,6 +204,8 @@ pub struct Config {
     pub tailscale: Option<PathBuf>,
     /// The program as it starts with the computer, where it may be made to.
     pub autostart: Option<Autostart>,
+    /// How the computer is kept from sleeping. `None` where it is not for the program to hold.
+    pub awake: Option<Awake>,
     /// Saying once a day that the server exists.
     pub usage_map: UsageMapSetting,
     /// Reaching this computer from anywhere with an account.
@@ -266,6 +270,7 @@ pub(crate) struct App {
     /// The one of the bots, when the machine has one.
     browser: Option<PathBuf>,
     autostart: Option<Autostart>,
+    awake: Option<awake::Keeper>,
     internet: Vec<String>,
     /// Inside a container.
     contained: bool,
@@ -523,6 +528,7 @@ impl Server {
             tested_origin: config.push_service,
             browser,
             autostart: config.autostart,
+            awake: config.awake.map(awake::Keeper::new),
             internet: config.internet,
             contained,
         });
@@ -538,6 +544,7 @@ impl Server {
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
         app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
         app.spawn(care::watch(Arc::clone(&app), stop.clone()));
+        app.spawn(awake::keep(Arc::clone(&app)));
         app.spawn(visits::watch(Arc::clone(&app)));
         app.spawn(elsewhere::follow(Arc::clone(&app)));
         app.spawn(pulse::beat(Arc::clone(&app), stop.clone()));

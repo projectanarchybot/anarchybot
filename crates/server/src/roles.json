@@ -408,6 +408,7 @@
     {"type": "computer"},
     {"type": "upkeep"},
     {"type": "setAutostart", "on": false},
+    {"type": "setAwake", "on": false},
     {"type": "setBotsFolder", "path": "a"},
     {"type": "prepare", "step": 1},
     {"type": "setDailyBackup", "on": true},

@@ -27,6 +27,10 @@ sysinfo = { workspace = true, features = ["disk", "system"] }
 process-wrap = { version = "11", default-features = false, features = ["creation-flags", "job-object", "kill-on-drop", "tokio1"] }
 # Puts the program itself in one.
 win32job.workspace = true
+# Asks Windows not to sleep, which needs `unsafe` to do by hand.
+keepawake = "0.6"
+# Whether the computer is on its battery, told by calls that are safe.
+windows = { version = "0.62", features = ["System_Power"] }
 
 [dev-dependencies]
 anyhow.workspace = true

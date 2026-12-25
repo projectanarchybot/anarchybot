@@ -519,6 +519,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SendMailDraft { .. }
         | Command::SetAccountChoices { .. }
         | Command::SetAutostart { .. }
+        | Command::SetAwake { .. }
         | Command::SetBotsFolder { .. }
         | Command::SetDailyBackup { .. }
         | Command::SetAutomation { .. }

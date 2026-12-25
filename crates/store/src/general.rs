@@ -155,6 +155,31 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
+    pub async fn keep_awake(&self) -> Result<bool, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT keep_awake FROM settings";
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_row([], |row| row.get(0))?)
+        })
+        .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_keep_awake(&self, on: bool) -> Result<(), StoreError> {
+        self.writer
+            .write(move |connection| {
+                connection.execute("UPDATE settings SET keep_awake = ?1", [on])?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
     pub async fn bot_defaults(&self) -> Result<KeptDefaults, StoreError> {
         self.read(|connection| {
             let sql = "SELECT bot_default, bot_default_undo FROM settings";

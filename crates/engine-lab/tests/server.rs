@@ -8,6 +8,8 @@ mod anywhere;
 mod assistant;
 #[path = "server/automations.rs"]
 mod automations;
+#[path = "server/awake.rs"]
+mod awake;
 #[path = "server/backups.rs"]
 mod backups;
 #[path = "server/between.rs"]
@@ -220,6 +222,7 @@ impl Folders {
             https: None,
             tailscale: None,
             autostart: None,
+            awake: None,
             internet: Vec::new(),
         }
     }

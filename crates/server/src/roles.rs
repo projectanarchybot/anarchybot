@@ -340,6 +340,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Computer
         | Command::Upkeep
         | Command::SetAutostart { .. }
+        | Command::SetAwake { .. }
         | Command::SetBotsFolder { .. }
         | Command::Prepare { .. }
         | Command::SetDailyBackup { .. }
@@ -467,7 +468,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 408);
+        assert_eq!(kinds.len(), 409);
         Ok(())
     }
 

@@ -43,6 +43,22 @@ impl Core {
         Ok(self.inner.store.set_looking(looking).await?)
     }
 
+    /// Whether the person asked that the computer does not sleep while the server runs.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn keep_awake(&self) -> Result<bool, CoreError> {
+        Ok(self.inner.store.keep_awake().await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_keep_awake(&self, on: bool) -> Result<(), CoreError> {
+        Ok(self.inner.store.set_keep_awake(on).await?)
+    }
+
     /// # Errors
     ///
     /// Fails when the database cannot be read.

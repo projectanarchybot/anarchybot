@@ -13,8 +13,8 @@
   type Props = {
     /** Turning on shows what it opens, and the address it will have. */
     on: boolean
-    /** Which address, starting with the computer, or the account. */
-    of: Address | 'computer' | 'account'
+    /** Which address, starting with the computer, keeping it awake, or the account. */
+    of: Address | 'computer' | 'awake' | 'account'
     name?: string
     busy: boolean
     failure?: string

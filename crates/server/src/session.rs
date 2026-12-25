@@ -483,6 +483,7 @@ impl Session {
             command @ (Command::Computer
             | Command::Upkeep
             | Command::SetAutostart { .. }
+            | Command::SetAwake { .. }
             | Command::SetBotsFolder { .. }) => return self.setup(request, command).await,
             Command::AccountLimits => return self.account_limits(request),
             Command::Call(command) => self.in_call(command).await,
@@ -1731,6 +1732,7 @@ impl Session {
             | Command::Computer
             | Command::Upkeep
             | Command::SetAutostart { .. }
+            | Command::SetAwake { .. }
             | Command::SetBotsFolder { .. }
             | Command::AccountLimits
             | Command::Call(_)

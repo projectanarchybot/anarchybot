@@ -800,6 +800,13 @@ const en: PageWords = {
       copy: { name: 'Keep a copy a day', help: 'Stays on this computer. The last 14 are kept', short: 'A copy a day', shortHelp: 'The last 14 are kept' },
       update: { shortHelp: 'When nobody is using it' },
       notify: { name: 'Tell me when something stops', help: 'A message to you, wherever you like to get it', short: 'Tell me if it stops', shortHelp: 'Wherever you like' },
+      awake: {
+        name: 'Keep the computer awake',
+        off: 'If it sleeps, nobody gets in from outside and routines wait',
+        held: 'Awake now. The screen still turns off by itself',
+        battery: 'On battery it may sleep. It holds again on power',
+        refused: 'This computer did not allow it. Change it under Power, in its settings',
+      },
       folder: 'Folder of the bots',
       folderHelp: (folder: string) => `It is where they keep files: ${folder}`,
       change: 'Change',
@@ -1565,6 +1572,7 @@ const en: PageWords = {
     pair: 'Enter on another device',
     turning: {
       devices: { on: 'Turn on for your devices?', off: 'Turn off for your devices?', text: 'Whoever signs in to your Tailscale account reaches anarchy from a phone or another computer. The internet still sees nothing.' },
+      awake: { on: 'Keep this computer awake?', off: 'Let this computer sleep?', text: 'While anarchy is open, this computer does not go to sleep by itself. The screen still turns off.' },
       computer: { on: 'Start with the computer?', off: 'No longer start with the computer?', text: 'anarchy opens by itself when this computer is turned on, and the bots are back at work.' },
       account: { on: 'Turn on with your account?', off: 'Turn off coming in through your account?', text: 'You get into this computer from anywhere. The conversations and the files stay here.' },
       house: { on: 'Turn on for the Wi-Fi at home?', off: 'Turn off for the Wi-Fi at home?', text: 'Devices on your Wi-Fi open anarchy by an address in numbers. Nobody enters without the code. That address has no lock: the microphone and the notices only work on this computer.' },

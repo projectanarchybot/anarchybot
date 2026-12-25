@@ -13,7 +13,7 @@ use tokio::{
 };
 
 use crate::{
-    App,
+    App, awake,
     desk::Refused,
     session::{Session, reply},
     wire::{Command, Payload, Reason},
@@ -67,6 +67,9 @@ pub(crate) struct Upkeep {
     /// Whether the program starts with the computer. Absent where it cannot be made to.
     #[serde(skip_serializing_if = "Option::is_none")]
     autostart: Option<bool>,
+    /// Whether the computer is kept from sleeping. Absent where that is not for the program.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    awake: Option<awake::State>,
     /// Where new bots work.
     folder: String,
     /// Turning it off takes the code of the program.
@@ -76,11 +79,16 @@ pub(crate) struct Upkeep {
 
 impl Session {
     pub(crate) async fn setup(&self, request: u64, command: Command) {
-        // Whether it now starts with the computer, when that is what was changed.
+        // What was just changed of the computer, which is not asked again.
         let done = match command {
             Command::Computer | Command::Upkeep => return self.ask_computer(request, command),
             Command::SetAutostart { on, code } => {
-                self.set_autostart(on, code).await.map(|()| Some(on))
+                let turned = self.set_autostart(on, code).await;
+                turned.map(|()| Some(Turned::Autostart(on)))
+            }
+            Command::SetAwake { on, code } => {
+                let turned = self.set_awake(on, code).await;
+                turned.map(|state| Some(Turned::Awake(state)))
             }
             Command::SetBotsFolder { path } => {
                 let path = self.app.home.expand(&path);
@@ -113,6 +121,21 @@ impl Session {
         });
     }
 
+    /// One the system does not take when asked is not kept, so that nothing is left asked for.
+    async fn set_awake(&self, on: bool, code: Option<String>) -> Result<awake::State, Refused> {
+        self.allowed_to_turn(on, code)?;
+        let Some(keeper) = &self.app.awake else {
+            let why = "the sleep of this computer is not for the program to hold";
+            return Err(Refused::As(Reason::Invalid, why));
+        };
+        self.app.core.set_keep_awake(on).await?;
+        let state = keeper.settle(&self.app.core).await?;
+        if state == awake::State::Refused {
+            self.app.core.set_keep_awake(false).await?;
+        }
+        Ok(state)
+    }
+
     async fn set_autostart(&self, on: bool, code: Option<String>) -> Result<(), Refused> {
         self.allowed_to_turn(on, code)?;
         let Some(autostart) = self.app.autostart.clone() else {
@@ -129,19 +152,32 @@ impl Session {
     }
 }
 
+/// What a change of the upkeep just did.
+enum Turned {
+    Autostart(bool),
+    Awake(awake::State),
+}
+
 /// `turned` is what was just done, which the computer is not asked again: on Windows each question
 /// starts a program, and takes seconds on a busy one.
-async fn upkeep(app: &App, needs_code: bool, turned: Option<bool>) -> Result<Upkeep, CoreError> {
-    let autostart = match (turned, &app.autostart) {
-        (None, Some(_)) => {
+async fn upkeep(app: &App, needs_code: bool, turned: Option<Turned>) -> Result<Upkeep, CoreError> {
+    let autostart = match (&turned, &app.autostart) {
+        (Some(Turned::Autostart(on)), _) => Some(*on),
+        (_, Some(_)) => {
             let told = spawn_blocking(program::starts_with_computer).await;
             told.ok().and_then(Result::ok)
         }
-        (turned, _) => turned,
+        (_, None) => None,
+    };
+    let awake = match (turned, &app.awake) {
+        (Some(Turned::Awake(state)), _) => Some(state),
+        (_, Some(keeper)) => Some(keeper.settle(&app.core).await?),
+        (_, None) => None,
     };
     let folder = app.core.bots_folder().await?;
     Ok(Upkeep {
         autostart,
+        awake,
         folder: app.home.shorten(&folder),
         needs_code,
     })

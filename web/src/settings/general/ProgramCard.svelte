@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import AutostartSwitch from '../../preparing/AutostartSwitch.svelte'
   import BotsFolderDialog from '../../preparing/BotsFolderDialog.svelte'
+  import ComputerSwitch from '../../preparing/ComputerSwitch.svelte'
   import { useApp } from '../../lib/app.svelte'
   import { Asking } from '../../lib/asking.svelte'
   import { now as clock } from '../../lib/clock.svelte'
@@ -100,7 +100,12 @@
         {const known = $derived(upkeep)}
         {#if known.autostart !== undefined}
           <ItemRow title={words.start.name} detail={words.start.help} wrap>
-            {#snippet end()}<AutostartSwitch upkeep={known} label={words.start.name} onchange={(kept) => (upkeep = kept)} />{/snippet}
+            {#snippet end()}<ComputerSwitch of="computer" upkeep={known} label={words.start.name} onchange={(kept) => (upkeep = kept)} />{/snippet}
+          </ItemRow>
+        {/if}
+        {#if known.awake}
+          <ItemRow title={words.awake.name} detail={words.awake[known.awake]} wrong={known.awake === 'refused'} wrap wholeTitle>
+            {#snippet end()}<ComputerSwitch of="awake" upkeep={known} label={words.awake.name} onchange={(kept) => (upkeep = kept)} />{/snippet}
           </ItemRow>
         {/if}
         <ItemRow title={words.folder} detail={upkeep.folder} wrap>
