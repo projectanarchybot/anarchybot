@@ -358,9 +358,11 @@ async fn write(
     mut sent: mpsc::Receiver<Frame>,
     line: &Shared,
 ) -> io::Result<()> {
+    // A pulse of no length would be no pulse.
     let mut pulse = line
         .limits
         .ping_every
+        .filter(|every| !every.is_zero())
         .map(|every| interval_at(Instant::now() + every, every));
     let mut out = BytesMut::new();
     loop {

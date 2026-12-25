@@ -1398,8 +1398,8 @@ const en: PageWords = {
     title: 'Confirm it is you',
     ask: (computer: string) => `Tap “It was me” on a device that already gets into “${computer}”.`,
     code: 'Or use the code in the window of the program',
-    none: { title: 'Come in through your account', ask: 'To reach this computer, sign in to your account and choose this computer there.' },
-    refused: { title: 'Not let in', ask: 'The answer was that this device is not you.' },
+    none: { title: 'Come in through your account', ask: 'Sign in to your account and choose this computer.' },
+    refused: { title: 'Not let in', ask: 'On a device that already gets in, the answer was that this was not you.' },
     site: 'Open the site',
   },
   people: {

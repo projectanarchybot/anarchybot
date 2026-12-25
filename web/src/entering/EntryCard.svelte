@@ -17,7 +17,8 @@
     }}
   >
     <Logo size={narrow.current ? 52 : 56} />
-    <div class="flex flex-col gap-1.5">
+    <!-- What is asked may change while it is open, and is read aloud then. -->
+    <div class="flex flex-col gap-1.5" aria-live="polite">
       <h1 class="text-28 font-semibold">{title}</h1>
       <p class="text-15 text-muted">{ask}</p>
     </div>

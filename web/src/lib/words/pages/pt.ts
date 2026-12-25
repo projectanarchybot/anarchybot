@@ -1410,8 +1410,8 @@ const pt = {
     title: 'Confirme que é você',
     ask: (computer: string) => `Toque em “Sou eu” num aparelho que já entra em “${computer}”.`,
     code: 'Ou use o código da janela do programa',
-    none: { title: 'Entre pela sua conta', ask: 'Para chegar a este computador, entre na sua conta e escolha este computador lá.' },
-    refused: { title: 'Entrada recusada', ask: 'A resposta foi que não era você neste aparelho.' },
+    none: { title: 'Entre pela sua conta', ask: 'Entre na sua conta e escolha este computador.' },
+    refused: { title: 'Entrada recusada', ask: 'Num aparelho que já entra, responderam que não era você.' },
     site: 'Abrir o site',
   },
   people: {

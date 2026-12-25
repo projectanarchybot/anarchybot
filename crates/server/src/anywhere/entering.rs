@@ -1,7 +1,7 @@
 //! The door of the account as the browser sees it: the ticket it arrives with, and then asking,
 //! again and again, how it stands.
 
-use std::{net::IpAddr, time::Instant};
+use std::{net::IpAddr, sync::Arc, time::Instant};
 
 use anarchy_core::now;
 use axum::{
@@ -10,6 +10,7 @@ use axum::{
     response::{AppendHeaders, IntoResponse, Redirect, Response},
 };
 use serde::Serialize;
+use tokio::time::sleep;
 
 use super::{Arriving, Waits, changed, door::WAITS};
 use crate::{
@@ -81,8 +82,19 @@ pub(crate) fn guessed(app: &App, key: &[u8; 32]) {
     changed(app);
 }
 
+/// Tells the person again once the wait is over, or the question would stay on their screen.
+fn forgotten(app: &Arc<App>) {
+    let told = Arc::clone(app);
+    let later = async move {
+        sleep(WAITS).await;
+        changed(&told);
+    };
+    app.tasks
+        .spawn(app.stop.clone().run_until_cancelled_owned(later));
+}
+
 /// Lets in who the person said is them, and says how the others stand.
-pub(crate) async fn stands(app: &App, at: &Place, headers: &HeaderMap) -> Response {
+pub(crate) async fn stands(app: &Arc<App>, at: &Place, headers: &HeaderMap) -> Response {
     let Some((computer, site)) = app.anywhere.greeting() else {
         return CLOSED.into_response();
     };
@@ -94,6 +106,7 @@ pub(crate) async fn stands(app: &App, at: &Place, headers: &HeaderMap) -> Respon
                 // Now that someone is there to answer, the person is asked.
                 if first {
                     changed(app);
+                    forgotten(app);
                 }
                 arrival = "waiting";
             }
