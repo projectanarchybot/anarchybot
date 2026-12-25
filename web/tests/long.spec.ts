@@ -16,6 +16,15 @@ const recap = (page: Page) => page.getByRole('region', { name: 'Onde paramos, h�
 const offer = (page: Page) => page.getByRole('region', { name: 'Isto parece outro assunto' })
 const scroller = (page: Page) => page.locator('[data-scroller]')
 
+/** The first message that begins in what is seen, and how far down it is. */
+const firstRead = (page: Page) =>
+  page.evaluate(() => {
+    const list = document.querySelector('[data-scroller]')!
+    const edge = list.getBoundingClientRect().top
+    const read = [...list.querySelectorAll('article')].find((row) => row.getBoundingClientRect().top >= edge)!
+    return { id: read.id, at: Math.round(read.getBoundingClientRect().top - edge) }
+  })
+
 /** Many short messages, the newest last. */
 const many = (count: number): Message[] =>
   Array.from({ length: count }, (_, i) => said(`m${i}`, `Recado número ${i}.`, Date.now() - (count - i) * 1000, i % 2 ? 'nina' : undefined))
@@ -92,13 +101,7 @@ test('of a long conversation only what is near is drawn, and the rest is still f
 test('what is read in the middle stays in place while a long answer is written', async ({ page }) => {
   const server = await open(page, { ...trip(), recap: undefined, messages: many(120) })
   await scroller(page).evaluate((list) => (list.scrollTop = list.scrollHeight / 2))
-  const top = () =>
-    page.evaluate(() => {
-      const list = document.querySelector('[data-scroller]')!
-      const edge = list.getBoundingClientRect().top
-      const read = [...list.querySelectorAll('article')].find((row) => row.getBoundingClientRect().top >= edge)!
-      return { id: read.id, at: Math.round(read.getBoundingClientRect().top - edge) }
-    })
+  const top = () => firstRead(page)
   await expect.poll(async () => (await top()).id).not.toBe('message-m0')
   // The rows that came near take their own height a moment later: what is read is where it rests.
   let read = await top()
@@ -115,6 +118,61 @@ test('what is read in the middle stays in place while a long answer is written',
   await expect(page.getByText('Trecho 70 do caminho.')).toBeAttached()
   expect(await top()).toEqual(read)
 })
+
+const DAY = 24 * 60 * 60 * 1000
+
+/** What is older than `many`, of other days. */
+const older = (count: number): Message[] =>
+  Array.from({ length: count }, (_, i) => said(`o${i}`, `Antes, o recado ${i}.`, Date.now() - 3 * DAY + i * 1000, i % 2 ? 'nina' : undefined))
+
+test('an older page makes its own messages, and none of what was here again', async ({ page }) => {
+  const server = await open(page, { ...trip(), recap: undefined, messages: many(120), hasOlder: true })
+  await expect(page.locator('article')).toHaveCount(120)
+  await page.evaluate(() => {
+    const counted = window as unknown as { made: number }
+    counted.made = 0
+    new MutationObserver((records) => {
+      for (const { addedNodes } of records)
+        for (const node of addedNodes) if (node instanceof Element) counted.made += node.matches('article') ? 1 : node.querySelectorAll('article').length
+    }).observe(document.querySelector('[data-scroller]')!, { childList: true, subtree: true })
+  })
+  await scroller(page).evaluate((list) => (list.scrollTop = 0))
+  await server.reply('older', { older: { messages: older(100), hasOlder: false } })
+  await expect(page.locator('article')).toHaveCount(220)
+  expect(await page.evaluate(() => (window as unknown as { made: number }).made)).toBe(100)
+})
+
+// Read at the very top, and below all that stands between the first messages.
+for (const from of [0, 700]) {
+  test(`what is read at ${from} stays in its place as older messages come, whatever stands between them`, async ({ page }) => {
+    // A day that turns, a trip to another conversation, a change of model, a call and a recap.
+    const messages = many(60).map((one, i) => (i < 4 ? { ...one, at: one.at - DAY } : one))
+    const between = (i: number) => messages[i]!.at + 500
+    const server = await open(page, {
+      ...trip(),
+      messages,
+      hasOlder: true,
+      trips: [{ kind: 'left', conversationId: 'c9', title: 'Viagem', at: between(5), after: 'm5' }],
+      modelChanges: [{ agentId: 'nina', model: 'fake', at: between(6) }],
+      calls: [{ id: 'call', agentId: 'nina', startedAt: between(7), endedAt: between(7) + 100, summary: 'Combinado o horário.' }],
+      recap: { text: HOTEL, at: between(8), after: 'm8' },
+    })
+    await expect(scroller(page)).toHaveAttribute('data-long', '')
+    await scroller(page).evaluate((list, to) => (list.scrollTop = to), from)
+    let read = await firstRead(page)
+    await expect
+      .poll(async () => {
+        const before = read
+        read = await firstRead(page)
+        return read.id === before.id && read.at === before.at
+      })
+      .toBe(true)
+    await server.reply('older', { older: { messages: older(40), hasOlder: false } })
+    await expect(page.locator('#message-o0')).toBeAttached()
+    const held = () => page.locator(`#${read.id}`).evaluate((row) => Math.round(row.getBoundingClientRect().top - row.closest('[data-scroller]')!.getBoundingClientRect().top))
+    await expect.poll(held).toBe(read.at)
+  })
+}
 
 test('at rest at the end the oldest of very many are let go, and come back by scrolling up', async ({ page }) => {
   const server = await open(page, { ...trip(), recap: undefined, messages: many(320) })

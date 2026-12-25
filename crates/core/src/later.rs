@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{ConversationId, MessageId, NewMessage, PersonId, Scheduled};
+use anarchy_store::{ConversationId, May, MessageId, Named, NewMessage, PersonId, Role, Scheduled};
 
 use crate::{
     Core, CoreError, Event, Inner, LONGEST_MESSAGE, Request, accepted, log, notices::Happened, now,
@@ -149,15 +149,7 @@ impl Inner {
             uses: Vec::new(),
         };
         let conversation_id = one.conversation_id;
-        let answered = self.answerers(&conversation_id, &message, None).await;
-        let sent = match answered {
-            Ok((_, (answering, _))) if !answering.is_empty() => {
-                self.send_as(conversation_id.clone(), message, None, true)
-                    .await
-            }
-            Ok(_) => Err(CoreError::Invalid("no bot is there to answer")),
-            Err(error) => Err(error),
-        };
+        let sent = self.send_kept(&conversation_id, &one.person, message).await;
         if let Err(error) = sent {
             self.store.fail_scheduled(one.id).await?;
             self.notices.happened(Happened::NotSent {
@@ -167,5 +159,27 @@ impl Inner {
             return Err(error);
         }
         Ok(())
+    }
+
+    async fn send_kept(
+        self: &Arc<Self>,
+        conversation_id: &ConversationId,
+        person: &PersonId,
+        message: NewMessage,
+    ) -> Result<(), CoreError> {
+        // The hour may come long after the message was written, and who wrote it may have left,
+        // been lowered to only reading or stopped seeing the conversation since.
+        let role = self.store.role_of(person.clone()).await?;
+        let things = vec![Named::Conversation(conversation_id.clone())];
+        let sees = self.store.may(person.clone(), things).await?;
+        if role < Some(Role::Member) || sees.first() == Some(&May::Nothing) {
+            return Err(CoreError::Invalid("this person may no longer write there"));
+        }
+        let (_, (answering, _)) = self.answerers(conversation_id, &message, None).await?;
+        if answering.is_empty() {
+            return Err(CoreError::Invalid("no bot is there to answer"));
+        }
+        self.send_as(conversation_id.clone(), message, None, true)
+            .await
     }
 }

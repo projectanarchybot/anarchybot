@@ -4,7 +4,7 @@
   import { parentFolder, wholeFolder } from '../lib/folders'
   import type { Workspace } from '../lib/protocol'
   import { why } from '../lib/refusal'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Dialog from '../ui/Dialog.svelte'
   import FolderField from './FolderField.svelte'
 

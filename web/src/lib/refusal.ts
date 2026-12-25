@@ -1,5 +1,5 @@
 import { Refusal } from './protocol'
-import { t } from './texts'
+import { t } from './page-texts'
 
 /** What went wrong, in words for the person, with the code to tell someone when there is one. */
 export const why = (error: unknown): string => {

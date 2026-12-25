@@ -438,6 +438,9 @@ fn delete_files(
             deleted.extend(attachments::delete(connection, conversation, file)?);
         }
     }
+    if !files.is_empty() {
+        attachments::recount(connection, conversation)?;
+    }
     Ok(deleted)
 }
 

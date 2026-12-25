@@ -59,6 +59,7 @@
   import Ongoing from '../shell/Ongoing.svelte'
   import Composer from './Composer.svelte'
   import DayLine from './DayLine.svelte'
+  import Groups from './Groups.svelte'
   import { yesOrNo } from './describe'
   import { loadConversing } from './loadConversing'
   import { loadHappened } from './loadHappened'
@@ -352,9 +353,7 @@
             {#if conversation.cards.length > 0}
               {#await cardThread() then { default: CardThread }}<CardThread {conversation} row={messageRow} />{/await}
             {:else}
-              {#each conversation.messages as message (message.id)}
-                {@render messageRow(message)}
-              {/each}
+              <Groups rows={conversation.messages} groupOf={(message) => message.group} keyOf={(message) => message.id} row={messageRow} />
             {/if}
             {@render tripLines(undefined)}
             {#if conversation.expected && app.link.state === 'online'}

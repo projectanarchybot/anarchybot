@@ -26,9 +26,6 @@ export function markOf({ steps }: FlowRun, index: number): StripItem['state'] {
   return state === 'doing' || state === 'waiting' || state === 'failed' ? 'now' : 'later'
 }
 
-/** The steps a run is on: more than one where they began at once. */
-export const underWay = (run: FlowRun): RunStep[] => run.steps.filter((step) => step.state === 'doing' || step.state === 'waiting')
-
 export type StripWords = { done: string; now: string; waiting: string; later: string; approve: string; yourTurn: string; failed: string; stopped: string }
 
 /** The run as a strip: what is done at each step and by whom, and the person where it is their turn. */

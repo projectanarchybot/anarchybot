@@ -1,5 +1,5 @@
 import type { KindName, ReadyKind } from '../../../things/kinds'
-import type { Connector, TriedRead } from '../../protocol'
+import type { Connector, Reason, TriedRead } from '../../protocol'
 
 const pt = {
   enter: {
@@ -1710,6 +1710,7 @@ const pt = {
     day: 'Dia',
     hour: 'Hora',
     confirm: 'Agendar',
+    files: 'Os arquivos vão com a próxima mensagem que sair.',
     past: 'Escolha um momento que ainda vai chegar.',
     change: (text: string) => `Mudar: ${text}`,
     cancel: (text: string) => `Cancelar: ${text}`,
@@ -4190,6 +4191,61 @@ const pt = {
     nearer: 'Aproximar',
     farther: 'Afastar',
     photoFailed: 'Não consegui abrir esta foto. Tente outra.',
+  },
+  projects: {
+    open: 'Abrir outra pasta',
+    fromComputer: 'Deste computador',
+    conversations: (n: number) => (n === 0 ? 'nenhuma conversa' : n === 1 ? '1 conversa' : `${n} conversas`),
+    path: 'Caminho da pasta',
+    suggestions: 'Pastas',
+    already: 'Já aberto',
+    agentsStayInside: 'Os bots trabalham dentro da pasta escolhida.',
+    openFolder: 'Abrir pasta',
+  },
+  refusal: {
+    missing: 'Isso não existe mais.',
+    taken: 'Este nome já está em uso.',
+    folder: 'A pasta não existe, não é uma pasta ou o programa não pode abri-la.',
+    notInstalled: 'O programa do modelo não está instalado.',
+    notSignedIn: 'O login não foi concluído.',
+    offline: 'O endereço não respondeu.',
+    invalid: 'Confira o que você digitou.',
+    busy: 'A última vez ainda não terminou.',
+    server: 'O servidor não conseguiu fazer isso.',
+    // Only an app newer than the server meets it.
+    unknown: 'O servidor não conseguiu fazer isso.',
+    tooBig: 'Grande demais para este servidor.',
+    unread: 'Não consegui abrir aqui: o bot não vê nem ouve o que há nele.',
+    full: 'A conversa já tem arquivos demais.',
+    noSession: 'Sua sessão terminou: entre de novo.',
+    noSpace: 'Sem espaço no disco.',
+    changed: 'Isso mudou enquanto você escrevia.',
+    noRoom: 'Grande demais para guardar, ou já há coisas demais guardadas.',
+    limit: 'O limite do mês acabou.',
+    role: 'O seu papel aqui não permite isso.',
+    masked: 'Não salvei: uma palavra escondida se perderia. Deixe cada •••• com o texto em volta.',
+    wrongCode: 'Esse código não confere.',
+    tooManyTries: 'Muitas tentativas. Espere alguns minutos.',
+    codeShown: 'O código atual foi criado pelo navegador. Reinicie o programa e use o que aparecer na janela dele.',
+    terminalOff: 'O terminal está desligado.',
+    manyTerminals: 'Já há 8 terminais abertos. Encerre um, neste projeto ou em outro.',
+    previewOff: 'A prévia está desligada neste endereço.',
+    notListening: 'Nada responde nesta porta.',
+    ownPort: 'Essa porta é do próprio anarchy.',
+  } as Record<Reason, string>,
+  errorCode: (code: string) => `Código ${code}.`,
+  conversationMenu: {
+    keepIn: 'Guardar em',
+    more: 'Mais opções',
+    attachments: 'Anexos',
+    pinned: 'Mensagens fixadas',
+    apart: 'Pergunta à parte',
+    addAttachment: 'Anexar',
+    rename: 'Mudar o nome',
+    remove: 'Apagar conversa',
+    removeTitle: (title: string) => `Apagar “${title}”?`,
+    removeText: 'Somem as mensagens, os anexos e os pedidos desta conversa. O que os bots mudaram no projeto continua lá.',
+    jump: 'Pular na conversa',
   },
 }
 

@@ -137,6 +137,9 @@ test('a text ready to be sent is copied, changed and taken to the mail', async (
   await dialog.getByRole('button', { name: 'Salvar' }).click()
   await card.getByRole('button', { name: 'Copiar' }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Sexta, às 9:00?')
+  // What was changed is still there when the page is loaded again.
+  await page.reload()
+  await expect(card).toContainText('Sexta, às 9:00?')
   await faultless(page, problems)
   await card.getByRole('button', { name: 'Mandar por e-mail' }).click()
   await expect(page).toHaveURL(/#\/email\//)

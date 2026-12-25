@@ -17,7 +17,7 @@
   import { browserHref, pinsHref } from '../lib/route'
   import { loadConversing } from './loadConversing'
   import { loadLong } from './loadLong'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import { hangUnder } from '../ui/hang'
   import IconButton from '../ui/IconButton.svelte'
   import MenuItem from '../ui/MenuItem.svelte'

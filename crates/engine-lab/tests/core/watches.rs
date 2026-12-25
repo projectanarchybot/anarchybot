@@ -151,18 +151,18 @@ async fn a_watch_a_bot_proposes_begins_only_after_the_yes() -> Result<()> {
 }
 
 /// A team of one whose bot may search.
-async fn researching() -> Result<(Team, AgentId)> {
+pub(super) async fn researching() -> Result<(Team, AgentId)> {
     let team = Team::start(fake(), 4).await?;
     let nina = online(&team).await?;
     Ok((team, nina))
 }
 
-fn research() -> String {
+pub(super) fn research() -> String {
     tool("research_begin", &json!({"question": "Pousadas em Recife"}))
 }
 
 /// The one file under the answers of a conversation, and what is written in it.
-async fn made_file(team: &Team, id: &ConversationId) -> Result<(Attachment, String)> {
+pub(super) async fn made_file(team: &Team, id: &ConversationId) -> Result<(Attachment, String)> {
     let files = open(team, id).await?.attachments;
     let [file] = &files[..] else {
         anyhow::bail!("{files:?}: {}", last_text(team, id).await?);

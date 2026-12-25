@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import { touch, useApp } from '../lib/app.svelte'
   import type { ConversationView, MessageView } from '../lib/conversation.svelte'
+  import { keepReady, readyOf } from '../lib/kept'
   import { t } from '../lib/page-texts'
   import type { MailAccount } from '../lib/protocol'
   import { why } from '../lib/refusal'
@@ -42,7 +43,7 @@
   const chosen = $derived((card.steps ?? []).filter((_, at) => ticked[at]))
 
   /** As the person changed it, to be copied or sent. */
-  let changed = $state<string>()
+  let changed = $state(untrack(() => readyOf(message.id, app.person)))
   const text = $derived(changed ?? card.ready?.text ?? '')
   let changing = $state(false)
   let account = $state.raw<MailAccount>()
@@ -122,6 +123,7 @@
     onclose={() => (changing = false)}
     onsave={(written) => {
       changed = written
+      keepReady(conversation.id, message.id, app.person, written)
       changing = false
     }}
   />

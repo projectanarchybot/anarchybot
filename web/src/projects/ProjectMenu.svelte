@@ -2,7 +2,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { parentFolder } from '../lib/folders'
   import type { Workspace } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import type { IconName } from '../ui/icons'

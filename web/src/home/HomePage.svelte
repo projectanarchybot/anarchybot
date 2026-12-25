@@ -8,7 +8,8 @@
 
 <script lang="ts">
   import { tick } from 'svelte'
-  import { stripOf, underWay } from '../flows/flow'
+  import { stripOf } from '../flows/flow'
+  import { underWay } from '../flows/under-way'
   import { narrow, useApp, wide } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
   import { roughNow } from '../lib/clock.svelte'

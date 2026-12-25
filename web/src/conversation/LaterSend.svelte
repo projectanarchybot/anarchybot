@@ -34,6 +34,9 @@
     return moment.setHours(hour, 0, 0, 0)
   }
 
+  // They go with whatever is said next: said before keeping, as another message may be sent first.
+  const withFiles = $derived(conversation.attachments.some((file) => !file.made && !file.saidIn && !file.messageId))
+
   const items = $derived([
     ...(now < at(0, 18) ? [{ name: t.later.tonight, detail: '18:00', icon: 'clock' as const, chosen: () => schedule(at(0, 18)) }] : []),
     { name: t.later.morning, detail: '8:00', icon: 'clock' as const, chosen: () => schedule(at(1, 8)) },
@@ -154,6 +157,9 @@
 <div class="absolute">
   <RowMenu bind:this={menu} label={t.later.menu} {items} stays={held} {place}>
     {#snippet trigger()}{/snippet}
+    {#snippet above()}
+      {#if withFiles}<p class="px-3.5 pb-2 text-13 text-muted">{t.later.files}</p>{/if}
+    {/snippet}
   </RowMenu>
 </div>
 

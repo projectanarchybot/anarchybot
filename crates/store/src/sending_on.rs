@@ -5,8 +5,16 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     Attachment, ConversationId, MessageId, NewMessage, SentFrom, Store, StoreError, attachments,
-    conversations::{author, receive},
+    conversations::{author, check_there, receive},
 };
+
+/// What one group gets: the message of the person there and its own copies of the files.
+#[derive(Debug, Clone)]
+pub struct SentOn {
+    pub conversation_id: ConversationId,
+    pub message: NewMessage,
+    pub files: Vec<Attachment>,
+}
 
 /// What a bot answered, as it may be sent on.
 #[derive(Debug, Clone)]
@@ -64,38 +72,45 @@ impl Store {
         .await
     }
 
-    /// Puts what was sent on in a group, asking no bot: each reads it with what comes next.
+    /// Puts what was sent on in every group at once, asking no bot: each reads it with what
+    /// comes next. All of them get it or none does. Says which are new: asked again, as after a
+    /// connection that fell, what is already there stays as it is.
     ///
     /// # Errors
     ///
-    /// Fails when the conversation is gone.
+    /// Fails when one of the conversations is gone.
     pub async fn send_on(
         &self,
-        conversation_id: ConversationId,
-        message: NewMessage,
+        copies: Vec<SentOn>,
         origin: SentFrom,
-        files: Vec<Attachment>,
-    ) -> Result<(), StoreError> {
+    ) -> Result<Vec<bool>, StoreError> {
         let origin = serde_json::to_string(&origin).map_err(|error| {
             StoreError::Sqlite(rusqlite::Error::ToSqlConversionFailure(error.into()))
         })?;
         let change = move |connection: &Connection| {
-            // Before the message, which takes along what was given before it.
-            for file in &files {
-                attachments::insert(connection, &conversation_id, file, message.at)?;
+            let mut new = Vec::with_capacity(copies.len());
+            for copy in &copies {
+                let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE id = ?1)";
+                let there: bool = connection
+                    .prepare_cached(sql)?
+                    .query_row([&copy.message.id], |row| row.get(0))?;
+                new.push(!there);
+                if there {
+                    continue;
+                }
+                let (conversation_id, message) = (&copy.conversation_id, &copy.message);
+                check_there(connection, conversation_id)?;
+                // Before the message, which takes along what was given before it.
+                for file in &copy.files {
+                    attachments::insert(connection, conversation_id, file, message.at)?;
+                }
+                receive(connection, conversation_id, message, &[], author(message))?;
+                let sql = "UPDATE messages SET origin = ?2 WHERE id = ?1";
+                connection
+                    .prepare_cached(sql)?
+                    .execute(params![message.id, origin])?;
             }
-            receive(
-                connection,
-                &conversation_id,
-                &message,
-                &[],
-                author(&message),
-            )?;
-            let sql = "UPDATE messages SET origin = ?2 WHERE id = ?1";
-            connection
-                .prepare_cached(sql)?
-                .execute(params![message.id, origin])?;
-            Ok(())
+            Ok(new)
         };
         self.writer.write(change).await
     }

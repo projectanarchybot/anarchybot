@@ -17,7 +17,13 @@
   const app = useApp()
   const titleId = $props.id()
   const rows = dragged('application/x-anarchy-queued')
-  const waiting = $derived(conversation.waiting.flatMap((id) => conversation.message(id) ?? []))
+  // Only what oneself asked can be moved, changed or taken out.
+  const waiting = $derived(
+    conversation.waiting.flatMap((id) => {
+      const one = conversation.message(id)
+      return one && !app.otherPerson(one.by) ? [one] : []
+    }),
+  )
 
   let list = $state<HTMLElement>()
   let changing = $state.raw<MessageView>()
@@ -60,28 +66,30 @@
   </span>
 {/snippet}
 
-<section class="flex flex-col gap-2.5" aria-labelledby={titleId}>
-  <h2 class="text-13 font-medium text-muted" id={titleId}>{t.queue.title}</h2>
-  <ol class="flex max-h-52 flex-col gap-2.5 overflow-y-auto" bind:this={list}>
-    {#each waiting as one, at (one.id)}
-      <li
-        class="flex h-13 flex-none items-center gap-2.5 rounded-[18px] bg-field pr-1 pl-3.5"
-        data-queued={one.id}
-        draggable="true"
-        ondragstart={(event) => rows.carry(event, one.id)}
-        {@attach rows.takes((id) => move(id, at))}
-      >
-        <span class="text-13 font-semibold text-muted tabular-nums" aria-hidden="true">{at + 1}</span>
-        <button type="button" class="flex h-11 min-w-0 flex-1 items-center text-left" aria-label={t.queue.change(one.plainText)} onclick={() => (changing = one)}>
-          <span class="truncate">{one.plainText}</span>
-        </button>
-        {#if at > 0}{@render act(one.id, 'up', 'arrowUp', t.queue.up(one.plainText), () => move(one.id, at - 1))}{/if}
-        {#if at < waiting.length - 1}{@render act(one.id, 'down', more.arrowDown, t.queue.down(one.plainText), () => move(one.id, at + 1))}{/if}
-        {@render act(one.id, 'drop', 'x', t.queue.drop(one.plainText), () => change({ kind: 'drop', id: one.id }))}
-      </li>
-    {/each}
-  </ol>
-</section>
+{#if waiting.length > 0}
+  <section class="flex flex-col gap-2.5" aria-labelledby={titleId}>
+    <h2 class="text-13 font-medium text-muted" id={titleId}>{t.queue.title}</h2>
+    <ol class="flex max-h-52 flex-col gap-2.5 overflow-y-auto" bind:this={list}>
+      {#each waiting as one, at (one.id)}
+        <li
+          class="flex h-13 flex-none items-center gap-2.5 rounded-[18px] bg-field pr-1 pl-3.5"
+          data-queued={one.id}
+          draggable="true"
+          ondragstart={(event) => rows.carry(event, one.id)}
+          {@attach rows.takes((id) => move(id, at))}
+        >
+          <span class="text-13 font-semibold text-muted tabular-nums" aria-hidden="true">{at + 1}</span>
+          <button type="button" class="flex h-11 min-w-0 flex-1 items-center text-left" aria-label={t.queue.change(one.plainText)} onclick={() => (changing = one)}>
+            <span class="truncate">{one.plainText}</span>
+          </button>
+          {#if at > 0}{@render act(one.id, 'up', 'arrowUp', t.queue.up(one.plainText), () => move(one.id, at - 1))}{/if}
+          {#if at < waiting.length - 1}{@render act(one.id, 'down', more.arrowDown, t.queue.down(one.plainText), () => move(one.id, at + 1))}{/if}
+          {@render act(one.id, 'drop', 'x', t.queue.drop(one.plainText), () => change({ kind: 'drop', id: one.id }))}
+        </li>
+      {/each}
+    </ol>
+  </section>
+{/if}
 
 {#if changing}
   <TextDialog
