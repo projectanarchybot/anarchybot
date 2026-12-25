@@ -17,7 +17,7 @@ use crate::{
     App,
     access::{self, Door, Place},
     apps, attachments, backgrounds, browsing, calls, connection, contract, elsewhere, entry,
-    extension, figures, files,
+    extension, faces, figures, files,
     form_page::{self, FORMS},
     moving::{self, EXPORT},
     noting, oauth,
@@ -58,6 +58,8 @@ const NOTING: &str = "/noting/";
 const BROWSER: &str = "/browser/";
 /// The photo behind a person's menu.
 const BACKGROUND: &str = "/background";
+/// The photos of the people.
+const FACES: &str = "/faces/";
 /// Where the extension of a person's browser speaks, with a key of its own.
 const EXTENSION: &str = "/extension";
 pub(crate) const HEALTH: &str = "/health";
@@ -127,6 +129,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
                 .post(backgrounds::keep)
                 .layer(DefaultBodyLimit::max(MOST_PHOTO)),
         )
+        .route("/faces/{person}", get(faces::photo))
         .route(HEAR, post(voice::hear))
         .route("/noting/{id}/{number}", post(noting::piece))
         .route("/speak/{id}", get(voice::speak))
@@ -278,6 +281,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || path.starts_with(APPROVALS)
         || path == HEAR
         || path == BACKGROUND
+        || path.starts_with(FACES)
         || path.starts_with(NOTING)
         || path.starts_with(SPEAK)
         || path.starts_with(LISTEN)

@@ -75,7 +75,7 @@
         {#each others as person (person.id)}
           {const use = $derived(useOf(person.id))}
           <li class="relative flex min-h-13 items-center gap-3 rounded-2xl has-focus-visible:ring-2 has-focus-visible:ring-blue">
-            <Initial name={person.name} tone={person.tone} />
+            <Initial name={person.name} tone={person.tone} person={person.id} />
             <span class="flex min-w-0 flex-1 flex-col">
               <span class="truncate leading-5 font-medium">{person.name}</span>
               <span class="text-13 text-muted">{t.botUse[use]}</span>

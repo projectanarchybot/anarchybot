@@ -227,6 +227,15 @@ text_enums! {
         #[default]
         Home = "home",
     }
+    /// The colour a person chose for their initial.
+    InitialColor {
+        Pink = "pink",
+        Blue = "blue",
+        Violet = "violet",
+        Green = "green",
+        Orange = "orange",
+        Red = "red",
+    }
     /// The scenes of the background, in the order in which they change by the day.
     #[derive(Default)]
     Scene {

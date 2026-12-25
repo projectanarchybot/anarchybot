@@ -18,7 +18,7 @@
   import Logo from '../ui/Logo.svelte'
   import AppItem from './AppItem.svelte'
   import Contacts from './Contacts.svelte'
-  import { backdrop } from './parts'
+  import { backdrop, myFace } from './parts'
   import Project from './Project.svelte'
   import Spending from './Spending.svelte'
 
@@ -32,6 +32,10 @@
   const rows = $derived(inView.filter((one) => one.key !== 'conversas'))
   const me = $derived(app.myName || t.owner)
 </script>
+
+{#snippet letter()}
+  <span class="flex size-8.5 flex-none items-center justify-center rounded-full bg-avatar font-bold text-white" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span>
+{/snippet}
 
 <!-- One panel, whose top and foot stay still while what is between them scrolls as one. -->
 <div class="menu-tone relative isolate flex w-74 flex-none flex-col overflow-hidden rounded-[24px] px-2.5">
@@ -78,7 +82,7 @@
   {/if}
   <footer class="flex min-h-15.5 flex-none items-center gap-1.5 border-t border-line px-1.5">
     <a class="flex min-w-0 flex-1 items-center gap-2.5 rounded-full" href={SETTINGS} title={me}>
-      <span class="flex size-8.5 flex-none items-center justify-center rounded-full bg-avatar font-bold text-white" aria-hidden="true">{me.slice(0, 1).toUpperCase()}</span>
+      {#await myFace()}{@render letter()}{:then { default: MyFace }}<MyFace name={me} size={34} {letter} wave />{/await}
       <span class="truncate text-15 font-semibold">{me}</span>
     </a>
     <span class="flex text-muted">

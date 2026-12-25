@@ -28,6 +28,8 @@ mod conversations;
 mod copies;
 #[path = "server/entering.rs"]
 mod entering;
+#[path = "server/faces.rs"]
+mod faces;
 #[path = "server/files.rs"]
 mod files;
 #[path = "server/forms.rs"]

@@ -44,6 +44,7 @@ mod documents;
 mod elsewhere;
 mod engine_versions;
 mod error;
+mod faces;
 mod facts;
 mod family_notes;
 mod files;
@@ -177,6 +178,7 @@ pub use documents::{Document, DocumentFound};
 pub use elsewhere::{Elsewhere, PlaceKind};
 pub use engine_versions::EngineVersion;
 pub use error::StoreError;
+pub use faces::{Face, Me, PhotoChange};
 pub use facts::{Fact, Former, PIN_ROOM};
 pub use family_notes::FamilyNote;
 pub use files::{make_folder, open_to_agents};
@@ -277,15 +279,15 @@ pub use types::{
     Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy,
     DEEPEST, Down, Engine, Errand, Every, Exact, ExampleId, FactSubject, Failure, FailureKind,
     FileId, FindingId, FindingKind, FlowId, FlowRunId, FolderId, Gather, GroupId, Guard,
-    Interrupted, InvalidId, InvitationId, ItemId, Language, Late, Learned, LearnedState, Line,
-    LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId, MeetingPart, MeetingState,
-    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId,
-    Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId,
-    ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState,
-    Scene, SecretId, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon,
-    SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus,
-    Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult,
-    TurnState, Usage, Voice, WaitId, Why,
+    InitialColor, Interrupted, InvalidId, InvitationId, ItemId, Language, Late, Learned,
+    LearnedState, Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId,
+    MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often,
+    Page, PageId, PersonId, Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId,
+    Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoleId,
+    RoutineId, RunState, Scene, SecretId, Shape, Site, SitePasswordId, SkillFileId,
+    SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step,
+    StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd,
+    TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

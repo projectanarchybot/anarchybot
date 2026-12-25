@@ -94,7 +94,7 @@
   const apart = $derived(busy.filter((bot) => !inFlows.has(bot.id) || app.stateOf(bot.id) === 'waiting'))
   const quiet = $derived(busy.length === 0 && workspace.requests.length === 0 && going.length === 0 && !home?.away)
   const hour = $derived(new Date(roughNow()).getHours())
-  const greeting = $derived(t.homePage.greeting(hour, home?.callsMe || workspace.people?.find((one) => one.id === workspace.me?.id)?.name || ''))
+  const greeting = $derived(t.homePage.greeting(hour, home?.callsMe || app.myName))
 
   // A request that leaves with the focus on it hands the focus to what took its place.
   $effect.pre(() => {

@@ -55,6 +55,7 @@
   import TightCard from './TightCard.svelte'
   import VaultCard from './VaultCard.svelte'
   import VoiceCard from './VoiceCard.svelte'
+  import YouCard from './YouCard.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -173,10 +174,11 @@
     {:else if alone}
       <div class="flex flex-col gap-3">{@render card(alone)}</div>
     {:else if narrow.current}
-      <div class="flex flex-col gap-3"><ModeCard /><GroupList {settings} {used} {estimated} general={allGeneral} /></div>
+      <div class="flex flex-col gap-3"><YouCard /><ModeCard /><GroupList {settings} {used} {estimated} general={allGeneral} /></div>
     {:else}
       <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
         <div class="flex flex-col gap-3.5">
+          <YouCard />
           {@render card('modelos')}
           {@render defaults()}
           {@render card('servicos')}

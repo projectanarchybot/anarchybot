@@ -13,11 +13,12 @@ use anarchy_core::{
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId, FlowId,
-    ItemFilter, LongView, May, Message, MessageId, Month, Move, Named, NoticeWay, Profile,
-    ProjectId, ProposalAnswer, ProposalId, ProviderId, PushSubscription, Role, RoutineId, Sign,
-    Skill, StoreError,
+    ItemFilter, LongView, May, Me, Message, MessageId, Month, Move, Named, NoticeWay, PhotoChange,
+    Profile, ProjectId, ProposalAnswer, ProposalId, ProviderId, PushSubscription, Role, RoutineId,
+    Sign, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use tokio_util::task::AbortOnDropHandle;
 
 use crate::{
@@ -981,6 +982,31 @@ impl Session {
             Command::UndoAdjustment { id } => {
                 let changed = core.undo_adjustment(self.who.person.clone(), id).await?;
                 return Ok(changed.map(Payload::ChangedSince));
+            }
+            Command::SetMe {
+                name,
+                calls_me,
+                color,
+                photo,
+                drop_photo,
+            } => {
+                let photo = match photo {
+                    Some(photo) => {
+                        let bytes = STANDARD.decode(photo).map_err(|_| {
+                            CoreError::Invalid("this is not a photo the screen made")
+                        })?;
+                        PhotoChange::New(bytes)
+                    }
+                    None if drop_photo => PhotoChange::Drop,
+                    None => PhotoChange::Same,
+                };
+                let me = Me {
+                    name,
+                    calls_me,
+                    color,
+                    photo,
+                };
+                core.set_me(self.who.person.clone(), me).await?;
             }
             Command::SetMode { advanced } => {
                 core.set_advanced(self.who.person.clone(), advanced).await?;

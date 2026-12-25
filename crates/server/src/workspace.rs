@@ -10,7 +10,7 @@ use std::{
 
 use anarchy_core::{CoreError, Models, Who};
 use anarchy_store::{
-    Agent, AgentId, ConversationSummary, Group, Mode, PersonId, ProjectId, ProjectUse, Role,
+    Agent, AgentId, ConversationSummary, Face, Group, Mode, PersonId, ProjectId, ProjectUse, Role,
     Spending, StoreError, Team,
 };
 use axum::extract::ws::Utf8Bytes;
@@ -263,12 +263,14 @@ async fn read(
         conversations: one.conversations,
     };
     let people = app.core.person_names();
+    let faces = app.core.faces();
     let shown = uses
         .iter()
         .find(|one| one.project.id == shown.project.id)
         .unwrap_or(shown);
     let workspace = Workspace {
         people: &people,
+        faces: &faces,
         browser: app.core.has_browser(),
         voice: app.core.voice_on().map(|on| if on { "on" } else { "off" }),
         calls: app.core.calls_on(),
@@ -386,6 +388,17 @@ async fn to_guest(
         .filter(|one| one.id.is_owner() || one.id == who.person)
         .cloned()
         .collect();
+    let faces: Vec<_> = app
+        .core
+        .faces()
+        .iter()
+        .filter(|one| one.id.is_owner() || one.id == who.person)
+        .map(|one| Face {
+            color: None,
+            photo: None,
+            ..one.clone()
+        })
+        .collect();
     // The folder of the project is named after the group: its own name and path stay here.
     let project = || Project {
         id: shown.project.id.clone(),
@@ -394,6 +407,7 @@ async fn to_guest(
     };
     let workspace = Workspace {
         people: &people,
+        faces: &faces,
         browser: false,
         voice: None,
         calls: false,

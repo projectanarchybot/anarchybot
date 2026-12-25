@@ -252,7 +252,8 @@ test('the shadows of sixty bots cost little while typing', async ({ page, browse
   const more = Array.from({ length: 58 }, (_, n) => ({ ...workspace.agents[0]!, id: `bot${n}`, name: `Bot ${n}` }))
   await server.welcome({ ...workspace, agents: [...workspace.agents, ...more] })
   await showCart(server, page)
-  await expect(page.locator('.aura')).toHaveCount(60)
+  // And the wave behind the person at the foot of the menu.
+  await expect(page.locator('.aura')).toHaveCount(61)
 
   // Every process of the browser, for what turns is put together away from the page's own thread.
   const inspector = await browser.newBrowserCDPSession()
@@ -292,6 +293,35 @@ test('the shadows of sixty bots cost little while typing', async ({ page, browse
     )
   }
   expect(median(withThem.map((one) => one.key))).toBeLessThan(SWITCH_MS)
+})
+
+/** What the wave behind the person costs on a screen where nothing else happens. */
+test('the wave behind the person costs little on a still screen', async ({ page, browser }) => {
+  const server = await Server.on(page)
+  await page.goto('/#/conversas')
+  await server.welcome(workspace)
+  await expect(page.locator('footer .aura')).toHaveCount(1)
+  const inspector = await browser.newBrowserCDPSession()
+  const processor = async () =>
+    (await inspector.send('SystemInfo.getProcessInfo')).processInfo.reduce((sum, one) => sum + one.cpuTime, 0) * 1000
+  const spent = async (hidden: boolean) => {
+    await page.evaluate((rules) => {
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(rules)
+      document.adoptedStyleSheets = [sheet]
+    }, hidden ? 'footer .aura { display: none }' : '')
+    await painted(page)
+    const before = await processor()
+    await page.waitForTimeout(2000)
+    return (await processor()) - before
+  }
+  const without: number[] = []
+  const withIt: number[] = []
+  for (let run = 0; run < 3; run++) {
+    without.push(await spent(true))
+    withIt.push(await spent(false))
+  }
+  console.log(`wave of the person, 2 s still: ${median(without).toFixed(0)} ms of processor without it, ${median(withIt).toFixed(0)} ms with it`)
 })
 
 /** From the first screen being ready to the whole of it seen, and the frames of the way. */

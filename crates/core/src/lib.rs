@@ -37,6 +37,7 @@ mod engines;
 mod error;
 mod event;
 mod extension;
+mod faces;
 mod family_note;
 mod flows;
 mod folders;
@@ -75,6 +76,7 @@ mod offering;
 mod patience;
 mod people;
 mod performance;
+mod pictures;
 mod pins;
 mod planning;
 mod policy;
@@ -195,6 +197,7 @@ pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use extension::Shared;
+pub use faces::MOST_FACE;
 pub use flows::each::{ItemSource, ListPace, SourceTable, Sources};
 pub use flows::form::{
     Closed, Filled, FormShown, LARGEST_PICTURE, LONGEST_LONG, LONGEST_NUMBER, LONGEST_SHORT,
@@ -217,6 +220,7 @@ pub use offering::{Counted, Number, OfferingState};
 pub use patience::{Patience, Retries, Summaries};
 pub use people::Several;
 pub use performance::{Advice, BotPerformance, Performance};
+pub use pictures::picture_type;
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
@@ -453,6 +457,7 @@ struct Inner {
     ahead: Ahead,
     /// See [`Core::person_names`].
     people: sync::RwLock<Arc<[PersonName]>>,
+    faces: sync::RwLock<Arc<[anarchy_store::Face]>>,
     engines: Engines,
     accounts: Accounts,
     acp: AcpTools,
@@ -560,6 +565,7 @@ impl Core {
         store.silence_meetings(now()).await?;
         let server_id = store.server_id().await?;
         let people = sync::RwLock::new(store.person_names().await?.into());
+        let faces = sync::RwLock::new(store.faces().await?.into());
         let stop = CancellationToken::new();
         let http = Http::new().map_err(|_| CoreError::Crypto)?;
         let public_only = Http::public().map_err(|_| CoreError::Crypto)?;
@@ -585,6 +591,7 @@ impl Core {
             watched_origin: settings.watched_origin,
             store,
             people,
+            faces,
             ahead: settings.ahead,
             engines: Engines::new(
                 settings.programs,

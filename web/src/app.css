@@ -46,6 +46,13 @@
   --yellow: light-dark(#e0a100, #f2bc33);
   /* Behind the letter of the person, in both themes: white reads on it. */
   --avatar: #c22f75;
+  /* The colours a person chooses for their initial: white reads on each, in both themes. */
+  --initial-pink: var(--avatar);
+  --initial-blue: #1f5fcc;
+  --initial-violet: #6544d9;
+  --initial-green: #0f7a4a;
+  --initial-orange: #b84a0c;
+  --initial-red: #b3261b;
   --blue-ink: light-dark(#1558c0, #84b6ff);
   --orange-ink: light-dark(#a33e08, #ffab75);
   --green-ink: light-dark(#0b6b40, #5fe0a8);
