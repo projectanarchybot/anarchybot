@@ -183,7 +183,11 @@ internal class Getter(
     override fun stop() {
         call?.cancel()
         job?.cancel()
-        installation?.let { runCatching { context.packageManager.packageInstaller.abandonSession(it) } }
+        try {
+            installation?.let(context.packageManager.packageInstaller::abandonSession)
+        } catch (_: SecurityException) {
+            // Android already finished with it: there is nothing left to give up.
+        }
         installation = null
     }
 
