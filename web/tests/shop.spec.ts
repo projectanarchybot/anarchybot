@@ -12,8 +12,12 @@ const open = async (page: Page, path = '', scene = 'still') => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
 
-const accessible = async (page: Page) =>
-  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([])
+const accessible = async (page: Page, only?: string) => {
+  const scan = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+  expect((await (only ? scan.include(only) : scan).analyze()).violations).toEqual([])
+}
+// The store behind a dialog, with all its cards, takes seconds to scan and is scanned by its own tests.
+const dialogAccessible = (page: Page) => accessible(page, 'dialog[open]')
 
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Buscar na loja' })
 // A linked one is read as linked before its name.
@@ -121,7 +125,7 @@ test('Google is registered once, and each part of it is linked by itself', async
   const google = dialog(page, 'Google')
   await expect(google).toContainText('Falta o cadastro')
   await expect(google.getByRole('listitem').first()).toContainText('console do Google Cloud')
-  await accessible(page)
+  await dialogAccessible(page)
   await google.getByLabel('ID do cliente').fill('exemplo.apps.googleusercontent.com')
   await google.getByLabel('Chave secreta do cliente').fill('segredo-de-exemplo')
   await google.getByRole('button', { name: 'Salvar' }).click()
@@ -134,7 +138,7 @@ test('Google is registered once, and each part of it is linked by itself', async
   await gmail.getByRole('button', { name: 'Ligar', exact: true }).click()
   await opened
   await expect(gmail).toContainText('Ligado: marina@example.com')
-  await accessible(page)
+  await dialogAccessible(page)
   await gmail.getByRole('button', { name: 'Voltar' }).click()
   await expect(google.getByRole('button', { name: /^Gmail/ })).toContainText('Ligado')
   expect(problems).toEqual([])
@@ -151,7 +155,7 @@ test('a password vault is registered for some bots, and forgotten after asking',
   await vault.getByRole('button', { name: 'Salvar' }).click()
   await expect(vault).toContainText('3 itens no cofre')
   await expect(vault.getByRole('switch', { name: /^Nina/ })).toBeChecked()
-  await accessible(page)
+  await dialogAccessible(page)
 
   await vault.getByRole('button', { name: 'Apagar o cadastro' }).click()
   await dialog(page, 'Apagar o cadastro?').getByRole('button', { name: 'Apagar o cadastro' }).click()
@@ -168,7 +172,7 @@ test('the bot of Discord is registered and then tied with a code', async ({ page
   await discord.getByLabel('Token do bot').fill('token-de-exemplo')
   await discord.getByRole('button', { name: 'Salvar' }).click()
   await expect(discord).toContainText('K7QM4XWP')
-  await accessible(page)
+  await dialogAccessible(page)
   expect(problems).toEqual([])
 })
 
