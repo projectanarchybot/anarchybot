@@ -8,6 +8,7 @@ mod accounts;
 mod acp_tools;
 mod adjustments;
 mod agents;
+mod answer_reports;
 mod answer_sources;
 mod approvals;
 mod apps;
@@ -154,6 +155,7 @@ pub use access::{BotLimits, BotList, May, Named};
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use acp_tools::{AcpRelease, AcpTool};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable, Under};
+pub use answer_reports::AnswerReport;
 pub use answer_sources::{AnswerSource, ShownSource};
 pub use approvals::{Ask, Settled};
 pub use apps::{AppAnswer, AppAsk, AppKey};
@@ -310,11 +312,11 @@ pub use types::{
     MeetingId, MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay,
     OffReason, Often, Page, PageId, PersonId, Persona, Place, PlaceId, PointKind, Priority,
     Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyText,
-    ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom,
-    ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId,
-    SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject,
-    SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState,
-    Usage, Versions, Voice, WaitId, Why,
+    ReadyToStart, Removal, ReportReason, Role, RoleId, RoutineId, RunState, Scene, Scheduled,
+    SecretId, SentFrom, ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind,
+    SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind,
+    StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId,
+    TurnResult, TurnState, Usage, Versions, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

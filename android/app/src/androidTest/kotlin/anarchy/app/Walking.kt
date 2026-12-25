@@ -2,8 +2,10 @@
 package anarchy.app
 
 import anarchy.shared.contract.Command
+import anarchy.shared.contract.Commands
 import anarchy.shared.link.Server
 import anarchy.shared.look.pageWordsOf
+import anarchy.shared.state.newId
 import anarchy.testing.Walk
 import anarchy.testing.shell
 import anarchy.testing.until
@@ -18,13 +20,16 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.rule.GrantPermissionRule
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
 import org.junit.Rule
+import java.time.LocalDate
 
 internal const val PIN = "1234"
 
@@ -147,3 +152,24 @@ abstract class Walking(
         compose.waitForIdle()
     }
 }
+
+/** A thing of the lists, the money or the health, as a screen saves it. */
+internal fun thing(
+    kind: String,
+    title: String,
+    day: LocalDate? = null,
+    list: String = "",
+    everybody: Boolean = false,
+    data: JsonObjectBuilder.() -> Unit = {},
+) = Commands.saveItem(
+    buildJsonObject {
+        put("id", newId())
+        put("version", 0)
+        put("kind", kind)
+        put("title", title)
+        day?.let { put("date", it.toString()) }
+        if (list.isNotEmpty()) put("list", list)
+        if (everybody) put("everybody", true)
+        putJsonObject("data", data)
+    },
+)

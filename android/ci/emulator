@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # What runs while an emulator is up: `flows`, with their pictures, `calls`, with theirs and, when
 # MEASURE_CALLS is true, what a call costs, `measures`, with the profile of the start, or `watch`,
-# the walk on the round screen. GRADLE_FLAGS, FLOWS_CODE, PAGES_CODE, ASSIST_CODE, CALLS_CODE, MEASURE_CODE,
+# the walk on the round screen. GRADLE_FLAGS, FLOWS_CODE, PAGES_CODE, STOREPT_CODE, STOREEN_CODE, ASSIST_CODE, CALLS_CODE, MEASURE_CODE,
 # WATCH_CODE, MEASURE_CALLS, CALENDAR, IMAP and SMTP come from the workflow. Each run of Gradle has a
 # limit of its own, short of the one of the step, so that the script ends and says what held it.
+# `flows` and `watch` end by opening the bundle of the store, which the workflow built (ci/bundle).
 set -uo pipefail
 cd android || exit 1
 failed=0
@@ -28,6 +29,13 @@ try() {
   timeout 60s adb pull /sdcard/Android/media "$name-media"
 }
 
+# The bundle of the store, installed and started as the store would give it to this device.
+store() {
+  timeout --kill-after=30s 4m ci/bundle open "build/bundle/$1.aab" && return
+  failed=1
+  timeout 30s adb exec-out screencap -p > "$out/store-$1.png"
+}
+
 # Each run of the tests clears what the one before it left: kept apart, under a name that is gathered.
 keep() {
   cp -r app/build/outputs/connected_android_test_additional_output "app/build/outputs/additional-$1"
@@ -39,10 +47,14 @@ case $1 in
     adb reverse tcp:9111 tcp:4111
     adb reverse tcp:9151 tcp:4151
     adb reverse tcp:9161 tcp:4161
-    try 22 :app:connectedDirectDebugAndroidTest "$runner.port=4111" "$runner.behind=9111" \
+    adb reverse tcp:9201 tcp:4201
+    adb reverse tcp:9211 tcp:4211
+    try 26 :app:connectedDirectDebugAndroidTest "$runner.port=4111" "$runner.behind=9111" \
       "$runner.code=$FLOWS_CODE" "$runner.calendar=$CALENDAR" \
       "$runner.pagesPort=4151" "$runner.pagesBehind=9151" "$runner.pagesCode=$PAGES_CODE" \
       "$runner.pagesImap=$IMAP" "$runner.pagesSmtp=$SMTP" \
+      "$runner.storePtPort=4201" "$runner.storePtBehind=9201" "$runner.storePtCode=$STOREPT_CODE" \
+      "$runner.storeEnPort=4211" "$runner.storeEnBehind=9211" "$runner.storeEnCode=$STOREEN_CODE" \
       "$runner.timeout_msec=420000" \
       "$runner.notClass=anarchy.app.CallFlowsTest,anarchy.app.CallMeasures,anarchy.app.AssistantTest"
     keep flows
@@ -52,6 +64,7 @@ case $1 in
       "$runner.assistPort=4161" "$runner.assistBehind=9161" "$runner.assistCode=$ASSIST_CODE" \
       "$runner.timeout_msec=420000"
     keep assist
+    store phone
     ;;
   calls)
     call=("$runner.port=4141" "$runner.code=$CALLS_CODE" "$runner.timeout_msec=900000")
@@ -80,6 +93,7 @@ case $1 in
     done
     try 22 :watch:connectedDebugAndroidTest "$runner.port=4131" "$runner.behind=9111" \
       "$runner.code=$WATCH_CODE" "$runner.imap=$IMAP" "$runner.smtp=$SMTP" "$runner.timeout_msec=900000"
+    store watch
     ;;
   measures)
     # A system just booted is still busy with its own work, and the app would pay for it in what is

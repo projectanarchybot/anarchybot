@@ -140,6 +140,8 @@ pub(crate) enum Happened {
     AnotherMayPretend,
     /// Someone with a ticket waits at the door of this computer for this long.
     AtTheDoor(Duration),
+    /// Somebody reported an answer of a bot.
+    AnswerReported,
     /// Something on the panel of a team left what is usual.
     OutOfUsual {
         name: String,
@@ -201,6 +203,7 @@ enum Kind {
         to: DateTime,
     },
     ToolKept,
+    AnswerReported,
     Reminder,
     /// A bot rings for the person, who marked what it is about.
     Calling,
@@ -234,6 +237,7 @@ impl Kind {
             | Self::MemoryFilling(_)
             | Self::CameBack { .. }
             | Self::ToolKept
+            | Self::AnswerReported
             | Self::UpdateWaiting => kinds.limit,
             Self::Reminder | Self::Leaving(_) => kinds.reminders,
             // Each of them was wanted when it was held, a call by who marked it, and no
@@ -374,6 +378,7 @@ impl Notice {
             (None, Kind::MemoryFilling(_)) => ("memory".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::CameBack { .. }) => ("away".to_owned(), "#/configuracoes".to_owned()),
             (None, Kind::ToolKept) => ("tools".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::AnswerReported) => ("report".to_owned(), "#/configuracoes".to_owned()),
             // One that fails to start has no conversation.
             (None, _) => ("routines".to_owned(), "#/rotinas".to_owned()),
         }
@@ -716,6 +721,10 @@ impl Inner {
                 Notice::of(kind, PROGRAM)
             }
             Happened::ToolKept(name) => Notice::of(Kind::ToolKept, name),
+            Happened::AnswerReported => Notice {
+                person: Some(PersonId::owner()),
+                ..Notice::of(Kind::AnswerReported, PROGRAM)
+            },
         };
         // One that keeps nothing is told of nowhere else: the notice would carry what was said.
         let quiet = notice
@@ -1137,6 +1146,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::UpdateWaiting => words.update_waiting,
         Kind::MemoryFilling(most) => words.memory_filling[most as usize],
         Kind::ToolKept => words.tool_kept,
+        Kind::AnswerReported => words.answer_reported,
         Kind::CameBack { from, to } => {
             let [out, back] = words.away_from_to;
             let (from, to) = (from.strftime(words.time), to.strftime(words.time));

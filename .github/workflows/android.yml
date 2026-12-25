@@ -75,7 +75,7 @@ jobs:
         run: |
           # Ten apart, because each server also takes the port after its own. One at a time, so
           # that a server that does not start stops the run here.
-          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 WATCH:4131 CALLS:4141 PAGES:4151 ASSIST:4161; do
+          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121 WATCH:4131 CALLS:4141 PAGES:4151 ASSIST:4161 STOREPT:4201 STOREEN:4211; do
             # The walks talk, so their servers have the imitated voice. The measures stay without it, to
             # be of the same screens as before.
             voice=()
@@ -94,6 +94,13 @@ jobs:
           for what in calendar imap smtp; do
             echo "${what^^}=$(sed -n "s/^$what //p" "$RUNNER_TEMP/fakes")" >> "$GITHUB_ENV"
           done
+
+      # The recipe of the server that whoever reviews for the store is given (docs/play/reviewer.md).
+      - name: The server of the reviewer starts
+        if: ${{ !cancelled() }}
+        run: |
+          said=$(android/ci/reviewer 4191)
+          grep -q '^invitation of a member, once, opened in a browser: http://127.0.0.1:4191/#invite=' <<< "$said"
 
       - name: Style
         if: ${{ !cancelled() }}
@@ -151,15 +158,34 @@ jobs:
             echo '### APK size'
             find app/build/outputs/apk watch/build/outputs/apk -name '*.apk' -printf '%f: %s bytes\n'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      # The one of the store compiles, and asks for no right to install: the store would refuse it.
-      - name: The app of the store
+      - name: The tool of Google that opens a bundle
+        if: ${{ !cancelled() }}
+        run: android/ci/bundletool
+      # What goes to the store, signed here with a key made for this run and thrown away with it. The
+      # emulators further down install and start what the store would give them.
+      - name: The bundles of the store
         if: ${{ !cancelled() }}
         working-directory: android
         run: |
-          ./gradlew :app:compileStoreReleaseKotlin :app:processStoreReleaseMainManifest $GRADLE_FLAGS
-          manifests=$(find app/build/intermediates -name AndroidManifest.xml -path '*storeRelease*')
-          test -n "$manifests"
-          ! grep -l REQUEST_INSTALL_PACKAGES $manifests
+          keytool -genkeypair -keystore "$RUNNER_TEMP/rehearsal.jks" -storepass rehearsal -keypass rehearsal \
+            -alias upload -keyalg RSA -keysize 2048 -validity 2 -dname CN=Rehearsal
+          {
+            echo "ANARCHY_KEYSTORE=$RUNNER_TEMP/rehearsal.jks"
+            echo 'ANARCHY_KEYSTORE_PASSWORD=rehearsal'
+            echo 'ANARCHY_KEY_ALIAS=upload'
+            echo 'ANARCHY_KEY_PASSWORD=rehearsal'
+          } >> "$GITHUB_ENV"
+          ANARCHY_KEYSTORE="$RUNNER_TEMP/rehearsal.jks" ANARCHY_KEYSTORE_PASSWORD=rehearsal \
+            ANARCHY_KEY_ALIAS=upload ANARCHY_KEY_PASSWORD=rehearsal \
+            ./gradlew :app:bundleStoreRelease :watch:bundleRelease $GRADLE_FLAGS
+          mkdir -p build/bundle
+          cp app/build/outputs/bundle/storeRelease/*.aab build/bundle/phone.aab
+          cp watch/build/outputs/bundle/release/*.aab build/bundle/watch.aab
+          for of in phone watch; do ci/bundle check "build/bundle/$of.aab"; done
+          {
+            echo '### Bundle size'
+            stat -c '%n: %s bytes' build/bundle/*.aab
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -178,7 +204,7 @@ jobs:
       # Without a server there is nothing to try, and no emulator to start.
       - name: Flows and pictures
         if: ${{ !cancelled() && env.FLOWS_CODE != '' }}
-        timeout-minutes: 32
+        timeout-minutes: 40
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -207,7 +233,7 @@ jobs:
       # The oldest system of a watch the app takes, on a round screen.
       - name: The walk on the watch
         if: ${{ !cancelled() && env.WATCH_CODE != '' }}
-        timeout-minutes: 35
+        timeout-minutes: 38
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 30
@@ -270,6 +296,18 @@ jobs:
           mkdir -p pictures/android pictures/watch
           find android/app/build/outputs -name '*.png' -path '*additional*' -exec cp {} pictures/android/ \;
           find android/watch/build/outputs -name '*.png' -path '*additional*' -exec cp {} pictures/watch/ \;
+      - name: The pictures of the store, in its sizes
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get update --quiet
+          sudo apt-get install --yes --quiet --no-install-recommends imagemagick librsvg2-bin
+          android/ci/store-pictures pictures store-pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: store-pictures
+          path: store-pictures
+          retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

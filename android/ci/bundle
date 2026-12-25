@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# A bundle for the store, opened with the tool of Google as the store opens it. `check` holds what it
+# declares; `open` installs on the device that is connected what the store would give it, and starts it.
+# BUNDLETOOL is the jar of that tool; `open` also signs with the keystore of the environment.
+set -euo pipefail
+
+what=$1
+bundle=$2
+package=io.github.projectanarchybot.anarchybot
+tool() { java -jar "$BUNDLETOOL" "$@"; }
+
+case $what in
+  check)
+    tool validate --bundle "$bundle" > /dev/null
+    manifest=$(tool dump manifest --bundle "$bundle")
+    grep -q "package=\"$package\"" <<< "$manifest"
+    # The store refuses an app that installs packages by itself: it is the store that updates this one.
+    if grep -q REQUEST_INSTALL_PACKAGES <<< "$manifest"; then
+      echo "$bundle asks for the right to install packages" >&2
+      exit 1
+    fi
+    ;;
+  open)
+    apks=$(mktemp -d)/store.apks
+    tool build-apks --bundle "$bundle" --output "$apks" --connected-device --ks "$ANARCHY_KEYSTORE" \
+      --ks-pass "pass:$ANARCHY_KEYSTORE_PASSWORD" --ks-key-alias "$ANARCHY_KEY_ALIAS" \
+      --key-pass "pass:$ANARCHY_KEY_PASSWORD"
+    # The one the walks left is signed by another key.
+    adb uninstall "$package" > /dev/null || true
+    tool install-apks --apks "$apks"
+    # By its name: a launcher's intent with no name of an activity is not resolved by `am start`.
+    activity=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
+      -c android.intent.category.LAUNCHER "$package" | tail -n 1 | tr -d '\r')
+    started=$(adb shell am start -W -n "$activity")
+    echo "$started"
+    grep -q 'Status: ok' <<< "$started"
+    # Started is not enough: what the shrinking took away ends it a moment later.
+    sleep 5
+    adb shell pidof "$package"
+    ;;
+  *)
+    echo "check or open" >&2
+    exit 2
+    ;;
+esac
