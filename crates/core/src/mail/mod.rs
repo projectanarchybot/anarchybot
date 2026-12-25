@@ -434,10 +434,12 @@ impl Core {
             .remove_mail_account(person.clone(), id.clone())
             .await?;
         let mail = &self.inner.mail;
-        // Nothing done under this lock can panic.
-        let mut open = mail.open.lock().unwrap_or_else(PoisonError::into_inner);
-        open.remove(&id);
-        drop(open);
+        // Nothing done under this lock can panic. It ends with the line: what is awaited next must
+        // not hold it.
+        mail.open
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
         self.inner.google_left(&person).await?;
         self.inner.tell(Event::Mail);
         Ok(())
