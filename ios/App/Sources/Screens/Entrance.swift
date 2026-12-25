@@ -68,7 +68,7 @@ struct Entrance: View {
         Title(words.enter_title)
         Text(expired ? words.enter_again : words.enter_ask).letters().foregroundStyle(Tint.muted)
         Text(words.app_address).letters(Letters.s13).foregroundStyle(Tint.muted)
-        PillField(hint: words.app_addressHint, text: $written)
+        PillField(hint: words.app_addressHint, asks: words.app_address, text: $written)
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()

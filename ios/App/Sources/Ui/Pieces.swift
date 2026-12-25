@@ -106,6 +106,8 @@ extension View {
 /// A field of one or more lines in a pill, as the search and the box of the web.
 struct PillField: View {
     let hint: String
+    /// What it asks for, where the hint is only an example of the answer.
+    var asks: String?
     @Binding var text: String
     var lines = 1
     var leading: Art?
@@ -121,7 +123,7 @@ struct PillField: View {
             .lineLimit(1...lines)
             .letters(Letters.s16)
             .tint(Tint.blue)
-            .accessibilityLabel(hint)
+            .accessibilityLabel(asks ?? hint)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)

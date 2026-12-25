@@ -9,6 +9,13 @@ private let wallPort: UInt16 = 4299
 /// The language of the pictures of the web, beside which these are looked at.
 private let portuguese = ["-AppleLanguages", "(pt-BR)", "-AppleLocale", "pt_BR"]
 
+private struct DidNotEnter: Error {}
+
+@MainActor
+private final class Outcome<Value> {
+    var value: Result<Value, any Error>?
+}
+
 @MainActor
 final class FlowsTests: XCTestCase {
     private lazy var app = XCUIApplication()
@@ -21,7 +28,8 @@ final class FlowsTests: XCTestCase {
         return (port, try XCTUnwrap(environment["ANARCHY_CODE"], "give the code"))
     }
 
-    func testAWalkThroughTheApp() async throws {
+    /// Not async: in an async test the first failure does not end it, and every touch after it goes nowhere.
+    func testAWalkThroughTheApp() throws {
         continueAfterFailure = false
         let (port, code) = try server()
         let wall = Wall(port: wallPort, to: port)
@@ -37,7 +45,7 @@ final class FlowsTests: XCTestCase {
         try fallingAndComingBack(wall)
         turning()
         try largeLetters()
-        try await answeringFromANotice(port: port, code: code)
+        try answeringFromANotice(port: port, code: code)
         try leaving()
     }
 
@@ -263,31 +271,47 @@ final class FlowsTests: XCTestCase {
     }
 
     /// The app is left, another device of the person asks for something, and the notice is answered.
-    private func answeringFromANotice(port: UInt16, code: String) async throws {
+    private func answeringFromANotice(port: UInt16, code: String) throws {
         tap(tab("apps"))
         tap(button(said.settings))
         tap(app.switches[said.app_noticesTurnOn].firstMatch.switches.firstMatch)
         let allow = system.buttons["Allow"]
         if allow.waitForExistence(timeout: 10) { allow.tap() }
 
-        let door = Door(device: "anarchy-ios (iPhone; test)")
-        guard case .good(let place) = address(of: "http://127.0.0.1:\(port)"),
-            case .entered(let server) = await door.enter(place, code: code)
-        else { return XCTFail("the second device did not enter") }
-        let other = await Session(door: door, server: server, store: Memory(), zone: "America/Sao_Paulo")
-        await other.start()
-        let talk = try await firstConversation(of: other)
+        let (other, talk) = try finished {
+            let door = Door(device: "anarchy-ios (iPhone; test)")
+            guard case .good(let place) = address(of: "http://127.0.0.1:\(port)"),
+                case .entered(let server) = await door.enter(place, code: code)
+            else { throw DidNotEnter() }
+            let other = await Session(door: door, server: server, store: Memory(), zone: "America/Sao_Paulo")
+            await other.start()
+            return (other, try await self.firstConversation(of: other))
+        }
 
         XCUIDevice.shared.press(.home)
-        try await Task.sleep(for: .seconds(2))
-        await other.send(talk, "use bash make")
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+        try finished { await other.send(talk, "use bash make") }
 
         let notice = system.otherElements.matching(NSPredicate(format: "label CONTAINS 'Nina'")).firstMatch
         seen(notice).press(forDuration: 1.2)
         tap(system.buttons[said.authorize].firstMatch)
-        try await answered(other)
-        await other.stop()
+        try finished {
+            try await self.answered(other)
+            await other.stop()
+        }
         app.activate()
+    }
+
+    /// Waits here for what another device does, without making the whole test async.
+    private func finished<Value>(_ work: @escaping @MainActor () async throws -> Value) throws -> Value {
+        let outcome = Outcome<Value>()
+        let done = expectation(description: "the other device")
+        Task {
+            do { outcome.value = .success(try await work()) } catch { outcome.value = .failure(error) }
+            done.fulfill()
+        }
+        wait(for: [done], timeout: patience)
+        return try XCTUnwrap(outcome.value).get()
     }
 
     private func firstConversation(of session: Session) async throws -> String {
