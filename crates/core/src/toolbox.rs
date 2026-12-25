@@ -786,6 +786,7 @@ impl Toolbox {
             };
         } else if call.tool == RECIPE
             || call.tool == END_CALL
+            || call.tool == CARD
             || WaitRequest::parse(&call.tool, &call.input).is_some()
             || PageRequest::parse(&call.tool, &call.input).is_some()
             || WhyRequest::parse(&call.tool, &call.input).is_some()
