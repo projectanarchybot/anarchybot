@@ -263,13 +263,15 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn google_apps(&self, person: &PersonId) -> Result<GoogleApps, CoreError> {
         let store = &self.inner.store;
-        let account = store.google_login(person.clone()).await?;
-        let mail = store.mail_accounts(Some(person.clone())).await?;
+        let (account, mail, calendars) = tokio::try_join!(
+            store.google_login(person.clone()),
+            store.mail_accounts(Some(person.clone())),
+            store.calendars(Some(person.clone())),
+        )?;
         let mail = mail.into_iter().filter(|one| {
             let address = one.address.to_ascii_lowercase();
             one.google || MAIL_DOMAINS.iter().any(|end| address.ends_with(end))
         });
-        let calendars = store.calendars(Some(person.clone())).await?;
         let calendars = calendars
             .into_iter()
             .filter(|one| one.google || CALENDAR_HOSTS.contains(&one.host.as_str()));

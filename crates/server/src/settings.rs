@@ -34,22 +34,31 @@ pub(crate) async fn read(
         return read_shared(app, who).await;
     }
     let asking = &who.browser;
-    let (registrations, google) = tokio::try_join!(
+    let (
+        accounts,
+        providers,
+        choices,
+        limits,
+        connectors,
+        registrations,
+        google,
+        secrets,
+        browsers,
+        spending,
+        notices,
+    ) = tokio::try_join!(
+        app.core.account_statuses(ask_again),
+        app.core.providers(),
+        app.core.choices(),
+        app.core.limit_choices(),
+        app.core.connectors(),
         app.core.registration_statuses(&who.person, true),
         app.core.google_apps(&who.person),
+        app.core.secrets(),
+        app.core.browsers(),
+        app.core.spending(None),
+        app.core.notices(asking, &who.person),
     )?;
-    let (accounts, providers, choices, limits, connectors, secrets, browsers, spending, notices) =
-        tokio::try_join!(
-            app.core.account_statuses(ask_again),
-            app.core.providers(),
-            app.core.choices(),
-            app.core.limit_choices(),
-            app.core.connectors(),
-            app.core.secrets(),
-            app.core.browsers(),
-            app.core.spending(None),
-            app.core.notices(asking, &who.person),
-        )?;
     let unused = app.core.bot_limits(&who.person).await?.unused;
     let sessions = browsers.into_iter().map(|browser| session(browser, who));
     let engines = accounts.iter().filter(|status| status.account.chosen);
@@ -92,14 +101,12 @@ pub(crate) async fn read(
 /// Who is not the owner gets what the team is made of, by name, and what is theirs alone:
 /// their sessions and their own subscription to the notices.
 async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
-    let (registrations, google) = tokio::try_join!(
-        app.core
-            .registration_statuses(&who.person, who.role >= Role::Admin),
-        app.core.google_apps(&who.person),
-    )?;
-    let (accounts, connectors, browsers, notices) = tokio::try_join!(
+    let admin = who.role >= Role::Admin;
+    let (accounts, connectors, registrations, google, browsers, notices) = tokio::try_join!(
         app.core.account_statuses(false),
         app.core.connectors(),
+        app.core.registration_statuses(&who.person, admin),
+        app.core.google_apps(&who.person),
         app.core.browsers(),
         app.core.notices(&who.browser, &who.person),
     )?;
