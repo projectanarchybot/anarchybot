@@ -92,7 +92,7 @@ The person signs in on the site and does nothing else. There are two ways, by wh
 https://<domain>/join#<mark>.<challenge>.<back>
 ```
 
-`mark` is the first 12 bytes of the SHA-256 of the 32 bytes of the public key of the home, `challenge` is the SHA-256 of the secret, both in base64url without padding, and `back` is `localhost` or `127.0.0.1`, a colon and the port the page of the home is at. All of it goes in the fragment, which browsers do not send to servers on their own. The site takes no other `back`: it never sends anybody to an address that is not of their own computer.
+`mark` is the first 12 bytes of the SHA-256 of the 32 bytes of the public key of the home, `challenge` is the SHA-256 of the 32 bytes of the secret (not of how they are written), both in base64url without padding, and `back` is `localhost` or `127.0.0.1`, a colon and the port the page of the home is at. All of it goes in the fragment, which browsers do not send to servers on their own. The site takes no other `back`: it never sends anybody to an address that is not of their own computer.
 
 Once the person is in the account, the site makes a **grant**: random, good once and for two minutes, tied to the account, the mark and the challenge. It sends the browser to `http://<back>/#/joined/<grant>`, and the page that asked takes it to the home, which sends
 
@@ -162,7 +162,7 @@ A visitor arrives through `https://<name>/enter?ticket=<ticket>`. The service of
 base64url(json) "." base64url(signature)
 ```
 
-where `json` is `{"home": "<public key of the home>", "id": "<another every time>", "until": <seconds since 1970>, "near": "<city, optional>"}` and the signature is over `anarchy-line ticket\n` followed by the bytes of the JSON, with the key whose public half went in `ticketKey`.
+where `json` is `{"home": "<public key of the home>", "id": "<another every time>", "until": <seconds since 1970>, "near": "<city, optional>", "sure": <true, only as said below>}` and the signature is over `anarchy-line ticket\n` followed by the bytes of the JSON, with the key whose public half went in `ticketKey`.
 
 The home takes a ticket of its own key, not past `until` and with no more than 120 seconds left of it, once. A ticket brings a visitor to the door; who gets in is decided by the home, as said below.
 
@@ -171,7 +171,7 @@ The home takes a ticket of its own key, not past `until` and with no more than 1
 Nobody ever has to touch the computer of the home, which may have no screen. A visitor with a good ticket gets in in one of three ways, whichever comes first:
 
 - **It is the first.** A home that has just joined takes the first visitor without asking anybody, once, within 30 minutes of the joining: that is the telephone of who installed it. The time ends at that visitor, at a visitor the person says is not them, and when the program starts again.
-- **By the e-mail of the account.** As soon as a visitor waits, the site sends an e-mail that says which device, near where and into which computer, with a link to a page of the site with "it is me" and "it is not me". Opening the link is not enough, since programs that check e-mails open links too. Once the person says it is them, the site gives that same browser or app, and no other, a second ticket with `"sure": true` in its JSON, with which it gets in at once. The page is good once and for 15 minutes; "it is not me" ends the session of that device in the account and offers to change the password.
+- **By the e-mail of the account.** As soon as a visitor waits, the site sends an e-mail that says which device, near where and into which computer, with a link to a page of the site with "it is me" and "it is not me". Opening the link is not enough, since programs that check e-mails open links too. Once the person says it is them, the site gives that same browser or app, and no other, a second ticket with `"sure": true` in its JSON, with which it gets in at once. The page is good once and for 15 minutes; "it is not me" ends the session of that device in the account and offers to change the password. An app asks for that second ticket itself. A browser cannot: while it waits it is on a page of the home, where the site cannot reach it. So the door says where on the site it goes for it, `https://<domain>/sure#<mark>`, which the page opens in another tab while the first one goes on asking. The site goes on only with the mark of a home of that account, sends the e-mail, and once the person says it is them sends that browser to `https://<name>/enter?ticket=<ticket>` with the second ticket.
 - **On a device already in**, with a touch on the notice.
 
 The devices already in are always told who got in, with a way to take it back. So who holds both the password and the e-mail of the account gets in, as with any account, and the service could let itself in: a person who does not want that turns `sure` off for their home, on it, and is left with the other two ways.
@@ -195,7 +195,13 @@ The app of a telephone has the e-mail and the password typed in it and speaks wi
 
 The token goes in `Authorization: Bearer`, is random, is kept by the site only as its hash, and is one of the devices of the account, which the person may end there. The app keeps it, and never the password, in the safe of the telephone. `address` is `https://<name>`, with the port when it is not 443, and `house` the address and port in its own network.
 
-The app sends the ticket in the body of `POST <address>/enter`, `{ "ticket" }`, and not in an address, which is written in more places. The home answers how it stands at the door, and the app asks again until it is in, as the browser does. Once in, it holds the key of a device of the home, and needs the site no more to come back.
+The app sends the ticket in the body of `POST <address>/enter`, `{ "ticket" }` with `Content-Type: application/json`, and not in an address, which is written in more places. The home answers how it stands at the door, and the app asks again until it is in, as the browser does, with `GET <address>/session` and the cookie it was given. Who is in is answered 204 with the cookie of the device; who is not, 401 and
+
+```json
+{ "door": "account", "arrival": "waiting", "computer": "Home", "site": "https://<domain>/", "sure": "https://<domain>/sure#<mark>" }
+```
+
+`arrival` is `waiting`, `refused` or `none` (nobody waits: the ticket was not good, or it took more than 5 minutes). `sure` is left out when the home takes no confirmation by e-mail, and then nobody is asked for one. Once in, it holds the key of a device of the home, and needs the site no more to come back.
 
 ## The public records
 
