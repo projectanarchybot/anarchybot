@@ -2594,6 +2594,17 @@ export type SaidQuestion =
   /** `months` absent keeps every conversation. */
   | { type: 'leaveOld'; months?: number }
   | { type: 'keepOld'; conversationId: string }
+  /** Goes to who takes care of this server and no further, unless they send it on. */
+  | { type: 'reportAnswer'; conversationId: string; messageId: string; reason: ReportReason; note: string }
+  | { type: 'answerReports' }
+  | { type: 'closeAnswerReport'; id: number }
+  /** Takes the person asking out of the server, which the owner cannot be. */
+  | { type: 'eraseAccount' }
+
+export type ReportReason = 'offensive' | 'dangerous' | 'wrong' | 'other'
+
+/** `by` is empty when whoever reported it has no name, as the owner may not. */
+export type AnswerReport = { id: number; at: number; by: string; bot: string; text: string; reason: ReportReason; note: string }
 
 /** What the person chose about old conversations, and which are about to leave. */
 export type Leaving = { months?: number; conversations: { conversationId: string; title: string; on: number }[] }
@@ -3672,6 +3683,7 @@ type ReplyData = {
   linkCard: LinkCard | null
   linked: LinkedNext
   leaving: Leaving
+  answerReports: AnswerReport[]
 }
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers

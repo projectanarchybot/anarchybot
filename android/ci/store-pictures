@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# What the listing of the store takes (docs/play/listing.md), made from the pictures of the walks and
+# from the icon: <pictures of the walks> <where to>. Needs ImageMagick and rsvg-convert.
+set -euo pipefail
+shopt -s nullglob
+
+from=$1
+to=$2
+mkdir -p "$to"/{pt,en,watch}
+
+# The store takes no picture with transparency but the icon.
+flat() { convert "$1" -background black -alpha remove -alpha off "PNG24:$2"; }
+
+for language in pt en; do
+  for picture in "$from"/android/loja-"$language"-*.png; do
+    name=${picture##*/}
+    flat "$picture" "$to/$language/${name#loja-"$language"-}"
+  done
+  # The listing has no fewer than four, and no more than eight for a device.
+  count=("$to/$language"/*.png)
+  if [ "${#count[@]}" -lt 4 ]; then
+    echo "only ${#count[@]} pictures of the store in $language: the walk of StoreTest did not end" >&2
+    exit 1
+  fi
+done
+
+# Square, 384 pixels or more: those of the round screen of the walk, in the language of the drawings.
+# Only the ones that show the life of a person, with the names of the listing.
+for picture in "$from"/watch/{compras,hoje}.png; do
+  flat "$picture" "$to/watch/${picture##*/}"
+done
+
+rsvg-convert --width 512 --height 512 web/public/icon.svg | convert png:- "PNG32:$to/icon-512.png"
+
+# 1024 by 500, of three screens of the app on the colour of its window (--window), the same in both languages.
+convert -size 1024x500 'xc:#e9ebef' \
+  \( "$to/pt/2-inicio.png" -resize x440 \) -gravity center -geometry -300+0 -composite \
+  \( "$to/pt/1-conversa.png" -resize x440 \) -gravity center -geometry +0+0 -composite \
+  \( "$to/pt/5-lista.png" -resize x440 \) -gravity center -geometry +300+0 -composite \
+  "PNG24:$to/feature-1024x500.png"
+
+identify "$to"/*.png "$to"/*/*.png

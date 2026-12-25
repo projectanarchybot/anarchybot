@@ -5,9 +5,12 @@ package anarchy.app
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
 import anarchy.shared.contract.PageCommands
+import anarchy.shared.contract.SettingsCommands
+import anarchy.shared.link.Server
 import anarchy.shared.state.newId
 import anarchy.shared.things.dollars
 import anarchy.testing.until
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -20,19 +23,20 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,6 +45,11 @@ import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class PagesTest : Walking("pages") {
+    private var invitation = ""
+
+    /** What holding opens something on: an answer of a bot, not the top of its conversation. */
+    private val held = SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick)
+
     @Test
     fun aWalkThroughThePages() {
         graph.guarded = false
@@ -55,11 +64,13 @@ class PagesTest : Walking("pages") {
             keepingMoneyAndHealth()
             knowingAndKeeping()
             leavingTheBotsAtWork()
+            reportingAnAnswer()
             seeingToTheServer()
             changingABot()
             rewritingALetter()
             onlyLooking()
             leaving()
+            comingAsAGuestOfTheHouseAndErasingTheAccount()
         }
     }
 
@@ -121,26 +132,6 @@ class PagesTest : Walking("pages") {
             session.keepDocument("Pousadas em Recife.csv", "Nome,Diária".toRequestBody())
         }
     }
-
-    private fun thing(
-        kind: String,
-        title: String,
-        day: LocalDate? = null,
-        list: String = "",
-        everybody: Boolean = false,
-        data: JsonObjectBuilder.() -> Unit = {},
-    ) = Commands.saveItem(
-        buildJsonObject {
-            put("id", newId())
-            put("version", 0)
-            put("kind", kind)
-            put("title", title)
-            day?.let { put("date", it.toString()) }
-            if (list.isNotEmpty()) put("list", list)
-            if (everybody) put("everybody", true)
-            putJsonObject("data", data)
-        },
-    )
 
     private fun arrangingTheMenu() {
         picture("apps-todos")
@@ -348,8 +339,32 @@ class PagesTest : Walking("pages") {
         await(hasText("Avisar"))
     }
 
+    /** From the menu of an answer, held, to the card of who takes care of the server. */
+    private fun reportingAnAnswer() {
+        tap(hasText(words.apps["conversas"]!!))
+        tap(hasText("Nina"))
+        say("echo bom dia")
+        await(hasText("bom dia"))
+        node(hasText("Nina") and held).performSemanticsAction(SemanticsActions.OnLongClick)
+        tap(hasText(pages.report_menu))
+        await(tag("reportSend"))
+        picture("denuncia")
+        everythingIsNamed()
+        reach(tag("reportSend"))
+        await(hasText(pages.report_sent))
+        tap(hasText(words.close))
+        goBack()
+        tap(hasText(words.apps["apps"]!!))
+        await(hasText(words.appsPage_work))
+    }
+
     private fun seeingToTheServer() {
         tap(hasContentDescription(words.settings))
+        node(hasText(pages.report_done)).performScrollTo()
+        picture("denuncias")
+        everythingIsNamed()
+        reach(hasText(pages.report_done))
+        awaitGone(hasText(pages.report_done))
         node(tag("changeLimit")).performScrollTo()
         press(tag("changeLimit"))
         node(tag("monthLimit")).performTextInput("20")
@@ -420,7 +435,7 @@ class PagesTest : Walking("pages") {
         tap(hasText(words.apps["conversas"]!!))
         tap(hasText("Nina"))
         await(tag("ask"))
-        tap(hasText("Nina") and hasClickAction())
+        tap(hasText("Nina") and hasClickAction() and !held)
         await(tag("botForm"))
         picture("bot")
         everythingIsNamed()
@@ -562,11 +577,38 @@ class PagesTest : Walking("pages") {
     }
 
     private fun leaving() {
+        elsewhere { invitation = tell(SettingsCommands.invite("Carla", "member")).single()["link"]!!.jsonPrimitive.content }
         tap(hasContentDescription(words.settings))
         node(tag("leave")).performScrollTo()
         press(tag("leave"))
         node(tag("leaveNow")).performScrollTo()
         press(tag("leaveNow"))
+        await(hasText(words.enter_title))
+    }
+
+    /**
+     * A member who was invited, with the session of a member: who takes care of the server has no
+     * such card. The app has no screen that takes an invitation, so the test takes it for the phone.
+     */
+    private fun comingAsAGuestOfTheHouseAndErasingTheAccount() {
+        val token = invitation.substringAfter("#invite=")
+        val asked =
+            graph
+                .door()
+                .request(address, "/session")
+                .post("""{"invite":"$token","name":"Carla"}""".toRequestBody("application/json".toMediaType()))
+                .build()
+        val cookie = OkHttpClient().newCall(asked).execute().use { it.headers("Set-Cookie").first().substringBefore(';') }
+        instrumentation.runOnMainSync { graph.enter(Server(address, cookie)) }
+        tap(hasText(words.apps["apps"]!!))
+        tap(hasContentDescription(words.settings))
+        node(tag("eraseAccount")).performScrollTo()
+        picture("apagar-conta")
+        everythingIsNamed()
+        press(tag("eraseAccount"))
+        await(hasText(pages.account_sure))
+        picture("apagar-conta-confirmar")
+        tap(hasText(pages.account_erase) and hasAnyAncestor(isDialog()))
         await(hasText(words.enter_title))
     }
 }

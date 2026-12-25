@@ -20,6 +20,7 @@ import anarchy.shared.look.Icon
 import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.named
+import anarchy.shared.look.pageWords
 import anarchy.shared.state.TeamState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -106,22 +107,30 @@ fun MessageRow(
     // A bot is listened to once it is done writing.
     val listens = state.workspace?.voice == "on" && !message.open && message.text.isNotEmpty()
     var menu by remember { mutableStateOf(false) }
-    val listen = { listenTo(activity, message.id, w.language) }
+    var reporting by rememberSaveable(message.id) { mutableStateOf(false) }
+    val pages = pageWords()
+    val choices =
+        buildList {
+            if (listens) add(Choice(w.voice_listen, Icons.volume) { listenTo(activity, message.id, w.language) })
+            // Anybody who reads an answer may report it, a guest too, once it is whole.
+            if (!message.open && message.text.isNotEmpty()) add(Choice(pages.report_menu, Icons.triangleAlert) { reporting = true })
+        }
     val held =
-        if (!listens) {
+        if (choices.isEmpty()) {
             Modifier
         } else {
-            Modifier.combinedClickable(onLongClickLabel = w.voice_listen, onLongClick = { menu = true }) {}.semantics {
+            Modifier.combinedClickable(onLongClickLabel = choices.first().name, onLongClick = { menu = true }) {}.semantics {
                 customActions =
-                    listOf(
-                        CustomAccessibilityAction(w.voice_listen) {
-                            listen()
+                    choices.map { choice ->
+                        CustomAccessibilityAction(choice.name) {
+                            choice.chosen()
                             true
-                        },
-                    )
+                        }
+                    }
             }
         }
-    if (menu) Menu(agent.name, listOf(Choice(w.voice_listen, Icons.volume) { listen() }), { menu = false })
+    if (menu) Menu(agent.name, choices, { menu = false })
+    if (reporting) ReportSheet(activity, conversationId, message.id) { reporting = false }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Row(held, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             BotFace(agent.shape, colors.named(agent.color), size = 30.dp)

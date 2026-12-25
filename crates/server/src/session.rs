@@ -15,8 +15,8 @@ use anarchy_core::{
 use anarchy_store::{
     AgentId, ApprovalId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId,
     FlowId, ItemFilter, LongView, May, Me, Message, MessageId, Month, Move, Named, NoticeWay,
-    PhotoChange, Profile, ProjectId, ProposalAnswer, ProposalId, ProviderId, PushSubscription,
-    Role, RoutineId, Sign, Skill, StoreError,
+    PersonId, PhotoChange, Profile, ProjectId, ProposalAnswer, ProposalId, ProviderId,
+    PushSubscription, Role, RoutineId, Sign, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -429,6 +429,7 @@ impl Session {
                 return self.settings_later(request, false, made);
             }
             Command::EndSession { id } => return self.end_session(request, id).await,
+            Command::EraseAccount => return self.erase_account(request).await,
             Command::Subscribe {
                 endpoint,
                 p256dh,
@@ -961,6 +962,24 @@ impl Session {
                 let person = self.who.person.clone();
                 core.erase(conversation_id, message_id, attachment_id, person)
                     .await?;
+            }
+            Command::ReportAnswer {
+                conversation_id,
+                message_id,
+                reason,
+                note,
+            } => {
+                let person = self.who.person.clone();
+                core.report_answer(conversation_id, message_id, person, reason, &note)
+                    .await?;
+            }
+            Command::AnswerReports => {
+                let reports = core.answer_reports().await?;
+                return Ok(Some(Payload::AnswerReports(reports)));
+            }
+            Command::CloseAnswerReport { id } => {
+                let reports = core.close_answer_report(id).await?;
+                return Ok(Some(Payload::AnswerReports(reports)));
             }
             Command::Leaving => {
                 let leaving = core.leaving(self.who.person.clone()).await?;
@@ -1946,6 +1965,7 @@ impl Session {
             | Command::BackUp
             | Command::StopInstalling
             | Command::EndSession { .. }
+            | Command::EraseAccount
             | Command::WholeFile { .. }
             | Command::Assemble { .. }
             | Command::LearnFrom { .. }
@@ -2416,10 +2436,7 @@ impl Session {
             Ok(_) => {}
             Err(error) => return self.tab.send(reply(request, Err(error))),
         }
-        self.app.hub.cut(&id, &self.tab);
-        self.app.terminals.end_browser(&id);
-        self.app.viewers.end_browser(&id);
-        self.app.preview.end_browser(&id);
+        self.cut_off(&id);
         let settings = settings::read(&self.app, &self.who, self.at.here, false).await;
         let done = settings.map(|it| Some(Payload::Settings(Box::new(it))));
         let ended_itself = done.is_ok() && id == self.who.browser;
@@ -2428,6 +2445,37 @@ impl Session {
         if ended_itself {
             self.tab.close(Some(close_code::POLICY));
         }
+    }
+
+    /// Takes whoever asks out of the server, with what was theirs. The owner is the server itself,
+    /// and there is no taking them out of it.
+    async fn erase_account(&self, request: u64) {
+        let person = self.who.person.clone();
+        let erased = if person == PersonId::owner() {
+            Err(CoreError::Invalid(
+                "the owner of the server cannot leave it",
+            ))
+        } else {
+            self.app.core.remove_person(person).await
+        };
+        let browsers = match erased {
+            Ok(browsers) => browsers,
+            Err(error) => return self.tab.send(reply(request, Err(error))),
+        };
+        for id in &browsers {
+            self.cut_off(id);
+        }
+        // As with a session one ends oneself: the answer first.
+        self.tab.send(reply(request, Ok(None)));
+        self.tab.close(Some(close_code::POLICY));
+    }
+
+    /// Ends all that a browser has open, but this tab, which is left to say goodbye by itself.
+    fn cut_off(&self, id: &BrowserId) {
+        self.app.hub.cut(id, &self.tab);
+        self.app.terminals.end_browser(id);
+        self.app.viewers.end_browser(id);
+        self.app.preview.end_browser(id);
     }
 
     /// A tab open for days keeps its browser from ending for lack of use.

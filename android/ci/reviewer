@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# A server for whoever reviews the app for a store: the real program with the imitated engine, so
+# that it costs nothing, with invented bots and an invented person. Its access is made now and is said
+# once, here; none of it is kept in the repository. Build first:
+#   cargo build --locked --bin anarchy-bot --bin fake-cli --bin fake-voice
+# then: android/ci/reviewer <port> [address people reach it by, such as https://review.example.com]
+set -euo pipefail
+
+port=$1
+address=${2:-http://127.0.0.1:$port}
+public=()
+if [ -n "${2:-}" ]; then
+  public=(--address "$address")
+fi
+code=$(android/ci/serve "$port" --voice "$PWD/target/debug/fake-voice" "${public[@]}")
+invitation=$(node android/ci/reviewer.mjs "$port" "$code" "$address")
+
+echo "address: $address"
+echo "code (whoever takes care of the server): $code"
+echo "invitation of a member, once, opened in a browser: $invitation"
