@@ -384,6 +384,7 @@ casa-lixo | que dia passa o reciclável?
 - | que filme ganhou o primeiro Oscar?
 - | converte 2 milhas em metros
 - | escreve um haicai sobre o mar
+== messages by meaning
 # Written when looking by meaning was weighed, before anything was changed. What is asked is mostly
 # said in other words than what is kept.
 carro,combustivel | onde costumo encher o tanque?

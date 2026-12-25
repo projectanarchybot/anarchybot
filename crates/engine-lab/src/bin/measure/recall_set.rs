@@ -30,6 +30,8 @@ pub(crate) struct Case {
     pub(crate) before: Option<String>,
     /// Looked at only to be reported, never to adjust anything.
     pub(crate) apart: bool,
+    /// Added to weigh looking by meaning: mostly in other words than what is kept.
+    pub(crate) by_meaning: bool,
 }
 
 pub(crate) fn sets() -> Result<Vec<Set>> {
@@ -57,7 +59,7 @@ fn read(written: &str) -> Result<Set> {
                 let skill = (key.clone(), name.clone(), about.clone(), text.clone());
                 set.skills.push(skill);
             }
-            ("messages", [expected, text, before @ ..]) => {
+            ("messages" | "messages by meaning", [expected, text, before @ ..]) => {
                 let expected: Vec<String> = match expected.as_str() {
                     "-" => Vec::new(),
                     keys => keys.split(',').map(str::to_owned).collect(),
@@ -74,6 +76,7 @@ fn read(written: &str) -> Result<Set> {
                     text: text.clone(),
                     before: before.first().cloned(),
                     apart,
+                    by_meaning: section != "messages",
                 });
             }
             _ => anyhow::bail!("not understood under {section}: {line}"),

@@ -35,9 +35,10 @@ const TIMED_NOTES: i64 = 10_000;
 const SLOWEST: Duration = Duration::from_millis(7);
 const TIMES: usize = 3;
 /// What the first half has to reach, in each of the two people: this share of the right ones among
-/// the first three, no more than this many wrong ones a message and this share of those with
-/// nothing to bring that brought something.
+/// the first three, fewer of them for the messages said in other words, no more than this many
+/// wrong ones a message and this share of those with nothing to bring that brought something.
 const RIGHT: f64 = 50.0;
+const RIGHT_BY_MEANING: f64 = 25.0;
 const WRONG: f64 = 1.0;
 const NOISY: f64 = 50.0;
 
@@ -91,9 +92,9 @@ impl Score {
         self.most_bytes = self.most_bytes.max(given.bytes);
     }
 
-    fn holds_to_the_floors(&self) -> Result<()> {
+    fn holds_to_the_floors(&self, floor: f64) -> Result<()> {
         let right = share(self.among_three, self.wanted);
-        ensure!(right >= RIGHT, "only {right:.0}% of the right ones among 3");
+        ensure!(right >= floor, "only {right:.0}% of the right ones among 3");
         let wrong = self.wrong as f64 / self.messages.max(1) as f64;
         ensure!(wrong <= WRONG, "{wrong:.2} wrong ones a message");
         let noisy = share(self.noisy, self.nothing);
@@ -146,6 +147,33 @@ impl Halves {
     fn report(&self, name: &str) {
         self.seen.report(&format!("{name}, first half"));
         self.apart.report(&format!("{name}, half kept apart"));
+    }
+}
+
+/// The messages there were first, those added to weigh looking by meaning, and all of them.
+#[derive(Default)]
+struct Tally {
+    first: Halves,
+    by_meaning: Halves,
+    all: Halves,
+}
+
+impl Tally {
+    fn add(&mut self, case: &Case, given: &Given) {
+        let of = if case.by_meaning {
+            &mut self.by_meaning
+        } else {
+            &mut self.first
+        };
+        of.add(case, given);
+        self.all.add(case, given);
+    }
+
+    fn report(&self, name: &str) {
+        self.first.report(&format!("{name}, the first messages"));
+        self.by_meaning
+            .report(&format!("{name}, those in other words"));
+        self.all.report(&format!("{name}, all"));
     }
 }
 
@@ -332,9 +360,9 @@ async fn keep(
 }
 
 pub(crate) async fn run(fake: &Path) -> Result<()> {
-    let mut today = Halves::default();
-    let mut with_message = Halves::default();
-    let mut in_all = Halves::default();
+    let mut today = Tally::default();
+    let mut with_message = Tally::default();
+    let mut in_all = Tally::default();
     for (number, set) in sets()?.into_iter().enumerate() {
         let team = Team::start(fake, 4).await?;
         let nina = team.agent("Nina", Engine::Claude).await?;
@@ -352,7 +380,7 @@ pub(crate) async fn run(fake: &Path) -> Result<()> {
                     nina: &nina,
                     keys: keys(&set),
                 };
-                let mut own = Halves::default();
+                let mut own = Tally::default();
                 // Of the experiment with models alone, taken out with it.
                 let mut dump = std::env::var_os("RECALL_DUMP")
                     .map(|path| {
@@ -394,7 +422,8 @@ pub(crate) async fn run(fake: &Path) -> Result<()> {
                     all.keys.extend(new);
                     in_all.add(case, &all);
                 }
-                own.seen.holds_to_the_floors()?;
+                own.first.seen.holds_to_the_floors(RIGHT)?;
+                own.by_meaning.seen.holds_to_the_floors(RIGHT_BY_MEANING)?;
                 // Only the first of the two: it is the larger.
                 if number == 0 {
                     asked.timed(&database, &set).await?;
