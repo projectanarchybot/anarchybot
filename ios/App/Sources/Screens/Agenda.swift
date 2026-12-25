@@ -153,7 +153,7 @@ private struct Week: View {
     }
 
     @ViewBuilder
-    private func sheet(_ open: Open, _ all: [Entry], _ listed: String) -> some View {
+    private func sheet(_ open: Open, _ all: [Booked], _ listed: String) -> some View {
         switch open {
         case .details(let id):
             if let entry = all.first(where: { $0.id == id }) {
@@ -177,7 +177,7 @@ private struct Week: View {
         }
     }
 
-    private func canChange(_ entry: Entry) -> Bool {
+    private func canChange(_ entry: Booked) -> Bool {
         !graph.team.watches && (entry.item != nil || entry.event?.editable == true)
     }
 }
@@ -261,7 +261,7 @@ private struct Proposal: View {
 private struct EntryRow: View {
     @Environment(\.words) private var words
     @Environment(\.locale) private var locale
-    let entry: Entry
+    let entry: Booked
     let open: () -> Void
     /// As wide as the letters ask, the same on every line.
     @ScaledMetric private var hour = 48.0

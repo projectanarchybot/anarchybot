@@ -9,7 +9,7 @@ struct EntrySheet: View {
     @Environment(\.words) var words
     @Environment(\.locale) var locale
     @Environment(\.dismiss) var dismiss
-    let entry: Entry
+    let entry: Booked
     /// Whether it may be changed or taken out: what is only read may not.
     let canChange: Bool
     let change: () -> Void
@@ -74,7 +74,7 @@ struct Draft {
     var place = ""
     var notes = ""
 
-    init(_ entry: Entry?, calendars: [LinkedCalendar], first: String) {
+    init(_ entry: Booked?, calendars: [LinkedCalendar], first: String) {
         guard let entry else {
             calendar = calendars.first?.name ?? ""
             day = first
@@ -97,7 +97,7 @@ struct Draft {
         return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 
-    func command(changing entry: Entry?) -> Command {
+    func command(changing entry: Booked?) -> Command {
         let begins = from.isEmpty ? day : "\(day)T\(from)"
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let said = notes.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -126,10 +126,10 @@ struct EventSheet: View {
     let graph: Graph
     let calendars: [LinkedCalendar]
     /// What it opened with, not what arrives while it is filled in.
-    private let start: Entry?
+    private let start: Booked?
     @State var draft: Draft
 
-    init(graph: Graph, calendars: [LinkedCalendar], entry: Entry?, first: String) {
+    init(graph: Graph, calendars: [LinkedCalendar], entry: Booked?, first: String) {
         self.graph = graph
         self.calendars = calendars.filter { $0.kind == writable }
         start = entry

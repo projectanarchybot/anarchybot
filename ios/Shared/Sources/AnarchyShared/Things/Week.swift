@@ -8,7 +8,7 @@ public let ourTone = "violet"
 /// The things kept here, among the calendars a device may hide.
 public let ourCalendar = "ours"
 
-public struct Entry: Sendable, Equatable, Identifiable {
+public struct Booked: Sendable, Equatable, Identifiable {
     public var id: String
     public var title: String
     public var tone: String
@@ -25,22 +25,22 @@ public struct Entry: Sendable, Equatable, Identifiable {
 /// What the server answered, leaving out what the person hid, the earliest first.
 public func entries(
     of agenda: Agenda, calendars: [LinkedCalendar], unshown: Set<String>, calendar: Calendar = .current
-) -> [Entry] {
+) -> [Booked] {
     let midnight = { (day: String) in
         Days.date(day, calendar).map { Int64($0.timeIntervalSince1970 * 1000) } ?? 0
     }
     let events = agenda.events.filter { !unshown.contains($0.calendarId) }.map { event in
         let index = calendars.firstIndex { $0.id == event.calendarId } ?? 0
         let first = event.day ?? Days.text(at: event.startAt, calendar)
-        return Entry(
+        return Booked(
             id: event.id, title: event.title, tone: calendarTones[index % calendarTones.count],
             startAt: event.day == nil ? event.startAt : midnight(first), endAt: event.endAt, day: first,
             until: event.until ?? first, allDay: event.day != nil, event: event)
     }
-    let ours = (unshown.contains(ourCalendar) ? [] : agenda.items).compactMap { item -> Entry? in
+    let ours = (unshown.contains(ourCalendar) ? [] : agenda.items).compactMap { item -> Booked? in
         guard let day = item.day else { return nil }
         let start = item.dueAt ?? midnight(day)
-        return Entry(
+        return Booked(
             id: "item-\(item.id)", title: item.title, tone: ourTone, startAt: start, endAt: start + 3_600_000,
             day: day, until: day, allDay: item.dueAt == nil, item: item)
     }
