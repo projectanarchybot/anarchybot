@@ -31,15 +31,18 @@
   const several = $derived(new Set(requests.map((one) => one.agentId)).size > 1)
   const rows = $derived(
     requests.map(({ approval, agentId }) => {
-      const { id, kind, target, command, reason, change, eachTime } = approval
+      const { id, kind, target, command, reason, change, eachTime, cost } = approval
       const out = sends(approval)
-      const line = change ? lineOf(change) : (command ?? (out ? (reason ?? target) : target))
+      const what = change ? lineOf(change) : (command ?? (out ? (reason ?? target) : target))
+      // What it spends is read before the yes, so it comes first.
+      const line = cost === undefined ? what : `${t.spends(cost)} · ${what}`
       const shown = lines[id]
       const icon: IconSource = out ? 'send' : kind === 'web' ? 'globe' : kind === 'command' ? 'squareTerminal' : 'hand'
       return {
         id,
         agentId,
         eachTime,
+        spends: cost !== undefined,
         icon,
         title: out ? (command ? t.mayISend : target) : t.requestNames[kind],
         yes: out ? t.send : t.authorize,
@@ -125,7 +128,9 @@
           {#if row.more}<p class="pt-2 text-13 text-muted [overflow-wrap:anywhere]">{row.more}</p>{/if}
           <code class="command mt-2 max-h-50">{row.line}</code>
           <div class="mt-1 flex flex-wrap gap-1 self-start">
-            <Button look="quiet" class="h-11 px-4" {inert} onclick={() => reply('turn', [row.id])}>{t.authorizeTurn}</Button>
+            {#if !row.spends}
+              <Button look="quiet" class="h-11 px-4" {inert} onclick={() => reply('turn', [row.id])}>{t.authorizeTurn}</Button>
+            {/if}
             {#if !row.eachTime}
               <Button look="quiet" class="h-11 px-4" {inert} onclick={() => reply('always', [row.id])}>{t.authorizeAlways}</Button>
             {/if}

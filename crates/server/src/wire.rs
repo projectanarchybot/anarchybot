@@ -1,6 +1,6 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
-use anarchy_core::{BotDefaults, Pace, Retiring, Way, now};
+use anarchy_core::{AppTool, BotDefaults, Pace, Retiring, SendCopies, Way, now};
 
 use crate::updating::{Busy, Problem};
 use crate::usage_map::MapState;
@@ -263,6 +263,9 @@ pub(crate) enum Command {
     /// What answers when the provider of the first one fails.
     SetSpare {
         spare: Option<Spare>,
+        /// The part of a limit left from which it answers. Absent: as it was.
+        #[serde(default)]
+        at: Option<u8>,
     },
     /// How every account stands with its usage limits.
     AccountLimits,
@@ -761,6 +764,11 @@ pub(crate) enum Command {
     SetTrust {
         agent_id: AgentId,
         trust: Trust,
+    },
+    /// The tools of a linked app of a bot, to be marked as spending or not.
+    AppTools {
+        agent_id: AgentId,
+        connector_id: ConnectorId,
     },
     /// What the person asked of all bots, in their words.
     Rules,
@@ -1505,6 +1513,16 @@ pub(crate) enum CareCommand {
         id: ConnectorId,
         limit: Option<u32>,
     },
+    /// Where the copy of the backup is sent too.
+    Copies,
+    /// A key to lock the copies with, shown to be kept. Nothing is kept of it yet.
+    CopyKey,
+    SetCopies(SendCopies),
+    StopCopies,
+    /// Takes the copies of another server here, with a key shown once, or stops.
+    AcceptCopies {
+        on: bool,
+    },
 }
 
 /// What is asked about the general settings. Each is answered with [`General`].
@@ -1821,6 +1839,7 @@ pub(crate) enum Payload {
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
     Trust(Trust),
+    AppTools(Vec<AppTool>),
     Rules(Vec<Rule>),
     KeptServers(Vec<KeptServer>),
     Deeds(Vec<Deed>),
@@ -1990,6 +2009,7 @@ pub(crate) struct Settings {
     pub(crate) kept_percent: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) spare: Option<Spare>,
+    pub(crate) spare_at: u8,
     /// Whether links are looked at for their cards.
     #[serde(rename = "linkCards")]
     pub(crate) link_cards: bool,

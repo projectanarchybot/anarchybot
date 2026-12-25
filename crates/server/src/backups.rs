@@ -8,7 +8,10 @@ use std::{
 
 use anarchy_core::{Core, CoreError};
 use anarchy_store::{Backup, StoreError, backups, moments_folder};
-use tokio::{sync::Mutex, time::sleep};
+use tokio::{
+    sync::{Mutex, Notify},
+    time::sleep,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -27,6 +30,8 @@ pub(crate) struct Backups {
     folder: PathBuf,
     /// Held while one is made. Whether the last one failed.
     failed: Mutex<bool>,
+    /// Told when a copy is made.
+    pub(crate) made: Notify,
 }
 
 impl Backups {
@@ -34,6 +39,7 @@ impl Backups {
         Self {
             folder,
             failed: Mutex::new(false),
+            made: Notify::new(),
         }
     }
 
@@ -47,7 +53,10 @@ impl Backups {
         *failed = made.is_err();
         match made {
             // The changes kept from here on go with this copy.
-            Ok(()) => self.begin_moment(core).await,
+            Ok(()) => {
+                self.begin_moment(core).await;
+                self.made.notify_one();
+            }
             Err(error) => tracing::error!(
                 error = &error as &dyn std::error::Error,
                 "could not back up"
@@ -138,7 +147,7 @@ fn copy(backup: &Backup) -> Copy {
     }
 }
 
-fn is_a_day_old(backup: &Backup) -> bool {
+pub(crate) fn is_a_day_old(backup: &Backup) -> bool {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     now.is_ok_and(|now| {
         now.as_millis()

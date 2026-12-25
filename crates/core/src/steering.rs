@@ -38,7 +38,7 @@ impl Core {
         {
             return Err(CoreError::Invalid("this agent cannot be told"));
         }
-        let mut called = mention::called(&message.text, &agents);
+        let mut called = mention::summoned(&message.text, &agents, &conversation.agent_ids);
         if !called.is_empty() && !called.contains(&agent_id) {
             return inner.send(id, message).await;
         }

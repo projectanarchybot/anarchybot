@@ -27,6 +27,11 @@
   let part = $state('0')
   let engine = $state<Engine>('codex')
   let model = $state('')
+  let from = $state('0')
+
+  /** The percent left from which the spare one comes in. */
+  const FROM = [0, 5, 10, 20]
+  const froms = FROM.map((left) => ({ value: String(left), label: left === 0 ? t.tight.atTheEnd : `${left}%` }))
 
   const kept = $derived(settings.keptPercent ?? 0)
   const spare = $derived(settings.spare)
@@ -38,6 +43,8 @@
     return service ? `${service.name}, ${own}` : [engineName(spare, workspace), modelName(spare.model)].filter(Boolean).join(', ')
   })
 
+  const spareDetail = (name: string) => (settings.spareAt ? t.tight.answersFrom(name, settings.spareAt) : t.tight.answers(name))
+
   function keep() {
     part = String(kept)
     asking.failure = undefined
@@ -47,6 +54,7 @@
   function choose() {
     engine = spare?.engine ?? 'codex'
     model = spare?.model ?? workspace.models.codex[0] ?? ''
+    from = String(settings.spareAt ?? 0)
     asking.failure = undefined
     changing = 'spare'
   }
@@ -66,7 +74,7 @@
       {#snippet end()}{@render change(t.tight.changeKept, keep)}{/snippet}
     </ItemRow>
     <li class="h-px bg-line" aria-hidden="true"></li>
-    <ItemRow title={t.tight.spare} detail={spareName ? t.tight.answers(spareName) : t.tight.noSpareNow} wrap>
+    <ItemRow title={t.tight.spare} detail={spareName ? spareDetail(spareName) : t.tight.noSpareNow} wrap>
       {#snippet end()}{@render change(t.tight.changeSpare, choose)}{/snippet}
     </ItemRow>
   </ul>
@@ -97,7 +105,7 @@
     submitLabel={t.form.save}
     busy={asking.busy}
     onclose={() => (changing = undefined)}
-    onsubmit={() => void save({ type: 'setSpare', spare: { engine, model } })}
+    onsubmit={() => void save({ type: 'setSpare', spare: { engine, model }, at: Number(from) })}
   >
     {#snippet aside()}
       {#if spare}<Button look="quiet" class="h-10 px-2" onclick={() => void save({ type: 'setSpare' })}>{t.tight.without}</Button>{/if}
@@ -106,6 +114,10 @@
       {@render failure()}
       <p class="text-15 text-muted">{t.tight.spareAsk}</p>
       <ModelChoice {workspace} bind:engine bind:model />
+      <div class="flex flex-col gap-2">
+        <p class="font-medium">{t.tight.from}</p>
+        <Segmented label={t.tight.from} fill options={froms} bind:value={from} />
+      </div>
     </div>
   </Dialog>
 {/if}

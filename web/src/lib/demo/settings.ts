@@ -206,7 +206,7 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
     case 'setKeptPercent':
       return { ...settings, keptPercent: question.percent || undefined }
     case 'setSpare':
-      return { ...settings, spare: question.spare }
+      return { ...settings, spare: question.spare, spareAt: question.at ?? settings.spareAt }
     case 'putConnector': {
       const { id, name, address, on } = question
       if (address === SILENT_ADDRESS) throw new Refusal('offline')
@@ -282,6 +282,6 @@ export const movePlan: MovePlan = {
   rebuilt: 2,
   links: 0,
   unreadable: 0,
-  typedAgain: { secrets: ['GITHUB_TOKEN'], passwords: [], services: [], connectors: [], routines: [], items: ['Passaporte'], calendars: [], mail: [] },
+  typedAgain: { secrets: ['GITHUB_TOKEN'], passwords: [], services: [], connectors: [], routines: [], items: ['Passaporte'], calendars: [], mail: [], elsewhere: 'https://exemplo.com' },
   needsCode: false,
 }

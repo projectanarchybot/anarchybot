@@ -81,7 +81,7 @@ import { askingConversations, askingWorkspace, dayConversations, dayHome, dayWor
 import { boardItems, boardWorkspace, crowdItems, DemoBoard } from './board'
 import { drawnPerformance, partsItems, partsWorkspace } from './parts'
 import { changedProfiles, DemoBrowser } from './browser'
-import { DemoCare } from './care'
+import { type CopiesStart, DemoCare } from './care'
 import { DemoComputer } from './computer'
 import { callConversation, DemoCall, type CallScene } from './call'
 import { DemoDesk } from './desk'
@@ -188,7 +188,7 @@ export class DemoServer implements Connection {
   #away: Home['away']
   #desk = new DemoDesk()
   #tools = new DemoTools()
-  #care = new DemoCare()
+  #care: DemoCare
   #computer = new DemoComputer()
   #trust = new DemoTrust()
   #keptServers = new DemoKeptServers()
@@ -225,11 +225,12 @@ export class DemoServer implements Connection {
   #places: DemoPlaces
   #call: DemoCall | undefined
 
-  constructor(scene: Scene, voice?: VoiceStart, call?: CallScene, places?: PlacesStart) {
+  constructor(scene: Scene, voice?: VoiceStart, call?: CallScene, places?: PlacesStart, copies?: CopiesStart) {
     this.#scene = scene
     this.#offers = new DemoOffers(scene === 'offers')
     this.#forms = new DemoForms(scene === 'form')
     this.#places = new DemoPlaces(places)
+    this.#care = new DemoCare(copies)
     this.#people = new DemoPeople(scene === 'house')
     if (call) this.#call = new DemoCall(call, scene === 'meet' ? meetingCall : undefined)
     if (voice) this.#voice = new DemoVoice(voice, (voice) => this.#setWorkspace({ voice }))
@@ -535,6 +536,11 @@ export class DemoServer implements Connection {
       case 'appAsks':
       case 'connectorUses':
       case 'limitConnector':
+      case 'copies':
+      case 'copyKey':
+      case 'setCopies':
+      case 'stopCopies':
+      case 'acceptCopies':
         return this.#care.answer(question)
       case 'voice':
       case 'voiceInstall':
@@ -778,6 +784,7 @@ export class DemoServer implements Connection {
         return this.#answered
       case 'trust':
       case 'setTrust':
+      case 'appTools':
       case 'rules':
       case 'addRule':
       case 'removeRule':

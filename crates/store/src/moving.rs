@@ -54,6 +54,8 @@ pub struct TypedAgain {
     pub bot: Option<String>,
     /// The number on WhatsApp.
     pub number: Option<String>,
+    /// Where a copy was also kept: there it is off until it is set up again.
+    pub elsewhere: Option<String>,
     /// Calendars of the person who moves it: their address and password were sealed.
     pub calendars: Vec<String>,
     /// E-mail accounts of the person who moves it: their password was sealed.
@@ -72,6 +74,8 @@ const LEFT_HERE: &str = "
     DELETE FROM browsers;
     DELETE FROM invitations;
     DELETE FROM app_keys;
+    UPDATE elsewhere SET sends = 0, secret = NULL, secret_nonce = NULL, locked_with = NULL,
+        locked_with_nonce = NULL, takes = NULL;
     DELETE FROM connector_logins;
     DELETE FROM telegram;
     DELETE FROM whatsapp;
@@ -148,6 +152,7 @@ pub fn to_move(database: &Path, forget: Forget) -> Result<ToMove, StoreError> {
             )?,
             bot: names("SELECT bot FROM telegram")?.pop(),
             number: names("SELECT number FROM whatsapp")?.pop(),
+            elsewhere: names("SELECT address FROM elsewhere WHERE sends = 1")?.pop(),
             calendars: names(
                 "SELECT name FROM calendar_sources WHERE person_id = 'owner' ORDER BY name",
             )?,
@@ -314,7 +319,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 41] = [
+    const LEFT: [&str; 46] = [
         "accounts.nonce",
         "accounts.value",
         "app_keys.token_hash",
@@ -334,6 +339,11 @@ mod tests {
         "connector_logins.value",
         "connectors.nonce",
         "connectors.value",
+        "elsewhere.locked_with",
+        "elsewhere.locked_with_nonce",
+        "elsewhere.secret",
+        "elsewhere.secret_nonce",
+        "elsewhere.takes",
         "flow_forms.token_nonce",
         "flow_forms.token_sealed",
         "invitations.token_hash",

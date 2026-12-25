@@ -1,5 +1,5 @@
 /** How the made-up server is looked after, with what the drawing shows. */
-import type { AppAsk, AppKey, CareQuestion, Checkup, ConnectorUse, Space, ToolsInDay } from '../protocol'
+import type { AppAsk, AppKey, CareQuestion, Checkup, ConnectorUse, Copies, Space, ToolsInDay } from '../protocol'
 import { at, DAY, yesterday } from './data'
 
 const GB = 1_000_000_000
@@ -18,6 +18,9 @@ const asks: AppAsk[] = [
   { number: 2, at: at(11, 5), text: 'Apagar a pasta “Antigos”', bot: 'ivo', refused: true },
   { number: 1, at: at(9, 42), text: 'Conferir um texto', bot: 'ivo', refused: false, tookMs: 60_000 },
 ]
+
+/** How the card of the copy kept elsewhere starts, when the address asks. */
+export type CopiesStart = 'off' | 'failed'
 
 export class DemoCare {
   #space: Space = {
@@ -62,6 +65,13 @@ export class DemoCare {
     { id: 'agenda', name: 'Agenda', calls: 0 },
     { id: 'banco', name: 'Banco de teste', calls: 3, limit: 100 },
   ]
+  /** As the drawing shows it: sent to another server. */
+  #copies: Copies = { sends: true, kind: 'server', address: 'https://exemplo.com', sentAt: at(3, 10), sentBytes: 412_000_000, failed: false, takes: false }
+
+  constructor(start?: CopiesStart) {
+    if (start === 'off') this.#copies = { sends: false, kind: 'server', address: '', failed: false, takes: false }
+    if (start === 'failed') this.#copies.failed = true
+  }
   /** The moment gone back to, which the made-up server only says it took. */
   #went: { at: number; failed: boolean } | undefined
 
@@ -109,6 +119,21 @@ export class DemoCare {
         return { uses: this.#uses }
       case 'connectorUses':
         return { uses: this.#uses }
+      case 'copies':
+        return this.#copies
+      case 'copyKey':
+        return { key: 'exemplo0-exemplo1-exemplo2-exemplo3', address: '' }
+      case 'setCopies': {
+        const { kind, address, region, accessKey } = question
+        this.#copies = { ...this.#copies, sends: true, kind, address, region, accessKey, failed: false }
+        return this.#copies
+      }
+      case 'stopCopies':
+        this.#copies = { ...this.#copies, sends: false }
+        return this.#copies
+      case 'acceptCopies':
+        this.#copies = { ...this.#copies, takes: question.on }
+        return question.on ? { key: 'anb-exemplo-9c1d7b6e4a504f2a', address: 'http://localhost:4317' } : this.#copies
     }
   }
 

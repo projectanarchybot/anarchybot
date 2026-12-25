@@ -35,6 +35,13 @@ UPDATE main.people SET role = n.role, role_id = n.role_id, answers = n.answers,
 DELETE FROM main.roles;
 INSERT INTO main.roles SELECT * FROM today.roles;
 
+-- Where the copy of the backup goes, and whose copies are taken here.
+UPDATE main.elsewhere SET sends = n.sends, kind = n.kind, address = n.address, region = n.region,
+        access_key = n.access_key, secret = n.secret, secret_nonce = n.secret_nonce,
+        locked_with = n.locked_with, locked_with_nonce = n.locked_with_nonce,
+        sent_at = n.sent_at, sent_bytes = n.sent_bytes, failed = n.failed, takes = n.takes
+    FROM today.elsewhere n WHERE n.id = main.elsewhere.id;
+
 -- The key of push messages: whatever was made of it since stays.
 UPDATE main.settings SET vapid_nonce = n.vapid_nonce, vapid_key = n.vapid_key
     FROM today.settings n WHERE n.id = main.settings.id;

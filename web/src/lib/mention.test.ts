@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callsIn, choices, mentionAt } from './mention'
+import { callsIn, choices, mentionAt, offersEveryone } from './mention'
 import type { Agent } from './protocol'
 
 const agent = (name: string): Agent => ({ id: name, name, role: '', engine: 'claude', model: '', shape: 'leaf', color: 'green' })
@@ -54,5 +54,20 @@ describe('choices', () => {
 
   it('finds nobody for an unknown name', () => {
     expect(names('zeca')).toEqual([])
+  })
+})
+
+describe('offersEveryone', () => {
+  const team = ['Ivo', 'Tomé'].map(agent)
+
+  it('is offered in a group as far as the word is typed', () => {
+    expect(offersEveryone(team, ['Ivo', 'Tomé'], 'to', 'todos')).toBe(true)
+    expect(offersEveryone(team, ['Ivo', 'Tomé'], 'todos', 'todos')).toBe('whole')
+    expect(offersEveryone(team, ['Ivo', 'Tomé'], 'iv', 'todos')).toBe(false)
+  })
+
+  it('is not offered with one bot, nor when a bot has the name', () => {
+    expect(offersEveryone(team, ['Ivo'], '', 'todos')).toBe(false)
+    expect(offersEveryone([...team, agent('Todos')], ['Ivo', 'Tomé'], '', 'todos')).toBe(false)
   })
 })

@@ -6,6 +6,6 @@
   let { title, help, on, set }: Props = $props()
 </script>
 
-<ItemRow {title} detail={help} wrap>
+<ItemRow {title} detail={help} wrap wholeTitle>
   {#snippet end()}<Switch aria-label={title} bind:checked={() => on, set} />{/snippet}
 </ItemRow>

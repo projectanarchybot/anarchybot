@@ -22,6 +22,23 @@ const PAYS: [&str; 10] = [
     "pay", "payment", "buy", "purchase", "checkout", "order", "transfer", "pix", "withdraw",
     "charge",
 ];
+/// Words of a tool that makes what is paid for by the piece.
+const MAKES_ALONE: [&str; 8] = [
+    "generate",
+    "render",
+    "synthesize",
+    "synthesise",
+    "animate",
+    "upscale",
+    "dub",
+    "tts",
+];
+/// Words that make, which spend only when what is made is one of [`MEDIA`].
+const MAKES: [&str; 4] = ["create", "make", "speak", "clone"];
+const MEDIA: [&str; 12] = [
+    "image", "images", "picture", "photo", "video", "voice", "audio", "speech", "music", "song",
+    "avatar", "art",
+];
 /// Words after which anything may happen.
 const ANYTHING: [&str; 4] = ["run", "execute", "exec", "sql"];
 /// What, with a word that erases, takes everything with it.
@@ -106,6 +123,16 @@ pub(crate) fn pays(tool: &str) -> bool {
     needed(tool) != Reach::Reads && any_of(&words(tool), &PAYS)
 }
 
+/// Whether its name says that using it spends credits: it buys, or makes pictures, video or
+/// voice.
+pub(crate) fn spends(tool: &str) -> bool {
+    let words = words(tool);
+    needed(tool) != Reach::Reads
+        && (pays(tool)
+            || any_of(&words, &MAKES_ALONE)
+            || any_of(&words, &MAKES) && any_of(&words, &MEDIA))
+}
+
 /// Whether it would take everything away, which is never done.
 pub(crate) fn wipes(tool: &str) -> bool {
     let words = words(tool);
@@ -141,6 +168,21 @@ mod tests {
             ("contacts", Reach::All),
         ] {
             assert_eq!(needed(tool), reach, "{tool}");
+        }
+    }
+
+    #[test]
+    fn what_makes_pictures_or_voice_spends_and_the_rest_does_not() {
+        for tool in [
+            "generate_image",
+            "textToSpeech_tts",
+            "create_video",
+            "buy_ticket",
+        ] {
+            assert!(spends(tool), "{tool}");
+        }
+        for tool in ["create_event", "list_images", "get_video", "send_message"] {
+            assert!(!spends(tool), "{tool}");
         }
     }
 

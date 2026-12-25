@@ -104,6 +104,7 @@ pub(crate) fn least(command: &Command) -> Role {
         // Whose change it is, and the role it takes, are looked at where it is done.
         | Command::UndoAdjustment { .. }
         | Command::Trust { .. }
+        | Command::AppTools { .. }
         | Command::Rules
         | Command::Deeds { .. }
         | Command::Watching { .. }
@@ -434,7 +435,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 390);
+        assert_eq!(kinds.len(), 396);
         Ok(())
     }
 }

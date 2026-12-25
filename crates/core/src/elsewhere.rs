@@ -1,0 +1,249 @@
+//! Where the copy of the backup is sent too. What proves who asks there and what the copies are
+//! locked with are sealed by the vault, whose key never goes into a copy.
+
+use anarchy_store::{Elsewhere, PlaceKind, Sealed};
+use anarchy_tools::Address;
+use serde::{Deserialize, Serialize};
+
+use crate::{Core, CoreError, vault::Secret};
+
+const SECRET: &str = "elsewhere:secret";
+const LOCKED_WITH: &str = "elsewhere:locked";
+const LONGEST: usize = 400;
+/// What a service that speaks S3 takes when it is told no other.
+const REGION: &str = "us-east-1";
+
+/// How it stands, as the screen is told.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopiesState {
+    pub sends: bool,
+    pub kind: PlaceKind,
+    pub address: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub region: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub access_key: String,
+    /// When the last copy was kept there, and its size.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sent_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sent_bytes: Option<u64>,
+    pub failed: bool,
+    /// Copies of another server are taken here.
+    pub takes: bool,
+}
+
+/// Where the person says to send copies. What is absent stays as it is kept, which only holds
+/// for the same place.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendCopies {
+    pub kind: PlaceKind,
+    pub address: String,
+    #[serde(default)]
+    pub region: String,
+    #[serde(default)]
+    pub access_key: String,
+    pub secret: Option<Secret>,
+    /// What the copies are locked with.
+    pub locked_with: Option<Secret>,
+}
+
+/// Where to send, with the secrets open.
+#[derive(Debug)]
+pub struct CopyPlace {
+    pub kind: PlaceKind,
+    pub address: String,
+    pub region: String,
+    pub access_key: String,
+    pub secret: Secret,
+    pub locked_with: Secret,
+}
+
+/// The address as it is kept, when a key may be sent there: of another server the place alone, and
+/// of a bucket the endpoint with the bucket after it.
+///
+/// # Errors
+///
+/// Fails when the address cannot be used.
+pub fn copy_address(kind: PlaceKind, written: &str) -> Result<Address, CoreError> {
+    const WRONG: CoreError = CoreError::Invalid("this address cannot be used");
+    let written = written.trim().trim_end_matches('/');
+    let written = if written.contains("://") {
+        written.to_owned()
+    } else {
+        format!("https://{written}")
+    };
+    if written.len() > LONGEST || written.contains(['?', '#']) {
+        return Err(WRONG);
+    }
+    let address = Address::parse(&written).map_err(|_| WRONG)?;
+    let has_bucket = address.path() != "/";
+    let right = has_bucket == (kind == PlaceKind::Bucket);
+    if right && address.may_carry_a_key() && !address.is_metadata() {
+        Ok(address)
+    } else {
+        Err(WRONG)
+    }
+}
+
+impl Core {
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn copies_state(&self) -> Result<CopiesState, CoreError> {
+        let kept = self.inner.store.elsewhere().await?;
+        Ok(CopiesState {
+            sends: kept.sends,
+            kind: kept.kind,
+            address: kept.address,
+            region: kept.region,
+            access_key: kept.access_key,
+            sent_at: kept.sent_at,
+            sent_bytes: kept.sent_bytes,
+            failed: kept.failed,
+            takes: kept.takes,
+        })
+    }
+
+    /// Sends copies to a place from now on.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the address cannot be used, or a key is missing.
+    pub async fn send_copies(&self, to: SendCopies) -> Result<(), CoreError> {
+        const TYPE_AGAIN: CoreError = CoreError::Invalid("type the key of this place");
+        let address = copy_address(to.kind, &to.address)?.text();
+        let address = address.trim_end_matches('/').to_owned();
+        let vault = self.inner.accounts.vault()?;
+        let seal = |id: &str, secret: &Secret| -> Result<Sealed, CoreError> {
+            let typed = secret.expose().trim();
+            if typed.is_empty() || typed.len() > LONGEST {
+                return Err(TYPE_AGAIN);
+            }
+            vault.seal(id, &Secret::new(typed.to_owned()))
+        };
+        let kept = self.inner.store.elsewhere().await?;
+        // A key is only ever sent to the place it was typed for.
+        let same = kept.kind == to.kind
+            && kept.address == address
+            && kept.access_key == to.access_key.trim();
+        // A backup restored on a new machine brings what only the vault of the old one opens.
+        let opens = |id: &str, sealed: &Sealed| vault.unseal(id, sealed).is_ok();
+        let secret = match &to.secret {
+            Some(typed) => seal(SECRET, typed)?,
+            None => kept
+                .secret
+                .filter(|one| same && opens(SECRET, one))
+                .ok_or(TYPE_AGAIN)?,
+        };
+        let locked_with = match &to.locked_with {
+            Some(typed) => seal(LOCKED_WITH, typed)?,
+            None => kept
+                .locked_with
+                .filter(|one| opens(LOCKED_WITH, one))
+                .ok_or(CoreError::Invalid("keep the key of the copies first"))?,
+        };
+        let (region, access_key) = match to.kind {
+            PlaceKind::Server => (String::new(), String::new()),
+            PlaceKind::Bucket => {
+                let region = to.region.trim();
+                let region = if region.is_empty() { REGION } else { region };
+                let access_key = to.access_key.trim();
+                let plain = |text: &str| {
+                    !text.is_empty()
+                        && text.len() <= LONGEST
+                        && text.bytes().all(|byte| byte.is_ascii_graphic())
+                };
+                if !plain(region) || !plain(access_key) {
+                    return Err(TYPE_AGAIN);
+                }
+                (region.to_owned(), access_key.to_owned())
+            }
+        };
+        let place = Elsewhere {
+            sends: true,
+            kind: to.kind,
+            address,
+            region,
+            access_key,
+            secret: Some(secret),
+            locked_with: Some(locked_with),
+            ..Elsewhere::default()
+        };
+        Ok(self.inner.store.set_elsewhere(place).await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn stop_copies(&self) -> Result<(), CoreError> {
+        Ok(self.inner.store.stop_elsewhere().await?)
+    }
+
+    /// Where copies are to be sent, when they are.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read, or what was sealed cannot be opened.
+    pub async fn copy_place(&self) -> Result<Option<CopyPlace>, CoreError> {
+        let kept = self.inner.store.elsewhere().await?;
+        let (true, Some(secret), Some(locked_with)) = (kept.sends, kept.secret, kept.locked_with)
+        else {
+            return Ok(None);
+        };
+        let vault = self.inner.accounts.vault()?;
+        Ok(Some(CopyPlace {
+            kind: kept.kind,
+            address: kept.address,
+            region: kept.region,
+            access_key: kept.access_key,
+            secret: vault.unseal(SECRET, &secret)?,
+            locked_with: vault.unseal(LOCKED_WITH, &locked_with)?,
+        }))
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn copies_sent(&self, sent: Option<(i64, u64)>) -> Result<(), CoreError> {
+        Ok(self.inner.store.elsewhere_sent(sent).await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn take_copies(&self, hash: Option<Vec<u8>>) -> Result<(), CoreError> {
+        Ok(self.inner.store.take_copies(hash).await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn takes_copies_with(&self, hash: Vec<u8>) -> Result<bool, CoreError> {
+        Ok(self.inner.store.takes_copies_with(hash).await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_only_goes_encrypted_or_within_the_house() {
+        for (kind, written, taken) in [
+            (PlaceKind::Server, "other.example.com", true),
+            (PlaceKind::Server, "http://192.168.0.9:4317/", true),
+            (PlaceKind::Server, "http://other.example.com", false),
+            (PlaceKind::Server, "https://other.example.com/path", false),
+            (PlaceKind::Bucket, "https://s3.example.com/copies", true),
+            (PlaceKind::Bucket, "https://s3.example.com", false),
+            (PlaceKind::Bucket, "http://s3.example.com/copies", false),
+            (PlaceKind::Bucket, "https://s3.example.com/c?x=1", false),
+            (PlaceKind::Server, "http://169.254.169.254", false),
+        ] {
+            assert_eq!(copy_address(kind, written).is_ok(), taken, "{written}");
+        }
+    }
+}

@@ -2,6 +2,7 @@
   import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
   import type { AgentColor, Area, Autonomy, Connector, Level, Reach, Trust } from '../lib/protocol'
+  import SpendingTools from './SpendingTools.svelte'
   import { why } from '../lib/refusal'
   import Alert from '../ui/Alert.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -136,6 +137,12 @@
             fill
             options={REACHES}
             bind:value={() => trust!.apps[id] ?? 'all', (reach: Reach) => save({ ...trust!, apps: { ...trust!.apps, [id]: reach } })}
+          />
+          <SpendingTools
+            {agentId}
+            connectorId={id}
+            marked={trust.spends?.[id] ?? {}}
+            mark={(tool, spends) => save({ ...trust!, spends: { ...trust!.spends, [id]: { ...trust!.spends?.[id], [tool]: spends } } })}
           />
         </div>
       {/each}

@@ -21,11 +21,13 @@ async function connect(): Promise<Connection> {
   const voice = address.get('voice')
   const call = CALL_SCENES.find((scene) => scene === address.get('call'))
   const places = address.get('places')
+  const copies = address.get('copies')
   return new DemoServer(
     readScene(scene),
     voice === 'off' || voice === 'on' || voice === 'old' || voice === 'unable' ? voice : undefined,
     call,
     places === 'on' || places === 'failing' || places === 'missing' ? places : undefined,
+    copies === 'off' || copies === 'failed' ? copies : undefined,
   )
 }
 

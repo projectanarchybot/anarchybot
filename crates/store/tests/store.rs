@@ -671,6 +671,7 @@ impl Fixture {
             answer: None,
             by: None,
             each_time: false,
+            cost: None,
             proof: false,
         };
         Ok(self

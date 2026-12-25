@@ -83,6 +83,7 @@
       <div class="min-w-0">
         <h3 class="text-16 font-semibold">{title}</h3>
         {#if reasonOf(approval)}<p class="text-13 text-muted [overflow-wrap:anywhere]">{reasonOf(approval)}</p>{/if}
+        {#if approval.cost !== undefined}<p class="text-13 text-muted [overflow-wrap:anywhere]">{t.spends(approval.cost)}</p>{/if}
       </div>
     </div>
 

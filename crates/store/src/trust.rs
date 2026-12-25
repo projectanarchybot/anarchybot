@@ -51,6 +51,9 @@ pub struct Trust {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sites: Option<Vec<String>>,
     pub apps: HashMap<ConnectorId, Reach>,
+    /// The tools of each app the person marked as spending credits, or not.
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub spends: HashMap<ConnectorId, BTreeMap<String, bool>>,
 }
 
 /// Something a person asked of all the bots, in their words.

@@ -24,6 +24,8 @@ pub struct LimitChoices {
     /// The part of every usage limit kept for the conversations of the person.
     pub kept_percent: u8,
     pub spare: Option<Spare>,
+    /// The percent of a limit left from which the spare one answers. 0: only at the end.
+    pub spare_at: u8,
 }
 
 /// What an account spent in a month.
@@ -40,7 +42,8 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn limit_choices(&self) -> Result<LimitChoices, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT limit_day_usd, kept_percent, spare_engine, spare_model FROM settings";
+            let sql = "SELECT limit_day_usd, kept_percent, spare_engine, spare_model, spare_at
+                FROM settings";
             let choices = connection.prepare_cached(sql)?.query_row([], |row| {
                 let engine: Option<Engine> = row.get(2)?;
                 let model: Option<String> = row.get(3)?;
@@ -50,6 +53,7 @@ impl Store {
                     spare: engine
                         .zip(model)
                         .map(|(engine, model)| Spare { engine, model }),
+                    spare_at: row.get(4)?,
                 })
             })?;
             Ok(choices)
@@ -88,6 +92,33 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_spare_at(&self, percent: u8) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            connection.execute("UPDATE settings SET spare_at = ?1", [percent])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Until when an account has so little left that the spare one answers in its place.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn low_account(&self, id: AccountId, until: Option<i64>) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE accounts SET low_until = ?2 WHERE id = ?1 AND low_until IS NOT ?2";
+            connection
+                .prepare_cached(sql)?
+                .execute(params![id, until])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
     /// Until when nothing that was not asked by the person starts with an account.
     ///
     /// # Errors
@@ -95,7 +126,7 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn hold_account(&self, id: AccountId, until: Option<i64>) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE accounts SET held_until = ?2 WHERE id = ?1";
+            let sql = "UPDATE accounts SET held_until = ?2 WHERE id = ?1 AND held_until IS NOT ?2";
             connection
                 .prepare_cached(sql)?
                 .execute(params![id, until])?;
@@ -147,6 +178,47 @@ impl Store {
         };
         self.writer.write(change).await
     }
+}
+
+/// The spare one, when it is to answer a message that begins now: little is left of the account
+/// that would, and the spare one has room.
+pub(crate) fn early_spare(
+    connection: &Connection,
+    via: &Via,
+    at: i64,
+) -> rusqlite::Result<Option<(Spare, Via)>> {
+    let Via::Account(account) = via else {
+        return Ok(None);
+    };
+    let sql = "SELECT spare_engine, spare_model FROM settings, accounts
+        WHERE spare_at > 0 AND accounts.id = ?1 AND low_until > ?2 AND spare_engine IS NOT NULL";
+    let spare = connection
+        .prepare_cached(sql)?
+        .query_row(params![account.id, at], |row| {
+            Ok(Spare {
+                engine: row.get(0)?,
+                model: row.get(1)?,
+            })
+        })
+        .optional()?;
+    let Some(spare) = spare else {
+        return Ok(None);
+    };
+    let other = accounts::via(connection, spare.engine, &spare.model)?;
+    let usable = match &other {
+        Via::Account(other) => {
+            let sql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?1
+                AND ifnull(low_until, 0) <= ?2 AND (limited_at IS NULL
+                    OR iif(resets_at > limited_at, resets_at, limited_at + 3600000) <= ?2))";
+            connection
+                .prepare_cached(sql)?
+                .query_row(params![other.id, at], |row| row.get(0))?
+        }
+        Via::Provider(_) | Via::Tool(_) => true,
+        Via::Gone | Via::Off(_) => false,
+    };
+    // The same account has no more left for another model of it.
+    Ok((usable && other.id() != via.id()).then_some((spare, other)))
 }
 
 /// What a conversation calls who answers: the name the person gave, or else that of the tool.

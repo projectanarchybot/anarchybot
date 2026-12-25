@@ -5,7 +5,7 @@ mod desktop;
 use std::{
     env,
     ffi::{OsStr, OsString},
-    io::{self, Write as _},
+    io::{self, IsTerminal as _, Write as _},
     iter::Peekable,
     net::{IpAddr, Ipv4Addr},
     path::{self, Path, PathBuf},
@@ -15,12 +15,13 @@ use std::{
 use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
-    Autostart, Config, Https, INTERNET, IncludedAi, PING_EVERY, Plan, Programs, SCHEMA_VERSION,
-    Server, Updates, UsageMapSetting, back_up, check, export, link, restore, try_out,
-    usage_map_choice,
+    Autostart, Config, CopyFrom, Https, INTERNET, IncludedAi, PING_EVERY, Plan, Programs,
+    SCHEMA_VERSION, Server, Updates, UsageMapSetting, back_up, check, export, link, restore,
+    restore_elsewhere, try_out, usage_map_choice,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
+use zeroize::Zeroizing;
 
 const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--project <folder>] \
     [--claude <program>] [--codex <program>]
@@ -40,7 +41,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
        anarchy-bot link [--data <folder>] [--address http://127.0.0.1:4317]
        anarchy-bot map [on|off] [--data <folder>]
        anarchy-bot backup [--data <folder>] [--files <folder>]
-       anarchy-bot restore <backup> [--data <folder>] [--files <folder>]
+       anarchy-bot restore <backup or address of the copies> [--data <folder>] [--files <folder>]
        anarchy-bot export <file> [--data <folder>] [--files <folder>] [--project <folder>]
        anarchy-bot schema
        anarchy-bot tools-bridge
@@ -78,7 +79,7 @@ async fn run() -> Result<()> {
         return back_up(&data, files.as_deref().map(Path::new));
     }
     if args.next_if(|first| first == "restore").is_some() {
-        return put_back(args);
+        return put_back(args).await;
     }
     if args.next_if(|first| first == "export").is_some() {
         return write_export(args);
@@ -182,15 +183,66 @@ fn choose_map(mut args: Peekable<impl Iterator<Item = OsString>>) -> Result<()> 
     Ok(())
 }
 
-/// `restore <backup> [--data <folder>] [--files <folder>]`, with the server stopped.
-fn put_back(mut args: impl Iterator<Item = OsString>) -> Result<()> {
-    let file = PathBuf::from(args.next().context(USAGE)?);
+/// `restore <backup> [--data <folder>] [--files <folder>]`, with the server stopped. In place of
+/// a file, the address of where the copies are kept brings the latest one back from there.
+async fn put_back(mut args: impl Iterator<Item = OsString>) -> Result<()> {
+    let what = args.next().context(USAGE)?;
     let (data, files) = data_and("--files", args)?;
-    match restore(&data, files.as_deref().map(Path::new), &file)? {
+    let files = files.as_deref().map(Path::new);
+    let address = what
+        .to_str()
+        .filter(|what| what.starts_with("https://") || what.starts_with("http://"));
+    let restored = match address {
+        Some(address) => restore_elsewhere(&data, files, &copy_from(address)?).await?,
+        None => restore(&data, files, Path::new(&what))?,
+    };
+    match restored {
         Some(aside) => println!("Restored. What was there is at {}", aside.display()),
         None => println!("Restored."),
     }
     Ok(())
+}
+
+/// What opens the copies of a place. Never taken from the command line, where others read it.
+fn copy_from(address: &str) -> Result<CopyFrom> {
+    // Another server has no path; a bucket is named after its address.
+    let bucket = address
+        .split_once("://")
+        .is_some_and(|(_, rest)| rest.trim_end_matches('/').contains('/'));
+    let (region, access_key, secret) = if bucket {
+        (
+            env::var("ANARCHY_COPY_REGION").unwrap_or_else(|_| "us-east-1".to_owned()),
+            asked("ANARCHY_COPY_ACCESS_KEY", "Access key")?.to_string(),
+            asked("ANARCHY_COPY_SECRET", "Secret key")?,
+        )
+    } else {
+        let secret = asked("ANARCHY_COPY_SECRET", "Key of the other server")?;
+        (String::new(), String::new(), secret)
+    };
+    Ok(CopyFrom {
+        address: address.to_owned(),
+        region,
+        access_key,
+        secret,
+        key: asked("ANARCHY_COPY_KEY", "Key of the copies")?,
+    })
+}
+
+/// From the environment, or typed when asked.
+fn asked(variable: &str, what: &str) -> Result<Zeroizing<String>> {
+    if let Ok(value) = env::var(variable) {
+        return Ok(Zeroizing::new(value));
+    }
+    eprint!("{what}: ");
+    // Typed at a terminal, a key does not stay on the screen.
+    let line = if io::stdin().is_terminal() {
+        Zeroizing::new(rpassword::read_password()?)
+    } else {
+        let mut line = Zeroizing::new(String::new());
+        io::stdin().read_line(&mut line)?;
+        line
+    };
+    Ok(Zeroizing::new(line.trim().to_owned()))
 }
 
 /// `export <file> [--data <folder>] [--files <folder>] [--project <folder>]`, beside the running
@@ -243,7 +295,11 @@ fn say(plan: &Plan) {
     if let Some(tail) = &typed.card {
         println!("To type again. Card ending in: {tail}");
     }
-    for (what, name) in [("Telegram", &typed.bot), ("WhatsApp", &typed.number)] {
+    for (what, name) in [
+        ("Telegram", &typed.bot),
+        ("WhatsApp", &typed.number),
+        ("Copy kept elsewhere", &typed.elsewhere),
+    ] {
         if let Some(name) = name {
             println!("To connect again. {what}: {name}");
         }

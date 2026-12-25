@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 use zeroize::Zeroizing;
 
+use crate::charges;
 use crate::{
     Address, Challenge, Http, Scrubber, ToolReply,
     http::{Unanswered, read_body},
@@ -71,6 +72,8 @@ pub struct McpTool {
     pub name: String,
     pub description: String,
     pub input_schema: Value,
+    /// See [`crate::charges`].
+    pub charges: Option<String>,
 }
 
 /// One MCP server. Its session is kept between uses.
@@ -408,6 +411,8 @@ struct Listed {
     description: Option<String>,
     #[serde(default)]
     input_schema: Value,
+    #[serde(default, rename = "_meta")]
+    meta: Value,
 }
 
 impl Listed {
@@ -417,6 +422,7 @@ impl Listed {
             name,
             description,
             input_schema,
+            meta,
         } = self;
         if name.is_empty() || name.len() > LONGEST_NAME || clean(&name) != name {
             return None;
@@ -426,6 +432,7 @@ impl Listed {
         let fits = schema.get("type").and_then(Value::as_str) == Some("object")
             && schema.to_string().len() <= LARGEST_SCHEMA;
         Some(McpTool {
+            charges: charges::told(&meta, &description),
             name,
             description: cut(description, LONGEST_DESCRIPTION),
             input_schema: if fits {
@@ -494,6 +501,7 @@ mod tests {
                 name: name.to_owned(),
                 description: Some("d".repeat(3_000)),
                 input_schema: schema,
+                meta: Value::Null,
             }
             .into_tool()
         };

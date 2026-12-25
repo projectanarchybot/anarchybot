@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { HTMLTextareaAttributes, KeyboardEventHandler } from 'svelte/elements'
   import { touch, useApp } from '../lib/app.svelte'
-  import { choices, mentionAt } from '../lib/mention'
+  import { choices, mentionAt, offersEveryone } from '../lib/mention'
   import type { Activity, Agent } from '../lib/protocol'
   import { newAgentHref } from '../lib/route'
+  import { t } from '../lib/texts'
   import MessageField from '../ui/MessageField.svelte'
-  import MentionMenu, { optionId } from './MentionMenu.svelte'
+  import MentionMenu, { EVERYONE_ID, optionId } from './MentionMenu.svelte'
 
   type Props = Omit<HTMLTextareaAttributes, 'value'> & {
     value: string
@@ -38,36 +39,47 @@
   const mention = $derived(focused ? mentionAt(value, caret) : undefined)
   const menu = $derived.by(() => {
     if (!mention || mention.start === closedAt) return undefined
-    const agents = choices(app.workspace?.agents ?? [], presentIds, mention.query)
+    const team = app.workspace?.agents ?? []
+    const agents = choices(team, presentIds, mention.query)
+    const everyone = offersEveryone(team, presentIds, mention.query, t.everyone)
     // With no agent to call at all, there is no name to say is missing.
-    if (agents === 'whole' || (agents.length === 0 && mention.query === '')) return undefined
-    return { ...mention, agents }
+    const none = agents.length === 0 && !everyone && mention.query === ''
+    if (agents === 'whole' || everyone === 'whole' || none) return undefined
+    return { ...mention, agents, everyone }
   })
   /** Goes back to the first one whenever what is typed changes. */
   let at = $derived(mention && !touch.current ? 0 : -1)
+  /** The row of everyone is after the bots. */
+  const count = $derived(menu ? menu.agents.length + (menu.everyone ? 1 : 0) : 0)
   const marked = $derived(menu?.agents[at])
+  const markedId = $derived(menu?.everyone && at === menu.agents.length ? EVERYONE_ID : marked?.id)
 
   function look() {
     caret = element?.selectionStart ?? 0
     if (!mention) closedAt = undefined
   }
 
-  function pick(agent: Agent) {
+  function write(name: string) {
     if (!element || !menu) return
     const spaced = element.value.charAt(caret) === ' '
-    element.setRangeText(`@${agent.name}${spaced ? '' : ' '}`, menu.start, caret, 'end')
+    element.setRangeText(`@${name}${spaced ? '' : ' '}`, menu.start, caret, 'end')
     value = element.value
-    onpick?.(agent)
     look()
+  }
+
+  function pick(agent: Agent) {
+    if (!menu) return
+    write(agent.name)
+    onpick?.(agent)
   }
 
   const onkeydown: KeyboardEventHandler<HTMLTextAreaElement> = (event) => {
     if (!menu || event.isComposing) return
-    const count = menu.agents.length
     if (event.key === 'Escape') closedAt = menu.start
     else if (event.key === 'ArrowDown' && count > 0) at = (at + 1) % count
     else if (event.key === 'ArrowUp' && count > 0) at = at <= 0 ? count - 1 : at - 1
     else if (event.key === 'Enter' && !event.shiftKey && marked) pick(marked)
+    else if (event.key === 'Enter' && !event.shiftKey && markedId) write(t.everyone)
     else return
     event.preventDefault()
   }
@@ -80,8 +92,8 @@
 
 <MessageField
   aria-autocomplete="list"
-  aria-controls={menu && menu.agents.length > 0 ? id : undefined}
-  aria-activedescendant={marked && optionId(marked.id)}
+  aria-controls={count > 0 ? id : undefined}
+  aria-activedescendant={markedId && optionId(markedId)}
   bind:value
   bind:element
   oninput={look}
@@ -105,6 +117,8 @@
     {activities}
     {inline}
     onpick={pick}
+    everyone={menu.everyone === true}
+    oneveryone={() => write(t.everyone)}
     oncreate={() => (location.hash = newAgentHref(menu?.query))}
     onblur={leave}
   />

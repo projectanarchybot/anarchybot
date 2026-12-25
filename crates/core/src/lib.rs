@@ -31,6 +31,7 @@ mod deeds;
 mod defaults;
 mod documents;
 mod driving;
+mod elsewhere;
 mod engines;
 mod error;
 mod event;
@@ -187,6 +188,7 @@ pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
 pub use contacts::MuteSpan;
 pub use defaults::{Account, BotDefaults, BotWays, FileUse, Followers, Way, Ways};
+pub use elsewhere::{CopiesState, CopyPlace, SendCopies, copy_address};
 pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
@@ -233,6 +235,7 @@ pub use skills::import::{FoundSkill, ImportProblem};
 pub use skills::proof::{ProofCost, Proved};
 pub use teams::{TeamMember, TeamRequest};
 pub use transcript::Transcript;
+pub use trusting::AppTool;
 pub use uploads::{DEFAULT_LARGEST, Piece, Received, Sending};
 pub use vault::{Secret, Vault};
 pub use warm::Ahead;
@@ -1239,7 +1242,7 @@ fn answering(
     present: &[AgentId],
     last: Option<&AgentId>,
 ) -> (Vec<AgentId>, Option<Chosen>) {
-    let called = mention::called(text, agents);
+    let called = mention::summoned(text, agents, present);
     if !called.is_empty() {
         return (called, None);
     }

@@ -16,7 +16,8 @@ use axum::{
 use crate::{
     App,
     access::{self, Door, Place},
-    apps, attachments, browsing, calls, connection, contract, entry, extension, figures, files,
+    apps, attachments, browsing, calls, connection, contract, elsewhere, entry, extension, figures,
+    files,
     form_page::{self, FORMS},
     moving::{self, EXPORT},
     noting, oauth,
@@ -66,6 +67,8 @@ pub(crate) const FEED: &str = "/feed";
 const WHATSAPP: &str = "/whatsapp";
 /// Where other programs ask the bots, with a key.
 const APPS: &str = "/mcp";
+/// Where another server of the person keeps its copies, with a key.
+const COPIES: &str = "/copies";
 /// The biggest thing an app may ask.
 const LARGEST_ASK: usize = 128 * 1024;
 
@@ -144,6 +147,15 @@ pub(crate) fn router(app: Arc<App>) -> Router {
                 .layer(DefaultBodyLimit::disable()),
         )
         .route("/form-preview/{project}/{flow}", get(form_page::preview))
+        .route(COPIES, get(elsewhere::list))
+        .route(
+            "/copies/{stamp}/{object}",
+            get(elsewhere::read)
+                .delete(elsewhere::remove)
+                // Read after the key is seen, and held to the size of a part.
+                .put(elsewhere::write)
+                .layer(DefaultBodyLimit::max(elsewhere::LARGEST_PART)),
+        )
         .route(&format!("{EXPORT}/{{secret}}"), get(moving::download))
         .route(oauth::GO, get(oauth::go))
         .route(RETURN_PATH, get(oauth::returned))
@@ -235,6 +247,8 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || under(PUBLIC)
         || ((posting || reading) && under(FORMS))
         || (posting && path == APPS)
+        || path == COPIES
+        || under(COPIES)
     {
         return Ok(());
     }

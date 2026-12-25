@@ -8,7 +8,7 @@
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
   import NameField from '../ui/NameField.svelte'
-  import KeyWindow from './KeyWindow.svelte'
+  import KeyShown from './KeyShown.svelte'
 
   type Props = { onclose: () => void }
   let { onclose }: Props = $props()
@@ -31,7 +31,7 @@
 </script>
 
 {#if made}
-  <KeyWindow title={name.trim()} {made} {onclose} />
+  <KeyShown title={name.trim()} how={t.care.apps.made} keyName={t.care.apps.key} addressName={t.care.apps.address} {...made} {onclose} />
 {:else}
   <Dialog title={t.care.apps.give} submitLabel={t.care.apps.make} busy={asking.busy} {onclose} onsubmit={make}>
     <div class="flex flex-col gap-4">

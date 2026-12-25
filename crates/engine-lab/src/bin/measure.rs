@@ -17,6 +17,7 @@
 //! measure signed-out claude|codex <program>     checks the protocol of a real tool, signed out
 //! measure translate <codex>                     the real Codex by a Chat Completions service
 //! measure moments                         what keeping every change adds to a write
+//! measure copies                          what sending a copy of 1 GB elsewhere takes
 //! measure figures LIMIT_NS                what counting one command adds to it
 //! measure load LIMIT_US                   fifty people and twenty bots for a minute
 //! measure tools <id>...                         installs real tools of our list, signed out
@@ -28,6 +29,8 @@ mod brief;
 mod browser;
 #[path = "measure/clashes.rs"]
 mod clashes;
+#[path = "measure/copies.rs"]
+mod copies;
 #[path = "measure/hidden.rs"]
 mod hidden;
 #[path = "measure/load.rs"]
@@ -93,6 +96,7 @@ async fn main() -> Result<()> {
         ["hidden", limit] => hidden::run(Duration::from_micros(limit.parse()?)),
         ["words", limit] => words::run(Duration::from_micros(limit.parse()?)),
         ["moments"] => moments::run().await,
+        ["copies"] => copies::run().await,
         ["figures", limit] => figures(Duration::from_nanos(limit.parse()?)),
         ["load", limit] => load::run(Duration::from_micros(limit.parse()?)).await,
         ["clashes"] => clashes::run(None).await,

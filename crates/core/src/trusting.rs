@@ -2,9 +2,18 @@
 //! Only a person changes any of it, on the screen.
 
 use anarchy_browser::site_named;
-use anarchy_store::{AgentId, PersonId, Rule, Trust};
+use anarchy_store::{AgentId, ConnectorId, PersonId, Rule, Trust};
+use anarchy_tools::McpTool;
+use serde::Serialize;
 
-use crate::{Core, CoreError, now};
+use crate::{Core, CoreError, now, policy};
+
+/// A tool of a linked app, as the page of a bot lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AppTool {
+    pub name: String,
+    pub spends: bool,
+}
 
 const MOST_SITES: usize = 50;
 const LONGEST_RULE: usize = 300;
@@ -17,6 +26,17 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn trust(&self, agent_id: AgentId) -> Result<Trust, CoreError> {
         Ok(self.inner.store.trust(agent_id).await?)
+    }
+
+    /// The tools of a linked app, each with whether it spends credits when nobody marked it.
+    #[must_use]
+    pub fn app_tools(&self, connector_id: &ConnectorId) -> Vec<AppTool> {
+        let listed = self.inner.connectors.listed(connector_id);
+        let tool = |one: McpTool| AppTool {
+            spends: one.charges.is_some() || policy::spends(&one.name),
+            name: one.name,
+        };
+        listed.into_iter().map(tool).collect()
     }
 
     /// Keeps what was chosen of a bot. It holds from the next thing the bot does.

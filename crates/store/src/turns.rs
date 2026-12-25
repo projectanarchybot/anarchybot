@@ -758,14 +758,22 @@ pub(crate) fn begin(
         agent.profile.engine = own.engine;
         agent.profile.model = own.model;
     }
-    let via = via(connection, &agent)?;
+    let mut via = via(connection, &agent)?;
+    let early = limits::early_spare(connection, &via, at)?;
+    let spared = early.is_some();
+    if let Some((spare, other)) = early {
+        agent.profile.engine = spare.engine;
+        agent.profile.model = spare.model;
+        via = other;
+    }
     let account = via.id();
     let unpriced = model_of(&agent.profile.model).0.is_some();
     let unattended = limits::unattended(connection, &conversation_id, latest)?;
     let sql = "UPDATE turns SET state = 'running', attempts = attempts + 1, started_at = ?2,
-        seen = ?3, answer = ?4, account = ?5, unpriced = ?6, unattended = ?7 WHERE id = ?1";
+        seen = ?3, answer = ?4, account = ?5, unpriced = ?6, unattended = ?7, spare = ?8
+        WHERE id = ?1";
     connection.prepare_cached(sql)?.execute(params![
-        id.0, at, latest, answer_seq, account, unpriced, unattended
+        id.0, at, latest, answer_seq, account, unpriced, unattended, spared
     ])?;
     // Now that this one runs, what the second person said has a place in line of its own.
     if let Some(parted) = parted {
@@ -790,7 +798,16 @@ pub(crate) fn begin(
     } else {
         before(connection, &conversation_id, &agent_id, id)?
     };
-    let switched = switched(connection, before.as_ref(), &via)?;
+    let switched = if spared {
+        // Said once: the answers after it are by the same one.
+        let already = before.as_ref().is_some_and(|before| before.spare);
+        (!already).then(|| Switched {
+            account: limits::label(&via),
+            why: SwitchWhy::Little,
+        })
+    } else {
+        switched(connection, before.as_ref(), &via)?
+    };
     if let Some(switched) = &switched {
         let sql = "UPDATE messages SET switched_to = ?2, switched_why = ?3 WHERE seq = ?1";
         connection.prepare_cached(sql)?.execute(params![

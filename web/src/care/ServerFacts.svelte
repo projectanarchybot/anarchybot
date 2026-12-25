@@ -12,7 +12,7 @@
   import Button from '../ui/Button.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
-  import KeyWindow from './KeyWindow.svelte'
+  import KeyShown from './KeyShown.svelte'
 
   type Props = { server: ServerHealth; onchange: (found: Checkup) => void; oncheck: () => Promise<unknown> }
   let { server, onchange, oncheck }: Props = $props()
@@ -87,5 +87,5 @@
 {/if}
 
 {#if made}
-  <KeyWindow title={words.figures} {made} onclose={() => (made = undefined)} />
+  <KeyShown title={words.figures} how={t.care.apps.made} keyName={t.care.apps.key} addressName={t.care.apps.address} {...made} onclose={() => (made = undefined)} />
 {/if}

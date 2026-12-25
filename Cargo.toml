@@ -48,6 +48,8 @@ ring = "0.17"
 nix = { version = "0.31", default-features = false, features = ["signal"] }
 pty-process = { version = "0.5", features = ["async"] }
 rusqlite = { version = "0.44", features = ["backup", "bundled", "hooks"] }
+# What is typed of a key stays off the screen, on the three systems.
+rpassword = "7"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }

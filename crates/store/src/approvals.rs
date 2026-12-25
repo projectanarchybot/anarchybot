@@ -10,7 +10,7 @@ use crate::{
 
 const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
     a.asked_at, a.id, a.kind, a.target, a.command, a.reason, a.expires_at, a.answer, a.answered_at,
-    a.person_id, a.each_time, a.proof
+    a.person_id, a.each_time, a.cost, a.proof
     FROM approvals a JOIN conversations c ON c.id = a.conversation_id
     JOIN messages m ON m.seq = a.message";
 
@@ -75,8 +75,8 @@ impl Store {
             ])?;
             let sql = "INSERT INTO approvals (id, message, conversation_id, agent_id, turn, folder,
                     tool, input, kind, target, command, reason, asked_at, expires_at, picture,
-                    each_time, proof)
-                SELECT ?1, seq, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17
+                    each_time, cost, proof)
+                SELECT ?1, seq, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18
                 FROM messages WHERE id = ?2";
             connection.prepare_cached(sql)?.execute(params![
                 approval.id,
@@ -95,6 +95,7 @@ impl Store {
                 approval.expires_at,
                 picture,
                 approval.each_time,
+                approval.cost,
                 approval.proof,
             ])?;
             board::settle(connection, at)?;
@@ -737,7 +738,8 @@ fn read_asked(row: &Row<'_>) -> rusqlite::Result<Asked> {
             answer: row.get(12)?,
             by: row.get(14)?,
             each_time: row.get(15)?,
-            proof: row.get(16)?,
+            cost: row.get(16)?,
+            proof: row.get(17)?,
         },
         answered_at: row.get(13)?,
     })

@@ -68,6 +68,8 @@ const en: Words = {
   sayAfter: 'After the answer',
   readBy: (name) => `${name} read it`,
   joins: 'Joins the conversation',
+  everyone: 'all',
+  everyoneHelp: 'Calls every bot of the conversation',
   nobodyCalled: (name) => `Nobody is called “${name}”`,
   yesterday: 'yesterday',
   projects: {
@@ -198,6 +200,7 @@ const en: Words = {
     changed: (account: string) => `Account changed: the conversation goes on in ${account}, with the history kept here`,
     spare: (account: string) => `Went on in ${account}, the spare one: the first could not answer`,
     back: (account: string) => `Back to ${account}`,
+    little: (account: string) => `Went on in ${account}, the spare one: little is left of the first`,
   },
   pill: {
     thinking: (name) => `${name} is thinking`,

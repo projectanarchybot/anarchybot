@@ -581,6 +581,8 @@ text_enums! {
         Spare = "spare",
         /// The first one answers again, after the spare one.
         Back = "back",
+        /// Little is left of the first one, and the spare one answers before it ends.
+        Little = "little",
     }
     /// Where a routine writes: always in one conversation, or in a new one each time.
     Place { Same = "same", New = "new" }
@@ -1118,6 +1120,9 @@ pub struct Approval {
     /// Asked every time: no answer of "always" stands for the next one.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub each_time: bool,
+    /// Of a use that spends: what its app says it costs, empty when it does not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<String>,
     /// A call for the person that is for a proof of being human.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub proof: bool,
