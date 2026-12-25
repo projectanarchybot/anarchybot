@@ -12,6 +12,7 @@ use crate::{
     AgentId, ConversationId, Happening, MAIL_ARRIVED, MailAccountId, MailDraftId, PersonId, Sealed,
     SourceError, Store, StoreError, automations,
     items::{json, written},
+    people::found,
 };
 
 /// Moves older than this are not undone any more.
@@ -43,6 +44,43 @@ pub struct MailAccount {
     pub uid_validity: Option<u32>,
     pub last_uid: Option<u32>,
     pub error: Option<SourceError>,
+    pub signature: String,
+    /// Another address of the person that the server accepted, empty when there is none.
+    pub other_address: String,
+    /// What is sent goes from the other address.
+    pub use_other: bool,
+}
+
+impl MailAccount {
+    /// The address what is sent comes from.
+    #[must_use]
+    pub fn sends_as(&self) -> &str {
+        match self.use_other && !self.other_address.is_empty() {
+            true => &self.other_address,
+            false => &self.address,
+        }
+    }
+}
+
+/// A file that goes with a draft. Its bytes are read only to send it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MailDraftFile {
+    pub seq: u32,
+    pub name: String,
+    pub bytes: i64,
+}
+
+/// A draft that waits to go, or did not go when it was its time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailHeld {
+    pub id: MailDraftId,
+    pub person_id: PersonId,
+    pub to: Vec<String>,
+    pub send_at: Option<i64>,
+    pub chase_days: Option<u32>,
+    /// It was being handed to the server: whether it went may not be known.
+    pub leaving: bool,
+    pub failed: Option<String>,
 }
 
 /// A message being written, that goes to no server before the person says so.
@@ -71,6 +109,11 @@ pub struct MailDraft {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conversation_id: Option<ConversationId>,
     pub changed_at: i64,
+    /// The signature of the account goes at the end.
+    pub signed: bool,
+    /// Who else had the message it answers, besides who the answer is for and the person.
+    pub everyone: Vec<String>,
+    pub files: Vec<MailDraftFile>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -121,13 +164,20 @@ pub struct MailLook {
     pub news: Vec<MailNews>,
     /// The message ids that what arrived answers.
     pub answered: Vec<String>,
+    /// Something of what arrived was not read anywhere yet.
+    pub unread: bool,
 }
 
 const ACCOUNT: &str = "SELECT id, person_id, name, address, user, imap_host, imap_port, smtp_host,
-    smtp_port, password_nonce, password, uid_validity, last_uid, error, google FROM mail_accounts";
+    smtp_port, password_nonce, password, uid_validity, last_uid, error, signature, other_address,
+    use_other, google FROM mail_accounts";
 
 const DRAFT: &str = "SELECT id, person_id, account_id, recipients, subject, text, in_reply_to,
-    refs, changed_at, answers, agent_id, conversation_id FROM mail_drafts WHERE person_id = ?1";
+    refs, changed_at, answers, agent_id, conversation_id, unsigned, everyone
+    FROM mail_drafts WHERE person_id = ?1";
+
+/// What a person may still change: one that waits to go is out of reach.
+const AT_REST: &str = "send_at IS NULL";
 
 impl Store {
     /// # Errors
@@ -268,16 +318,18 @@ impl Store {
             && look.answered.is_empty()
             && account.uid_validity == Some(look.uid_validity)
             && account.last_uid == Some(look.last_uid)
-            && account.error.is_none();
+            && account.error.is_none()
+            && !look.unread;
         if same {
             return Ok(false);
         }
         let (id, person) = (account.id.clone(), account.person_id.clone());
         let change = move |connection: &Connection| {
-            let sql = "UPDATE mail_accounts SET uid_validity = ?2, last_uid = ?3, error = NULL
+            let sql = "UPDATE mail_accounts SET uid_validity = ?2, last_uid = ?3, error = NULL,
+                    unseen = unseen OR ?4
                 WHERE id = ?1";
             // Removed meanwhile: nothing is kept of it.
-            let params_of = params![id, look.uid_validity, look.last_uid];
+            let params_of = params![id, look.uid_validity, look.last_uid, look.unread];
             if connection.execute(sql, params_of)? == 0 {
                 return Ok(false);
             }
@@ -333,11 +385,15 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn mail_drafts(&self, person: PersonId) -> Result<Vec<MailDraft>, StoreError> {
         self.read(move |connection| {
-            let sql = format!("{DRAFT} ORDER BY changed_at DESC, id");
-            Ok(connection
+            let sql = format!("{DRAFT} AND {AT_REST} ORDER BY changed_at DESC, id");
+            let mut drafts: Vec<MailDraft> = connection
                 .prepare_cached(&sql)?
                 .query_map([person], draft_of)?
-                .collect::<Result<_, _>>()?)
+                .collect::<Result<_, _>>()?;
+            for draft in &mut drafts {
+                draft.files = files_of(connection, &draft.id)?;
+            }
+            Ok(drafts)
         })
         .await
     }
@@ -350,15 +406,8 @@ impl Store {
         person: PersonId,
         id: MailDraftId,
     ) -> Result<MailDraft, StoreError> {
-        self.read(move |connection| {
-            let sql = format!("{DRAFT} AND id = ?2");
-            connection
-                .prepare_cached(&sql)?
-                .query_row(params![person, id], draft_of)
-                .optional()?
-                .ok_or(StoreError::NotFound("draft"))
-        })
-        .await
+        self.read(move |connection| draft_at(connection, &person, &id, AT_REST))
+            .await
     }
 
     /// Keeps a draft, new or changed.
@@ -374,15 +423,17 @@ impl Store {
                 bcc: draft.bcc,
             });
             let refs = written(&draft.references);
+            let everyone = written(&draft.everyone);
             let sql = "INSERT INTO mail_drafts
                     (id, person_id, account_id, recipients, subject, text, in_reply_to, refs,
-                     changed_at, answers, agent_id, conversation_id)
-                SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
+                     changed_at, answers, agent_id, conversation_id, unsigned, everyone)
+                SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14
                 WHERE EXISTS (SELECT 1 FROM mail_accounts WHERE id = ?3 AND person_id = ?2)
                 ON CONFLICT (id) DO UPDATE SET account_id = ?3, recipients = ?4, subject = ?5,
                     text = ?6, in_reply_to = ?7, refs = ?8, changed_at = ?9,
-                    answers = ?10, agent_id = ?11, conversation_id = ?12
-                WHERE person_id = ?2";
+                    answers = ?10, agent_id = ?11, conversation_id = ?12, unsigned = ?13,
+                    everyone = ?14, failed = NULL
+                WHERE person_id = ?2 AND send_at IS NULL";
             let changed = connection.execute(
                 sql,
                 params![
@@ -397,7 +448,9 @@ impl Store {
                     draft.changed_at,
                     draft.answers,
                     draft.agent_id,
-                    draft.conversation_id
+                    draft.conversation_id,
+                    !draft.signed,
+                    everyone
                 ],
             )?;
             match changed {
@@ -417,11 +470,9 @@ impl Store {
         id: MailDraftId,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "DELETE FROM mail_drafts WHERE id = ?2 AND person_id = ?1";
-            match connection.execute(sql, params![person, id])? {
-                0 => Err(StoreError::NotFound("draft")),
-                _ => Ok(()),
-            }
+            let sql = "DELETE FROM mail_drafts
+                WHERE id = ?2 AND person_id = ?1 AND send_at IS NULL";
+            found(connection.execute(sql, params![person, id])?, "draft")
         };
         self.writer.write(change).await
     }
@@ -638,7 +689,10 @@ fn account_of(row: &Row<'_>) -> rusqlite::Result<MailAccount> {
         uid_validity: row.get(11)?,
         last_uid: row.get(12)?,
         error: row.get(13)?,
-        google: row.get(14)?,
+        signature: row.get(14)?,
+        other_address: row.get(15)?,
+        use_other: row.get(16)?,
+        google: row.get(17)?,
     })
 }
 
@@ -659,7 +713,42 @@ fn draft_of(row: &Row<'_>) -> rusqlite::Result<MailDraft> {
         answers: row.get(9)?,
         agent_id: row.get(10)?,
         conversation_id: row.get(11)?,
+        signed: !row.get::<_, bool>(12)?,
+        everyone: json(row, 13)?.unwrap_or_default(),
+        files: Vec::new(),
     })
+}
+
+/// A draft of a person in one state, with its files.
+pub(crate) fn draft_at(
+    connection: &Connection,
+    person: &PersonId,
+    id: &MailDraftId,
+    state: &str,
+) -> Result<MailDraft, StoreError> {
+    let sql = format!("{DRAFT} AND id = ?2 AND {state}");
+    let mut draft = connection
+        .prepare_cached(&sql)?
+        .query_row(params![person, id], draft_of)
+        .optional()?
+        .ok_or(StoreError::NotFound("draft"))?;
+    draft.files = files_of(connection, &draft.id)?;
+    Ok(draft)
+}
+
+fn files_of(connection: &Connection, id: &MailDraftId) -> Result<Vec<MailDraftFile>, StoreError> {
+    let sql = "SELECT seq, name, length(content) FROM mail_draft_files WHERE draft_id = ?1
+        ORDER BY seq";
+    Ok(connection
+        .prepare_cached(sql)?
+        .query_map([id], |row| {
+            Ok(MailDraftFile {
+                seq: row.get(0)?,
+                name: row.get(1)?,
+                bytes: row.get(2)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?)
 }
 
 fn awaited_of(row: &Row<'_>) -> rusqlite::Result<MailAwaited> {

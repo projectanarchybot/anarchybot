@@ -8,7 +8,12 @@ use anarchy_tools::{Criterion, Imap, MailBytes, text::seen, unseen::in_page};
 use mail_parser::{Mailbox, Message, MessageParser, PartKind, decoders::html::html_to_text};
 use serde::Serialize;
 
-use super::{Session, compose::usable_id, refused};
+use super::{
+    Session,
+    compose::usable_id,
+    received::{MailFile, listed_in},
+    refused,
+};
 use crate::{Core, CoreError, Inner, log, prompt::cut_line};
 
 /// Bytes read of a message, which is where its text is: what comes after are its files.
@@ -127,10 +132,12 @@ pub(super) struct Headers {
     pub(super) one_click: Option<String>,
     /// It came from a list.
     pub(super) newsletter: bool,
+    /// A machine says it sent it.
+    pub(super) automatic: bool,
 }
 
 /// Bounded, so that a message made to be hard costs little.
-fn parser() -> MessageParser {
+pub(super) fn parser() -> MessageParser {
     MessageParser::new()
         .max_depth(24)
         .max_parts(200)
@@ -199,7 +206,20 @@ fn headers_of(message: &Message<'_>) -> Headers {
         references,
         one_click,
         newsletter: unsubscribe.is_some() || message.list_id().is_some(),
+        automatic: automatic(message),
     }
+}
+
+/// The headers only a machine writes (RFC 3834 and what is used besides it).
+fn automatic(message: &Message<'_>) -> bool {
+    let value = |name: &str| {
+        let value = message.headers().value(name)?.as_text()?;
+        Some(value.trim().to_ascii_lowercase())
+    };
+    value("Auto-Submitted").is_some_and(|one| one != "no")
+        || value("Precedence")
+            .is_some_and(|one| ["bulk", "list", "junk", "auto_reply"].contains(&one.as_str()))
+        || value("X-Auto-Response-Suppress").is_some()
 }
 
 /// What the headers of these bytes say; nothing when they are not a message.
@@ -301,7 +321,13 @@ pub struct MailMessage {
     pub text: String,
     /// The text goes on.
     pub cut: bool,
+    /// The names of its files, as a bot is told them.
+    #[serde(skip)]
     pub attachments: Vec<String>,
+    /// Its files, as the person opens and keeps them.
+    pub files: Vec<MailFile>,
+    /// It can be seen as it was made.
+    pub original: bool,
     /// For the bot, which is told; the person sees the message as it shows itself.
     #[serde(skip)]
     pub left_out: bool,
@@ -440,6 +466,7 @@ impl Inner {
         self: &std::sync::Arc<Self>,
         person: PersonId,
         id: &str,
+        pieces: bool,
     ) -> Result<MailMessage, CoreError> {
         let reference = Reference::parse(id)?;
         let (account, mut session, _) = self.open_at(person, &reference, false).await?;
@@ -447,7 +474,24 @@ impl Inner {
             .message(reference.uid, MOST_BYTES)
             .await
             .map_err(refused)?;
-        session.done(self);
+        // A server that cannot tell the pieces still has its words read. A connection where
+        // that failed is not used again.
+        let listed = if pieces {
+            Some(listed_in(&mut session, reference.uid).await)
+        } else {
+            None
+        };
+        let listed = match listed {
+            Some(Err(error)) => {
+                log("could not read the files of a message", &error);
+                None
+            }
+            listed => {
+                session.done(self);
+                listed.and_then(Result::ok)
+            }
+        };
+        let (files, original) = listed.unwrap_or_default();
         let found = found.ok_or(StoreError::NotFound("message"))?;
         let parsed = parser().parse(&found.bytes);
         let Some(parsed) = parsed else {
@@ -462,6 +506,8 @@ impl Inner {
             text: body.text,
             cut: body.cut || found.bytes.len() >= MOST_BYTES,
             attachments: body.files,
+            files,
+            original,
             left_out: body.left_out,
         })
     }
@@ -494,7 +540,7 @@ impl Core {
     ///
     /// Fails when the person has no such message, or the server does not answer.
     pub async fn mail_message(&self, person: PersonId, id: &str) -> Result<MailMessage, CoreError> {
-        self.inner.read_mail(person, id).await
+        self.inner.read_mail(person, id, true).await
     }
 }
 

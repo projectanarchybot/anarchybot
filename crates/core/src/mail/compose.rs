@@ -118,7 +118,62 @@ pub(super) struct Letter {
     pub(super) text: String,
     pub(super) in_reply_to: Option<String>,
     pub(super) references: Vec<String>,
+    /// The names and sizes of its files, which the person reads before it goes.
+    pub(super) files: Vec<(String, i64)>,
 }
+
+/// The type a file is said to be of, by how its name ends.
+fn type_of(name: &str) -> &'static str {
+    let ending = name.rsplit_once('.').map_or("", |(_, one)| one);
+    match ending.to_ascii_lowercase().as_str() {
+        "pdf" => "application/pdf",
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "txt" => "text/plain",
+        "csv" => "text/csv",
+        "zip" => "application/zip",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        _ => "application/octet-stream",
+    }
+}
+
+/// A name of a file as a parameter of a header: quoted when plain, and by RFC 2231 otherwise.
+fn file_name(name: &str) -> String {
+    let name: String = name.chars().filter(|one| !one.is_control()).collect();
+    if name
+        .bytes()
+        .all(|one| matches!(one, b' '..=b'~') && !b"\"\\".contains(&one))
+    {
+        return format!("filename=\"{name}\"");
+    }
+    let mut written = String::from("filename*=utf-8''");
+    for byte in name.bytes() {
+        if byte.is_ascii_alphanumeric() || b".-_".contains(&byte) {
+            written.push(char::from(byte));
+        } else {
+            // Writing to a string never fails.
+            let _ = write!(written, "%{byte:02X}");
+        }
+    }
+    written
+}
+
+/// Adds bytes as base64, in lines of the width the format asks for.
+fn encoded(message: &mut String, bytes: &[u8]) {
+    let encoded = STANDARD.encode(bytes);
+    let mut rest = encoded.as_str();
+    while !rest.is_empty() {
+        let (line, after) = rest.split_at(rest.len().min(BASE64_LINE));
+        message.push_str(line);
+        message.push_str("\r\n");
+        rest = after;
+    }
+}
+
+const TEXT_TYPE: &str = "text/plain; charset=utf-8";
 
 impl Letter {
     /// Everyone it is delivered to.
@@ -128,8 +183,13 @@ impl Letter {
     }
 
     /// The whole message as it goes, with lines that end in CRLF. The hidden recipients are only
-    /// in the envelope.
-    pub(super) fn message(&self, message_id: &str, at: &ZonedDateTime) -> String {
+    /// in the envelope. `files` are the names and bytes of what goes with it.
+    pub(super) fn message(
+        &self,
+        message_id: &str,
+        at: &ZonedDateTime,
+        files: &[(String, Vec<u8>)],
+    ) -> String {
         let mut message = String::new();
         let mut header = |name: &str, value: &str| {
             if !value.is_empty() {
@@ -156,18 +216,39 @@ impl Letter {
             &references.map(id).collect::<Vec<_>>().join("\r\n "),
         );
         header("MIME-Version", "1.0");
-        header("Content-Type", "text/plain; charset=utf-8");
-        header("Content-Transfer-Encoding", "base64");
-        message.push_str("\r\n");
+        // "=_" is nowhere in base64, so no piece holds the line that parts them.
+        let local = message_id.split('@').next().unwrap_or_default();
+        let boundary = format!("=_{local}");
         let text = self.text.replace("\r\n", "\n").replace('\n', "\r\n");
-        let encoded = STANDARD.encode(text);
-        let mut rest = encoded.as_str();
-        while !rest.is_empty() {
-            let (line, after) = rest.split_at(rest.len().min(BASE64_LINE));
-            message.push_str(line);
-            message.push_str("\r\n");
-            rest = after;
+        if files.is_empty() {
+            header("Content-Type", TEXT_TYPE);
+        } else {
+            header(
+                "Content-Type",
+                &format!("multipart/mixed;\r\n boundary=\"{boundary}\""),
+            );
         }
+        let piece = |message: &mut String, more: &str, bytes: &[u8]| {
+            // Writing to a string never fails.
+            let _ = write!(message, "{more}Content-Transfer-Encoding: base64\r\n\r\n");
+            encoded(message, bytes);
+        };
+        if files.is_empty() {
+            piece(&mut message, "", text.as_bytes());
+            return message;
+        }
+        let words = format!("\r\n--{boundary}\r\nContent-Type: {TEXT_TYPE}\r\n");
+        piece(&mut message, &words, text.as_bytes());
+        for (name, bytes) in files {
+            let kind = type_of(name);
+            let more = format!(
+                "--{boundary}\r\nContent-Type: {kind}\r\nContent-Disposition: attachment;\r\n {}\r\n",
+                file_name(name)
+            );
+            piece(&mut message, &more, bytes);
+        }
+        // Writing to a string never fails.
+        let _ = write!(message, "--{boundary}--\r\n");
         message
     }
 
@@ -198,6 +279,15 @@ impl Letter {
                 let _ = writeln!(shown, "{name}: {value}");
             }
         }
+        if !self.files.is_empty() {
+            let files: Vec<_> = self
+                .files
+                .iter()
+                .map(|(name, bytes)| format!("{name} ({bytes} bytes)"))
+                .collect();
+            // Writing to a string never fails.
+            let _ = writeln!(shown, "Files: {}", files.join(", "));
+        }
         format!("{shown}\n{}", self.text)
     }
 }
@@ -220,6 +310,7 @@ mod tests {
             text: "Olá,\n.\nAté quinta.".to_owned(),
             in_reply_to: Some("a@b".to_owned()),
             references: vec!["a@b".to_owned(), "x>\r\nBcc: z@z".to_owned()],
+            files: Vec::new(),
         })
     }
 
@@ -242,7 +333,7 @@ mod tests {
     fn what_is_written_is_read_back_and_hides_the_hidden() -> Result<()> {
         let letter = letter()?;
         let at = Timestamp::UNIX_EPOCH.to_zoned_datetime(TimeZone::UTC);
-        let message = letter.message("id@example.com", &at);
+        let message = letter.message("id@example.com", &at, &[]);
 
         let read = MessageParser::new()
             .parse(&message)
@@ -263,6 +354,44 @@ mod tests {
         assert!(message.lines().all(|line| line.len() < 100), "{message}");
         assert!(letter.shown().contains("Bcc: oculto@example.com"));
         assert_eq!(letter.recipients().len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn files_go_beside_the_words_and_the_hidden_stay_out() -> Result<()> {
+        let letter = letter()?;
+        let at = Timestamp::UNIX_EPOCH.to_zoned_datetime(TimeZone::UTC);
+        let files = [
+            ("autorização.pdf".to_owned(), b"%PDF-1.7\n\x00\xff".to_vec()),
+            ("a\"b.txt".to_owned(), b".\r\nx".to_vec()),
+        ];
+        let message = letter.message("id@example.com", &at, &files);
+
+        let read = MessageParser::new()
+            .parse(&message)
+            .context("not a message")?;
+        assert_eq!(
+            read.body_text(0).as_deref(),
+            Some("Olá,\r\n.\r\nAté quinta.")
+        );
+        let came: Vec<_> = read
+            .attachments()
+            .map(|one| {
+                (
+                    one.attachment_name().unwrap_or_default(),
+                    one.decoded().into_owned(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            came,
+            [
+                (files[0].0.as_str(), files[0].1.clone()),
+                (files[1].0.as_str(), files[1].1.clone()),
+            ]
+        );
+        assert!(!message.contains("oculto"), "{message}");
+        assert!(message.lines().all(|line| line.len() < 100), "{message}");
         Ok(())
     }
 }

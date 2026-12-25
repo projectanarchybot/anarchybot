@@ -9,6 +9,7 @@ import {
   type MailAwaited,
   type MailDraft,
   type MailDraftInput,
+  type MailLeaving,
   type MailMessage,
   type MailQuestion,
   type Request,
@@ -89,8 +90,8 @@ export const lifeWorkspace: Workspace = {
 }
 
 export const ACCOUNTS: MailAccount[] = [
-  { id: 'pessoal', name: 'Pessoal', address: 'marina@exemplo.com' },
-  { id: 'trabalho', name: 'Trabalho', address: 'marina.trabalho@exemplo.com' },
+  { id: 'pessoal', name: 'Pessoal', address: 'marina@exemplo.com', signature: 'Marina Souza\n(11) 5555-0134', otherAddress: 'contato@exemplo.com', useOther: false },
+  { id: 'trabalho', name: 'Trabalho', address: 'marina.trabalho@exemplo.com', signature: '', otherAddress: '', useOther: false },
 ]
 
 function message(id: string, account: string, name: string, address: string, subject: string, when: number, text: string, more: Partial<MailMessage> = {}): MailMessage {
@@ -108,7 +109,8 @@ function message(id: string, account: string, name: string, address: string, sub
     cc: [],
     text,
     cut: false,
-    attachments: [],
+    files: [],
+    original: false,
     ...more,
   }
 }
@@ -120,7 +122,13 @@ const newsletter = (id: string, name: string, hour: number): MailMessage =>
   })
 
 const inbox = (): MailMessage[] => [
-  message('p.i.1.4', 'pessoal', 'Escola Girassol', 'escola@exemplo.com', 'Confirmação do passeio', at(9, 12), 'Bom dia, famílias. Pedimos que confirmem até hoje a presença no passeio ao jardim botânico, na quinta, das 9:00 às 12:00. Cada criança leva o próprio lanche.'),
+  message('p.i.1.4', 'pessoal', 'Escola Girassol', 'escola@exemplo.com', 'Confirmação do passeio', at(9, 12), 'Bom dia, famílias. Pedimos que confirmem até hoje a presença no passeio ao jardim botânico, na quinta, das 9:00 às 12:00. Cada criança leva o próprio lanche.', {
+    files: [
+      { part: '2', name: 'autorizacao.pdf', bytes: 180_000, program: false },
+      { part: '3', name: 'mapa.jpg', bytes: 1_200_000, program: false },
+    ],
+    original: true,
+  }),
   message('p.i.1.3', 'pessoal', 'Carla Mendes', 'carla@exemplo.com', 'Jantar de sábado', yesterday(19), 'Vocês vêm jantar no sábado?'),
   message('p.i.1.2', 'pessoal', 'Correios', 'aviso@correios.exemplo.com', 'Sua encomenda chega amanhã', at(8, 40), 'Sua encomenda chega amanhã.', { seen: true }),
   message('t.i.1.1', 'trabalho', 'Banco', 'aviso@banco.exemplo.com', 'Sua fatura fechou', at(7, 5), 'Sua fatura fechou.', { seen: true }),
@@ -131,11 +139,14 @@ const inbox = (): MailMessage[] => [
 ]
 
 function draft(id: string, to: string, subject: string, answers: string, changedAt: number, text: string): MailDraft {
-  return { id, accountId: 'pessoal', to: [to], cc: [], bcc: [], subject, text, answers, agentId: 'ivo', conversationId: 'escola', changedAt }
+  return { id, accountId: 'pessoal', to: [to], cc: [], bcc: [], subject, text, answers, agentId: 'ivo', conversationId: 'escola', changedAt, signed: true, everyone: [], files: [] }
 }
 
 const drafts = (): MailDraft[] => [
-  draft('escola', 'Escola Girassol <escola@exemplo.com>', 'Re: Confirmação do passeio', 'p.i.1.4', at(9, 20), 'Bom dia! Confirmo a presença do Théo no passeio de quinta. Ele leva o lanche de casa. Lembro que ele tem alergia a amendoim. Obrigada, Marina'),
+  {
+    ...draft('escola', 'Escola Girassol <escola@exemplo.com>', 'Re: Confirmação do passeio', 'p.i.1.4', at(9, 20), 'Bom dia! Confirmo a presença do Théo no passeio de quinta. Ele leva o lanche de casa. Lembro que ele tem alergia a amendoim. Obrigada, Marina'),
+    everyone: ['Professora Ana <ana@exemplo.com>', 'Rafael Souza <rafael@exemplo.com>'],
+  },
   draft('carla', 'Carla Mendes <carla@exemplo.com>', 'Re: Jantar de sábado', 'p.i.1.3', at(9, 18), 'Vamos sim! Levamos a sobremesa.'),
 ]
 
@@ -161,6 +172,8 @@ export class DemoLife {
   #inbox: MailMessage[]
   #drafts: MailDraft[]
   #awaited: MailAwaited[]
+  /** What was sent a moment ago, and until when it may be stopped. */
+  #held: { draft: MailDraft; until: number }[] = []
 
   constructor(linked: boolean) {
     this.calendars = linked ? CALENDARS : []
@@ -229,6 +242,22 @@ export class DemoLife {
     return true
   }
 
+  /** As the workspace tells what has not left yet. */
+  leaving(): MailLeaving[] | undefined {
+    const now = Date.now()
+    this.#held = this.#held.filter((one) => one.until > now)
+    const told = this.#held.map((one) => ({ id: one.draft.id, to: one.draft.to, left: one.until - now }))
+    return told.length > 0 ? told : undefined
+  }
+
+  attach(id: string, name: string, bytes: number): MailDraft {
+    const found = this.#drafts.find((one) => one.id === id)
+    if (!found) throw new Refusal('missing')
+    const next = { ...found, files: [...found.files, { seq: (found.files.at(-1)?.seq ?? 0) + 1, name, bytes }], changedAt: found.changedAt + 1 }
+    this.#drafts = replaced(this.#drafts, next)
+    return next
+  }
+
   mail(question: MailQuestion): unknown {
     switch (question.type) {
       case 'addMailAccount':
@@ -265,8 +294,34 @@ export class DemoLife {
         if (sent?.changedAt !== question.changedAt) throw new Refusal('changed')
         this.#drafts = without(this.#drafts, question.id)
         this.#awaited = this.#awaited.filter((one) => one.messageId !== sent.inReplyTo)
+        this.#held.push({ draft: sent, until: Date.now() + 10_000 })
         return this.#drafts
       }
+      case 'unsendMail': {
+        const found = this.#held.find((one) => one.draft.id === question.id)
+        if (!found) throw new Refusal('missing')
+        this.#held = this.#held.filter((one) => one !== found)
+        this.#drafts = [found.draft, ...this.#drafts]
+        return this.#drafts
+      }
+      case 'saveMailIdentity': {
+        const { id, signature, other, useOther } = question
+        if (other.endsWith('@recusado.exemplo.com')) throw new Refusal('invalid')
+        this.accounts = this.accounts.map((one) => (one.id === id ? { ...one, signature, otherAddress: other, useOther } : one))
+        return this.accounts
+      }
+      case 'attachMailFile':
+        return this.attach(question.id, 'comprovante.pdf', 96_000)
+      case 'removeMailDraftFile': {
+        const found = this.#drafts.find((one) => one.id === question.id)
+        if (!found) throw new Refusal('missing')
+        const next = { ...found, files: found.files.filter((one) => one.seq !== question.seq), changedAt: found.changedAt + 1 }
+        this.#drafts = replaced(this.#drafts, next)
+        return next
+      }
+      case 'keepMailFile':
+      case 'mailSeen':
+        return
       case 'sortMail':
         this.#moved = this.#inbox.filter((one) => question.ids.includes(one.id))
         this.#inbox = this.#inbox.filter((one) => !question.ids.includes(one.id))
@@ -288,7 +343,7 @@ export class DemoLife {
 
   #moved: MailMessage[] = []
 
-  #write({ id, account, to, subject, text, replyTo, follows }: MailDraftInput): MailDraft {
+  #write({ id, account, to, cc, bcc, subject, text, signed, replyTo, follows }: MailDraftInput): MailDraft {
     const known = this.#drafts.find((one) => one.id === id)
     const answered = this.#inbox.find((one) => one.id === replyTo)
     const chased = this.#awaited.find((one) => one.messageId === follows)
@@ -298,8 +353,8 @@ export class DemoLife {
       id: id ?? newId(),
       accountId: account ?? known?.accountId ?? answered?.accountId ?? chased?.accountId ?? this.accounts[0]!.id,
       to: to ?? known?.to ?? (back ? [back] : []),
-      cc: known?.cc ?? [],
-      bcc: known?.bcc ?? [],
+      cc: cc ?? known?.cc ?? [],
+      bcc: bcc ?? known?.bcc ?? [],
       subject: subject ?? known?.subject ?? (about ? `Re: ${about}` : ''),
       text: text ?? known?.text ?? '',
       answers: known?.answers ?? replyTo,
@@ -307,6 +362,9 @@ export class DemoLife {
       agentId: known?.agentId,
       conversationId: known?.conversationId,
       changedAt: (known?.changedAt ?? Date.now()) + 1,
+      signed: signed ?? known?.signed ?? true,
+      everyone: known?.everyone ?? [],
+      files: known?.files ?? [],
     }
     this.#drafts = replaced(this.#drafts, next)
     return next

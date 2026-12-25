@@ -26,6 +26,7 @@ import type {
   SkillFile,
   Link,
   LinkQuality,
+  MailDraft,
   Message,
   Move,
   OpenBrowser,
@@ -161,6 +162,8 @@ export class App {
   manages = $derived(this.owns || this.workspace?.me?.role === 'admin')
   /** Whose words are written and kept here. */
   person = $derived(this.workspace?.me?.id ?? OWNER)
+  /** There is e-mail this person did not see. */
+  newMail = $derived(this.workspace?.mailNew?.includes(this.person) ?? false)
   #mode = $derived(this.workspace?.modes?.find((one) => one.personId === this.person))
   /** This person asked to see everything the program has. */
   advanced = $derived(this.#mode?.advanced ?? false)
@@ -566,6 +569,10 @@ export class App {
 
   keepSkillFile(file: File): Promise<SkillFile> {
     return this.#connection.keepSkillFile(file)
+  }
+
+  attachToMail(draft: string, file: File): Promise<MailDraft> {
+    return this.#connection.attachToMail(draft, file)
   }
 
   cancelUpload(id: number): void {

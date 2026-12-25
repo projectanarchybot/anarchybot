@@ -41,6 +41,8 @@ const ROUTES: [(&str, Option<(&str, &str)>); 45] = [
     ),
     ("DOCUMENTS", Some(("POST", "/documents"))),
     (r#""/documents/{id}""#, Some(("GET", "/documents/a"))),
+    ("MAIL_FILES", Some(("GET", "/mail-files?id=a&part=1"))),
+    ("MAIL_ORIGINAL", Some(("GET", "/mail-original?id=a"))),
     ("SKILL_FILES", Some(("POST", "/skill-files"))),
     ("BACKGROUND", Some(("GET", "/background"))),
     (r#""/faces/{person}""#, Some(("GET", "/faces/a?taken=1"))),

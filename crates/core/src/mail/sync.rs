@@ -109,6 +109,7 @@ impl Inner {
             look.last_uid = uids.last().copied().unwrap_or(last).max(look.last_uid);
             for message in &found {
                 let (news, answered) = told(account, selected.uid_validity, message);
+                look.unread |= !message.seen;
                 look.news.push(news);
                 look.answered.extend(answered);
             }

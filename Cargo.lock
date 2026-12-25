@@ -1004,6 +1004,7 @@ dependencies = [
  "futures-util",
  "hmac",
  "jiff",
+ "mail-parser",
  "rcgen",
  "ring",
  "rusqlite",

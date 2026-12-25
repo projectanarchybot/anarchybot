@@ -7,6 +7,7 @@
   import RowMenu from '../ui/RowMenu.svelte'
   import { writtenAt } from '../lib/page-format'
   import { roughNow } from '../lib/clock.svelte'
+  import Body from './Body.svelte'
 
   type Props = {
     subject: string
@@ -26,13 +27,11 @@
   {#if menu.length > 0}<RowMenu label={t.mailPage.more} size={44} items={menu} />{/if}
 {/snippet}
 
-<!-- Only the words of the message, as they are: nothing linked is loaded, and no address is opened by itself. -->
+<!-- The words of the message, as they are, unless asked: nothing linked is loaded, and no address is opened by itself. -->
 {#snippet words()}
   {#if message}
     <p class="text-13 text-muted">{message.from.name || message.from.address}, {writtenAt(message.at, roughNow(), true)}</p>
-    <p class="text-15 leading-6 break-words whitespace-pre-wrap max-mid:text-16">{message.text}</p>
-    {#if message.cut}<p class="text-13 text-muted">{t.mailPage.cut}</p>{/if}
-    {#if message.attachments.length > 0}<p class="text-13 text-muted">{t.mailPage.files(message.attachments.join(', '))}</p>{/if}
+    {#key message.id}<Body {message} />{/key}
   {/if}
 {/snippet}
 

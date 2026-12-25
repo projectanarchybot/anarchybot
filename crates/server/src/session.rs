@@ -1579,6 +1579,40 @@ impl Session {
             Command::UnsubscribeMail { id } => {
                 core.unsubscribe_mail(self.who.person.clone(), &id).await?;
             }
+            Command::UnsendMail { id } => {
+                core.unsend_mail(self.who.person.clone(), id).await?;
+                return self.mail_drafts().await;
+            }
+            Command::SaveMailIdentity {
+                id,
+                signature,
+                other,
+                use_other,
+            } => {
+                let person = self.who.person.clone();
+                core.set_mail_identity(person, id, signature, other, use_other)
+                    .await?;
+                return self.mail_accounts().await;
+            }
+            Command::AttachMailFile { id, file_id } => {
+                let (person, sight) = (self.who.person.clone(), self.who.sight());
+                let draft = core.attach_file_to_mail(person, sight, id, file_id);
+                return Ok(Some(Payload::MailDraft(Box::new(draft.await?))));
+            }
+            Command::RemoveMailDraftFile { id, seq } => {
+                let draft = core.remove_mail_file(self.who.person.clone(), id, seq);
+                return Ok(Some(Payload::MailDraft(Box::new(draft.await?))));
+            }
+            Command::KeepMailFile {
+                id,
+                part,
+                folder_id,
+            } => {
+                let (person, sight) = (self.who.person.clone(), self.who.sight());
+                core.keep_mail_file(person, sight, &id, &part, folder_id)
+                    .await?;
+            }
+            Command::MailSeen => core.mail_seen(self.who.person.clone()).await?,
             Command::MailAwaited => return self.mail_awaited().await,
             Command::StopAwaitingMail {
                 account_id,

@@ -23,11 +23,13 @@
     back?: string
     onlink: () => void
     onunlink: (id: string) => void
+    /** What else is set of one linked, behind a button on its line. */
+    onedit?: { label: string; chosen: (id: string) => void }
     onretry: () => void
     /** The fields of the form. */
     children: Snippet
   }
-  let { app, title, note, linked, busy, failure, other = $bindable(), back = APPS, onlink, onunlink, onretry, children }: Props = $props()
+  let { app, title, note, linked, busy, failure, other = $bindable(), back = APPS, onlink, onunlink, onedit, onretry, children }: Props = $props()
 
   const session = useApp()
   let unlinking = $state.raw<Linked>()
@@ -61,6 +63,9 @@
                   </span>
                   <Button class="h-11 px-4" aria-label={t.linking.remove(one.name)} onclick={() => (unlinking = one)}>{t.linking.unlink}</Button>
                 </div>
+                {#if onedit}
+                  <Button look="quiet" class="h-11 self-start px-0" aria-label={`${onedit.label}: ${one.name}`} onclick={() => onedit.chosen(one.id)}>{onedit.label}</Button>
+                {/if}
                 {#if one.error}
                   <p class="text-13 text-orange-ink">{t.linking.errors[one.error]}</p>
                   <Button look="quiet" class="h-11 self-start px-0" onclick={onretry}>{t.linking.retry}</Button>

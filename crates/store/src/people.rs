@@ -508,7 +508,7 @@ pub(crate) fn take_out(
     Ok(ended)
 }
 
-fn found(changed: usize, what: &'static str) -> Result<(), StoreError> {
+pub(crate) fn found(changed: usize, what: &'static str) -> Result<(), StoreError> {
     match changed {
         0 => Err(StoreError::NotFound(what)),
         _ => Ok(()),

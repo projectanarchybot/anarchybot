@@ -24,10 +24,10 @@ use anarchy_store::{
     Automation, AutomationId, AutomationPlan, Background, BackgroundChoice, Batch, BatchId,
     BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Card, Chosen, Color,
     ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine,
-    ExampleId, Face, Fact, FactSubject, FileList, Filters, Finding, FindingId, Flow, FlowId,
-    FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group, GroupId, Handoff,
-    Home, InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language,
-    Leaving, Linked, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
+    ExampleId, Face, Fact, FactSubject, FileId, FileList, Filters, Finding, FindingId, Flow,
+    FlowId, FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group, GroupId,
+    Handoff, Home, InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount,
+    Language, Leaving, Linked, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
     MailAwaited, MailDraft, MailDraftId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
     MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
     MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail,
@@ -1225,6 +1225,34 @@ pub(crate) enum Command {
     UnsubscribeMail {
         id: String,
     },
+    /// Stops one sent a moment ago, which is a draft again.
+    UnsendMail {
+        id: MailDraftId,
+    },
+    /// The signature of an account and the other address it sends from. Answers with the accounts.
+    SaveMailIdentity {
+        id: MailAccountId,
+        signature: String,
+        other: String,
+        use_other: bool,
+    },
+    /// Puts a file of Arquivos with a draft. Answers with the draft.
+    AttachMailFile {
+        id: MailDraftId,
+        file_id: FileId,
+    },
+    RemoveMailDraftFile {
+        id: MailDraftId,
+        seq: u32,
+    },
+    /// Keeps a file that came with a message in Arquivos.
+    KeepMailFile {
+        id: String,
+        part: String,
+        folder_id: Option<FolderId>,
+    },
+    /// The new e-mail was looked at.
+    MailSeen,
     /// What still waits for an answer.
     MailAwaited,
     StopAwaitingMail {
@@ -2584,6 +2612,18 @@ pub(crate) struct Visit {
     pub(crate) until: i64,
 }
 
+/// An e-mail on its way out, or one that could not go.
+#[derive(Debug, Serialize)]
+pub(crate) struct Leaving<'a> {
+    pub(crate) id: &'a MailDraftId,
+    pub(crate) to: &'a [String],
+    /// Milliseconds in which it may still be stopped.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) left: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) failed: Option<&'a str>,
+}
+
 #[derive(Debug, Serialize)]
 pub(crate) struct Workspace<'a> {
     pub(crate) project: Project,
@@ -2632,6 +2672,12 @@ pub(crate) struct Workspace<'a> {
     pub(crate) calendar_of: &'a [PersonId],
     #[serde(rename = "mailOf", skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) mail_of: &'a [PersonId],
+    /// Who of them has new e-mail they did not see: a dot on its entry.
+    #[serde(rename = "mailNew", skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) mail_new: &'a [PersonId],
+    /// What this person sent and has not left, or did not leave.
+    #[serde(rename = "mailLeaving", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) mail_leaving: Vec<Leaving<'a>>,
     /// The runs of flows the conversations of this project show.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) runs: Vec<FlowRun>,

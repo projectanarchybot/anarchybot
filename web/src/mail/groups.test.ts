@@ -24,6 +24,9 @@ const draft = (more: Partial<MailDraft>): MailDraft => ({
   subject: 'Re: Assunto',
   text: 'Sim',
   changedAt: 1,
+  signed: true,
+  everyone: [],
+  files: [],
   ...more,
 })
 

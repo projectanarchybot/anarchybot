@@ -8,9 +8,12 @@
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import Icon from '../ui/Icon.svelte'
+  import IconButton from '../ui/IconButton.svelte'
   import Meanwhile from '../ui/Meanwhile.svelte'
   import { more } from '../ui/moreIcons'
-  import { addressOf, CHASE_DAYS } from './groups'
+  import Segmented from '../ui/Segmented.svelte'
+  import FileRow from './FileRow.svelte'
+  import { addressOf, CHASE_DAYS, nameOf } from './groups'
 
   type Props = { draft: MailDraft; onsent: () => void }
   let { draft, onsent }: Props = $props()
@@ -34,7 +37,16 @@
   const writing = $derived(asked === draft.changedAt)
   const reply = $derived(draft.answers !== undefined)
 
-  const put = (words: string) => app.ask({ type: 'putMailDraft', draft: { id: draft.id, text: words } })
+  /** Why it did not go, when it was its time. */
+  const failed = $derived(app.workspace?.mailLeaving?.find((one) => one.id === draft.id)?.failed)
+  const first = $derived(nameOf(draft.to[0] ?? ''))
+  const all = $derived(draft.cc.length > 0)
+
+  const put = (words: string, cc?: string[]) => app.ask({ type: 'putMailDraft', draft: { id: draft.id, text: words, cc } })
+
+  function answer(who: 'one' | 'all') {
+    saving = keeping.run(async () => (kept = await put(text, who === 'all' ? draft.everyone : [])))
+  }
 
   function keep() {
     if (!conflict && text !== draft.text) saving = keeping.run(async () => (kept = await put(text)))
@@ -44,7 +56,8 @@
     const sent = await sending.run(async () => {
       await saving
       // What goes is what is on the screen.
-      const seen = text === draft.text ? draft : kept?.text === text ? kept : await put(text)
+      const newest = kept && kept.changedAt > draft.changedAt ? kept : draft
+      const seen = newest.text === text ? newest : await put(text)
       await app.ask({ type: 'sendMailDraft', id: draft.id, changedAt: seen.changedAt, ...(!reply && { chaseDays: CHASE_DAYS }) })
     })
     if (sent) onsent()
@@ -67,7 +80,9 @@
     {#if bot}<Bot agent={bot} size={36} state={writing ? 'thinking' : 'waiting'} />{/if}
     <div class="min-w-0 flex-1">
       <p class="font-semibold">{bot ? t.mailPage.wrote(bot.name) : t.mailPage.yours}</p>
-      <p class="truncate text-13 text-muted">{t.mailPage.to(draft.to.map(addressOf).join(', '))}</p>
+      <p class="truncate text-13 text-muted">
+        {all ? t.mailPage.andMore(first, draft.cc.length + draft.to.length - 1) : t.mailPage.to(draft.to.map(addressOf).join(', '))}
+      </p>
     </div>
   </div>
   {#if !reply}<p class="truncate text-13 text-muted">{draft.subject}</p>{/if}
@@ -87,6 +102,36 @@
     readonly={!app.participates}
     bind:value={() => text, (next) => (edited = { text: next, over: edited?.over ?? draft.changedAt })}
     onchange={keep}></textarea>
+  {#if draft.files.length > 0}
+    <ul class="flex flex-col gap-2">
+      {#each draft.files as file (file.seq)}
+        <FileRow name={file.name} bytes={file.bytes}>
+          {#snippet end()}
+            {#if app.participates}
+              <IconButton
+                icon="x"
+                label={t.mailPage.removeFile(file.name)}
+                size={44}
+                onclick={() => void keeping.run(() => app.ask({ type: 'removeMailDraftFile', id: draft.id, seq: file.seq }))}
+              />
+            {/if}
+          {/snippet}
+        </FileRow>
+      {/each}
+    </ul>
+  {/if}
+  {#if failed}<Alert>{t.mailPage.why[failed]}</Alert>{/if}
+  {#if app.participates && draft.everyone.length > 0}
+    <Segmented
+      label={t.mailPage.replyWho}
+      options={[
+        { value: 'one', label: t.mailPage.onlyTo(first) },
+        { value: 'all', label: t.mailPage.everyone(draft.everyone.length + 1) },
+      ]}
+      bind:value={() => (all ? 'all' : 'one'), answer}
+      fill
+    />
+  {/if}
   {#if writing}<p class="text-13 text-muted" role="status">{t.mailPage.writing(bot!.name)}</p>{/if}
   {#if sending.failure || keeping.failure}<Alert>{sending.failure ?? keeping.failure}</Alert>{/if}
   {#if app.participates}

@@ -6,7 +6,7 @@ use std::{fmt::Write, time::Duration};
 use base64::{Engine as _, engine::general_purpose::STANDARD_NO_PAD};
 use tokio::time::timeout;
 
-use super::{Endpoint, MailError, SignIn, line::Lines};
+use super::{Endpoint, MailError, SignIn, line::Lines, structure, structure::Part};
 
 /// For the whole of one command.
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -14,9 +14,10 @@ const LARGEST_LITERAL: usize = 1024 * 1024;
 /// Of everything one command brings.
 const MOST_BYTES: usize = 16 * 1024 * 1024;
 const MOST_RESPONSES: usize = 20_000;
-/// The headers a list needs, and what tells an answer and a newsletter apart.
+/// The headers a list needs, and what tells an answer, a newsletter and a machine apart.
 const HEADERS: &str = "BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO \
-    REFERENCES LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST)]";
+    REFERENCES LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST AUTO-SUBMITTED PRECEDENCE \
+    X-AUTO-RESPONSE-SUPPRESS)]";
 
 /// A piece of a command.
 enum Arg<'a> {
@@ -235,6 +236,8 @@ impl Imap {
             response.literals.push(self.lines.exact(length).await?);
             text.truncate(text.rfind('{').unwrap_or_default());
             response.text.push_str(&text);
+            // Where it was, for what reads the line by its shape.
+            response.text.push('\0');
             text = self.lines.line().await?;
         }
         response.text.push_str(&text);
@@ -430,6 +433,79 @@ impl Imap {
     pub async fn message(&mut self, uid: u32, most: usize) -> Result<Option<Message>, MailError> {
         let what = format!("BODY.PEEK[]<0.{}>", most.min(LARGEST_LITERAL));
         Ok(self.fetch(&[uid], &what).await?.pop())
+    }
+
+    /// The pieces a message of the open folder is made of, as the server tells them without
+    /// bringing any.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server does not answer, or what it tells cannot be read.
+    pub async fn structure(&mut self, uid: u32) -> Result<Vec<Part>, MailError> {
+        let command = format!("UID FETCH {uid} (UID BODYSTRUCTURE)");
+        let responses = self.run(&[Arg::Plain(&command)]).await?;
+        let found = responses.iter().find_map(|response| {
+            let (_, told) = response.text.split_once("BODYSTRUCTURE ")?;
+            Some(structure::parts(told, &response.literals))
+        });
+        found.ok_or(MailError::Unreadable)?
+    }
+
+    /// Some bytes of each of these sections of a message, from `offset` on and at most `most`
+    /// of each, without marking it read. The empty section is the whole message.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server does not answer.
+    pub async fn sections(
+        &mut self,
+        uid: u32,
+        sections: &[String],
+        offset: usize,
+        most: usize,
+    ) -> Result<Vec<Vec<u8>>, MailError> {
+        let most = most.min(LARGEST_LITERAL);
+        let wanted: Vec<_> = sections
+            .iter()
+            .map(|section| format!("BODY.PEEK[{section}]<{offset}.{most}>"))
+            .collect();
+        let command = format!("UID FETCH {uid} (UID {})", wanted.join(" "));
+        let responses = self.run(&[Arg::Plain(&command)]).await?;
+        // A server answers in the order asked; one that begins past the end brings nothing.
+        Ok(responses
+            .into_iter()
+            .find(|one| one.text.contains(" FETCH "))
+            .map(|one| one.literals)
+            .unwrap_or_default())
+    }
+
+    /// The whole of one section, brought in pieces; refused when it is bigger than `limit`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server does not answer, or it is too big.
+    pub async fn section(
+        &mut self,
+        uid: u32,
+        section: &str,
+        limit: usize,
+    ) -> Result<Vec<u8>, MailError> {
+        let asked = [section.to_owned()];
+        let mut all = Vec::new();
+        loop {
+            let pieces = self
+                .sections(uid, &asked, all.len(), LARGEST_LITERAL)
+                .await?;
+            let piece = pieces.into_iter().next().unwrap_or_default();
+            let last = piece.len() < LARGEST_LITERAL;
+            all.extend(piece);
+            if all.len() > limit {
+                return Err(MailError::Unreadable);
+            }
+            if last {
+                return Ok(all);
+            }
+        }
     }
 
     /// Makes a folder, named by a person, and returns its name as the server writes it. One that

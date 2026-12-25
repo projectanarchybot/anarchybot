@@ -57,6 +57,7 @@ const en: Words = {
   newConversation: 'New conversation',
   newFolder: 'New folder',
   openSearch: 'Search',
+  newMail: 'New e-mail',
   sections: 'Sections',
   project: 'Project',
   waitingForYou: 'waiting for you',

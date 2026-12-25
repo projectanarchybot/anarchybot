@@ -8,10 +8,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_core::{CoreError, Models, Offers, Who};
+use anarchy_core::{CoreError, Models, Offers, Who, now};
 use anarchy_store::{
-    Agent, AgentId, ConversationSummary, Face, Group, Mode, PersonId, ProjectId, ProjectUse, Role,
-    Spending, StoreError, Team,
+    Agent, AgentId, ConversationSummary, Face, Group, MailHeld, Mode, PersonId, ProjectId,
+    ProjectUse, Role, Spending, StoreError, Team,
 };
 use axum::extract::ws::Utf8Bytes;
 use tokio::{sync::watch, time::sleep};
@@ -21,8 +21,8 @@ use crate::{
     App,
     hub::Tab,
     wire::{
-        Choices, Member, ModelPick, Notice, Project, ProjectListing, ProviderModels, Spend,
-        Summary, Visit, Workspace, frame,
+        Choices, Leaving, Member, ModelPick, Notice, Project, ProjectListing, ProviderModels,
+        Spend, Summary, Visit, Workspace, frame,
     },
 };
 
@@ -45,6 +45,8 @@ struct Common {
     board_rev: u32,
     calendar_of: Vec<PersonId>,
     mail_of: Vec<PersonId>,
+    mail_new: Vec<PersonId>,
+    held_mail: Vec<MailHeld>,
     preparing: Option<u8>,
     largest_file: u64,
 }
@@ -86,6 +88,8 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         modes,
         calendar_of,
         mail_of,
+        mail_new,
+        held_mail,
         tools,
         new_bot,
         preparing,
@@ -103,6 +107,8 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.modes(),
         app.core.calendar_people(),
         app.core.mail_people(),
+        app.core.mail_new_people(),
+        app.core.held_mail(),
         app.core.ready_tools(),
         app.core.new_bot(),
         app.core.preparing(),
@@ -115,6 +121,8 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         modes,
         calendar_of,
         mail_of,
+        mail_new,
+        held_mail,
         preparing,
         largest_file,
         teams,
@@ -271,6 +279,19 @@ async fn read(
             .collect()
     };
     let (calendar_of, mail_of) = (mine(&common.calendar_of), mine(&common.mail_of));
+    let mail_new = mine(&common.mail_new);
+    let at = now();
+    let mail_leaving = common
+        .held_mail
+        .iter()
+        .filter(|one| one.person_id == who.person)
+        .map(|one| Leaving {
+            id: &one.id,
+            to: &one.to,
+            left: one.send_at.map(|send_at| (send_at - at).max(0)),
+            failed: one.failed.as_deref(),
+        })
+        .collect();
     // Of another's, only whether they use the advanced way: the rest is what is known of them.
     let modes: Vec<Mode> = common
         .modes
@@ -341,6 +362,8 @@ async fn read(
         folders: &folders,
         calendar_of: &calendar_of,
         mail_of: &mail_of,
+        mail_new: &mail_new,
+        mail_leaving,
         runs,
         batches,
         live,
@@ -477,6 +500,8 @@ async fn to_guest(
         folders: &[],
         calendar_of: &[],
         mail_of: &[],
+        mail_new: &[],
+        mail_leaving: Vec::new(),
         runs: Vec::new(),
         batches: Vec::new(),
         live,

@@ -1,12 +1,12 @@
-//! Drafts of our own, which the person sees and changes, and the one way anything is sent: a
-//! draft, as it is, after their yes.
+//! Drafts of our own, which the person sees and changes, and what is handed to the server: a
+//! draft, as it is, after their yes and the moment in which they may still stop it.
 
 use std::sync::Arc;
 
 use anarchy_store::{
     AgentId, ConversationId, MailAccount, MailAwaited, MailDraft, MailDraftId, PersonId, StoreError,
 };
-use anarchy_tools::{Imap, keeps_sent, submit};
+use anarchy_tools::{Envelope, Imap, MailError, keeps_sent, submit};
 use jiff::Timestamp;
 use serde::Deserialize;
 
@@ -43,6 +43,8 @@ pub struct DraftInput {
     pub reply_to: Option<String>,
     /// The `message_id` of one sent that nobody answered, which this one chases.
     pub follows: Option<String>,
+    /// Whether the signature of the account goes at the end.
+    pub signed: Option<bool>,
 }
 
 fn mailboxes(typed: &[String]) -> Result<Vec<Mailbox>, CoreError> {
@@ -69,19 +71,47 @@ fn checked(draft: MailDraft) -> Result<MailDraft, CoreError> {
 
 /// The message a draft is, from the account that sends it.
 pub(super) fn letter(account: &MailAccount, draft: &MailDraft) -> Result<Letter, CoreError> {
+    let text = match account.signature.as_str() {
+        "" => draft.text.clone(),
+        _ if !draft.signed => draft.text.clone(),
+        signature => format!("{}\n\n{signature}", draft.text.trim_end()),
+    };
     Ok(Letter {
         from: Mailbox {
             name: String::new(),
-            address: account.address.clone(),
+            address: account.sends_as().to_owned(),
         },
         to: mailboxes(&draft.to)?,
         cc: mailboxes(&draft.cc)?,
         bcc: mailboxes(&draft.bcc)?,
         subject: draft.subject.clone(),
-        text: draft.text.clone(),
+        text,
         in_reply_to: draft.in_reply_to.clone(),
         references: draft.references.clone(),
+        files: draft
+            .files
+            .iter()
+            .map(|file| (file.name.clone(), file.bytes))
+            .collect(),
     })
+}
+
+/// Who else had a message, to answer everybody: without who the answer is for, without the
+/// person by any of their addresses, and each once.
+fn others(had: impl Iterator<Item = String>, own: Vec<String>) -> Vec<String> {
+    let mut seen: Vec<String> = own.iter().map(|one| one.to_lowercase()).collect();
+    had.filter(|written| {
+        let Ok(one) = mailbox(written) else {
+            return false;
+        };
+        let address = one.address.to_lowercase();
+        let new = !seen.contains(&address);
+        if new {
+            seen.push(address);
+        }
+        new
+    })
+    .collect()
 }
 
 /// The subject of what answers or chases a message of this one.
@@ -154,6 +184,9 @@ impl Inner {
             agent_id: None,
             conversation_id: None,
             changed_at: 0,
+            signed: true,
+            everyone: Vec::new(),
+            files: Vec::new(),
         });
         draft.account_id = account.id;
         draft.to = input.to.unwrap_or(draft.to);
@@ -161,6 +194,7 @@ impl Inner {
         draft.bcc = input.bcc.unwrap_or(draft.bcc);
         draft.subject = input.subject.unwrap_or(draft.subject);
         draft.text = input.text.unwrap_or(draft.text);
+        draft.signed = input.signed.unwrap_or(draft.signed);
         if let Some((agent_id, conversation_id)) = by {
             draft.agent_id = Some(agent_id);
             draft.conversation_id = Some(conversation_id);
@@ -180,10 +214,17 @@ impl Inner {
             draft.in_reply_to = Some(awaited.message_id);
         }
         if let Some(reply) = &reply {
-            let (_, answered) = self.mail_headers(person, reply).await?;
+            let (_, answered) = self.mail_headers(person.clone(), reply).await?;
+            let back = answered.reply_to.unwrap_or(answered.from).written();
+            let mut own = vec![back.clone()];
+            for account in self.store.mail_accounts(Some(person)).await? {
+                own.extend([account.address, account.other_address, account.user]);
+            }
+            let own = own.iter().filter_map(|one| mailbox(one).ok());
+            let had = answered.to.into_iter().chain(answered.cc);
+            draft.everyone = others(had, own.map(|one| one.address).collect());
             if draft.to.is_empty() {
-                let back = answered.reply_to.unwrap_or(answered.from);
-                draft.to = vec![back.written()];
+                draft.to = vec![back];
             }
             if draft.subject.is_empty() {
                 draft.subject = again(answered.subject);
@@ -201,42 +242,46 @@ impl Inner {
         Ok(draft)
     }
 
-    /// Sends a draft as it is, once: it is taken out first, and put back when it did not
-    /// go or nobody can tell.
-    pub(super) async fn send_draft(
+    /// Hands a held draft to the server. What failed says whether it may have gone.
+    pub(super) async fn deliver(
         self: &Arc<Self>,
-        draft: MailDraft,
+        draft: &MailDraft,
         chase_days: Option<u32>,
-    ) -> Result<(), CoreError> {
-        if chase_days.is_some_and(|days| !(1..=MOST_DAYS).contains(&days)) {
-            return Err(CoreError::Invalid("say in how many days, up to a year"));
-        }
+    ) -> Result<(), (&'static str, CoreError)> {
+        let refusing = |error: CoreError| ("refused", error);
         let person = draft.person_id.clone();
-        let account = self.mail_account(person.clone(), &draft.account_id).await?;
-        let letter = letter(&account, &draft)?;
+        let (account, letter) = self.ready_to_send(draft).await.map_err(refusing)?;
+        let files = self.store.mail_file_contents(draft.id.clone()).await;
+        let files = files.map_err(|error| refusing(error.into()))?;
         let recipients = letter.recipients();
-        if recipients.is_empty() {
-            return Err(CoreError::Invalid("say who it goes to"));
-        }
-        let domain = account.address.rsplit_once('@').map_or("", |(_, one)| one);
+        let from = letter.from.address.clone();
+        let domain = from.rsplit_once('@').map_or("", |(_, one)| one);
         let message_id = format!("{}@{domain}", uuid::Uuid::new_v4().simple());
-        let (zone, _) = self.zone_of(Some(person.clone())).await?;
+        let (zone, _) = self
+            .zone_of(Some(person.clone()))
+            .await
+            .map_err(|error| refusing(error.into()))?;
         let at = now();
         let zoned = Timestamp::from_millisecond(at)
             .unwrap_or_default()
             .to_zoned_datetime(zone);
-        let message = letter.message(&message_id, &zoned);
+        let message = letter.message(&message_id, &zoned, &files);
         let name = letter.to.first().map(|one| one.name.clone());
-        let key = self.mail_key(&account).await?;
-        self.store
-            .remove_mail_draft(person.clone(), draft.id.clone())
-            .await?;
-        let envelope = (account.address.as_str(), &recipients[..], message.as_str());
+        let key = self.mail_key(&account).await.map_err(refusing)?;
+        let envelope = Envelope {
+            from: &from,
+            to: &recipients,
+            message: Some(&message),
+        };
         let smtp = endpoint(&account.smtp);
         let sent = submit(&smtp, self.mail.public_only, &key, Some(envelope)).await;
         if let Err(error) = sent {
-            self.store.put_mail_draft(draft).await?;
-            return Err(refused(error));
+            let why = match error {
+                MailError::Unreachable => "offline",
+                MailError::Unsure => "unsure",
+                _ => "refused",
+            };
+            return Err((why, refused(error)));
         }
         if !keeps_sent(&account.smtp.host)
             && let Err(error) = self.keep_sent(&account, &message).await
@@ -245,7 +290,7 @@ impl Inner {
             log("could not keep a copy of what was sent", &error);
         }
         // What this one chases is waited for through it from now on, or not at all.
-        if let Some(chased) = draft.in_reply_to {
+        if let Some(chased) = draft.in_reply_to.clone() {
             let chased = self
                 .store
                 .stop_awaiting_mail(person, account.id.clone(), chased);
@@ -260,14 +305,30 @@ impl Inner {
                 account_id: account.id,
                 message_id,
                 recipient: recipients.first().cloned().unwrap_or_default(),
-                subject: draft.subject,
+                subject: draft.subject.clone(),
                 sent_at: at,
                 chase_at: at + i64::from(days) * DAY,
             };
-            self.store.await_mail(awaited).await?;
+            if let Err(error) = self.store.await_mail(awaited).await {
+                log("could not wait for an answer", &error);
+            }
         }
-        self.tell(Event::Mail);
         Ok(())
+    }
+
+    /// The account a draft goes from and the message it is, when it can be sent at all.
+    pub(super) async fn ready_to_send(
+        &self,
+        draft: &MailDraft,
+    ) -> Result<(MailAccount, Letter), CoreError> {
+        let person = draft.person_id.clone();
+        let account = self.mail_account(person, &draft.account_id).await?;
+        let letter = letter(&account, draft)?;
+        if letter.recipients().is_empty() {
+            return Err(CoreError::Invalid("say who it goes to"));
+        }
+        self.mail_key(&account).await?;
+        Ok((account, letter))
     }
 
     async fn keep_sent(
@@ -339,7 +400,12 @@ impl Core {
         if draft.changed_at != changed_at {
             return Err(StoreError::Changed.into());
         }
-        self.inner.send_draft(draft, chase_days).await
+        let going = self.inner.hold_draft(&draft, chase_days).await?;
+        // With no time to stop it, whoever pressed is told how it went.
+        if self.inner.mail.hold.is_zero() {
+            going.await.map_err(|_| StoreError::Stopped)??;
+        }
+        Ok(())
     }
 
     /// The messages of a person that still wait for an answer.

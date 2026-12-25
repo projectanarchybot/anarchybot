@@ -38,6 +38,7 @@ mod links;
 mod listeners;
 mod live_pages;
 mod lockout;
+mod mail;
 mod meetings;
 mod moving;
 mod named;

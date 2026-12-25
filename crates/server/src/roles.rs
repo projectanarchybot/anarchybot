@@ -257,6 +257,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AnswerRecipe { .. }
         | Command::SaveItem { .. }
         | Command::SendMailDraft { .. }
+        | Command::UnsendMail { .. }
+        | Command::MailSeen
+        | Command::SaveMailIdentity { .. }
+        | Command::AttachMailFile { .. }
+        | Command::RemoveMailDraftFile { .. }
+        | Command::KeepMailFile { .. }
         | Command::SharePage { .. }
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
@@ -492,7 +498,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 429);
+        assert_eq!(kinds.len(), 435);
         Ok(())
     }
 

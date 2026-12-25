@@ -4,6 +4,7 @@
   import { t } from '../lib/texts'
   import Count from '../ui/Count.svelte'
   import Icon from '../ui/Icon.svelte'
+  import NewDot from '../ui/NewDot.svelte'
 
   const app = useApp()
   const tabs: AppKey[] = ['inicio', 'conversas', 'quadro', 'apps']
@@ -28,6 +29,8 @@
           {#if key === 'inicio' && app.requestsWaiting > 0}
             <Count value={app.requestsWaiting} class="absolute top-0 left-1/2 ml-1" />
           {/if}
+          <!-- The e-mail is inside Apps on a phone. -->
+          {#if key === 'apps' && app.newMail}<NewDot />{/if}
         </a>
       </li>
     {/each}

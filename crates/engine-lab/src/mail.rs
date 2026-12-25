@@ -3,6 +3,7 @@
 
 use std::{
     collections::BTreeMap,
+    fmt::Write,
     net::Ipv4Addr,
     sync::{Arc, Mutex},
 };
@@ -10,6 +11,7 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use axum::{Router, extract::State, http::StatusCode};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use mail_parser::{MessageParser, MessagePart};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::{TcpListener, TcpStream},
@@ -42,6 +44,8 @@ struct Kept {
     /// What was asked of the address that leaves a list.
     left: Vec<String>,
     hangs_up: bool,
+    /// Addresses besides its own that it lets the account send from.
+    others: Vec<String>,
 }
 
 impl Kept {
@@ -160,6 +164,11 @@ impl FakeMail {
     /// From now on it takes a message and hangs up without a word.
     pub fn hangs_up_after_taking(&self) {
         locked(&self.kept).hangs_up = true;
+    }
+
+    /// Lets the account send from this address too.
+    pub fn allows(&self, address: &str) {
+        locked(&self.kept).others.push(address.to_owned());
     }
 
     /// The requests to leave a list.
@@ -360,28 +369,117 @@ fn search(folder: &[Stored], words: &[&str], literals: &[String]) -> String {
     format!("* SEARCH{uids}")
 }
 
-/// The headers alone, or the whole message, as the command asks.
+/// How `BODYSTRUCTURE` tells a piece and those inside it.
+fn structure(part: MessagePart<'_>) -> String {
+    let kind = part.content_type();
+    let sub = kind.and_then(|kind| kind.subtype()).unwrap_or("plain");
+    if part.is_multipart() {
+        let children: String = part.children().map(structure).collect();
+        return format!("({children} \"{sub}\")");
+    }
+    let main = kind.map_or("text", |kind| kind.ctype());
+    let quoted = |text: &str| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""));
+    let pairs = |name: &str, value: Option<&str>| {
+        value.map_or("NIL".to_owned(), |value| {
+            format!("(\"{name}\" {})", quoted(value))
+        })
+    };
+    let named = pairs("name", kind.and_then(|kind| kind.attribute("name")));
+    let id = part.content_id().map_or("NIL".to_owned(), quoted);
+    let encoding = part.content_transfer_encoding().unwrap_or("7BIT");
+    let size = part.raw_body().len();
+    let lines = if main.eq_ignore_ascii_case("text") {
+        " 1"
+    } else {
+        ""
+    };
+    let disposition = part.content_disposition().map_or("NIL".to_owned(), |one| {
+        let file = pairs("filename", one.attribute("filename"));
+        format!("(\"{}\" {file})", one.ctype())
+    });
+    format!(
+        "(\"{main}\" \"{sub}\" {named} {id} NIL \"{encoding}\" {size}{lines} NIL {disposition})"
+    )
+}
+
+/// The bytes of a section of a message, as a server numbers its pieces.
+fn section(text: &str, section: &str) -> Option<Vec<u8>> {
+    let whole = text.as_bytes();
+    let parsed = MessageParser::new().parse(whole)?;
+    let (path, mime) = match section.strip_suffix(".MIME") {
+        Some(path) => (path, true),
+        None => (section, false),
+    };
+    let mut part = parsed.root_part();
+    match path {
+        "" => return Some(whole.to_vec()),
+        "HEADER" => {
+            let body = usize::try_from(part.offset_body()).ok()?;
+            return whole.get(..body).map(<[u8]>::to_vec);
+        }
+        path => {
+            for number in path.split('.') {
+                let number: usize = number.parse().ok()?;
+                part = part.children().nth(number.checked_sub(1)?)?;
+            }
+        }
+    }
+    let at = |offset: u32| usize::try_from(offset).ok();
+    let (from, to) = match mime {
+        true => (part.offset_header(), part.offset_body()),
+        false => (part.offset_body(), part.offset_end()),
+    };
+    whole.get(at(from)?..at(to)?).map(<[u8]>::to_vec)
+}
+
+/// `BODY.PEEK[section]<from.most>` for each asked, as literals.
+fn pieces(text: &str, words: &[&str]) -> Option<String> {
+    let mut told = String::new();
+    for word in words {
+        let Some(asked) = word.trim_start_matches('(').strip_prefix("BODY.PEEK[") else {
+            continue;
+        };
+        let (name, range) = asked.split_once("]<")?;
+        let (from, most) = range.trim_end_matches([')', '>']).split_once('.')?;
+        let (from, most): (usize, usize) = (from.parse().ok()?, most.parse().ok()?);
+        let all = section(text, name)?;
+        let some = all.get(from.min(all.len())..all.len().min(from.saturating_add(most)))?;
+        let some = String::from_utf8_lossy(some);
+        // Writing to a string never fails.
+        let _ = write!(told, " BODY[{name}]<{from}> {{{}}}\r\n{some}", some.len());
+    }
+    Some(told)
+}
+
+/// The headers alone, how the message is made, or pieces of it, as the command asks.
 fn fetch(folder: &[Stored], words: &[&str]) -> Option<Vec<String>> {
     let uids = numbers(words.get(2)?);
     let only_headers = words.iter().any(|word| word.contains("HEADER.FIELDS"));
+    let made = words.iter().any(|word| word.contains("BODYSTRUCTURE"));
     let lines = folder
         .iter()
         .filter(|one| uids.contains(&one.uid))
         .map(|one| {
-            let body = if only_headers {
-                let head = one.text.split("\r\n\r\n").next().unwrap_or_default();
-                format!("{head}\r\n\r\n")
-            } else {
-                one.text.clone()
-            };
+            if made {
+                let parsed = MessageParser::new().parse(one.text.as_bytes())?;
+                let told = structure(parsed.root_part());
+                return Some(format!("* 1 FETCH (UID {} BODYSTRUCTURE {told})", one.uid));
+            }
+            if !only_headers {
+                let told = pieces(&one.text, words)?;
+                let flags = if one.seen { "\\Seen" } else { "" };
+                return Some(format!("* 1 FETCH (UID {} FLAGS ({flags}){told})", one.uid));
+            }
+            let head = one.text.split("\r\n\r\n").next().unwrap_or_default();
+            let body = format!("{head}\r\n\r\n");
             let flags = if one.seen { "\\Seen" } else { "" };
-            format!(
+            Some(format!(
                 "* 1 FETCH (UID {} FLAGS ({flags}) BODY[] {{{}}}\r\n{body})",
                 one.uid,
                 body.len()
-            )
+            ))
         })
-        .collect();
+        .collect::<Option<_>>()?;
     Some(lines)
 }
 
@@ -399,6 +497,17 @@ async fn smtp(lines: &mut Lines, kept: &Mutex<Kept>) -> Result<()> {
             } else {
                 "535 refused"
             }
+        } else if let Some(address) = line.strip_prefix("MAIL FROM:<") {
+            let address = address.split('>').next().unwrap_or_default();
+            let kept = locked(kept);
+            if address == USER || kept.others.iter().any(|one| one == address) {
+                "250 ok"
+            } else {
+                "553 not yours"
+            }
+        } else if line == "RSET" {
+            to.clear();
+            "250 ok"
         } else if let Some(address) = line.strip_prefix("RCPT TO:<") {
             to.push(address.trim_end_matches('>').to_owned());
             "250 ok"

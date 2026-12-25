@@ -109,6 +109,9 @@ const LEFT_HERE: &str = "
     -- A notice decided and not yet sent is this program's to send: there too, it would come
     -- twice, or late.
     UPDATE items SET telling = NULL;
+    -- A send that waits is this program's too, and so is what its bots sent in the last hour.
+    UPDATE mail_drafts SET send_at = NULL, leaving = 0;
+    DELETE FROM mail_bot_sends;
     -- The same of what happened and set an automation off a moment ago.
     DELETE FROM automation_runs WHERE state = 'pending';
     -- Waits and returns go, and happen there once. The times of files change when they are
@@ -379,11 +382,13 @@ mod tests {
         "whatsapp.nonce",
     ];
     /// Named like them, and nothing to hide.
-    const GOES: [&str; 6] = [
+    const GOES: [&str; 7] = [
         // The person's own photo behind their menu.
         "background_photos.photo",
         // The picture of a site, as anyone finds it there.
         "connectors.icon",
+        // The files put with a draft of an e-mail, which go wherever it does.
+        "mail_draft_files.content",
         // A hash of the pairs the tidying last compared.
         "memory_tidying.compared",
         // The photo of a person, which goes wherever they do.

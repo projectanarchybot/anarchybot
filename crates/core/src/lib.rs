@@ -237,7 +237,8 @@ pub use listening::{ListenKind, Listened, ListenedGroup};
 pub use live_pages::Visit;
 pub use long::Offer;
 pub use mail::{
-    Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
+    Contact, DraftInput, MailAccountSummary, MailFile, MailHead, MailList, MailMessage,
+    NewMailAccount,
 };
 pub use models::{Models, Offers};
 pub use notices::{BotStatus, Most, NoticeStatus, WhatsappStatus};
@@ -328,6 +329,8 @@ pub struct Settings {
     pub approval_wait: Duration,
     /// How long a request can be answered.
     pub approval_lifetime: Duration,
+    /// How long an e-mail that was sent waits, so that it can still be stopped.
+    pub mail_hold: Duration,
     /// How long a sign-in code sent by e-mail is waited for before the person is called.
     pub code_wait: Duration,
     /// How long a phone has to say that it did what it was asked about its alarms.
@@ -418,6 +421,7 @@ impl Settings {
             data,
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
+            mail_hold: Duration::from_secs(10),
             code_wait: Duration::from_secs(2 * 60),
             alarm_wait: Duration::from_secs(30),
             sign_in_lasts: Duration::from_secs(10 * 60),
@@ -648,7 +652,11 @@ impl Core {
             calls: calls::Calls::default(),
             driving: driving::Driving::default(),
             call_times: settings.call_times,
-            mail: mail::Mail::new(settings.public_only, fetcher.without_redirects()),
+            mail: mail::Mail::new(
+                settings.mail_hold,
+                settings.public_only,
+                fetcher.without_redirects(),
+            ),
             calendars: calendar::Calendars::new(fetcher),
             google: google::Google::new(settings.google),
             vaults: outside_vaults::OutsideVaults::new(
@@ -746,6 +754,7 @@ impl Core {
         // What a stop in the middle left to be deleted.
         inner.delete_later();
         inner.keep_to(inner.store.pace().await?);
+        inner.resume_held_mail().await?;
         let watched = inner.events.subscribe();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
         inner.spawn(history::index_older(Arc::clone(&inner)));

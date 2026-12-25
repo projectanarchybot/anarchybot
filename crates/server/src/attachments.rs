@@ -75,7 +75,7 @@ pub(crate) async fn keep_skill_file(
 }
 
 /// Receives a file that comes by itself and keeps it as `keep` says, telling what was made.
-async fn keep_sent<T: Serialize, F: Future<Output = Result<T, CoreError>>>(
+pub(crate) async fn keep_sent<T: Serialize, F: Future<Output = Result<T, CoreError>>>(
     app: &App,
     headers: &HeaderMap,
     body: Body,
@@ -371,6 +371,27 @@ pub(crate) async fn transcript(
     (headers, Body::from_stream(pieces)).into_response()
 }
 
+/// What a file of the person is answered with: nothing in it runs, and only our page shows it.
+pub(crate) fn kept_headers(
+    content: &'static str,
+    disposition: HeaderValue,
+    length: u64,
+) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content));
+    headers.insert(header::CONTENT_DISPOSITION, disposition);
+    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(NOTHING_RUNS),
+    );
+    headers.insert(
+        header::HeaderName::from_static("cross-origin-resource-policy"),
+        HeaderValue::from_static("same-origin"),
+    );
+    headers
+}
+
 async fn serve(
     (name, extension): (&str, &str),
     (kind, bytes): (AttachmentKind, i64),
@@ -399,18 +420,7 @@ async fn serve(
     if first > 0 && file.seek(io::SeekFrom::Start(first)).await.is_err() {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
-    let mut headers = HeaderMap::new();
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content));
-    headers.insert(header::CONTENT_DISPOSITION, disposition);
-    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(length));
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(NOTHING_RUNS),
-    );
-    headers.insert(
-        header::HeaderName::from_static("cross-origin-resource-policy"),
-        HeaderValue::from_static("same-origin"),
-    );
+    let mut headers = kept_headers(content, disposition, length);
     if video.is_some() {
         headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     }
@@ -479,7 +489,7 @@ pub(crate) fn refuse(error: &CoreError) -> Response {
     status.into_response()
 }
 
-fn image_type(extension: &str) -> &'static str {
+pub(crate) fn image_type(extension: &str) -> &'static str {
     match extension {
         "png" => "image/png",
         "jpg" => "image/jpeg",
@@ -490,7 +500,7 @@ fn image_type(extension: &str) -> &'static str {
 }
 
 /// Whether it is shown or kept, and under what name.
-fn content_disposition(how: &str, name: &str) -> HeaderValue {
+pub(crate) fn content_disposition(how: &str, name: &str) -> HeaderValue {
     let disposition = format!("{how}; filename*=UTF-8''{}", encoded(name));
     // Only letters, digits and `%` can be in the name, so the value is always valid.
     HeaderValue::from_str(&disposition).unwrap_or_else(|_| HeaderValue::from_static("attachment"))

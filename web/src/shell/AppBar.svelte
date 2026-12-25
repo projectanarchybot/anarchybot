@@ -14,6 +14,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Logo from '../ui/Logo.svelte'
+  import NewDot from '../ui/NewDot.svelte'
   import AppItem from './AppItem.svelte'
   import { myFace } from './parts'
 
@@ -21,6 +22,8 @@
   const shown = $derived(shownApps(app.advanced, app.bar, app.linked))
   const current = $derived(marked(app.route.page, shown.map((one) => one.key)))
   const me = $derived(app.myName || t.owner)
+  /** E-mail, or the way to it when it is not in view. */
+  const mailEntry = $derived(marked('email', shown.map((one) => one.key)))
   /** More apps than a common screen has room for at the full size. */
   const tight = $derived(shown.length > 8)
 </script>
@@ -53,6 +56,7 @@
         {#if one.key === 'inicio' && app.requestsWaiting > 0}
           <span class="absolute top-1 right-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-soft px-1 text-12 font-semibold text-orange-ink">{app.requestsWaiting}</span>
         {/if}
+        {#if one.key === mailEntry && app.newMail}<NewDot />{/if}
       </AppItem>
     {/each}
   </ul>

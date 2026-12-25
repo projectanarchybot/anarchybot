@@ -7,6 +7,7 @@ import {
   type Me,
   type DiffLine,
   LARGEST_FILE,
+  type MailDraft,
   type Message,
   type NewMessage,
   type Sign,
@@ -172,6 +173,11 @@ export class LiveServer implements Connection {
 
   keepSkillFile(file: File): Promise<SkillFile> {
     return this.#posted(`/skill-files?${new URLSearchParams({ name: file.name })}`, file)
+  }
+
+  async attachToMail(draft: string, file: File): Promise<MailDraft> {
+    if (file.size > this.#largest) throw new Refusal('tooBig')
+    return this.#posted(`/mail-files?${new URLSearchParams({ draft, name: file.name })}`, file)
   }
 
   /** Says again what a page that was left had waiting, after the files it waited for. */

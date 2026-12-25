@@ -477,6 +477,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::MailDrafts
         | Command::MailList { .. }
         | Command::MailMessage { .. }
+        | Command::MailSeen
+        | Command::UnsendMail { .. }
+        | Command::SaveMailIdentity { .. }
+        | Command::AttachMailFile { .. }
+        | Command::RemoveMailDraftFile { .. }
+        | Command::KeepMailFile { .. }
         | Command::Memory
         | Command::MemoryFindings
         | Command::Money { .. }
@@ -787,6 +793,11 @@ mod tests {
         "mailMessage",
         "removeMailDraft",
         "sendMailDraft",
+        "unsendMail",
+        "saveMailIdentity",
+        "attachMailFile",
+        "removeMailDraftFile",
+        "keepMailFile",
         "unsubscribeMail",
         "stopAwaitingMail",
         "answerProposal",

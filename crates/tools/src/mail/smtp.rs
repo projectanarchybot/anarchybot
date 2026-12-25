@@ -37,8 +37,16 @@ async fn greeted(lines: &mut Lines) -> Result<String, MailError> {
     Ok(said.to_ascii_uppercase())
 }
 
-/// Signs in and, with an envelope (who it is from, who it goes to and the message, with lines
-/// that end in CRLF), sends it.
+/// Who a message is from and goes to, and the message, with lines that end in CRLF. Without a
+/// message the server is only asked whether it takes these addresses.
+#[derive(Debug, Clone, Copy)]
+pub struct Envelope<'a> {
+    pub from: &'a str,
+    pub to: &'a [String],
+    pub message: Option<&'a str>,
+}
+
+/// Signs in and, with an envelope, sends it or asks about it.
 ///
 /// # Errors
 ///
@@ -48,7 +56,7 @@ pub async fn submit(
     at: &Endpoint,
     public_only: bool,
     sign_in: &dyn SignIn,
-    envelope: Option<(&str, &[String], &str)>,
+    envelope: Option<Envelope<'_>>,
 ) -> Result<(), MailError> {
     let mut lines = Lines::connect(at, public_only).await?;
     if reply(&mut lines).await?.0 != 220 {
@@ -68,7 +76,7 @@ pub async fn submit(
         let wanted = if index + 1 < answers.len() { 3 } else { 2 };
         command(&mut lines, answer, wanted).await?;
     }
-    if let Some((from, to, message)) = envelope {
+    if let Some(Envelope { from, to, message }) = envelope {
         // Checked before it gets here; a line break would be another command.
         let broken = |address: &str| address.contains(['\r', '\n', '<', '>']);
         if broken(from) || to.iter().any(|one| broken(one)) {
@@ -78,6 +86,11 @@ pub async fn submit(
         for one in to {
             command(&mut lines, &format!("RCPT TO:<{one}>"), 2).await?;
         }
+        let Some(message) = message else {
+            command(&mut lines, "RSET", 2).await?;
+            let _ = lines.send(b"QUIT\r\n").await;
+            return Ok(());
+        };
         command(&mut lines, "DATA", 3).await?;
         // A line with only a dot ends the message, so those that begin with one get another.
         let stuffed = message.replace("\r\n.", "\r\n..");

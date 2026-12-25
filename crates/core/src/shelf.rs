@@ -210,6 +210,21 @@ impl Core {
         Ok(Opened { kept, path })
     }
 
+    /// The name and all the bytes of a file, to go with something else.
+    pub(crate) async fn shelf_bytes(
+        &self,
+        person: &PersonId,
+        sight: Sight,
+        id: FileId,
+    ) -> Result<(String, Vec<u8>), CoreError> {
+        let opened = self.file_of(person, sight, id).await?;
+        if tokio::fs::metadata(&opened.path).await?.len() > self.largest_file().await? {
+            return Err(CoreError::TooBig);
+        }
+        let bytes = tokio::fs::read(&opened.path).await?;
+        Ok((opened.kept.name, bytes))
+    }
+
     /// A text file as it is now.
     ///
     /// # Errors
