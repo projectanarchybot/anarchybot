@@ -122,32 +122,46 @@ def texts_in(folder):
     ]
 
 
-def linked(target):
-    """The names and versions that are built into the programs for this system."""
-    told = subprocess.run(
-        ["cargo", "tree", "--locked", "--target", target, "--features", FEATURES,
-         "--edges", "normal", "--prefix", "none", "--format", "{p}",
-         *[word for program in sorted(PROGRAMS) for word in ("--package", program)]],
-        check=True, stdout=subprocess.PIPE, encoding="utf-8",
-    )
-    lines = (line.split() for line in told.stdout.splitlines())
-    return {(words[0], words[1].removeprefix("v")) for words in lines if words}
-
-
 def crates():
     """What the programs are linked with on each system, without what only builds or tests them."""
-    # `cargo tree` resolves each system alone. `cargo metadata` adds to one what only another asks
-    # for, and so names what is not built at all.
-    shipped = set().union(*map(linked, TARGETS))
-    told = subprocess.run(
-        ["cargo", "metadata", "--locked", "--format-version", "1"],
-        check=True, stdout=subprocess.PIPE,
-    )
-    found = (
-        package for package in json.loads(told.stdout)["packages"]
-        if package["source"] and (package["name"], package["version"]) in shipped
-    )
-    return sorted(found, key=lambda package: (package["name"], package["version"]))
+    found = {}
+    for target in TARGETS:
+        told = subprocess.run(
+            ["cargo", "metadata", "--locked", "--format-version", "1",
+             "--filter-platform", target, "--features", FEATURES],
+            check=True, stdout=subprocess.PIPE,
+        )
+        told = json.loads(told.stdout)
+        packages = {package["id"]: package for package in told["packages"]}
+        nodes = {node["id"]: node for node in told["resolve"]["nodes"]}
+        ahead = [key for key, package in packages.items() if package["name"] in PROGRAMS]
+        seen = set()
+        while ahead:
+            key = ahead.pop()
+            if key in seen:
+                continue
+            seen.add(key)
+            ahead += [
+                dep["pkg"] for dep in nodes[key]["deps"]
+                if any(kind["kind"] is None for kind in dep["dep_kinds"])
+            ]
+        found |= {key: packages[key] for key in seen if packages[key]["source"]}
+    return sorted(found.values(), key=lambda package: (package["name"], package["version"]))
+
+
+def built():
+    """The names and versions that are compiled into the programs for some system."""
+    packages = [word for program in sorted(PROGRAMS) for word in ("--package", program)]
+    found = set()
+    for target in TARGETS:
+        told = subprocess.run(
+            ["cargo", "tree", "--locked", "--target", target, "--features", FEATURES,
+             "--edges", "normal", "--prefix", "none", "--format", "{p}", *packages],
+            check=True, stdout=subprocess.PIPE, encoding="utf-8",
+        )
+        lines = (line.split() for line in told.stdout.splitlines())
+        found |= {(words[0], words[1].removeprefix("v")) for words in lines if words}
+    return found
 
 
 def fetched(address):
@@ -182,6 +196,10 @@ def main():
         if not texts:
             # Published without the text of the licence it names.
             if not all("Apache-2.0" in part for part in choices(package["license"])):
+                # `cargo metadata` gives a crate what only another system asks of it, and so
+                # names some that are never built.
+                if (package["name"], package["version"]) not in built():
+                    continue
                 sys.exit(f"{name}: published without the text of its licence")
             texts = [apache]
         for text in texts:

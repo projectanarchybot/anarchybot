@@ -67,7 +67,7 @@ impl Hold for Held {
 fn of_system() -> Command {
     let mut command = Command::new("systemd-inhibit");
     command.args(["--what=sleep", "--mode=block", "--who=anarchy-bot"]);
-    command.arg(format!("--why={WHY}")).arg("--no-ask-password");
+    command.arg(format!("--why={WHY}"));
     command
 }
 

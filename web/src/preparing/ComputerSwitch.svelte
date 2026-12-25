@@ -24,13 +24,18 @@
     if (done) turning = undefined
   }
 
-  /** The switch only moves once it is done: turning it on waits for the code. */
-  function press(event: MouseEvent) {
-    event.preventDefault()
+  /** Turning it on waits for the code; the switch ends where the server says. */
+  function press(event: MouseEvent & { currentTarget: HTMLInputElement }) {
+    const input = event.currentTarget
     const on = !checked
     asking.failure = undefined
-    if (on || upkeep.needsCode) turning = on
-    else void turn(false)
+    if (on || upkeep.needsCode) {
+      event.preventDefault()
+      turning = on
+    } else {
+      // Not undone after all: an answer that comes before the click is over would be lost.
+      void turn(false).then(() => (input.checked = checked))
+    }
   }
 </script>
 
