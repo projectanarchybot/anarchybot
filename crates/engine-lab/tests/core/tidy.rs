@@ -91,9 +91,9 @@ async fn a_rule_is_tried_applied_once_and_never_erases() -> Result<()> {
 #[tokio::test]
 async fn a_star_is_kept_by_the_server_of_the_mail() -> Result<()> {
     let (team, _, server) = linked(Engine::Claude).await?;
-    let owner = PersonId::owner;
     server.arrives(&school(1));
     server.arrives(&school(2));
+    let owner = PersonId::owner;
     let list = team.core.mail_list(owner(), None, false, false).await?;
     let first = list.messages.first().context("nothing")?;
 

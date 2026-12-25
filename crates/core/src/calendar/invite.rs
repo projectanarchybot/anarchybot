@@ -223,7 +223,7 @@ impl Core {
             calendar: Some(ics),
         };
         inner
-            .hand_over(&account, &letter, &[])
+            .send_letter(&account, &letter, &[])
             .await
             .map_err(|(_, error)| error)?;
         Ok(())
