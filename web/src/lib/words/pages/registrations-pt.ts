@@ -68,7 +68,6 @@ export default {
     token: 'Token de acesso',
     password: 'Senha mestra',
   },
-  save: 'Salvar o cadastro',
   done: (shown: string) => `Cadastro feito: ${shown}`,
   holds: (items: string) => (items === '1' ? '1 item no cofre' : `${items} itens no cofre`),
   forget: 'Apagar o cadastro',

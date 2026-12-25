@@ -64,7 +64,6 @@ const words: RegistrationWords = {
     token: 'Access token',
     password: 'Master password',
   },
-  save: 'Save the registration',
   done: (shown: string) => `Registered: ${shown}`,
   holds: (items: string) => (items === '1' ? '1 item in the vault' : `${items} items in the vault`),
   forget: 'Delete the registration',

@@ -55,7 +55,7 @@ export class Registering {
   /** What the button at the foot of the dialog does, when there is something to keep. */
   get action(): { label: string; run: () => void } | undefined {
     if (!this.words || !this.may) return
-    if (!this.registered) return { label: this.words.save, run: () => void this.#register() }
+    if (!this.registered) return { label: t.form.save, run: () => void this.#register() }
     if (this.vault && this.#changed) return { label: t.form.save, run: () => void this.#giveBots() }
   }
 
