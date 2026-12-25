@@ -47,7 +47,7 @@ async fn shop() -> Result<Shop> {
     })
 }
 
-fn changer(person: &PersonId) -> Changer<'_> {
+pub(super) fn changer(person: &PersonId) -> Changer<'_> {
     Changer {
         person,
         runs_house: *person == PersonId::owner(),

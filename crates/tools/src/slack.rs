@@ -345,7 +345,7 @@ impl SlackLine {
                 .map_err(|_| ChatError::Unreachable)??;
             let envelope: Value = serde_json::from_str(&said).map_err(|_| ChatError::Failed)?;
             if envelope["type"] == "disconnect" {
-                return Err(ChatError::Unreachable);
+                return Err(ChatError::Reopen);
             }
             let Some(id) = envelope["envelope_id"].as_str() else {
                 continue;

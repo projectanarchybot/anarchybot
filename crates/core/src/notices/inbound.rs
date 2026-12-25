@@ -137,8 +137,7 @@ pub(crate) async fn listen_line(inner: Arc<Inner>, way: NoticeWay) {
             }
             Err(error) => error,
         };
-        // A service closes its lines now and then, and that is no fault of anyone.
-        if failed != ChatError::Closed {
+        if failed != ChatError::Reopen {
             inner.way_fails(way, Some(failed));
         }
         tokio::select! {

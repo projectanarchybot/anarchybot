@@ -35,6 +35,9 @@ pub enum ChatError {
     /// Free text is only taken for a while after the person wrote.
     #[error("the service only takes a ready message now")]
     Closed,
+    /// It closed the line it keeps open, for another to be opened: no fault of anyone.
+    #[error("the service asks to open the line again")]
+    Reopen,
     #[error("the service does not take this kind of file")]
     Unsupported,
     #[error("the service did not do it")]

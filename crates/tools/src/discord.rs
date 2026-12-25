@@ -363,7 +363,7 @@ impl DiscordLine {
                 Some(11) => self.answered = true,
                 Some(1) => self.beat().await?,
                 // Reconnect, or the session is not good anymore.
-                Some(7 | 9) => return Err(ChatError::Unreachable),
+                Some(7 | 9) => return Err(ChatError::Reopen),
                 Some(0) => {
                     let heard = match said["t"].as_str() {
                         Some("MESSAGE_CREATE") => written(&said["d"], &self.me),
