@@ -58,16 +58,23 @@ final class FlowsTests: XCTestCase {
     func testBMeasures() throws {
         continueAfterFailure = false
         let (port, code) = try server()
+        let (other, talk) = try another(port: port, code: code)
+        try finished(within: 6 * patience) {
+            await other.open(talk)
+            for number in 1...15 { await other.send(talk, "echo \(number)\numa linha\noutra linha") }
+            try await Self.said("15", in: talk, of: other)
+            await other.stop()
+        }
         start()
         write("http://127.0.0.1:\(port)", in: "address")
         write(code, in: "code")
         tap(element("enter"))
         tap(tab("conversas"))
         tap(contact("Nina"))
-        for number in 1...15 {
-            say("echo \(number)\numa linha\noutra linha")
-        }
-        seen(element("send"))
+        // Said in a conversation that is longer than the screen, with the keyboard over it.
+        say("echo fim\numa linha\noutra linha")
+        seen(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'fim'")).firstMatch)
+        picture("conversa-comprida")
         let list = element("messages")
         let metrics: [any XCTMetric] = [
             XCTCPUMetric(application: app), XCTMemoryMetric(application: app),
@@ -163,6 +170,8 @@ final class FlowsTests: XCTestCase {
         ) { issue in
             let element = issue.element
             if let element, element.elementType == .other, element.frame.minY >= keys { return true }
+            // An address is read as it is written.
+            if element?.label == "http://127.0.0.1:\(wallPort)" { return true }
             let place = element.map { "\($0.elementType.rawValue) \"\($0.label)\" \($0.frame)" } ?? "?"
             self.nameless.append("\(screen): \(issue.compactDescription) \(place)")
             return true
@@ -321,16 +330,7 @@ final class FlowsTests: XCTestCase {
         let allow = system.buttons["Allow"]
         if allow.waitForExistence(timeout: 10) { allow.tap() }
 
-        let (other, talk) = try finished {
-            let door = Door(device: "anarchy-ios (iPhone; test)")
-            guard case .good(let place) = address(of: "http://127.0.0.1:\(port)"),
-                case .entered(let server) = await door.enter(place, code: code)
-            else { throw DidNotEnter() }
-            let other = await Session(door: door, server: server, store: Memory(), zone: "America/Sao_Paulo")
-            await other.start()
-            return (other, try await Self.firstConversation(of: other))
-        }
-
+        let (other, talk) = try another(port: port, code: code)
         XCUIDevice.shared.press(.home)
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
         try finished { await other.send(talk, "use bash make") }
@@ -347,10 +347,25 @@ final class FlowsTests: XCTestCase {
         app.activate()
     }
 
+    /// Another device of the person, already in, and the conversation the walk began.
+    private func another(port: UInt16, code: String) throws -> (Session, String) {
+        try finished {
+            let door = Door(device: "anarchy-ios (iPhone; test)")
+            guard case .good(let place) = address(of: "http://127.0.0.1:\(port)"),
+                case .entered(let server) = await door.enter(place, code: code)
+            else { throw DidNotEnter() }
+            let other = await Session(door: door, server: server, store: Memory(), zone: "America/Sao_Paulo")
+            await other.start()
+            return (other, try await Self.firstConversation(of: other))
+        }
+    }
+
     /// Waits here for what another device does, without making the whole test async. The other device works away
     /// from the main thread, which stands still meanwhile.
     @discardableResult
-    private func finished<Value: Sendable>(_ work: @escaping @Sendable () async throws -> Value) throws -> Value {
+    private func finished<Value: Sendable>(
+        within time: TimeInterval = patience, _ work: @escaping @Sendable () async throws -> Value
+    ) throws -> Value {
         let outcome = Outcome<Value>()
         let done = expectation(description: "the other device")
         Task.detached {
@@ -359,13 +374,21 @@ final class FlowsTests: XCTestCase {
             outcome.value.withLock { $0 = result }
             done.fulfill()
         }
-        wait(for: [done], timeout: patience)
+        wait(for: [done], timeout: time)
         return try XCTUnwrap(outcome.value.withLock { $0 }).get()
     }
 
     private nonisolated static func firstConversation(of session: Session) async throws -> String {
         for await state in await session.states() {
             if state.link == .online, let first = state.workspace?.conversations.first { return first.id }
+        }
+        throw CancellationError()
+    }
+
+    private nonisolated static func said(_ start: String, in talk: String, of session: Session) async throws {
+        for await state in await session.states() {
+            let last = state.conversations[talk]?.messages.last
+            if let last, last.agentId != nil, !last.open, last.text.hasPrefix(start) { return }
         }
         throw CancellationError()
     }

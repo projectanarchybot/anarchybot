@@ -162,6 +162,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 75
         run: |
+          nohup ios/ci/standstill "$RUNNER_TEMP/standstill" > /dev/null 2>&1 < /dev/null &
           xcodebuild test-without-building -project ios/Anarchy.xcodeproj -scheme Anarchy -destination "id=$DEVICE" \
             -derivedDataPath "$RUNNER_TEMP/derived" -resultBundlePath "$RUNNER_TEMP/result.xcresult" \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
@@ -192,7 +193,9 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: pictures
-          path: ${{ runner.temp }}/pictures
+          path: |
+            ${{ runner.temp }}/pictures
+            ${{ runner.temp }}/standstill
           if-no-files-found: ignore
           retention-days: 7
 

@@ -4,14 +4,23 @@ import AnarchyShared
 import SwiftUI
 
 private let end = "end"
+private let gap: CGFloat = 16
 
-/// What makes the end of a conversation another height all at once: a request in place of a step, a pill that goes.
-private struct Ending: Equatable {
-    let message: String?
-    let open: Bool
-    let approval: String?
-    let answer: String?
-    let states: [String]
+/// Where the reading is. It is another only when the list or its room changes size, or when an end of the list comes
+/// into sight or leaves it.
+private struct Reading: Equatable {
+    let height: CGFloat
+    let room: CGFloat
+    let atTop: Bool
+    let atEnd: Bool
+
+    init(_ list: GeometryProxy) {
+        let place = list.frame(in: .scrollView)
+        height = place.height
+        room = list.bounds(of: .scrollView)?.height ?? 0
+        atTop = place.minY > -gap
+        atEnd = place.maxY < room + gap
+    }
 }
 
 struct Chat: View {
@@ -26,8 +35,6 @@ struct Chat: View {
     @State var listing = false
     /// The first message before older ones were asked for, to stay where one was reading.
     @State var oldest: String?
-    /// Whether the reading is at the end, which is then followed.
-    @State var atEnd = true
 
     private var conversation: Conversation? { id.flatMap { graph.team.conversations[$0] } }
 
@@ -58,7 +65,7 @@ struct Chat: View {
                 }
                 .padding(.horizontal, 16)
             }
-            messages(team, activities: activities)
+            messages(team)
             foot(team, activities: activities, working: working)
         }
         // What the server does not give without being asked, and who is looking.
@@ -82,16 +89,14 @@ struct Chat: View {
         return names.isEmpty ? words.newConversation : names
     }
 
-    private func messages(_ team: TeamState, activities: [Activity]) -> some View {
+    private func messages(_ team: TeamState) -> some View {
         let shown = id.map { team.messages(of: $0) } ?? []
         let own = shown.last { $0.agentId == nil }?.id
-        let last = shown.last
-        let ending = Ending(
-            message: last?.id, open: last?.open == true, approval: last?.approval?.id, answer: last?.approval?.answer,
-            states: activities.map(\.state))
         return ScrollViewReader { scroll in
             ScrollView {
-                LazyVStack(spacing: 16) {
+                // Not a lazy one: that guesses the height of what it has not drawn, which left a request out of
+                // sight and once kept the app busy for good. A page has few messages.
+                VStack(spacing: gap) {
                     ForEach(shown) { message in
                         MessageRow(
                             graph: graph, message: message, agent: message.agentId.map { team.agent($0) },
@@ -101,26 +106,24 @@ struct Chat: View {
                             writer: message.agentId == nil ? team.otherPerson(message.by) : nil
                         )
                         .id(message.id)
-                        .onAppear { older(before: message.id, in: shown) }
                     }
                     Color.clear.frame(height: 1).id(end)
-                        .onAppear { atEnd = true }
-                        .onDisappear { atEnd = false }
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 16)
+                .padding(.top, gap)
+                .onGeometryChange(for: Reading.self, of: { Reading($0) }) { before, now in
+                    // Who reads the end goes on reading it, whatever grew or shrank.
+                    if before.atEnd && (before.height, before.room) != (now.height, now.room) {
+                        scroll.scrollTo(end, anchor: .bottom)
+                    }
+                    if now.atTop && (!before.atTop || now.atEnd) { older(than: shown.first?.id) }
+                }
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("messages")
             // One's own message is followed to the end, wherever the reading was.
             .onChange(of: own) { scroll.scrollTo(end, anchor: .bottom) }
-            // The list guesses the height of what it has not drawn yet, and stays past the end when that gets shorter:
-            // a request was left out of sight. It is brought back once the new height is known.
-            .onChange(of: ending) {
-                guard atEnd else { return }
-                Task { scroll.scrollTo(end, anchor: .bottom) }
-            }
             .onChange(of: shown.first?.id) {
                 if let oldest { scroll.scrollTo(oldest, anchor: .top) }
                 oldest = nil
@@ -128,8 +131,8 @@ struct Chat: View {
         }
     }
 
-    private func older(before messageId: String, in shown: [Message]) {
-        guard let id, conversation?.hasOlder == true, messageId == shown.first?.id, oldest != messageId else { return }
+    private func older(than messageId: String?) {
+        guard let id, let messageId, conversation?.hasOlder == true, oldest != messageId else { return }
         oldest = messageId
         graph.tell { $0.loadOlder(id) }
     }
