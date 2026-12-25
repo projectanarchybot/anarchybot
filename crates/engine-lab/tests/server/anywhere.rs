@@ -699,7 +699,7 @@ async fn records_that_cannot_be_read_are_said_quietly() -> Result<()> {
 #[tokio::test]
 async fn someone_at_the_door_is_told_to_the_phone_of_the_owner() -> Result<()> {
     let world = World::new().await?;
-    let (fake, running, mut owner, name) = world.joined_with_a_phone().await?;
+    let (fake, running, _owner, name) = world.joined_with_a_phone().await?;
     let browser = world.browser(&name).await?;
 
     let held = browser.arrives(&world).await?;
