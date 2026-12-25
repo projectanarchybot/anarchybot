@@ -34,11 +34,12 @@ const TODAY: Date = date(2026, 12, 23);
 const TIMED_NOTES: i64 = 10_000;
 const SLOWEST: Duration = Duration::from_millis(7);
 const TIMES: usize = 3;
-/// What the first half has to reach, in each of the two people: this share of the right ones among
-/// the first three, fewer of them for the messages said in other words, no more than this many
-/// wrong ones a message and this share of those with nothing to bring that brought something.
+/// What the first half has to reach: this share of the right ones among the first three, no more
+/// than this many wrong ones a message and this share of those with nothing to bring that brought
+/// something. In each of the two people for the first messages; for those said in other words,
+/// which words find far less of, in the two together.
 const RIGHT: f64 = 50.0;
-const RIGHT_BY_MEANING: f64 = 5.0;
+const RIGHT_BY_MEANING: f64 = 15.0;
 const WRONG: f64 = 1.0;
 const NOISY: f64 = 50.0;
 
@@ -150,7 +151,7 @@ impl Halves {
     }
 }
 
-/// The messages there were first, those added to weigh looking by meaning, and all of them.
+/// The first messages, those added to weigh looking by meaning, and all of them.
 #[derive(Default)]
 struct Tally {
     first: Halves,
@@ -380,17 +381,8 @@ pub(crate) async fn run(fake: &Path) -> Result<()> {
                     nina: &nina,
                     keys: keys(&set),
                 };
-                let mut own = Tally::default();
-                // Of the experiment with models alone, taken out with it.
-                let mut dump = std::env::var_os("RECALL_DUMP")
-                    .map(|path| {
-                        std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open(path)
-                    })
-                    .transpose()?;
-                for (at, case) in set.messages.iter().enumerate() {
+                let mut own = Halves::default();
+                for case in &set.messages {
                     today.add(case, &briefed);
                     // With nothing held, so that the looking itself is what is judged.
                     let found = asked.looked(case, "").await?;
@@ -402,17 +394,11 @@ pub(crate) async fn run(fake: &Path) -> Result<()> {
                             case.text, found.keys, case.expected
                         );
                     }
-                    own.add(case, &found);
+                    if !case.by_meaning {
+                        own.add(case, &found);
+                    }
                     with_message.add(case, &found);
                     let mut all = asked.looked(case, &told).await?;
-                    if let Some(dump) = &mut dump {
-                        let line = serde_json::json!({
-                            "set": number, "at": at, "apart": case.apart, "text": case.text,
-                            "before": case.before, "expected": case.expected,
-                            "briefed": briefed.keys, "with": found.keys, "told": all.keys,
-                        });
-                        std::io::Write::write_all(dump, format!("{line}\n").as_bytes())?;
-                    }
                     let new: Vec<String> = briefed
                         .keys
                         .iter()
@@ -422,8 +408,7 @@ pub(crate) async fn run(fake: &Path) -> Result<()> {
                     all.keys.extend(new);
                     in_all.add(case, &all);
                 }
-                own.first.seen.holds_to_the_floors(RIGHT)?;
-                own.by_meaning.seen.holds_to_the_floors(RIGHT_BY_MEANING)?;
+                own.seen.holds_to_the_floors(RIGHT)?;
                 // Only the first of the two: it is the larger.
                 if number == 0 {
                     asked.timed(&database, &set).await?;
@@ -433,6 +418,10 @@ pub(crate) async fn run(fake: &Path) -> Result<()> {
             .await?;
         team.core.shutdown().await;
     }
+    with_message
+        .by_meaning
+        .seen
+        .holds_to_the_floors(RIGHT_BY_MEANING)?;
     today.report("recall: today, only what a conversation begins with");
     with_message.report("recall: with the message (bytes of what goes with it)");
     in_all.report("recall: in all, the beginning too (bytes added to each message)");
