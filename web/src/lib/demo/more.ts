@@ -66,7 +66,7 @@ const conversations: Conversation[] = [
       said('p5', at(13, 4), 'Marcar o dentista'),
     ],
     {
-      activities: [{ agentId: 'nina', state: 'working', since: at(13, 1) }],
+      activities: [{ agentId: 'nina', state: 'working', since: Date.now() - 46_000 }],
       waiting: ['p3', 'p4', 'p5'],
       scheduled: [{ id: 'a1', conversationId: 'pedidos', text: 'lembra a Bia de levar o exame', at: tomorrowAt(8), failed: false }],
     },
