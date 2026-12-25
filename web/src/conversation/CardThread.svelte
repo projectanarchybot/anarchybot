@@ -7,9 +7,10 @@
   import { lazy } from '../lib/lazy'
   import type { Call } from '../lib/protocol'
   import { thread } from '../lib/thread'
+  import Groups from './Groups.svelte'
 
   type Props = { conversation: ConversationView; row: Snippet<[MessageView]> }
-  let { conversation, row }: Props = $props()
+  let { conversation, row: messageRow }: Props = $props()
 
   const recordCard = lazy(() => import('../meetings/RecordCard.svelte'))
 
@@ -19,16 +20,18 @@
   const toggle = (id: string) => (opened.has(id) ? opened.delete(id) : opened.add(id))
 </script>
 
-{#each rows as one (one.card?.id ?? one.message!.id)}
-  {#if !one.card}
-    {@render row(one.message!)}
-  {:else if 'agentId' in one.card}
-    {const call = $derived(one.card as Call)}
-    <CallCard {call} open={opened.has(call.id)} ontoggle={() => toggle(call.id)} />
-  {:else}
-    {const meeting = $derived(one.card as Held)}
-    {#await recordCard() then { default: RecordCard }}
-      <RecordCard {conversation} {meeting} open={opened.has(meeting.id)} ontoggle={() => toggle(meeting.id)} />
-    {/await}
-  {/if}
-{/each}
+<Groups {rows} groupOf={(one) => one.message?.group} keyOf={(one) => one.card?.id ?? one.message!.id}>
+  {#snippet row(one)}
+    {#if !one.card}
+      {@render messageRow(one.message!)}
+    {:else if 'agentId' in one.card}
+      {const call = $derived(one.card as Call)}
+      <CallCard {call} open={opened.has(call.id)} ontoggle={() => toggle(call.id)} />
+    {:else}
+      {const meeting = $derived(one.card as Held)}
+      {#await recordCard() then { default: RecordCard }}
+        <RecordCard {conversation} {meeting} open={opened.has(meeting.id)} ontoggle={() => toggle(meeting.id)} />
+      {/await}
+    {/if}
+  {/snippet}
+</Groups>

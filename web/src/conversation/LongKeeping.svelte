@@ -14,7 +14,7 @@
   // Scrolling up brings them back, as older pages come.
   $effect(() => {
     if (follower.away || conversation.messages.length <= MOST) return
-    const resting = setTimeout(() => conversation.trim(KEPT), REST_MS)
+    const resting = setTimeout(() => conversation.trim(KEPT, true), REST_MS)
     return () => clearTimeout(resting)
   })
 
@@ -24,27 +24,44 @@
    */
   const near: Attachment<HTMLElement> = (marker) => {
     const scroller = marker.closest<HTMLElement>('[data-scroller]')!
-    const messages = scroller.getElementsByTagName('article')
+    const groups = scroller.getElementsByClassName('thread-group') as HTMLCollectionOf<HTMLElement>
     let anchor: HTMLElement | undefined
     let top = 0
 
+    /** How far down the list a message is. Inside a box that can be skipped, it may count from the box. */
+    const topOf = (message: HTMLElement) => {
+      const box = message.parentElement!
+      return (message.offsetParent === box ? box.offsetTop : 0) + message.offsetTop
+    }
+
     const hold = (message: HTMLElement | undefined) => {
       anchor = message
-      top = message?.offsetTop ?? 0
+      top = message ? topOf(message) : 0
+    }
+
+    /** Which of them, in the order they stand, is the first with something below `seen`. */
+    const first = (among: ArrayLike<HTMLElement>, seen: number, topOfOne: (one: HTMLElement) => number) => {
+      let from = 0
+      let to = among.length
+      while (from < to) {
+        const middle = (from + to) >> 1
+        const one = among[middle]!
+        if (topOfOne(one) + one.offsetHeight > seen) to = middle
+        else from = middle + 1
+      }
+      return from
     }
 
     /** The first message with something below the top of what is seen. */
     const note = () => {
       const seen = scroller.scrollTop + (scroller.firstElementChild as HTMLElement).offsetTop
-      let from = 0
-      let to = messages.length
-      while (from < to) {
-        const middle = (from + to) >> 1
-        const message = messages[middle]!
-        if (message.offsetTop + message.offsetHeight > seen) to = middle
-        else from = middle + 1
+      // The box first: asking a message where it is lays out the whole of one that was skipped.
+      for (let at = first(groups, seen, (box) => box.offsetTop); at < groups.length; at++) {
+        const messages = groups[at]!.getElementsByTagName('article')
+        const message = messages[first(messages, seen, topOf)]
+        if (message) return hold(message)
       }
-      hold(messages[from])
+      hold(undefined)
     }
 
     scroller.dataset.long = ''
@@ -54,9 +71,9 @@
       hold,
       restore() {
         if (!anchor?.isConnected) return false
-        const moved = anchor.offsetTop - top
+        const moved = topOf(anchor) - top
         if (moved !== 0) scroller.scrollTop += moved
-        top = anchor.offsetTop
+        top += moved
         return true
       },
     }
@@ -73,16 +90,31 @@
 <style>
   /*
    * The browser keeps the height each one had, and still finds, reads aloud and links to what it
-   * does not draw. The room around each, taken back outside, keeps what it draws at its edges.
+   * does not draw. The messages are skipped by whole groups, and by themselves in the groups that
+   * are near. The room around each, taken back outside, keeps what it draws at its edges.
    */
+  :global([data-long] .thread-group) {
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+    margin: -8px;
+    padding: 8px;
+    content-visibility: auto;
+  }
+
   :global([data-long] article) {
     margin: -8px;
     padding: 8px;
   }
 
-  :global([data-long] article:not(:nth-last-child(-n + 3))) {
+  :global([data-long] .thread-group article) {
     content-visibility: auto;
     contain-intrinsic-size: auto 96px;
+  }
+
+  /* The newest are drawn whole, so that the end is where it looks to be. */
+  :global([data-long] [data-end] article:nth-last-child(-n + 3)) {
+    content-visibility: visible;
   }
 
   :global([data-long] article[data-found]) {

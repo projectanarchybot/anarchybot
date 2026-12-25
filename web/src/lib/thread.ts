@@ -24,6 +24,30 @@ export function thread<T extends { at: number }, C extends Span>(messages: T[], 
   return rows.concat(waiting.slice(next).map((card) => ({ card })))
 }
 
+export type Group<R> = { id: number; rows: R[] }
+
+/**
+ * The rows of a thread in the groups they are drawn in, which `of` says of each. One that says
+ * none, as a card, goes with what comes after it, so that nothing above takes it along.
+ */
+export function grouped<R>(rows: R[], of: (row: R) => number | undefined): Group<R>[] {
+  const groups: Group<R>[] = []
+  let waiting: R[] = []
+  for (const row of rows) {
+    waiting.push(row)
+    const id = of(row)
+    if (id === undefined) continue
+    const last = groups.at(-1)
+    if (last?.id === id) last.rows.push(...waiting)
+    else groups.push({ id, rows: waiting })
+    waiting = []
+  }
+  const last = groups.at(-1)
+  if (last) last.rows.push(...waiting)
+  else if (waiting.length > 0) groups.push({ id: 0, rows: waiting })
+  return groups
+}
+
 /** A pause longer than this has the hour said again. */
 const PAUSE_MS = 3_600_000
 

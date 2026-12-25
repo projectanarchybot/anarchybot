@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import type { Folder } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Icon from '../ui/Icon.svelte'
 
   /** The path of a folder of the computer of the server, typed with the folders there suggested. */

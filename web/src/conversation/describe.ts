@@ -1,4 +1,4 @@
-import { underWay } from '../flows/flow'
+import { underWay } from '../flows/under-way'
 import { atWork } from '../lib/agents'
 import { now } from '../lib/clock.svelte'
 import { comingAt, duration, usd } from '../lib/format'

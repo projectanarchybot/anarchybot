@@ -8,6 +8,9 @@ import type { Activity, Adjustment, AnswerTimes, Approval, Attachment, Beside, C
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
 
+/** Messages to a group of the thread, which the browser skips whole when it is out of sight. */
+const GROUP = 100
+
 const DONE_STAYS_MS = 4000
 /** For how long a piece of the answer is still coming into sight. */
 const FADE_MS = 250
@@ -41,6 +44,8 @@ export class MessageView {
   readonly quotes: Quote[]
   /** The skills and apps asked for with it. */
   readonly uses: Picked[]
+  /** The group of the thread it is drawn in, which it never leaves: it would be drawn anew. */
+  group = 0
   /** How long the answer took, once it ended. */
   tookMs = $state<number | undefined>()
   /** What the person wrote, shown as it is. Agents write markdown, shown through `blocks`. */
@@ -257,7 +262,15 @@ export class ConversationView {
   replace(conversation: Conversation): void {
     this.title = conversation.title
     this.agentIds = conversation.agentIds
-    this.messages = conversation.messages.map((message) => new MessageView(message))
+    // What a server sends is one group, and what was here stays in the one it was.
+    const before = new Map(this.messages.map((message) => [message.id, message.group]))
+    const messages: MessageView[] = []
+    for (const one of conversation.messages) {
+      const message = new MessageView(one)
+      message.group = before.get(one.id) ?? messages.at(-1)?.group ?? 0
+      messages.push(message)
+    }
+    this.messages = messages
     for (const { id } of conversation.messages) this.unfail(id)
     this.hasOlder = conversation.hasOlder
     if (this.messages.at(-1)?.id !== this.expected?.after) this.expected = undefined
@@ -301,7 +314,11 @@ export class ConversationView {
       // Where the person stopped is behind them, and what waited is read with this.
       const written = message.agentId === undefined && message.routine === undefined && message.app === undefined && message.form === undefined
       if (written && (this.beside.recap || this.beside.offer)) this.beside = { ...this.beside, recap: undefined, offer: undefined }
-      this.messages = [...this.messages, new MessageView(message)]
+      // In the last group until it is full.
+      const added = new MessageView(message)
+      const last = this.messages.at(-1)?.group ?? 0
+      added.group = this.messages.at(-GROUP)?.group === last ? last + 1 : last
+      this.messages = [...this.messages, added]
     } else if (message.answered) known.answered = message.answered
   }
 
@@ -350,14 +367,23 @@ export class ConversationView {
   }
 
   addOlder(messages: Message[], hasOlder: boolean): void {
-    this.messages = [...messages.map((message) => new MessageView(message)), ...this.messages]
+    // A group of their own, so that no other changes under who reads.
+    const group = (this.messages[0]?.group ?? 0) - 1
+    const older = messages.map((message) => Object.assign(new MessageView(message), { group }))
+    this.messages = [...older, ...this.messages]
     this.hasOlder = hasOlder
   }
 
   /** Forgets what was loaded by scrolling back, so returning here is as fast as the first time. An answer still being written stays, as the server would send it again. */
-  trim(keep = PAGE): void {
+  trim(keep = PAGE, whole = false): void {
     const writing = this.messages.findIndex((message) => message.open)
-    const from = Math.min(this.messages.length - keep, writing < 0 ? Infinity : writing)
+    let from = Math.min(this.messages.length - keep, writing < 0 ? Infinity : writing)
+    // On screen the groups go whole when they can, so that the one left keeps its shape.
+    if (whole && from > 0) {
+      const group = this.messages[from]!.group
+      const start = this.messages.findIndex((message) => message.group === group)
+      if (start > 0 && from - start < GROUP) from = start
+    }
     if (from <= 0) return
     this.messages = this.messages.slice(from)
     this.hasOlder = true

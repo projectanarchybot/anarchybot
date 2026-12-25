@@ -1,6 +1,6 @@
 <script lang="ts">
   import { atIt } from '../conversation/describe'
-  import { underWay } from '../flows/flow'
+  import { underWay } from '../flows/under-way'
   import RunProgress from '../flows/RunProgress.svelte'
   import { useApp } from '../lib/app.svelte'
 
