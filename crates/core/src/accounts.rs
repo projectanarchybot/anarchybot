@@ -1,17 +1,13 @@
-//! The accounts of the tools: what each tool says of them, signing in, API keys and models.
+//! The accounts of the tools: what each tool says of them, signing in and API keys.
 //! A sign-in is done by the person in the tool itself, and nothing of it is ever read, copied or
 //! shown here.
 
-use std::{collections::HashMap, env, sync::OnceLock, time::Duration};
+use std::{collections::HashMap, env, time::Duration};
 
 use anarchy_engine::{EngineError, Launch, ToolOutput, run_tool};
 use anarchy_platform::program::command_line;
 use anarchy_store::{Account, AccountId, Engine, Sealed, StoreError, Via};
-use tokio::{
-    sync::Mutex,
-    task::JoinSet,
-    time::{Instant, timeout},
-};
+use tokio::{sync::Mutex, task::JoinSet, time::Instant};
 
 use crate::{
     Core, CoreError, Event, Inner,
@@ -20,8 +16,6 @@ use crate::{
     vault::{Secret, Vault},
 };
 
-/// The names Claude Code accepts for its models.
-pub(crate) const CLAUDE_MODELS: [&str; 3] = ["opus", "sonnet", "haiku"];
 /// How long a tool has to say what it is and who it works for.
 const LOOK: Duration = Duration::from_secs(10);
 /// How long a person has to sign in.
@@ -48,13 +42,6 @@ pub struct AccountStatus {
     pub signed_in: bool,
     /// What the person types in a terminal to sign this account in, when they may.
     pub command: Option<String>,
-}
-
-/// What can be chosen for an agent, besides the models of the services.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Models {
-    pub claude: &'static [&'static str],
-    pub codex: Vec<String>,
 }
 
 /// What a tool said about itself and one account.
@@ -84,7 +71,6 @@ pub(crate) struct Accounts {
     probes: Mutex<HashMap<AccountId, (Instant, Probe)>>,
     /// One sign-in at a time for each engine.
     signing_in: [Mutex<()>; 2],
-    pub(crate) codex_models: OnceLock<Vec<String>>,
 }
 
 impl Accounts {
@@ -182,6 +168,7 @@ impl Inner {
         self.wake.notify_one();
         if before.id != id {
             self.engines.discard(engine, before.id.as_str()).await;
+            self.engines.catalog.forget(engine);
             self.tell(Event::Workspace);
         }
         Ok(())
@@ -338,6 +325,7 @@ impl Core {
             .await?;
         if key.is_some() {
             inner.engines.discard(engine, id.as_str()).await;
+            inner.engines.catalog.forget(engine);
             inner.quotas.forget(&id);
         }
         match given {
@@ -371,6 +359,7 @@ impl Core {
         let inner = &self.inner;
         let engine = inner.store.remove_account(id.clone()).await?;
         inner.engines.discard(engine, id.as_str()).await;
+        inner.engines.catalog.forget(engine);
         inner.accounts.probes.lock().await.remove(&id);
         inner.quotas.forget(&id);
         let access = inner.engines.account_access(&id, engine, None);
@@ -456,6 +445,7 @@ impl Core {
         self.inner.quotas.forget(&first);
         // The next turn starts over, with the account there is now.
         self.inner.engines.discard(engine, first.as_str()).await;
+        self.inner.engines.catalog.forget(engine);
         match ended {
             Ok(output) if output.success => {
                 self.inner.own_first(engine, &first).await?;
@@ -464,49 +454,6 @@ impl Core {
             }
             Err(EngineError::Spawn { .. }) => Err(CoreError::NotInstalled),
             _ => Err(CoreError::NotSignedIn),
-        }
-    }
-
-    /// Asks Codex which models it has, once. Until it answers, and if it cannot, there are none.
-    pub async fn learn_codex_models(&self) {
-        let account = match self.inner.store.chosen_account(Engine::Codex).await {
-            Ok(account) => account,
-            Err(error) => {
-                crate::log("could not read the account in use", &error);
-                return;
-            }
-        };
-        let off = self.inner.store.turned_off().await.unwrap_or_default();
-        if off.contains(account.id.as_str()) {
-            return;
-        }
-        let access = self.inner.account_access(&account);
-        let asked = async {
-            let server = self.inner.engines.codex(&access).await?;
-            server.models().await
-        };
-        match timeout(LOOK, asked).await {
-            Ok(Ok(models)) => {
-                if self.inner.accounts.codex_models.set(models).is_ok() {
-                    self.inner.tell(Event::Workspace);
-                }
-            }
-            Ok(Err(error)) => tracing::debug!(%error, "Codex did not say which models it has"),
-            Err(_) => tracing::debug!("Codex took too long to say which models it has"),
-        }
-    }
-
-    #[must_use]
-    pub fn models(&self) -> Models {
-        Models {
-            claude: &CLAUDE_MODELS,
-            codex: self
-                .inner
-                .accounts
-                .codex_models
-                .get()
-                .cloned()
-                .unwrap_or_default(),
         }
     }
 }

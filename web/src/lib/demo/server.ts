@@ -1,5 +1,5 @@
 import { choosable } from '../agents'
-import { newProfile } from '../page-agents'
+import { newProfile, offerOf } from '../page-agents'
 import { begin } from '../begin'
 import { parentFolder } from '../folders'
 import {
@@ -615,9 +615,9 @@ export class DemoServer implements Connection {
       case 'profile':
         return this.#profile(question.agentId)
       case 'setModel': {
-        const { agentId, engine, model, care } = question
+        const { agentId, engine, model, effort } = question
         const before = this.#profile(agentId)
-        this.#keepAgent(agentId, { ...before, engine, model, care })
+        this.#keepAgent(agentId, { ...before, engine, model, effort })
         // Only another model is said in the conversation, not how much it thinks.
         return before.engine === engine && before.model === model ? undefined : this.#told(this.#inside.ask(question))
       }
@@ -1359,7 +1359,10 @@ export class DemoServer implements Connection {
     this.#skillsChanged()
     const { name, role, engine, model, shape, color, limitUsd, team } = profile
     const known = agents.find((agent) => agent.id === id)
-    const next: Agent = { ...known, id, name, role, engine, model, shape, color, limitUsd, team: team.delegates ? team : undefined }
+    // The level it works at, as the server says it: the one chosen, or else the one of the model.
+    const offer = offerOf(this.#workspace, engine, model)
+    const effort = offer?.efforts?.includes(profile.effort ?? '') ? profile.effort : offer?.defaultEffort
+    const next: Agent = { ...known, id, name, role, engine, model, effort, shape, color, limitUsd, team: team.delegates ? team : undefined }
     this.#setWorkspace({ agents: known ? agents.map((agent) => (agent.id === id ? next : agent)) : [...agents, next] })
   }
 

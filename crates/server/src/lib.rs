@@ -522,7 +522,7 @@ impl Server {
             stop.clone(),
         ));
         let learning = Arc::clone(&app);
-        app.spawn(async move { learning.core.learn_codex_models().await });
+        app.spawn(async move { learning.core.keep_models_current().await });
         // Not given up halfway when the server stops: it ends by itself once between copies.
         app.tasks
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));

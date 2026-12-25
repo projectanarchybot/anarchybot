@@ -1,12 +1,11 @@
 //! Giving a bot another model from a conversation, which is then told there.
 
-use anarchy_store::{AgentId, Care, ConversationId, Engine, Profile};
+use anarchy_store::{AgentId, ConversationId, Engine, Profile};
 
 use crate::{Core, CoreError, Event, now};
 
 impl Core {
-    /// Changes what a bot answers with and how much it thinks first, by the same path as its
-    /// page. A turn that runs ends as it began. Where the model itself changed, the conversation
+    /// Changes what a bot answers with and how hard it thinks, by the same path as its page. A turn that runs ends as it began. Where the model itself changed, the conversation
     /// it was changed in says so.
     ///
     /// # Errors
@@ -17,7 +16,7 @@ impl Core {
         agent_id: AgentId,
         engine: Engine,
         model: String,
-        care: Care,
+        effort: Option<String>,
         conversation_id: Option<ConversationId>,
     ) -> Result<(), CoreError> {
         let store = &self.inner.store;
@@ -26,7 +25,7 @@ impl Core {
         let profile = Profile {
             engine,
             model: model.clone(),
-            care,
+            effort,
             ..before
         };
         self.update_agent(agent_id.clone(), profile).await?;

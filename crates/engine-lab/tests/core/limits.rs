@@ -51,7 +51,7 @@ pub(super) async fn signed_in(
     Ok(id)
 }
 
-fn account_folder(team: &Team, id: &AccountId) -> Result<PathBuf> {
+pub(super) fn account_folder(team: &Team, id: &AccountId) -> Result<PathBuf> {
     Ok(root(team)?.join("accounts").join(id.to_string()))
 }
 

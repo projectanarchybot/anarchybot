@@ -17,6 +17,8 @@ export type Agent = {
   role: string
   engine: Engine
   model: string
+  /** The level it works at with that model. Absent where the model takes none. */
+  effort?: string
   shape: AgentShape
   color: AgentColor
   /** It has a browser of its own. */
@@ -127,8 +129,8 @@ export type Profile = {
   tools: { files: boolean; commands: boolean; web: boolean; browser: boolean; connectors: string[]; skills: string[]; calendar?: boolean; mail?: boolean }
   limitUsd?: number
   team: Teamwork
-  /** How much it thinks before it answers. */
-  care?: 'fast' | 'balanced' | 'careful'
+  /** The level of effort it was given, by the name its tool calls it. Absent: the one of the model. */
+  effort?: string
   /** Who is heard in a call with it. Absent: `eve`. */
   voice?: Voice
 }
@@ -426,7 +428,8 @@ export type Workspace = {
    * `providers`: the services of models added by the person, whose models run through Codex.
    * `tools`: the other tools that are ready, with the models each says it has.
    */
-  models: Record<CliEngine, string[]> & { providers?: ProviderModels[]; tools?: ProviderModels[]; newBot?: Spare }
+  /** `offers`: all each tool says of its models, once it said; who only was invited to a group is told none. */
+  models: Record<CliEngine, string[]> & { offers?: Record<CliEngine, ModelOffer[]>; providers?: ProviderModels[]; tools?: ProviderModels[]; newBot?: Spare }
   /** The machine of the server has a browser to give to agents. */
   browser?: true
   /** The server can hear and speak, once its voice is on. Absent where it cannot. */
@@ -1129,7 +1132,7 @@ export type RoutinePlan = {
   maxMinutes?: number
 }
 
-export type ModelOfRoutine = { engine: Engine; model: string }
+export type ModelOfRoutine = { engine: Engine; model: string; effort?: string }
 
 export type Price = { cents: number; currency: string }
 
@@ -1758,6 +1761,9 @@ export type AccountInfo = {
 }
 
 export type ProviderModels = { id: string; name: string; models: string[] }
+
+/** A model as its tool tells of it. `older`: not one of today's. `efforts`: none means it takes no level. */
+export type ModelOffer = { id: string; name: string; older?: boolean; efforts?: string[]; defaultEffort?: string }
 
 /** A service of models. `keyEnd` is there when a key is kept, empty when too short to show. */
 export type ProviderInfo = ProviderModels & { address: string; keyEnd?: string }
@@ -2547,7 +2553,7 @@ export type InsideQuestion =
   | { type: 'removeRows'; tableId: string; ids: number[] }
   | { type: 'tableCsv'; id: string; language: Language }
   /** What the page of the bot changes too; the conversation it was changed in says so. */
-  | { type: 'setModel'; agentId: string; engine: Engine; model: string; care: NonNullable<Profile['care']>; conversationId?: string }
+  | { type: 'setModel'; agentId: string; engine: Engine; model: string; effort?: string; conversationId?: string }
 
 export type Offered = {
   skills: Pick<SkillCard, 'id' | 'name' | 'about' | 'icon' | 'color'>[]

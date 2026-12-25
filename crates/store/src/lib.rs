@@ -274,7 +274,7 @@ pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, AnswerTimes, Answered, Approval,
     ApprovalId, AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind,
     Audience, AutomationId, AutomationState, Autonomy, BackgroundWay, BatchId, BatchState, Before,
-    BotTableId, BrowserId, CalendarId, CalendarKind, CallId, Care, Cause, Ceiling, Changed, Chosen,
+    BotTableId, BrowserId, CalendarId, CalendarKind, CallId, Cause, Ceiling, Changed, Chosen,
     Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy,
     DEEPEST, Down, Engine, Errand, Every, Exact, ExampleId, FactSubject, Failure, FailureKind,
     FileId, FindingId, FindingKind, FlowId, FlowRunId, FolderId, Gather, GroupId, Guard,

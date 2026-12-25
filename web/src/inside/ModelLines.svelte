@@ -12,5 +12,5 @@
 </script>
 
 {#each changes as change (change.at)}
-  <Happened icon={more.cpu} text={t.inside.uses(app.agent(change.agentId).name)} strong={modelName(change.model)} capital />
+  <Happened icon={more.cpu} text={t.inside.uses(app.agent(change.agentId).name)} strong={modelName(change.model, app.workspace)} capital />
 {/each}

@@ -60,6 +60,8 @@ mod mail;
 mod meetings;
 #[path = "core/memory.rs"]
 mod memory;
+#[path = "core/models.rs"]
+mod models;
 #[path = "core/notes.rs"]
 mod notes;
 #[path = "core/noticing.rs"]

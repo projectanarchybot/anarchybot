@@ -93,6 +93,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/090_updates.sql"),
     include_str!("../migrations/120_visit_deeds.sql"),
     include_str!("../migrations/116_store.sql"),
+    include_str!("../migrations/121_effort.sql"),
 ];
 
 /// The version this program writes, which is how many steps there are.
@@ -384,6 +385,42 @@ mod tests {
             let kept: Option<u8> = connection.query_row(sql, [], |row| row.get(0))?;
             assert_eq!(kept, step, "{rows}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn how_hard_a_bot_thought_is_the_level_it_is_kept_at() -> Result<()> {
+        /// The migrations before the one of the levels.
+        const BEFORE: usize = 86;
+        let connection = upgraded(
+            BEFORE,
+            "PRAGMA foreign_keys = OFF;
+            INSERT INTO agents (id, name, role, instructions, engine, model, shape, color,
+                autonomy, created_at, care)
+                VALUES ('a', 'a', '', '', 'claude', 'm', 'leaf', 'blue', 'ask', 1, 'fast'),
+                    ('b', 'b', '', '', 'claude', 'm', 'leaf', 'blue', 'ask', 1, 'balanced'),
+                    ('c', 'c', '', '', 'claude', 'm', 'leaf', 'blue', 'ask', 1, 'careful');
+            INSERT INTO routines (id, project_id, agent_id, name, task, enabled, schedule, zone,
+                place, created_at, model_engine, model)
+                VALUES ('r', 'p', 'c', 'r', 't', 1, '{}', 'UTC', 'same', 1, 'claude', 'm'),
+                    ('s', 'p', 'c', 's', 't', 1, '{}', 'UTC', 'same', 1, NULL, NULL);
+            INSERT INTO adjustments (id, person, conversation_id, message, setting, before, after,
+                at)
+                VALUES ('j', 'p', 'c', 1, 'bot_effort', 'balanced', 'careful', 1),
+                    ('k', 'p', 'c', 1, 'mode', 'fast', 'careful', 1);",
+        )?;
+        let told = |sql: &str| -> rusqlite::Result<String> {
+            connection.query_row(sql, [], |row| row.get(0))
+        };
+        let bots = "SELECT group_concat(ifnull(effort, '-'), ' ') FROM
+            (SELECT effort FROM agents ORDER BY id)";
+        assert_eq!(told(bots)?, "low - high");
+        let routines = "SELECT group_concat(ifnull(model_effort, '-'), ' ') FROM
+            (SELECT model_effort FROM routines ORDER BY id)";
+        assert_eq!(told(routines)?, "high -");
+        let rows = "SELECT group_concat(before || '>' || after, ' ') FROM
+            (SELECT before, after FROM adjustments ORDER BY id)";
+        assert_eq!(told(rows)?, "default>high fast>careful");
         Ok(())
     }
 }

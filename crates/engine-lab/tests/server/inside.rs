@@ -159,7 +159,7 @@ async fn another_program_still_knows_what_was_said() -> Result<()> {
     let mut team = Team::start().await?;
     let (id, mut view) = team.answered("echo o azul").await?;
     let change = json!({"type": "setModel", "agentId": team.nina, "engine": "codex",
-        "model": "gpt-fake", "care": "careful", "conversationId": id});
+        "model": "gpt-fake", "effort": "high", "conversationId": id});
     let changes = |frame: &Value| frame["type"] == "modelChanges";
     let told = telling(&mut team.tab, change.clone(), changes).await?;
     assert_eq!(told["modelChanges"][0]["model"], "gpt-fake");
@@ -223,7 +223,7 @@ async fn what_a_person_does_not_see_or_use_answers_nothing_inside_it() -> Result
     owner
         .done(json!({"type": "setBotPeople", "agentId": nina, "audience": "mine", "people": []}))
         .await?;
-    let model = json!({"type": "setModel", "agentId": nina, "engine": "claude", "model": "haiku", "care": "fast"});
+    let model = json!({"type": "setModel", "agentId": nina, "engine": "claude", "model": "haiku", "effort": "low"});
     assert_eq!(bia.refusal(model).await?.1, "missing");
     running.server.shutdown().await;
     Ok(())

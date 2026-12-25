@@ -1,6 +1,6 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
-use anarchy_core::{AppTool, BotDefaults, Pace, Retiring, SendCopies, Way, now};
+use anarchy_core::{AppTool, BotDefaults, Models, Offers, Pace, Retiring, SendCopies, Way, now};
 
 use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
@@ -2517,8 +2517,11 @@ pub(crate) struct ProjectListing {
 /// The models that can be chosen for an agent.
 #[derive(Debug, Serialize)]
 pub(crate) struct Choices<'a> {
-    pub(crate) claude: &'a [&'a str],
+    pub(crate) claude: &'a [String],
     pub(crate) codex: &'a [String],
+    /// What the tools told of each model, the older ones too. Absent before they did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) offers: Option<&'a Offers>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) providers: &'a [ProviderModels],
     /// The other tools that can answer.
@@ -2574,6 +2577,9 @@ pub(crate) struct Member<'a> {
     /// Only for one that asks others.
     #[serde(skip_serializing_if = "Option::is_none")]
     team: Option<&'a Teamwork>,
+    /// How hard it thinks, where its model takes levels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effort: Option<String>,
 }
 
 impl<'a> Member<'a> {
@@ -2598,6 +2604,7 @@ impl<'a> Member<'a> {
             spent_estimated: false,
             limit_usd: None,
             team: None,
+            effort: None,
         }
     }
 
@@ -2606,6 +2613,7 @@ impl<'a> Member<'a> {
         free_since: Option<i64>,
         spent: Option<&AgentSpending>,
         limits: &BotLimits,
+        models: &Models,
     ) -> Self {
         let profile = &agent.profile;
         let unused = limits.unused.contains(&agent.id);
@@ -2628,6 +2636,7 @@ impl<'a> Member<'a> {
             spent_estimated: spent.is_some_and(|spent| spent.estimated),
             limit_usd: profile.limit_usd,
             team: profile.team.delegates.then_some(&profile.team),
+            effort: models.level_of(profile.engine, &profile.model, profile.effort.as_deref()),
         }
     }
 }

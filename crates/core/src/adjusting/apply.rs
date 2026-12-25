@@ -421,7 +421,16 @@ impl Inner {
                             ));
                         }
                         let (engine, model) = read_model(value)?;
-                        plan.rules.model = Some(RoutineModel { engine, model });
+                        // It goes on as hard as it was: the routine's level, or else the bot's.
+                        let effort = match plan.rules.model.take() {
+                            Some(own) => own.effort,
+                            None => self.profile_of(plan.agent_id.clone()).await?.effort,
+                        };
+                        plan.rules.model = Some(RoutineModel {
+                            engine,
+                            model,
+                            effort,
+                        });
                     }
                     _ => {
                         let When::Clock { days, at, .. } = &mut plan.when else {
