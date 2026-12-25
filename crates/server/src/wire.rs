@@ -2,7 +2,7 @@
 
 use anarchy_core::{BotDefaults, Pace, Retiring, Way, now};
 
-use crate::updating::{Busy, Problem};
+use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
@@ -1491,6 +1491,11 @@ pub(crate) enum GeneralCommand {
     SetSelfUpdate {
         on: bool,
     },
+    /// When a new version is taken by itself, and of which kind.
+    SetUpdates {
+        at_night: bool,
+        test: bool,
+    },
     /// Whether the server says once a day that it exists.
     SetUsageMap {
         on: bool,
@@ -1988,6 +1993,13 @@ pub(crate) struct PaceState {
 }
 
 #[derive(Debug, Serialize)]
+pub(crate) struct ProgramChanges {
+    pub(crate) version: String,
+    #[serde(flatten)]
+    pub(crate) changes: WhatChanged,
+}
+
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProgramState {
     pub(crate) version: &'static str,
@@ -1997,11 +2009,22 @@ pub(crate) struct ProgramState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) looked_at: Option<i64>,
     pub(crate) self_update: bool,
+    pub(crate) at_night: bool,
+    pub(crate) test: bool,
     pub(crate) contained: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) busy: Option<Busy>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) problem: Option<Problem>,
+    /// What changed: of the newer version when there is one, else of this one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) changes: Option<ProgramChanges>,
+    /// A version shown before and stopped before it was taken.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) stopped: Option<String>,
+    /// A version that did not do well and was gone back from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) went_back: Option<WentBack>,
 }
 
 #[derive(Debug, Serialize)]

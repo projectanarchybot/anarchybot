@@ -60,6 +60,15 @@ impl Store {
     }
 }
 
+/// Whether `database`, which no server may be using, is whole and of a version this program reads.
+///
+/// # Errors
+///
+/// Fails when it is damaged, or of a newer version.
+pub fn readable(database: &Path) -> Result<(), StoreError> {
+    check(database)
+}
+
 /// The copies in a folder, the oldest first.
 ///
 /// # Errors

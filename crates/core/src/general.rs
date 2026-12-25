@@ -135,6 +135,17 @@ impl Core {
     }
 }
 
+impl Core {
+    /// The time zone of the house, which is that of the owner.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn house_zone(&self) -> Result<TimeZone, CoreError> {
+        Ok(self.inner.zone_of(None).await?.0)
+    }
+}
+
 impl crate::Inner {
     /// Takes up how many may work at once.
     pub(crate) fn keep_to(&self, pace: Pace) {

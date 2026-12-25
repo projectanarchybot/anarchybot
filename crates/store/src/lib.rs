@@ -148,7 +148,7 @@ pub use automations::{
     PRICE_UNDER, PastEntry, PastVerdict, Pending, RunBack, RunEntry, RunSpan, SPENT_OVER, TELEGRAM,
     Taken, Tally, Timed, UNDER, item_data,
 };
-pub use backup::{Backup, back_up, backups, restore};
+pub use backup::{Backup, back_up, backups, readable, restore};
 pub use board::Start;
 pub use bot_browser::{BrowserProfile, Taught};
 pub use bot_tables::{BotRow, BotTable, Column, ColumnKind, MOST_ROWS, MOST_TABLES, RowChange};

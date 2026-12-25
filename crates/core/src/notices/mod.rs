@@ -115,6 +115,8 @@ pub(crate) enum Happened {
     Spent(f64),
     /// The disk of the server is nearly full.
     DiskFilling,
+    /// A new version waits, since somebody used the server every night it could be taken.
+    UpdateWaiting,
     /// Something on the panel of a team left what is usual.
     OutOfUsual {
         name: String,
@@ -153,6 +155,7 @@ enum Kind {
     NearLimit,
     LimitReached,
     DiskFilling,
+    UpdateWaiting,
     Reminder,
     /// A bot rings for the person, who marked what it is about.
     Calling,
@@ -174,7 +177,9 @@ impl Kind {
             | Self::Flow(_)
             | Self::GaveUp(_)
             | Self::Away => kinds.routines,
-            Self::NearLimit | Self::LimitReached | Self::DiskFilling => kinds.limit,
+            Self::NearLimit | Self::LimitReached | Self::DiskFilling | Self::UpdateWaiting => {
+                kinds.limit
+            }
             Self::Reminder => kinds.reminders,
             // Each of them was wanted when it was held, and a call by who marked it.
             Self::Held(_) | Self::Calling => true,
@@ -303,6 +308,7 @@ impl Notice {
             (None, Kind::Held(_)) => ("held".to_owned(), "#/".to_owned()),
             (None, Kind::Calling) => ("calling".to_owned(), "#/".to_owned()),
             (None, Kind::DiskFilling) => ("disk".to_owned(), "#/configuracoes".to_owned()),
+            (None, Kind::UpdateWaiting) => ("program".to_owned(), "#/configuracoes".to_owned()),
             // One that fails to start has no conversation.
             (None, _) => ("routines".to_owned(), "#/rotinas".to_owned()),
         }
@@ -585,6 +591,7 @@ impl Inner {
                 Notice::of(kind, PROGRAM)
             }
             Happened::DiskFilling => Notice::of(Kind::DiskFilling, PROGRAM),
+            Happened::UpdateWaiting => Notice::of(Kind::UpdateWaiting, PROGRAM),
         };
         // One that keeps nothing is told of nowhere else: the notice would carry what was said.
         let quiet = notice
@@ -941,6 +948,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::NearLimit => words.near_limit,
         Kind::LimitReached => words.limit_reached,
         Kind::DiskFilling => words.disk_filling,
+        Kind::UpdateWaiting => words.update_waiting,
         Kind::Reminder => words.reminder,
         Kind::Calling => words.calling,
         Kind::OutOfUsual => words.out_of_usual,

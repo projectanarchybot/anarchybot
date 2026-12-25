@@ -144,6 +144,7 @@ dependencies = [
  "pty-process",
  "rcgen",
  "ring",
+ "rusqlite",
  "rustls",
  "serde",
  "serde_json",

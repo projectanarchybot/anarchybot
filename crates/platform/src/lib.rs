@@ -7,7 +7,7 @@ mod system;
 
 pub use system::{chromium, files, machine, process, program, signals};
 
-pub use apart::start_apart;
+pub use apart::{start_apart, start_outside_service};
 pub use driven::Driven;
 pub use listed::Listed;
 

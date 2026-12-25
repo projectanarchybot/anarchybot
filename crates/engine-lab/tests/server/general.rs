@@ -78,7 +78,18 @@ struct Releases {
     /// What `stable.json` says, to be told again in another way.
     told: Value,
     /// The file of the release and its signature, as served now.
-    file: Arc<Mutex<(Vec<u8>, Vec<u8>)>>,
+    file: Served,
+    /// `test.json` and its signature, once there is one.
+    tried: Arc<Mutex<Option<(Vec<u8>, Vec<u8>)>>>,
+}
+
+type Served = Arc<Mutex<(Vec<u8>, Vec<u8>)>>;
+
+fn now_told<T: Clone>(served: &Mutex<T>) -> T {
+    served
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
 }
 
 impl Releases {
@@ -128,28 +139,36 @@ impl Releases {
             file.0 = serial.into_bytes();
         }
         let file = Arc::new(Mutex::new(file));
+        let tried = Arc::new(Mutex::new(None::<(Vec<u8>, Vec<u8>)>));
 
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let address = format!("http://{}", listener.local_addr()?);
-        let served = Arc::clone(&file);
+        let (served, served_tried) = (Arc::clone(&file), Arc::clone(&tried));
         tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
                 let served = Arc::clone(&served);
+                let tried = Arc::clone(&served_tried);
                 let package = package.clone();
                 tokio::spawn(async move {
                     let mut asked = [0; 4096];
                     let read = socket.read(&mut asked).await?;
                     let asked = String::from_utf8_lossy(&asked[..read]);
                     let path = asked.split(' ').nth(1).unwrap_or_default();
-                    let (told, signature) = served
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .clone();
+                    let (told, signature) = now_told(&served);
+                    let tried = now_told(&tried);
                     let is_package = path.ends_with(PACKAGE);
                     let body = match path {
-                        "/latest/download/stable.json" => told,
-                        "/latest/download/stable.json.sig" => signature,
-                        _ => package,
+                        "/latest/download/stable.json" => Some(told),
+                        "/latest/download/stable.json.sig" => Some(signature),
+                        "/latest/download/test.json" => tried.map(|(told, _)| told),
+                        "/latest/download/test.json.sig" => tried.map(|(_, signature)| signature),
+                        _ => Some(package),
+                    };
+                    let Some(body) = body else {
+                        let head = "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\
+                                    Content-Length: 0\r\n\r\n";
+                        socket.write_all(head.as_bytes()).await?;
+                        return socket.shutdown().await;
                     };
                     if is_package && flaw == Flaw::Stuck {
                         std::future::pending::<()>().await;
@@ -174,20 +193,38 @@ impl Releases {
             main,
             told,
             file,
+            tried,
         })
     }
 
-    /// Serves from now on the same release under another number, well signed.
-    fn numbered(&self, serial: u64) {
+    /// The release as it is told, with `change` made to it, well signed.
+    fn changed(&self, change: impl FnOnce(&mut Value)) -> (Vec<u8>, Vec<u8>) {
         let mut told = self.told.clone();
-        told["serial"] = json!(serial);
-        *self.file.lock().unwrap_or_else(PoisonError::into_inner) = signed(&told, &self.main);
+        change(&mut told);
+        signed(&told, &self.main)
+    }
+
+    /// Serves from now on the release with `change` made to it.
+    fn tells(&self, change: impl FnOnce(&mut Value)) {
+        *self.file.lock().unwrap_or_else(PoisonError::into_inner) = self.changed(change);
+    }
+
+    /// Serves `test.json` too, of this version.
+    fn tries(&self, version: &str) {
+        let tried = self.changed(|told| {
+            told["channel"] = json!("test");
+            told["version"] = json!(version);
+        });
+        *self.tried.lock().unwrap_or_else(PoisonError::into_inner) = Some(tried);
     }
 }
 
 /// A server whose program is a file of its folders, and whose releases are these.
 async fn updating(releases: &Releases) -> Result<(Running, Tab, PathBuf)> {
-    let folders = Folders::new()?;
+    updating_over(Folders::new()?, releases).await
+}
+
+async fn updating_over(folders: Folders, releases: &Releases) -> Result<(Running, Tab, PathBuf)> {
     let program = folders
         .root
         .path()
@@ -276,7 +313,7 @@ async fn a_file_of_a_lower_number_than_one_seen_is_refused() -> Result<()> {
     tab.done(json!({"type": "lookProgram"})).await?;
     assert_eq!(tab.settled().await?["latest"], "99.0.0");
 
-    releases.numbered(6);
+    releases.tells(|told| told["serial"] = json!(6));
     tab.done(json!({"type": "lookProgram"})).await?;
 
     assert_eq!(tab.settled().await?["problem"], "checksum");
@@ -329,6 +366,180 @@ async fn a_restart_waits_for_the_bots_unless_it_is_wanted_at_once() -> Result<()
     assert!(early.is_err(), "did not wait");
     tab.done(json!({"type": "restart", "atOnce": true})).await?;
     timeout(PATIENCE, asked).await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+impl Tab {
+    /// Picks the hour and the kind of versions, and returns the program once it settled.
+    async fn set_updates(&mut self, at_night: bool, test: bool) -> Result<Value> {
+        self.done(json!({"type": "setUpdates", "atNight": at_night, "test": test}))
+            .await?;
+        self.settled().await
+    }
+
+    /// The program after a look the person asked for.
+    async fn looked(&mut self) -> Result<Value> {
+        self.done(json!({"type": "lookProgram"})).await?;
+        self.settled().await
+    }
+}
+
+#[tokio::test]
+async fn the_hour_and_the_kind_of_versions_are_kept_over_a_restart() -> Result<()> {
+    let releases = Releases::serving(Flaw::Stuck).await?;
+    let (mut running, mut tab, _) = updating(&releases).await?;
+    let told = tab.settled().await?;
+    assert_eq!(
+        (&told["atNight"], &told["test"]),
+        (&json!(false), &json!(false))
+    );
+
+    for (at_night, test) in [(true, true), (true, false), (false, true), (false, false)] {
+        tab.set_updates(at_night, test).await?;
+        let Running {
+            server, folders, ..
+        } = running;
+        server.shutdown().await;
+        (running, tab, _) = updating_over(folders, &releases).await?;
+
+        let told = tab.settled().await?;
+
+        assert_eq!(
+            (&told["atNight"], &told["test"]),
+            (&json!(at_night), &json!(test))
+        );
+    }
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn it_is_heard_of_by_itself_only_when_the_share_reaches_the_number_drawn() -> Result<()> {
+    let releases = Releases::serving(Flaw::Stuck).await?;
+    let folders = Folders::new()?;
+    let kept = folders.root.path().join("data/update");
+    fs::create_dir_all(&kept)?;
+    let draws = json!({"draws": {"99.0.1": 1, "99.0.2": 50, "99.0.3": 100}});
+    fs::write(kept.join("state.json"), draws.to_string())?;
+    let (running, mut tab, _) = updating_over(folders, &releases).await?;
+
+    // With no `test.json`, changing the kind of versions looks by itself at the stable ones.
+    let mut test = false;
+    for (version, share, heard) in [
+        ("99.0.1", 0, false),
+        ("99.0.1", 1, true),
+        ("99.0.2", 49, false),
+        ("99.0.2", 50, true),
+        ("99.0.3", 99, false),
+        ("99.0.3", 100, true),
+    ] {
+        releases.tells(|told| {
+            told["version"] = json!(version);
+            told["share"] = json!(share);
+        });
+        test = !test;
+
+        let told = tab.set_updates(false, test).await?;
+
+        assert_eq!(
+            told["latest"] == version,
+            heard,
+            "{version} at {share}: {told}"
+        );
+    }
+    releases.tells(|told| {
+        told["version"] = json!("99.0.4");
+        told["share"] = json!(0);
+    });
+    assert_eq!(tab.looked().await?["latest"], "99.0.4", "asked for");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn one_gone_back_from_is_heard_of_only_when_asked_for_and_the_next_one_by_itself()
+-> Result<()> {
+    let releases = Releases::serving(Flaw::Stuck).await?;
+    let folders = Folders::new()?;
+    let kept = folders.root.path().join("data/update");
+    fs::create_dir_all(&kept)?;
+    let went = json!({"version": "99.0.0"});
+    fs::write(kept.join("went-back.json"), went.to_string())?;
+    let (running, mut tab, _) = updating_over(folders, &releases).await?;
+
+    let told = tab.set_updates(false, true).await?;
+    assert!(told["latest"].is_null(), "{told}");
+    assert_eq!(told["wentBack"]["version"], "99.0.0");
+
+    assert_eq!(tab.looked().await?["latest"], "99.0.0");
+
+    releases.tells(|told| told["version"] = json!("99.0.1"));
+    assert_eq!(tab.set_updates(false, false).await?["latest"], "99.0.1");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stopped_version_is_not_heard_of_and_one_already_shown_is_said_to_be_stopped()
+-> Result<()> {
+    let releases = Releases::serving(Flaw::Stuck).await?;
+    let (running, mut tab, _) = updating(&releases).await?;
+    let stop = |told: &mut Value| told["stopped"] = json!(["99.0.0"]);
+
+    releases.tells(stop);
+    let told = tab.looked().await?;
+    assert!(
+        told["latest"].is_null() && told["stopped"].is_null(),
+        "{told}"
+    );
+
+    releases.tells(|_| {});
+    assert_eq!(tab.looked().await?["latest"], "99.0.0");
+
+    releases.tells(stop);
+    let told = tab.looked().await?;
+    assert!(told["latest"].is_null(), "{told}");
+    assert_eq!(told["stopped"], "99.0.0");
+
+    releases.tells(|told| {
+        stop(told);
+        told["version"] = json!("99.0.1");
+    });
+    let told = tab.looked().await?;
+    assert_eq!(told["latest"], "99.0.1");
+    assert!(told["stopped"].is_null(), "{told}");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_test_versions_are_heard_of_only_by_who_asks_for_them() -> Result<()> {
+    let releases = Releases::serving(Flaw::Stuck).await?;
+    releases.tries("99.1.0");
+    let (running, mut tab, _) = updating(&releases).await?;
+
+    assert_eq!(tab.looked().await?["latest"], "99.0.0");
+    assert_eq!(tab.set_updates(false, true).await?["latest"], "99.1.0");
+    assert_eq!(tab.set_updates(false, false).await?["latest"], "99.0.0");
+
+    releases.tells(|told| told["version"] = json!("99.2.0"));
+    assert_eq!(tab.set_updates(false, true).await?["latest"], "99.2.0");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_words_on_what_changed_come_with_the_newer_version() -> Result<()> {
+    let releases = Releases::serving(Flaw::Stuck).await?;
+    let (running, mut tab, _) = updating(&releases).await?;
+    let item = json!({"icon": "calendar", "title": "Horários", "text": "O bot avisa antes."});
+    releases.tells(|told| told["changes"] = json!({"pt": [item.clone()], "en": [item.clone()]}));
+
+    let told = tab.looked().await?;
+
+    assert_eq!(told["changes"]["version"], "99.0.0");
+    assert_eq!(told["changes"]["pt"], json!([item]));
     running.server.shutdown().await;
     Ok(())
 }

@@ -58,7 +58,7 @@ export function channelOf(folder, version, contract, date) {
     const content = readFileSync(join(folder, name))
     return { name, size: content.length, sha256: sha256(content) }
   })
-  const owners = { serial: 0, share: 100, stopped: [], changes: { pt: '', en: '' } }
+  const owners = { serial: 0, share: 100, stopped: [], changes: { pt: [], en: [] } }
   return { channel: 'stable', version, contract, date, ...owners, packages }
 }
 

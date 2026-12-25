@@ -88,6 +88,7 @@ pub use https::{CertificateSource, Https};
 pub use links::{code, link};
 pub use moving::{Carried, Plan, PlanFolder};
 pub use setup::{Autostart, INTERNET};
+pub use updating::{Alive, GuardPace, guard, guard_if_watching, hand_over};
 pub use usage_map::UsageMapSetting;
 
 use access::{Access, Door};
@@ -278,6 +279,8 @@ pub struct Server {
     previewing: Option<JoinHandle<std::io::Result<()>>>,
     /// The ports of HTTPS.
     encrypting: Vec<JoinHandle<()>>,
+    /// Tells whoever watches over a new version that this one is up.
+    alive: Option<Alive>,
 }
 
 impl Server {
@@ -300,7 +303,8 @@ impl Server {
         let listener = TcpListener::bind((config.listen, config.port))
             .await
             .with_context(|| format!("could not listen on port {}", config.port))?;
-        let port = listener.local_addr()?.port();
+        let listening = listener.local_addr()?;
+        let port = listening.port();
         let preview_address = preview_address(address.as_deref(), config.preview_address)?;
         // With an address of the web, the preview needs one of its own, or stays off.
         let previewed = address.is_none() || preview_address.is_some();
@@ -381,6 +385,7 @@ impl Server {
             home: config.home.clone(),
             added: Vec::new(),
         };
+        let attachments = settings.files.clone();
         let folders = space::Folders {
             data: data.clone(),
             files: vec![settings.files.clone(), data.join("documents")],
@@ -414,7 +419,8 @@ impl Server {
             config.updates.releases,
             config.updates.keys,
             config.updates.contained,
-            data.join("update"),
+            data.join(updating::FOLDER),
+            attachments,
         )?;
         let mut usage_map = usage_map::UsageMap::new(&config.usage_map, contained)?;
         let first_start = core.usage_map_start(now(), config.usage_map.off).await?;
@@ -521,13 +527,22 @@ impl Server {
             router.into_make_service_with_connect_info::<SocketAddr>(),
         )
         .with_graceful_shutdown(stop.clone().cancelled_owned());
+        let serving = tokio::spawn(async move { serving.await });
+        let alive = match Alive::begin(&app.data, listening) {
+            Ok(alive) => Some(alive),
+            Err(error) => {
+                tracing::warn!(%error, "a new version would not be watched over");
+                None
+            }
+        };
         Ok(Self {
             app,
             stop,
-            serving: tokio::spawn(async move { serving.await }),
+            serving,
             background,
             previewing,
             encrypting,
+            alive,
         })
     }
 
@@ -556,6 +571,10 @@ impl Server {
 
     /// Tells the open tabs to close, cuts the running turns and closes the database.
     pub async fn shutdown(mut self) {
+        // Its ending from here on is asked for, and no fall.
+        if let Some(alive) = &self.alive {
+            alive.goodbye();
+        }
         self.app.hub.close();
         self.app.tasks.close();
         self.stop.cancel();

@@ -15,9 +15,9 @@ use std::{
 use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
-    Autostart, Config, Https, INTERNET, IncludedAi, PING_EVERY, Plan, Programs, SCHEMA_VERSION,
-    Server, Updates, UsageMapSetting, back_up, check, export, link, restore, try_out,
-    usage_map_choice,
+    Autostart, Config, GuardPace, Https, INTERNET, IncludedAi, PING_EVERY, Plan, Programs,
+    SCHEMA_VERSION, Server, Updates, UsageMapSetting, back_up, check, export, guard,
+    guard_if_watching, hand_over, link, restore, try_out, usage_map_choice,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -87,6 +87,10 @@ async fn run() -> Result<()> {
         println!("{SCHEMA_VERSION}");
         return Ok(());
     }
+    // Run by the program of before a change, to watch over the new one.
+    if args.next_if(|first| first == "guard").is_some() {
+        return watch_over(args).await;
+    }
     // Run by another tool, to reach ours.
     if args.next_if(|first| first == BRIDGE_COMMAND).is_some() {
         return Ok(tools_bridge().await?);
@@ -125,6 +129,10 @@ async fn run() -> Result<()> {
     // Before it starts, so that it can be asked to end from the moment it answers.
     let mut stop = signals::Stop::listen(&config.data)?;
     let program = env::current_exe()?;
+    let (data, files) = (config.data.clone(), config.files.clone());
+    let words: Vec<_> = env::args_os().skip(1).collect();
+    // Before the data is opened: a version that does not get that far is watched over too.
+    guard_if_watching(&data, &words);
     let server = Server::start(config).await?;
     if let Some(data) = chosen {
         warn_of_readers(&data);
@@ -146,11 +154,22 @@ async fn run() -> Result<()> {
     server.shutdown().await;
     stop.keep_until_exit();
     if restart {
-        // Read now: the file of this program may have been moved aside by a new one.
-        let args: Vec<_> = env::args_os().skip(1).collect();
-        process::restart(&program, &args).context("could not start again")?;
+        hand_over(&data, files.as_deref(), &words);
+        process::restart(&program, &words).context("could not start again")?;
     }
     Ok(())
+}
+
+/// `guard --data <folder> -- <the words the server is started with>`
+async fn watch_over(mut args: impl Iterator<Item = OsString>) -> Result<()> {
+    let (Some(option), Some(data), Some(end)) = (args.next(), args.next(), args.next()) else {
+        bail!("{USAGE}");
+    };
+    if option != "--data" || end != "--" {
+        bail!("{USAGE}");
+    }
+    let words: Vec<_> = args.collect();
+    guard(Path::new(&data), &words, GuardPace::default()).await
 }
 
 /// `link [--data <folder>] [--address <address>]`, beside the running server: a link that enters it

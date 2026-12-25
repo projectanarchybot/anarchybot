@@ -158,6 +158,11 @@ impl Core {
         self.inner.notices.happened(Happened::DiskFilling);
     }
 
+    /// Tells the person that a new version has waited night after night for a quiet hour.
+    pub fn update_is_waiting(&self) {
+        self.inner.notices.happened(Happened::UpdateWaiting);
+    }
+
     /// Keeps what is saved from now on in moments inside `folder`, beginning one.
     ///
     /// # Errors

@@ -50,6 +50,7 @@ pub(super) struct Words {
     pub(super) near_limit: &'static str,
     pub(super) limit_reached: &'static str,
     pub(super) disk_filling: &'static str,
+    pub(super) update_waiting: &'static str,
     pub(super) allow: &'static str,
     pub(super) refuse: &'static str,
     pub(super) allowed: &'static str,
@@ -248,6 +249,8 @@ const PT: Words = Words {
     near_limit: "O time já gastou 80% do limite do mês",
     limit_reached: "O limite do mês acabou. Ninguém começa outra resposta.",
     disk_filling: "O disco está quase cheio. Veja o que dá para limpar em Configurações.",
+    update_waiting: "Uma versão nova espera há 7 noites, porque o servidor estava em uso. \
+        Atualize em Configurações quando puder.",
     allow: "Autorizar uma vez",
     refuse: "Recusar",
     allowed: "Autorizado",
@@ -398,6 +401,8 @@ const EN: Words = Words {
     near_limit: "The team already spent 80% of the limit of the month",
     limit_reached: "The limit of the month is over. Nobody starts another answer.",
     disk_filling: "The disk is nearly full. See in Settings what can be cleaned.",
+    update_waiting: "A new version has waited for 7 nights, as the server was in use. \
+        Update in Settings when you can.",
     allow: "Allow once",
     refuse: "Refuse",
     allowed: "Allowed",

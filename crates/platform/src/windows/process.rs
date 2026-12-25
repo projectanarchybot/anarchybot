@@ -125,9 +125,15 @@ pub fn end_all_with_this() -> io::Result<()> {
     Ok(())
 }
 
-/// Has a program that is to go on after this one have no window and no console of this one.
-pub(crate) fn apart(command: &mut std::process::Command) {
-    command.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+/// Starts a program that is to go on after this one, with no window and no console of it, and
+/// out of the job that ends with this program what it starts.
+pub(crate) fn spawn_apart(command: &mut std::process::Command) -> io::Result<std::process::Child> {
+    let flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
+    let apart = command
+        .creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB)
+        .spawn();
+    // A job of somebody else may not let it leave.
+    apart.or_else(|_| command.creation_flags(flags).spawn())
 }
 
 /// Every process of this machine that can be seen.
@@ -178,11 +184,6 @@ pub fn end(pids: &[u32]) {
 pub fn restart(program: &Path, args: &[OsString]) -> io::Result<()> {
     let mut command = std::process::Command::new(program);
     command.args(args).stdin(Stdio::null());
-    let flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
-    let apart = command
-        .creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB)
-        .spawn();
-    // A job of somebody else may not let it leave.
-    apart.or_else(|_| command.creation_flags(flags).spawn())?;
+    spawn_apart(&mut command)?;
     Ok(())
 }
