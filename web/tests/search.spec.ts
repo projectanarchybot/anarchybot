@@ -34,7 +34,8 @@ test('a message older than what was loaded is brought, shown and marked, in anot
   await field(page).fill('pedido 1:')
   await expect(results(page)).toHaveCount(1)
   await results(page).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Tela de agenda no celular' })).toBeVisible()
+  // Bringing the whole of the long conversation takes a slow machine more than the usual wait. How fast it is has its own test.
+  await expect(page.getByRole('heading', { level: 1, name: 'Tela de agenda no celular' })).toBeVisible({ timeout: 12_000 })
   await expect(marked(page)).toContainText('Pedido 1: ajusta')
   // The mark goes away by itself, and the message stays.
   await expect(page.locator('article').filter({ hasText: 'Pedido 1: ajusta' })).toBeInViewport()
