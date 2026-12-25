@@ -120,8 +120,8 @@ test('the computer joins the account by a code compared on its site, and leaves 
   await expect(joining(page)).toHaveCount(0)
   await press(page, 'Ligar')
   await expect(compared(page)).toHaveValue('KD7 4MQ')
-  await joining(page).getByRole('button', { name: 'Copiar o código' }).click()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('KD74MQ')
+  await joining(page).getByRole('button', { name: 'Copiar o link' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://exemplo.com/link#KD74MQ.Zmh6rfhivXdsj8GL')
 
   const [site] = await Promise.all([page.waitForEvent('popup'), joining(page).getByRole('button', { name: 'Abrir o site' }).click()])
   await expect(site).toHaveURL('https://exemplo.com/link#KD74MQ.Zmh6rfhivXdsj8GL')

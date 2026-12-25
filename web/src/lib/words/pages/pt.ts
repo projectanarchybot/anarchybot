@@ -1629,7 +1629,6 @@ const pt = {
     uncheckedNote: 'Há alguns dias não dá para conferir os cadeados deste endereço. Vou continuar tentando.',
     joinCode: 'Código para conferir no site',
     joinCheck: 'Confira se é o mesmo código que aparece no site.',
-    copyCode: 'Copiar o código',
     openSite: 'Abrir o site',
     pair: 'Entrar em outro aparelho',
     turning: {

@@ -1615,7 +1615,6 @@ const en: PageWords = {
     uncheckedNote: 'For some days the locks of this address could not be checked. I will keep trying.',
     joinCode: 'Code to check on the site',
     joinCheck: 'Check that it is the same code the site shows.',
-    copyCode: 'Copy the code',
     openSite: 'Open the site',
     pair: 'Enter on another device',
     turning: {
