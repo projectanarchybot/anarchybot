@@ -37,6 +37,7 @@ use crate::{
 use kept::{Keeping, Noted};
 
 pub(crate) use back::WentBack;
+pub(crate) use notes::WhatChanged;
 use watch::start_guard;
 pub use watch::{Alive, GuardPace, guard};
 

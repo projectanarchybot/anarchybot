@@ -31,7 +31,7 @@ pub(crate) enum Turn {
 fn night(now: i64, zone: &TimeZone) -> Option<Date> {
     let local = Timestamp::from_millisecond(now)
         .ok()?
-        .to_zoned(zone.clone());
+        .to_zoned_datetime(zone.clone());
     (FROM..TO).contains(&local.hour()).then(|| local.date())
 }
 
