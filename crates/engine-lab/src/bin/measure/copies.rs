@@ -70,13 +70,13 @@ impl Tab {
 }
 
 /// A number of `/proc`, on the systems that have it.
-fn status(name: &str) -> Option<u64> {
+pub(super) fn status(name: &str) -> Option<u64> {
     let status = fs::read_to_string("/proc/self/status").ok()?;
     let line = status.lines().find_map(|line| line.strip_prefix(name))?;
     line.split_whitespace().next()?.parse().ok()
 }
 
-fn processor() -> Option<Duration> {
+pub(super) fn processor() -> Option<Duration> {
     let stat = fs::read_to_string("/proc/self/stat").ok()?;
     // After the name, which may have spaces, the user and system times are the 12th and 13th.
     let mut fields = stat.rsplit_once(')')?.1.split_whitespace().skip(11);

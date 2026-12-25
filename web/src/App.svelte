@@ -27,6 +27,7 @@
 
   // Only for who is not in yet, so it weighs nothing on who is.
   const entering = lazy(() => import('./entering/Entering.svelte'))
+  const accountDoor = lazy(() => import('./entering/AccountDoor.svelte'))
   const join = lazy(() => import('./entering/Join.svelte'))
   // Only for a new server, and until there is a bot.
   const preparing = lazy(() => import('./preparing/Preparing.svelte'))
@@ -86,6 +87,7 @@
   const visitNotice = lazy(() => import('./shell/VisitNotice.svelte'))
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
   const ringing = lazy(() => import('./calls/Ringing.svelte'))
+  const arrivalDialog = lazy(() => import('./anywhere/ArrivalDialog.svelte'))
   const notingSession = lazy(() => import('./noting/session.svelte'))
 
   // Asked for along with the program and not part of it: the first screen does not wait for the way the logo opens it.
@@ -230,7 +232,12 @@
 {#if app.link.state === 'signedOut'}
   {#if app.invitation === undefined}
   {const expired = $derived(app.link.expired)}
-    {#await entering() then { default: Entering }}<Entering {expired} />{/await}
+  {const door = $derived(app.link.door)}
+    {#if door}
+      {#await accountDoor() then { default: AccountDoor }}<AccountDoor {door} />{/await}
+    {:else}
+      {#await entering() then { default: Entering }}<Entering {expired} />{/await}
+    {/if}
   {/if}
 {:else if workspace}
   <!-- While somebody helps on the server, everybody sees it above all the rest. Without a visit these two are not there. -->
@@ -378,6 +385,10 @@
   {#if app.phone.ringing && !app.call}
     {const ring = $derived(app.phone.ringing!)}
     {#await ringing() then { default: Ringing }}<Ringing ringing={ring} />{/await}
+  {/if}
+  {#if app.owns && workspace.anywhere?.arrivals.length}
+    {const arrivals = $derived(workspace.anywhere!.arrivals)}
+    {#await arrivalDialog() then { default: ArrivalDialog }}<ArrivalDialog {arrivals} />{/await}
   {/if}
   {#if app.route.page === 'share' && app.participates}
     {#await shareSheet() then { default: ShareSheet }}<ShareSheet {workspace} />{/await}

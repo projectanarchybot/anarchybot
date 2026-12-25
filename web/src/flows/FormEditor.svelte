@@ -8,6 +8,7 @@
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import CopyButton from '../ui/CopyButton.svelte'
+  import CopyField from '../ui/CopyField.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
   import GrabHandle from '../ui/GrabHandle.svelte'
@@ -130,10 +131,7 @@
           <span class="font-medium" id="{titleId}-link">{t.flowForm.link}</span>
           <Button look="quiet" class="h-6 text-13" onclick={() => (renewing = true)}>{t.flowForm.otherLink}</Button>
         </span>
-        <div class="flex h-12 items-center gap-2 rounded-[14px] border border-outline bg-field pr-1 pl-4">
-          <input class="min-w-0 flex-1 truncate bg-transparent" readonly value={shown.link.replace(/^https?:\/\//, '')} aria-labelledby="{titleId}-link" />
-          <CopyButton text={shown.link} label={t.flowForm.copyLink} />
-        </div>
+        <CopyField value={shown.link.replace(/^https?:\/\//, '')} text={shown.link} label={t.flowForm.copyLink} aria-labelledby="{titleId}-link" />
       </div>
     {:else if !shown.linkable}
       <p class="text-13 text-muted">{t.flowForm.onlyHere}</p>

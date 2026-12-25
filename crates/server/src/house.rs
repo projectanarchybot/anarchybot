@@ -5,7 +5,7 @@
 use std::{
     fs,
     io::ErrorKind,
-    net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket},
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
@@ -70,6 +70,20 @@ pub(crate) fn address() -> Option<Ipv4Addr> {
     match socket.local_addr().ok()?.ip() {
         // One of the internet would open the server to all of it, with nothing encrypted.
         IpAddr::V4(at) if at.is_private() => Some(at),
+        _ => None,
+    }
+}
+
+/// The address of this computer that the whole internet may reach it by, when it has one.
+pub(crate) fn internet_address() -> Option<Ipv6Addr> {
+    let socket = UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).ok()?;
+    // Kept for documentation: only which way it would go is asked.
+    socket
+        .connect((Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1), 9))
+        .ok()?;
+    match socket.local_addr().ok()?.ip() {
+        // Those of the whole internet start this way (RFC 4291).
+        IpAddr::V6(at) if at.segments()[0] & 0xe000 == 0x2000 => Some(at),
         _ => None,
     }
 }

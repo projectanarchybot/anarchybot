@@ -1,6 +1,7 @@
 //! Puts the team behind HTTP and a WebSocket.
 
 mod access;
+mod anywhere;
 mod apps;
 mod attachments;
 mod backgrounds;
@@ -92,6 +93,7 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
+pub use anywhere::{AnywhereSetting, TestService};
 pub use elsewhere::CopyFrom;
 pub use figures::Figures;
 pub use health::check;
@@ -105,6 +107,7 @@ pub use usage_map::UsageMapSetting;
 pub use visits::{end_visits, visit_link};
 
 use access::{Access, Door};
+use anywhere::Anywhere;
 use backups::Backups;
 use files::Screen;
 use home::Home;
@@ -201,6 +204,8 @@ pub struct Config {
     pub autostart: Option<Autostart>,
     /// Saying once a day that the server exists.
     pub usage_map: UsageMapSetting,
+    /// Reaching this computer from anywhere with an account.
+    pub anywhere: AnywhereSetting,
     /// What is reached to tell whether there is internet.
     pub internet: Vec<String>,
 }
@@ -270,6 +275,7 @@ pub(crate) struct App {
     /// Those of the HTTPS of the program, when it serves it.
     certificates: Option<Arc<https::Certificates>>,
     tailnet: Tailnet,
+    anywhere: Anywhere,
     /// What takes room on the disk.
     folders: space::Folders,
     /// How going back to a moment went, when it was asked before this start.
@@ -347,7 +353,9 @@ impl Server {
         let private = tailnet.kept();
         let contained = config.updates.contained;
         let house = House::new(config.listen, port, &data, contained);
-        let closed_hosts = [&address, &preview_address, &private]
+        let anywhere = Anywhere::new(&config.anywhere, &data)?;
+        let name = anywhere.name().map(|name| format!("https://{name}"));
+        let closed_hosts = [&address, &preview_address, &private, &name]
             .into_iter()
             .flatten()
             .filter_map(|address| Some(address.parse::<Uri>().ok()?.host()?.to_owned()))
@@ -423,6 +431,7 @@ impl Server {
             .flatten()
             .collect();
         own_ports.extend(ports.iter().flat_map(https::Ports::numbers));
+        own_ports.extend(anywhere.port());
         settings.browsing.own_ports.clone_from(&own_ports);
         settings.browsing.closed_hosts = closed_hosts;
         let vault = Vault::open(&config.data.join(VAULT_KEY))
@@ -465,7 +474,7 @@ impl Server {
         let certificate = config
             .https
             .as_ref()
-            .map(|https| https::current(https, &data, stop.clone()))
+            .map(|https| https::current(https, data.join(https::FOLDER), stop.clone()))
             .transpose()?;
         let (certificates, renewing) = certificate.unzip();
         let changes = hub.changes();
@@ -505,6 +514,7 @@ impl Server {
             seen: general::Seen::default(),
             certificates,
             tailnet,
+            anywhere,
             folders,
             went,
             house,
@@ -533,6 +543,11 @@ impl Server {
         app.spawn(pulse::beat(Arc::clone(&app), stop.clone()));
         if !contained {
             app.spawn(house::follow(Arc::clone(&app)));
+        }
+        if app.anywhere.exists() {
+            // Not given up halfway: it says goodbye by itself when the server stops.
+            app.tasks
+                .spawn(anywhere::run(Arc::clone(&app), stop.clone()));
         }
 
         let previewing = previews.map(|listener| {

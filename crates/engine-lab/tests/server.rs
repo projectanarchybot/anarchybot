@@ -2,6 +2,8 @@
 
 #[path = "server/access.rs"]
 mod access;
+#[path = "server/anywhere.rs"]
+mod anywhere;
 #[path = "server/assistant.rs"]
 mod assistant;
 #[path = "server/automations.rs"]
@@ -107,7 +109,9 @@ use anarchy_platform::{
     files::{canonicalize, symlink},
     program,
 };
-use anarchy_server::{Config, PING_EVERY, Programs, Server, Updates, UsageMapSetting};
+use anarchy_server::{
+    AnywhereSetting, Config, PING_EVERY, Programs, Server, Updates, UsageMapSetting,
+};
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{install_fake, wire_profile as profile};
 use futures_util::{SinkExt, StreamExt};
@@ -211,6 +215,7 @@ impl Folders {
             browser_sandbox: true,
             voice: None,
             updates: Updates::default(),
+            anywhere: AnywhereSetting::default(),
             usage_map: UsageMapSetting::default(),
             https: None,
             tailscale: None,
@@ -425,13 +430,18 @@ impl Tab {
         let origin = format!("http://{host}");
         let request = upgrade(host, &[("cookie", cookie), ("origin", &origin)])?;
         let (socket, _) = connect_async(request).await?;
-        Ok(Self {
+        Ok(Self::over(socket))
+    }
+
+    /// A tab over a socket already open, which has not said `start`.
+    fn over(socket: WebSocketStream<MaybeTlsStream<TcpStream>>) -> Self {
+        Self {
             socket,
             requests: 0,
             run: String::new(),
             seen: HashMap::new(),
             workspace: Value::Null,
-        })
+        }
     }
 
     /// Says `start` and reads the greeting.

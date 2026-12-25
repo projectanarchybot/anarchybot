@@ -33,7 +33,7 @@ use super::{
 const NAME: &str = "team.example.com";
 
 /// An authority of the tests, which signs what the server and Pebble show.
-struct Signer {
+pub(super) struct Signer {
     pem: String,
     der: CertificateDer<'static>,
     issuer: Issuer<'static, KeyPair>,
@@ -53,7 +53,7 @@ impl Signer {
     }
 
     /// A certificate for `name` from the start of one year to that of another, and its key.
-    fn leaf(&self, name: &str, (from, to): (i32, i32)) -> Result<Leaf> {
+    pub(super) fn leaf(&self, name: &str, (from, to): (i32, i32)) -> Result<Leaf> {
         let mut params = CertificateParams::new([name.to_owned()])?;
         params.not_before = date_time_ymd(from, 1, 1);
         params.not_after = date_time_ymd(to, 1, 1);
@@ -67,10 +67,10 @@ impl Signer {
     }
 }
 
-struct Leaf {
+pub(super) struct Leaf {
     der: CertificateDer<'static>,
-    certificate: String,
-    key: String,
+    pub(super) certificate: String,
+    pub(super) key: String,
 }
 
 pub(super) fn free_port() -> Result<u16> {
@@ -125,7 +125,7 @@ fn client(config: impl FnOnce() -> Result<ClientConfig>) -> Result<TlsConnector>
     Ok(TlsConnector::from(Arc::new(config()?)))
 }
 
-fn trusting(root: &CertificateDer<'static>) -> Result<TlsConnector> {
+pub(super) fn trusting(root: &CertificateDer<'static>) -> Result<TlsConnector> {
     client(|| {
         let mut roots = RootCertStore::empty();
         roots.add(root.clone())?;
@@ -187,7 +187,11 @@ fn looking() -> Result<TlsConnector> {
     })
 }
 
-async fn greet(client: &TlsConnector, port: u16, name: &str) -> Result<TlsStream<TcpStream>> {
+pub(super) async fn greet(
+    client: &TlsConnector,
+    port: u16,
+    name: &str,
+) -> Result<TlsStream<TcpStream>> {
     let socket = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await?;
     let name = ServerName::try_from(name.to_owned())?;
     Ok(timeout(PATIENCE, client.connect(name, socket)).await??)
@@ -464,8 +468,8 @@ fn answered(query: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// What Pebble needs, ready before and after it runs.
-struct Authority {
-    signer: Signer,
+pub(super) struct Authority {
+    pub(super) signer: Signer,
     folder: TempDir,
     api: u16,
     management: u16,
@@ -474,7 +478,7 @@ struct Authority {
 }
 
 impl Authority {
-    fn new() -> Result<Self> {
+    pub(super) fn new() -> Result<Self> {
         let signer = Signer::new()?;
         let folder = tempfile::tempdir()?;
         let own = signer.leaf("127.0.0.1", (2020, 2090))?;
@@ -490,7 +494,7 @@ impl Authority {
         })
     }
 
-    fn source(&self) -> CertificateSource {
+    pub(super) fn source(&self) -> CertificateSource {
         CertificateSource::Authority {
             directory: format!("https://127.0.0.1:{}/dir", self.api),
             root: Some(self.folder.path().join("root.pem")),
@@ -498,7 +502,7 @@ impl Authority {
     }
 
     /// Starts Pebble, which checks a name at `checked` and refuses the names of `blocked`.
-    async fn run(&self, checked: u16, blocked: &[&str]) -> Result<Child> {
+    pub(super) async fn run(&self, checked: u16, blocked: &[&str]) -> Result<Child> {
         let program = std::env::var_os("PEBBLE").context("PEBBLE names no program")?;
         let path = |name: &str| self.folder.path().join(name);
         let config = json!({"pebble": {
@@ -539,7 +543,7 @@ impl Authority {
     }
 
     /// The certificate that signs what Pebble gives.
-    async fn root(&self) -> Result<CertificateDer<'static>> {
+    pub(super) async fn root(&self) -> Result<CertificateDer<'static>> {
         let host = format!("127.0.0.1:{}", self.management);
         let stream = greet(&trusting(&self.signer.der)?, self.management, "127.0.0.1").await?;
         let answer = exchange_over(stream, &host, "GET", "/roots/0", &[], b"").await?;
@@ -559,7 +563,7 @@ fn kept_from_before(folders: &Folders, leaf: &Leaf) -> Result<()> {
 }
 
 /// The names of what an export of `data` holds.
-fn exported(data: &Path, into: &Path) -> Result<Vec<String>> {
+pub(super) fn exported(data: &Path, into: &Path) -> Result<Vec<String>> {
     export(data, None, None, into, |_| {})?;
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(fs::File::open(into)?));
     let entries = archive.entries()?;

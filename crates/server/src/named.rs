@@ -347,6 +347,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         // made anew.
         // By name, so that a new one finds its place.
         Command::AcceptFlow { .. }
+        | Command::Account(_)
         | Command::AccountLimits
         | Command::AddBot { .. }
         | Command::AddCalendar { .. }
@@ -806,6 +807,7 @@ mod tests {
         "putAccount",
         "useAccount",
         "removeAccount",
+        "answerArrival",
         "putProvider",
         "removeProvider",
         "installTool",

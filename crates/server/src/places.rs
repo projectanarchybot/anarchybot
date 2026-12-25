@@ -8,11 +8,13 @@ use serde::Serialize;
 use crate::{
     App,
     access::{PAIR_LASTS, host_of},
+    anywhere::{self, AccountPlace},
+    desk::Refused,
     house::{self, Network},
     https::Report,
     session::{Session, reply},
     tailnet::{PrivateNetwork, Trouble},
-    wire::{Command, Payload},
+    wire::{AccountCommand, Command, Payload, Reason},
 };
 
 #[derive(Debug, Serialize)]
@@ -30,6 +32,9 @@ pub(crate) struct Places {
     /// Of the certificate, when the program serves HTTPS itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     certificate: Option<Report>,
+    /// The account of the service. Absent while the program has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    account: Option<AccountPlace>,
     /// Turning the private network off takes the code of the window from here.
     needs_code: bool,
 }
@@ -59,14 +64,65 @@ impl Session {
             Command::SetPrivate { on, code } => self.turn(request, Address::Private, on, code),
             Command::SetNetwork { on, code } => self.turn(request, Address::House, on, code),
             Command::Pair => self.answer(request, self.pair().map(Some).map_err(Into::into)),
+            Command::Account(command) => self.account(request, command),
             // The connection brings no other here.
             _ => {}
+        }
+    }
+
+    fn account(&self, request: u64, command: AccountCommand) {
+        match command {
+            AccountCommand::JoinAccount { code } => self.join_account(request, code),
+            AccountCommand::CancelJoin => {
+                self.app.anywhere.cancel();
+                self.places_later(request, None);
+            }
+            AccountCommand::LeaveAccount { code } => self.leave_account(request, code),
+            AccountCommand::AnswerArrival { id, yes } => {
+                // Already gone is as good as answered.
+                self.app.anywhere.door.answer(&id, yes, Instant::now());
+                anywhere::changed(&self.app);
+                self.answer(request, Ok(None));
+            }
         }
     }
 
     fn turn(&self, request: u64, address: Address, on: bool, code: Option<String>) {
         match self.allowed_to_turn(on, code) {
             Ok(()) => self.places_later(request, Some((address, on))),
+            Err(refused) => self.answer(request, Err(refused)),
+        }
+    }
+
+    /// Putting this computer in an account opens it to more, and takes the code of the window
+    /// from outside: a session alone, which could have been taken, would put it in another's.
+    fn join_account(&self, request: u64, code: Option<String>) {
+        let joined = self.prove(code).and_then(|()| {
+            self.app.anywhere.join().map_err(|error| {
+                tracing::warn!(error = %format!("{error:#}"), "no code of joining was made");
+                Refused::As(Reason::Server, "no code of joining was made")
+            })
+        });
+        match joined {
+            Ok(()) => self.places_later(request, None),
+            Err(refused) => self.answer(request, Err(refused)),
+        }
+    }
+
+    fn leave_account(&self, request: u64, code: Option<String>) {
+        let left = self.prove(code).and_then(|()| {
+            self.app.anywhere.leave().map_err(|error| {
+                tracing::warn!(error = %format!("{error:#}"), "the account was not left");
+                Refused::As(Reason::Server, "the account was not left")
+            })
+        });
+        match left {
+            Ok(()) => {
+                // Refused from now, whether or not the bridge is reached.
+                self.app.access.set_account(None);
+                anywhere::changed(&self.app);
+                self.places_later(request, None);
+            }
             Err(refused) => self.answer(request, Err(refused)),
         }
     }
@@ -110,6 +166,7 @@ impl Session {
                 network,
                 own: access.given().and_then(host_of).map(str::to_owned),
                 certificate: app.certificates.as_ref().map(|one| one.report()),
+                account: app.anywhere.place(),
                 needs_code,
             };
             sender.send(reply(request, Ok(Some(Payload::Places(places)))));

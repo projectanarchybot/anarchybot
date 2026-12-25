@@ -78,7 +78,7 @@ pub(crate) fn bind(https: &Https) -> io::Result<Ports> {
 }
 
 /// Every address of this computer, of both families.
-fn everywhere(port: u16) -> io::Result<Vec<TcpListener>> {
+pub(crate) fn everywhere(port: u16) -> io::Result<Vec<TcpListener>> {
     let six = listen((Ipv6Addr::UNSPECIFIED, port).into());
     // A free port asked for has to be the same in both.
     let port = match &six {
@@ -113,33 +113,11 @@ impl Ports {
         certificates: &Arc<Certificates>,
         stop: &CancellationToken,
     ) -> Vec<JoinHandle<()>> {
-        let door = Arc::new(Door::new());
+        let visitors = Visitors::new(router, Arc::clone(certificates), stop.clone());
+        let door = Arc::clone(&visitors.door);
         let encrypted = self.encrypted.into_iter().map(|listener| {
-            let (router, certificates) = (router.clone(), Arc::clone(certificates));
-            let stop = stop.clone();
-            tokio::spawn(accept(
-                listener,
-                Arc::clone(&door),
-                stop.clone(),
-                move |stream, place| {
-                    // Who sends a form is counted by where they send from.
-                    let router = match stream.peer_addr() {
-                        Ok(peer) => router.clone().layer(Extension(ConnectInfo(peer))),
-                        Err(_) => router.clone(),
-                    };
-                    let service = TowerToHyperService::new(router);
-                    let (certificates, stop) = (Arc::clone(&certificates), stop.clone());
-                    async move {
-                        let Admitted { room, greeting } = place;
-                        let greeted = timeout(GREETING, greet(stream, &certificates)).await;
-                        drop(greeting);
-                        if let Ok(Some(stream)) = greeted {
-                            converse(stream, service, stop).await;
-                        }
-                        drop(room);
-                    }
-                },
-            ))
+            let visitors = visitors.clone();
+            tokio::spawn(async move { visitors.accept(listener).await })
         });
         let mut serving: Vec<_> = encrypted.collect();
         serving.extend(self.plain.into_iter().map(|listener| {
@@ -148,7 +126,7 @@ impl Ports {
                 listener,
                 Arc::clone(&door),
                 stop.clone(),
-                move |stream, place| {
+                move |stream, _, place| {
                     let origin = Arc::clone(&origin);
                     let service = service_fn(move |request: Request<Incoming>| {
                         let moved = moved(&origin, &request);
@@ -163,6 +141,61 @@ impl Ports {
             ))
         }));
         serving
+    }
+}
+
+/// What serves the visitors of one name over HTTPS, whatever brings their bytes: the limits of a
+/// stranger, the certificate and the routes.
+#[derive(Clone)]
+pub(crate) struct Visitors {
+    router: Router,
+    certificates: Arc<Certificates>,
+    door: Arc<Door>,
+    stop: CancellationToken,
+}
+
+impl Visitors {
+    pub(crate) fn new(
+        router: Router,
+        certificates: Arc<Certificates>,
+        stop: CancellationToken,
+    ) -> Self {
+        Self {
+            router,
+            certificates,
+            door: Arc::new(Door::new()),
+            stop,
+        }
+    }
+
+    /// Takes the connections of a port until stopped.
+    pub(crate) async fn accept(&self, listener: TcpListener) {
+        let door = Arc::clone(&self.door);
+        accept(listener, door, self.stop.clone(), |stream, peer, place| {
+            self.clone().receive(stream, peer, place)
+        })
+        .await;
+    }
+
+    /// Room for one more from `of`, when there is.
+    pub(crate) fn admit(&self, of: IpAddr) -> Option<Admitted> {
+        self.door.admit(of)
+    }
+
+    /// The conversation with one that was admitted, from its greeting to its end.
+    pub(crate) async fn receive<I>(self, stream: I, peer: SocketAddr, place: Admitted)
+    where
+        I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        let Admitted { room, greeting } = place;
+        let greeted = timeout(GREETING, greet(stream, &self.certificates)).await;
+        drop(greeting);
+        if let Ok(Some(stream)) = greeted {
+            // Who sends a form is counted by where they send from.
+            let router = self.router.layer(Extension(ConnectInfo(peer)));
+            converse(stream, TowerToHyperService::new(router), self.stop).await;
+        }
+        drop(room);
     }
 }
 
@@ -181,7 +214,7 @@ struct Door {
 }
 
 /// The place of a connection, and the one it has while it greets.
-struct Admitted {
+pub(crate) struct Admitted {
     room: OwnedSemaphorePermit,
     greeting: Greeting,
 }
@@ -242,7 +275,7 @@ impl Drop for Greeting {
 /// at once, which costs next to nothing.
 async fn accept<S, F>(listener: TcpListener, door: Arc<Door>, stop: CancellationToken, serve: S)
 where
-    S: Fn(TcpStream, Admitted) -> F,
+    S: Fn(TcpStream, SocketAddr, Admitted) -> F,
     F: Future<Output = ()> + Send + 'static,
 {
     // Dropped with this task, when the server gives up waiting.
@@ -268,7 +301,7 @@ where
         if let Err(error) = stream.set_nodelay(true) {
             tracing::warn!(%error, "could not turn off the delay of a connection");
         }
-        open.spawn(serve(stream, place));
+        open.spawn(serve(stream, peer, place));
     }
     drop(listener);
     while open.join_next().await.is_some() {}
@@ -276,7 +309,10 @@ where
 
 /// The greeting of TLS with whoever asks for our name. `None` for another name, for the check of
 /// the authority, which ends with the greeting, and for what is not TLS.
-async fn greet(stream: TcpStream, certificates: &Certificates) -> Option<TlsStream<TcpStream>> {
+async fn greet<I>(stream: I, certificates: &Certificates) -> Option<TlsStream<I>>
+where
+    I: AsyncRead + AsyncWrite + Unpin,
+{
     let start = LazyConfigAcceptor::new(Acceptor::default(), stream)
         .await
         .ok()?;

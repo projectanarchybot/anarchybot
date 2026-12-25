@@ -104,6 +104,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "anarchy-line"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "bytes",
+ "ring",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "anarchy-platform"
 version = "0.1.0"
 dependencies = [
@@ -125,13 +139,14 @@ dependencies = [
  "anarchy-browser",
  "anarchy-core",
  "anarchy-engine",
+ "anarchy-line",
  "anarchy-platform",
  "anarchy-store",
  "anarchy-tools",
  "anyhow",
  "axum",
- "chacha20poly1305",
  "base64 0.22.1",
+ "chacha20poly1305",
  "flate2",
  "futures-util",
  "getrandom 0.4.4",
@@ -145,8 +160,8 @@ dependencies = [
  "portable-pty",
  "pty-process",
  "rcgen",
- "rpassword",
  "ring",
+ "rpassword",
  "rusqlite",
  "rustls",
  "serde",
@@ -732,6 +747,7 @@ dependencies = [
  "anarchy-browser",
  "anarchy-core",
  "anarchy-engine",
+ "anarchy-line",
  "anarchy-platform",
  "anarchy-server",
  "anarchy-store",

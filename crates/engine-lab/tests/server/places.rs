@@ -51,19 +51,13 @@ impl Running {
         headers.insert("host", NAME.parse()?);
         headers.insert("x-forwarded-for", "100.64.0.9".parse()?);
         let (socket, _) = connect_async(request).await?;
-        let tab = Tab {
-            socket,
-            requests: 0,
-            run: String::new(),
-            seen: HashMap::new(),
-            workspace: Value::Null,
-        };
+        let tab = Tab::over(socket);
         tab.begun(json!({"type": "start", "open": []})).await
     }
 }
 
 impl Tab {
-    async fn places(&mut self, command: Value) -> Result<Value> {
+    pub(super) async fn places(&mut self, command: Value) -> Result<Value> {
         self.reply_to(command, "places").await
     }
 }

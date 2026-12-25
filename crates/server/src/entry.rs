@@ -1,12 +1,12 @@
 //! Entering: by the link the server printed, or by typing its code.
 
-use std::{sync::Arc, time::Instant};
+use std::{net::SocketAddr, sync::Arc, time::Instant};
 
 use anarchy_core::CoreError;
 use axum::{
     Extension,
     body::Bytes,
-    extract::State,
+    extract::{ConnectInfo, State},
     http::{HeaderMap, StatusCode, Uri, header},
     response::{IntoResponse, Redirect, Response},
 };
@@ -15,6 +15,7 @@ use serde::Deserialize;
 use crate::{
     App,
     access::{self, Attempt, Place},
+    anywhere::entering,
     links,
 };
 
@@ -39,13 +40,19 @@ enum Typed {
     },
 }
 
-/// Follows the printed link, one made to bring another device in, or one made beside the server.
+/// Follows the printed link, one made to bring another device in, one made beside the server, or
+/// the ticket of the account.
 pub(crate) async fn enter(
     State(app): State<Arc<App>>,
     Extension(at): Extension<Place>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
+    let ticket = uri.query().and_then(|query| query.strip_prefix("ticket="));
+    if let Some(ticket) = ticket.filter(|_| at.anywhere) {
+        return entering::arrive(&app, &headers, peer.ip(), ticket);
+    }
     if let Some(link) = uri.query().and_then(|query| query.strip_prefix("visit=")) {
         return visit(&app, &at, &headers, link).await;
     }
@@ -55,7 +62,7 @@ pub(crate) async fn enter(
     if !good {
         return CLOSED.into_response();
     }
-    match access::who(&app, &headers).await {
+    match access::who(&app, &headers, &at).await {
         // Opening the link again adds nothing.
         Ok(Some(_)) => Redirect::to("/").into_response(),
         Ok(None) => match access::admit(&app, &headers, &at).await {
@@ -68,7 +75,7 @@ pub(crate) async fn enter(
 
 /// Follows the link of a visit. Whoever is already in stays who they are, and nothing is spent.
 async fn visit(app: &App, at: &Place, headers: &HeaderMap, link: &str) -> Response {
-    match access::who(app, headers).await {
+    match access::who(app, headers, at).await {
         Ok(Some(_)) => return Redirect::to("/").into_response(),
         Ok(None) => {}
         Err(error) => return failed(&error),
@@ -85,10 +92,16 @@ async fn visit(app: &App, at: &Place, headers: &HeaderMap, link: &str) -> Respon
     }
 }
 
-/// Whether the browser is in.
-pub(crate) async fn session(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    match access::who(&app, &headers).await {
+/// Whether the browser is in. By the name of the account, who waits at the door learns here how
+/// it stands.
+pub(crate) async fn session(
+    State(app): State<Arc<App>>,
+    Extension(at): Extension<Place>,
+    headers: HeaderMap,
+) -> Response {
+    match access::who(&app, &headers, &at).await {
         Ok(Some(_)) => StatusCode::NO_CONTENT.into_response(),
+        Ok(None) if at.anywhere => entering::stands(&app, &at, &headers).await,
         Ok(None) => CLOSED.into_response(),
         Err(error) => failed(&error),
     }
@@ -116,13 +129,31 @@ pub(crate) async fn sign_in(
         }
         Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
-    match app.access.try_code(&code, Instant::now()) {
+    // By the name of the account, only who came with a ticket may guess.
+    let waiting = match at.anywhere {
+        true => match entering::waiting(&app, &headers) {
+            Some(key) => Some(key),
+            None => return StatusCode::UNAUTHORIZED.into_response(),
+        },
+        false => None,
+    };
+    match app.access.try_code(&code, Instant::now(), at.anywhere) {
         Attempt::Accepted => match access::admit(&app, &headers, &at).await {
-            Ok(cookie) => (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response(),
+            Ok(cookie) => {
+                if let Some(key) = waiting {
+                    entering::got_in(&app, &key);
+                }
+                (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
+            }
             Err(error) => failed(error.as_ref()),
         },
         // Only asked for the terminal: entering takes whichever code there is.
-        Attempt::Wrong | Attempt::Shown => StatusCode::UNAUTHORIZED.into_response(),
+        Attempt::Wrong | Attempt::Shown => {
+            if let Some(key) = waiting {
+                entering::guessed(&app, &key);
+            }
+            StatusCode::UNAUTHORIZED.into_response()
+        }
         Attempt::Locked(wait) => {
             let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
             let headers = [(header::RETRY_AFTER, seconds.to_string())];
@@ -134,7 +165,7 @@ pub(crate) async fn sign_in(
 /// Spends an invitation. Whoever is already in stays who they are, and nothing is spent. One
 /// answer for a token that ended, was used or never was: 32 random bytes need no lockout.
 async fn accept(app: &App, headers: &HeaderMap, at: &Place, invite: &str, name: &str) -> Response {
-    match access::who(app, headers).await {
+    match access::who(app, headers, at).await {
         Ok(Some(_)) => return StatusCode::CONFLICT.into_response(),
         Ok(None) => {}
         Err(error) => return failed(&error),

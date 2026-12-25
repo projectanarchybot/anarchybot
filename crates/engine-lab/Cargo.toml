@@ -10,6 +10,7 @@ publish.workspace = true
 anarchy-browser.workspace = true
 anarchy-core.workspace = true
 anarchy-engine.workspace = true
+anarchy-line.workspace = true
 anarchy-platform.workspace = true
 anarchy-server.workspace = true
 anarchy-store.workspace = true

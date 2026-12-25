@@ -34,16 +34,16 @@ async fn calling() -> Result<Calling> {
     })
 }
 
-fn call(conversation: &str) -> Value {
+pub(super) fn call(conversation: &str) -> Value {
     json!({"type": "callStart", "conversationId": conversation, "language": "pt"})
 }
 
-fn hang_up(id: &str) -> Value {
+pub(super) fn hang_up(id: &str) -> Value {
     json!({"type": "callHangUp", "callId": id})
 }
 
 /// Frames of loud sound and then of silence: something said.
-async fn say_something(tab: &mut Tab) -> Result<()> {
+pub(super) async fn say_something(tab: &mut Tab) -> Result<()> {
     let loud = 2_000_i16.to_le_bytes().repeat(FRAME / 2);
     let quiet = vec![0; FRAME];
     let said = std::iter::repeat_n(&loud, 4).chain(std::iter::repeat_n(&quiet, 7));
@@ -55,7 +55,7 @@ async fn say_something(tab: &mut Tab) -> Result<()> {
     Ok(())
 }
 
-fn told(news: &'static str) -> impl Fn(&Value) -> bool {
+pub(super) fn told(news: &'static str) -> impl Fn(&Value) -> bool {
     move |frame| frame["type"] == "call" && frame["news"] == news
 }
 

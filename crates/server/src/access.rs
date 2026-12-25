@@ -44,7 +44,9 @@ pub(crate) struct Access {
     private: RwLock<Option<String>>,
     /// The address in the network of the house, turned on and off from the screen.
     house: RwLock<Option<String>>,
-    /// Those of this computer. With the three above, the only ones the server answers to, which
+    /// The name of this computer in an account of the service, while it has one.
+    account: RwLock<Option<String>>,
+    /// Those of this computer. With the four above, the only ones the server answers to, which
     /// stops pages that rebind a name to it.
     here: [String; 2],
 }
@@ -55,6 +57,8 @@ pub(crate) struct Place {
     pub(crate) origin: String,
     /// From a browser of the computer of the server, with nothing passing it on.
     pub(crate) here: bool,
+    /// By the name of the account, from wherever.
+    pub(crate) anywhere: bool,
 }
 
 /// Marks what did not come in by the port of the server itself.
@@ -64,6 +68,8 @@ pub(crate) enum Door {
     Encrypted,
     /// The network of the house.
     House,
+    /// The name of this computer in the account: by the bridge, or straight.
+    Anywhere,
 }
 
 struct Codes {
@@ -74,6 +80,9 @@ struct Codes {
     /// The code in use was shown to a browser, not in the window of the program.
     shown: bool,
     lockout: Lockout,
+    /// Of who came by the name of the account: the guesses of the whole internet lock nobody
+    /// at home out.
+    outside: Lockout,
     /// What brings another device in, asked from the screen.
     pair: Option<Pair>,
     /// What links the extension of a person's browser, and whose it is. Apart from the one above:
@@ -115,6 +124,7 @@ impl Access {
                 typed: random_code()?,
                 shown: false,
                 lockout: Lockout::default(),
+                outside: Lockout::default(),
                 pair: None,
                 extension: None,
             }),
@@ -123,6 +133,7 @@ impl Access {
             encrypts,
             private: RwLock::default(),
             house: RwLock::default(),
+            account: RwLock::default(),
             here,
         })
     }
@@ -135,8 +146,8 @@ impl Access {
 
     /// The address others reach the server at, when there is one.
     pub(crate) fn outside(&self) -> Option<String> {
-        let given = self.given.clone().or_else(|| self.private());
-        given.or_else(|| self.house())
+        let given = self.given.clone().or_else(|| read(&self.account));
+        given.or_else(|| self.private()).or_else(|| self.house())
     }
 
     /// The address at the computer of the server, as people write it.
@@ -167,6 +178,10 @@ impl Access {
 
     pub(crate) fn set_house(&self, origin: Option<String>) {
         write(&self.house, origin);
+    }
+
+    pub(crate) fn set_account(&self, origin: Option<String>) {
+        write(&self.account, origin);
     }
 
     pub(crate) fn link(&self) -> String {
@@ -268,11 +283,16 @@ impl Access {
         let place = |origin: &String, here| Place {
             origin: origin.clone(),
             here,
+            anywhere: door == Some(Door::Anywhere),
         };
         let house = || {
             let house = self.house().filter(|house| asked(&house))?;
             Some(place(&house, false))
         };
+        if door == Some(Door::Anywhere) {
+            let account = read(&self.account).filter(|account| asked(&account))?;
+            return Some(place(&account, false));
+        }
         // Whoever comes by the house and says to be at the computer is not.
         if door == Some(Door::House) {
             return house();
@@ -302,16 +322,22 @@ impl Access {
     }
 
     /// A code typed to enter: the one of the window, one made beside the server, or one made to
-    /// bring another device in.
-    pub(crate) fn try_code(&self, code: &str, now: Instant) -> Attempt {
-        self.check(code, now, true)
+    /// bring another device in. `outside`, by the name of the account.
+    pub(crate) fn try_code(&self, code: &str, now: Instant, outside: bool) -> Attempt {
+        self.check(code, now, true, outside)
     }
 
     /// `entering`, or else proving, for which a code that a browser saw is not good.
-    fn check(&self, code: &str, now: Instant, entering: bool) -> Attempt {
+    fn check(&self, code: &str, now: Instant, entering: bool, outside: bool) -> Attempt {
         // One lock for the whole try, so that many at once are counted one by one.
         let mut codes = self.codes();
-        if let Some(wait) = codes.lockout.wait(now) {
+        let codes = &mut *codes;
+        let lockout = if outside {
+            &mut codes.outside
+        } else {
+            &mut codes.lockout
+        };
+        if let Some(wait) = lockout.wait(now) {
             return Attempt::Locked(wait);
         }
         let paired = entering
@@ -321,10 +347,10 @@ impl Access {
                 .is_some();
         let typed = same(code, &codes.typed) && (entering || !codes.shown);
         if paired || typed || links::spend_code(&self.made, code) {
-            codes.lockout = Lockout::default();
+            *lockout = Lockout::default();
             return Attempt::Accepted;
         }
-        codes.lockout.wrong(now);
+        lockout.wrong(now);
         if entering && let Some(pair) = &mut codes.pair {
             pair.wrong += 1;
             if pair.wrong >= PAIR_TRIES {
@@ -340,7 +366,7 @@ impl Access {
     /// Proves that whoever asks reads the window of the program: more than being in, which a
     /// stolen session is too. Wrong tries count with those of entering.
     pub(crate) fn prove(&self, code: &str, now: Instant) -> Attempt {
-        self.check(code, now, false)
+        self.check(code, now, false, false)
     }
 
     fn codes(&self) -> MutexGuard<'_, Codes> {
@@ -360,10 +386,14 @@ fn write(lock: &RwLock<Option<String>>, value: Option<String>) {
 
 /// The browser asking and whose it is, when it holds the token of one that may come in, or of a
 /// visit still going on.
-pub(crate) async fn who(app: &App, headers: &HeaderMap) -> Result<Option<Who>, CoreError> {
-    let cookie = cookie_name(&app.core);
+pub(crate) async fn who(
+    app: &App,
+    headers: &HeaderMap,
+    at: &Place,
+) -> Result<Option<Who>, CoreError> {
+    let cookie = cookie_name(&app.core, at.anywhere);
     for token in cookies(headers, &cookie) {
-        if let Some(who) = app.core.browser(hash(token)).await? {
+        if let Some(who) = app.core.browser(kept(token, at)).await? {
             return Ok(Some(who));
         }
     }
@@ -403,7 +433,7 @@ pub(crate) fn host_of(origin: &str) -> Option<&str> {
 pub(crate) async fn admit(app: &App, headers: &HeaderMap, at: &Place) -> Result<String> {
     let token = random_hex::<TOKEN_BYTES>()?;
     app.core
-        .add_browser(hash(&token), described(headers))
+        .add_browser(kept(&token, at), described(headers))
         .await?;
     Ok(cookie(app, at, &token, COOKIE_SECONDS))
 }
@@ -427,7 +457,7 @@ pub(crate) async fn join(
     let token = random_hex::<TOKEN_BYTES>().map_err(|_| CoreError::Crypto)?;
     let accepted = app
         .core
-        .accept_invitation(hash(invite), person, hash(&token), described(headers))
+        .accept_invitation(hash(invite), person, kept(&token, at), described(headers))
         .await?;
     Ok(accepted.then(|| cookie(app, at, &token, COOKIE_SECONDS)))
 }
@@ -455,14 +485,30 @@ fn cookie(app: &App, at: &Place, token: &str, seconds: impl Display) -> String {
     } else {
         ""
     };
-    let cookie = cookie_name(&app.core);
+    let cookie = cookie_name(&app.core, at.anywhere);
     format!("{cookie}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={seconds}{secure}")
 }
 
+/// What is kept of a token. One given by the name of the account is good there alone, so that a
+/// token seen in the network of the house, where nothing is encrypted, opens nothing from outside.
+fn kept(token: &str, at: &Place) -> [u8; 32] {
+    match at.anywhere {
+        true => hash(&format!("outside:{token}")),
+        false => hash(token),
+    }
+}
+
 /// Browsers do not keep cookies apart by port, so two servers of one computer need two names, or
-/// each one would end the session of the other.
-fn cookie_name(core: &Core) -> String {
-    format!("{COOKIE}-{}", core.server_id())
+/// each one would end the session of the other. By the name of the account, a prefix keeps a
+/// computer of another person, under the same domain, from setting it.
+fn cookie_name(core: &Core, anywhere: bool) -> String {
+    let prefix = if anywhere { "__Host-" } else { "" };
+    format!("{prefix}{COOKIE}-{}", core.server_id())
+}
+
+/// The cookie held while waiting at the door of the account.
+pub(crate) fn arrival_name(core: &Core) -> String {
+    format!("__Host-{COOKIE}-arrival-{}", core.server_id())
 }
 
 pub(crate) fn hash(token: &str) -> [u8; 32] {
@@ -511,7 +557,7 @@ pub(crate) fn same(given: &str, known: &str) -> bool {
     given.len() == known.len() && differences == 0
 }
 
-fn random<const BYTES: usize>() -> Result<[u8; BYTES]> {
+pub(crate) fn random<const BYTES: usize>() -> Result<[u8; BYTES]> {
     let mut bytes = [0; BYTES];
     getrandom::fill(&mut bytes).map_err(|error| anyhow!("no random numbers: {error}"))?;
     Ok(bytes)
@@ -547,13 +593,13 @@ mod tests {
         let now = Instant::now();
         let code = access.code();
         for _ in 0..5 {
-            assert_eq!(access.try_code("x", now), Attempt::Wrong);
+            assert_eq!(access.try_code("x", now, false), Attempt::Wrong);
         }
 
         let wait = Duration::from_secs(30);
-        assert_eq!(access.try_code(&code, now), Attempt::Locked(wait));
-        assert_eq!(access.try_code(&code, now + wait), Attempt::Accepted);
-        assert_eq!(access.try_code("x", now + wait), Attempt::Wrong);
+        assert_eq!(access.try_code(&code, now, false), Attempt::Locked(wait));
+        assert_eq!(access.try_code(&code, now + wait, false), Attempt::Accepted);
+        assert_eq!(access.try_code("x", now + wait, false), Attempt::Wrong);
         Ok(())
     }
 
@@ -567,7 +613,7 @@ mod tests {
         assert_eq!((new.len(), access.code()), (6, new.clone()));
         assert_ne!(access.link(), link);
         if new != old {
-            assert_eq!(access.try_code(&old, Instant::now()), Attempt::Wrong);
+            assert_eq!(access.try_code(&old, Instant::now(), false), Attempt::Wrong);
         }
         Ok(())
     }
@@ -581,7 +627,7 @@ mod tests {
         let shown = access.new_code()?;
 
         assert_eq!(access.prove(&shown, now), Attempt::Shown);
-        assert_eq!(access.try_code(&shown, now), Attempt::Accepted);
+        assert_eq!(access.try_code(&shown, now, false), Attempt::Accepted);
         Ok(())
     }
 
@@ -662,6 +708,40 @@ mod tests {
     }
 
     #[test]
+    fn the_name_of_the_account_is_answered_only_by_its_own_door() -> Result<()> {
+        let access = Access::new(4317, None, false, PathBuf::new())?;
+        let name = "https://q4x7.example.org";
+        let door = Some(Door::Anywhere);
+        assert_eq!(at(&access, "q4x7.example.org", door), None);
+
+        access.set_account(Some(name.to_owned()));
+
+        assert_eq!(
+            at(&access, "q4x7.example.org", door),
+            Some((name.to_owned(), false))
+        );
+        assert_eq!(at(&access, "q4x7.example.org", None), None);
+        assert_eq!(at(&access, "localhost:4317", door), None);
+        assert_eq!(access.outside().as_deref(), Some(name));
+        Ok(())
+    }
+
+    #[test]
+    fn wrong_codes_from_outside_lock_nobody_at_home_out() -> Result<()> {
+        let access = Access::new(1, None, false, PathBuf::new())?;
+        let now = Instant::now();
+        for _ in 0..5 {
+            assert_eq!(access.try_code("x", now, true), Attempt::Wrong);
+        }
+
+        let code = access.code();
+
+        assert_ne!(access.try_code(&code, now, true), Attempt::Accepted);
+        assert_eq!(access.try_code(&code, now, false), Attempt::Accepted);
+        Ok(())
+    }
+
+    #[test]
     fn who_comes_by_the_house_is_never_at_the_computer() -> Result<()> {
         let access = Access::new(4317, None, false, PathBuf::new())?;
         let house = "http://192.168.0.10:4317";
@@ -694,8 +774,8 @@ mod tests {
         let query = format!("pair={link}");
 
         assert_eq!(access.prove(&code, now), Attempt::Wrong);
-        assert_eq!(access.try_code(&code, now), Attempt::Accepted);
-        assert_eq!(access.try_code(&code, now), Attempt::Wrong);
+        assert_eq!(access.try_code(&code, now, false), Attempt::Accepted);
+        assert_eq!(access.try_code(&code, now, false), Attempt::Wrong);
         assert!(!access.spend_pair(Some(&query), now));
 
         let (code, link) = access.pair(now)?;
@@ -703,17 +783,20 @@ mod tests {
         assert!(!access.spend_pair(Some(&query), now + PAIR_LASTS));
         assert!(access.spend_pair(Some(&query), now));
         assert!(!access.spend_pair(Some(&query), now));
-        assert_ne!(access.try_code(&code, now), Attempt::Accepted);
+        assert_ne!(access.try_code(&code, now, false), Attempt::Accepted);
 
         let later = now + Duration::from_secs(3600);
         // The wrong tries above are forgotten by a right one.
-        assert_eq!(access.try_code(&access.code(), later), Attempt::Accepted);
+        assert_eq!(
+            access.try_code(&access.code(), later, false),
+            Attempt::Accepted
+        );
         let (code, _) = access.pair(later)?;
         for _ in 0..PAIR_TRIES {
-            assert_eq!(access.try_code("x", later), Attempt::Wrong);
+            assert_eq!(access.try_code("x", later, false), Attempt::Wrong);
         }
         let after = later + Duration::from_secs(3600);
-        assert_eq!(access.try_code(&code, after), Attempt::Wrong);
+        assert_eq!(access.try_code(&code, after, false), Attempt::Wrong);
         Ok(())
     }
 }

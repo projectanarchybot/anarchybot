@@ -32,6 +32,7 @@ import {
   type Keep,
   type Sound,
   type Look,
+  type Door,
   type LinkQuality,
 } from './protocol'
 import { loadKept } from './loadKept'
@@ -420,9 +421,11 @@ export class LiveServer implements Connection {
     const welcomed = this.#welcomedAt !== undefined
     // A tab out of sight is put to sleep by the browser, which says nothing of the way.
     if (welcomed && code !== ENDED && document.visibilityState === 'visible') this.#quality.drops.push(Date.now())
-    if ((!welcomed || code === ENDED) && (await lockedOut())) {
+    // A server that cannot be reached says nothing about the door, and the connection is tried again.
+    const at = !welcomed || code === ENDED ? await stand() : undefined
+    if (typeof at === 'object') {
       this.#welcomedAt = undefined
-      this.#emit({ type: 'link', link: { state: 'signedOut', expired: remembered.read(ENTERED_KEY) !== undefined } })
+      this.#emit({ type: 'link', link: { state: 'signedOut', expired: remembered.read(ENTERED_KEY) !== undefined, ...at } })
     } else this.#reconnectLater()
   }
 
@@ -641,11 +644,20 @@ const hearAddress = (name: string, keep?: Keep): string =>
     ...(keep?.messageId && { message: keep.messageId }),
   })}`
 
-/** A server that cannot be reached says nothing about it, and the connection is tried again. */
-async function lockedOut(): Promise<boolean> {
+/** Whether this browser may come in, and at the door of the account how it stands. Nothing when the server cannot be reached. */
+export async function stand(): Promise<'in' | { door?: Door } | undefined> {
+  let reply: Response
   try {
-    return (await fetch('/session')).status === 401
+    reply = await fetch('/session')
   } catch {
-    return false
+    return undefined
+  }
+  if (reply.status !== 401) return reply.status === 204 ? 'in' : undefined
+  try {
+    const said = (await reply.json()) as Door
+    return said.door === 'account' ? { door: said } : {}
+  } catch {
+    // Any other door refuses without a word.
+    return {}
   }
 }

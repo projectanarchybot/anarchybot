@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! measure overhead [max p95 in microseconds]    what the engine itself adds, with the fake tool
+//! measure bridge [max p95 in microseconds]      what the line to a bridge adds, and what it takes
 //! measure core [max p95 in microseconds]        what the core adds, with the fake tool
 //! measure server [max p95 in microseconds]      what everything adds, up to the browser
 //! measure search [max p95 in microseconds]      searching a hundred thousand messages, and
@@ -24,6 +25,8 @@
 //! measure tools <id>...                         installs real tools of our list, signed out
 //! ```
 
+#[path = "measure/bridge.rs"]
+mod bridge;
 #[path = "measure/brief.rs"]
 mod brief;
 #[path = "measure/browser.rs"]
@@ -68,7 +71,9 @@ use anarchy_engine::{
     claude::ClaudeConversation,
     codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
 };
-use anarchy_server::{Config, Figures, PING_EVERY, Server, Updates, UsageMapSetting};
+use anarchy_server::{
+    AnywhereSetting, Config, Figures, PING_EVERY, Server, Updates, UsageMapSetting,
+};
 use anarchy_store::{
     Agent, AgentId, Conversation as Stored, ConversationId, Engine, MessageId, NewMessage, Profile,
     Project, ProjectId, Store,
@@ -98,6 +103,8 @@ async fn main() -> Result<()> {
         ["words", limit] => words::run(Duration::from_micros(limit.parse()?)),
         ["moments"] => moments::run().await,
         ["copies"] => copies::run().await,
+        ["bridge"] => bridge::run(None).await,
+        ["bridge", limit] => bridge::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["figures", limit] => figures(Duration::from_nanos(limit.parse()?)),
         ["load", limit] => load::run(Duration::from_micros(limit.parse()?)).await,
         ["clashes"] => clashes::run(None).await,
@@ -422,6 +429,7 @@ fn config(folder: &Path) -> Result<Config> {
     let fake = fake_cli()?;
     Ok(Config {
         port: 0,
+        anywhere: AnywhereSetting::default(),
         usage_map: UsageMapSetting::default(),
         listen: Ipv4Addr::LOCALHOST.into(),
         address: None,

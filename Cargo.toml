@@ -14,6 +14,7 @@ publish = false
 anarchy-browser = { path = "crates/browser" }
 anarchy-core = { path = "crates/core" }
 anarchy-engine = { path = "crates/engine" }
+anarchy-line = { path = "crates/line" }
 anarchy-platform = { path = "crates/platform" }
 anarchy-server = { path = "crates/server" }
 anarchy-store = { path = "crates/store" }
@@ -21,6 +22,8 @@ anarchy-tools = { path = "crates/tools" }
 anarchy-voice = { path = "crates/voice" }
 anyhow = "1"
 base64 = "0.22"
+# The pieces of the line a home keeps to the bridge; under tokio and hyper already.
+bytes = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
 chacha20poly1305 = "0.11"
 crc32fast = "1"
