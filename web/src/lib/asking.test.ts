@@ -1,5 +1,8 @@
-import { expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import { Asking } from './asking.svelte'
+import { speakPages } from './page-texts'
+
+beforeAll(speakPages)
 
 /** Work that goes on until it is told to end, and what was begun so far. */
 function works() {
