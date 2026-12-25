@@ -66,7 +66,6 @@ pub(crate) fn alarm_tools() -> [OfferedTool; 3] {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(tag = "name", content = "arguments")]
 pub(crate) enum AlarmRequest {
     #[serde(rename = "alarm_set")]
     Set {

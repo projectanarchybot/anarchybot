@@ -813,6 +813,8 @@ mod tests {
         "fileChanges",
         "keepApart",
         "forgetServer",
+        // An ask of the server itself, which only the phone it was asked of answers.
+        "alarmDone",
     ];
 
     fn carries_an_id(written: &Value) -> bool {

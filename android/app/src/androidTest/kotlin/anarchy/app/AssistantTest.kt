@@ -55,8 +55,7 @@ class AssistantTest : Walking("assist") {
         shell("cmd role remove-role-holder android.app.role.ASSISTANT $app")
     }
 
-    private fun chosen() =
-        VoiceInteractionService.isActiveService(context, ComponentName(context, AssistService::class.java))
+    private fun chosen() = VoiceInteractionService.isActiveService(context, ComponentName(context, AssistService::class.java))
 
     @Test
     fun theButtonOfTheAssistantAndTheAlarms() {
@@ -81,14 +80,14 @@ class AssistantTest : Walking("assist") {
         await(hasText(words.app_assistantOff))
         picture("configuracoes-assistente")
         everythingIsNamed()
-        // The row opens a page of Android, and back returns.
+        // The row opens a page of Android, where the person chooses, and back returns.
+        val recognizer = shell("settings get secure voice_recognition_service")
         press(tag("assistant"))
         assertTrue(device.wait(Until.hasObject(By.pkg(SETTINGS)), SHOWN_MS))
-        device.pressBack()
-        assertTrue(device.wait(Until.hasObject(By.pkg(app)), SHOWN_MS))
-        val recognizer = shell("settings get secure voice_recognition_service")
         shell("cmd role add-role-holder android.app.role.ASSISTANT $app")
         until("the app was not taken as assistant") { chosen() }
+        device.pressBack()
+        assertTrue(device.wait(Until.hasObject(By.pkg(app)), SHOWN_MS))
         await(hasText(words.app_assistantOn))
         picture("configuracoes-assistente-escolhido")
         // What writes down speech for the other apps stays as it was.
