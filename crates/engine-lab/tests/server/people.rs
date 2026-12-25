@@ -43,6 +43,32 @@ impl Running {
         self.accept(&token, "Rui", "").await?.cookie()
     }
 
+    /// Rui, a guest of one conversation, looking at it: their cookie, their tab and what
+    /// they were shown.
+    pub(super) async fn guest_in(
+        &self,
+        owner: &mut Tab,
+        group: &str,
+    ) -> Result<(String, Tab, Value)> {
+        let cookie = self.guest(owner, group).await?;
+        let mut rui = self.connect_as(&cookie).await?;
+        rui.say(json!({"type": "start", "open": [{"id": group}]}))
+            .await?;
+        let seen = rui
+            .until(|told| told["type"] == "conversation")
+            .await
+            .context("the group was not shown")?;
+        Ok((cookie, rui, seen))
+    }
+
+    /// Waits for the tab of who was put out to end, and checks that their session ended.
+    pub(super) async fn is_out(&self, tab: &mut Tab, cookie: &str) -> Result<()> {
+        while tab.next().await.is_ok() {}
+        let session = self.get("/session", &[("Cookie", cookie)]).await?;
+        assert_eq!(session.status, 401);
+        Ok(())
+    }
+
     /// A tab of this browser, with what the server says it is.
     pub(super) async fn greeted(&self, cookie: &str) -> Result<(Tab, Value)> {
         let mut tab = self.connect_as(cookie).await?;
@@ -158,15 +184,7 @@ async fn a_guest_has_one_group_and_nothing_of_the_work_in_it() -> Result<()> {
     let workspace = owner.workspace_where(asks).await?;
     let request = workspace["requests"][0]["approval"]["id"].clone();
 
-    let cookie = running.guest(&mut owner, &group).await?;
-    let mut rui = running.connect_as(&cookie).await?;
-    rui.say(json!({"type": "start", "open": [{"id": group}]}))
-        .await?;
-
-    let seen = rui
-        .until(|told| told["type"] == "conversation")
-        .await
-        .context("the group was not shown")?;
+    let (cookie, mut rui, seen) = running.guest_in(&mut owner, &group).await?;
     let workspace = seen
         .iter()
         .find(|told| told["type"] == "workspace")
@@ -339,9 +357,7 @@ async fn a_removed_person_does_not_come_back() -> Result<()> {
         .done(json!({"type": "removePerson", "id": id}))
         .await?;
 
-    while bia.next().await.is_ok() {}
-    let session = running.get("/session", &[("Cookie", &cookie)]).await?;
-    assert_eq!(session.status, 401);
+    running.is_out(&mut bia, &cookie).await?;
     assert!(running.connect_as(&cookie).await.is_err());
     let line = running.line_request("any", &cookie, &origin)?;
     assert!(connect_async(line).await.is_err());

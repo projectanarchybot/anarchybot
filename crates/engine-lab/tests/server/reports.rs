@@ -24,11 +24,7 @@ async fn a_guest_reports_an_answer_to_who_takes_care_of_the_server() -> Result<(
         .await?;
     let (asked, answer) = (view.messages[0].0.clone(), view.messages[1].0.clone());
 
-    let cookie = running.guest(&mut owner, &group).await?;
-    let mut rui = running.connect_as(&cookie).await?;
-    rui.say(json!({"type": "start", "open": [{"id": group}]}))
-        .await?;
-    rui.until(|told| told["type"] == "conversation").await?;
+    let (_, mut rui, _) = running.guest_in(&mut owner, &group).await?;
     // What a person wrote is no answer of a bot.
     let (_, reason) = rui.refusal(report(&group, &asked, "")).await?;
     assert_eq!(reason, "missing");
@@ -65,9 +61,7 @@ async fn somebody_leaves_the_server_and_the_owner_cannot() -> Result<()> {
     assert_eq!(reason, "invalid");
 
     bia.done(erase).await?;
-    while bia.next().await.is_ok() {}
-    let session = running.get("/session", &[("Cookie", &cookie)]).await?;
-    assert_eq!(session.status, 401);
+    running.is_out(&mut bia, &cookie).await?;
     assert!(person(&mut owner, "Bia").await.is_err());
     running.server.shutdown().await;
     Ok(())
