@@ -3,6 +3,9 @@ use std::{
     sync::Mutex,
 };
 
+use std::time::Instant;
+
+use anarchy_platform::probe;
 use rusqlite::{Connection, OpenFlags};
 
 use crate::{StoreError, keep_prepared};
@@ -36,20 +39,25 @@ impl Readers {
     ) -> Result<T, StoreError> {
         // If the lock is poisoned, the idle connections are simply not used anymore.
         let idle = self.idle.lock().ok().and_then(|mut idle| idle.pop());
+        let fresh = idle.is_none();
         let connection = match idle {
             Some(connection) => connection,
             None => {
+                let opening = Instant::now();
                 let opened = Connection::open_with_flags(
                     &self.path,
                     OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
                 )?;
                 keep_prepared(&opened);
+                probe::note(1, opening.elapsed());
                 opened
             }
         };
+        let running = Instant::now();
         let moment = connection.unchecked_transaction()?;
         let result = query(&moment);
         moment.finish()?;
+        probe::note(if fresh { 2 } else { 3 }, running.elapsed());
         if let Ok(mut idle) = self.idle.lock()
             && idle.len() < IDLE
         {

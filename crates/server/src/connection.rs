@@ -205,6 +205,7 @@ async fn read(
         let ((), questions) = counting(session.handle(request, command)).await;
         let took = began.elapsed();
         session.app.figures.count(&text, took);
+        anarchy_platform::probe::note(9, took);
         if took >= SLOW {
             // Only what it was, since the rest is what the person wrote.
             let kind = figures::kind_of(&text);

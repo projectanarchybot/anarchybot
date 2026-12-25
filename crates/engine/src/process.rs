@@ -126,7 +126,9 @@ impl CliProcess {
         let spawn_error = |source| launch.spawn_error(source);
         let mut command = command(launch, args).map_err(spawn_error)?;
         command.stdin(Stdio::piped());
+        let spawning = std::time::Instant::now();
         let mut tree = Tree::spawn(command).map_err(spawn_error)?;
+        anarchy_platform::probe::note(6, spawning.elapsed());
 
         let (stdin, stdout, stderr) = tree
             .take_pipes()

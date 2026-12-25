@@ -62,8 +62,12 @@ impl Writer {
     ) -> Result<T, StoreError> {
         let (sender, answer) = oneshot::channel();
         asked::note();
+        let waiting = std::time::Instant::now();
         // Whoever asked may have given up waiting.
-        self.queue(change, move |result| drop(sender.send(result)))?;
+        self.queue(change, move |result| {
+            anarchy_platform::probe::note(4, waiting.elapsed());
+            drop(sender.send(result));
+        })?;
         answer.await.map_err(|_| StoreError::Stopped)?
     }
 
@@ -190,6 +194,7 @@ fn write_batch(
     first: Job,
     waiting: &mpsc::Receiver<Work>,
 ) -> rusqlite::Result<Option<Work>> {
+    let began = std::time::Instant::now();
     let mut transaction = connection.transaction()?;
     let mut replies = vec![first(&mut transaction)];
     let mut left = None;
@@ -205,6 +210,7 @@ fn write_batch(
         }
     }
     let saved = transaction.commit().map_err(Arc::new);
+    anarchy_platform::probe::note(5, began.elapsed());
     for reply in replies {
         reply(saved.clone());
     }

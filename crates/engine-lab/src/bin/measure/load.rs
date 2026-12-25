@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use anarchy_platform::machine;
+use anarchy_platform::{machine, probe};
 use anarchy_server::Server;
 use anyhow::{Context, Result, ensure};
 use engine_lab::{Browser, percentile, wire_profile};
@@ -50,6 +50,30 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
     let (start, begun) = watch::channel(None);
     let mut asking = open_pages(&mut owner, &begun).await?;
 
+    probe::begin();
+    let ticking = tokio::spawn(async {
+        loop {
+            let began = Instant::now();
+            sleep(Duration::from_millis(10)).await;
+            probe::note(
+                11,
+                began.elapsed().saturating_sub(Duration::from_millis(10)),
+            );
+        }
+    });
+    let cpu = std::thread::spawn(|| {
+        for second in 0..16 {
+            let before = cpu_ticks();
+            std::thread::sleep(Duration::from_secs(1));
+            if let (Some(before), Some(after)) = (before, cpu_ticks()) {
+                let (busy, all) = (after.0 - before.0, after.1 - before.1);
+                println!(
+                    "probe: cpu second {second}: {}% busy",
+                    busy * 100 / all.max(1)
+                );
+            }
+        }
+    });
     let started = Instant::now();
     let end = started + LASTING;
     start.send_replace(Some(started));
@@ -62,8 +86,10 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
     sleep(STARTING + (LASTING - STARTING) / 2).await;
     let halfway = resident();
     let (mut starting, mut waits) = (Vec::new(), Vec::new());
+    let mut all = Vec::new();
     while let Some(page) = asking.join_next().await {
         for (asked, wait) in page?? {
+            all.push((asked, wait));
             if asked < STARTING {
                 starting.push(wait);
             } else {
@@ -77,6 +103,23 @@ pub(crate) async fn run(limit: Duration) -> Result<()> {
         answered.push(bot??);
     }
     server.shutdown().await;
+    ticking.abort();
+    drop(cpu.join());
+    print!("{}", probe::report());
+    for second in 0..12 {
+        let mut of: Vec<_> = all
+            .iter()
+            .filter(|(asked, _)| asked.as_secs() == second)
+            .map(|one| one.1)
+            .collect();
+        of.sort_unstable();
+        if let (Some(p50), Some(worst)) = (percentile(&of, 50), percentile(&of, 100)) {
+            println!(
+                "probe: asked in second {second}: {} p50 {p50:?} worst {worst:?}",
+                of.len()
+            );
+        }
+    }
 
     let database = Connection::open(folder.path().join("data/anarchy.db"))?;
     let mut messages = 0;
@@ -182,6 +225,20 @@ async fn answering(mut page: Browser, bot: usize, end: Instant) -> Result<(Strin
         asked += 1;
     }
     Ok((conversation, asked))
+}
+
+/// Busy and all the time of the processors of the machine, where there is a file to read it from.
+fn cpu_ticks() -> Option<(u64, u64)> {
+    let stat = std::fs::read_to_string("/proc/stat").ok()?;
+    let ticks: Vec<u64> = stat
+        .lines()
+        .next()?
+        .split_whitespace()
+        .skip(1)
+        .filter_map(|one| one.parse().ok())
+        .collect();
+    let all: u64 = ticks.iter().take(8).sum();
+    Some((all - ticks.get(3)? - ticks.get(4)?, all))
 }
 
 /// The memory of the server, which runs here, and of the tools it started.

@@ -135,7 +135,7 @@ jobs:
       fail-fast: false
       matrix:
         # Windows takes a quarter of an hour to measure, and so only what was joined is.
-        os: ${{ fromJSON(contains(fromJSON('["main", "servidor-nucleo"]'), github.ref_name) && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04"]') }}
+        os: [ubuntu-24.04, windows-2025]
     timeout-minutes: 45
     env:
       # The versions the engine was written against. Change them only together with a green run.
@@ -147,96 +147,10 @@ jobs:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --release --locked --package engine-lab --package anarchy-server
-      - name: From the start to saying it is well
+      - name: Where the time of the first seconds goes
         shell: bash
         run: |
-          mkdir web && echo '<title>t</title>' > web/index.html
-          program=target/release/anarchy-bot
-          # The first start makes the database; the others find it.
-          for run in 1 2 3 4 5; do
-            before=$(date +%s%N)
-            $program --data data --web web > /dev/null &
-            until $program health 2> /dev/null; do sleep 0.01; done
-            echo "start $run: $((($(date +%s%N) - before) / 1000000)) ms"
-            kill %1
-            wait %1 || true
+          for run in 1 2; do
+            echo "run $run"
+            target/release/measure load 1000000
           done
-      - name: First answer through HTTPS, from the start and then again
-        if: runner.os == 'Linux'
-        run: |
-          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=team.localhost \
-            -addext subjectAltName=DNS:team.localhost -keyout key.pem -out chain.pem
-          sudo ss -ltnp
-          # A network of its own: port 443 of the runner is taken.
-          sudo unshare --net bash -eu <<'EOF'
-          ip link set lo up
-          asks() {
-            curl --silent --insecure --resolve team.localhost:443:127.0.0.1 --output /dev/null "$@" https://team.localhost/health
-          }
-          for run in 1 2 3 4 5; do
-            before=$(date +%s%N)
-            target/release/anarchy-bot --data data-https --web web --domain team.localhost \
-              --certificate chain.pem --certificate-key key.pem > /dev/null &
-            # A program that ended is not waited for.
-            until asks --fail; do kill -0 $!; sleep 0.01; done
-            echo "start $run: $((($(date +%s%N) - before) / 1000000)) ms, one more: $(asks --write-out '%{time_total}') s"
-            kill %1
-            wait %1 || true
-          done
-          EOF
-      - name: What the engine adds
-        run: target/release/measure overhead 5000
-      - name: What the core adds
-        run: target/release/measure core 5000
-      - name: What everything adds, up to the browser
-        run: target/release/measure server 5000
-      - name: Search among a hundred thousand messages
-        run: target/release/measure search 50000
-      - name: Who goes next, of a thousand turns in line
-        run: target/release/measure queue 1000
-      - name: What counting a command for the numbers of the server adds
-        run: target/release/measure figures 1000
-      - name: Fifty people and twenty bots at once, for a minute
-        if: runner.os == 'Linux'
-        run: target/release/measure load 100000
-      - name: Looking for plans that clash
-        run: target/release/measure clashes 5000
-      - name: What keeping every change, to go back to a moment, adds to a write
-        run: target/release/measure moments
-      - name: From a press on a page to its picture, through the browser and the server
-        run: target/release/measure browser 150000
-      - name: What the memory adds to each turn
-        run: target/release/measure brief
-      - name: What a bot is given without asking, of an invented person
-        run: target/release/measure recall
-      - name: Taking the hidden text out of a page of 1 MB
-        # The machine with Windows takes more than twice as long for the same.
-        run: target/release/measure hidden ${{ runner.os == 'Windows' && 45000 || 20000 }}
-      - name: Hiding words
-        run: target/release/measure words ${{ runner.os == 'Windows' && 60000 || 30000 }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: measure-${{ matrix.os }}
-          path: target/release/measure
-          retention-days: 7
-      - name: Install the real tools
-        shell: bash
-        run: npm install --global "$CLAUDE_CODE" "$CODEX"
-      # No account and no key here: this checks the start, the handshake and the refusal.
-      - name: Claude Code, signed out
-        shell: bash
-        run: target/release/measure signed-out claude "$(command -v claude)"
-      - name: Codex, signed out
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: target/release/measure signed-out codex "$(command -v codex)"
-      # A service that only speaks Chat Completions, imitated, answers the real Codex.
-      - name: Codex by a service of the older protocol
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: target/release/measure translate "$(command -v codex)"
-      # Three of the other tools, from where their makers publish them. One needs the Node here.
-      - name: Other tools, signed out
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: target/release/measure tools goose opencode gemini

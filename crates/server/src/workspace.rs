@@ -477,7 +477,9 @@ async fn refresh(app: &App) -> Result<(), CoreError> {
     if watched.is_empty() {
         return Ok(());
     }
+    let began = std::time::Instant::now();
     let common = common(app).await?;
+    anarchy_platform::probe::note(7, began.elapsed());
     for (project, who) in &watched {
         if let Some(shown) = common
             .projects
@@ -488,6 +490,7 @@ async fn refresh(app: &App) -> Result<(), CoreError> {
             app.hub.show_workspace(project, &who.person, workspace);
         }
     }
+    anarchy_platform::probe::note(8, began.elapsed());
     Ok(())
 }
 

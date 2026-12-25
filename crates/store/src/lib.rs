@@ -130,7 +130,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_platform::files::private_options;
+use anarchy_platform::{files::private_options, probe};
 use rusqlite::{Connection, types::FromSql};
 
 pub use access::{BotLimits, BotList, May, Named};
@@ -354,9 +354,13 @@ impl Store {
     ) -> Result<T, StoreError> {
         let readers = Arc::clone(&self.readers);
         asked::note();
-        tokio::task::spawn_blocking(move || readers.read(query))
-            .await
-            .map_err(|_| StoreError::Stopped)?
+        let waiting = Instant::now();
+        tokio::task::spawn_blocking(move || {
+            probe::note(0, waiting.elapsed());
+            readers.read(query)
+        })
+        .await
+        .map_err(|_| StoreError::Stopped)?
     }
 
     /// The first column of every row of a query that asks nothing.
