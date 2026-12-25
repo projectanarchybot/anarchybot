@@ -1,5 +1,6 @@
 // One call with a bot on this device. One at a time, as the web keeps one in a tab.
 import AnarchyShared
+import Foundation
 import Observation
 
 /// Where a call comes from.
