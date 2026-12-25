@@ -42,6 +42,7 @@ case $1 in
     try 22 :app:connectedDirectDebugAndroidTest "$runner.port=4111" "$runner.behind=9111" \
       "$runner.code=$FLOWS_CODE" "$runner.calendar=$CALENDAR" \
       "$runner.pagesPort=4151" "$runner.pagesBehind=9151" "$runner.pagesCode=$PAGES_CODE" \
+      "$runner.pagesImap=$IMAP" "$runner.pagesSmtp=$SMTP" \
       "$runner.timeout_msec=420000" \
       "$runner.notClass=anarchy.app.CallFlowsTest,anarchy.app.CallMeasures,anarchy.app.AssistantTest"
     keep flows

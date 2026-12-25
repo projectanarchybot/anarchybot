@@ -2,7 +2,9 @@
 // in and leaves by itself so that it does not matter which walk runs first.
 package anarchy.app
 
+import anarchy.shared.contract.Command
 import anarchy.shared.contract.Commands
+import anarchy.shared.contract.PageCommands
 import anarchy.shared.state.newId
 import anarchy.shared.things.dollars
 import anarchy.testing.until
@@ -26,6 +28,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -53,6 +57,7 @@ class PagesTest : Walking("pages") {
             leavingTheBotsAtWork()
             seeingToTheServer()
             changingABot()
+            rewritingALetter()
             onlyLooking()
             leaving()
         }
@@ -368,6 +373,8 @@ class PagesTest : Walking("pages") {
         everythingIsNamed()
         compose.onNode(tag("peoplePage")).performScrollToNode(hasText(pages.people_invite))
         picture("pessoas")
+        compose.onNode(tag("peoplePage")).performScrollToNode(hasText("Bia"))
+        picture("pessoas-convites")
         dividingWithAnother()
         goBack()
         await(hasText(words.appsPage_work))
@@ -391,6 +398,12 @@ class PagesTest : Walking("pages") {
         everythingIsNamed()
         shown(tag("rolesCard"))
         picture("pessoas-papeis")
+        val roleOfMarina = hasContentDescription(pages.people_roleOf("Marina"), substring = true)
+        shown(roleOfMarina)
+        tap(roleOfMarina)
+        await(isDialog())
+        picture("pessoas-papel-folha")
+        device.pressBack()
         largeAndBack("pessoas")
         goBack()
         node(tag("people")).performScrollTo()
@@ -412,6 +425,10 @@ class PagesTest : Walking("pages") {
         everythingIsNamed()
         choosingWhatItDoesAlone()
         takingItElsewhere()
+        for ((name, title) in listOf("bot-modelo-limite" to pages.form_limit, "bot-habilidades" to pages.skills_title)) {
+            node(hasText(title)).performScrollTo()
+            picture(name)
+        }
         node(tag("botDoes")).performScrollTo().performTextInput(" sempre")
         tap(hasText(words.form_save))
         await(hasText(pages.form_saved))
@@ -420,6 +437,52 @@ class PagesTest : Walking("pages") {
         await(tag("ask"))
         goBack()
         tap(hasText(words.apps["apps"]!!))
+        await(hasText(words.appsPage_work))
+    }
+
+    /** A draft that changes elsewhere while it is rewritten here asks which of the two stays. */
+    private fun rewritingALetter() {
+        fun server(name: String) =
+            buildJsonObject {
+                put("host", "127.0.0.1")
+                put("port", argument(name).toInt())
+            }
+        val account =
+            buildJsonObject {
+                put("address", "ana@example.com")
+                put("password", "senha-do-app")
+                put("imap", server("imap"))
+                put("smtp", server("smtp"))
+            }
+        val written = { text: String, id: String? ->
+            PageCommands.putMailDraft(
+                buildJsonObject {
+                    id?.let { put("id", it) }
+                    if (id == null) putJsonArray("to") { add("teo@example.com") }
+                    if (id == null) put("subject", "Domingo")
+                    put("text", text)
+                },
+            )
+        }
+        var id = ""
+        elsewhere {
+            tell(Command("addMailAccount", buildJsonObject { put("account", account) }))
+            val made = tell(written("Oi, Théo! Vou sim.", null)).single()
+            id =
+                requireNotNull(made["mailDraft"])
+                    .jsonObject
+                    .getValue("id")
+                    .jsonPrimitive.content
+        }
+        openApp("email")
+        tap(hasText("Domingo", substring = true))
+        node(tag("replyText")).performTextInput("Levo a sobremesa. ")
+        elsewhere { tell(written("Oi, Théo! Chego ao meio-dia.", id)) }
+        await(hasText(pages.mailPage_changedNote))
+        picture("rascunho-conflito")
+        everythingIsNamed()
+        goBack()
+        goBack()
         await(hasText(words.appsPage_work))
     }
 
