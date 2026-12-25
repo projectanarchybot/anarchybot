@@ -92,14 +92,16 @@ test('the limit of everyone can be changed and taken away', async ({ page }) => 
 
 test('connectors are added, switched, told when wrong and removed', async ({ page }) => {
   await openSettings(page)
-  const connectors = card(page, 'Conectores')
+  // They are kept in the store, where the settings lead.
+  await page.getByRole('main').getByRole('link', { name: /^Conectores/ }).click()
+  const connectors = card(page, 'Adicionados por você')
   await expect(connectors).toContainText('14 ferramentas')
   await expect(connectors).toContainText('Entrar de novo')
   await connectors.getByRole('switch', { name: 'Ligar GitHub' }).uncheck()
   await expect(connectors.getByRole('switch', { name: 'Ligar GitHub' })).not.toBeChecked()
 
-  await connectors.getByRole('button', { name: 'Novo conector' }).click()
-  const form = dialog(page, 'Novo conector')
+  await page.getByRole('button', { name: 'Adicionar o seu' }).click()
+  const form = dialog(page, 'Adicionar o seu')
   await form.getByRole('textbox', { name: 'Nome' }).fill('Docs')
   await form.getByRole('textbox', { name: 'Endereço' }).fill('http://localhost:9')
   await form.getByRole('button', { name: 'Salvar' }).click()
@@ -120,8 +122,8 @@ test('connectors are added, switched, told when wrong and removed', async ({ pag
 })
 
 test('a connector is signed in to in another tab, or with the address it stopped at, and left', async ({ page }) => {
-  await openSettings(page)
-  const connectors = card(page, 'Conectores')
+  await openSettings(page, '/conectores')
+  const connectors = card(page, 'Adicionados por você')
   await connectors.getByRole('button', { name: 'Entrar: Agenda' }).click()
   const form = dialog(page, 'Entrar em Agenda')
   await expect(form).toContainText('contas.example.com')
@@ -145,10 +147,10 @@ test('a connector is signed in to in another tab, or with the address it stopped
 })
 
 test('a server that registers nobody asks for the id of an app', async ({ page }) => {
-  await openSettings(page)
-  const connectors = card(page, 'Conectores')
-  await connectors.getByRole('button', { name: 'Novo conector' }).click()
-  const added = dialog(page, 'Novo conector')
+  await openSettings(page, '/conectores')
+  const connectors = card(page, 'Adicionados por você')
+  await page.getByRole('button', { name: 'Adicionar o seu' }).click()
+  const added = dialog(page, 'Adicionar o seu')
   await added.getByRole('textbox', { name: 'Nome' }).fill('Docs')
   await added.getByRole('textbox', { name: 'Endereço' }).fill('https://mcp.example.com/typed')
   await added.getByRole('button', { name: 'Salvar' }).click()

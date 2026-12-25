@@ -137,8 +137,8 @@ test('the way to the server comes up with its delay and falls', async ({ page })
 })
 
 test('a linked app says how much it was used, and takes a limit for the month', async ({ page }) => {
-  await open(page)
-  await card(page, 'Conectores')
+  await open(page, '/conectores')
+  await card(page, 'Adicionados por você')
     .getByRole('button', { name: /^GitHub/ })
     .click()
   const connector = dialog(page, 'Conector')

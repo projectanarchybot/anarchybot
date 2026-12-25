@@ -282,7 +282,8 @@
                 browses={draft.tools.browser || draft.tools.web}
               />
             {/if}
-            <ToolList bind:tools={draft.tools} connectors={app.settings?.connectors ?? []} />
+            <!-- What a bot does with one of the store is chosen on the page of the service. -->
+            <ToolList bind:tools={draft.tools} connectors={(app.settings?.connectors ?? []).filter((one) => one.service === undefined)} />
             {#if !isNew && workspace.people}
               <BotUseCard {workspace} {agentId} name={saved?.name || agent.name} />
             {/if}

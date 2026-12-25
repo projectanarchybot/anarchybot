@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{AgentId, ConnectorId, PersonId, Store, StoreError, items};
+use crate::{AgentId, ConnectorId, PersonId, ServiceLevel, Store, StoreError, items};
 
 /// A kind of thing a bot does for the person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -51,6 +51,9 @@ pub struct Trust {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sites: Option<Vec<String>>,
     pub apps: HashMap<ConnectorId, Reach>,
+    /// What was chosen of each linked app on its page. Kept with what the bot uses, not here.
+    #[serde(skip)]
+    pub services: HashMap<ConnectorId, ServiceLevel>,
     /// The tools of each app the person marked as spending credits, or not.
     #[serde(skip_serializing_if = "HashMap::is_empty")]
     pub spends: HashMap<ConnectorId, BTreeMap<String, bool>>,
@@ -78,7 +81,13 @@ impl Store {
                 .prepare_cached(sql)?
                 .query_row([&agent_id], |row| items::json::<Trust>(row, 0))
                 .optional()?;
-            Ok(kept.flatten().unwrap_or_default())
+            let mut trust = kept.flatten().unwrap_or_default();
+            let sql = "SELECT connector_id, level FROM agent_connectors
+                WHERE agent_id = ?1 AND level IS NOT NULL";
+            let mut query = connection.prepare_cached(sql)?;
+            let chosen = query.query_map([&agent_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            trust.services = chosen.collect::<rusqlite::Result<_>>()?;
+            Ok(trust)
         })
         .await
     }

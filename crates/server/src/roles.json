@@ -94,6 +94,10 @@
   ],
   "member": [
     {"type": "linkExtension"},
+    {"type": "linkService", "service": "notion"},
+    {"type": "setServiceLevels", "id": "a", "levels": [{"agentId": "a", "level": "asks"}]},
+    {"type": "unlinkService", "id": "a"},
+    {"type": "finishSignIn", "address": "a"},
     {"type": "setCell", "fileId": "a", "tab": 0, "row": 0, "column": 0, "value": "1", "comma": true},
     {"type": "undoCell", "fileId": "a", "comma": true},
     {"type": "saveText", "fileId": "a", "text": "a", "base": 0},
@@ -364,7 +368,6 @@
     {"type": "readyServices"},
     {"type": "signIn", "id": "a"},
     {"type": "linkTeam", "conversationId": "a", "linked": "file", "app": null},
-    {"type": "finishSignIn", "address": "a"},
     {"type": "folders", "path": "~"},
     {"type": "addProject", "path": "~"},
     {"type": "skillFolder", "path": "~"},

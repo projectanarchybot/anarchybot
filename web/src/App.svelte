@@ -51,7 +51,7 @@
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
   const limitsView = later(() => import('./limits/LimitsView.svelte'))
   const appsPage = later(() => import('./apps/AppsPage.svelte'))
-  const readyPage = lazy(() => import('./ready/open').then((part) => part.openReady()))
+  const shopPage = lazy(() => import('./shop/open').then((part) => part.openShop()))
   const homePage = later(() => import('./home/HomePage.svelte'))
   const browserPage = later(() => import('./browser/BrowserPage.svelte'))
   // What is inside a conversation and what a bot keeps there.
@@ -298,7 +298,7 @@
           {:else if app.route.page === 'money' || app.route.page === 'lists' || app.route.page === 'health' || app.route.page === 'paginas' || app.route.page === 'files'}
             {#await ofLife[app.route.page]() then { default: Page }}<Page {workspace} />{/await}
           {:else if app.route.page === 'prontos'}
-            {#await readyPage() then { default: ReadyPage }}<ReadyPage {workspace} />{/await}
+            {#await shopPage() then { default: ShopPage }}<ShopPage {workspace} />{/await}
           {:else if app.route.page === 'team'}
             {const team = $derived(workspace.teams?.find((one) => one.conversationId === (app.route.page === 'team' ? app.route.id : undefined)))}
             {#if team}

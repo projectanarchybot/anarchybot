@@ -302,7 +302,13 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::StartAssistant { .. }
         | Command::BotLater
         // Gives a bot one's own browser, which whoever only reads does not.
-        | Command::LinkExtension => Role::Member,
+        | Command::LinkExtension
+        // One's own account of a service; the house's is held to who runs it where it is done.
+        | Command::LinkService { .. }
+        | Command::SetServiceLevels { .. }
+        | Command::UnlinkService { .. }
+        // Finishes only a sign-in that this very browser began.
+        | Command::FinishSignIn { .. } => Role::Member,
         // The people and how the bots work for everybody, without seeing what is private.
         Command::AddBot { .. }
         // As many bots as it has.
@@ -341,7 +347,6 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::DisconnectTelegram
         | Command::ConnectWhatsapp { .. }
         | Command::DisconnectWhatsapp
-        | Command::FinishSignIn { .. }
         | Command::Folders { .. }
         | Command::InstallTool { .. }
         | Command::NewCode
@@ -459,7 +464,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 400);
+        assert_eq!(kinds.len(), 403);
         Ok(())
     }
 

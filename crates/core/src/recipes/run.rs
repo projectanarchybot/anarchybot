@@ -20,7 +20,7 @@ use crate::{
     CoreError, Event, Inner, log,
     notices::Happened,
     now,
-    policy::{Doing, Verdict, judge, trusted_by_all},
+    policy::{AppTool, Doing, Verdict, judge, trusted_by_all},
     routines,
     tables::tools::{TableDesk, TablesRequest},
     watches::Shown,
@@ -347,9 +347,14 @@ impl Inner {
     /// Whether the bot could still make each of these readings by itself at this very moment.
     async fn permitted(&self, routine: &Routine, recipe: &Recipe, today: Date) -> bool {
         let id = routine.plan.agent_id.clone();
-        let (Ok(agent), Ok(trust)) =
-            tokio::join!(self.store.agent(id.clone()), self.store.trust(id.clone()))
-        else {
+        let (Ok(agent), Ok(trust), Ok(owner)) = tokio::join!(
+            self.store.agent(id.clone()),
+            self.store.trust(id.clone()),
+            self.store.routine_owner(routine.plan.id.clone())
+        ) else {
+            return false;
+        };
+        let Ok(apps) = self.store.bot_apps(id.clone(), Some(owner)).await else {
             return false;
         };
         let paused = agent.paused_until.is_some_and(|until| until > now());
@@ -393,11 +398,18 @@ impl Inner {
                 .and_then(|(app, tool)| self.connectors.charges_of(app, tool));
             let had = app
                 .as_ref()
-                .is_none_or(|(app, _)| profile.tools.connectors.contains(app));
+                .is_none_or(|(app, _)| apps.iter().any(|one| one.id == *app));
             let doing = Doing {
                 tool,
                 action: &action,
-                app: app.as_ref().map(|(app, tool)| (app, "", tool.as_str())),
+                // Only what is read by its name is ever a reading, and that never pays.
+                app: app.as_ref().map(|(app, tool)| AppTool {
+                    id: app,
+                    app: "",
+                    tool,
+                    reads: self.connectors.marked_reading(app, tool),
+                    pays: false,
+                }),
                 charges: charges.as_deref(),
                 folder,
                 watched: None,

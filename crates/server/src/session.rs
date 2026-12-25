@@ -8,8 +8,8 @@ use std::{
 };
 
 use anarchy_core::{
-    Accepted, Along, ByKey, CoreError, ListPace, NewAssistant, OpenConversation, Phone, READY_BOTS,
-    READY_SERVICES, READY_TEAMS, Request, Secret, Who,
+    Accepted, Along, ByKey, Changer, CoreError, ListPace, NewAssistant, OpenConversation, Phone,
+    READY_BOTS, READY_SERVICES, READY_TEAMS, Request, Secret, Who,
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, FindingId, FlowId,
@@ -244,6 +244,22 @@ impl Session {
             Command::RemoveConnector { id } => {
                 let done = core.remove_connector(id).await;
                 return self.settings_later(request, false, ready(done));
+            }
+            Command::LinkService { service, house } => {
+                return self.link_service(request, service, house);
+            }
+            Command::SetServiceLevels { id, levels } => {
+                let (app, who) = (Arc::clone(&self.app), self.who.clone());
+                let levels = levels.into_iter().map(|one| (one.agent_id, one.level));
+                let levels = levels.collect();
+                let set =
+                    async move { app.core.set_service_levels(id, changer(&who), levels).await };
+                return self.settings_later(request, false, set);
+            }
+            Command::UnlinkService { id } => {
+                let (app, who) = (Arc::clone(&self.app), self.who.clone());
+                let unlinked = async move { app.core.unlink_service(id, changer(&who)).await };
+                return self.settings_later(request, false, unlinked);
             }
             Command::SignOut { id } => {
                 let app = Arc::clone(&self.app);
@@ -584,7 +600,8 @@ impl Session {
             }
             Command::SetTrust { agent_id, trust } => core.set_trust(agent_id, trust).await?,
             Command::AppTools { connector_id, .. } => {
-                return Ok(Some(Payload::AppTools(core.app_tools(&connector_id))));
+                let tools = core.app_tools(&connector_id, &person).await?;
+                return Ok(Some(Payload::AppTools(tools)));
             }
             Command::Rules => return Ok(Some(Payload::Rules(core.rules(person).await?))),
             Command::AddRule { text } => core.add_rule(person, &text).await?,
@@ -1664,6 +1681,9 @@ impl Session {
             | Command::RemoveSecret { .. }
             | Command::PutConnector { .. }
             | Command::RemoveConnector { .. }
+            | Command::LinkService { .. }
+            | Command::SetServiceLevels { .. }
+            | Command::UnlinkService { .. }
             | Command::SignIn { .. }
             | Command::FinishSignIn { .. }
             | Command::SignOut { .. }
@@ -2092,6 +2112,20 @@ impl Session {
         });
     }
 
+    /// Asks the service far away, so the tab goes on meanwhile.
+    fn link_service(&self, request: u64, service: String, house: bool) {
+        let (app, sender) = (Arc::clone(&self.app), self.tab.sender());
+        let (who, origin) = (self.who.clone(), self.at.origin.clone());
+        self.app.spawn(async move {
+            let linked = app
+                .core
+                .link_service(&service, changer(&who), house, who.browser.clone(), &origin)
+                .await;
+            let next = linked.map(|linked| Some(Payload::Linked(oauth::linked(linked))));
+            sender.send(reply(request, next));
+        });
+    }
+
     /// Asks servers far away, so the tab goes on meanwhile.
     fn sign_in(&self, request: u64, id: ConnectorId, client: Option<ClientTyped>) {
         let (app, sender) = (Arc::clone(&self.app), self.tab.sender());
@@ -2321,6 +2355,14 @@ pub(crate) fn refused(request: u64, reason: Reason, why: &str) -> Utf8Bytes {
         }),
         payload: None,
     })
+}
+
+/// Which accounts of services `who` may change.
+fn changer(who: &Who) -> Changer<'_> {
+    Changer {
+        person: &who.person,
+        runs_house: who.role >= Role::Admin,
+    }
 }
 
 fn is_missing(error: &CoreError) -> bool {

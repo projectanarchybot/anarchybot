@@ -1,4 +1,6 @@
 import type { App } from '../lib/app.svelte'
+import { t } from '../lib/page-texts'
+import type { Connector } from '../lib/protocol'
 import type { SettingsGroup } from '../lib/route'
 import type { IconSource } from '../ui/icons'
 import { more } from '../ui/moreIcons'
@@ -65,4 +67,10 @@ export const groupLooks: Record<CardName, Look> = {
   ritmo: { icon: 'zap', tone: 'blue' },
   horario: { icon: 'clock', tone: 'orange' },
   padrao: { icon: 'users', tone: 'violet' },
+}
+
+/** How many connectors wait for something, and what their line says of them. */
+export function connectorsStand(connectors: Connector[]): { broken: number; note: string } {
+  const broken = connectors.filter((one) => one.error).length
+  return { broken, note: broken > 0 ? t.connectors.needAttention(broken) : t.connectors.count(connectors.length) }
 }

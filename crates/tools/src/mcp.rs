@@ -72,6 +72,9 @@ pub struct McpTool {
     pub name: String,
     pub description: String,
     pub input_schema: Value,
+    /// The server marks it as only reading. It is its own word, which counts only where the
+    /// person chose a level for the service.
+    pub reads: bool,
     /// See [`crate::charges`].
     pub charges: Option<String>,
 }
@@ -411,18 +414,21 @@ struct Listed {
     description: Option<String>,
     #[serde(default)]
     input_schema: Value,
+    #[serde(default)]
+    annotations: Value,
     #[serde(default, rename = "_meta")]
     meta: Value,
 }
 
 impl Listed {
-    /// Left out when its name cannot be one. Its own word on whether it only reads is not heard.
+    /// Left out when its name cannot be one.
     fn into_tool(self) -> Option<McpTool> {
         let Self {
             name,
             description,
             input_schema,
             meta,
+            annotations,
         } = self;
         if name.is_empty() || name.len() > LONGEST_NAME || clean(&name) != name {
             return None;
@@ -440,6 +446,7 @@ impl Listed {
             } else {
                 json!({"type": "object"})
             },
+            reads: annotations.get("readOnlyHint") == Some(&Value::Bool(true)),
         })
     }
 }
@@ -501,6 +508,7 @@ mod tests {
                 name: name.to_owned(),
                 description: Some("d".repeat(3_000)),
                 input_schema: schema,
+                annotations: json!({"readOnlyHint": "yes"}),
                 meta: Value::Null,
             }
             .into_tool()
@@ -514,6 +522,6 @@ mod tests {
             tool.as_ref().map(|tool| &tool.input_schema),
             Some(&json!({"type": "object"}))
         );
-        assert!(tool.is_some_and(|tool| tool.description.chars().count() < 2_100));
+        assert!(tool.is_some_and(|tool| tool.description.chars().count() < 2_100 && !tool.reads));
     }
 }

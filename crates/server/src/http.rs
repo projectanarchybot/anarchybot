@@ -23,7 +23,7 @@ use crate::{
     noting, oauth,
     preview::Preview,
     public::{self, PUBLIC},
-    terminal, updating, voice,
+    settings, terminal, updating, voice,
     wire::{Me, Notice, frame},
 };
 
@@ -111,6 +111,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route("/approvals/{id}/picture", get(attachments::page_of_request))
         .route(DOCUMENTS, post(attachments::keep_document))
         .route("/documents/{id}", get(attachments::document))
+        .route("/connectors/{id}/icon", get(settings::connector_icon))
         .route(SKILL_FILES, post(attachments::keep_skill_file))
         // In pieces, for what is big or the network may drop.
         .route(UPLOADS, post(attachments::begin))

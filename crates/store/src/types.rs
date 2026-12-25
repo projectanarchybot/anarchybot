@@ -509,6 +509,15 @@ text_enums! {
         /// The person did, and it no longer takes what they got.
         SignInAgain = "signInAgain",
     }
+    /// What a bot may do with a linked app, from the least to the most. Paying is always asked.
+    ServiceLevel {
+        /// Only the tools the service itself marks as reading.
+        Reads = "reads",
+        /// Reads by itself and asks before anything else.
+        Asks = "asks",
+        /// Does it without asking.
+        Does = "does",
+    }
     /// From the one that may do least to the one that may do most.
     Autonomy {
         /// Reads, and changes nothing.

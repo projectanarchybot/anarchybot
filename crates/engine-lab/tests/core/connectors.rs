@@ -5,7 +5,7 @@ use std::time::Duration;
 use anarchy_core::{CoreError, Secret};
 use anarchy_store::{
     AgentId, Answer, Approval, Autonomy, ConnectorError, ConnectorId, ConversationId, Engine,
-    SecretId, StepKind, StoreError,
+    PersonId, SecretId, StepKind, StoreError,
 };
 use anyhow::{Context, Result, bail};
 use engine_lab::{FakeMcp, Team};
@@ -59,7 +59,7 @@ pub(super) async fn acting_with_crm() -> Result<(FakeMcp, Team, ConnectorId, Age
 }
 
 /// Says `text` to the agent and allows whatever is asked. Returns what was asked and the answer.
-async fn allowing_all(
+pub(super) async fn allowing_all(
     team: &Team,
     agent: &AgentId,
     text: &str,
@@ -347,7 +347,7 @@ async fn each_use_is_counted_and_the_month_stops_at_the_limit() -> Result<()> {
 
     assert!(first.starts_with("ok:"), "{first}");
     assert!(second.contains("as many times this month"), "{second}");
-    let uses = team.core.connector_uses().await?;
+    let uses = team.core.connector_uses(PersonId::owner()).await?;
     let used = uses.first().context("no use")?;
     assert_eq!((used.calls, used.limit), (1, Some(1)));
     Ok(())

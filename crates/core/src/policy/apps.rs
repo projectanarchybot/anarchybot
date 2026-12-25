@@ -18,9 +18,56 @@ const CHANGES: [&str; 42] = [
     "invite", "react", "comment", "submit", "approve", "assign", "upsert", "save", "make", "put",
     "patch", "replace", "archive",
 ];
-const PAYS: [&str; 10] = [
-    "pay", "payment", "buy", "purchase", "checkout", "order", "transfer", "pix", "withdraw",
+const PAYS: [&str; 22] = [
+    "pay",
+    "payment",
+    "payments",
+    "buy",
+    "purchase",
+    "checkout",
+    "order",
+    "transfer",
+    "transfers",
+    "pix",
+    "withdraw",
     "charge",
+    "refund",
+    "refunds",
+    "payout",
+    "payouts",
+    "cashout",
+    "pagar",
+    "pagamento",
+    "comprar",
+    "reembolso",
+    "estorno",
+];
+/// Words that may move money where the service is one that does: in doubt, it is asked.
+const AT_MONEY: [&str; 24] = [
+    "invoice",
+    "invoices",
+    "subscription",
+    "capture",
+    "trade",
+    "swap",
+    "deposit",
+    "send",
+    "payable",
+    "billing",
+    "boleto",
+    "cobranca",
+    "fatura",
+    "credit",
+    "balance",
+    "price",
+    "discount",
+    "coupon",
+    "cancel",
+    "confirm",
+    "execute",
+    "approve",
+    "finalize",
+    "transferir",
 ];
 /// Words of a tool that makes what is paid for by the piece.
 const MAKES_ALONE: [&str; 8] = [
@@ -118,9 +165,14 @@ pub(crate) fn needed(tool: &str) -> Reach {
     }
 }
 
-/// Whether using it spends money, which is always asked.
-pub(crate) fn pays(tool: &str) -> bool {
-    needed(tool) != Reach::Reads && any_of(&words(tool), &PAYS)
+/// Whether using it may spend money, which is always asked. `moves_money` is of a service that
+/// deals in it, where more names, and a name that says nothing, are taken as doing so.
+pub(crate) fn pays(tool: &str, moves_money: bool) -> bool {
+    let need = needed(tool);
+    let words = words(tool);
+    need != Reach::Reads
+        && (any_of(&words, &PAYS)
+            || moves_money && (need == Reach::All || any_of(&words, &AT_MONEY)))
 }
 
 /// Whether its name says that using it spends credits: it buys, or makes pictures, video or
@@ -188,8 +240,22 @@ mod tests {
 
     #[test]
     fn money_and_wiping_are_told_apart() {
-        assert!(pays("create_order") && pays("sendPix") && pays("checkout"));
-        assert!(!pays("list_orders") && !pays("create_event"));
+        for tool in [
+            "create_order",
+            "sendPix",
+            "checkout",
+            "refund_payment",
+            "criar_pagamento",
+        ] {
+            assert!(pays(tool, false), "{tool}");
+        }
+        assert!(!pays("list_orders", false) && !pays("create_event", false));
+        // Where money moves, what may move it and what says nothing are asked.
+        for tool in ["create_invoice", "cancel_subscription", "execute", "settle"] {
+            assert!(pays(tool, true), "{tool}");
+        }
+        assert!(!pays("create_invoice", false) && !pays("get_balance", true));
+        assert!(!pays("update_contact", true));
         assert!(wipes("delete_all_rows") && wipes("wipe") && wipes("deleteAccount"));
         assert!(!wipes("delete_row") && !wipes("list_all"));
         let found: Vec<_> = areas("Loja", "add_to_cart").collect();

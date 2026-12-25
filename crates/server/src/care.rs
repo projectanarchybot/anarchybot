@@ -297,10 +297,10 @@ async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, 
                 asks: asks.into_iter().map(Into::into).collect(),
             })
         }
-        CareCommand::ConnectorUses => uses(app).await,
+        CareCommand::ConnectorUses => uses(app, who).await,
         CareCommand::LimitConnector { id, limit } => {
             core.limit_connector(id, limit).await?;
-            uses(app).await
+            uses(app, who).await
         }
         CareCommand::Copies => copies(app).await,
         CareCommand::CopyKey => Ok(Care::MadeKey {
@@ -378,8 +378,8 @@ async fn keys(app: &App) -> Result<Care, CoreError> {
     }))
 }
 
-async fn uses(app: &App) -> Result<Care, CoreError> {
-    let uses = app.core.connector_uses().await?;
+async fn uses(app: &App, who: &Who) -> Result<Care, CoreError> {
+    let uses = app.core.connector_uses(who.person.clone()).await?;
     Ok(Care::ConnectorUses {
         uses: uses.into_iter().map(Into::into).collect(),
     })

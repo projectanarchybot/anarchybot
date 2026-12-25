@@ -1163,9 +1163,8 @@ const en: PageWords = {
     untieText: 'Until you send a new code, what you write there is ignored.',
   },
   connectors: {
-    add: 'New connector',
+    add: 'Add your own',
     change: 'Connector',
-    none: 'No connectors yet.',
     one: 'Connector',
     off: 'Connector turned off',
     address: 'Address',
@@ -2170,7 +2169,7 @@ const en: PageWords = {
   appNotes: {
     arquivos: 'What you and the bots keep',
     paginas: 'What the bots put together and keep up to date for you',
-    prontos: 'Bots, routines and flows ready to use',
+    prontos: 'Bots, services and abilities. Nothing comes in unless you choose it.',
     inicio: '',
     conversas: 'Talk to one bot, or to several together',
     quadro: 'See what is left, what is moving and what waits for you',

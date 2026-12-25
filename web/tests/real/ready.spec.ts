@@ -7,11 +7,15 @@ const offered = (page: Page) => page.getByRole('main').getByRole('button', { nam
 
 /** Removes what was just put, from the page it opened on. */
 async function remove(page: Page): Promise<void> {
+  const opened = page.url()
   // An automation keeps it in the menu of what sets it off.
   if (page.url().includes('#/automacoes/')) await page.getByRole('button', { name: 'Mais sobre Quando' }).click()
   await page.getByRole('button', { name: /^Apagar/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Apagar/ }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  // It leads back to its own list once the server answers. Led back late, the page would leave the
+  // store under the next click.
+  await expect(page).not.toHaveURL(opened)
 }
 
 test('every ready thing is read, accepted and removed', async ({ page, server }) => {
@@ -19,24 +23,26 @@ test('every ready thing is read, accepted and removed', async ({ page, server })
   const problems = problemsOf(page)
   await enter(page, server)
   await createAgent(page, 'Vera')
-  await go(page, '#/prontos')
-  await expect(page.getByRole('heading', { name: 'Casa e compras' })).toBeVisible()
-  await expect(offered(page).nth(20)).toBeVisible()
-  const things = await offered(page).count()
+  let read = 0
+  // The store shows them in two of its parts: the bots, and the routines and flows.
+  for (const part of ['#/prontos/bots', '#/prontos/rotinas']) {
+    await go(page, part)
+    await expect(offered(page).first()).toBeVisible()
+    const things = await offered(page).count()
+    read += things
 
-  for (let at = 0; at < things; at++) {
-    // What was just removed may still lead back to its own list, once the server answers.
-    await expect(async () => {
-      await go(page, '#/prontos')
-      await expect(offered(page)).toHaveCount(things, { timeout: 1000 })
-    }).toPass()
-    await offered(page).nth(at).click()
-    const dialog = page.getByRole('dialog')
-    await putReady(dialog, 'Vera')
-    await expect(page).toHaveURL(/#\/(agentes|rotinas|fluxos|automacoes)\//)
-    await expect(dialog).toHaveCount(0)
-    await remove(page)
+    for (let at = 0; at < things; at++) {
+      await go(page, part)
+      await expect(offered(page)).toHaveCount(things)
+      await offered(page).nth(at).click()
+      const dialog = page.getByRole('dialog')
+      await putReady(dialog, 'Vera')
+      await expect(page).toHaveURL(/#\/(agentes|rotinas|fluxos|automacoes)\//)
+      await expect(dialog).toHaveCount(0)
+      await remove(page)
+    }
   }
+  expect(read).toBeGreaterThan(20)
   expect(problems).toEqual([])
 })
 
@@ -44,13 +50,13 @@ test('what the person has is told apart, and an app not linked does not keep a t
   const problems = problemsOf(page)
   await enter(page, server)
   await createAgent(page, 'Vera')
-  await go(page, '#/prontos')
+  await go(page, '#/prontos/bots')
   await page.getByRole('button', { name: 'Pôr Contas do mês' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('Precisa do app E-mail, que ainda não está ligado.')
   await putReady(dialog, 'Vera')
   await expect(page.getByRole('textbox', { name: 'Nome' })).toHaveValue('Tobias')
-  await go(page, '#/prontos')
+  await go(page, '#/prontos/bots')
   await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'Contas do mês' })).toContainText('Você já tem')
   await expect(page.getByRole('button', { name: 'Pôr Contas do mês' })).toHaveCount(0)
   expect(problems).toEqual([])

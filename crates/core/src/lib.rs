@@ -19,6 +19,7 @@ mod browsers;
 mod calendar;
 mod calls;
 mod care;
+mod catalogue;
 mod changes;
 mod cheap;
 mod checks;
@@ -54,6 +55,7 @@ mod keyed;
 mod learning;
 mod limit;
 mod limits;
+mod linking;
 mod listening;
 mod live_pages;
 mod locating;
@@ -104,6 +106,7 @@ mod sharing;
 mod shelf;
 mod shortcuts;
 mod signin;
+mod site_icons;
 mod sites;
 mod skill_tidying;
 mod skills;
@@ -205,6 +208,7 @@ pub use included::Included;
 pub use items::{ItemInput, forget_sealed};
 pub use learning::LearnedSkill;
 pub use limit::Limit;
+pub use linking::{Changer, LinkOutcome};
 pub use listening::{ListenKind, Listened, ListenedGroup};
 pub use live_pages::Visit;
 pub use long::Offer;
@@ -341,6 +345,8 @@ pub struct Settings {
     pub watched_origin: Option<String>,
     /// An origin of this machine taken for a service read by its key, to test with.
     pub keyed_origin: Option<String>,
+    /// An address of this machine taken for every service of the store, to test linking one.
+    pub store_address: Option<String>,
 }
 
 /// Where the attached files are kept when no other folder is given, inside the data folder.
@@ -394,6 +400,7 @@ impl Settings {
             public_only: false,
             watched_origin: None,
             keyed_origin: None,
+            store_address: None,
         }
     }
 }
@@ -470,6 +477,8 @@ struct Inner {
     hiding: hiding::Hiding,
     /// See [`Settings::watched_origin`].
     watched_origin: Option<String>,
+    /// See [`Settings::store_address`].
+    store_address: Option<String>,
     /// Held from a change until it is told, so that events come in the order things happened.
     order: Mutex<()>,
     /// Held while the order of a person is changed or read and then told, so that what is told
@@ -583,6 +592,7 @@ impl Core {
             web: Fetcher::new(true).map_err(|_| CoreError::Crypto)?,
             server_id,
             watched_origin: settings.watched_origin,
+            store_address: settings.store_address,
             store,
             people,
             ahead: settings.ahead,

@@ -262,6 +262,7 @@ impl KeyedServer {
                 input_schema: json!({
                     "type": "object", "properties": properties, "required": names
                 }),
+                reads: true,
             }
         };
         self.by_key.reads.iter().map(tool).collect()

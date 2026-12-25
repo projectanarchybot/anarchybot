@@ -2,7 +2,7 @@
 //! Only a person changes any of it, on the screen.
 
 use anarchy_browser::site_named;
-use anarchy_store::{AgentId, ConnectorId, PersonId, Rule, Trust};
+use anarchy_store::{AgentId, ConnectorId, PersonId, Rule, StoreError, Trust};
 use anarchy_tools::McpTool;
 use serde::Serialize;
 
@@ -28,15 +28,26 @@ impl Core {
         Ok(self.inner.store.trust(agent_id).await?)
     }
 
-    /// The tools of a linked app, each with whether it spends credits when nobody marked it.
-    #[must_use]
-    pub fn app_tools(&self, connector_id: &ConnectorId) -> Vec<AppTool> {
+    /// The tools of a linked app `person` sees, each with whether it spends credits when nobody
+    /// marked it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such app, or the database cannot be read.
+    pub async fn app_tools(
+        &self,
+        connector_id: &ConnectorId,
+        person: &PersonId,
+    ) -> Result<Vec<AppTool>, CoreError> {
+        if !self.inner.connector(connector_id).await?.reached_by(person) {
+            return Err(StoreError::NotFound("connector").into());
+        }
         let listed = self.inner.connectors.listed(connector_id);
         let tool = |one: McpTool| AppTool {
             spends: one.charges.is_some() || policy::spends(&one.name),
             name: one.name,
         };
-        listed.into_iter().map(tool).collect()
+        Ok(listed.into_iter().map(tool).collect())
     }
 
     /// Keeps what was chosen of a bot. It holds from the next thing the bot does.

@@ -12,11 +12,13 @@ mod trust;
 
 use std::path::{Component, Path, PathBuf};
 
-pub(crate) use apps::{needed, spends};
+pub(crate) use apps::{
+    spends, {needed, pays},
+};
 pub(crate) use never::{Ground, NEVER, is_never};
 #[cfg(all(test, windows))]
 pub(crate) use system::junction;
-pub(crate) use trust::{Doing, kept_to, trusted_by_all};
+pub(crate) use trust::{AppTool, Doing, kept_to, trusted_by_all};
 
 use anarchy_engine::{Action, Deed, Needs, SiteAsk};
 use anarchy_store::{Autonomy, Tools};

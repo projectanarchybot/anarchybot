@@ -6,24 +6,25 @@ import { Server, workspace } from './imitated'
 import { dialog } from './named'
 import { card } from './regions'
 
-async function open(page: Page, path = '/?scene=still#/configuracoes') {
+async function open(page: Page, path = '/?scene=still#/configuracoes/conectores') {
   await page.goto(path)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
 
-const connectors = (page: Page) => card(page, 'Conectores')
+const connectors = (page: Page) => card(page, 'Adicionados por você')
+const addOne = (page: Page) => page.getByRole('button', { name: 'Adicionar o seu' })
 
-/** Opens "Novo conector" and turns it to "Só consultar". */
+/** Opens "Adicionar o seu" and turns it to "Só consultar". */
 async function looking(page: Page) {
   await open(page)
-  await connectors(page).getByRole('button', { name: 'Novo conector' }).click()
-  await dialog(page, 'Novo conector').getByRole('radio', { name: 'Só consultar' }).check()
+  await addOne(page).click()
+  await dialog(page, 'Adicionar o seu').getByRole('radio', { name: 'Só consultar' }).check()
 }
 
 /** Chooses a ready service and types its key. */
 async function typedKey(page: Page, key: string, service = 'Hostinger') {
   await looking(page)
-  await dialog(page, 'Novo conector').getByRole('button', { name: new RegExp(`^${service}`) }).click()
+  await dialog(page, 'Adicionar o seu').getByRole('button', { name: new RegExp(`^${service}`) }).click()
   const form = dialog(page, service)
   await form.getByLabel('Chave', { exact: true }).fill(key)
   return form
@@ -33,8 +34,8 @@ const save = (form: ReturnType<typeof dialog>) => form.getByRole('button', { nam
 
 test('with tools stays chosen and as it was, and only looking waits for a choice', async ({ page }) => {
   await open(page)
-  await connectors(page).getByRole('button', { name: 'Novo conector' }).click()
-  const form = dialog(page, 'Novo conector')
+  await addOne(page).click()
+  const form = dialog(page, 'Adicionar o seu')
   await expect(form.getByRole('radio', { name: 'Com ferramentas' })).toBeChecked()
   await expect(form.getByRole('textbox', { name: 'Nome' })).toBeFocused()
   await expect(form.getByRole('textbox', { name: 'Endereço' })).toBeVisible()
@@ -51,8 +52,8 @@ test('with tools stays chosen and as it was, and only looking waits for a choice
 
 test('a ready service is added with the keyboard alone, and its key never comes back', async ({ page }) => {
   await open(page)
-  await connectors(page).getByRole('button', { name: 'Novo conector' }).press('Enter')
-  const picker = dialog(page, 'Novo conector')
+  await addOne(page).press('Enter')
+  const picker = dialog(page, 'Adicionar o seu')
   await picker.getByRole('radio', { name: 'Com ferramentas' }).focus()
   await page.keyboard.press('ArrowRight')
   await picker.getByRole('button', { name: /^Hostinger/ }).press('Enter')
@@ -79,7 +80,7 @@ test('a ready service is added with the keyboard alone, and its key never comes 
 test('back returns to the list, on the one that was chosen', async ({ page }) => {
   const form = await typedKey(page, 'qualquer', 'Asaas')
   await form.getByRole('button', { name: 'Voltar' }).press('Enter')
-  await expect(dialog(page, 'Novo conector').getByRole('button', { name: /^Asaas/ })).toBeFocused()
+  await expect(dialog(page, 'Adicionar o seu').getByRole('button', { name: /^Asaas/ })).toBeFocused()
 })
 
 test('a key refused is said at the field, which keeps it and has the focus', async ({ page }) => {
@@ -170,7 +171,7 @@ test('a key that stopped working is replaced from its row', async ({ page }) => 
 
 test('another service is described by the person', async ({ page }) => {
   await looking(page)
-  await dialog(page, 'Novo conector').getByRole('button', { name: /^Outro serviço/ }).click()
+  await dialog(page, 'Adicionar o seu').getByRole('button', { name: /^Outro serviço/ }).click()
   const form = dialog(page, 'Outro serviço')
   await expect(form.getByRole('textbox', { name: 'Nome' })).toBeFocused()
   await form.getByRole('textbox', { name: 'Nome' }).fill('Internet de casa')
@@ -207,7 +208,7 @@ test('another service is described by the person', async ({ page }) => {
 
 test('another service that does not answer marks the address', async ({ page }) => {
   await looking(page)
-  await dialog(page, 'Novo conector').getByRole('button', { name: /^Outro serviço/ }).click()
+  await dialog(page, 'Adicionar o seu').getByRole('button', { name: /^Outro serviço/ }).click()
   const form = dialog(page, 'Outro serviço')
   await form.getByRole('textbox', { name: 'Nome' }).fill('Internet de casa')
   await form.getByRole('textbox', { name: 'Endereço' }).fill('https://api.exemplo.com')
@@ -228,10 +229,10 @@ for (const [device, size] of [
 ] as const) {
   test(`on ${device} a key is pasted and saved without going sideways`, async ({ page }) => {
     await page.setViewportSize(size)
-    await open(page, '/?scene=still#/configuracoes/conectores')
-    await connectors(page).getByRole('button', { name: 'Novo conector' }).click()
-    await dialog(page, 'Novo conector').getByRole('radio', { name: 'Só consultar' }).check()
-    await dialog(page, 'Novo conector').getByRole('button', { name: /^Hostinger/ }).click()
+    await open(page)
+    await addOne(page).click()
+    await dialog(page, 'Adicionar o seu').getByRole('radio', { name: 'Só consultar' }).check()
+    await dialog(page, 'Adicionar o seu').getByRole('button', { name: /^Hostinger/ }).click()
     const form = dialog(page, 'Hostinger')
     await form.getByLabel('Chave', { exact: true }).fill('chave-parcial')
     await save(form)
@@ -261,5 +262,5 @@ test('a member has no connectors', async ({ page }) => {
   await server.welcome({ ...workspace, me: { id: 'bia', role: 'member' } })
   await server.reply('settings', { settings: emptySettings })
   await expect(card(page, 'Acesso')).toBeVisible()
-  await expect(connectors(page)).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /^Conectores/ })).toHaveCount(0)
 })

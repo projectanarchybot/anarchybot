@@ -1,7 +1,5 @@
 /** The words of the ready things, downloaded only when their app opens. */
 export default {
-  note: 'Feitos por nós. Tudo chega desligado e você muda o que quiser.',
-  search: 'Buscar',
   subjectsLabel: 'Assunto',
   subjects: { all: 'Tudo', home: 'Casa', money: 'Dinheiro', study: 'Estudo', work: 'Trabalho', health: 'Saúde' },
   bots: 'Bots',

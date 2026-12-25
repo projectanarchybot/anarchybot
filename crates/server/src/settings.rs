@@ -1,14 +1,25 @@
 //! What the settings screen shows.
 
+use std::sync::Arc;
+
+use axum::{
+    Extension,
+    extract::{Path, State},
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
+};
+
 use anarchy_core::{AccountStatus, CoreError, NoticeStatus, Who, now};
-use anarchy_store::{AgentId, Browser, Connector, Provider, Role, SecretSummary};
+use anarchy_store::{
+    AgentId, Autonomy, Browser, Connector, ConnectorId, Provider, Role, SecretSummary, ServiceLevel,
+};
 
 use crate::{
     App, named,
     wire::{
-        Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BrowserSession, ChatInfo,
-        ConnectorInfo, EngineInfo, NoticeInfo, NumberInfo, NumberSetup, ProviderInfo, SecretInfo,
-        Settings, Template, TerminalSwitch,
+        Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BotLevel, BrowserSession,
+        ChatInfo, ConnectorInfo, EngineInfo, NoticeInfo, NumberInfo, NumberSetup, ProviderInfo,
+        SecretInfo, Settings, Template, TerminalSwitch,
     },
 };
 
@@ -39,6 +50,7 @@ pub(crate) async fn read(
     let sessions = browsers.into_iter().map(|browser| session(browser, who));
     let engines = accounts.iter().filter(|status| status.account.chosen);
     let at = now();
+    let connectors = apps(app, who, connectors, &unused).await?;
     Ok(Settings {
         engines: engines.map(engine).collect(),
         accounts: accounts
@@ -50,7 +62,7 @@ pub(crate) async fn read(
             auto_switch: choices.auto_switch,
             auto_wait: choices.auto_wait,
         },
-        connectors: connectors.into_iter().map(connector).collect(),
+        connectors,
         secrets: secrets
             .into_iter()
             .map(|one| secret(one, &unused))
@@ -80,6 +92,8 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
         app.core.browsers(),
         app.core.notices(&who.browser, &who.person),
     )?;
+    let unused = app.core.bot_limits(&who.person).await?.unused;
+    let connectors = apps(app, who, connectors, &unused).await?;
     let engines = accounts.iter().filter(|status| status.account.chosen);
     let mine = browsers
         .into_iter()
@@ -98,7 +112,7 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
             auto_switch: false,
             auto_wait: false,
         },
-        connectors: connectors.into_iter().map(named_connector).collect(),
+        connectors,
         secrets: Vec::new(),
         backup: BackupReport {
             daily: false,
@@ -219,31 +233,96 @@ fn provider(provider: Provider) -> ProviderInfo {
     }
 }
 
-/// The key stays in the server.
-fn connector(connector: Connector) -> ConnectorInfo {
-    ConnectorInfo {
-        id: connector.id,
-        name: connector.name,
-        address: connector.address,
-        on: connector.on,
-        tools: connector.tools,
-        error: connector.error,
-        signed_in: connector.signed_in,
-        by_key: connector
-            .by_key
-            .and_then(|by_key| serde_json::from_str(&by_key).ok()),
+/// The picture of the site of a connector `who` sees. Kept a day by the browser.
+pub(crate) async fn connector_icon(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<ConnectorId>,
+) -> Response {
+    match app.core.connector_icon(id, who.person).await {
+        Ok(Some((kind, picture))) => (
+            [
+                (header::CONTENT_TYPE, kind),
+                (header::CACHE_CONTROL, "private, max-age=86400".to_owned()),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+            ],
+            picture,
+        )
+            .into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
-/// What is told of a connector to who does not look after it: its name, and nothing of where it
-/// leads nor of what may be read there.
-fn named_connector(one: Connector) -> ConnectorInfo {
+/// The connectors `who` sees, the house's and their own, each with the bots of theirs that use
+/// it.
+async fn apps(
+    app: &App,
+    who: &Who,
+    connectors: Vec<Connector>,
+    unused: &[AgentId],
+) -> Result<Vec<ConnectorInfo>, CoreError> {
+    let (bots, agents) = tokio::try_join!(app.core.connector_bots(), app.core.agents())?;
+    let used = |id: &ConnectorId| {
+        bots.iter()
+            .filter(|(of, bot, _)| of == id && !unused.contains(bot))
+            .filter_map(|(_, bot, level)| {
+                let agent = agents.iter().find(|one| one.id == *bot)?;
+                Some(BotLevel {
+                    agent_id: bot.clone(),
+                    level: Some(level.unwrap_or_else(|| followed(agent.profile.autonomy))),
+                })
+            })
+            .collect()
+    };
+    Ok(connectors
+        .into_iter()
+        .filter(|one| one.reached_by(&who.person))
+        .map(|one| {
+            let bots = used(&one.id);
+            ConnectorInfo {
+                bots,
+                ..connector(one, who)
+            }
+        })
+        .collect())
+}
+
+/// How a bot that was given no level of its own stands: as the level of the bot says.
+fn followed(autonomy: Autonomy) -> ServiceLevel {
+    match autonomy {
+        Autonomy::Read => ServiceLevel::Reads,
+        Autonomy::Careful | Autonomy::Ask => ServiceLevel::Asks,
+        Autonomy::Act => ServiceLevel::Does,
+    }
+}
+
+/// The key stays in the server. Where a connector leads and what may be read there is told to the
+/// owner alone, and how it stands to who may do something about it: the owner, who runs the house,
+/// and whoever's it is.
+fn connector(connector: Connector, who: &Who) -> ConnectorInfo {
+    let owner = who.role == Role::Owner;
+    let mine = connector.owner.as_ref() == Some(&who.person);
+    let looks_after = mine || connector.owner.is_none() && who.role >= Role::Admin;
     ConnectorInfo {
-        address: String::new(),
-        error: None,
-        signed_in: false,
-        by_key: None,
-        ..connector(one)
+        id: connector.id,
+        name: connector.name,
+        address: if owner {
+            connector.address
+        } else {
+            String::new()
+        },
+        on: connector.on,
+        tools: connector.tools,
+        error: connector.error.filter(|_| looks_after),
+        signed_in: connector.signed_in && looks_after,
+        by_key: connector
+            .by_key
+            .filter(|_| owner)
+            .and_then(|by_key| serde_json::from_str(&by_key).ok()),
+        service: connector.service,
+        mine,
+        icon: connector.icon,
+        bots: Vec::new(),
     }
 }
 
@@ -259,9 +338,18 @@ fn secret(mut secret: SecretSummary, unused: &[AgentId]) -> SecretInfo {
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::ConnectorId;
+    use anarchy_store::{BrowserId, ConnectorId, PersonId};
 
     use super::*;
+
+    fn asking(person: PersonId, role: Role) -> Who {
+        Who {
+            person,
+            role,
+            browser: BrowserId::random(),
+            answers: true,
+        }
+    }
 
     #[test]
     fn only_the_owner_is_told_where_a_connector_leads() {
@@ -275,10 +363,14 @@ mod tests {
             error: None,
             signed_in: false,
             by_key: Some(r#"{"reads":[{"name":"n","path":"/n","brings":"b"}]}"#.to_owned()),
+            owner: None,
+            service: None,
+            icon: false,
         };
-        assert!(connector(kept.clone()).by_key.is_some());
+        let owner = asking(PersonId::owner(), Role::Owner);
+        assert!(connector(kept.clone(), &owner).by_key.is_some());
 
-        let told = named_connector(kept);
+        let told = connector(kept, &asking(PersonId::random(), Role::Member));
 
         assert_eq!((told.address.as_str(), told.by_key), ("", None));
     }

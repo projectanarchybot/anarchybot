@@ -10,6 +10,7 @@
   import Field from '../ui/Field.svelte'
   import SecretInput from '../ui/SecretInput.svelte'
   import Spinner from '../ui/Spinner.svelte'
+  import StoppedField from './StoppedField.svelte'
 
   type Props = { connector: Connector; onclose: () => void }
   let { connector, onclose }: Props = $props()
@@ -63,11 +64,7 @@
       </Field>
     {:else}
       <p>{t.connectors.goingTo(next.host)}</p>
-      <Field label={t.connectors.stopped}>
-        {#snippet children(field)}
-          <input class="control h-12 max-mid:text-16" autocomplete="off" spellcheck="false" placeholder={t.connectors.stoppedPlaceholder} {...field} bind:value={stopped} />
-        {/snippet}
-      </Field>
+      <StoppedField bind:value={stopped} />
     {/if}
   </div>
 </Dialog>
