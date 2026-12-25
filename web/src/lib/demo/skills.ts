@@ -208,8 +208,8 @@ export class DemoSkills {
       case 'skillExamples':
         return this.#examples.get(question.skillId) ?? []
       case 'keepExample': {
-        const { id, skillId, request, conversationId } = question
-        const example = { id, title: request.slice(0, 60), request, conversationId, at: Date.now() }
+        const { id, skillId, asked, conversationId } = question
+        const example = { id, title: asked.slice(0, 60), request: asked, conversationId, at: Date.now() }
         this.#examples.set(skillId, [...(this.#examples.get(skillId) ?? []), example])
         return
       }

@@ -222,7 +222,7 @@
     {"type": "answerProposal", "id": "a", "keep": true},
     {"type": "putSkill", "skill": {"id": "a", "name": "n", "about": "a", "text": "x", "icon": "book", "color": "blue", "version": 0, "agentIds": []}},
     {"type": "restoreSkillVersion", "id": "a", "version": 1},
-    {"type": "keepExample", "id": "a", "skillId": "a", "conversationId": "a", "request": "x"},
+    {"type": "keepExample", "id": "a", "skillId": "a", "conversationId": "a", "asked": "x"},
     {"type": "removeExample", "id": "a"},
     {"type": "proofCost", "proposalId": "a"},
     {"type": "proveSkill", "proposalId": "a"},

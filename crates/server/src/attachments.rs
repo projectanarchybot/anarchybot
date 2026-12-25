@@ -51,12 +51,12 @@ pub(crate) struct Named {
     name: String,
 }
 
+/// What a file that comes by itself is sent with, besides its bytes.
+type Alone = (State<Arc<App>>, Extension<Who>, Query<Named>, HeaderMap);
+
 /// A file the person keeps as a document, outside any conversation.
 pub(crate) async fn keep_document(
-    State(app): State<Arc<App>>,
-    Extension(who): Extension<Who>,
-    Query(Named { name }): Query<Named>,
-    headers: HeaderMap,
+    (State(app), Extension(who), Query(Named { name }), headers): Alone,
     body: Body,
 ) -> Response {
     let upload = app.core.upload_document(&name, who.person);
@@ -66,10 +66,7 @@ pub(crate) async fn keep_document(
 
 /// A file on its way to a skill, kept until one is saved with it.
 pub(crate) async fn keep_skill_file(
-    State(app): State<Arc<App>>,
-    Extension(who): Extension<Who>,
-    Query(Named { name }): Query<Named>,
-    headers: HeaderMap,
+    (State(app), Extension(who), Query(Named { name }), headers): Alone,
     body: Body,
 ) -> Response {
     let upload = app.core.upload_skill_file(&name, who.person);

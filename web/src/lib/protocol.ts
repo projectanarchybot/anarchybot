@@ -2885,7 +2885,7 @@ export type SkillQuestion =
   | { type: 'skillFolderFiles'; path: string }
   | { type: 'skillExamples'; skillId: string }
   /** `conversationId` is where it was asked; absent for one that was written. */
-  | { type: 'keepExample'; id: string; skillId: string; conversationId?: string; request: string }
+  | { type: 'keepExample'; id: string; skillId: string; conversationId?: string; asked: string }
   | { type: 'removeExample'; id: string }
   /** What trying a suggested change would cost. Nothing is asked of a model. */
   | { type: 'proofCost'; proposalId: string }

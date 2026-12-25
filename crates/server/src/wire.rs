@@ -1221,7 +1221,8 @@ pub(crate) enum Command {
         skill_id: SkillId,
         /// Where it was asked. Absent: it was written.
         conversation_id: Option<ConversationId>,
-        request: String,
+        /// What is asked of the bot.
+        asked: String,
     },
     RemoveExample {
         id: ExampleId,

@@ -26,7 +26,7 @@
 
   const keep = () =>
     void asking.run(async () => {
-      await app.ask({ type: 'keepExample', id: newId(), skillId, conversationId, request })
+      await app.ask({ type: 'keepExample', id: newId(), skillId, conversationId, asked: request })
       onclose()
     })
 </script>

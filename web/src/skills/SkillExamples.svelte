@@ -38,7 +38,7 @@
   const keep = () =>
     void asking.run(async () => {
       if (!request?.trim()) return
-      await app.ask({ type: 'keepExample', id: newId(), skillId, request })
+      await app.ask({ type: 'keepExample', id: newId(), skillId, asked: request })
       request = undefined
     })
 </script>

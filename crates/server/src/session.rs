@@ -1542,10 +1542,10 @@ impl Session {
                 id,
                 skill_id,
                 conversation_id,
-                request,
+                asked,
             } => {
                 let person = self.who.person.clone();
-                core.keep_skill_example(id, skill_id, conversation_id, &request, person)
+                core.keep_skill_example(id, skill_id, conversation_id, &asked, person)
                     .await?;
             }
             Command::RemoveExample { id } => {

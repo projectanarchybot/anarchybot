@@ -4,7 +4,7 @@
   import { useApp } from '../lib/app.svelte'
   import { longDay } from '../lib/page-format'
   import { t } from '../lib/page-texts'
-  import type { AnswerSource, Fact, KnownQuestion } from '../lib/protocol'
+  import type { AnswerSource, Fact, KnownQuestion, MemoryQuestion } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import { pageHref } from '../lib/route'
   import Alert from '../ui/Alert.svelte'
@@ -32,7 +32,7 @@
   let going: ReturnType<typeof setTimeout>
   const say = (error: unknown) => (failure = why(error))
 
-  function act(question: KnownQuestion, done: () => void) {
+  function act(question: KnownQuestion | Extract<MemoryQuestion, { type: 'removeMemoryNote' }>, done: () => void) {
     failure = undefined
     app.ask(question).then(done, say)
   }
