@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.UserManager
+import android.os.storage.StorageManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.core.net.toUri
@@ -62,7 +63,7 @@ internal class Getter(
                 forbidden() -> Stage.Failed(Trouble.Forbidden)
                 !context.packageManager.canRequestPackageInstalls() -> Stage.Permission
                 !agreed && metered() -> Stage.Metered(offer.bytes)
-                context.cacheDir.usableSpace < offer.bytes * ROOM_TIMES -> Stage.Failed(Trouble.NoRoom, offer.bytes * ROOM_TIMES)
+                room() < offer.bytes * ROOM_TIMES -> Stage.Failed(Trouble.NoRoom, offer.bytes * ROOM_TIMES)
                 else -> Stage.Downloading(0, offer.bytes)
             }
         if (updating.stage !is Stage.Downloading) return
@@ -176,6 +177,17 @@ internal class Getter(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY else null,
             )
         return restrictions.any(users::hasUserRestriction)
+    }
+
+    /** What may be written here, counting what the system clears to make room. */
+    private fun room(): Long {
+        val storage = context.getSystemService(StorageManager::class.java)
+        return try {
+            storage.getAllocatableBytes(storage.getUuidForPath(context.cacheDir))
+        } catch (_: IOException) {
+            // What cannot be told is not held against the download, which says so if it does not fit.
+            Long.MAX_VALUE
+        }
     }
 
     private fun metered() = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered

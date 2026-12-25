@@ -4,7 +4,7 @@ name: Package
 # publishes (docs/publishing.md); the rest is built, tried and thrown away.
 on:
   push:
-    branches: [main, empacotar, android-versoes]
+    branches: [main, empacotar]
     tags: ['v*']
   workflow_dispatch:
 
