@@ -357,8 +357,10 @@ impl Anywhere {
 
     pub(crate) fn shown(&self) -> Option<Shown> {
         self.service.as_ref()?;
+        // Its lock is let go here: in the literal it would be held while `name` takes it again.
+        let rev = self.state().rev;
         Some(Shown {
-            rev: self.state().rev,
+            rev,
             joined: self.name().is_some(),
             arrivals: self.door.shown(Instant::now()),
         })
