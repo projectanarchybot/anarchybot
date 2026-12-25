@@ -26,8 +26,9 @@
 
 <!-- The bar is as wide as its longest name at the common letter size: with larger letters the names
      would be cut, so its own stay as they are. -->
-<!-- The menu folded. The conversations have no line here to go to, so theirs opens it. -->
-<nav class="flex w-21 flex-none flex-col items-center gap-1 py-1 [--text-12--line-height:17px] [--text-12:12px]" aria-label={t.sections}>
+<!-- The menu folded. The conversations have no line here to go to, so theirs opens it. It has the
+     colour of the window of its own, for behind Início there may be a scene. -->
+<nav class="flex w-21 flex-none flex-col items-center gap-1 rounded-[24px] bg-window py-1 [--text-12--line-height:17px] [--text-12:12px]" aria-label={t.sections}>
   <!-- On one line, so that the apps keep the height they had. -->
   <div class="flex items-center gap-1" {@attach takesFocus}>
     <Logo size={30} />

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useApp } from '../lib/app.svelte'
+  import { narrow, useApp } from '../lib/app.svelte'
   import { roughNow } from '../lib/clock.svelte'
   import type { Scene } from '../lib/protocol'
   import { isNight, keep, known, photoOf, sceneOf, tried } from './choice.svelte'
@@ -62,8 +62,10 @@
     phone: { w: 390, h: 196, u: 1, sky: true, class: 'absolute -inset-x-3.5 -top-2 -z-10 h-49' },
     band: { w: 296, h: 200, u: 1, sky: false, class: 'absolute inset-x-0 bottom-0 h-50 max-h-full [mask-image:linear-gradient(to_bottom,transparent,black_48px)]' },
     behind: { w: 1440, h: 900, u: 2.7, sky: true, class: 'fixed inset-0 -z-10' },
+    head: { w: 390, h: 136, u: 1, sky: true, class: 'absolute inset-x-0 top-0 -z-10 h-34' },
   }
-  const frame = $derived(FRAMES[place])
+  // On a phone only the head of the first page shows around its card: the scene is drawn to it.
+  const frame = $derived(FRAMES[place === 'behind' && narrow.current ? 'head' : place])
 </script>
 
 {#if shown && loaded}

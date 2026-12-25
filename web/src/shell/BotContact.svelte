@@ -58,6 +58,7 @@
   {:else if working !== undefined}
     <span class="flex-none" data-when><Dots size={5} class="py-1 text-green-ink" /></span>
   {:else}
-    <span class="max-w-24 flex-none truncate text-13 text-muted" data-when>{role}</span>
+    <!-- Gives way to the name, which is what tells one bot from another. -->
+    <span class="max-w-24 min-w-0 shrink-[100] truncate text-13 text-muted" data-when>{role}</span>
   {/if}
 </ContactRow>

@@ -147,12 +147,16 @@
   }
 }
 
-/* On a phone the first page has no card of its own: over a scene it gets one, under its head. */
+/*
+ * On a phone the first page has no card of its own: over a scene it gets one, under its head, in
+ * what is left of the height, so that the tabs stay on screen.
+ */
 @media (width < 820px) {
   :root[data-behind] .home-page {
+    height: auto;
     margin-top: 112px;
     border-radius: 24px 24px 0 0;
-    background: var(--panel);
+    background: var(--window);
   }
 }
 

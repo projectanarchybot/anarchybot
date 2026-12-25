@@ -43,7 +43,7 @@
   {ondragstart}
 >
   {@render lead()}
-  <span class={['min-w-0 flex-1 truncate text-15 leading-5', strong ? 'font-semibold' : 'font-medium']}>{name}</span>
+  <span class={['min-w-0 flex-auto truncate text-15 leading-5', strong ? 'font-semibold' : 'font-medium']}>{name}</span>
   {#if pinned}{#await pinMark() then { default: PinMark }}<PinMark />{/await}{/if}
   {#if muted}{#await silentMark() then { default: SilentMark }}<SilentMark />{/await}{/if}
   {#if unread}<span class="size-2 flex-none rounded-full bg-orange"><span class="sr-only">{t.unread}</span></span>{/if}

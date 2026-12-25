@@ -67,6 +67,21 @@ test('on a phone the window is a sheet, and the screen of conversations has the 
   await faultless(page, problems)
 })
 
+test('with the scene behind Início, the folded bar is still read and a phone keeps its tabs', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.clock.setFixedTime(NIGHT)
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto('/?scene=day#/')
+  await expect(scene(page)).toHaveAttribute('data-scene', 'mountains')
+  const sections = page.getByRole('navigation', { name: 'Seções' })
+  // Its names are not read on the picture: the bar has a colour of its own.
+  await expect(sections).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(sections).toBeInViewport({ ratio: 1 })
+  await expect(scene(page)).toBeInViewport()
+  expect(problems).toEqual([])
+})
+
 const WAYS = ['No topo do menu', 'No menu inteiro', 'No Início inteiro']
 
 for (const fill of ['white', 'black', 'noise'] as const) {
