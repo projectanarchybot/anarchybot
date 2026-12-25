@@ -99,7 +99,9 @@
     ...own.map((connector: Connector) => ({ name: connector.name, connector, on: connector.on && !connector.error })),
   ].slice(0, 3))
 
-  const highlight = $derived(shelf.complete ? ofTheWeek(shelf.cards, Date.now()) : undefined)
+  /** Only what reads as an offer alone: an automation and a flow are named by what sets them off. */
+  const headlines = $derived(shelf.cards.filter((card) => card.bot || card.kind === 'routine'))
+  const highlight = $derived(shelf.complete ? ofTheWeek(headlines, Date.now()) : undefined)
   const frontBots = $derived(shelf.cards.filter((card) => card.bot && card !== highlight).slice(0, 3))
 
   const wanted = $derived(plain(query.trim()))
@@ -319,7 +321,7 @@
       {#if frontBots.length > 0}
         <section class="flex flex-col gap-3">
           {@render head(s.kinds.bots, storeHref('bots'))}
-          <ul class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
+          <ul class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-3">
             {#each frontBots as card (card.id)}
               {#if card.bot}
                 <li class="flex min-h-23 items-center gap-3.5 rounded-[22px] border border-line bg-card px-4 py-3">
