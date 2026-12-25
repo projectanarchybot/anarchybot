@@ -2,23 +2,19 @@
 //! real server: says where they are, one per line, and serves until it is ended.
 
 use std::{
-    future::pending,
     io::{Write, stdout},
+    time::Duration,
 };
 
 use anyhow::Result;
 use engine_lab::{FakeCalendar, FakeMail};
-use jiff::{ZonedDateTime, tz::TimeZone};
+use jiff::{ZonedDateTime, civil::Date, tz::TimeZone};
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let today = ZonedDateTime::now().with_time_zone(TimeZone::UTC).date();
-    let day = today.strftime("%Y%m%d");
     let calendar = FakeCalendar::start().await?;
-    calendar.put(
-        "reuniao",
-        &format!("UID:reuniao\nSUMMARY:Reunião\nDTSTART:{day}T150000Z\nDTEND:{day}T160000Z"),
-    );
+    let mut day = today();
+    put_meeting(&calendar, day);
     let mail = FakeMail::start().await?;
     mail.arrives(&format!(
         "From: Rita <rita@example.com>\nTo: {}\nSubject: Domingo\n\
@@ -32,5 +28,24 @@ async fn main() -> Result<()> {
     writeln!(out, "smtp {}", mail.smtp_port)?;
     out.flush()?;
     drop(out);
-    pending().await
+    // The tests that use it may begin on one day and end on the next.
+    loop {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        if day != today() {
+            day = today();
+            put_meeting(&calendar, day);
+        }
+    }
+}
+
+fn today() -> Date {
+    ZonedDateTime::now().with_time_zone(TimeZone::UTC).date()
+}
+
+fn put_meeting(calendar: &FakeCalendar, day: Date) {
+    let day = day.strftime("%Y%m%d");
+    calendar.put(
+        "reuniao",
+        &format!("UID:reuniao\nSUMMARY:Reunião\nDTSTART:{day}T150000Z\nDTEND:{day}T160000Z"),
+    );
 }
