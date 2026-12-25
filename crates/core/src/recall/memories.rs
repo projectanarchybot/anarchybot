@@ -263,6 +263,8 @@ fn ranked(
             typed => *typed,
         };
         let near = near.get(at).unwrap_or(&nothing_near);
+        let usual = near.notes.len() > most || near.pages.len() > most;
+        let near = if usual { &nothing_near } else { near };
         // Nothing has it as typed, nor by another name: what goes with it is all there is.
         let weight = if notes + pages == 0 {
             (notes, pages) = (near.notes.len(), near.pages.len());
@@ -290,9 +292,6 @@ fn ranked(
             (having, term.weight * rare),
             (near, term.weight * NEARLY * rare),
         ] {
-            if from.notes.len() > most || from.pages.len() > most {
-                continue;
-            }
             let notes = from.notes.iter().map(|row| (false, *row));
             let pages = from.pages.iter().map(|row| (true, *row));
             for (page, row) in notes.chain(pages) {

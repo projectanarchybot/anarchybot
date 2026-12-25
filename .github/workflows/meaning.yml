@@ -44,12 +44,9 @@ jobs:
           git checkout --quiet $base -- crates/core/src/recall
           weigh before
           git checkout --quiet HEAD -- crates/core/src/recall
-          sed -i 's/if last_resort {/if false \&\& last_resort {/' $memories
+          git checkout --quiet $base -- $memories
           weigh list
           git checkout --quiet HEAD -- $memories
           weigh near-last-06
-          sed -i 's/^const NEARLY: f64 = 0.6;/const NEARLY: f64 = 0.8;/' $memories
-          weigh near-last-08
-          git checkout --quiet HEAD -- $memories
           sed -i 's/if last_resort {/if true || last_resort {/' $memories
           weigh near-always-06
