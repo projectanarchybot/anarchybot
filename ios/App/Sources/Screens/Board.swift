@@ -147,7 +147,8 @@ struct BoardScreen: View {
     }
 
     @ViewBuilder
-    private func sheet(_ open: BoardSheet, _ cards: [Item], _ columns: [String: [Item]], _ line: [String]) -> some View {
+    private func sheet(_ open: BoardSheet, _ cards: [Item], _ columns: [String: [Item]], _ line: [String]) -> some View
+    {
         switch open {
         case .editing(let id, let example):
             TaskSheet(graph: graph, item: cards.first { $0.id == id }, title: example)
@@ -276,7 +277,8 @@ private struct BoardCard: View {
         let doing = team.workspace?.live.first {
             $0.conversationId == item.conversationId && $0.activity.agentId == item.agentId
         }?.activity
-        let request = stage == "waiting"
+        let request =
+            stage == "waiting"
             ? team.workspace?.requests.first { $0.conversationId == item.conversationId } : nil
         let line =
             switch stage {

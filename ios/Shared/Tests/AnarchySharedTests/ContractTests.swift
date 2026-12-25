@@ -10,13 +10,23 @@ private func source(_ file: String) throws -> String {
     return try String(contentsOf: root.appendingPathComponent("crates/server/src/\(file)"), encoding: .utf8)
 }
 
-/// The variants of an enum of the server, as they are named on the wire.
-private func variants(_ name: String, of file: String = "wire.rs") throws -> Set<String> {
-    let after = try #require(source(file).components(separatedBy: "enum \(name)").dropFirst().first)
-    let body = try #require(
-        after.components(separatedBy: "{\n").dropFirst().joined(separator: "{\n").components(separatedBy: "\n}").first)
+/// `wire.rs`, and the files whose commands it takes in as its own.
+private func wire() throws -> String {
+    try source("wire.rs") + source("team_care.rs") + source("shelf.rs")
+}
+
+/// What is between the braces of an enum of the server.
+private func body(of name: String, in source: String) throws -> Substring {
+    let opening = try #require(source.range(of: "enum \(name)\\b[^{]*\\{\n", options: .regularExpression))
+    let rest = source[opening.upperBound...]
+    return rest[..<(rest.range(of: "\n}")?.lowerBound ?? rest.endIndex)]
+}
+
+/// The variants of an enum, as they are named on the wire.
+private func variants(_ name: String, in source: String) throws -> Set<String> {
     var found: Set<String> = []
-    for line in body.split(separator: "\n") where line.hasPrefix("    ") && !line.hasPrefix("     ") {
+    for line in try body(of: name, in: source).split(separator: "\n")
+    where line.hasPrefix("    ") && !line.hasPrefix("     ") {
         let word = line.dropFirst(4).prefix { $0.isLetter || $0.isNumber }
         if let first = word.first, first.isUppercase {
             found.insert(first.lowercased() + word.dropFirst())
@@ -25,18 +35,34 @@ private func variants(_ name: String, of file: String = "wire.rs") throws -> Set
     return found
 }
 
+/// The names written out in an enum, as those of a call and of a meeting are.
+private func written(_ name: String, in source: String) throws -> Set<String> {
+    let renamed = try body(of: name, in: source).components(separatedBy: "rename = \"").dropFirst()
+    return Set(renamed.map { String($0.prefix { $0 != "\"" }) })
+}
+
 @Test func theServerHasEveryCommandTheAppSends() throws {
-    let had = try variants("Command")
+    let server = try wire()
+    var had: Set<String> = []
+    for name in ["Command", "CareCommand", "TeamCareCommand", "FilesCommand"] {
+        had.formUnion(try variants(name, in: server))
+    }
+    for name in ["CallCommand", "MeetingCommand"] {
+        had.formUnion(try written(name, in: server))
+    }
     #expect(commandsSent.filter { !had.contains($0) } == [])
 }
 
 @Test func theServerStillSaysEveryEventTheAppReads() throws {
-    let said = try variants("Notice").union(variants("Change"))
+    let server = try wire()
+    // What is told of a call has a shape of its own, apart from the others.
+    let call: Set<String> = try source("talking.rs").contains(#"rename = "call""#) ? ["call"] : []
+    let said = try variants("Notice", in: server).union(variants("Change", in: server)).union(call)
     #expect(eventsRead.filter { !said.contains($0) } == [])
 }
 
 @Test func theServerStillSaysEveryNewsOfACall() throws {
-    let said = try variants("News", of: "talking.rs")
+    let said = try variants("News", in: source("talking.rs"))
     #expect(callNewsRead.filter { !said.contains($0) } == [])
 }
 

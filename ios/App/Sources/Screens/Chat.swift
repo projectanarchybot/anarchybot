@@ -53,7 +53,8 @@ struct Chat: View {
                     let label = "\(words.conversationMenu_attachments), \(attachments.count)"
                     IconButton(art: Icons.paperclip, label: label) { listing.toggle() }
                 }
-                if team.workspace?.calls == true && !team.watches && agents.count == 1, let id, let only = agents.first {
+                if team.workspace?.calls == true && !team.watches && agents.count == 1, let id, let only = agents.first
+                {
                     IconButton(art: Icons.phone, label: words.call_phone) {
                         Task { await graph.ring(id, only.id, from: .new) }
                     }

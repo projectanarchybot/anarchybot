@@ -1,8 +1,9 @@
+import XCTest
+
 // The pages of the apps and the call with a bot, on the server and the bot of the walk, with their pictures
 // in the light, in the dark and with the largest letters. ANARCHY_CALENDAR is where the calendar that only
 // pretends is.
 @testable import AnarchyShared
-import XCTest
 
 extension FlowsTests {
     /// Runs after the others, which leave the app in.
@@ -27,7 +28,8 @@ extension FlowsTests {
         try board(wall)
         try calling()
         lookingAgain("-escuro", ["-theme", "dark"])
-        lookingAgain("-letras-grandes", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        lookingAgain(
+            "-letras-grandes", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         XCTAssertEqual(nameless, [])
     }
 

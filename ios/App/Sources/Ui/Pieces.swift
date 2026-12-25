@@ -137,12 +137,12 @@ struct PillField: View {
         HStack(spacing: 10) {
             if let leading { Icon(art: leading, ink: Tint.muted, size: 16) }
             field
-            .keyboardType(keyboard)
-            .textInputAutocapitalization(secret || keyboard == .URL ? .never : nil)
-            .autocorrectionDisabled(secret || keyboard == .URL)
-            .letters(Letters.s16)
-            .tint(Tint.blue)
-            .accessibilityLabel(asks ?? hint)
+                .keyboardType(keyboard)
+                .textInputAutocapitalization(secret || keyboard == .URL ? .never : nil)
+                .autocorrectionDisabled(secret || keyboard == .URL)
+                .letters(Letters.s16)
+                .tint(Tint.blue)
+                .accessibilityLabel(asks ?? hint)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
