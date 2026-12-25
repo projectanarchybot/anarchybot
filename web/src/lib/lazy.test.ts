@@ -14,8 +14,13 @@ function held() {
   return { load, come: () => come(), fail: () => fail() }
 }
 
-/** Long enough for every promise already settled to be followed. */
-const settle = () => new Promise((done) => setTimeout(done, 5))
+/** What the screen `asked` for is on its way, and what `waits` was not even asked for. */
+async function goesAheadOf(waits: ReturnType<typeof held>, asked: ReturnType<typeof held>) {
+  await vi.waitFor(() => expect(asked.load).toHaveBeenCalledOnce())
+  // Long enough for every promise already settled to be followed.
+  await new Promise((done) => setTimeout(done, 5))
+  expect(waits.load).not.toHaveBeenCalled()
+}
 
 let parts: typeof import('./lazy')
 
@@ -34,9 +39,7 @@ test('what opens later comes only after what the first screen asked for, and all
   parts.later(second.load)
   void parts.lazy(asked.load)()
   const all = parts.fetchRest()
-  await vi.waitFor(() => expect(asked.load).toHaveBeenCalledOnce())
-  await settle()
-  expect(first.load).not.toHaveBeenCalled()
+  await goesAheadOf(first, asked)
 
   asked.come()
   await vi.waitFor(() => expect(second.load).toHaveBeenCalledOnce())
@@ -56,9 +59,7 @@ test('what the screen asks for while the browser is busy still goes ahead', asyn
 
   void parts.lazy(asked.load)()
   idle.mock.calls[0]?.[0]()
-  await vi.waitFor(() => expect(asked.load).toHaveBeenCalledOnce())
-  await settle()
-  expect(first.load).not.toHaveBeenCalled()
+  await goesAheadOf(first, asked)
   asked.come()
   await vi.waitFor(() => expect(first.load).toHaveBeenCalledOnce())
 })
