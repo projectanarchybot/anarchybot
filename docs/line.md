@@ -116,7 +116,7 @@ After `welcome`, and whenever it changes:
 { "type": "issuer", "account": "<ACME account URL>", "proof": "<signature>" }
 ```
 
-`proof` signs `anarchy-line issuer\n` followed by the URL. A service that controls the DNS of the names can publish a CAA record with `accounturi` and `validationmethods=tls-alpn-01`, so that no one else is given a certificate of that name.
+`proof` signs `anarchy-line issuer\n` followed by the URL. A service that controls the DNS of the names can publish a CAA record with `accounturi` and `validationmethods=tls-alpn-01`, so that no one else is given a certificate of that name. It should let nobody certify a name until it knows the account: the home waits ten seconds between saying it and asking for the certificate.
 
 ## Tickets
 

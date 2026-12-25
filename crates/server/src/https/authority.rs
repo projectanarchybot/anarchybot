@@ -117,12 +117,17 @@ impl Authority {
     }
 
     /// Asks for a certificate long before the one in use ends, which stays when that fails.
-    pub(super) async fn keep(&self, certificates: &Certificates, first: Duration) {
+    pub(super) async fn keep(
+        &self,
+        certificates: &Certificates,
+        first: Duration,
+        settle: Duration,
+    ) {
         let mut failures = 0;
         loop {
             let wait = match certificates.renews_in() {
                 Some(left) => left,
-                None => match self.renew(certificates).await {
+                None => match self.renew(certificates, settle).await {
                     Ok(()) => {
                         failures = 0;
                         tracing::info!(name = certificates.name, "the certificate is in use");
@@ -148,8 +153,8 @@ impl Authority {
         }
     }
 
-    async fn renew(&self, certificates: &Certificates) -> Result<(), Failure> {
-        let ordered = timeout(PATIENCE, self.order(certificates)).await;
+    async fn renew(&self, certificates: &Certificates, settle: Duration) -> Result<(), Failure> {
+        let ordered = timeout(PATIENCE, self.order(certificates, settle)).await;
         certificates.proven();
         let (key, chain) = ordered.map_err(|_| Failure {
             problem: Problem::Unreachable,
@@ -163,9 +168,14 @@ impl Authority {
     }
 
     /// The key and the chain of a new certificate for the name, and no other.
-    async fn order(&self, certificates: &Certificates) -> Result<(String, String), Failure> {
+    async fn order(
+        &self,
+        certificates: &Certificates,
+        settle: Duration,
+    ) -> Result<(String, String), Failure> {
         let account = self.account().await?;
         certificates.held_by(account.id());
+        sleep(settle).await;
         let (name, short) = match certificates.address {
             // An authority with no such kind is asked for what it gives.
             Some(address) => (

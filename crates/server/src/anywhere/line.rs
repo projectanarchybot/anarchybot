@@ -34,7 +34,7 @@ const LIMITS: Limits = Limits {
 /// To reach the bridge, and then to hear who this home is to it.
 const CONNECT: Duration = Duration::from_secs(15);
 /// How often the certificate and the addresses of this computer are looked at.
-const LOOK_EVERY: Duration = Duration::from_secs(5);
+pub(super) const LOOK_EVERY: Duration = Duration::from_secs(5);
 const LONGEST_WAIT: Duration = Duration::from_secs(5 * 60);
 /// A line that lasted this long was well, and the waits begin again.
 const LASTED: Duration = Duration::from_secs(60);
@@ -72,7 +72,8 @@ impl Served {
             directory: service.authority.clone(),
             root: service.root.clone(),
         };
-        https.retry = service.retry;
+        https.retry = service.certificate_retry;
+        https.settle = service.settle;
         let folder = app.anywhere.folder.join(https::FOLDER);
         let (certificates, keeping) = https::current(&https, folder, stop.clone())?;
         app.tasks.spawn(keeping);

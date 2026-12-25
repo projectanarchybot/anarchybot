@@ -33,6 +33,9 @@ pub struct Https {
     pub certificate: CertificateSource,
     /// The first wait after a certificate is not had; later ones are longer.
     pub retry: Duration,
+    /// Between telling who asks the authority and asking it, for whoever publishes in the DNS
+    /// that only that account may.
+    pub settle: Duration,
 }
 
 #[derive(Debug, Clone)]
@@ -82,6 +85,7 @@ impl Https {
                 },
             },
             retry: RETRY,
+            settle: Duration::ZERO,
         })
     }
 

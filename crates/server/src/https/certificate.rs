@@ -261,11 +261,11 @@ pub(crate) fn current(
     };
     let keeping = {
         let (certificates, source) = (Arc::clone(&certificates), https.certificate.clone());
-        let retry = https.retry;
+        let (retry, settle) = (https.retry, https.settle);
         async move {
             let work = async {
                 match (authority, source) {
-                    (Some(authority), _) => authority.keep(&certificates, retry).await,
+                    (Some(authority), _) => authority.keep(&certificates, retry, settle).await,
                     (None, CertificateSource::Files { chain, key }) => {
                         follow(&certificates, &chain, &key, retry).await;
                     }

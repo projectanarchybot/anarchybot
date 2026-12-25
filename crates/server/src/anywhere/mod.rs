@@ -31,6 +31,11 @@ const DOMAIN: Option<&str> = None;
 /// Inside the data folder: in no backup and no export, and only the server reads it.
 const FOLDER: &str = "anywhere";
 const RETRY: Duration = Duration::from_secs(1);
+/// The authority holds whoever fails to a few tries an hour.
+const CERTIFICATE_RETRY: Duration = Duration::from_secs(60);
+/// For the service to hear which account this home has at the authority, and to say in the DNS
+/// that no other may certify its name.
+const SETTLE: Duration = line::LOOK_EVERY.saturating_mul(2);
 /// How long a code of joining is good, as the protocol says.
 const JOINING: Duration = Duration::from_secs(10 * 60);
 const CODE_LENGTH: usize = 6;
@@ -67,6 +72,8 @@ struct Service {
     authority: String,
     port: u16,
     retry: Duration,
+    certificate_retry: Duration,
+    settle: Duration,
 }
 
 /// What keeps the account from working, which the screen has words for.
@@ -161,6 +168,8 @@ impl Anywhere {
                 authority: instant_acme::LetsEncrypt::Production.url().to_owned(),
                 port: 443,
                 retry: RETRY,
+                certificate_retry: CERTIFICATE_RETRY,
+                settle: SETTLE,
             }),
             Some(test) => {
                 ensure!(
@@ -174,6 +183,8 @@ impl Anywhere {
                     authority: test.authority.clone(),
                     port: test.port,
                     retry: test.retry,
+                    certificate_retry: test.retry,
+                    settle: Duration::ZERO,
                 })
             }
         };
