@@ -117,7 +117,7 @@ class AssistantTest : Walking("assist") {
         shell("locksettings set-pin $PIN")
         shell("input keyevent KEYCODE_SLEEP")
         shell("input keyevent KEYCODE_WAKEUP")
-        shell("cmd voiceinteraction show")
+        shell("input keyevent KEYCODE_ASSIST")
         val pin = By.pkg("com.android.systemui").clazz("android.widget.EditText")
         val field = requireNotNull(device.wait(Until.findObject(pin), SHOWN_MS)) { "the phone did not ask to be unlocked" }
         // Nothing of the app is over the lock.
