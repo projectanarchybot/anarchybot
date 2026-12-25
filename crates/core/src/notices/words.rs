@@ -43,6 +43,7 @@ pub(super) struct Words {
     was: &'static str,
     pub(super) automation_off: &'static str,
     pub(super) no_access: &'static str,
+    pub(super) not_sent: &'static str,
     pub(super) sign_in_ended: &'static str,
     /// A step past its deadline, the first item of a list ready and a list done, in the order
     /// of [`FlowNews`](super::FlowNews).
@@ -245,6 +246,8 @@ const PT: Words = Words {
     was: "Era",
     automation_off: "A automação foi desligada: um bot ou uma pasta dela não existe mais",
     no_access: "Parou: você não usa mais um dos bots",
+    not_sent: "A mensagem agendada não foi enviada: não há bot para responder. \
+        O texto está guardado.",
     sign_in_ended: "Encerrou a sua entrada. Entre de novo pela Loja.",
     flow: [
         "Um passo atrasou",
@@ -409,6 +412,8 @@ const EN: Words = Words {
     was: "It was",
     automation_off: "The automation was turned off: one of its bots or folders is gone",
     no_access: "Stopped: you no longer use one of its bots",
+    not_sent: "The scheduled message was not sent: no bot is there to answer. \
+        Its text is kept.",
     sign_in_ended: "Ended your sign-in. Sign in again in the Store.",
     flow: [
         "A step is late",

@@ -330,6 +330,7 @@ async fn waiting_for_a_teammate_takes_no_place_and_two_chains_never_lock() -> Re
         if let Event::Activities {
             conversation_id,
             activities,
+            ..
         } = event
         {
             let ours = [(&first, &nina), (&second, &ivo)];

@@ -1,10 +1,10 @@
 //! Finds messages by their words, and keeps what the other searches share with it.
 
-use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use rusqlite::{Connection, OptionalExtension, params, types::Null};
+use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ConversationId, MessageId, ProjectId, Sight, Store, StoreError,
+    AgentId, ConversationId, LONGEST_HIDDEN, Mask, MessageId, ProjectId, Sight, Store, StoreError,
     access::seen,
     fuzzy::{self, Vocabulary},
 };
@@ -25,6 +25,53 @@ const PIECE: u32 = 200;
 /// What the index puts around a word it found. Taken out again before anything is sent.
 pub(crate) const START: char = '\u{1}';
 pub(crate) const END: char = '\u{2}';
+
+/// Characters of a message found by the filters alone.
+const SHOWN: usize = 160;
+
+/// What a file that came with a message was. See `messages.carries`.
+const IMAGE: i64 = 1;
+const DOCUMENT: i64 = 2;
+
+/// What narrows a search, each by one touch.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Filters {
+    /// `me`, or the id of a bot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<String>,
+    /// Said from then on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<FoundKind>,
+    /// Only those among the favourites of who searches.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub favourites: bool,
+    /// Only those a file came with.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub files: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FoundKind {
+    Image,
+    Document,
+    Link,
+}
+
+impl Filters {
+    /// Which of `messages.carries` a result must have, or none asked.
+    fn carried(&self) -> i64 {
+        match self.kind {
+            Some(FoundKind::Image) => IMAGE,
+            Some(FoundKind::Document) => DOCUMENT,
+            _ if self.files => IMAGE | DOCUMENT,
+            _ => 0,
+        }
+    }
+}
 
 /// A message that has the words, with the piece of it where they are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -67,6 +114,7 @@ pub struct Within {
     pub except: Option<ConversationId>,
     /// Only those this agent took part in.
     pub of: Option<AgentId>,
+    pub filters: Filters,
 }
 
 impl Store {
@@ -104,63 +152,15 @@ impl Store {
         let text = text.to_owned();
         let mask = self.mask();
         self.read(move |connection| {
-            // The index leads and goes from the newest back, which it does without sorting.
-            let seen = seen("c", 10);
-            let sql = format!(
-                "SELECT conversation_id, project_id, title, id, agent_id, at, piece FROM (
-                    SELECT m.seq, m.conversation_id, c.project_id, c.title, m.id, m.agent_id, m.at,
-                        snippet(message_words, 0, ?3, ?4, '…', ?5) AS piece,
-                        bm25(message_words) AS score
-                    FROM message_words
-                    CROSS JOIN messages m ON m.seq = message_words.rowid
-                    CROSS JOIN conversations c ON c.id = m.conversation_id
-                    WHERE message_words MATCH ?1 AND (?2 IS NULL OR c.project_id = ?2)
-                        AND c.removed_at IS NULL AND c.unkept_of IS NULL AND {seen}
-                        AND (?8 IS NULL OR c.id <> ?8)
-                        AND (?9 IS NULL OR EXISTS (SELECT 1 FROM participants
-                            WHERE conversation_id = c.id AND agent_id = ?9))
-                    ORDER BY message_words.rowid DESC LIMIT ?6
-                ) ORDER BY score, seq DESC LIMIT ?7"
-            );
-            let mut statement = connection.prepare_cached(&sql)?;
-            let mut run = |wanted: &str| {
-                let parameters = params![
-                    wanted,
-                    within.project_id,
-                    START.to_string(),
-                    END.to_string(),
-                    AROUND,
-                    RANKED,
-                    MOST,
-                    within.except,
-                    within.of,
-                    within.sight
-                ];
-                statement
-                    .query_map(parameters, |row| {
-                        let piece: String = row.get(6)?;
-                        let (before, matched, after) = parts(&piece);
-                        Ok(Found {
-                            conversation_id: row.get(0)?,
-                            project_id: row.get(1)?,
-                            title: row.get(2)?,
-                            message_id: row.get(3)?,
-                            agent_id: row.get(4)?,
-                            at: row.get(5)?,
-                            before,
-                            matched,
-                            after,
-                        })
-                    })?
-                    .collect()
+            let mut found = if words(&text).next().is_none() {
+                if within.filters == Filters::default() {
+                    Vec::new()
+                } else {
+                    filtered(connection, &within, &mask)?
+                }
+            } else {
+                matching(connection, &text, &within)?
             };
-            let mut found = fuzzy::tolerant(
-                connection,
-                Vocabulary::Messages,
-                &text,
-                &mut run,
-                |one: &Found, other| one.message_id == other.message_id,
-            )?;
             found.sort_by_key(|one| std::cmp::Reverse(one.at));
             for one in found.iter_mut().filter(|one| one.agent_id.is_some()) {
                 for piece in [&mut one.before, &mut one.matched, &mut one.after] {
@@ -266,6 +266,194 @@ impl Store {
     pub async fn index_more(&self) -> Result<bool, StoreError> {
         self.writer.write(index_piece).await
     }
+}
+
+/// What a result must be to pass the filters, as a condition on `m`. `?2` is the project, `?8`
+/// the conversation left out, `?9` the bot that took part, `?10` who searches, `?11` who said it,
+/// `?12` since when, `?13` what came with it, `?14` whether it has a link.
+fn passes() -> String {
+    let seen = seen("c", 10);
+    format!(
+        "(?2 IS NULL OR c.project_id = ?2)
+        AND c.removed_at IS NULL AND c.unkept_of IS NULL AND {seen}
+        AND (?8 IS NULL OR c.id <> ?8)
+        AND (?9 IS NULL OR EXISTS (SELECT 1 FROM participants
+            WHERE conversation_id = c.id AND agent_id = ?9))
+        AND (?11 IS NULL OR iif(?11 = 'me', m.agent_id IS NULL
+            AND ifnull(m.person_id, 'owner') = ?10, ifnull(m.agent_id = ?11, 0)))
+        AND (?12 IS NULL OR m.at >= ?12)
+        AND (?13 = 0 OR m.carries & ?13)
+        AND (NOT ?14 OR instr(m.text, '://'))"
+    )
+}
+
+/// Where the rows come from, the table with the fewest messages that can pass leading.
+struct Lead {
+    from: &'static str,
+    /// What the index used by it asks to be said.
+    only: &'static str,
+    /// What goes from the newest back.
+    newest: &'static str,
+}
+
+/// With words, the index of the words is in it.
+fn lead(filters: &Filters, words: bool) -> Lead {
+    let (from, only, newest) = match (words, filters.favourites, filters.carried() != 0) {
+        (true, true, _) => (
+            "favourites f
+            CROSS JOIN message_words ON message_words.rowid = f.message AND f.person = ?10
+            CROSS JOIN messages m ON m.seq = message_words.rowid",
+            "",
+            "f.message",
+        ),
+        (false, true, _) => (
+            "favourites f CROSS JOIN messages m ON m.seq = f.message AND f.person = ?10",
+            "",
+            "f.message",
+        ),
+        (true, false, true) => (
+            "messages m INDEXED BY messages_that_carry
+            CROSS JOIN message_words ON message_words.rowid = m.seq",
+            "AND m.carries <> 0",
+            "m.seq",
+        ),
+        (false, false, true) => (
+            "messages m INDEXED BY messages_that_carry",
+            "AND m.carries <> 0",
+            "m.seq",
+        ),
+        (true, false, false) => (
+            "message_words CROSS JOIN messages m ON m.seq = message_words.rowid",
+            "",
+            "message_words.rowid",
+        ),
+        (false, false, false) => ("messages m", "", "m.seq"),
+    };
+    Lead { from, only, newest }
+}
+
+/// The messages with the words, the best of the newest.
+fn matching(
+    connection: &Connection,
+    text: &str,
+    within: &Within,
+) -> Result<Vec<Found>, StoreError> {
+    let filters = &within.filters;
+    let Lead { from, only, newest } = lead(filters, true);
+    let passes = passes();
+    // The newest matches are taken in the order of what leads, without sorting.
+    let sql = format!(
+        "SELECT conversation_id, project_id, title, id, agent_id, at, piece FROM (
+            SELECT m.seq, m.conversation_id, c.project_id, c.title, m.id, m.agent_id, m.at,
+                snippet(message_words, 0, ?3, ?4, '…', ?5) AS piece,
+                bm25(message_words) AS score
+            FROM {from}
+            CROSS JOIN conversations c ON c.id = m.conversation_id
+            WHERE message_words MATCH ?1 AND {passes} {only}
+            ORDER BY {newest} DESC LIMIT ?6
+        ) ORDER BY score, seq DESC LIMIT ?7"
+    );
+    let mut statement = connection.prepare_cached(&sql)?;
+    let mut run = |wanted: &str| {
+        let parameters = params![
+            wanted,
+            within.project_id,
+            START.to_string(),
+            END.to_string(),
+            AROUND,
+            RANKED,
+            MOST,
+            within.except,
+            within.of,
+            within.sight,
+            filters.who,
+            filters.since,
+            filters.carried(),
+            filters.kind == Some(FoundKind::Link)
+        ];
+        statement
+            .query_map(parameters, |row| {
+                let piece: String = row.get(6)?;
+                let (before, matched, after) = parts(&piece);
+                Ok(Found {
+                    conversation_id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    title: row.get(2)?,
+                    message_id: row.get(3)?,
+                    agent_id: row.get(4)?,
+                    at: row.get(5)?,
+                    before,
+                    matched,
+                    after,
+                })
+            })?
+            .collect()
+    };
+    fuzzy::tolerant(
+        connection,
+        Vocabulary::Messages,
+        text,
+        &mut run,
+        |one: &Found, other| one.message_id == other.message_id,
+    )
+}
+
+/// The newest messages the filters alone let through, each shown from its start.
+fn filtered(
+    connection: &Connection,
+    within: &Within,
+    mask: &Mask,
+) -> Result<Vec<Found>, StoreError> {
+    let filters = &within.filters;
+    let Lead { from, only, newest } = lead(filters, false);
+    let passes = passes();
+    let sql = format!(
+        "SELECT m.conversation_id, c.project_id, c.title, m.id, m.agent_id, m.at,
+            substr(m.text, 1, ?1)
+        FROM {from} CROSS JOIN conversations c ON c.id = m.conversation_id
+        WHERE m.text <> '' AND {passes} {only}
+        ORDER BY {newest} DESC LIMIT ?7"
+    );
+    let shown = SHOWN + LONGEST_HIDDEN;
+    let parameters = params![
+        i64::try_from(shown).unwrap_or(i64::MAX),
+        within.project_id,
+        Null,
+        Null,
+        Null,
+        Null,
+        MOST,
+        within.except,
+        within.of,
+        within.sight,
+        filters.who,
+        filters.since,
+        filters.carried(),
+        filters.kind == Some(FoundKind::Link)
+    ];
+    let found = connection
+        .prepare_cached(&sql)?
+        .query_map(parameters, |row| {
+            let agent_id: Option<AgentId> = row.get(4)?;
+            let mut text: String = row.get(6)?;
+            // Hidden before it is cut, so that no hidden word is left in half.
+            if agent_id.is_some() {
+                mask.hide(&mut text);
+            }
+            Ok(Found {
+                conversation_id: row.get(0)?,
+                project_id: row.get(1)?,
+                title: row.get(2)?,
+                message_id: row.get(3)?,
+                agent_id,
+                at: row.get(5)?,
+                before: text.chars().take(SHOWN).collect(),
+                matched: String::new(),
+                after: String::new(),
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(found)
 }
 
 fn index_piece(connection: &Connection) -> Result<bool, StoreError> {

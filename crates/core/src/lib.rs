@@ -18,6 +18,7 @@ mod botfile;
 mod browsers;
 mod calendar;
 mod calls;
+mod cards;
 mod care;
 mod catalogue;
 mod changes;
@@ -41,6 +42,7 @@ mod event;
 mod extension;
 mod faces;
 mod family_note;
+mod favourites;
 mod flows;
 mod folders;
 mod gate;
@@ -54,6 +56,7 @@ mod included;
 mod items;
 mod kept_servers;
 mod keyed;
+mod later;
 mod learning;
 mod limit;
 mod limits;
@@ -91,6 +94,7 @@ mod prompt;
 mod proofs;
 mod proposing;
 mod providers;
+mod queue;
 mod quotas;
 mod ready_bots;
 mod ready_services;
@@ -105,6 +109,7 @@ mod routines;
 mod second_look;
 mod secrets;
 mod seen;
+mod sending_on;
 mod server_state;
 mod sharing;
 mod shelf;
@@ -156,7 +161,7 @@ use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Call, Chosen, Conversation,
     ConversationId, ConversationSummary, DEEPEST, Engine, Meeting, MessageId, NewMessage, Page,
     PersonId, PersonName, Picked, Profile, Project, ProjectId, Quote, Sent, Sight, Store,
-    StoreError, TurnId, model_of,
+    StoreError, TurnId, Why, model_of,
 };
 use anarchy_tools::{Fetcher, Http, TELEGRAM_API, WHATSAPP_API, text::is_hidden};
 use tokio::{
@@ -433,6 +438,8 @@ pub struct OpenConversation {
     pub conversation: Conversation,
     pub latest: Page,
     pub activities: Vec<Activity>,
+    /// The messages that wait behind the bots, in the order they will be read.
+    pub waiting: Vec<MessageId>,
     pub attachments: Vec<Attachment>,
     /// As last read. Read again after this, and told when it differs.
     pub changes: Option<Changes>,
@@ -850,10 +857,11 @@ impl Core {
         messages: u32,
     ) -> Result<OpenConversation, CoreError> {
         let store = &self.inner.store;
-        let ((conversation, attachments), latest, activities, calls, meetings) = tokio::try_join!(
+        let ((conversation, attachments), latest, activities, waiting, calls, meetings) = tokio::try_join!(
             store.conversation_with_files(id.clone()),
             store.messages(id.clone(), None, None, messages),
             self.inner.activities(&id),
+            async { store.waiting(id.clone()).await },
             async { store.calls(id.clone()).await },
             async { store.meetings(id.clone()).await },
         )?;
@@ -863,6 +871,7 @@ impl Core {
             conversation,
             latest,
             activities,
+            waiting,
             attachments,
             changes,
             calls,
@@ -1113,6 +1122,30 @@ impl Inner {
                 last.as_ref(),
             ),
         };
+        // What is written while an idea waits answers it, unless it calls another.
+        let called = mention::summoned(&message.text, &agents, &conversation.agent_ids);
+        let proposer = match only {
+            None if called.is_empty() && conversation.agent_ids.len() > 1 => {
+                store.waiting_proposal(id.clone()).await?
+            }
+            _ => None,
+        };
+        let proposer = proposer.filter(|proposer| {
+            conversation.agent_ids.contains(proposer)
+                && agents
+                    .iter()
+                    .any(|agent| agent.id == *proposer && !agent.removed)
+        });
+        let who = match proposer {
+            Some(agent_id) => (
+                vec![agent_id.clone()],
+                Some(Chosen {
+                    agent_id,
+                    why: Why::Last,
+                }),
+            ),
+            None => who,
+        };
         Ok((conversation, who))
     }
 
@@ -1126,6 +1159,17 @@ impl Inner {
         id: ConversationId,
         message: NewMessage,
         only: Option<AgentId>,
+    ) -> Result<(), CoreError> {
+        self.send_as(id, message, only, false).await
+    }
+
+    /// [`Inner::send_to`]; one `scheduled` goes only while it is still kept for later.
+    async fn send_as(
+        &self,
+        id: ConversationId,
+        message: NewMessage,
+        only: Option<AgentId>,
+        scheduled: bool,
     ) -> Result<(), CoreError> {
         let store = &self.store;
         let (conversation, (answering, answered)) = self.answerers(&id, &message, only).await?;
@@ -1153,8 +1197,14 @@ impl Inner {
         };
 
         let order = self.order.lock().await;
-        let sent = store.send(id.clone(), message.clone(), answering).await?;
-        let Sent::New { joined } = sent else {
+        let sent = if scheduled {
+            store
+                .send_scheduled(id.clone(), message.clone(), answering)
+                .await?
+        } else {
+            Some(store.send(id.clone(), message.clone(), answering).await?)
+        };
+        let Some(Sent::New { joined }) = sent else {
             return Ok(());
         };
         let text = meeting.is_some().then(|| message.text.clone());

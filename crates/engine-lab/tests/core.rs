@@ -22,6 +22,8 @@ mod clashes;
 mod codes;
 #[path = "core/connectors.rs"]
 mod connectors;
+#[path = "core/conversation_more.rs"]
+mod conversation_more;
 #[path = "core/conversations.rs"]
 mod conversations;
 #[path = "core/conversing.rs"]
@@ -162,6 +164,7 @@ fn state_in<'a>(
         Event::Activities {
             conversation_id,
             activities,
+            ..
         } if conversation_id == conversation => activities
             .iter()
             .find(|one| one.agent_id == *agent)
@@ -785,7 +788,7 @@ async fn removing_an_agent_that_waits_tells_the_conversation() -> Result<()> {
     team.core.remove_agent(ivo).await?;
 
     events_until(&mut events, |event| {
-        matches!(event, Event::Activities { conversation_id, activities }
+        matches!(event, Event::Activities { conversation_id, activities, .. }
             if *conversation_id == second && activities.is_empty())
     })
     .await?;

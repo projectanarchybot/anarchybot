@@ -29,6 +29,7 @@ use crate::{
     agent_browser::{self, Browse, BrowserOf, Readings},
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     calls::{END_CALL, end_call_tool},
+    cards::{CARD, CardRequest, card_tool},
     catalogue,
     connectors::Link,
     family_note::{Messenger, NoteRequest, note_tool},
@@ -92,7 +93,7 @@ pub(crate) struct OneTurn {
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 26] = [
+const ONLY_READ: [&str; 27] = [
     PLAN,
     "nothing_new",
     "research_begin",
@@ -124,6 +125,8 @@ const ONLY_READ: [&str; 26] = [
     RECIPE,
     // Of the call itself.
     END_CALL,
+    // Only under the answer the person reads.
+    CARD,
 ];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
@@ -299,6 +302,10 @@ pub(crate) enum Use {
         request: OfferRequest,
         offerer: Arc<OneTurn>,
     },
+    Card {
+        request: CardRequest,
+        teller: Arc<OneTurn>,
+    },
     Proposal {
         request: ProposeRequest,
         proposer: Arc<Proposer>,
@@ -432,6 +439,7 @@ impl Use {
             } => messenger.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Why { request, teller } => teller.tell_why(request).await,
+            Self::Card { request, teller } => teller.show_card(request).await,
             Self::Offer { request, offerer } => offerer.offer_by(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
             Self::Recipe { proposal, learner } => learner.run(proposal).await,
@@ -974,6 +982,12 @@ impl Toolbox {
                 called: Arc::default(),
             });
         }
+        if let Some(request) = own_use::<CardRequest>(&[CARD], &call.tool, &call.input) {
+            return Ok(Use::Card {
+                request: request.map_err(ToolReply::failed)?,
+                teller: Arc::clone(&self.teller),
+            });
+        }
         if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {
             request.map_err(ToolReply::failed)?;
             return Ok(Use::Plan {
@@ -1392,6 +1406,10 @@ impl Inner {
         let attended = turn.is_none_or(|turn| {
             !turn.routine && turn.step.is_none() && turn.errand.is_none() && turn.meeting.is_none()
         });
+        // Only the person who reads an answer as it comes can act on a card.
+        if attended {
+            offered.push(card_tool());
+        }
         let waiter = Waiter::new(
             Arc::clone(self),
             turn.map(|turn| turn.id),

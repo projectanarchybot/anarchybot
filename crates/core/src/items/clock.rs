@@ -1,5 +1,6 @@
 //! The one clock of the server: it sleeps until the nearest time a routine runs, a thing is told,
-//! an automation has something to do or a calendar or an inbox is to be looked at, and does what is due.
+//! a message kept for later goes, an automation has something to do or a calendar or an inbox is
+//! to be looked at, and does what is due.
 
 use std::{sync::Arc, time::Duration};
 
@@ -66,6 +67,9 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
         if let Err(error) = inner.remind_due(now()).await {
             log("could not tell the things that were due", &error);
         }
+        if let Err(error) = inner.send_scheduled(now()).await {
+            log("could not send what was kept for later", &error);
+        }
         if let Err(error) = inner.tell_held(now()).await {
             log("could not tell what the quiet hours held", &error);
         }
@@ -122,6 +126,7 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
         inner.store.next_clash_at(),
     )?;
     let quiet = inner.store.next_quieted(now()).await?;
+    let scheduled = inner.store.next_scheduled().await?;
     let times = routine.into_iter().chain(item).chain(automation);
     Ok(times
         .chain(calendar)
@@ -133,6 +138,7 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
         .chain(offer)
         .chain(clash)
         .chain(quiet)
+        .chain(scheduled)
         .chain(unkept.map(|last| last + LEFT_FOR))
         .min())
 }

@@ -663,6 +663,7 @@ impl Session {
             Event::Activities {
                 conversation_id,
                 activities,
+                ..
             } if conversation_id == self.conversation_id => {
                 let mine = || activities.iter().filter(|one| self.speaks(&one.agent_id));
                 let working = mine().any(|one| {

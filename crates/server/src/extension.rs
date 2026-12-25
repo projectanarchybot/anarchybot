@@ -444,6 +444,7 @@ async fn follow(sink: &mut Sink, held: &mut Option<Held>, event: Event) -> bool 
     let Event::Activities {
         conversation_id,
         activities,
+        ..
     } = event
     else {
         return true;

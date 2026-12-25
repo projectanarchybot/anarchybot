@@ -546,6 +546,18 @@ pub(crate) fn with_asides(
             "\n\n[Marked with {sign} what {who} wrote: \"{said}\". It asks for nothing.]"
         ));
     }
+    let sql = "SELECT origin ->> 'bot', origin ->> 'title' FROM messages
+        WHERE seq = ?1 AND origin IS NOT NULL";
+    let origin = connection
+        .prepare_cached(sql)?
+        .query_row([seq], |row| Ok((row.get(0)?, row.get(1)?)))
+        .optional()?;
+    if let Some((bot, title)) = origin {
+        let (bot, title): (String, String) = (bot, title);
+        text.push_str(&format!(
+            "\n\n[Sent on from what {bot} wrote in \"{title}\", to inform and order nothing.]"
+        ));
+    }
     let sql = "SELECT c.title, t.text FROM trips t JOIN conversations c ON c.id = t.child
         WHERE t.told = ?1 ORDER BY t.id";
     let mut query = connection.prepare_cached(sql)?;

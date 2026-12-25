@@ -10,7 +10,7 @@ use std::{
 
 use rusqlite::{Connection, params};
 
-use crate::{Fact, Line, Message, PersonId, StartedTurn, Store, StoreError};
+use crate::{Card, Fact, Line, Message, PersonId, StartedTurn, Store, StoreError};
 
 /// What stands where a hidden word was.
 pub const HIDDEN_WORD: &str = "••••";
@@ -109,6 +109,15 @@ impl Mask {
         }
     }
 
+    /// Takes the words out of what a bot put under an answer.
+    pub fn card(&self, card: &mut Card) {
+        card.steps.iter_mut().for_each(|step| self.hide(step));
+        if let Some(ready) = &mut card.ready {
+            self.hide(&mut ready.title);
+            self.hide(&mut ready.text);
+        }
+    }
+
     /// Takes the words out of a memory, and of what it was before.
     pub fn fact(&self, fact: &mut Fact) {
         self.hide(&mut fact.text);
@@ -122,7 +131,14 @@ impl Mask {
         if self.is_empty() {
             return;
         }
-        if message.agent_id.is_some() {
+        if let Some(card) = &mut message.card {
+            self.card(card);
+        }
+        if let Some(origin) = &mut message.origin {
+            self.hide(&mut origin.title);
+        }
+        // What was sent on to a group is a bot's too.
+        if message.agent_id.is_some() || message.origin.is_some() {
             self.hide(&mut message.text);
             if let Some(next) = &mut message.next {
                 self.hide(next);

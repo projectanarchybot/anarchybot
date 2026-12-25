@@ -33,7 +33,7 @@ pub(crate) async fn run(program: &Path, model: &str) -> Result<()> {
         report(&format!("{name}, first word"), started.elapsed());
         // What it cost is written when the answer ends.
         events_until(&mut events, |event| {
-            matches!(event, Event::Activities { conversation_id, activities }
+            matches!(event, Event::Activities { conversation_id, activities, .. }
                 if *conversation_id == id && activities
                     .iter()
                     .any(|one| matches!(one.state, ActivityState::Done { .. })))

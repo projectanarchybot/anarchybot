@@ -39,6 +39,7 @@ impl Hiding {
                 }
             }
             Event::Step { step, .. } => mask.hide(&mut step.target),
+            Event::Carded { card, .. } => mask.card(card),
             Event::Closed {
                 conversation_id,
                 message_id,

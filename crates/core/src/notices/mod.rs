@@ -86,6 +86,11 @@ pub(crate) enum Happened {
         too_often: bool,
         person: PersonId,
     },
+    /// A message kept for later could not go: no bot is there to answer it.
+    NotSent {
+        conversation_id: ConversationId,
+        person: PersonId,
+    },
     /// A path stopped because who it runs for no longer uses one of its bots.
     NoAccess {
         name: String,
@@ -169,6 +174,7 @@ enum Kind {
     AutomationOff,
     TooOften,
     NoAccess,
+    NotSent,
     SignInEnded,
     Flow(FlowNews),
     GaveUp(FailureKind),
@@ -201,6 +207,7 @@ impl Kind {
             | Self::AutomationOff
             | Self::TooOften
             | Self::NoAccess
+            | Self::NotSent
             | Self::SignInEnded
             | Self::Flow(_)
             | Self::GaveUp(_)
@@ -585,6 +592,14 @@ impl Inner {
                     ..Notice::of(kind, name)
                 }
             }
+            Happened::NotSent {
+                conversation_id,
+                person,
+            } => Notice {
+                conversation_id: Some(conversation_id),
+                person: Some(person),
+                ..Notice::of(Kind::NotSent, PROGRAM)
+            },
             Happened::NoAccess {
                 name,
                 conversation_id,
@@ -998,6 +1013,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::AutomationOff => words.automation_off,
         Kind::TooOften => words.too_often,
         Kind::NoAccess => words.no_access,
+        Kind::NotSent => words.not_sent,
         Kind::SignInEnded => words.sign_in_ended,
         Kind::Flow(news) => words.flow[news as usize],
         Kind::GaveUp(failure) => words.gave_up_over(failure),

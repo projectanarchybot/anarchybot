@@ -1170,7 +1170,7 @@ pub(crate) fn news(
     // A person is named only while more than one ever entered; NULL is the owner.
     // What an app wrote is signed with its name, and is no word of a person.
     let sql = "SELECT ifnull(a.name, ifnull(m.app, nullif(p.name, ''))),
-            a.id IS NULL AND m.app IS NULL, m.text, m.seq
+            a.id IS NULL AND m.app IS NULL, m.text, m.seq, ifnull(m.place, m.seq)
         FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
             LEFT JOIN people p ON m.agent_id IS NULL AND p.id = ifnull(m.person_id, 'owner')
                 AND EXISTS (SELECT 1 FROM people WHERE role <> 'owner')
@@ -1197,12 +1197,13 @@ pub(crate) fn news(
                 if line.by_person {
                     conversing::with_asides(connection, row.get(3)?, &mut line.text)?;
                 }
-                Ok(line)
+                Ok((row.get::<_, i64>(4)?, line))
             },
         )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    lines.reverse();
-    Ok(lines)
+    // In the order said, but for what the person moved while it waited.
+    lines.sort_unstable_by_key(|(place, _)| *place);
+    Ok(lines.into_iter().map(|(_, line)| line).collect())
 }
 
 fn finish(
@@ -1379,7 +1380,7 @@ pub(crate) fn close_answer(
 ) -> rusqlite::Result<()> {
     if text.is_empty() {
         // One that did something or asks something stays.
-        let sql = "DELETE FROM messages WHERE seq = ?1
+        let sql = "DELETE FROM messages WHERE seq = ?1 AND card IS NULL
             AND seq NOT IN (SELECT message FROM steps WHERE message = ?1)
             AND seq NOT IN (SELECT message FROM approvals WHERE message = ?1)";
         connection.prepare_cached(sql)?.execute([seq])?;

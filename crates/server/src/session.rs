@@ -923,11 +923,69 @@ impl Session {
                 let sources = core.sources(conversation_id, message_id, person).await?;
                 return Ok(Some(Payload::Sources(sources)));
             }
-            Command::Search { text, project_id } => {
+            Command::Search {
+                text,
+                project_id,
+                filters,
+            } => {
+                let sight = Some(self.who.person.clone());
                 return Ok(Some(Payload::Found(
-                    core.search(&text, project_id, Some(self.who.person.clone()))
-                        .await?,
+                    core.search(&text, project_id, sight, filters).await?,
                 )));
+            }
+            Command::Favourite {
+                conversation_id,
+                message_id,
+                on,
+            } => {
+                let person = self.who.person.clone();
+                core.favourite(conversation_id, message_id, person, on)
+                    .await?;
+            }
+            Command::Queue {
+                conversation_id,
+                change,
+            } => {
+                let person = self.who.person.clone();
+                core.change_queue(conversation_id, person, change).await?;
+            }
+            Command::Schedule {
+                conversation_id,
+                message,
+                at,
+            } => {
+                core.schedule(conversation_id, self.said(message), at)
+                    .await?
+            }
+            Command::Reschedule {
+                conversation_id,
+                message_id,
+                text,
+                at,
+            } => {
+                let person = self.who.person.clone();
+                core.reschedule(conversation_id, person, message_id, text, at)
+                    .await?;
+            }
+            Command::Unschedule {
+                conversation_id,
+                message_id,
+            } => {
+                let person = self.who.person.clone();
+                core.unschedule(conversation_id, person, message_id).await?;
+            }
+            Command::SendOn {
+                conversation_id,
+                message_id,
+                targets,
+            } => {
+                let targets = targets
+                    .into_iter()
+                    .map(|to| (to.conversation_id, to.message_id))
+                    .collect();
+                let person = self.who.person.clone();
+                core.send_on(conversation_id, message_id, targets, person)
+                    .await?;
             }
             Command::Usage { month, offset } => {
                 let month = Month {
@@ -2322,6 +2380,7 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
         conversation,
         mut latest,
         activities,
+        waiting,
         attachments,
         changes,
         calls,
@@ -2350,6 +2409,9 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
             trips: beside.trips,
             model_changes: beside.model_changes,
             pins: beside.pins,
+            waiting,
+            favourites: beside.favourites,
+            scheduled: beside.scheduled,
         },
     };
     frame(&Stamped {

@@ -1,7 +1,7 @@
 use anarchy_store::{
     Adjustment, AgentId, AgentTurn, AnswerTimes, Approval, Arrangement, Attachment, Background,
-    BrowserId, Call, Chosen, ConversationId, Failure, FailureKind, Meeting, Message, MessageId,
-    ModelChange, PersonId, Reaction, Step, StepKind, Trip, TurnState,
+    BrowserId, Call, Card, Chosen, ConversationId, Failure, FailureKind, Meeting, Message,
+    MessageId, ModelChange, PersonId, Reaction, Scheduled, Step, StepKind, Trip, TurnState,
 };
 
 use crate::{Changes, Offer, Phone};
@@ -129,6 +129,32 @@ pub enum Event {
     Activities {
         conversation_id: ConversationId,
         activities: Vec<Activity>,
+        /// The messages that wait behind them, in the order they will be read.
+        waiting: Vec<MessageId>,
+    },
+    /// A message that waited says something else now.
+    Reworded {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        text: String,
+    },
+    /// A bot put a card under the answer it is writing.
+    Carded {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        card: Box<Card>,
+    },
+    /// The favourites of a person in a conversation, for their tabs alone.
+    Favourites {
+        person: PersonId,
+        conversation_id: ConversationId,
+        message_ids: Vec<MessageId>,
+    },
+    /// What a person keeps for later in a conversation, for their tabs alone.
+    Scheduled {
+        person: PersonId,
+        conversation_id: ConversationId,
+        scheduled: Vec<Scheduled>,
     },
     /// Every ended call of the conversation.
     Calls {

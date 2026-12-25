@@ -349,6 +349,7 @@ impl Desk {
             project_id: Some(project),
             except: Some(self.conversation_id.clone()),
             of: (!self.assistant).then(|| self.agent_id.clone()),
+            ..Within::default()
         };
         let said = store.search_within(query, within).await?;
         let filter = ItemFilter {
@@ -559,6 +560,7 @@ impl Desk {
             project_id: Some(self.project().await?),
             except: None,
             of: (!self.assistant).then(|| self.agent_id.clone()),
+            ..Within::default()
         };
         let Some(read) = store.transcript(conversation_id.clone(), within).await? else {
             return Ok(None);
