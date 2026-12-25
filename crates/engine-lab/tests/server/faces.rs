@@ -116,12 +116,7 @@ async fn a_guest_writes_nothing_of_themselves_and_is_shown_no_photo() -> Result<
     owner.done(me("Marina", Some(&webp(64)))).await?;
     let photo = address(&face(&mut owner, "Marina").await?)?;
 
-    let invite =
-        json!({"type": "invite", "label": "Rui", "role": "guest", "conversationId": group});
-    let token = Running::token(&mut owner, invite).await?;
-    let cookie = super::people::accept(&running.host, &token, "Rui", "")
-        .await?
-        .cookie()?;
+    let cookie = running.guest(&mut owner, &group).await?;
     let (mut rui, _) = running.greeted(&cookie).await?;
     assert_eq!(rui.refusal(me("Rui", None)).await?.1, "role");
     let answer = running.get(&photo, &[("cookie", &cookie)]).await?;

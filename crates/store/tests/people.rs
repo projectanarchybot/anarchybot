@@ -78,16 +78,9 @@ async fn a_link_for_several_stops_at_its_places_even_all_at_once() -> Result<()>
     for number in 0..20_u8 {
         let store = Arc::clone(&store);
         entering.spawn(async move {
-            let browser = Browser {
-                id: BrowserId::random(),
-                name: "Firefox".to_owned(),
-                seen_at: 50,
-                person_id: PersonId::random(),
-                extension: false,
-            };
             let token = [number.saturating_add(2); 32];
             store
-                .accept_invitation([1; 32], format!("Bia {number}"), token, browser, 0)
+                .accept_invitation([1; 32], format!("Bia {number}"), token, browser(50), 0)
                 .await
         });
     }
