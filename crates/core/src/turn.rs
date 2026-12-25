@@ -1235,8 +1235,12 @@ impl Inner {
         done: Option<Activity>,
     ) {
         let _order = self.order.lock().await;
-        match self.activities(conversation_id).await {
-            Ok(mut activities) => {
+        let read = tokio::try_join!(
+            self.activities(conversation_id),
+            self.store.waiting(conversation_id.clone())
+        );
+        match read {
+            Ok((mut activities, waiting)) => {
                 if let Some(done) = done
                     // Unless it already has something else to do.
                     && activities.iter().all(|one| one.agent_id != done.agent_id)
@@ -1246,6 +1250,7 @@ impl Inner {
                 self.tell(Event::Activities {
                     conversation_id: conversation_id.clone(),
                     activities,
+                    waiting,
                 });
             }
             Err(error) => log("could not read what the agents are doing", &error),

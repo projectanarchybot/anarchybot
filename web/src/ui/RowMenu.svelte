@@ -9,7 +9,7 @@
   import Popover from './Popover.svelte'
 
   /** `checked` marks the one in use where the menu chooses among them. */
-  type Item = { name: string; icon?: IconSource; color?: AgentColor; checked?: boolean; danger?: boolean; chosen: () => void }
+  type Item = { name: string; icon?: IconSource; color?: AgentColor; /** Said at the end, quietly. */ detail?: string; checked?: boolean; danger?: boolean; chosen: () => void }
   type Props = {
     label: string
     size?: number
@@ -60,6 +60,8 @@
     menu?.hidePopover()
     item.chosen()
   }
+
+  export const close = (): void => menu?.hidePopover()
 
   export function open(fromKeys = false): void {
     if (menu?.matches(':popover-open')) return
@@ -114,6 +116,7 @@
         >
           {#if item.icon}<Icon name={item.icon} color={item.color} size={item.color ? 24 : 20} />{/if}
           <span class="min-w-0 flex-1">{item.name}</span>
+          {#if item.detail}<span class="text-13 font-normal text-muted tabular-nums">{item.detail}</span>{/if}
           {#if item.checked}<Icon name="check" size={18} class="text-blue-ink" />{/if}
         </button>
       </li>

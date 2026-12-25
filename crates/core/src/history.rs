@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{Found, Month, MonthUsage, ProjectId, Sight};
+use anarchy_store::{Filters, Found, Month, MonthUsage, ProjectId, Sight, Within};
 
 use crate::{Core, CoreError, Inner, log};
 
@@ -23,11 +23,18 @@ impl Core {
         text: &str,
         project_id: Option<ProjectId>,
         sight: Sight,
+        filters: Filters,
     ) -> Result<Vec<Found>, CoreError> {
         if text.len() > LONGEST_SEARCH {
             return Err(CoreError::Invalid("the search is too long"));
         }
-        Ok(self.inner.store.search(text, project_id, sight).await?)
+        let within = Within {
+            sight,
+            project_id,
+            filters,
+            ..Within::default()
+        };
+        Ok(self.inner.store.search_within(text, within).await?)
     }
 
     /// # Errors

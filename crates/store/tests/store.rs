@@ -8,6 +8,8 @@ mod automations;
 mod browser_profiles;
 #[path = "store/contacts.rs"]
 mod contacts;
+#[path = "store/conversation_more.rs"]
+mod conversation_more;
 #[path = "store/firm.rs"]
 mod firm;
 #[path = "store/going_back.rs"]

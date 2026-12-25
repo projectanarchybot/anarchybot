@@ -4,13 +4,14 @@ use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
 use serde::de::DeserializeOwned;
 
 use crate::{
-    AgentId, AnswerTimes, Attachment, Chosen, Conversation, ConversationId, ConversationSummary,
-    Engine, HiddenStream, LONGEST_HIDDEN, Mask, Message, MessageId, NewMessage, News, Page,
-    PersonId, ProjectId, Sight, Store, StoreError, SwitchWhy, Switched, TurnId, Voice, Why,
+    AgentId, AnswerTimes, Attachment, Card, Chosen, Conversation, ConversationId,
+    ConversationSummary, Engine, HiddenStream, LONGEST_HIDDEN, Mask, Message, MessageId,
+    NewMessage, News, Page, PersonId, ProjectId, SentFrom, Sight, Store, StoreError, SwitchWhy,
+    Switched, TurnId, Voice, Why,
     access::{owner_of_new, seen},
     approvals, attachments, board, conversing,
     items::json,
-    long, steps, team, transcripts,
+    long, queue, steps, team, transcripts,
     turns::enqueue,
 };
 
@@ -329,7 +330,8 @@ impl Store {
                     (SELECT json_object('at', (SELECT count(*) FROM versions o
                                 WHERE o.root = v.root AND o.message <= v.message),
                             'of', (SELECT count(*) FROM versions o WHERE o.root = v.root))
-                        FROM versions v WHERE v.message = m.seq)
+                        FROM versions v WHERE v.message = m.seq),
+                    m.card, m.origin
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -379,6 +381,8 @@ impl Store {
                     spent: spent(row, 23)?,
                     form: json(row, 24)?,
                     versions: json(row, 25)?,
+                    card: json::<Card>(row, 26)?.map(Box::new),
+                    origin: json::<SentFrom>(row, 27)?.map(Box::new),
                 });
             }
             messages.reverse();
@@ -494,6 +498,27 @@ pub(crate) fn create(
     }
     receive(connection, &id, message, answering, author(message))?;
     Ok(true)
+}
+
+impl Store {
+    /// Writes something about a message of a conversation, which `write` is told the place of.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the conversation has no such message.
+    pub(crate) async fn at_message<T: Send + 'static>(
+        &self,
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        write: impl FnOnce(&Connection, i64, ConversationId) -> Result<T, StoreError> + Send + 'static,
+    ) -> Result<T, StoreError> {
+        let change = move |connection: &Connection| {
+            let message = position(connection, &conversation_id, &message_id)?
+                .ok_or(StoreError::NotFound("message"))?;
+            write(connection, message, conversation_id)
+        };
+        self.writer.write(change).await
+    }
 }
 
 /// Where a message is in its conversation.
@@ -728,12 +753,15 @@ pub(crate) fn receive(
     let sql = "UPDATE conversations SET app_key = NULL WHERE id = ?1 AND app_key IS NOT NULL";
     connection.prepare_cached(sql)?.execute([conversation_id])?;
     let sql = "INSERT INTO messages
-            (id, conversation_id, at, text, answered_by, answered_why, person_id, uses)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO NOTHING";
+            (id, conversation_id, at, text, answered_by, answered_why, person_id, uses, lined)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT (id) DO NOTHING";
     let uses = (!message.uses.is_empty())
         .then(|| serde_json::to_string(&message.uses))
         .transpose()
         .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
+    let lined = (!answering.is_empty())
+        .then(|| queue::lined(answering))
+        .transpose()?;
     let answered = message.answered.as_ref();
     let added = connection.prepare_cached(sql)?.execute(params![
         message.id,
@@ -743,7 +771,8 @@ pub(crate) fn receive(
         answered.map(|chosen| &chosen.agent_id),
         answered.map(|chosen| chosen.why),
         message.by,
-        uses
+        uses,
+        lined
     ])?;
     if added == 0 {
         return Ok(Sent::Repeated);
@@ -847,6 +876,7 @@ pub(crate) fn remove(
                     WHERE conversation_id = ?1",
         "DELETE FROM flow_runs WHERE conversation_id = ?1",
         "DELETE FROM waits WHERE conversation_id = ?1",
+        "DELETE FROM scheduled WHERE conversation_id = ?1",
         "DELETE FROM messages WHERE conversation_id = ?1",
         "DELETE FROM participants WHERE conversation_id = ?1",
         "DELETE FROM sessions WHERE conversation_id = ?1",

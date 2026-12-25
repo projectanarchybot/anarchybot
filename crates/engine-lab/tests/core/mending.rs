@@ -5,8 +5,8 @@ use std::{fs, path::Path};
 
 use anarchy_core::{Event, Request};
 use anarchy_store::{
-    AgentId, Answer, Approval, Attachment, ConversationId, Engine, MessageId, PersonId, StoreError,
-    Versions,
+    AgentId, Answer, Approval, Attachment, ConversationId, Engine, Filters, MessageId, PersonId,
+    StoreError, Versions,
 };
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{Team, events_until, request};
@@ -81,7 +81,11 @@ fn rows_with(team: &Team, word: &str) -> Result<i64> {
 
 async fn found(team: &Team, word: &str) -> Result<usize> {
     let owner = Some(PersonId::owner());
-    Ok(team.core.search(word, None, owner).await?.len())
+    let found = team
+        .core
+        .search(word, None, owner, Filters::default())
+        .await?;
+    Ok(found.len())
 }
 
 /// The message the person wrote last.

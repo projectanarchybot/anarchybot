@@ -499,6 +499,8 @@ pub(crate) fn take_out(
     connection.execute("DELETE FROM backgrounds WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM background_photos WHERE person = ?1", [id])?;
     connection.execute("DELETE FROM person_photos WHERE person = ?1", [id])?;
+    connection.execute("DELETE FROM favourites WHERE person = ?1", [id])?;
+    connection.execute("DELETE FROM scheduled WHERE person = ?1", [id])?;
     chats::drop_chats(connection, "person_id = ?1", [id])?;
     Ok(ended)
 }

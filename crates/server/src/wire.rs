@@ -20,21 +20,22 @@ use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, AlarmAskId, Answer, AnswerTimes,
     Approval, ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience,
     Automation, AutomationId, AutomationPlan, Background, BackgroundChoice, Batch, BatchId,
-    BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Chosen, Color,
+    BotLimits, BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Card, Chosen, Color,
     ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine,
-    ExampleId, Face, Fact, FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun,
-    FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home,
-    InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language, Leaving,
-    Linked, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited,
-    MailDraft, MailDraftId, MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview,
-    MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind,
-    NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft,
-    PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData,
-    Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction,
-    Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, ServiceLevel,
-    Shape, Share, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample,
-    SkillFile, SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind,
-    Tally, Team, Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
+    ExampleId, Face, Fact, FactSubject, FileList, Filters, Finding, FindingId, Flow, FlowId,
+    FlowRun, FlowRunId, FlowVersion, FolderId, FormPlan, Former, Found, Group, GroupId, Handoff,
+    Home, InitialColor, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount, Language,
+    Leaving, Linked, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId,
+    MailAwaited, MailDraft, MailDraftId, MarkedPlace, Meeting, MeetingEdit, MeetingId,
+    MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode, ModelChange, Money, MonthUsage,
+    MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail,
+    PageDraft, PageFound, PageId, PageVersion, PathStep, Period, PersonId, PersonName, Persona,
+    PersonalData, Picked, PlaceId, Profile, ProfileId, ProjectId, ProposalId, ProviderId,
+    QueueChange, Quiet, Quote, Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule,
+    RunBack, RunEntry, Scheduled, SecretId, ServiceLevel, Shape, Share, ShelfChange, ShownSource,
+    Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding, SkillId,
+    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork, TidyEvery,
+    Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -421,6 +422,41 @@ pub(crate) enum Command {
         text: String,
         /// Only in this project. In all of them when absent.
         project_id: Option<ProjectId>,
+        #[serde(default)]
+        filters: Filters,
+    },
+    /// Keeps a message among the favourites of who asks, or takes it from them.
+    Favourite {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        on: bool,
+    },
+    /// Changes what of who asks waits behind a bot that is working.
+    Queue {
+        conversation_id: ConversationId,
+        change: QueueChange,
+    },
+    /// Keeps a message to be sent at an hour.
+    Schedule {
+        conversation_id: ConversationId,
+        message: Written,
+        at: i64,
+    },
+    Reschedule {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        text: String,
+        at: i64,
+    },
+    Unschedule {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
+    /// Sends an answer on to groups, each with the id of its copy there.
+    SendOn {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        targets: Vec<CopyTo>,
     },
     Usage {
         month: String,
@@ -1788,6 +1824,18 @@ pub(crate) enum Notice<'a> {
         setting: &'a str,
         value: &'a str,
     },
+    /// The favourites of the person in a conversation.
+    #[serde(rename_all = "camelCase")]
+    Favourites {
+        conversation_id: ConversationId,
+        message_ids: Vec<MessageId>,
+    },
+    /// What the person keeps for later in a conversation.
+    #[serde(rename_all = "camelCase")]
+    Scheduled {
+        conversation_id: ConversationId,
+        scheduled: Vec<Scheduled>,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -2818,6 +2866,23 @@ pub(crate) struct Conversation {
     /// The conversation is of who is told, who may then take away anything said in it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) owned: bool,
+    /// The messages that wait behind the bots, in the order they will be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) waiting: Vec<MessageId>,
+    /// Those of who reads among their favourites.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) favourites: Vec<MessageId>,
+    /// What who reads keeps for later here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) scheduled: Vec<Scheduled>,
+}
+
+/// A group an answer is sent on to, and the id of its copy there.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CopyTo {
+    pub(crate) conversation_id: ConversationId,
+    pub(crate) message_id: MessageId,
 }
 
 #[derive(Debug, Serialize)]
@@ -3025,7 +3090,8 @@ impl From<Activity> for Doing {
 )]
 pub(crate) enum Change {
     Conversation {
-        conversation: Conversation,
+        /// Boxed for the same reason as a message below: far larger than the other changes.
+        conversation: Box<Conversation>,
     },
     Team {
         conversation_id: ConversationId,
@@ -3097,6 +3163,17 @@ pub(crate) enum Change {
         conversation_id: ConversationId,
         message_id: MessageId,
     },
+    /// A message that waited says something else.
+    Reworded {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        text: String,
+    },
+    Carded {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        card: Box<Card>,
+    },
     Step {
         conversation_id: ConversationId,
         message_id: MessageId,
@@ -3110,6 +3187,8 @@ pub(crate) enum Change {
     Activities {
         conversation_id: ConversationId,
         activities: Vec<Doing>,
+        /// The messages that wait behind them, in the order they will be read.
+        waiting: Vec<MessageId>,
     },
     Attachments {
         conversation_id: ConversationId,
@@ -3156,6 +3235,8 @@ impl Change {
                 | Self::Removed { .. }
                 | Self::Reacted { .. }
                 | Self::Gone { .. }
+                | Self::Reworded { .. }
+                | Self::Carded { .. }
                 | Self::Activities { .. }
                 | Self::Meetings { .. }
                 | Self::Marked { .. }
@@ -3183,6 +3264,8 @@ impl Change {
             | Event::Rewritten { .. }
             | Event::Background { .. }
             | Event::Phone { .. }
+            | Event::Favourites { .. }
+            | Event::Scheduled { .. }
             | Event::Appearance { .. }
             | Event::AlarmAsked { .. } => return None,
             Event::Pins {
@@ -3354,6 +3437,30 @@ impl Change {
                     message_id,
                 },
             ),
+            Event::Reworded {
+                conversation_id,
+                message_id,
+                text,
+            } => (
+                conversation_id.clone(),
+                Self::Reworded {
+                    conversation_id,
+                    message_id,
+                    text,
+                },
+            ),
+            Event::Carded {
+                conversation_id,
+                message_id,
+                card,
+            } => (
+                conversation_id.clone(),
+                Self::Carded {
+                    conversation_id,
+                    message_id,
+                    card,
+                },
+            ),
             Event::Step {
                 conversation_id,
                 message_id,
@@ -3381,11 +3488,13 @@ impl Change {
             Event::Activities {
                 conversation_id,
                 activities,
+                waiting,
             } => (
                 conversation_id.clone(),
                 Self::Activities {
                     conversation_id,
                     activities: activities.into_iter().map(Doing::from).collect(),
+                    waiting,
                 },
             ),
             Event::Attachments {

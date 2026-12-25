@@ -589,7 +589,7 @@ export class LiveServer implements Connection {
       }
       else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
       // What this page does not know of is of no conversation it shows.
-      else if ('conversationId' in frame) this.#shown.set(frame.conversationId, frame.seq)
+      else if ('conversationId' in frame && 'seq' in frame) this.#shown.set(frame.conversationId, frame.seq)
       this.#emit(frame.type === 'workspace' && this.#me ? { ...frame, workspace: { ...frame.workspace, me: this.#me } } : frame)
     }
   }

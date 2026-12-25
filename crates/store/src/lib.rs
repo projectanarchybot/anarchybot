@@ -27,6 +27,7 @@ mod briefing;
 mod browsers;
 mod calendar;
 mod calls;
+mod cards;
 mod care;
 mod ceilings;
 mod changes;
@@ -49,6 +50,7 @@ mod explaining;
 mod faces;
 mod facts;
 mod family_notes;
+mod favourites;
 mod files;
 mod flows;
 mod folders;
@@ -89,6 +91,7 @@ mod places;
 mod preferences;
 mod preparing;
 mod proposals;
+mod queue;
 mod readers;
 mod recall;
 mod recipes;
@@ -96,10 +99,12 @@ mod resting;
 mod results;
 mod room;
 mod routines;
+mod scheduled;
 mod schema;
 mod search;
 mod secrets;
 mod seen_folders;
+mod sending_on;
 mod server_state;
 mod shares;
 mod sharing;
@@ -247,6 +252,7 @@ pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
+pub use queue::QueueChange;
 pub use recall::{Having, KeptRow, Looked, Searcher};
 pub use recipes::{KeptRecipe, LearnedCheck, RoutineLearned};
 pub use resting::{Apart, Notes, Recalled, Resting};
@@ -256,8 +262,9 @@ pub use routines::{
     Unattended, When,
 };
 pub use schema::VERSION as SCHEMA_VERSION;
-pub use search::{Found, Transcript, Within};
+pub use search::{Filters, Found, FoundKind, Transcript, Within};
 pub use secrets::{Sealed, SecretSummary};
+pub use sending_on::Sendable;
 pub use shares::Share;
 pub use sharing::{Arrival, Arriving, free as free_name};
 pub use shelf::{
@@ -286,20 +293,20 @@ pub use types::{
     AccountId, Agent, AgentId, AgentTurn, AlarmAskId, Answer, AnswerLength, AnswerTimes, Answered,
     Approval, ApprovalId, AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId,
     AttachmentKind, Audience, AutomationId, AutomationState, Autonomy, BackgroundWay, BatchId,
-    BatchState, Before, BotTableId, BrowserId, CalendarId, CalendarKind, CallId, Cause, Ceiling,
-    Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
+    BatchState, Before, BotTableId, BrowserId, CalendarId, CalendarKind, CallId, Card, Cause,
+    Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
     ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Every, Exact, ExampleId,
     FactSubject, Failure, FailureKind, FileId, FindingId, FindingKind, FlowId, FlowRunId, FolderId,
     Gather, GroupId, Guard, InitialColor, Interrupted, InvalidId, InvitationId, ItemId, Language,
     Late, Learned, LearnedState, Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner,
     MeetingId, MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay,
     OffReason, Often, Page, PageId, PersonId, Persona, Place, PlaceId, PointKind, Priority,
-    Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyToStart,
-    Removal, Role, RoleId, RoutineId, RunState, Scene, SecretId, ServiceLevel, Shape, Site,
-    SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind,
-    Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId,
-    Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Versions, Voice, WaitId,
-    Why,
+    Profile, ProfileId, Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyText,
+    ReadyToStart, Removal, Role, RoleId, RoutineId, RunState, Scene, Scheduled, SecretId, SentFrom,
+    ServiceLevel, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon, SkillId,
+    SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus, Subject,
+    SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState,
+    Usage, Versions, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};

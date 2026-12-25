@@ -30,6 +30,7 @@ use crate::{
     alarms::tools::{self as alarm, AlarmRequest, Clocks, alarm_tools},
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     calls::{END_CALL, end_call_tool},
+    cards::{CARD, CardRequest, card_tool},
     catalogue,
     connectors::Link,
     family_note::{Messenger, NoteRequest, note_tool},
@@ -93,7 +94,7 @@ pub(crate) struct OneTurn {
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 27] = [
+const ONLY_READ: [&str; 28] = [
     PLAN,
     alarm::LIST,
     "nothing_new",
@@ -126,6 +127,8 @@ const ONLY_READ: [&str; 27] = [
     RECIPE,
     // Of the call itself.
     END_CALL,
+    // Only under the answer the person reads.
+    CARD,
 ];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
@@ -303,6 +306,10 @@ pub(crate) enum Use {
         request: OfferRequest,
         offerer: Arc<OneTurn>,
     },
+    Card {
+        request: CardRequest,
+        teller: Arc<OneTurn>,
+    },
     Proposal {
         request: ProposeRequest,
         proposer: Arc<Proposer>,
@@ -440,6 +447,7 @@ impl Use {
             } => messenger.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Why { request, teller } => teller.tell_why(request).await,
+            Self::Card { request, teller } => teller.show_card(request).await,
             Self::Offer { request, offerer } => offerer.offer_by(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
             Self::Recipe { proposal, learner } => learner.run(proposal).await,
@@ -791,6 +799,7 @@ impl Toolbox {
             };
         } else if call.tool == RECIPE
             || call.tool == END_CALL
+            || call.tool == CARD
             || WaitRequest::parse(&call.tool, &call.input).is_some()
             || PageRequest::parse(&call.tool, &call.input).is_some()
             || WhyRequest::parse(&call.tool, &call.input).is_some()
@@ -986,6 +995,12 @@ impl Toolbox {
                 desk: Arc::clone(desk),
                 judged: call.action.clone(),
                 called: Arc::default(),
+            });
+        }
+        if let Some(request) = own_use::<CardRequest>(&[CARD], &call.tool, &call.input) {
+            return Ok(Use::Card {
+                request: request.map_err(ToolReply::failed)?,
+                teller: Arc::clone(&self.teller),
             });
         }
         if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {
@@ -1414,6 +1429,10 @@ impl Inner {
         let attended = turn.is_none_or(|turn| {
             !turn.routine && turn.step.is_none() && turn.errand.is_none() && turn.meeting.is_none()
         });
+        // Only the person who reads an answer as it comes can act on a card.
+        if attended {
+            offered.push(card_tool());
+        }
         let waiter = Waiter::new(
             Arc::clone(self),
             turn.map(|turn| turn.id),

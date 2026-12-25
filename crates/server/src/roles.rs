@@ -89,6 +89,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::LivePage { .. }
         | Command::MadeBy { .. }
         | Command::Search { .. }
+        // Each person's own.
+        | Command::Favourite { .. }
         | Command::SearchMemory { .. }
         | Command::Settings
         | Command::Skill { .. }
@@ -258,6 +260,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
         | Command::Send { .. }
+        | Command::Queue { .. }
+        | Command::Schedule { .. }
+        | Command::Reschedule { .. }
+        | Command::Unschedule { .. }
+        | Command::SendOn { .. }
         | Command::React { .. }
         | Command::StopAndSend { .. }
         | Command::TakeAside { .. }
@@ -479,7 +486,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 418);
+        assert_eq!(kinds.len(), 424);
         Ok(())
     }
 

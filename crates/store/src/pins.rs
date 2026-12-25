@@ -1,6 +1,6 @@
 //! The messages pinned in a conversation.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::Serialize;
 
 use crate::{AgentId, ConversationId, MessageId, PersonId, Store, StoreError};
@@ -76,35 +76,30 @@ impl Store {
         pin: bool,
         at: i64,
     ) -> Result<Vec<MessageId>, StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = "SELECT seq FROM messages WHERE id = ?1 AND conversation_id = ?2";
-            let message: i64 = connection
-                .prepare_cached(sql)?
-                .query_row(params![message_id, conversation_id], |row| row.get(0))
-                .optional()?
-                .ok_or(StoreError::NotFound("message"))?;
-            if pin {
-                let sql = "INSERT INTO pins (message, conversation_id, person_id, at)
+        let write =
+            move |connection: &Connection, message: i64, conversation_id: ConversationId| {
+                if pin {
+                    let sql = "INSERT INTO pins (message, conversation_id, person_id, at)
                     VALUES (?1, ?2, ?3, ?4) ON CONFLICT (message) DO NOTHING";
-                connection.prepare_cached(sql)?.execute(params![
-                    message,
-                    conversation_id,
-                    person,
-                    at
-                ])?;
-                let sql = "SELECT count(*) FROM pins WHERE conversation_id = ?1";
-                let held: u32 = connection
-                    .prepare_cached(sql)?
-                    .query_row([&conversation_id], |row| row.get(0))?;
-                if held > MOST_PINS {
-                    return Err(StoreError::NoRoom("pinned messages"));
+                    connection.prepare_cached(sql)?.execute(params![
+                        message,
+                        conversation_id,
+                        person,
+                        at
+                    ])?;
+                    let sql = "SELECT count(*) FROM pins WHERE conversation_id = ?1";
+                    let held: u32 = connection
+                        .prepare_cached(sql)?
+                        .query_row([&conversation_id], |row| row.get(0))?;
+                    if held > MOST_PINS {
+                        return Err(StoreError::NoRoom("pinned messages"));
+                    }
+                } else {
+                    let sql = "DELETE FROM pins WHERE message = ?1";
+                    connection.prepare_cached(sql)?.execute([message])?;
                 }
-            } else {
-                let sql = "DELETE FROM pins WHERE message = ?1";
-                connection.prepare_cached(sql)?.execute([message])?;
-            }
-            Ok(pinned(connection, &conversation_id)?)
-        };
-        self.writer.write(change).await
+                Ok(pinned(connection, &conversation_id)?)
+            };
+        self.at_message(conversation_id, message_id, write).await
     }
 }

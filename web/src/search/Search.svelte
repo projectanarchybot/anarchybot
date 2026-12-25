@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
   import { choosable } from '../lib/agents'
@@ -15,6 +16,8 @@
   import NoBot from '../ui/NoBot.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import { more } from '../ui/moreIcons'
+  import Filters from './Filters.svelte'
+  import { keepFilters, narrows, readFilters, toSearch } from './filters'
   import { botLines, keptLines, type Line } from './lines'
   import Offers from './Offers.svelte'
 
@@ -31,12 +34,19 @@
   let where = $state<'all' | 'project'>('all')
   let show = $state<'all' | 'unread' | 'pinned'>('all')
   let field = $state<HTMLInputElement>()
+  let narrowing = $state.raw(readFilters(location.hash))
+
+  // Kept in the address while the search is open.
+  $effect(() => keepFilters(narrowing))
+  onDestroy(() => keepFilters({}))
 
   const projectId = $derived(where === 'project' ? app.workspace?.project?.id : undefined)
   const search = latest(() => {
     const asked = text.trim()
     const within = projectId
-    return asked === '' || calling || show !== 'all' ? undefined : () => app.ask({ type: 'search', text: asked, projectId: within })
+    const filters = narrows(narrowing) ? toSearch(narrowing) : undefined
+    if (calling || show !== 'all' || (asked === '' && !filters)) return undefined
+    return () => app.ask({ type: 'search', text: asked, projectId: within, filters })
   }, PAUSE_MS)
   /** An @ calls a bot by name instead of looking for words. */
   const calling = $derived(text.startsWith('@'))
@@ -163,6 +173,7 @@
           <p class="text-13 text-muted">{t.search.conversations(conversations)}</p>
         {/if}
       </div>
+      <Filters bind:narrowing />
     {/if}
 
     {#if search.failure}<Alert>{search.failure}</Alert>{/if}

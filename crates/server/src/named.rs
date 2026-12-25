@@ -94,6 +94,21 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::Send {
             conversation_id, ..
         }
+        | Command::Favourite {
+            conversation_id, ..
+        }
+        | Command::Queue {
+            conversation_id, ..
+        }
+        | Command::Schedule {
+            conversation_id, ..
+        }
+        | Command::Reschedule {
+            conversation_id, ..
+        }
+        | Command::Unschedule {
+            conversation_id, ..
+        }
         | Command::Topics { conversation_id }
         | Command::KeepHere {
             conversation_id, ..
@@ -139,6 +154,14 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::LinkCard {
             conversation_id, ..
         } => vec![Conversation(conversation_id)],
+        Command::SendOn {
+            conversation_id,
+            targets,
+            ..
+        } => std::iter::once(conversation_id)
+            .chain(targets.iter_mut().map(|to| &mut to.conversation_id))
+            .map(Conversation)
+            .collect(),
         Command::TakeAside {
             conversation_id,
             new_conversation_id,

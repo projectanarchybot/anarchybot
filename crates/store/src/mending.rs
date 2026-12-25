@@ -170,7 +170,7 @@ fn own(
     }
     let sql = "SELECT seq, at, text, ifnull(uses, '[]'), person_id FROM messages
         WHERE conversation_id = ?1 AND id = ?2 AND agent_id IS NULL AND routine IS NULL
-            AND automation IS NULL AND app IS NULL AND form IS NULL
+            AND automation IS NULL AND app IS NULL AND form IS NULL AND origin IS NULL
             AND ifnull(person_id, 'owner') = ?3";
     let found = connection
         .prepare_cached(sql)?

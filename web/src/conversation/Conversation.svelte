@@ -331,7 +331,7 @@
             {@render recap('')}
             {@render modelLines('')}
             {#snippet messageRow(message: MessageView)}
-              {#if marked.days.has(message.id)}<DayLine at={message.at} />{/if}
+              {#if marked.days.has(message.id) || marked.hours.has(message.id)}<DayLine at={message.at} hour={marked.hours.has(message.id)} />{/if}
               <MessageRow {conversation} {message} newest={message.id === newest} joined={joined.some((one) => one.approval.id === message.approval?.id)} ended={marked.ended.get(message.id)} />
               {@render modelLines(message.id)}
               {@render tripLines(message.id)}
@@ -383,6 +383,12 @@
         </div>
       {/if}
       <Ongoing conversationId={conversation.id} />
+      {#if app.participates && conversation.waiting.length > 0}
+        {#await loadConversing() then { Queue }}<Queue {conversation} />{/await}
+      {/if}
+      {#if conversation.scheduled.length > 0}
+        {#await loadConversing() then { Scheduled }}<Scheduled {conversation} />{/await}
+      {/if}
       {#if conversation.uploads.length > 0}
         {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}
       {/if}
@@ -415,6 +421,9 @@
       {/if}
       {#if conversation.using.length > 0}
         {#await loadConversing() then { Using }}<Using {conversation} />{/await}
+      {/if}
+      {#if app.participates && !unkept && !unsent(conversation)}
+        {#await loadConversing() then { LaterSend }}<LaterSend {conversation} {field} {asked} />{/await}
       {/if}
       {#if app.participates || app.guest}
         <Composer {conversation} bind:field onsend={send} onspeak={speak} plus={app.guest ? undefined : { pick: attaches ? pick : undefined, add }} />

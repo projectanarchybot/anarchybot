@@ -8,7 +8,7 @@
   import { more } from '../ui/moreIcons'
   import { openOnArrival } from '../ui/openOnArrival'
   import RowMenu from '../ui/RowMenu.svelte'
-  import { pinItem } from './pin'
+  import { favouriteItem, pinItem } from './pin'
 
   /** What can be done with what a person said. `held`: asked for by a held finger. */
   let { conversation, messageId, held }: { conversation: ConversationView; messageId: string; held: boolean } = $props()
@@ -20,9 +20,9 @@
   let erasing = $state(false)
   const at = $derived(conversation.messages.findIndex((one) => one.id === messageId))
   const message = $derived(conversation.messages[at])
-  // Only the last message of the conversation the person wrote is mended.
+  // Only the last message of the conversation the person wrote is mended, and never what a bot wrote and was sent on.
   const last = $derived(conversation.messages.slice(at + 1).every((one) => one.agentId !== undefined))
-  const mendable = $derived(last && !!message && wrote(app, message))
+  const mendable = $derived(last && !!message && !message.origin && wrote(app, message))
 
   function mend() {
     // What waits for an answer is taken back first.
@@ -32,6 +32,7 @@
 
   const items = $derived([
     ...(mendable ? [{ name: t.said.edit, icon: 'pencil' as const, chosen: mend }] : []),
+    { ...favouriteItem(app, conversation, messageId), icon: more.bookmark },
     { ...pinItem(app, conversation, messageId), icon: more.pin },
     ...linkItems(conversation.id, messageId, () => (copied = true)),
     ...(mayErase(app, conversation, message) ? [{ name: t.said.erase, icon: 'trash' as const, danger: true, chosen: () => (erasing = true) }] : []),

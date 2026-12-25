@@ -7,10 +7,10 @@ use std::{
 };
 
 use anarchy_store::{
-    Conversation, ConversationId, MessageId, NewMessage, Origin, PageDraft, PageId, PersonId,
-    Project, ProjectId, Store, StoreError,
+    Conversation, ConversationId, Filters, MessageId, NewMessage, Origin, PageDraft, PageId,
+    PersonId, Project, ProjectId, Store, StoreError, Within,
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use futures_util::future::try_join_all;
 use rusqlite::Connection;
 
@@ -74,7 +74,7 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     let large = project(&store, "large").await?;
     let small = project(&store, "small").await?;
     let started = Instant::now();
-    write(&store, &large, &small, MESSAGES).await?;
+    let conversations = write(&store, &large, &small, MESSAGES).await?;
     report(
         "search: 100000 messages written and indexed",
         started.elapsed(),
@@ -122,6 +122,8 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
         slowest = slowest.max(timed(&format!("search: {name}"), search).await?);
     }
     mistyped(&store).await?;
+    let first = conversations.first().context("no conversation")?;
+    slowest = slowest.max(narrowed(&store, first).await?);
     slowest = slowest.max(memory(&store, &large).await?);
     numbers(folder.path())?;
     store.close();
@@ -129,6 +131,60 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     let size = std::fs::metadata(&path)?.len() / (1024 * 1024);
     println!("search: database on disk {size:>25} MiB");
     within(slowest, limit)
+}
+
+/// Searches narrowed by each filter, and returns the slowest 95th percentile.
+async fn narrowed(store: &Store, favoured: &ConversationId) -> Result<Duration> {
+    let page = store.messages(favoured.clone(), None, None, 50).await?;
+    for one in &page.messages {
+        let (id, message) = (favoured.clone(), one.id.clone());
+        store
+            .favourite(id, message, PersonId::owner(), true)
+            .await?;
+    }
+    let me = Filters {
+        who: Some("me".to_owned()),
+        ..Filters::default()
+    };
+    let recent = Filters {
+        since: Some(i64::try_from(MESSAGES / 2)?),
+        ..Filters::default()
+    };
+    let favourites = Filters {
+        favourites: true,
+        ..Filters::default()
+    };
+    // The worst there is: nothing passes, so every match is looked at.
+    let nobody = Filters {
+        who: Some("nobody".to_owned()),
+        ..Filters::default()
+    };
+    let mut slowest = Duration::ZERO;
+    for (name, text, filters) in [
+        ("a used word, said by me", spelled(0), me),
+        ("a used word, the newer half", spelled(0), recent),
+        (
+            "a used word, among favourites",
+            spelled(0),
+            favourites.clone(),
+        ),
+        ("the favourites alone", String::new(), favourites),
+        ("a used word nobody said", spelled(0), nobody.clone()),
+        ("nobody alone", String::new(), nobody),
+    ] {
+        let within = Within {
+            sight: Some(PersonId::owner()),
+            filters,
+            ..Within::default()
+        };
+        // What counts is the time, whatever is found.
+        let search = async || {
+            let found = store.search_within(&text, within.clone()).await?;
+            Ok(vec![found.len()])
+        };
+        slowest = slowest.max(timed(&format!("search: {name}"), search).await?);
+    }
+    Ok(slowest)
 }
 
 /// A word nothing has, one letter off a rare one, which is looked for among the words there are.

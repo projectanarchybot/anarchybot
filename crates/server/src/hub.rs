@@ -310,6 +310,7 @@ impl Hub {
             Event::Activities {
                 conversation_id,
                 activities,
+                ..
             } => {
                 let mut working = activities
                     .iter()
@@ -346,6 +347,8 @@ impl Hub {
             | Event::Meetings { .. }
             | Event::Changes { .. }
             | Event::Gone { .. }
+            | Event::Reworded { .. }
+            | Event::Carded { .. }
             | Event::Step { .. }
             | Event::Marked { .. }
             | Event::Offer { .. }
@@ -365,6 +368,28 @@ impl Hub {
             }
             Event::Background { person, background } => {
                 let told = frame(&Notice::Background { background });
+                state.send_where(&told, |tab| tab.who.person == *person);
+            }
+            Event::Favourites {
+                person,
+                conversation_id,
+                message_ids,
+            } => {
+                let told = frame(&Notice::Favourites {
+                    conversation_id: conversation_id.clone(),
+                    message_ids: message_ids.clone(),
+                });
+                state.send_where(&told, |tab| tab.who.person == *person);
+            }
+            Event::Scheduled {
+                person,
+                conversation_id,
+                scheduled,
+            } => {
+                let told = frame(&Notice::Scheduled {
+                    conversation_id: conversation_id.clone(),
+                    scheduled: scheduled.clone(),
+                });
                 state.send_where(&told, |tab| tab.who.person == *person);
             }
             Event::Phone { person, phone } => {

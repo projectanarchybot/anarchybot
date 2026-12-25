@@ -1050,6 +1050,53 @@ pub struct Message {
     /// Of one mended, which of its versions this is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub versions: Option<Versions>,
+    /// What the bot put under its answer for the person to act on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<Box<Card>>,
+    /// Of an answer sent on to a group, whose it is and where it was written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Box<SentFrom>>,
+}
+
+/// What a bot puts under its answer: an idea that waits for a go-ahead, next steps to tick or a
+/// text ready to be sent.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Card {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub proposal: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready: Option<ReadyText>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadyText {
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SentFrom {
+    /// The name of the bot.
+    pub bot: String,
+    /// The title of the conversation it wrote in.
+    pub title: String,
+}
+
+/// A message kept to be sent at an hour.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scheduled {
+    /// The id the message will have.
+    pub id: MessageId,
+    pub conversation_id: ConversationId,
+    #[serde(skip)]
+    pub person: PersonId,
+    pub text: String,
+    pub at: i64,
+    /// Its hour passed and no bot could answer it.
+    pub failed: bool,
 }
 
 /// Where the time of one answer went, in milliseconds.
@@ -1096,6 +1143,8 @@ impl Message {
             spent: None,
             form: None,
             versions: None,
+            card: None,
+            origin: None,
         }
     }
 }
