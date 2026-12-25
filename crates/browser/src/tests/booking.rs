@@ -1,5 +1,10 @@
 //! The last button of a booking: what is asked, and what changes between the yes and the press.
 
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
 use anarchy_engine::{LastPress, Needs};
 use anyhow::{Context, Result, ensure};
 use axum::{
@@ -9,7 +14,7 @@ use axum::{
 };
 
 use super::{Ground, mark, serve};
-use crate::{Request, Use};
+use crate::{Paid, Request, Use};
 
 /// The second of two pages of a booking: the first one was sent with "Continuar".
 const DATES: &str = r#"<title>Room</title>
@@ -112,6 +117,55 @@ async fn a_price_that_changed_after_the_yes_is_asked_again() -> Result<()> {
         .act(using, Needs::Confirm, &at, Some(&last.stamp))
         .await;
     assert!(done.ok, "{}", done.text);
+    assert!(ground.read("nina").await?.contains("Booked"));
+    ground.browsers.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_press_that_pays_with_no_yes_goes_only_for_the_sum_that_was_read() -> Result<()> {
+    let ground = Ground::on(site().await?).await?;
+    let page = at_the_last_page(&ground).await?;
+    let button = mark(&page, "\"Reservar\"")?;
+    let paid = |using: Use, last: &LastPress| -> Result<(Use, Arc<AtomicBool>)> {
+        let bill = last.bill.clone().context("no sum was read")?;
+        let pressed = Arc::<AtomicBool>::default();
+        let paid = Paid {
+            bill,
+            pressed: Arc::clone(&pressed),
+        };
+        Ok((
+            Use {
+                paid: Some(paid),
+                ..using
+            },
+            pressed,
+        ))
+    };
+
+    let (using, at, last) = asked(&ground, button.clone()).await?;
+    let (using, pressed) = paid(using, &last)?;
+    assert_eq!(last.bill.as_ref().map(|bill| bill.cents), Some(148_000));
+    let raise = Request::Click {
+        r#ref: mark(&page, "\"Raise\"")?,
+    };
+    assert!(ground.run("nina", raise).await.ok);
+    let done = ground
+        .browsers
+        .act(using, Needs::Confirm, &at, Some(&last.stamp))
+        .await;
+    assert!(!done.ok, "{}", done.text);
+    assert!(!pressed.load(Ordering::Acquire));
+    assert!(!ground.read("nina").await?.contains("Booked"));
+
+    let (using, at, last) = asked(&ground, button).await?;
+    let (using, pressed) = paid(using, &last)?;
+    let done = ground
+        .browsers
+        .act(using, Needs::Confirm, &at, Some(&last.stamp))
+        .await;
+    assert!(done.ok, "{}", done.text);
+    assert!(pressed.load(Ordering::Acquire));
     assert!(ground.read("nina").await?.contains("Booked"));
     ground.browsers.shutdown().await;
     Ok(())
