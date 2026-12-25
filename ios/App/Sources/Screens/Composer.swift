@@ -10,7 +10,7 @@ struct AskBox: View {
     var graph: Graph?
     let send: () -> Void
     @State var attaching = false
-    @FocusState private var writing: Bool
+    @FocusState var writing: Bool
 
     var body: some View {
         VStack(spacing: 8) {
