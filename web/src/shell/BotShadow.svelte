@@ -44,7 +44,7 @@
   // One that waits for the person also breathes, and finishes the breath before it stops.
   $effect(() => {
     if (moved !== 'waiting' || still.current) return
-    const breath = shadow!.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.068)' }, { transform: 'scale(1)' }], {
+    const breath = shadow!.animate([{ scale: 1.18 }, { scale: 1.26 }, { scale: 1.18 }], {
       duration: BREATH_MS,
       iterations: Infinity,
       easing: 'ease-in-out',
@@ -53,11 +53,11 @@
   })
 </script>
 
-<!-- Behind the face, cut to a circle so that it never goes over a name or another bot; not drawn while out of view. -->
+<!-- Behind the face; not drawn while out of view. What turns is a box whose picture never changes. -->
 <span class="aura" aria-hidden="true">
   <span class="shadow {moved}" style:--own="var(--{agent.color})" bind:this={shadow} onanimationstart={pace}>
     {#each { length: 2 }}
-      <svg viewBox="0 0 40 40"><path d={BODIES[agent.shape]} /></svg>
+      <span class="turn"><svg viewBox="0 0 40 40"><path d={BODIES[agent.shape]} /></svg></span>
     {/each}
   </span>
 </span>
@@ -66,42 +66,51 @@
   .aura {
     position: absolute;
     inset: -5px;
-    overflow: clip;
-    border-radius: 50%;
     content-visibility: auto;
     pointer-events: none;
   }
 
+  /* `--grow` is how far the copies reach out of the face, the furthest for the one that breathes. */
   .shadow {
+    --grow: 1.15;
     position: absolute;
     inset: 5px;
-    scale: 1.15;
+    scale: var(--grow);
     color: var(--own);
     transition:
       scale 1.2s,
       color 1.2s;
   }
 
-  svg {
+  .turn {
     position: absolute;
     inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-    fill: currentcolor;
-    opacity: 0.24;
-    transition: opacity 0.5s;
     animation: turn 12s linear infinite;
     will-change: transform;
   }
 
-  svg + svg {
-    rotate: 23deg;
+  .turn + .turn {
     animation-direction: reverse;
   }
 
+  /* Cut to a circle that never goes over a name or another bot: cut here, turning changes nothing of it. */
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    clip-path: circle(calc(23px / var(--grow)));
+    fill: currentcolor;
+    opacity: 0.24;
+    transition: opacity 0.5s;
+  }
+
+  .turn + .turn svg {
+    rotate: 23deg;
+  }
+
   .working {
-    scale: 1.24;
+    --grow: 1.24;
     color: var(--green);
   }
 
@@ -110,6 +119,7 @@
   }
 
   .waiting {
+    --grow: 1.26;
     scale: 1.18;
     color: var(--orange);
   }
@@ -119,7 +129,7 @@
   }
 
   .done {
-    scale: 1.25;
+    --grow: 1.25;
     color: var(--blue);
     transition-duration: 0.5s;
   }
@@ -130,7 +140,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .done {
-      scale: 1.15;
+      --grow: 1.15;
     }
   }
 

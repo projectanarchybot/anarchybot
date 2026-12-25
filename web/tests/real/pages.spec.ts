@@ -20,7 +20,7 @@ test('a page is made by a bot, ticked, changed in one block and brought back', a
   await press(page, 'Mudar aqui: Dias')
   const asked = page.getByRole('dialog', { name: 'Mudar aqui' })
   const table = { kind: 'table', title: 'Dias', columns: ['Dia', 'Onde'], rows: [['Sábado', 'Museu']] }
-  const id = (await page.getByRole('main').getByRole('link', { name: /Semana/ }).getAttribute('href'))!.split('/')[2]
+  const id = (await page.getByRole('link', { name: /^Semana/ }).getAttribute('href'))!.split('/')[2]
   await asked.getByRole('textbox', { name: 'O que mudar' }).fill(`tool page_change ${JSON.stringify({ id, block: 2, to: table })}`)
   await asked.getByRole('button', { name: 'Enviar' }).click()
 

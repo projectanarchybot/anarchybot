@@ -267,7 +267,8 @@ test('the shadows of sixty bots cost little while typing', async ({ page, browse
   await composer(page).focus()
   await watchTyping(page)
 
-  const without: { work: number; key: number; drawn: number; dropped: number }[] = []
+  const metric = await metrics(page)
+  const without: { work: number; thread: number; key: number; drawn: number; dropped: number }[] = []
   const withThem: typeof without = []
   // One after the other, so that what else the machine does falls on both.
   for (let run = 0; run < 6; run++) {
@@ -275,17 +276,19 @@ test('the shadows of sixty bots cost little while typing', async ({ page, browse
     await composer(page).fill('')
     await painted(page)
     const before = await processor()
+    const busy = await metric('TaskDuration')
     const stop = await traced(browser, page)
     await composer(page).pressSequentially('escrevo com os bots ao lado', { delay: 100 })
     const events = await stop()
     const work = (await processor()) - before
+    const thread = ((await metric('TaskDuration')) - busy) * 1000
     const count = (name: string) => events.filter((one) => one.name === name).length
-    ;(run % 2 ? withThem : without).push({ work, key: median(await typingOf(page)), drawn: count('DrawFrame'), dropped: count('DroppedFrame') })
+    ;(run % 2 ? withThem : without).push({ work, thread, key: median(await typingOf(page)), drawn: count('DrawFrame'), dropped: count('DroppedFrame') })
   }
   for (const [name, rounds] of [['without the shadows', without], ['with the shadows', withThem]] as const) {
     const of = (value: (one: (typeof rounds)[number]) => number) => median(rounds.map(value))
     console.log(
-      `sixty bots ${name}: ${of((one) => one.work).toFixed(0)} ms of processor, key to frame ${of((one) => one.key).toFixed(1)} ms, frames drawn ${of((one) => one.drawn)}, dropped ${of((one) => one.dropped)}`,
+      `sixty bots ${name}: ${of((one) => one.work).toFixed(0)} ms of processor (${of((one) => one.thread).toFixed(0)} ms of them on the thread of the page), key to frame ${of((one) => one.key).toFixed(1)} ms, frames drawn ${of((one) => one.drawn)}, dropped ${of((one) => one.dropped)}`,
     )
   }
   expect(median(withThem.map((one) => one.key))).toBeLessThan(SWITCH_MS)
