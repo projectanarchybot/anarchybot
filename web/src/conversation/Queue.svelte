@@ -31,7 +31,7 @@
     void tick().then(() => {
       if (!list || list.contains(document.activeElement)) return
       const row = list.querySelector(`[data-queued="${id}"]`) ?? list
-      ;(row.querySelector<HTMLElement>(`[data-button="${button}"]`) ?? row.querySelector('button'))?.focus()
+      ;(row.querySelector<HTMLElement>(`[data-button="${button}"] button`) ?? row.querySelector('button'))?.focus()
     })
   })
 

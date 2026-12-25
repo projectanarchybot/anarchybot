@@ -267,9 +267,13 @@ for (const [theme, scheme] of [['claro', 'light'], ['escuro', 'dark']] as const)
     const unsent = `f434-nao-enviada-${theme}${suffix}`
     test(unsent, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
-      if (size) await page.setViewportSize(size)
       const server = await openConversation(page)
       await sayRefused(server, page, 'Veja o carrinho')
+      // A phone shows one screen at a time: the conversation by its address, not the list.
+      if (size) {
+        await page.setViewportSize(size)
+        await page.goto('/#/conversa/c1')
+      }
       await expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       await expect(page.locator('#opening')).toHaveCount(0)
