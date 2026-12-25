@@ -17,10 +17,11 @@ class AssistActivity : Activity() {
         setShowWhenLocked(true)
     }
 
-    // The system only asks to unlock for a screen that is seen.
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (asked) return
+    // Asked once the screen has the focus, which over the lock is after the system finished putting
+    // it there: asked before, the field of the lock comes up and is taken away with the request.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || asked) return
         asked = true
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (!keyguard.isKeyguardLocked) return talk()
