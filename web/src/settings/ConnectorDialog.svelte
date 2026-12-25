@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { computerSaid } from '../lib/computer'
+  import { computerSaid, programElsewhere } from '../lib/computer'
   import { onDestroy, untrack } from 'svelte'
   import ConnectorUseField from '../care/ConnectorUseField.svelte'
   import { useApp } from '../lib/app.svelte'
@@ -53,6 +53,7 @@
   const mayWrite = $derived(app.owns && app.advanced && app.settings?.programs === 'here')
   /** Why the program cannot be written where the person is, when they are who could elsewhere. */
   const elsewhere = $derived(app.owns && app.advanced && app.settings?.programs !== 'here' ? app.settings?.programs : undefined)
+  const whyNot = $derived(elsewhere && programElsewhere(elsewhere, computer.in))
 
   let way = $state<'tools' | 'look' | 'program'>(untrack(() => written !== undefined) ? 'program' : keyed || untrack(() => pick) ? 'look' : 'tools')
   let form = $state.raw<KeyedForm>()
@@ -131,7 +132,7 @@
       ]}
       bind:value={() => way, choose}
     />
-    {#if elsewhere}<p class="text-13 text-muted">{elsewhere === 'away' ? t.connectors.program.away(computer.in) : t.connectors.program.elsewhere[elsewhere]}</p>{/if}
+    {#if whyNot}<p class="text-13 text-muted">{whyNot}</p>{/if}
   {/if}
   {#if form?.failure && form.failure !== 'refused'}
     <p class="flex items-start gap-2 text-13 text-red-ink" role="alert">
@@ -200,7 +201,7 @@
       {/if}
     {:else}
       <Command {command} />
-      {#if elsewhere}<p class="text-13 text-muted">{elsewhere === 'away' ? t.connectors.program.away(computer.in) : t.connectors.program.elsewhere[elsewhere]}</p>{/if}
+      {#if whyNot}<p class="text-13 text-muted">{whyNot}</p>{/if}
     {/if}
     <label class="flex min-h-11 items-center justify-between gap-3 font-medium">
       {t.connectors.on}<Switch bind:checked={on} />
