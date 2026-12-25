@@ -74,11 +74,27 @@ test('a microphone taken away in the middle pauses it, and it goes on at a touch
   })
   await page.reload()
   await takeNotes(page)
-  await expect(card(page)).toBeVisible()
+  await listening(page)
   await page.evaluate(() => (window as unknown as { heard: MediaStreamTrack }).heard.dispatchEvent(new Event('ended')))
   await expect(card(page, 'Reunião em pausa')).toContainText('O microfone parou.')
   await press(page, 'Continuar')
   await expect(card(page)).toBeVisible()
+})
+
+test('a microphone taken away before it begins to listen is told too', async ({ page }) => {
+  await page.addInitScript(TALK.hum, 1)
+  await page.addInitScript(TALK.noScreen)
+  await page.addInitScript(() => {
+    const asked = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = async (wanted) => {
+      const stream = await asked(wanted)
+      setTimeout(() => stream.getAudioTracks()[0]?.dispatchEvent(new Event('ended')))
+      return stream
+    }
+  })
+  await page.goto(VOICE)
+  await takeNotes(page)
+  await expect(card(page, 'Reunião em pausa')).toContainText('O microfone parou.')
 })
 
 test('it goes on while other pages are looked at, always with a sign', async ({ page }) => {
