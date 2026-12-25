@@ -42,21 +42,19 @@ export async function arrived(): Promise<void> {
   } while (coming.size > 0)
 }
 
-/**
- * One part at a time, and always behind what the screen asks for: all of them at once, close to two hundred files, kept
- * what the person was waiting for eight seconds away on a slow computer.
- */
-async function bringRest(): Promise<void> {
-  for (const part of [...rest]) {
-    await arrived()
-    // Whoever opens one that did not come is told so there.
-    await part().catch(() => {})
-  }
-}
+// Safari has no idle callback.
+const idle = () =>
+  new Promise<void>((done) => ('requestIdleCallback' in window ? requestIdleCallback(() => done()) : setTimeout(done, 1000)))
 
-export function fetchRest(): void {
-  const fetch = () => void bringRest()
-  // Safari has no idle callback.
-  if ('requestIdleCallback' in window) requestIdleCallback(fetch)
-  else setTimeout(fetch, 1000)
+/**
+ * Behind everything the first screen asked for, and what came along with it: close to two hundred files keep a slow
+ * computer busy for seconds. All at once and not one after the other, which was measured to keep the browser from
+ * changing to a new service worker.
+ */
+export async function fetchRest(): Promise<void> {
+  await arrived()
+  await idle()
+  await arrived()
+  // Whoever opens a part that did not come is told so there.
+  await Promise.allSettled(rest.map((part) => part()))
 }

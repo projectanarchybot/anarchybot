@@ -28,34 +28,37 @@ beforeEach(async () => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-test('what opens later comes one part at a time, and one that fails does not hold the others', async () => {
-  const [first, second, third] = [held(), held(), held()]
-  for (const { load } of [first, second, third]) parts.later(load)
-  parts.fetchRest()
-  await vi.waitFor(() => expect(first.load).toHaveBeenCalledOnce())
-  await settle()
-  expect(second.load).not.toHaveBeenCalled()
-
-  first.fail()
-  await vi.waitFor(() => expect(second.load).toHaveBeenCalledOnce())
-  expect(third.load).not.toHaveBeenCalled()
-  second.come()
-  await vi.waitFor(() => expect(third.load).toHaveBeenCalledOnce())
-})
-
-test('what the screen asks for goes ahead of the parts that can wait', async () => {
+test('what opens later comes only after what the first screen asked for, and all at once', async () => {
   const [first, second, asked] = [held(), held(), held()]
   parts.later(first.load)
   parts.later(second.load)
-  const ask = parts.lazy(asked.load)
-  parts.fetchRest()
-  await vi.waitFor(() => expect(first.load).toHaveBeenCalledOnce())
-
-  void ask()
+  void parts.lazy(asked.load)()
+  const all = parts.fetchRest()
   await vi.waitFor(() => expect(asked.load).toHaveBeenCalledOnce())
-  first.come()
   await settle()
-  expect(second.load).not.toHaveBeenCalled()
+  expect(first.load).not.toHaveBeenCalled()
+
   asked.come()
   await vi.waitFor(() => expect(second.load).toHaveBeenCalledOnce())
+  expect(first.load).toHaveBeenCalledOnce()
+  first.fail()
+  second.come()
+  await all
+})
+
+test('what the screen asks for while the browser is busy still goes ahead', async () => {
+  const idle = vi.fn<(run: () => void) => void>()
+  vi.stubGlobal('requestIdleCallback', idle)
+  const [first, asked] = [held(), held()]
+  parts.later(first.load)
+  void parts.fetchRest()
+  await vi.waitFor(() => expect(idle).toHaveBeenCalledOnce())
+
+  void parts.lazy(asked.load)()
+  idle.mock.calls[0]?.[0]()
+  await vi.waitFor(() => expect(asked.load).toHaveBeenCalledOnce())
+  await settle()
+  expect(first.load).not.toHaveBeenCalled()
+  asked.come()
+  await vi.waitFor(() => expect(first.load).toHaveBeenCalledOnce())
 })

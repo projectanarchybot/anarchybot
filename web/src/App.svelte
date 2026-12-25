@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { untrack } from 'svelte'
   import Conversation from './conversation/Conversation.svelte'
   import LinkPill from './conversation/LinkPill.svelte'
   import { choosable } from './lib/agents'
@@ -88,8 +88,6 @@
   const ringing = lazy(() => import('./calls/Ringing.svelte'))
   const notingSession = lazy(() => import('./noting/session.svelte'))
 
-  onMount(fetchRest)
-
   // Asked for along with the program and not part of it: the first screen does not wait for the way the logo opens it.
   const opening = import('./opening/play')
   /** Takes the logo of the opening away at once. */
@@ -99,6 +97,8 @@
   $effect(() => {
     if (ready) void Promise.all([opening, arrived()]).then(([{ openUp }]) => openUp(), leave)
     else if (app.link.state === 'offline') leave()
+    else return
+    void fetchRest()
   })
 
   // Notes left when the page was closed, which only who took them sees.
