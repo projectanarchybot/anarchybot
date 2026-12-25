@@ -93,6 +93,17 @@ async fn what_the_memory_gave_is_told_only_to_whoever_may_see_it() -> Result<()>
     assert_eq!(told, [DENTIST]);
     // Not even how many there were.
     assert!(seen(&team, &id, &lia).await?.is_empty());
+
+    // Forgotten and brought back, it is told under the answer again.
+    let note = found.iter().find_map(|one| one.fact.as_ref());
+    let note = note.context("no note")?.id.clone();
+    let sight = Some(PersonId::owner());
+    team.core
+        .remove_memory_note(sight.clone(), note.clone())
+        .await?;
+    assert!(mine(&team, &id).await?.is_empty());
+    team.core.restore_fact(sight, note).await?;
+    assert_eq!(mine(&team, &id).await?.len(), found.len());
     Ok(())
 }
 
