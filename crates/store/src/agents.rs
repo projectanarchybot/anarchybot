@@ -6,20 +6,21 @@ use crate::{
     Agent, AgentId, InvalidId, PersonId, Profile, Project, Removal, Store, StoreError, Teamwork,
     Tools, TurnId,
     access::{owner_of_new, used},
-    approvals, board, preferences,
+    approvals, board, items, preferences,
 };
 
 /// Every agent, or only one.
 const SELECT_AGENTS: &str = "SELECT id, name, role, instructions, engine, model, folder, shape,
     color, autonomy, tool_files, tool_commands, tool_web, limit_usd,
     removed_at IS NOT NULL OR retired_at IS NOT NULL,
-    (SELECT group_concat(connector_id ORDER BY connector_id) FROM agent_connectors
-        WHERE agent_id = agents.id),
+    (SELECT group_concat(a.connector_id ORDER BY a.connector_id) FROM agent_connectors a
+        JOIN connectors c ON c.id = a.connector_id
+        WHERE a.agent_id = agents.id AND c.service IS NULL),
     delegates, calls, depth, fallback,
     (SELECT group_concat(skill_id ORDER BY skill_id) FROM skill_agents
         WHERE agent_id = agents.id),
     tool_browser, chosen.calls_me, chosen.manner, chosen.length, chosen.remember, chosen.subjects,
-    tool_calendar, tool_mail, care, retired_at IS NOT NULL, paused_until, voice,
+    tool_calendar, tool_mail, effort, retired_at IS NOT NULL, paused_until, voice,
     NOT EXISTS (SELECT 1 FROM preferences WHERE person_id = 'owner' AND advanced)
     FROM agents LEFT JOIN preferences AS chosen ON chosen.assistant_id = agents.id
     WHERE ?1 IS NULL OR id = ?1 ORDER BY created_at, id";
@@ -113,7 +114,7 @@ impl Store {
                 model = ?5, folder = ?6, shape = ?7, color = ?8, autonomy = ?9, tool_files = ?10,
                 tool_commands = ?11, tool_web = ?12, limit_usd = ?13, delegates = ?14,
                 calls = ?15, depth = ?16, fallback = ?17, tool_browser = ?18,
-                tool_calendar = ?19, tool_mail = ?20, care = ?21, voice = ?22
+                tool_calendar = ?19, tool_mail = ?20, effort = ?21, voice = ?22
                 WHERE id = ?23 AND removed_at IS NULL";
             let mut update = connection.prepare(sql)?;
             bind_profile(&mut update, &profile)?;
@@ -223,7 +224,7 @@ pub(crate) fn insert_agent(
     let sql = "INSERT INTO agents
         (name, role, instructions, engine, model, folder, shape, color, autonomy,
             tool_files, tool_commands, tool_web, limit_usd, delegates, calls, depth,
-            fallback, tool_browser, tool_calendar, tool_mail, care, voice, id, created_at, owner,
+            fallback, tool_browser, tool_calendar, tool_mail, effort, voice, id, created_at, owner,
             audience)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
             ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)
@@ -246,11 +247,17 @@ pub(crate) fn insert_agent(
 }
 
 /// Sets which connectors and skills an agent uses. A connector that does not exist is refused; a
-/// skill the person removed meanwhile is left out.
+/// skill the person removed meanwhile is left out. Those of the store are not of this list, and
+/// the level chosen for one that stays is kept.
 fn equip(connection: &Connection, agent_id: &AgentId, tools: &Tools) -> rusqlite::Result<()> {
-    let sql = "DELETE FROM agent_connectors WHERE agent_id = ?1";
-    connection.execute(sql, [agent_id])?;
-    let sql = "INSERT OR IGNORE INTO agent_connectors (agent_id, connector_id) VALUES (?1, ?2)";
+    let kept = tools.connectors.iter().map(ToString::to_string);
+    let kept = items::written(&kept.collect::<Vec<_>>());
+    let sql = "DELETE FROM agent_connectors WHERE agent_id = ?1
+        AND connector_id NOT IN (SELECT value FROM json_each(?2))
+        AND connector_id IN (SELECT id FROM connectors WHERE service IS NULL)";
+    connection.execute(sql, params![agent_id, kept])?;
+    let sql = "INSERT INTO agent_connectors (agent_id, connector_id) VALUES (?1, ?2)
+        ON CONFLICT DO NOTHING";
     let mut insert = connection.prepare_cached(sql)?;
     for connector_id in &tools.connectors {
         insert.execute(params![agent_id, connector_id])?;
@@ -291,7 +298,7 @@ fn bind_profile(statement: &mut Statement<'_>, profile: &Profile) -> rusqlite::R
         profile.tools.browser,
         profile.tools.calendar,
         profile.tools.mail,
-        profile.care,
+        profile.effort,
         profile.voice,
     ];
     (1_usize..)
@@ -356,7 +363,7 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
                 depth: row.get(18)?,
                 fallback: row.get(19)?,
             },
-            care: row.get(29)?,
+            effort: row.get(29)?,
             voice: row.get(32)?,
         },
         removed: row.get(14)?,

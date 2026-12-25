@@ -46,7 +46,7 @@
 </script>
 
 <li class="flex min-h-18 items-center gap-3 py-3.5 max-mid:gap-2">
-  <Initial {name} {tone} />
+  <Initial {name} {tone} person={person.id} />
   <span class="flex min-w-0 flex-1 flex-col">
     <span class="truncate leading-5 font-medium">{name}</span>
     <span class="text-13 text-muted mid:truncate">{detail}</span>

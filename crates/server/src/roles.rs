@@ -121,6 +121,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::StartMenu { .. }
         | Command::SetBackground(_)
         | Command::RemoveBackgroundPhoto
+        // One's own name and photo, which change nothing of the others.
+        | Command::SetMe { .. }
         // Whose change it is, and the role it takes, are looked at where it is done.
         | Command::UndoAdjustment { .. }
         | Command::Trust { .. }
@@ -302,7 +304,13 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::StartAssistant { .. }
         | Command::BotLater
         // Gives a bot one's own browser, which whoever only reads does not.
-        | Command::LinkExtension => Role::Member,
+        | Command::LinkExtension
+        // One's own account of a service; the house's is held to who runs it where it is done.
+        | Command::LinkService { .. }
+        | Command::SetServiceLevels { .. }
+        | Command::UnlinkService { .. }
+        // Finishes only a sign-in that this very browser began.
+        | Command::FinishSignIn { .. } => Role::Member,
         // The people and how the bots work for everybody, without seeing what is private.
         Command::AddBot { .. }
         // As many bots as it has.
@@ -341,7 +349,6 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::DisconnectTelegram
         | Command::ConnectWhatsapp { .. }
         | Command::DisconnectWhatsapp
-        | Command::FinishSignIn { .. }
         | Command::Folders { .. }
         | Command::InstallTool { .. }
         | Command::NewCode

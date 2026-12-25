@@ -1,13 +1,15 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
-  import type { Agent } from '../lib/protocol'
   import type { BotState } from '../lib/state'
-  import { BODIES } from '../ui/Bot.svelte'
 
-  /** Behind a bot of the menu, two see-through copies of its shape that turn against each other. */
-  type Props = { agent: Pick<Agent, 'shape' | 'color' | 'freeSince'>; state: BotState }
-  let { agent, state: doing }: Props = $props()
+  /**
+   * Behind a face of the menu, two see-through copies of a shape that turn against each other: the
+   * shape of a bot behind it, or a wave behind the person. `shape` is a path of 40 by 40, and
+   * `color` a colour of CSS.
+   */
+  type Props = { shape: string; color: string; state: BotState; freeSince?: number; person?: boolean }
+  let { shape, color, state: doing, freeSince: since, person = false }: Props = $props()
 
   /** How long the blue of one that just ended stays. */
   const ENDED_MS = 2500
@@ -20,8 +22,8 @@
   )
 
   /** The end already marked, at first the one it had when it came on screen: each is marked once, and only when seen happening. */
-  let marked = untrack(() => agent.freeSince)
-  const freeSince = $derived(agent.freeSince)
+  let marked = untrack(() => since)
+  const freeSince = $derived(since)
   $effect(() => {
     if (doing !== 'done' || freeSince === marked) return
     marked = freeSince
@@ -55,9 +57,9 @@
 
 <!-- Behind the face; not drawn while out of view. What turns is a box whose picture never changes. -->
 <span class="aura" aria-hidden="true">
-  <span class="shadow {moved}" style:--own="var(--{agent.color})" bind:this={shadow} onanimationstart={pace}>
+  <span class={['shadow', moved, person && 'own']} style:--own={color} bind:this={shadow} onanimationstart={pace}>
     {#each { length: 2 }}
-      <span class="turn"><svg viewBox="0 0 40 40"><path d={BODIES[agent.shape]} /></svg></span>
+      <span class="turn"><svg viewBox="0 0 40 40"><path d={shape} /></svg></span>
     {/each}
   </span>
 </span>
@@ -107,6 +109,15 @@
 
   .turn + .turn svg {
     rotate: 23deg;
+  }
+
+  /* The wave of the person reaches a little further and reads stronger, being behind a photo. */
+  .own {
+    --grow: 1.24;
+  }
+
+  .own svg {
+    opacity: 0.55;
   }
 
   .working {

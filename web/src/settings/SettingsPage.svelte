@@ -28,7 +28,6 @@
   import BackgroundCard from './BackgroundCard.svelte'
   import BackupCard from './BackupCard.svelte'
   import CopiesCard from './CopiesCard.svelte'
-  import ConnectorsCard from './ConnectorsCard.svelte'
   import DefaultsCard from './general/DefaultsCard.svelte'
   import { GeneralSettings } from './general/general.svelte'
   import PaceCard from './general/PaceCard.svelte'
@@ -38,7 +37,7 @@
   import GroupList from './GroupList.svelte'
   import DataCard from '../sites/DataCard.svelte'
   import PasswordsCard from '../sites/PasswordsCard.svelte'
-  import { ADVANCED_GROUPS, groupLooks, hasGroup } from './groups'
+  import { ADVANCED_GROUPS, connectorsStand, groupLooks, hasGroup } from './groups'
   import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
   import ModeCard from './ModeCard.svelte'
@@ -55,6 +54,7 @@
   import TightCard from './TightCard.svelte'
   import VaultCard from './VaultCard.svelte'
   import VoiceCard from './VoiceCard.svelte'
+  import YouCard from './YouCard.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -97,7 +97,11 @@
       <PlacesCard notices={settings.notices} sessions={settings.sessions} />
       <InstallCard />
     {:else if name === 'conectores'}
-      <ConnectorsCard connectors={settings.connectors} wanted={group === name} />
+      <!-- The connectors are kept in the store: this leads there. -->
+      {const stand = $derived(connectorsStand(settings.connectors))}
+      <div class="flex-none rounded-3xl surface">
+        <LinkRow href={settingsHref(name)} {...groupLooks[name]} title={t.settingsPage.groups[name]} note={stand.note} count={stand.broken} />
+      </div>
     {:else if name === 'cofre'}
       <VaultCard secrets={settings.secrets} agents={workspace.agents} wanted={group === name} />
     {:else if name === 'senhas'}
@@ -173,10 +177,11 @@
     {:else if alone}
       <div class="flex flex-col gap-3">{@render card(alone)}</div>
     {:else if narrow.current}
-      <div class="flex flex-col gap-3"><ModeCard /><GroupList {settings} {used} {estimated} general={allGeneral} /></div>
+      <div class="flex flex-col gap-3"><YouCard /><ModeCard /><GroupList {settings} {used} {estimated} general={allGeneral} /></div>
     {:else}
       <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
         <div class="flex flex-col gap-3.5">
+          <YouCard />
           {@render card('modelos')}
           {@render defaults()}
           {@render card('servicos')}

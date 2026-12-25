@@ -3,11 +3,11 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use anarchy_engine::{OfferedTool, ToolCall, ToolReply};
-use anarchy_store::{ConnectorId, TurnId};
+use anarchy_store::TurnId;
 use serde_json::{Value, json};
 
 use super::{Source, Used};
-use crate::Inner;
+use crate::{Inner, policy::AppTool};
 
 pub(crate) const RECIPE: &str = "routine_recipe";
 
@@ -75,7 +75,7 @@ impl Learner {
         }
     }
 
-    pub(crate) fn saw(&self, call: &ToolCall, app: Option<(&ConnectorId, &str, &str)>) {
+    pub(crate) fn saw(&self, call: &ToolCall, app: Option<AppTool<'_>>) {
         if let Some(source) = Source::of(&call.tool, &call.action, &call.input, app) {
             self.used().push(Used {
                 tool: call.tool.clone(),

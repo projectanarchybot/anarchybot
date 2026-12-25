@@ -3,11 +3,11 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{AgentId, Autonomy, Care, Engine, PersonId, Profile, Proposed, Tools};
-use serde_json::{Value, json};
+use anarchy_store::{AgentId, Autonomy, Engine, PersonId, Profile, Proposed, Tools};
+use serde_json::Value;
 
 use super::{Of, Setting, apply::Current};
-use crate::{CoreError, Inner, accounts::CLAUDE_MODELS};
+use crate::{CoreError, Inner, effort::is_known, models::CLAUDE_MODELS};
 
 /// The setting of the line that says what a bot to be made is for.
 const DOES: &str = "bot_does";
@@ -75,6 +75,9 @@ pub(super) fn does_line(what_for: Option<&Value>) -> Option<Proposed> {
     })
 }
 
+/// What is said for the level of the model, when a bot keeps none.
+pub(super) const NO_LEVEL: &str = "default";
+
 impl Inner {
     /// The model a value asked for is of, as `engine:model`.
     pub(super) async fn model_asked(&self, asked: &str) -> Result<String, CoreError> {
@@ -86,9 +89,15 @@ impl Inner {
         if CLAUDE_MODELS.contains(&lower) {
             return Ok(written(Engine::Claude, lower));
         }
-        let known = self.accounts.codex_models.get();
-        if let Some(model) = known.and_then(|known| known.iter().find(|one| **one == lower)) {
-            return Ok(written(Engine::Codex, model));
+        // What the tools told of, by the name they are kept by or the one they are shown by.
+        for engine in [Engine::Claude, Engine::Codex] {
+            let offers = self.engines.catalog.offers(engine);
+            let found = offers
+                .iter()
+                .find(|one| one.id.to_lowercase() == lower || one.name.to_lowercase() == lower);
+            if let Some(model) = found {
+                return Ok(written(engine, &model.id));
+            }
         }
         // The name of a service, then one of its models, or a model only one of them has.
         let providers = self.store.providers().await?;
@@ -111,8 +120,26 @@ impl Inner {
         }
     }
 
-    async fn profile_of(&self, id: AgentId) -> Result<Profile, CoreError> {
+    pub(super) async fn profile_of(&self, id: AgentId) -> Result<Profile, CoreError> {
         Ok(self.store.agent(id).await?.profile)
+    }
+
+    /// A level or a way of working asked for a bot, by its name.
+    pub(super) async fn effort_asked(
+        &self,
+        target: Option<&str>,
+        asked: &str,
+    ) -> Result<String, CoreError> {
+        if asked == NO_LEVEL || is_known(asked) {
+            return Ok(asked.to_owned());
+        }
+        // One a tool added later, for a bot whose model takes it.
+        let profile = self.profile_of(id_of_bot(target)?).await?;
+        let offer = self.engines.catalog.offer(profile.engine, &profile.model);
+        offer
+            .filter(|offer| offer.efforts.iter().any(|one| one == asked))
+            .map(|_| asked.to_owned())
+            .ok_or(CoreError::Invalid("it does not take this value"))
     }
 
     /// What a setting of a bot is now.
@@ -145,7 +172,7 @@ impl Inner {
         let value = match setting {
             Setting::BotName => profile.name.clone(),
             Setting::BotModel => written(profile.engine, &profile.model),
-            _ => profile.care.as_str().to_owned(),
+            _ => profile.effort.unwrap_or_else(|| NO_LEVEL.to_owned()),
         };
         Ok(Current {
             value,
@@ -193,8 +220,7 @@ impl Inner {
             Setting::BotName => value.clone_into(&mut profile.name),
             Setting::BotModel => (profile.engine, profile.model) = read_model(value)?,
             Setting::BotEffort => {
-                profile.care = serde_json::from_value::<Care>(json!(value))
-                    .map_err(|_| CoreError::Invalid("it does not take this value"))?;
+                profile.effort = (value != NO_LEVEL).then(|| value.to_owned());
             }
             _ => {
                 if let Some(on) = tool.and_then(|tool| tool_of(&mut profile.tools, tool)) {

@@ -1,5 +1,5 @@
 import { choosable } from '../agents'
-import { newProfile } from '../page-agents'
+import { newProfile, offerOf } from '../page-agents'
 import { begin } from '../begin'
 import { parentFolder } from '../folders'
 import {
@@ -98,6 +98,7 @@ import { DemoSkills } from './skills'
 import { changeAutomations, demoAutomations, demoOwn, demoPast, demoRuns, drawnAutomations, takenBack } from './automations'
 import { arranged, muted, shelved } from './arranging'
 import { DemoBackground } from './background'
+import { DemoFaces } from './faces'
 import { contactsConversations, contactsOrder, contactsWorkspace } from './contacts'
 import { DemoPages, pagesConversations, pagesOrder, pagesWorkspace } from './pages'
 import { learnedConversations, learnedRoutines, learnedWorkspace } from './learned'
@@ -121,6 +122,8 @@ import {
   movePlan,
   replaced,
   signedTo,
+  linkService,
+  storeSettings,
   triedService,
   TYPED_CLIENT_ADDRESS,
   without,
@@ -159,7 +162,7 @@ const PHONE_AFTER_MS = 1500
 const CONFIRMED_AFTER_MS = 3000
 
 /** `together` has a flow with steps at once and its versions, `trouble` flows with a step that failed, one past its deadline and one done for each item of a list, `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is a new server, before any choice, `keys` the same where only API keys are taken, `nobody` one prepared and with no bot yet, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `away` as the one of who comes back after long, `watch` with what is watched and compared, `sites` as the one of the passwords, `talk` as what is done with a message, `nearby` as those of the browser that ask where the person is and list its profiles, `care` as looking after the bots, `booking` as a page filled in up to its last button, `meet` as the meeting of a group, `sources` as an answer that says where it came from, `remembered` as one that says what of the memory went with it, `quote` as a skill with files, examples and a change to try, `house` with the people of the drawings, who divide things and use a bot, `life` with a calendar and e-mail linked, as those of Agenda and E-mail, `teams` with the team of the drawing of the panel, `guest` as someone from outside sees its group, `offers` as `day` with something offered, an app that stopped and the numbers of a week, and `contacts` with bots kept by subject and conversations left to read, and `parts` as the drawing of a task in parts. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'nobody' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources' | 'sites' | 'nearby' | 'house' | 'care' | 'talk' | 'booking' | 'inside' | 'contacts' | 'meet' | 'teams' | 'guest' | 'offers' | 'learned' | 'together' | 'trouble' | 'parts' | 'form' | 'tidy' | 'remembered' | 'quote' | 'proof'
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'nobody' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources' | 'sites' | 'nearby' | 'house' | 'care' | 'talk' | 'booking' | 'inside' | 'contacts' | 'meet' | 'teams' | 'guest' | 'offers' | 'learned' | 'together' | 'trouble' | 'parts' | 'form' | 'tidy' | 'remembered' | 'quote' | 'proof' | 'store'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -190,6 +193,7 @@ export class DemoServer implements Connection {
   /** The question about the routines, while it waits for an answer. */
   #away: Home['away']
   #desk = new DemoDesk()
+  #faces = new DemoFaces()
   #background = new DemoBackground((background) => this.#emit({ type: 'background', background }))
   #tools = new DemoTools()
   #care: DemoCare
@@ -252,7 +256,7 @@ export class DemoServer implements Connection {
           ? learnedConversations
         : scene === 'team'
           ? [teamwork]
-          : scene === 'day' || scene === 'offers' || scene === 'board' || scene === 'hours' || scene === 'life' || scene === 'things' || scene === 'rules' || scene === 'away' || scene === 'parts'
+          : scene === 'day' || scene === 'offers' || scene === 'board' || scene === 'hours' || scene === 'life' || scene === 'things' || scene === 'rules' || scene === 'away' || scene === 'parts' || scene === 'store'
             ? dayConversations
             : scene === 'sites'
               ? sitesConversations
@@ -299,11 +303,12 @@ export class DemoServer implements Connection {
     this.#skills = new DemoSkills(isNew, scene === 'tidy', scene === 'quote')
     if (scene === 'remembered') this.#memory.known.add(carFacts())
     if (scene === 'board') this.#automations = drawnAutomations
-    if (scene === 'day' || scene === 'offers' || scene === 'asks' || scene === 'board' || scene === 'parts') {
+    if (scene === 'day' || scene === 'store' || scene === 'offers' || scene === 'asks' || scene === 'board' || scene === 'parts') {
       this.#workspace =
-        scene === 'day' || scene === 'offers' ? dayWorkspace : scene === 'asks' ? askingWorkspace : scene === 'parts' ? partsWorkspace() : boardWorkspace
+        scene === 'day' || scene === 'store' || scene === 'offers' ? dayWorkspace : scene === 'asks' ? askingWorkspace : scene === 'parts' ? partsWorkspace() : boardWorkspace
       this.#flows = []
       this.#routines = dayRoutines
+      if (scene === 'store') this.#settings = storeSettings
       return
     }
     if (scene === 'inside') {
@@ -479,7 +484,7 @@ export class DemoServer implements Connection {
     }
     this.#workspace = { ...this.#workspace, anywhere: this.#places.anywhere }
     onEvent({ type: 'arranged', order: this.#order })
-    onEvent({ type: 'workspace', workspace: this.#workspace })
+    onEvent({ type: 'workspace', workspace: this.#faces.told(this.#workspace) })
     if (this.#call) onEvent({ type: 'phone', phone: this.#call.phone() })
     if (this.#scene === 'offline') onEvent({ type: 'link', link: { state: 'offline', retryAt: Date.now() + 3000 } })
   }
@@ -611,6 +616,12 @@ export class DemoServer implements Connection {
         return limitsOf(this.#settings)
       case 'signIn':
         return this.#signIn(question.id, question.client !== undefined)
+      case 'linkService': {
+        const { settings, next } = linkService(this.#settings, question.service, question.house === true)
+        this.#settings = settings
+        if (next.state === 'visit') this.#signingIn = next.id
+        return next
+      }
       case 'finishSignIn':
         if (!question.address.includes('code=')) throw new Refusal('invalid')
         this.#settings = signedTo(this.#settings, this.#signingIn, true)
@@ -624,9 +635,9 @@ export class DemoServer implements Connection {
       case 'profile':
         return this.#profile(question.agentId)
       case 'setModel': {
-        const { agentId, engine, model, care } = question
+        const { agentId, engine, model, effort } = question
         const before = this.#profile(agentId)
-        this.#keepAgent(agentId, { ...before, engine, model, care })
+        this.#keepAgent(agentId, { ...before, engine, model, effort })
         // Only another model is said in the conversation, not how much it thinks.
         return before.engine === engine && before.model === model ? undefined : this.#told(this.#inside.ask(question))
       }
@@ -750,6 +761,16 @@ export class DemoServer implements Connection {
       }
       case 'removeBackgroundPhoto':
         return this.#background.removePhoto()
+      case 'setMe': {
+        this.#faces.write(question)
+        this.#persona = { ...this.#persona, callsMe: question.callsMe }
+        const personId = this.#workspace.me?.id ?? 'owner'
+        const kept = this.#workspace.modes?.find((one) => one.personId === personId)
+        return this.#setWorkspace({
+          modes: [{ ...kept, personId, advanced: kept?.advanced ?? false, callsMe: question.callsMe }],
+          ...(this.#workspace.people && { people: this.#workspace.people.map((one) => (one.id === personId ? { ...one, name: question.name } : one)) }),
+        })
+      }
       case 'setMode': {
         const personId = this.#workspace.me?.id ?? 'owner'
         return this.#setWorkspace({ modes: [{ personId, advanced: question.advanced }] })
@@ -1368,7 +1389,10 @@ export class DemoServer implements Connection {
     this.#skillsChanged()
     const { name, role, engine, model, shape, color, limitUsd, team } = profile
     const known = agents.find((agent) => agent.id === id)
-    const next: Agent = { ...known, id, name, role, engine, model, shape, color, limitUsd, team: team.delegates ? team : undefined }
+    // The level it works at, as the server says it: the one chosen, or else the one of the model.
+    const offer = offerOf(this.#workspace, engine, model)
+    const effort = offer?.efforts?.includes(profile.effort ?? '') ? profile.effort : offer?.defaultEffort
+    const next: Agent = { ...known, id, name, role, engine, model, effort, shape, color, limitUsd, team: team.delegates ? team : undefined }
     this.#setWorkspace({ agents: known ? agents.map((agent) => (agent.id === id ? next : agent)) : [...agents, next] })
   }
 
@@ -1731,6 +1755,10 @@ export class DemoServer implements Connection {
     this.#background.keepPhoto(photo, color)
   }
 
+  faceAddress(): string {
+    return this.#faces.address
+  }
+
   photoAddress(): string {
     return this.#background.address
   }
@@ -1748,7 +1776,7 @@ export class DemoServer implements Connection {
 
   #setWorkspace(change: Partial<Workspace>): void {
     this.#workspace = { ...this.#workspace, ...change }
-    this.#emit({ type: 'workspace', workspace: this.#workspace })
+    this.#emit({ type: 'workspace', workspace: this.#faces.told(this.#workspace) })
   }
 
   #newId(): string {
@@ -1756,7 +1784,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'nobody', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources', 'sites', 'nearby', 'house', 'care', 'talk', 'booking', 'inside', 'contacts', 'meet', 'teams', 'guest', 'offers', 'learned', 'together', 'trouble', 'parts', 'form', 'tidy', 'remembered', 'quote', 'proof']
+const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'nobody', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources', 'sites', 'nearby', 'house', 'care', 'talk', 'booking', 'inside', 'contacts', 'meet', 'teams', 'guest', 'offers', 'learned', 'together', 'trouble', 'parts', 'form', 'tidy', 'remembered', 'quote', 'proof', 'store']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

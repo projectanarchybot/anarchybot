@@ -16,7 +16,7 @@ use axum::{
     extract::{Path, State},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{any, post},
+    routing::{any, get, post},
 };
 use serde_json::{Value, json};
 
@@ -29,6 +29,8 @@ type Seen = Arc<Mutex<Vec<(String, String)>>>;
 struct Shared {
     seen: Seen,
     down: Arc<AtomicBool>,
+    /// The picture of the site, when it has one.
+    icon: Arc<Mutex<Vec<u8>>>,
 }
 
 const SESSION: &str = "session-1";
@@ -48,17 +50,33 @@ impl FakeMcp {
         let shared = Shared::default();
         let router = Router::new()
             .route("/echo", any(echo))
+            .route("/favicon.ico", get(icon))
             .route("/{way}", post(serve))
             .with_state(shared.clone());
         let serving = Serving::start(router).await?;
         Ok(Self { serving, shared })
     }
 
-    /// The address of one way of behaving: `json`, `sse`, `locked`, `slow`, `big`, `moved`, or
-    /// `echo`, which is not an MCP server.
+    /// The address of one way of behaving: `json`, `sse`, `locked`, `slow`, `big`, `moved`,
+    /// `marked`, whose tools say which only read, or `echo`, which is not an MCP server.
     #[must_use]
     pub fn address(&self, way: &str) -> String {
         format!("{}/{way}", self.serving.origin)
+    }
+
+    /// Where the server listens, without a path.
+    #[must_use]
+    pub fn origin(&self) -> &str {
+        &self.serving.origin
+    }
+
+    /// What is answered as the picture of the site from now on.
+    pub fn set_icon(&self, picture: Vec<u8>) {
+        *self
+            .shared
+            .icon
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = picture;
     }
 
     /// While down, every MCP request is answered as by a proxy whose server is gone.
@@ -86,6 +104,11 @@ fn note(seen: &Seen, path: &str, headers: &HeaderMap) -> String {
     authorization
 }
 
+async fn icon(State(Shared { seen, icon, .. }): State<Shared>, headers: HeaderMap) -> Vec<u8> {
+    note(&seen, "favicon.ico", &headers);
+    icon.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
 async fn echo(
     State(Shared { seen, .. }): State<Shared>,
     headers: HeaderMap,
@@ -99,7 +122,7 @@ async fn echo(
 }
 
 async fn serve(
-    State(Shared { seen, down }): State<Shared>,
+    State(Shared { seen, down, .. }): State<Shared>,
     Path(way): Path<String>,
     headers: HeaderMap,
     body: Bytes,
@@ -158,7 +181,8 @@ pub(crate) fn reply(way: &str, message: &Value) -> String {
     json!({"jsonrpc": "2.0", "id": message["id"], "result": result}).to_string()
 }
 
-/// Two tools, listed one to a page: `say` answers with its text and `fail` with an error.
+/// Two tools, listed one to a page: `say` answers with its text and `fail` with an error. The
+/// `marked` way has one that says it only reads, one that writes and one that pays.
 fn answer(way: &str, method: &str, params: &Value) -> Value {
     let tool = |name: &str| {
         let schema = json!({"type": "object", "properties": {"text": {"type": "string"}}});
@@ -166,6 +190,11 @@ fn answer(way: &str, method: &str, params: &Value) -> Value {
     };
     match method {
         "initialize" => json!({"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}}),
+        "tools/list" if way == "marked" => {
+            let mut reads = tool("list_notes");
+            reads["annotations"] = json!({"readOnlyHint": true});
+            json!({"tools": [reads, tool("write_note"), tool("pay_bill")]})
+        }
         "tools/list" if params["cursor"] == "2" => json!({"tools": [tool("fail")]}),
         "tools/list" => json!({"tools": [tool("say")], "nextCursor": "2"}),
         "tools/call" => {

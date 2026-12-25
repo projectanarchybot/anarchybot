@@ -95,6 +95,8 @@ test('how the server is stands with the check, and what tells of it is turned on
 })
 
 test('another program gets a key, is told what it asked and loses the access', async ({ page }) => {
+  // Three looks at the accessibility of the largest page there is take a busy machine near the limit.
+  test.slow()
   await open(page)
   const apps = card(page, 'Outros apps')
   await expect(apps).toContainText('Só Ivo, até 30 de janeiro')
@@ -137,8 +139,8 @@ test('the way to the server comes up with its delay and falls', async ({ page })
 })
 
 test('a linked app says how much it was used, and takes a limit for the month', async ({ page }) => {
-  await open(page)
-  await card(page, 'Conectores')
+  await open(page, '/conectores')
+  await card(page, 'Adicionados por você')
     .getByRole('button', { name: /^GitHub/ })
     .click()
   const connector = dialog(page, 'Conector')

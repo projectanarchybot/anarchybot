@@ -65,8 +65,8 @@ export type Route =
   | { page: 'performance' }
   /** Every app, and which are in the bar. */
   | { page: 'apps' }
-  /** The bots, routines and flows made ready by us. */
-  | { page: 'prontos' }
+  /** The store: services, skills and the ready bots, routines and flows. Without a view, its front. */
+  | { page: 'prontos'; view?: StoreView }
   /** What was shared to the program, waiting to be told what to do with, over home. */
   | { page: 'share' }
   /** `group` is one screen on the phone, and the card to show on a wide one. */
@@ -106,6 +106,10 @@ export const LIMITS = '#/limites'
 export const CHATS = '#/conversas'
 export const APPS = '#/apps'
 export const READY = '#/prontos'
+/** The parts of the store, as each is written in its address. */
+const STORE_VIEWS = { services: 'servicos', bots: 'bots', skills: 'habilidades', routines: 'rotinas' } as const
+export type StoreView = keyof typeof STORE_VIEWS
+export const storeHref = (view?: StoreView): string => (view ? `${READY}/${STORE_VIEWS[view]}` : READY)
 export const PAGES = '#/paginas'
 export const TEAM = '#/equipe'
 export const teamHref = (conversationId: string): string => `${TEAM}/${encodeURIComponent(conversationId)}`
@@ -184,6 +188,9 @@ export function readRoute(hash: string): Route {
   if (hash === CHATS) return { page: 'chats' }
   if (hash === APPS) return { page: 'apps' }
   if (hash === READY) return { page: 'prontos' }
+  // What was the page of the connectors is in the store now.
+  const view = hash === settingsHref('conectores') ? 'services' : (Object.keys(STORE_VIEWS) as StoreView[]).find((one) => storeHref(one) === hash)
+  if (view) return { page: 'prontos', view }
   if (hash === MONEY) return { page: 'money' }
   if (hash === HEALTH) return { page: 'health' }
   const team = /^#\/equipe(?:\/([^/]+)(\/rendimento)?)?$/.exec(hash)

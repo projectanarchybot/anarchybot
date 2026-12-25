@@ -2,7 +2,7 @@
 
 use rusqlite::{Connection, params};
 
-use crate::{ConnectorId, Store, StoreError};
+use crate::{ConnectorId, PersonId, Store, StoreError};
 
 /// The month of a time in milliseconds, as `?N` says it.
 const MONTH: &str = "strftime('%Y-%m', ?2 / 1000, 'unixepoch')";
@@ -17,21 +17,25 @@ pub struct ConnectorUse {
 }
 
 impl Store {
-    /// Every linked app, by name, with how often it was used in the month of `at`.
+    /// Every linked app `person` sees, by name, with how often it was used in the month of `at`.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn connector_uses(&self, at: i64) -> Result<Vec<ConnectorUse>, StoreError> {
+    pub async fn connector_uses(
+        &self,
+        person: PersonId,
+        at: i64,
+    ) -> Result<Vec<ConnectorUse>, StoreError> {
         self.read(move |connection| {
-            // `?1` stays free for the id, so that the month is told the same way everywhere.
+            // The month is `?2` everywhere it is told.
             let sql = format!(
                 "SELECT c.id, c.name, ifnull(u.calls, 0), c.monthly_limit FROM connectors c
                     LEFT JOIN connector_uses u ON u.connector_id = c.id AND u.month = {MONTH}
-                WHERE ?1 IS NULL ORDER BY c.name, c.id"
+                WHERE c.owner IS NULL OR c.owner = ?1 ORDER BY c.name, c.id"
             );
             let mut query = connection.prepare_cached(&sql)?;
-            let uses = query.query_map(params![None::<i64>, at], |row| {
+            let uses = query.query_map(params![person, at], |row| {
                 Ok(ConnectorUse {
                     id: row.get(0)?,
                     name: row.get(1)?,

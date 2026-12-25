@@ -2,7 +2,7 @@
 // it.
 import { ALONE, choosable, COLORS, SHAPES } from './agents'
 import { t } from './page-texts'
-import type { Agent, Engine, Profile, Workspace } from './protocol'
+import type { Agent, Engine, ModelOffer, Profile, Workspace } from './protocol'
 import { engineName, engineNames } from './texts'
 
 /** Most of the time it is the same people again. */
@@ -52,21 +52,49 @@ function written(one: Profile): string {
   const { files, commands, web, connectors, skills } = one.tools
   const { delegates, calls, depth, fallback } = one.team
   return JSON.stringify([
-    [one.name, one.role, one.instructions, one.engine, one.model, one.folder, one.shape, one.color, one.autonomy, one.limitUsd, one.voice ?? 'eve'],
+    [one.name, one.role, one.instructions, one.engine, one.model, one.effort, one.folder, one.shape, one.color, one.autonomy, one.limitUsd, one.voice ?? 'eve'],
     [files, commands, web, connectors, skills],
     // The server keeps the list in its own order.
     [delegates, [...calls].sort(), depth, fallback],
   ])
 }
 
+/** The levels known here, from the least. One a tool added later goes after them, by its own name. */
+const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
+/** Ways of working above a level, never turned on by themselves, with the level each works at. */
+export const MODES: Record<string, string> = { ultracode: 'xhigh', ultra: 'max', persistent: 'max' }
+
+/** The levels and the ways of working a model offers, each set in the order it is shown. */
+export function effortsOf({ efforts = [] }: ModelOffer): { levels: string[]; modes: string[] } {
+  const rank = (level: string) => (LEVELS.includes(level) ? LEVELS.indexOf(level) : LEVELS.length)
+  return {
+    levels: efforts.filter((one) => !Object.hasOwn(MODES, one)).toSorted((a, b) => rank(a) - rank(b)),
+    modes: Object.keys(MODES).filter((mode) => efforts.includes(mode)),
+  }
+}
+
+export const effortName = (level: string): string => t.inside.efforts[level] ?? level
+
+/** What the tool says of a model, when it said. */
+export function offerOf(workspace: Pick<Workspace, 'models'> | undefined, engine: Engine, model: string): ModelOffer | undefined {
+  return engine === 'acp' ? undefined : workspace?.models.offers?.[engine].find((one) => one.id === model)
+}
+
 /** A model as the person knows it: one of a service is written with the service before it. */
-export const modelName = (model: string): string => model.replace(/^@[^:]+:/, '')
+export function modelName(model: string, workspace?: Pick<Workspace, 'models'>): string {
+  const { claude = [], codex = [] } = workspace?.models.offers ?? {}
+  // Those Claude calls by one word go by it; the others by the name their tool gives them.
+  const offer = codex.find((one) => one.id === model) ?? claude.find((one) => one.id === model && one.older)
+  return offer?.name ?? model.replace(/^@[^:]+:/, '')
+}
 
-/** What a bot answers with, as it is said: its model, or else the program. */
-export const answersWith = (agent: Pick<Agent, 'engine' | 'model'>, workspace?: Pick<Workspace, 'models'>): string =>
-  modelName(agent.model) || engineName(agent, workspace)
+/** What a bot answers with, as it is said: its model, or else the program, and how hard it works. */
+export function answersWith(agent: Pick<Agent, 'engine' | 'model' | 'effort'>, workspace?: Pick<Workspace, 'models'>): string {
+  const model = modelName(agent.model, workspace) || engineName(agent, workspace)
+  return agent.effort ? `${model}, ${effortName(agent.effort).toLowerCase()}` : model
+}
 
-export type ModelGroup = { id: string; name: string; own: boolean; options: { engine: Engine; model: string; label: string }[] }
+export type ModelGroup = { id: string; name: string; own: boolean; options: { engine: Engine; model: string; label: string; older?: boolean }[] }
 
 /** Every model a bot may be given, by program, service of models and other tool. */
 export function modelGroups({ models }: Workspace): ModelGroup[] {
@@ -76,7 +104,10 @@ export function modelGroups({ models }: Workspace): ModelGroup[] {
       id: engine,
       name: engineNames[engine],
       own: true,
-      options: models[engine].map((one) => ({ engine, model: one, label: one })),
+      // Until the tool says what it has, the names it is known to take.
+      options: models.offers?.[engine].length
+        ? models.offers[engine].map(({ id, name, older }) => ({ engine, model: id, label: name, older }))
+        : models[engine].map((one) => ({ engine, model: one, label: one })),
     })),
     ...(models.providers ?? []).map(({ id, name, models: all }) => ({ id, name, own: false, options: named('codex', id, all) })),
     ...(models.tools ?? []).map(({ id, name, models: all }) => ({

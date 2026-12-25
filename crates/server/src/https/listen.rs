@@ -35,6 +35,7 @@ use tokio_rustls::{LazyConfigAcceptor, rustls::server::Acceptor, server::TlsStre
 use tokio_util::sync::CancellationToken;
 
 use super::{Certificates, Https, certificate::PROVING};
+use crate::listeners::listen;
 
 /// For the greeting of TLS, from the first byte to the last.
 const GREETING: Duration = Duration::from_secs(10);
@@ -62,10 +63,9 @@ pub(crate) struct Ports {
 /// # Errors
 ///
 /// Fails when the port of HTTPS cannot be taken.
-pub(crate) async fn bind(https: &Https) -> io::Result<Ports> {
-    let encrypted = everywhere(https.port).await?;
+pub(crate) fn bind(https: &Https) -> io::Result<Ports> {
+    let encrypted = everywhere(https.port)?;
     let plain = everywhere(https.plain_port)
-        .await
         .inspect_err(|error| {
             tracing::warn!(%error, port = https.plain_port, "nothing sends to HTTPS from this port");
         })
@@ -78,14 +78,14 @@ pub(crate) async fn bind(https: &Https) -> io::Result<Ports> {
 }
 
 /// Every address of this computer, of both families.
-pub(crate) async fn everywhere(port: u16) -> io::Result<Vec<TcpListener>> {
-    let six = TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).await;
+pub(crate) fn everywhere(port: u16) -> io::Result<Vec<TcpListener>> {
+    let six = listen((Ipv6Addr::UNSPECIFIED, port).into());
     // A free port asked for has to be the same in both.
     let port = match &six {
         Ok(listener) => listener.local_addr()?.port(),
         Err(_) => port,
     };
-    let four = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await;
+    let four = listen((Ipv4Addr::UNSPECIFIED, port).into());
     match (six, four) {
         (Ok(six), Ok(four)) => Ok(vec![six, four]),
         (Ok(six), Err(error)) if V6_TAKES_V4 && error.kind() == ErrorKind::AddrInUse => {

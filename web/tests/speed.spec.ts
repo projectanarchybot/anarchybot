@@ -153,6 +153,39 @@ test('changes conversation without a wait', async ({ page }) => {
   expect(median(times)).toBeLessThan(target)
 })
 
+test('the store opens with all its services, and searches at each letter, without a wait', async ({ page }) => {
+  await page.goto('/?scene=still#/prontos/servicos')
+  const search = page.getByRole('searchbox', { name: 'Buscar na loja' })
+  await expect(search).toBeVisible()
+  const times: number[] = []
+  // Its file came above: what is timed is putting it on the screen again.
+  for (let i = 0; i < 9; i++) {
+    times.push(
+      await page.evaluate(async () => {
+        const next = () => new Promise((done) => setTimeout(done))
+        const shown = () => document.querySelectorAll('main li button').length > 100
+        location.hash = '#/conversas'
+        while (shown()) await next()
+        const start = performance.now()
+        location.hash = '#/prontos/servicos'
+        while (!shown()) await next()
+        await new Promise(requestAnimationFrame)
+        await next()
+        return performance.now() - start
+      }),
+    )
+  }
+  await watchTyping(page)
+  await search.pressSequentially('pagamento', { delay: 60 })
+  const typed = await typingOf(page)
+  const pace = await paceOf(page)
+  // Twice what a change of conversation may take.
+  const target = 2 * switchTarget(pace)
+  console.log(`store: opens in median ${median(times).toFixed(1)} ms (${show(times)}), at most ${target.toFixed(1)} ms; searching, median ${median(typed).toFixed(1)} ms a letter (${show(typed)})`)
+  expect(median(times)).toBeLessThan(target)
+  expect(median(typed)).toBeLessThan(SWITCH_MS)
+})
+
 test('text arriving never holds the page', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
   await expect(page.locator('article').first()).toBeVisible()
@@ -252,7 +285,8 @@ test('the shadows of sixty bots cost little while typing', async ({ page, browse
   const more = Array.from({ length: 58 }, (_, n) => ({ ...workspace.agents[0]!, id: `bot${n}`, name: `Bot ${n}` }))
   await server.welcome({ ...workspace, agents: [...workspace.agents, ...more] })
   await showCart(server, page)
-  await expect(page.locator('.aura')).toHaveCount(60)
+  // And the wave behind the person at the foot of the menu.
+  await expect(page.locator('.aura')).toHaveCount(61)
 
   // Every process of the browser, for what turns is put together away from the page's own thread.
   const inspector = await browser.newBrowserCDPSession()
@@ -292,6 +326,35 @@ test('the shadows of sixty bots cost little while typing', async ({ page, browse
     )
   }
   expect(median(withThem.map((one) => one.key))).toBeLessThan(SWITCH_MS)
+})
+
+/** What the wave behind the person costs on a screen where nothing else happens. */
+test('the wave behind the person costs little on a still screen', async ({ page, browser }) => {
+  const server = await Server.on(page)
+  await page.goto('/#/conversas')
+  await server.welcome(workspace)
+  await expect(page.locator('footer .aura')).toHaveCount(1)
+  const inspector = await browser.newBrowserCDPSession()
+  const processor = async () =>
+    (await inspector.send('SystemInfo.getProcessInfo')).processInfo.reduce((sum, one) => sum + one.cpuTime, 0) * 1000
+  const spent = async (hidden: boolean) => {
+    await page.evaluate((rules) => {
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(rules)
+      document.adoptedStyleSheets = [sheet]
+    }, hidden ? 'footer .aura { display: none }' : '')
+    await painted(page)
+    const before = await processor()
+    await page.waitForTimeout(2000)
+    return (await processor()) - before
+  }
+  const without: number[] = []
+  const withIt: number[] = []
+  for (let run = 0; run < 3; run++) {
+    without.push(await spent(true))
+    withIt.push(await spent(false))
+  }
+  console.log(`wave of the person, 2 s still: ${median(without).toFixed(0)} ms of processor without it, ${median(withIt).toFixed(0)} ms with it`)
 })
 
 /** From the first screen being ready to the whole of it seen, and the frames of the way. */

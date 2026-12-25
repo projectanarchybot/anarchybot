@@ -79,6 +79,9 @@ json_columns!(When, Check, Watch, WatchState, News, MadeFile);
 pub struct RoutineModel {
     pub engine: Engine,
     pub model: String,
+    /// How hard it thinks in these runs. Absent: that of the model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
 }
 
 /// What a routine does besides running at its times.
@@ -693,8 +696,9 @@ fn fire_together(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fire
             conversation_id, ..
         } = &one
         {
-            // Those of another model are not answered in the same call.
-            let sql = "SELECT r.project_id, r.person_id, t.id, r.model_engine, r.model
+            // Those of another model, or level, are not answered in the same call.
+            let sql = "SELECT r.project_id, r.person_id, t.id, r.model_engine, r.model,
+                    r.model_effort
                 FROM routines r
                 JOIN turns t ON t.conversation_id = ?2 AND t.state = 'queued' WHERE r.id = ?1";
             let (key, turn) = connection.prepare_cached(sql)?.query_row(
@@ -704,7 +708,9 @@ fn fire_together(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fire
                     let owner: PersonId = row.get(1)?;
                     let engine: Option<String> = row.get(3)?;
                     let model: Option<String> = row.get(4)?;
-                    Ok(((project, owner, engine, model), row.get::<_, i64>(2)?))
+                    let effort: Option<String> = row.get(5)?;
+                    let key = (project, owner, engine, model, effort);
+                    Ok((key, row.get::<_, i64>(2)?))
                 },
             )?;
             let lead = *leads.entry(key).or_insert(turn);
@@ -875,7 +881,7 @@ fn select(
     let sql = format!(
         "SELECT id, name, agent_id, task, enabled, schedule, zone, place, project_id,
             conversation_id, next_at, off_reason, flow_id, ends_on, only_news, check_first,
-            check_seen, watch, ring, model_engine, model, max_minutes
+            check_seen, watch, ring, model_engine, model, max_minutes, model_effort
         FROM routines WHERE {filter}"
     );
     connection
@@ -907,7 +913,7 @@ fn select(
                         check: row.get(15)?,
                         watch,
                         ring: row.get(18)?,
-                        model: model_of_routine(row.get(19)?, row.get(20)?),
+                        model: model_of_routine(row.get(19)?, row.get(20)?, row.get(22)?),
                         max_minutes: row.get(21)?,
                     },
                 },
@@ -1018,10 +1024,16 @@ pub(crate) fn sealed_address(
         .optional()
 }
 
-fn model_of_routine(engine: Option<Engine>, model: Option<String>) -> Option<RoutineModel> {
-    engine
-        .zip(model)
-        .map(|(engine, model)| RoutineModel { engine, model })
+fn model_of_routine(
+    engine: Option<Engine>,
+    model: Option<String>,
+    effort: Option<String>,
+) -> Option<RoutineModel> {
+    engine.zip(model).map(|(engine, model)| RoutineModel {
+        engine,
+        model,
+        effort,
+    })
 }
 
 /// The model the routine that sent the latest message of a person has of its own, when what
@@ -1032,7 +1044,7 @@ pub(crate) fn model_of_run(
     latest: i64,
     agent_id: &AgentId,
 ) -> rusqlite::Result<Option<RoutineModel>> {
-    let sql = "SELECT o.model_engine, o.model FROM messages m
+    let sql = "SELECT o.model_engine, o.model, o.model_effort FROM messages m
         JOIN routine_runs r ON r.message = m.seq AND r.agent_id = ?3
         JOIN routines o ON o.id = r.routine_id
         WHERE m.seq = (SELECT max(seq) FROM messages
@@ -1041,7 +1053,7 @@ pub(crate) fn model_of_run(
     let found = connection
         .prepare_cached(sql)?
         .query_row(params![conversation_id, latest, agent_id], |row| {
-            Ok(model_of_routine(row.get(0)?, row.get(1)?))
+            Ok(model_of_routine(row.get(0)?, row.get(1)?, row.get(2)?))
         })
         .optional()?;
     Ok(found.flatten())
@@ -1098,16 +1110,17 @@ pub(crate) fn write_routine(
     // Saved by the person, it starts over: no failures counted, and not paused.
     let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
             schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,
-            only_news, check_first, watch, owner, ring, model_engine, model, max_minutes)
+            only_news, check_first, watch, owner, ring, model_engine, model, max_minutes,
+            model_effort)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-            ?17, ?18, ?19, ?20, ?21, ?22)
+            ?17, ?18, ?19, ?20, ?21, ?22, ?23)
         ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
                 person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
             off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
             flow_id = ?12, ends_on = ?14, only_news = ?15, failures = 0, rested = 0,
             check_seen = iif(check_first IS ?16 AND watch IS ?17, check_seen, NULL),
             check_first = ?16, watch = ?17, ring = ?19, model_engine = ?20, model = ?21,
-            max_minutes = ?22";
+            max_minutes = ?22, model_effort = ?23";
     connection.execute(
         sql,
         params![
@@ -1132,7 +1145,11 @@ pub(crate) fn write_routine(
             plan.rules.ring,
             plan.rules.model.as_ref().map(|one| one.engine),
             plan.rules.model.as_ref().map(|one| &one.model),
-            plan.rules.max_minutes
+            plan.rules.max_minutes,
+            plan.rules
+                .model
+                .as_ref()
+                .and_then(|one| one.effort.as_ref())
         ],
     )?;
     // Whoever saves a routine is there: nothing is left to be answered.

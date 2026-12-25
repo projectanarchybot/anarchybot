@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { SCENES, type BackgroundWay, type Doing, type Scene, type Workspace } from '../src/lib/protocol'
 import { botList, contacts, folded, groupList, itemOf, lineOf, moreOf, openMore, unfolded } from './arranged'
 import { pictureFillsRoom } from './browserPicture'
-import { changeBackground } from './chooser'
+import { changeBackground, givePhoto } from './chooser'
 import { askApart, nameButton, openModels, openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
 import { givenAsDrawn, imitatedPanel } from './extensionPanel'
@@ -285,10 +285,10 @@ const opening = (button: string | RegExp) => async (page: Page) => {
 
 /** A service only looked at, as far as `seen` shows: chosen, and with its key when one is given. */
 const looking = (seen: string, service?: RegExp, key?: string) => async (page: Page) => {
-  await press(page, 'Novo conector')
+  await press(page, 'Adicionar o seu')
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('radio', { name: 'Só consultar' }).check()
-  if (service) await press(page, service)
+  if (service) await dialog.getByRole('button', { name: service }).click()
   if (key) {
     await dialog.getByLabel('Chave', { exact: true }).fill(key)
     await press(page, 'Salvar')
@@ -301,7 +301,7 @@ const readyPut = async (page: Page) => {
   await press(page, 'Pôr Estudo')
   await press(page, 'Aceitar')
   await expect(page.getByRole('textbox', { name: 'Nome' })).toBeAttached()
-  await page.evaluate(() => (location.hash = '#/prontos'))
+  await page.evaluate(() => (location.hash = '#/prontos/bots'))
   await expect(page.getByText('Você já tem')).toBeVisible()
 }
 
@@ -1463,11 +1463,26 @@ const screens: Screen[] = [
   ].map((screen): Screen => ({ ...screen, setup: limitsDay })),
   { name: 'apps', path: '/?scene=still#/apps' },
   // As the drawing has it, with one of them already put.
-  { name: 'prontos', path: '/?scene=still#/prontos', prepare: readyPut },
-  { name: 'tablet-prontos', path: '/?scene=still#/prontos', size: tablet, prepare: readyPut },
-  { name: 'celular-prontos', path: '/?scene=still#/prontos', size: phone, prepare: readyPut },
-  { name: 'pronto-bot', path: '/?scene=still#/prontos', prepare: opening('Pôr Viagens') },
-  { name: 'celular-pronto-fluxo', path: '/?scene=still#/prontos', size: phone, prepare: opening('Pôr Responder clientes') },
+  { name: 'prontos', path: '/?scene=still#/prontos/bots', prepare: readyPut },
+  { name: 'tablet-prontos', path: '/?scene=still#/prontos/bots', size: tablet, prepare: readyPut },
+  { name: 'celular-prontos', path: '/?scene=still#/prontos/bots', size: phone, prepare: readyPut },
+  { name: 'pronto-bot', path: '/?scene=still#/prontos/bots', prepare: opening('Pôr Viagens') },
+  { name: 'celular-pronto-fluxo', path: '/?scene=still#/prontos/rotinas', size: phone, prepare: opening('Pôr Responder clientes') },
+  // The store as its drawings have it: the front, the whole list and the page of a service in each state.
+  ...[
+    { name: 'loja', path: '', prepare: (page: Page) => expect(page.getByRole('region', { name: 'Destaque da semana' }).getByRole('heading')).toBeVisible() },
+    { name: 'loja-servicos', path: '/servicos', prepare: appears('heading', 'Tarefas e notas') },
+    { name: 'loja-antes', path: '/servicos', prepare: opening(/^Canva/) },
+    { name: 'loja-ligado', path: '/servicos', prepare: opening(/^Mercado Pago/) },
+    { name: 'loja-encerrado', path: '/servicos', prepare: opening(/^Todoist/) },
+    { name: 'loja-adicionar', path: '/servicos', prepare: opening('Adicionar o seu') },
+  ].flatMap(({ name, path, prepare }): Screen[] => {
+    const shot = { path: `/?scene=store#/prontos${path}`, prepare, setup: atDrawingHour }
+    return [
+      { ...shot, name },
+      { ...shot, name: `celular-${name}`, size: phone },
+    ]
+  }),
   { name: 'tablet-apps', path: '/?scene=still#/apps', size: tablet },
   { name: 'celular-apps', path: '/?scene=still#/apps', size: phone },
   { name: 'celular-conversas', path: '/?scene=still#/conversas', size: phone },
@@ -1475,7 +1490,7 @@ const screens: Screen[] = [
   { name: 'config-servico', path: '/?scene=still#/configuracoes', prepare: opening('Novo serviço') },
   { name: 'limites', path: '/?scene=limits#/conversas' },
   { name: 'celular-limites', path: '/?scene=limits#/conversa/pix', size: phone },
-  { name: 'config-conector', path: '/?scene=still#/configuracoes', prepare: opening('Novo conector') },
+  { name: 'config-conector', path: '/?scene=still#/configuracoes/conectores', prepare: opening('Adicionar o seu') },
   ...[
     { name: 'config-entrar', size: undefined },
     { name: 'tablet-config-entrar', size: tablet },
@@ -1490,7 +1505,7 @@ const screens: Screen[] = [
     { name: 'celular-consulta-parte', size: phone, prepare: looking('3 de 4 funcionam', /^Hostinger/, 'chave-parcial') },
     { name: 'consulta-outro', size: undefined, prepare: looking('O que ler', /^Outro serviço/) },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/conectores' })),
-  { name: 'config-conector-conta', path: '/?scene=still#/configuracoes', prepare: opening(/^GitHub/) },
+  { name: 'config-conector-conta', path: '/?scene=still#/configuracoes/conectores', prepare: opening(/^GitHub/) },
   { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },
   { name: 'config-limite', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
   ...[
@@ -1665,6 +1680,13 @@ const modelChanged = async (page: Page) => {
   await page.keyboard.press('Escape')
   await expect(page.getByText('Nina agora usa')).toBeVisible()
 }
+const modelModes = async (page: Page) => {
+  await modelList(page)
+  await page.getByRole('radio', { name: 'Codex' }).check()
+  await page.getByRole('radio', { name: /^GPT-5.6 Sol/ }).check()
+  await page.getByRole('switch', { name: /^Ultra/ }).check()
+  await expect(page.getByRole('radio', { name: 'Máximo' })).toBeChecked()
+}
 const plusMenu = async (page: Page) => {
   await press(page, 'Anexar arquivo')
   await expect(page.getByRole('button', { name: /^Espaço da conversa/ })).toBeVisible()
@@ -1691,6 +1713,7 @@ screens.push(
     { name: 'conversa-assuntos', path: 'conversa/dentista', prepare: nameMenu },
     { name: 'conversa-modelo', path: 'conversa/dentista', prepare: modelList },
     { name: 'conversa-modelo-depois', path: 'conversa/dentista', prepare: modelChanged },
+    { name: 'conversa-modelo-modos', path: 'conversa/dentista', prepare: modelModes },
     { name: 'conversa-mais', path: 'conversa/dentista', prepare: plusMenu },
     { name: 'conversa-usar', path: 'conversa/dentista', prepare: inPlus('Usar habilidade ou app') },
     { name: 'conversa-espaco', path: 'conversa/dentista', prepare: inPlus(/^Espaço da conversa/) },
@@ -1859,6 +1882,46 @@ screens.push(
   { name: 'equipe-convidado', path: '/?scene=guest', setup: atDrawingHour },
   { name: 'celular-equipe-convidado', size: phone, path: '/?scene=guest', setup: atDrawingHour },
   { name: 'equipe-ligar', path: '/?scene=teams#/conversa/faculdade', setup: atDrawingHour, prepare: linkingSystem },
+)
+
+/** The card "Você" and its window, with a name, a photo and the colour, on a wide screen and a phone. */
+const youSaid = async (page: Page) => {
+  await page.getByRole('region', { name: 'Você' }).getByRole('button', { name: 'Dizer' }).click()
+  const window = page.getByRole('dialog', { name: 'Você' })
+  await window.getByRole('textbox', { name: 'Seu nome' }).fill('Marina')
+  await window.getByRole('textbox', { name: 'Como os bots chamam você' }).fill('Má')
+}
+const youEmptyWindow = async (page: Page) => {
+  await youSaid(page)
+  await page.getByRole('radio', { name: 'Violeta' }).check()
+}
+const youAdjusting = async (page: Page) => {
+  await youSaid(page)
+  await givePhoto(page, 'someone')
+  await expect(page.getByRole('dialog', { name: 'Ajustar foto' })).toBeVisible()
+}
+const youWithPhoto = async (page: Page) => {
+  await youAdjusting(page)
+  await page.getByRole('button', { name: 'Usar foto' }).click()
+  await expect(page.getByRole('dialog', { name: 'Você' }).getByRole('button', { name: 'Trocar foto' })).toBeVisible()
+}
+const youSaved = async (page: Page) => {
+  await youWithPhoto(page)
+  await page.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.getByRole('region', { name: 'Você' }).locator('img')).toBeVisible()
+}
+screens.push(
+  ...[
+    { name: '', size: undefined },
+    { name: 'celular-', size: phone },
+  ].flatMap(({ name, size }): Screen[] =>
+    Object.entries({ cor: youEmptyWindow, ajustar: youAdjusting, foto: youWithPhoto, cartao: youSaved }).map(([state, prepare]) => ({
+      name: `${name}voce-${state}`,
+      size,
+      path: '/?scene=still#/configuracoes',
+      prepare,
+    })),
+  ),
 )
 
 for (const theme of ['light', 'dark'] as const) {

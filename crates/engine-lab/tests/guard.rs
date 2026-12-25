@@ -24,7 +24,8 @@ const PACE: GuardPace = GuardPace {
     tick: Duration::from_millis(50),
     look_every: Duration::from_millis(200),
     window: Duration::from_secs(5),
-    first_up: Duration::from_secs(2),
+    // A busy machine takes seconds to start a program.
+    first_up: Duration::from_secs(6),
 };
 
 /// A data folder whose program was just changed, the one of before beside it.

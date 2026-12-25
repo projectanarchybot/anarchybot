@@ -458,6 +458,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::PutConnector { .. }
         | Command::TestConnector { .. }
         | Command::ReadyServices
+        // Whose an account is, and which bots they use, is asked where it is done.
+        | Command::LinkService { .. }
+        | Command::SetServiceLevels { .. }
+        | Command::UnlinkService { .. }
         | Command::PutEvent { .. }
         | Command::PutMailDraft { .. }
         | Command::PutProvider { .. }
@@ -560,6 +564,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::StartMenu { .. }
         | Command::SetBackground(_)
         | Command::RemoveBackgroundPhoto
+        | Command::SetMe { .. }
         | Command::StopAssembly
         | Command::StopAwaitingMail { .. }
         | Command::StopInstalling
@@ -815,6 +820,9 @@ mod tests {
         "removeConnector",
         "signIn",
         "signOut",
+        // Whose the account is, is asked by the core.
+        "setServiceLevels",
+        "unlinkService",
         "removeSecret",
         "resizeTerminal",
         "closeTerminal",

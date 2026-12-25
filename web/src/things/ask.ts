@@ -8,9 +8,12 @@ export const helperOf = (app: App) => {
   return bots.find((one) => one.id === app.assistantId) ?? bots[0]
 }
 
-/** Opens a new conversation with them, the request written and waiting for the person to send it. */
-export function askHelper(app: App, request: string): void {
+/**
+ * Opens a new conversation with them, or with the bot `botId`, the request written and waiting for
+ * the person to send it.
+ */
+export function askHelper(app: App, request: string, botId?: string): void {
   app.newRequest = request
-  const helper = helperOf(app)
+  const helper = choosable(app.workspace?.agents ?? []).find((one) => one.id === botId) ?? helperOf(app)
   location.hash = helper ? newConversationHref(helper.id) : NEW_CONVERSATION
 }

@@ -1,6 +1,6 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
-use anarchy_core::{AppTool, BotDefaults, Pace, Retiring, SendCopies, Way, now};
+use anarchy_core::{AppTool, BotDefaults, Models, Offers, Pace, Retiring, SendCopies, Way, now};
 
 use crate::updating::{Busy, Problem, WentBack, WhatChanged};
 use crate::usage_map::MapState;
@@ -18,20 +18,20 @@ use anarchy_store::{
     ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation,
     AutomationId, AutomationPlan, Background, BackgroundChoice, Batch, BatchId, BotLimits,
     BotUsers, BrowserId, BrowserProfile, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
-    ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, ExampleId, Fact,
+    ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, ExampleId, Face, Fact,
     FactSubject, FileList, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FlowVersion,
-    FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item,
-    ItemChange, ItemId, KeptServer, KindCount, Language, Linked, ListChange, LivePage, LivePageId,
-    LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId, MarkedPlace, Meeting,
-    MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message, MessageId, Mode,
-    ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
-    NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId, PageVersion,
-    PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId, Profile,
-    ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine,
-    RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, Shape, Share, ShelfChange,
-    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile, SkillFinding,
-    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team, Teamwork,
-    TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
+    FolderId, FormPlan, Former, Found, Group, GroupId, Handoff, Home, InitialColor, InvitationId,
+    Item, ItemChange, ItemId, KeptServer, KindCount, Language, Linked, ListChange, LivePage,
+    LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
+    MarkedPlace, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Mend, Message,
+    MessageId, Mode, ModelChange, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, Often, OnFail, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, Period, PersonId, PersonName, Persona, PersonalData, Picked, PlaceId,
+    Profile, ProfileId, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId,
+    Routine, RoutineId, RoutinePlan, Rule, RunBack, RunEntry, SecretId, ServiceLevel, Shape, Share,
+    ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillExample, SkillFile,
+    SkillFinding, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Tally, Team,
+    Teamwork, TidyEvery, Trip, Trust, UsesBot, Verdict, Wait, WaitId, Watched,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -571,6 +571,22 @@ pub(crate) enum Command {
     RemoveConnector {
         id: ConnectorId,
     },
+    /// Links the account of a service of the store, or signs in again to one linked.
+    LinkService {
+        service: String,
+        /// The house's, and not the asker's own.
+        #[serde(default)]
+        house: bool,
+    },
+    /// What some bots may do with a linked app.
+    SetServiceLevels {
+        id: ConnectorId,
+        levels: Vec<BotLevel>,
+    },
+    /// Takes a linked app away, and its sign-in with it.
+    UnlinkService {
+        id: ConnectorId,
+    },
     /// Begins to sign in to a connector. `client` is typed when the server registers nobody.
     SignIn {
         id: ConnectorId,
@@ -849,6 +865,19 @@ pub(crate) enum Command {
     /// How whoever asks wants the background of their menu.
     SetBackground(BackgroundChoice),
     RemoveBackgroundPhoto,
+    /// What whoever asks writes about themselves, all at once.
+    SetMe {
+        name: String,
+        /// What their bots call them. Empty for the name.
+        calls_me: String,
+        /// The colour of their initial. Absent keeps none chosen.
+        color: Option<InitialColor>,
+        /// A new photo, in base64.
+        photo: Option<String>,
+        /// Takes the photo away.
+        #[serde(default)]
+        drop_photo: bool,
+    },
     /// The menu a browser already had, taken when whoever asks has none here.
     StartMenu {
         keys: Vec<String>,
@@ -1854,6 +1883,7 @@ pub(crate) enum Payload {
     Preview(PreviewPorts),
     PreviewUrl(String),
     SignIn(SignInNext),
+    Linked(LinkedNext),
     Service(ServiceReport),
     Tried(Vec<TriedRead>),
     ReadyServices(&'static [ReadyService]),
@@ -2291,6 +2321,45 @@ pub(crate) struct ConnectorInfo {
     /// Of a service that is only looked at: how its key goes and what may be read. Never the key.
     #[serde(rename = "byKey", skip_serializing_if = "Option::is_none")]
     pub(crate) by_key: Option<ByKey>,
+    /// Its key in the list of the store, when it came from there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) service: Option<String>,
+    /// The asker's own account, not the house's.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) mine: bool,
+    /// Has a picture of its site to show.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) icon: bool,
+    /// The bots that use it, of those the asker sees.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) bots: Vec<BotLevel>,
+}
+
+/// What a bot may do with a linked app.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BotLevel {
+    pub(crate) agent_id: AgentId,
+    /// Always told. In a change, without it the app is taken from the bot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) level: Option<ServiceLevel>,
+}
+
+/// What linking a service came to.
+#[derive(Debug, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub(crate) enum LinkedNext {
+    Ready {
+        id: ConnectorId,
+    },
+    /// Follows `path`, of this server, which leads to `host`.
+    Visit {
+        id: ConnectorId,
+        path: String,
+        host: String,
+    },
+    /// The service only takes programs it knows.
+    Unwelcome,
 }
 
 #[derive(Debug, Serialize)]
@@ -2407,6 +2476,8 @@ pub(crate) struct Workspace<'a> {
     /// only the owner ever entered.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) people: &'a [PersonName],
+    /// How each one who is in is drawn. A guest has names alone.
+    pub(crate) faces: &'a [Face],
     /// Another one means the things are to be asked for again.
     #[serde(rename = "itemsRev", skip_serializing_if = "is_zero")]
     pub(crate) items_rev: u32,
@@ -2479,8 +2550,11 @@ pub(crate) struct ProjectListing {
 /// The models that can be chosen for an agent.
 #[derive(Debug, Serialize)]
 pub(crate) struct Choices<'a> {
-    pub(crate) claude: &'a [&'a str],
+    pub(crate) claude: &'a [String],
     pub(crate) codex: &'a [String],
+    /// What the tools told of each model, the older ones too. Absent before they did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) offers: Option<&'a Offers>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) providers: &'a [ProviderModels],
     /// The other tools that can answer.
@@ -2536,6 +2610,9 @@ pub(crate) struct Member<'a> {
     /// Only for one that asks others.
     #[serde(skip_serializing_if = "Option::is_none")]
     team: Option<&'a Teamwork>,
+    /// How hard it thinks, where its model takes levels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effort: Option<String>,
 }
 
 impl<'a> Member<'a> {
@@ -2560,6 +2637,7 @@ impl<'a> Member<'a> {
             spent_estimated: false,
             limit_usd: None,
             team: None,
+            effort: None,
         }
     }
 
@@ -2568,6 +2646,7 @@ impl<'a> Member<'a> {
         free_since: Option<i64>,
         spent: Option<&AgentSpending>,
         limits: &BotLimits,
+        models: &Models,
     ) -> Self {
         let profile = &agent.profile;
         let unused = limits.unused.contains(&agent.id);
@@ -2590,6 +2669,7 @@ impl<'a> Member<'a> {
             spent_estimated: spent.is_some_and(|spent| spent.estimated),
             limit_usd: profile.limit_usd,
             team: profile.team.delegates.then_some(&profile.team),
+            effort: models.level_of(profile.engine, &profile.model, profile.effort.as_deref()),
         }
     }
 }

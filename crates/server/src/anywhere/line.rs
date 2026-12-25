@@ -65,7 +65,7 @@ impl Drop for Served {
 }
 
 impl Served {
-    async fn start(app: &Arc<App>, service: &Service, name: String) -> Result<Self> {
+    fn start(app: &Arc<App>, service: &Service, name: String) -> Result<Self> {
         let stop = app.stop.child_token();
         let mut https = Https::new(&name, None)?;
         https.certificate = CertificateSource::Authority {
@@ -81,7 +81,6 @@ impl Served {
         let visitors = Visitors::new(router, Arc::clone(&certificates), stop.clone());
         // Another program may have the port: then all come by the bridge.
         let listeners = https::everywhere(service.port)
-            .await
             .inspect_err(|error| tracing::info!(%error, "nobody comes straight to this computer"))
             .unwrap_or_default();
         let direct = !listeners.is_empty();
@@ -109,7 +108,7 @@ impl Served {
 }
 
 /// Serves the name of the account, and stops serving one no longer ours.
-async fn follow(app: &Arc<App>, service: &Service, served: &mut Option<Served>) {
+fn follow(app: &Arc<App>, service: &Service, served: &mut Option<Served>) {
     let name = app.anywhere.name();
     if served.as_ref().map(|served| &served.name) == name.as_ref() {
         return;
@@ -117,7 +116,7 @@ async fn follow(app: &Arc<App>, service: &Service, served: &mut Option<Served>) 
     *served = None;
     app.access.set_account(None);
     if let Some(name) = name {
-        match Served::start(app, service, name).await {
+        match Served::start(app, service, name) {
             Ok(started) => *served = Some(started),
             Err(error) => tracing::warn!(error = %format!("{error:#}"), "the name is not served"),
         }
@@ -132,7 +131,7 @@ pub(crate) async fn run(app: Arc<App>, stop: CancellationToken) {
     let mut served = None;
     let mut failed = 0;
     while !stop.is_cancelled() {
-        follow(&app, service, &mut served).await;
+        follow(&app, service, &mut served);
         if !app.anywhere.wanted() {
             stop.run_until_cancelled(app.anywhere.asked.notified())
                 .await;
@@ -240,12 +239,12 @@ async fn keep(
             ended = &mut driving => {
                 // What it said before closing counts.
                 while let Ok(event) = events.try_recv() {
-                    talk.hear(event, served).await?;
+                    talk.hear(event, served)?;
                 }
                 return ended.context("the line fell");
             }
-            Some(event) = events.recv() => talk.hear(event, served).await?,
-            () = app.anywhere.asked.notified() => talk.pay(served).await,
+            Some(event) = events.recv() => talk.hear(event, served)?,
+            () = app.anywhere.asked.notified() => talk.pay(served),
             _ = look.tick() => talk.look(served),
             () = &mut first, if !talk.answered => bail!("the bridge did not answer"),
             () = stop.cancelled() => false,
@@ -273,7 +272,7 @@ struct Talk<'a> {
 }
 
 impl Talk<'_> {
-    async fn hear(&mut self, event: Event, served: &mut Option<Served>) -> Result<bool> {
+    fn hear(&mut self, event: Event, served: &mut Option<Served>) -> Result<bool> {
         let anywhere = &self.app.anywhere;
         match event {
             Event::Said(Message::Welcome {
@@ -299,14 +298,14 @@ impl Talk<'_> {
             }
         }
         self.answered = true;
-        let wanted = self.pay(served).await;
+        let wanted = self.pay(served);
         changed(self.app);
         Ok(wanted)
     }
 
     /// Says what the home has yet to say, once the bridge said who it is.
-    async fn pay(&mut self, served: &mut Option<Served>) -> bool {
-        follow(self.app, self.service, served).await;
+    fn pay(&mut self, served: &mut Option<Served>) -> bool {
+        follow(self.app, self.service, served);
         if !self.answered {
             return true;
         }

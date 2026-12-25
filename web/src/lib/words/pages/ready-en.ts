@@ -1,8 +1,6 @@
 import type { ReadyWords } from '../../../ready/words'
 
 const words: ReadyWords = {
-  note: 'Made by us. Everything arrives off and you change what you want.',
-  search: 'Search',
   subjectsLabel: 'Subject',
   subjects: { all: 'All', home: 'Home', money: 'Money', study: 'Study', work: 'Work', health: 'Health' },
   bots: 'Bots',

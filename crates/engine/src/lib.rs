@@ -12,6 +12,7 @@ mod error;
 mod event;
 mod lines;
 mod mcp;
+mod offer;
 mod offered;
 mod pool;
 mod process;
@@ -27,6 +28,7 @@ pub use event::{
     TurnStatus,
 };
 pub use mcp::{answer as answer_as_tools, result as tool_result};
+pub use offer::ModelOffer;
 pub use offered::{OfferedTool, ToolReply, text_property, tool_use};
 pub use pool::{ClaudePool, PoolLimits};
 pub use process::{Launch, StderrTail};

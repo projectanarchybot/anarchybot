@@ -1,5 +1,8 @@
 mod access;
 
+/// The level at which Claude Code splits the work among many helpers, by its tool `Workflow`.
+const HELPERS: &str = "ultracode";
+
 use std::{
     collections::HashMap,
     ffi::OsString,
@@ -17,7 +20,7 @@ use anarchy_engine::{
     codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
 };
 use anarchy_store::{
-    Agent, AgentId, Apart, Autonomy, Briefing, Care, ConversationId, Engine, Profile, ReadyToStart,
+    Agent, AgentId, Apart, Autonomy, Briefing, ConversationId, Engine, Profile, ReadyToStart,
     Resting, StartedTurn, Tools, make_folder, model_of,
 };
 use anarchy_tools::Translator;
@@ -27,8 +30,10 @@ use uuid::Uuid;
 
 use crate::{
     assemble::{Taker, coordinate},
+    effort::USUAL,
     gate::{converse, stopped},
     included::Included,
+    models::Catalog,
     prompt,
     toolbox::Toolbox,
     turn::Draft,
@@ -67,6 +72,8 @@ pub(crate) struct Engines {
     runner: Option<PathBuf>,
     bridge: Option<PathBuf>,
     warm: sync::Mutex<Vec<Warm>>,
+    /// The models each tool says it has.
+    pub(crate) catalog: Catalog,
     /// The one kept for the next conversation of an assistant.
     spare: sync::Mutex<Option<Spare>>,
     claude: ClaudePool,
@@ -126,6 +133,7 @@ impl Engines {
             runner: tools.runner,
             bridge: tools.bridge,
             warm: sync::Mutex::default(),
+            catalog: Catalog::default(),
             spare: sync::Mutex::default(),
             claude: ClaudePool::default(),
             acp: AcpPool::default(),
@@ -163,6 +171,7 @@ impl Engines {
     /// Ends what waits with the program a tool had. What is running keeps it until it ends.
     pub(crate) async fn changed(&self, engine: Engine) {
         self.forget_warm();
+        self.catalog.forget(engine);
         match engine {
             Engine::Codex => self.codex.lock().await.clear(),
             _ => self.claude.clear(),
@@ -240,6 +249,7 @@ impl Engines {
                     .then(|| self.take_spare(&turn.agent.id, &briefing.memory))
                     .flatten();
                 let session_id = known.or(warmed).or(spared).unwrap_or_else(Uuid::new_v4);
+                let heard = in_call.then(|| self.catalog.lowest(profile));
                 let options = ClaudeOptions {
                     offered: draft.toolbox.offered(),
                     whose: draft.toolbox.whose().to_owned(),
@@ -249,7 +259,7 @@ impl Engines {
                     ..self.claude_options(access, &turn.agent, briefing, &turn.folder, files)
                 };
                 let options = ClaudeOptions {
-                    effort: in_call.then_some("low").or(options.effort),
+                    effort: heard.or(options.effort),
                     ..options
                 };
                 if let Some(picture) = picture {
@@ -306,13 +316,19 @@ impl Engines {
                     ephemeral: draft.toolbox.keeps_nothing() || picture.is_some(),
                     ..codex_options(turn, briefing, kept.map(|(thread, _)| thread), files)
                 };
-                // Balanced is the thread's own, and is only said to undo what was said before.
+                // The level of the model is the thread's own, and is only said to undo what was
+                // said before.
                 let own = options.provider.is_none() && options.resume.is_some();
+                let usual = || {
+                    let offer = self.catalog.offer(profile.engine, &profile.model);
+                    let level = offer.and_then(|offer| offer.default_effort);
+                    level.unwrap_or_else(|| USUAL.to_owned())
+                };
                 let options = CodexOptions {
                     effort: in_call
-                        .then_some("low")
-                        .or_else(|| effort(turn.agent.profile.care))
-                        .or(own.then_some("medium")),
+                        .then(|| self.catalog.lowest(profile))
+                        .or_else(|| self.catalog.level_of(profile))
+                        .or_else(|| own.then(usual)),
                     ..options
                 };
                 let server = self.codex(access).await?;
@@ -540,7 +556,7 @@ impl Engines {
             offered: Arc::default(),
             read_also: read_also(&profile.tools, files, seen),
             ephemeral: true,
-            effort: effort(profile.care),
+            effort: self.catalog.level_of(profile),
         };
         let server = self.codex(access).await?;
         server.open(apart.folder.as_ref(), &options).await
@@ -690,6 +706,7 @@ impl Engines {
         files: &Path,
     ) -> ClaudeOptions {
         let profile = &agent.profile;
+        let effort = self.catalog.level_of(profile);
         let mut launch = self.claude_launch(access, folder);
         launch.env.push(told_as(&agent.id));
         ClaudeOptions {
@@ -699,7 +716,7 @@ impl Engines {
             memory: briefing.memory.clone(),
             whose: String::new(),
             ephemeral: false,
-            tools: claude_tools(profile),
+            tools: claude_tools(profile, effort.as_deref()),
             offered: Arc::default(),
             // Given from the start, so that a first attachment restarts no process.
             read_also: vec![files.to_owned()],
@@ -707,7 +724,7 @@ impl Engines {
             session_id: Uuid::new_v4(),
             resume: false,
             fork: false,
-            effort: effort(profile.care),
+            effort,
             search_tools: self.search_tools,
         }
     }
@@ -733,24 +750,17 @@ fn told_as(bot: &AgentId) -> (OsString, OsString) {
     (BOT_VARIABLE.into(), bot.to_string().into())
 }
 
-/// How hard a tool is asked to think. Balanced leaves it to the tool.
-fn effort(care: Care) -> Option<&'static str> {
-    match care {
-        Care::Fast => Some("low"),
-        Care::Balanced => None,
-        Care::Careful => Some("high"),
-    }
-}
-
-/// The built-in tools an agent is offered.
-fn claude_tools(profile: &Profile) -> Vec<String> {
+/// The built-in tools an agent is offered. At [`HELPERS`] it may run many helpers, each use of
+/// which is judged as its own.
+fn claude_tools(profile: &Profile, effort: Option<&str>) -> Vec<String> {
     let tools = &profile.tools;
     let changes = profile.autonomy != Autonomy::Read;
-    let groups: [(bool, &[&str]); 4] = [
+    let groups: [(bool, &[&str]); 5] = [
         (tools.files, &["Read", "Glob", "Grep"]),
         (tools.files && changes, &["Edit", "Write"]),
         (tools.commands && changes, &["Bash"]),
         (tools.web && changes, &["WebFetch", "WebSearch"]),
+        (effort == Some(HELPERS) && changes, &["Workflow"]),
     ];
     groups
         .into_iter()

@@ -16,7 +16,7 @@ const ROUTER: &str = include_str!("../../../server/src/http.rs");
 
 /// Each route as the router writes it, with a request for those that are closed to a visit. The
 /// others are of anyone, with a secret of their own or nothing of anybody.
-const ROUTES: [(&str, Option<(&str, &str)>); 41] = [
+const ROUTES: [(&str, Option<(&str, &str)>); 43] = [
     ("ENTER", None),
     ("LIVE", None),
     (r#""/terminal/{id}""#, Some(("GET", "/terminal/a"))),
@@ -33,10 +33,15 @@ const ROUTES: [(&str, Option<(&str, &str)>); 41] = [
         r#""/approvals/{id}/picture""#,
         Some(("GET", "/approvals/a/picture")),
     ),
+    (
+        r#""/connectors/{id}/icon""#,
+        Some(("GET", "/connectors/a/icon")),
+    ),
     ("DOCUMENTS", Some(("POST", "/documents"))),
     (r#""/documents/{id}""#, Some(("GET", "/documents/a"))),
     ("SKILL_FILES", Some(("POST", "/skill-files"))),
     ("BACKGROUND", Some(("GET", "/background"))),
+    (r#""/faces/{person}""#, Some(("GET", "/faces/a?taken=1"))),
     ("UPLOADS", Some(("POST", "/uploads"))),
     (r#""/uploads/{id}""#, Some(("GET", "/uploads/a"))),
     (r#""/uploads/{id}/done""#, Some(("POST", "/uploads/a/done"))),
@@ -167,10 +172,17 @@ async fn every_route_is_decided_and_the_private_ones_are_closed_to_a_visit() -> 
     let running = Running::start().await?;
     let (cookie, _helper) = visiting(&running).await?;
     let origin = format!("http://{}", running.host);
-    let headers = [("Cookie", cookie.as_str()), ("Origin", origin.as_str())];
+    let as_who = |cookie| [("Cookie", cookie), ("Origin", origin.as_str())];
     for (method, path) in ROUTES.iter().filter_map(|(_, request)| *request) {
-        let answer = running.request(method, path, &headers, "").await?;
-        assert_eq!(answer.status, 403, "{method} {path}");
+        let closed = running
+            .request(method, path, &as_who(cookie.as_str()), "")
+            .await?;
+        assert_eq!(closed.status, 403, "{method} {path}");
+        // For who owns the server it is a route that knows who asks.
+        let known = running
+            .request(method, path, &as_who(running.cookie.as_str()), "")
+            .await?;
+        assert_ne!(known.status, 500, "{method} {path}: {}", known.body);
     }
     running.server.shutdown().await;
     Ok(())

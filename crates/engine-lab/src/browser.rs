@@ -15,6 +15,24 @@ use tokio_tungstenite::{
 
 use crate::Watching;
 
+/// What lets one more tab of a person in.
+#[derive(Debug, Clone)]
+pub struct Door {
+    host: String,
+    cookie: String,
+}
+
+impl Door {
+    /// Another tab of the same person.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server does not let it in.
+    pub async fn open(&self) -> Result<Browser> {
+        Browser::live(self.host.clone(), self.cookie.clone()).await
+    }
+}
+
 #[derive(Debug)]
 pub struct Browser {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
@@ -61,7 +79,15 @@ impl Browser {
     ///
     /// Fails when the server does not let it in.
     pub async fn again(&self) -> Result<Self> {
-        Self::live(self.host.clone(), self.cookie.clone()).await
+        self.door().open().await
+    }
+
+    #[must_use]
+    pub fn door(&self) -> Door {
+        Door {
+            host: self.host.clone(),
+            cookie: self.cookie.clone(),
+        }
     }
 
     async fn live(host: String, cookie: String) -> Result<Self> {

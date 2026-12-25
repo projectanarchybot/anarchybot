@@ -9,6 +9,7 @@ import { begin } from './begin'
 import { roughNow } from './clock.svelte'
 import { ConversationView, type MessageView } from './conversation.svelte'
 import type {
+  Face,
   AccountLimit,
   Agent,
   Arrangeable,
@@ -167,7 +168,7 @@ export class App {
   /** The person left their first bot for later. */
   botLater = $derived(this.#mode?.later === true)
   /** What the person likes to be called, or else the name they entered with. */
-  myName = $derived(this.#mode?.callsMe || this.workspace?.people?.find((one) => one.id === this.person)?.name || '')
+  myName = $derived(this.#mode?.callsMe || this.faceOf()?.name || '')
   /** The order this person gave to their bots, groups and apps, as the server keeps it. */
   order = $state.raw<Arrangement>({ bots: [], groups: [], apps: [] })
   /** What this person chose for the background of their menu, once the server told it. */
@@ -195,6 +196,16 @@ export class App {
     return (
       this.#agents.get(id) ?? { id, name: '?', role: '', engine: 'claude', model: '', shape: 'shield', color: 'violet', removed: true }
     )
+  }
+
+  /** How someone who is in is drawn: without one, who looks. */
+  faceOf(person = this.person): Face | undefined {
+    return this.workspace?.faces?.find((one) => one.id === person)
+  }
+
+  /** Where the photo of someone is shown from, when they gave one. */
+  faceAddress({ id, photo }: Face): string | undefined {
+    return photo === undefined ? undefined : this.#connection.faceAddress?.(id, photo)
   }
 
   /** The name of another person. Nothing for oneself, nor while only the owner ever entered. */

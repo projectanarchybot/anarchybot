@@ -1,5 +1,17 @@
 /** The settings of the made-up computer, changed as the server would change them. */
-import { Refusal, type AccountInfo, type CliEngine, type MovePlan, type Notices, type ServiceReport, type Settings, type SettingsQuestion } from '../protocol'
+import table from '../../../../crates/core/src/services.json' with { type: 'json' }
+import {
+  Refusal,
+  type AccountInfo,
+  type BotLevel,
+  type CliEngine,
+  type LinkedNext,
+  type MovePlan,
+  type Notices,
+  type ServiceReport,
+  type Settings,
+  type SettingsQuestion,
+} from '../protocol'
 import { offersSignIn } from '../../engines/signIn'
 import { ENDING_KEY } from './keyed'
 
@@ -94,6 +106,61 @@ export const keysOnlySettings: Settings = {
   ...emptySettings,
   accounts: emptySettings.accounts.map((one) => ({ ...one, command: undefined })),
 }
+
+/** As the drawings of the store have it: two services linked and one whose entry ended. */
+export const storeSettings: Settings = {
+  ...demoSettings,
+  connectors: [
+    ...demoSettings.connectors,
+    { id: 'notion', name: 'Notion', address: 'https://mcp.notion.com/mcp', service: 'notion', on: true, tools: 12, signedIn: true, mine: true, bots: [{ agentId: 'tobias', level: 'asks' }] },
+    {
+      id: 'mercado-pago',
+      name: 'Mercado Pago',
+      address: 'https://mcp.mercadopago.com/mcp',
+      service: 'mercado-pago',
+      on: true,
+      tools: 9,
+      signedIn: true,
+      bots: [
+        { agentId: 'tobias', level: 'asks' },
+        { agentId: 'lia', level: 'reads' },
+      ],
+    },
+    { id: 'todoist', name: 'Todoist', address: 'https://ai.todoist.net/mcp', service: 'todoist', on: true, mine: true, error: 'signInAgain', bots: [{ agentId: 'nina', level: 'asks' }] },
+  ],
+}
+
+/** The service of the demo that only takes programs it knows. */
+const UNWELCOME_SERVICE = 'figma'
+
+/** Links a service of the store, as far as the demo goes: what enters by the browser waits for the way back. */
+export function linkService(settings: Settings, key: string, house: boolean): { settings: Settings; next: LinkedNext } {
+  const service = table.services.find((one) => one.key === key)
+  if (!service) throw new Refusal('missing')
+  if (key === UNWELCOME_SERVICE) return { settings, next: { state: 'unwelcome' } }
+  const before = settings.connectors.find((one) => one.service === key && (one.mine === true) !== house)
+  const id = before?.id ?? `${key}-${house ? 'house' : 'mine'}`
+  const byBrowser = service.enters === 'browser'
+  const connector = {
+    id,
+    name: service.name,
+    address: service.address,
+    service: key,
+    on: true,
+    mine: house ? undefined : (true as const),
+    error: byBrowser ? (before?.error ?? ('signIn' as const)) : undefined,
+    tools: byBrowser ? undefined : 3,
+    bots: before?.bots,
+  }
+  const next: LinkedNext = byBrowser ? { state: 'visit', id, path: 'about:blank', host: 'contas.example.com' } : { state: 'ready', id }
+  return { settings: { ...settings, connectors: replaced(settings.connectors, connector) }, next }
+}
+
+/** The bots of a service after some were given another level, or had it taken away. */
+const releveled = (bots: BotLevel[] = [], levels: BotLevel[]): BotLevel[] => [
+  ...bots.filter((one) => !levels.some((level) => level.agentId === one.agentId)),
+  ...levels.filter((one) => one.level),
+]
 
 /** The address of a connector that never answers, to see how that is told. */
 export const SILENT_ADDRESS = 'http://localhost:9'
@@ -224,7 +291,10 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
     case 'signOut':
       return signedTo(settings, question.id, false)
     case 'removeConnector':
+    case 'unlinkService':
       return { ...settings, connectors: without(settings.connectors, question.id) }
+    case 'setServiceLevels':
+      return { ...settings, connectors: settings.connectors.map((one) => (one.id === question.id ? { ...one, bots: releveled(one.bots, question.levels) } : one)) }
     case 'putSecret': {
       const { id, name, value, agentIds } = question
       const end = value?.slice(-4) ?? settings.secrets.find((one) => one.id === id)?.end ?? ''

@@ -141,9 +141,12 @@ pub fn to_move(database: &Path, forget: Forget) -> Result<ToMove, StoreError> {
             )?,
             card: names("SELECT tail FROM cards WHERE owner = 'owner'")?.pop(),
             services: names("SELECT name FROM providers WHERE value IS NOT NULL ORDER BY name")?,
+            // Somebody else's own accounts are not told to whoever moves the program.
             connectors: names(
-                "SELECT name FROM connectors WHERE value IS NOT NULL
-                 OR id IN (SELECT connector_id FROM connector_logins) ORDER BY name",
+                "SELECT name FROM connectors WHERE ifnull(owner, 'owner') = 'owner'
+                    AND (value IS NOT NULL
+                        OR id IN (SELECT connector_id FROM connector_logins))
+                 ORDER BY name",
             )?,
             routines: names(
                 "SELECT name FROM routines WHERE secret IS NOT NULL
@@ -368,11 +371,15 @@ mod tests {
         "whatsapp.nonce",
     ];
     /// Named like them, and nothing to hide.
-    const GOES: [&str; 4] = [
+    const GOES: [&str; 5] = [
         // The person's own photo behind their menu.
         "background_photos.photo",
+        // The picture of a site, as anyone finds it there.
+        "connectors.icon",
         // A hash of the pairs the tidying last compared.
         "memory_tidying.compared",
+        // The photo of a person, which goes wherever they do.
+        "person_photos.photo",
         "secret_agents.secret_id",
         // The files of the skills, which go wherever they do.
         "skill_blobs.bytes",

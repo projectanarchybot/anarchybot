@@ -8,7 +8,7 @@
   import type { Agent, Workspace } from '../lib/protocol'
   import { conversationHref, newConversationHref } from '../lib/route'
   import { t } from '../lib/texts'
-  import Bot from '../ui/Bot.svelte'
+  import Bot, { BODIES } from '../ui/Bot.svelte'
   import Count from '../ui/Count.svelte'
   import Dots from '../ui/Dots.svelte'
   import ContactRow from './ContactRow.svelte'
@@ -48,7 +48,7 @@
 >
   {#snippet lead()}
     <span class="relative flex flex-none">
-      {#await botShadow() then { default: BotShadow }}<BotShadow {agent} {state} />{/await}
+      {#await botShadow() then { default: BotShadow }}<BotShadow shape={BODIES[agent.shape]} color="var(--{agent.color})" {state} freeSince={agent.freeSince} />{/await}
       <span class="relative flex"><Bot {agent} size={36} {state} /></span>
     </span>
   {/snippet}

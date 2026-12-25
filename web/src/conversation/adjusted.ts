@@ -1,6 +1,7 @@
 /** How a change of a setting is said and drawn, for the row under an answer and for the request. */
 import { appOf, type AppKey } from '../lib/apps'
 import { usd } from '../lib/format'
+import { effortName } from '../lib/page-agents'
 import { capitalized, shortDay } from '../lib/page-format'
 import { t } from '../lib/page-texts'
 import type { Adjustment, AgentColor, Proposed, Scene } from '../lib/protocol'
@@ -51,7 +52,7 @@ export function valueOf(setting: string, value: string): string {
     return capitalized(rest!.replace(/^@[^:]*:/, '') || value.split(':').pop() || word)
   }
   if (setting === 'background') return value === 'off' ? t.background.none : (t.background.scenes[value as Scene] ?? value)
-  if (setting === 'bot_effort') return t.inside.careNames[value as keyof typeof t.inside.careNames] ?? value
+  if (setting === 'bot_effort') return value === 'default' ? t.inside.effortOfModel : effortName(value)
   if (setting === 'limit_month' || setting === 'limit_day') return value === 'off' ? t.adjust.values.off! : usd(Number(value))
   if (setting === 'kept_part') return `${value}%`
   if (['new_bot', 'bot_name', 'account_in_use'].includes(setting)) return value === 'removed' ? t.adjust.values.removed! : value

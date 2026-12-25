@@ -14,7 +14,7 @@
 
   /** The drawings and colours a release may name for each thing it brought. */
   const drawn: Record<ChangeNote['icon'], [IconSource, AgentColor | 'red']> = {
-    bell: [more.bell, 'orange'],
+    bell: ['bell', 'orange'],
     calendar: ['calendar', 'red'],
     chat: ['messageCircle', 'blue'],
     clock: ['clock', 'blue'],

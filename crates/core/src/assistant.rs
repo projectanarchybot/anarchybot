@@ -1,15 +1,15 @@
 //! The bots made without asking about engines, and how each person has the program.
 
 use anarchy_store::{
-    AgentId, Autonomy, Care, Color, Conversation, ConversationId, DEEPEST, Engine, Home, MessageId,
-    Mode, PersonId, Persona, Profile, ProjectId, Shape, Teamwork, Tools, Via, Voice,
+    AgentId, Autonomy, Color, Conversation, ConversationId, DEEPEST, Engine, Home, MessageId, Mode,
+    PersonId, Persona, Profile, ProjectId, Shape, Teamwork, Tools, Via, Voice,
 };
 use anarchy_tools::text::is_hidden;
 use serde::Deserialize;
 
 use crate::{
-    Core, CoreError, Event, LONGEST_NAME, READY_BOTS, ReadyBot, accounts::CLAUDE_MODELS, checked,
-    forges, now, title,
+    Core, CoreError, Event, LONGEST_NAME, READY_BOTS, ReadyBot, checked, forges,
+    models::CLAUDE_MODELS, now, title,
 };
 
 const LONGEST_REMEMBER: usize = 4_000;
@@ -231,7 +231,7 @@ impl Core {
                 depth: DEEPEST,
                 ..Teamwork::default()
             },
-            care: Care::default(),
+            effort: None,
             voice: Voice::default(),
         })
         .await
@@ -259,7 +259,7 @@ impl Core {
             Engine::Claude => Ok(CLAUDE_MODELS[0].to_owned()),
             Engine::Codex => {
                 if self.models().codex.is_empty() {
-                    self.learn_codex_models().await;
+                    self.inner.learn_models(Engine::Codex).await;
                 }
                 let models = self.models().codex;
                 models.into_iter().next().ok_or(CoreError::Unanswered)
@@ -292,16 +292,22 @@ fn ready_of(new: &NewBot) -> Option<&'static ReadyBot> {
     READY_BOTS.iter().find(|one| one.key == key)
 }
 
-/// The fields go into what the engine is told: none may pass for another part of it.
-fn checked_persona(mut persona: Persona) -> Result<Persona, CoreError> {
-    persona.calls_me = persona.calls_me.trim().to_owned();
-    if persona.calls_me.chars().count() > LONGEST_NAME
-        || persona.calls_me.contains(forges)
-        || persona.calls_me.contains(char::is_control)
-        || persona.calls_me.contains(is_hidden)
+/// What a bot is told to call a person, or nothing.
+pub(crate) fn checked_calls_me(name: &str) -> Result<String, CoreError> {
+    let name = name.trim();
+    if name.chars().count() > LONGEST_NAME
+        || name.contains(forges)
+        || name.contains(char::is_control)
+        || name.contains(is_hidden)
     {
         return Err(CoreError::Invalid("this name cannot be used"));
     }
+    Ok(name.to_owned())
+}
+
+/// The fields go into what the engine is told: none may pass for another part of it.
+fn checked_persona(mut persona: Persona) -> Result<Persona, CoreError> {
+    persona.calls_me = checked_calls_me(&persona.calls_me)?;
     persona.remember = persona.remember.trim().to_owned();
     if persona.remember.chars().count() > LONGEST_REMEMBER {
         return Err(CoreError::Invalid("the description is too long"));

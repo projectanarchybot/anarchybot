@@ -2,13 +2,15 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{Browser, BrowserId, Invitation, InvitationId, PersonId, Role, Store};
-use anyhow::Result;
+use anarchy_store::{
+    Browser, BrowserId, Face, InitialColor, Invitation, InvitationId, Me, PersonId, PhotoChange,
+    Role, Store, backups,
+};
+use anyhow::{Context as _, Result};
+use tempfile::TempDir;
 
-#[tokio::test]
-async fn an_ended_invitation_lets_nobody_in() -> Result<()> {
-    let folder = tempfile::tempdir()?;
-    let store = Store::open(&folder.path().join("team.db"))?;
+/// A link for one member, good until 100.
+async fn invited(store: &Store) -> Result<()> {
     let invitation = Invitation {
         id: InvitationId::random(),
         label: "bia".to_owned(),
@@ -18,14 +20,30 @@ async fn an_ended_invitation_lets_nobody_in() -> Result<()> {
         places: 1,
         used: 0,
     };
-    store.add_invitation(invitation, [1; 32], 0).await?;
-    let browser = |seen_at| Browser {
+    Ok(store.add_invitation(invitation, [1; 32], 0).await?)
+}
+
+/// A new store, with that link in it, and the folder that holds it.
+async fn invited_store() -> Result<(TempDir, Store)> {
+    let folder = tempfile::tempdir()?;
+    let store = Store::open(&folder.path().join("team.db"))?;
+    invited(&store).await?;
+    Ok((folder, store))
+}
+
+fn browser(seen_at: i64) -> Browser {
+    Browser {
         id: BrowserId::random(),
         name: "Firefox".to_owned(),
         seen_at,
         person_id: PersonId::random(),
         extension: false,
-    };
+    }
+}
+
+#[tokio::test]
+async fn an_ended_invitation_lets_nobody_in() -> Result<()> {
+    let (_folder, store) = invited_store().await?;
 
     let late = store
         .accept_invitation([1; 32], "Bia".to_owned(), [2; 32], browser(100), 0)
@@ -67,16 +85,9 @@ async fn a_link_for_several_stops_at_its_places_even_all_at_once() -> Result<()>
     for number in 0..20_u8 {
         let store = Arc::clone(&store);
         entering.spawn(async move {
-            let browser = Browser {
-                id: BrowserId::random(),
-                name: "Firefox".to_owned(),
-                seen_at: 50,
-                person_id: PersonId::random(),
-                extension: false,
-            };
             let token = [number.saturating_add(2); 32];
             store
-                .accept_invitation([1; 32], format!("Bia {number}"), token, browser, 0)
+                .accept_invitation([1; 32], format!("Bia {number}"), token, browser(50), 0)
                 .await
         });
     }
@@ -89,5 +100,53 @@ async fn a_link_for_several_stops_at_its_places_even_all_at_once() -> Result<()>
     let (people, invitations) = store.people(50).await?;
     assert_eq!(people.len(), 6, "the owner and the five");
     assert!(invitations.is_empty(), "a full link is gone");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_photo_goes_in_the_copy_and_leaves_with_the_person() -> Result<()> {
+    let (folder, store) = invited_store().await?;
+    let entering = browser(1);
+    let bia = entering.person_id.clone();
+    store
+        .accept_invitation([1; 32], "Bia".to_owned(), [2; 32], entering, 0)
+        .await?;
+    let me = |photo| Me {
+        name: "Bia".to_owned(),
+        calls_me: "Bibi".to_owned(),
+        color: Some(InitialColor::Green),
+        photo,
+    };
+    let photo = vec![1, 2, 3];
+    store
+        .set_me(bia.clone(), me(PhotoChange::New(photo.clone())), 7)
+        .await?;
+    // Another photo is another address, even in the same moment.
+    store
+        .set_me(bia.clone(), me(PhotoChange::New(photo.clone())), 7)
+        .await?;
+    let face = |faces: Vec<Face>| faces.into_iter().find(|one| one.id == bia);
+    let kept = face(store.faces().await?).context("Bia has no face")?;
+    assert_eq!(kept.photo, Some(8));
+    assert_eq!(kept.color, Some(InitialColor::Green));
+    assert_eq!(store.person_photo(bia.clone(), 7).await?, None);
+    assert_eq!(store.persona(bia.clone()).await?.calls_me, "Bibi");
+    store.set_me(bia.clone(), me(PhotoChange::Same), 9).await?;
+    assert_eq!(
+        store.person_photo(bia.clone(), 8).await?,
+        Some(photo.clone())
+    );
+
+    let copies = folder.path().join("backups");
+    store
+        .back_up(copies.clone(), folder.path().join("files"), 10)
+        .await?;
+    let copy = backups(&copies)?.pop().context("no copy")?;
+    let restored = Store::open(&copy.path)?;
+    assert_eq!(restored.person_photo(bia.clone(), 8).await?, Some(photo));
+
+    store.remove_person(bia.clone(), 11).await?;
+    assert_eq!(face(store.faces().await?), None);
+    assert_eq!(store.person_photo(bia, 8).await?, None);
     Ok(())
 }

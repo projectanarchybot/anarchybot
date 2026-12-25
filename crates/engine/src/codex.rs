@@ -78,8 +78,9 @@ pub struct CodexOptions {
     pub provider: Option<CodexProvider>,
     /// The thread is never written to disk.
     pub ephemeral: bool,
-    /// How hard it thinks from this turn on. Absent, the thread goes on as it was.
-    pub effort: Option<&'static str>,
+    /// How hard it thinks from this turn on, by the name of a level of its model. Absent, the
+    /// thread goes on as it was.
+    pub effort: Option<String>,
 }
 
 #[derive(Debug)]
@@ -270,7 +271,7 @@ impl CodexServer {
             message: None,
             held: None,
             changes: HashMap::new(),
-            effort: options.effort,
+            effort: options.effort.clone(),
             asked: HashMap::new(),
         })
     }
@@ -590,7 +591,7 @@ pub struct CodexConversation {
     /// What each change of files of the turn would do, by item.
     changes: HashMap<String, Vec<FileChange>>,
     /// See [`CodexOptions::effort`].
-    effort: Option<&'static str>,
+    effort: Option<String>,
     /// The requests still waiting, by the name they were told by.
     asked: HashMap<String, Waiting>,
     /// The pictures the next turn is given.
@@ -756,7 +757,7 @@ impl Conversation for CodexConversation {
         let params = TurnParams {
             thread_id: &self.thread_id,
             input,
-            effort: self.effort,
+            effort: self.effort.as_deref(),
         };
         let started: TurnStarted = self.shared.call("turn/start", &params).await?;
         *lock(&self.turn_id) = Some(started.turn.id);

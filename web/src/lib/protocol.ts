@@ -17,6 +17,8 @@ export type Agent = {
   role: string
   engine: Engine
   model: string
+  /** The level it works at with that model. Absent where the model takes none. */
+  effort?: string
   shape: AgentShape
   color: AgentColor
   /** It has a browser of its own. */
@@ -127,8 +129,8 @@ export type Profile = {
   tools: { files: boolean; commands: boolean; web: boolean; browser: boolean; connectors: string[]; skills: string[]; calendar?: boolean; mail?: boolean }
   limitUsd?: number
   team: Teamwork
-  /** How much it thinks before it answers. */
-  care?: 'fast' | 'balanced' | 'careful'
+  /** The level of effort it was given, by the name its tool calls it. Absent: the one of the model. */
+  effort?: string
   /** Who is heard in a call with it. Absent: `eve`. */
   voice?: Voice
 }
@@ -399,6 +401,11 @@ export type Linked = 'app' | 'key' | 'file'
 /** A team in the list of conversations: its conversation and what is kept of it. */
 export type Team = { conversationId: string; ready?: ReadyTeam['key']; icon: string; color: AgentColor; pageId: string; linked?: Linked }
 
+export type InitialColor = 'pink' | 'blue' | 'violet' | 'green' | 'orange' | 'red'
+
+/** One who is in, as the screens draw them. */
+export type Face = { id: string; name: string; color?: InitialColor; photo?: number }
+
 /** How one person has the program. Whoever is not listed has the simple screens. */
 export type Mode = {
   personId: string
@@ -418,6 +425,8 @@ export type Workspace = {
   visit?: { until: number }
   /** What to call whoever wrote or answered. Absent while only the owner ever entered. */
   people?: Pick<Person, 'id' | 'name'>[]
+  /** How each one who is in is drawn. A guest has names alone. */
+  faces?: Face[]
   /** Absent while there is none. */
   project?: Project
   projects: (Project & { conversations: number })[]
@@ -426,7 +435,8 @@ export type Workspace = {
    * `providers`: the services of models added by the person, whose models run through Codex.
    * `tools`: the other tools that are ready, with the models each says it has.
    */
-  models: Record<CliEngine, string[]> & { providers?: ProviderModels[]; tools?: ProviderModels[]; newBot?: Spare }
+  /** `offers`: all each tool says of its models, once it said; who only was invited to a group is told none. */
+  models: Record<CliEngine, string[]> & { offers?: Record<CliEngine, ModelOffer[]>; providers?: ProviderModels[]; tools?: ProviderModels[]; newBot?: Spare }
   /** The machine of the server has a browser to give to agents. */
   browser?: true
   /** The server can hear and speak, once its voice is on. Absent where it cannot. */
@@ -1136,7 +1146,7 @@ export type RoutinePlan = {
   maxMinutes?: number
 }
 
-export type ModelOfRoutine = { engine: Engine; model: string }
+export type ModelOfRoutine = { engine: Engine; model: string; effort?: string }
 
 export type Price = { cents: number; currency: string }
 
@@ -1769,6 +1779,9 @@ export type AccountInfo = {
 
 export type ProviderModels = { id: string; name: string; models: string[] }
 
+/** A model as its tool tells of it. `older`: not one of today's. `efforts`: none means it takes no level. */
+export type ModelOffer = { id: string; name: string; older?: boolean; efforts?: string[]; defaultEffort?: string }
+
 /** A service of models. `keyEnd` is there when a key is kept, empty when too short to show. */
 export type ProviderInfo = ProviderModels & { address: string; keyEnd?: string }
 
@@ -1789,7 +1802,24 @@ export type Connector = {
   signedIn?: true
   /** Of a service that is only looked at, by its key, which is never sent. */
   byKey?: ByKey
+  /** Its key in the store, when it came from there. */
+  service?: string
+  /** The person's own account, not the house's. */
+  mine?: true
+  /** The picture of its site is at `/connectors/{id}/icon`. */
+  icon?: true
+  /** The bots that use it, of those the person sees. */
+  bots?: BotLevel[]
 }
+
+/** What a bot may do with a linked service: only read, ask before changing, or do. */
+export type ServiceLevel = 'reads' | 'asks' | 'does'
+
+/** Always told. In a change, without a level the service is taken from the bot. */
+export type BotLevel = { agentId: string; level?: ServiceLevel }
+
+/** What linking a service came to: done, a page to sign in at, or a service that only takes programs it knows. */
+export type LinkedNext = { state: 'ready'; id: string } | { state: 'visit'; id: string; path: string; host: string } | { state: 'unwelcome' }
 
 /** How a service is read by its key: in `header`, or as `Authorization: Bearer` without one. */
 export type ByKey = { header?: string; reads: KeyedRead[] }
@@ -2424,6 +2454,7 @@ export type Question =
   | { type: 'folders'; path: string }
   /** `client` is typed when the server registers nobody by itself. */
   | { type: 'signIn'; id: string; client?: { id: string; secret?: string } }
+  | { type: 'linkService'; service: string; house?: boolean }
   | { type: 'addProject'; path: string }
   /** Changes the project of this tab. */
   | { type: 'project'; projectId: string }
@@ -2443,6 +2474,8 @@ export type Question =
   | { type: 'startMenu'; keys: string[] }
   | ({ type: 'setBackground' } & BackgroundChoice)
   | { type: 'removeBackgroundPhoto' }
+  /** What whoever asks writes about themselves. `photo` is a new one, in base64. */
+  | { type: 'setMe'; name: string; callsMe: string; color?: InitialColor; photo?: string; dropPhoto?: boolean }
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
@@ -2562,7 +2595,7 @@ export type InsideQuestion =
   | { type: 'removeRows'; tableId: string; ids: number[] }
   | { type: 'tableCsv'; id: string; language: Language }
   /** What the page of the bot changes too; the conversation it was changed in says so. */
-  | { type: 'setModel'; agentId: string; engine: Engine; model: string; care: NonNullable<Profile['care']>; conversationId?: string }
+  | { type: 'setModel'; agentId: string; engine: Engine; model: string; effort?: string; conversationId?: string }
 
 export type Offered = {
   skills: Pick<SkillCard, 'id' | 'name' | 'about' | 'icon' | 'color'>[]
@@ -3229,6 +3262,8 @@ export type SettingsQuestion =
   | { type: 'removeConnector'; id: string }
   /** The address the browser stopped at, when it could not reach the server. */
   | { type: 'finishSignIn'; address: string }
+  | { type: 'setServiceLevels'; id: string; levels: BotLevel[] }
+  | { type: 'unlinkService'; id: string }
   | { type: 'signOut'; id: string }
   | { type: 'putSecret'; id: string; name: string; value?: string; agentIds: string[] }
   | { type: 'removeSecret'; id: string }
@@ -3430,6 +3465,7 @@ type ReplyData = {
   kept: Kept
   /** Null when there is nothing to show. */
   linkCard: LinkCard | null
+  linked: LinkedNext
 }
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers
@@ -3497,6 +3533,8 @@ export interface Connection {
   attach?(conversationId: string, files: File[]): void
   /** Keeps the person's photo for the background, with the colour of the menu under it. */
   keepPhoto?(photo: Blob, color: string): Promise<void>
+  /** Where the photo of a person kept at `taken` is shown from. */
+  faceAddress?(person: string, taken: number): string
   /** Where the photo kept at `taken` is shown from. */
   photoAddress?(taken: number): string
   removeAttachment?(conversationId: string, id: string): void

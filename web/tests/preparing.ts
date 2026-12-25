@@ -4,7 +4,9 @@ import { expect, type Page } from '@playwright/test'
 export const WINDOW_CODE = '482917'
 
 export const heading = (page: Page, name: string) => page.getByRole('heading', { name })
-export const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+/** Once it is no longer busy with the step before: pressed again meanwhile, it does nothing. */
+export const press = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true }).and(page.locator(':not([aria-busy="true"])')).click()
 
 export async function connectAccount(page: Page): Promise<void> {
   const signIn = page.getByRole('button', { name: 'Entrar no Claude' })

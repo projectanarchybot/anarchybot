@@ -12,7 +12,7 @@
   import DeedsCard from '../deeds/DeedsCard.svelte'
   import LinkRow from '../ui/LinkRow.svelte'
   import BackgroundCard from './BackgroundCard.svelte'
-  import { ADVANCED_GROUPS, groupLooks, hasGroup } from './groups'
+  import { ADVANCED_GROUPS, connectorsStand, groupLooks, hasGroup } from './groups'
   import LanguageCard from './LanguageCard.svelte'
   import RulesCard from './RulesCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
@@ -25,7 +25,7 @@
   const app = useApp()
 
   const connected = $derived(settings.engines.filter((one) => one.account).map((one) => toolNames[one.engine]))
-  const broken = $derived(settings.connectors.filter((one) => one.error).length)
+  const connectors = $derived(connectorsStand(settings.connectors))
 
   /** What each group says of how it stands, without opening it. */
   const summaries: Record<SettingsGroup, string> = $derived({
@@ -40,7 +40,7 @@
         : settings.notices.subscribed
           ? t.notices.onBrowser
           : t.notices.off,
-    conectores: broken > 0 ? t.connectors.needAttention(broken) : t.connectors.count(settings.connectors.length),
+    conectores: connectors.note,
     cofre: t.vault.count(settings.secrets.length),
     senhas: t.sites.listNote,
     dados: t.sites.dataNote,
@@ -61,7 +61,7 @@
           {...groupLooks[name]}
           title={t.settingsPage.groups[name]}
           note={summaries[name]}
-          count={name === 'conectores' ? broken : 0}
+          count={name === 'conectores' ? connectors.broken : 0}
         />
       </li>
     {/each}

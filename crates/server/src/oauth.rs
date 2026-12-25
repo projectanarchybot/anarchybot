@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
-use anarchy_core::{CoreError, Holder, Returned, SignInStep, TypedClient, Who, client_document};
+use anarchy_core::{
+    CoreError, Holder, LinkOutcome, Returned, SignInStep, TypedClient, Who, client_document,
+};
 use anarchy_store::{BrowserId, ConnectorId};
 use axum::{
     Extension,
@@ -16,7 +18,7 @@ use serde::Deserialize;
 use crate::{
     App,
     access::{self, Place},
-    wire::{ClientTyped, SignInNext},
+    wire::{ClientTyped, LinkedNext, SignInNext},
 };
 
 pub(crate) const GO: &str = "/oauth/go";
@@ -42,11 +44,27 @@ pub(crate) async fn begin(
     let step = app.core.begin_sign_in(id, browser, origin, client).await?;
     Ok(match step {
         SignInStep::Visit { state, host } => SignInNext::Visit {
-            path: format!("{GO}?state={state}"),
+            path: way_out(&state),
             host,
         },
         SignInStep::NeedsClient { redirect } => SignInNext::Client { redirect },
     })
+}
+
+fn way_out(state: &str) -> String {
+    format!("{GO}?state={state}")
+}
+
+pub(crate) fn linked(outcome: LinkOutcome) -> LinkedNext {
+    match outcome {
+        LinkOutcome::Ready { id } => LinkedNext::Ready { id },
+        LinkOutcome::Visit { id, state, host } => LinkedNext::Visit {
+            id,
+            path: way_out(&state),
+            host,
+        },
+        LinkOutcome::Unwelcome => LinkedNext::Unwelcome,
+    }
 }
 
 /// Finishes with the address the person copied from a browser that could not reach the server.

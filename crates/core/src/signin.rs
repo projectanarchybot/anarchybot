@@ -117,7 +117,7 @@ impl Inner {
         flows
     }
 
-    async fn connector(&self, id: &ConnectorId) -> Result<Connector, CoreError> {
+    pub(crate) async fn connector(&self, id: &ConnectorId) -> Result<Connector, CoreError> {
         let connectors = self.store.connectors().await?;
         let found = connectors.into_iter().find(|one| one.id == *id);
         found.ok_or(StoreError::NotFound("connector").into())
@@ -138,8 +138,19 @@ impl Core {
         origin: &str,
         typed: Option<TypedClient>,
     ) -> Result<SignInStep, CoreError> {
+        self.inner.of_the_owners(&id).await?;
+        let connector = self.inner.connector(&id).await?;
+        self.begin(connector, browser, origin, typed).await
+    }
+
+    pub(crate) async fn begin(
+        &self,
+        connector: Connector,
+        browser: BrowserId,
+        origin: &str,
+        typed: Option<TypedClient>,
+    ) -> Result<SignInStep, CoreError> {
         let inner = &self.inner;
-        let connector = inner.connector(&id).await?;
         if connector.key.is_some() {
             return Err(CoreError::Invalid("this connector takes a key"));
         }
@@ -153,6 +164,7 @@ impl Core {
         let challenge = link.server.challenge();
         let found = oauth.discover(challenge.as_ref()).await.map_err(failed)?;
         let redirect = format!("{origin}{RETURN_PATH}");
+        let id = connector.id.clone();
         let kept = inner.held(&id, &connector.address).await;
         let kept = kept.login.lock().await.clone();
         let chosen = match typed {
@@ -294,6 +306,7 @@ impl Core {
     /// Fails when the connector does not exist or the database cannot be written.
     pub async fn sign_out(&self, id: ConnectorId) -> Result<(), CoreError> {
         let inner = &self.inner;
+        inner.of_the_owners(&id).await?;
         let connector = inner.connector(&id).await?;
         let address = crate::connectors::address(&connector.address)?;
         let held = inner.held(&id, &connector.address).await;

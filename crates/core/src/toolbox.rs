@@ -13,8 +13,8 @@ use std::{
 use anarchy_browser::{Request, browser_tools};
 use anarchy_engine::{Action, Deed, Needs, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, Cause, ConnectorId, ConversationId, HIDDEN_WORD, Mask, MeetingPart,
-    MessageId, PersonId, Sight, StartedTurn, StoreError, Tools, TurnId,
+    Agent, AgentId, Autonomy, BotApp, Cause, ConversationId, Errand, HIDDEN_WORD, Mask,
+    MeetingPart, MessageId, PersonId, ServiceLevel, Sight, StartedTurn, StoreError, Tools, TurnId,
 };
 use anarchy_tools::{
     Http, REQUEST_TOOL, SecretRequest, request_tool,
@@ -29,6 +29,7 @@ use crate::{
     agent_browser::{self, Browse, BrowserOf, Readings},
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     calls::{END_CALL, end_call_tool},
+    catalogue,
     connectors::Link,
     family_note::{Messenger, NoteRequest, note_tool},
     flows::tools::{StepRequest, Stepping, step_tools},
@@ -42,6 +43,7 @@ use crate::{
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
     offering::tools::{OfferRequest, help_tool, later_tool, week_tool},
     planning::{PLAN, PlanRequest, plan_tool},
+    policy::{self, AppTool},
     prompt::marked,
     proposing::{ProposeRequest, Proposer, proposing_tools},
     recipes::tools::{Learner, RECIPE, recipe_tool},
@@ -225,7 +227,7 @@ pub(crate) struct Toolbox {
     /// Someone from outside reads the conversation: of the tools, only those of its meeting are
     /// left, and nothing of anybody's is told.
     pub(crate) guested: bool,
-    connected: HashMap<String, (Arc<Link>, String, Option<String>)>,
+    connected: HashMap<String, Connected>,
     secrets: Vec<(String, Secret)>,
     inner: Arc<Inner>,
     http: Http,
@@ -529,15 +531,21 @@ impl Toolbox {
         &self.brief
     }
 
-    /// Of a tool of a connected app: the app, its name and the one of the tool there.
-    pub(crate) fn app_of(&self, tool: &str) -> Option<(&ConnectorId, &str, &str)> {
-        let (link, there, _) = self.connected.get(tool)?;
-        Some((&link.id, &link.name, there))
+    /// The tool of a connected app that is offered by this name.
+    pub(crate) fn app_of(&self, tool: &str) -> Option<AppTool<'_>> {
+        let one = self.connected.get(tool)?;
+        Some(AppTool {
+            id: &one.link.id,
+            app: &one.link.name,
+            tool: &one.tool,
+            reads: one.reads,
+            pays: one.pays,
+        })
     }
 
     /// What the app of a tool says using it costs.
     pub(crate) fn charges_of(&self, tool: &str) -> Option<&str> {
-        self.connected.get(tool)?.2.as_deref()
+        self.connected.get(tool)?.charges.as_deref()
     }
 
     /// Keeps what a use of a tool read, when this turn may leave it as steps.
@@ -578,8 +586,19 @@ impl Toolbox {
     /// Whether what a use of one of these tools needs was taken from the agent since the turn
     /// began. `tools` is what it may still use.
     pub(crate) async fn withdrawn(&self, tool: &str, tools: &Tools) -> bool {
-        if let Some((link, ..)) = self.connected.get(tool) {
-            return !tools.connectors.contains(&link.id);
+        if let Some(one) = self.connected.get(tool) {
+            if !one.of_store {
+                return !tools.connectors.contains(&one.link.id);
+            }
+            // The store's are not of the list of the bot, and whom the turn answers may have
+            // changed since it began.
+            let apps = self
+                .inner
+                .store
+                .bot_apps(self.desk.agent_id().clone(), self.desk.sight().await);
+            return !apps
+                .await
+                .is_ok_and(|apps| apps.iter().any(|app| app.id == one.link.id));
         }
         let calendar = self.diary.is_some() && CalendarRequest::parse(tool, &Value::Null).is_some();
         let mail = self.post.is_some() && MailRequest::parse(tool, &Value::Null).is_some();
@@ -769,8 +788,8 @@ impl Toolbox {
             call.action = Action::Own {
                 about: String::new(),
             };
-        } else if let Some((link, tool, _)) = self.connected.get(&call.tool) {
-            call.action = link.action(tool);
+        } else if let Some(one) = self.connected.get(&call.tool) {
+            call.action = one.link.action(&one.tool);
         } else if self.is_request(&call.tool)
             && let Ok(request) = SecretRequest::parse(&call.input)
         {
@@ -1116,11 +1135,11 @@ impl Toolbox {
                 minutes: Arc::clone(minutes),
             });
         }
-        if let Some((link, tool, _)) = self.connected.get(&call.tool) {
+        if let Some(one) = self.connected.get(&call.tool) {
             return Ok(Use::Connector {
                 inner: Arc::clone(&self.inner),
-                link: Arc::clone(link),
-                tool: tool.clone(),
+                link: Arc::clone(&one.link),
+                tool: one.tool.clone(),
                 arguments: call.input.clone(),
             });
         }
@@ -1161,6 +1180,20 @@ pub(crate) fn told_size(tools: &[OfferedTool]) -> usize {
         .sum()
 }
 
+/// A tool of a connected app, as it is offered in a turn.
+#[derive(Debug)]
+struct Connected {
+    link: Arc<Link>,
+    /// Its name there.
+    tool: String,
+    reads: bool,
+    pays: bool,
+    /// What the app says using it costs.
+    charges: Option<String>,
+    /// Its app was linked from the store.
+    of_store: bool,
+}
+
 /// A name from the connector and the tool that no other has.
 fn name_of(connector: &str, tool: &str, taken: &mut HashSet<String>) -> String {
     let mut name = [slug(connector), slug(tool)].join("_");
@@ -1180,6 +1213,25 @@ fn name_of(connector: &str, tool: &str, taken: &mut HashSet<String>) -> String {
 }
 
 impl Inner {
+    /// The linked apps of a turn: those of the list of the bot and, of the store, the house's and
+    /// those of whoever it answers. Asking a teammate widens neither.
+    async fn apps_of(&self, agent: &Agent, sight: Sight, lent: Option<&Errand>) -> Vec<BotApp> {
+        let read = async {
+            let mut apps = self.store.bot_apps(agent.id.clone(), sight.clone()).await?;
+            for asker in lent.iter().flat_map(|errand| &errand.ceiling.chain) {
+                let theirs = self.store.bot_apps(asker.clone(), sight.clone()).await?;
+                apps.retain(|app| !app.of_store || theirs.iter().any(|one| one.id == app.id));
+            }
+            Ok::<_, StoreError>(apps)
+        };
+        let mut apps = read.await.unwrap_or_else(|error| {
+            log("could not read the apps of a bot", &error);
+            Vec::new()
+        });
+        apps.retain(|app| app.of_store || agent.profile.tools.connectors.contains(&app.id));
+        apps
+    }
+
     /// What the person asked of all the bots, in their words.
     async fn rules_brief(&self, person: Sight) -> String {
         let Some(person) = person else {
@@ -1266,6 +1318,7 @@ impl Inner {
         let sight = desk.sight().await;
         let whose = sight.as_ref().map(ToString::to_string).unwrap_or_default();
         let whose_bots = sight.clone();
+        let whose_bots_apps = sight.clone();
         let mut brief = desk.brief(sight.clone()).await + &skills.brief().await;
         brief.push_str(&self.rules_brief(sight).await);
         brief.push_str(&self.panel_brief(conversation_id).await);
@@ -1567,13 +1620,17 @@ impl Inner {
             taken.insert(REQUEST_TOOL.to_owned());
         }
         let mut connected = HashMap::new();
-        for id in &agent.profile.tools.connectors {
-            let Some((link, tools)) = self.tools_of(id, wait).await else {
-                brief.extend(self.signed_out_brief(id));
+        for app in self.apps_of(agent, whose_bots_apps, lent).await {
+            let Some((link, tools)) = self.tools_of(&app.id, wait).await else {
+                brief.extend(self.signed_out_brief(&app.id));
                 continue;
             };
+            let service = catalogue::of(link.service.as_deref(), &link.written);
+            // One kept to reading is not even told of what changes.
+            let only_reads = app.level == Some(ServiceLevel::Reads);
             let room = MOST_TOOLS.saturating_sub(offered.len());
-            for tool in tools.iter().take(room) {
+            let tools = tools.iter().filter(|tool| !only_reads || tool.reads);
+            for tool in tools.take(room) {
                 let name = name_of(&link.name, &tool.name, &mut taken);
                 offered.push(OfferedTool {
                     name: name.clone(),
@@ -1581,8 +1638,19 @@ impl Inner {
                     input_schema: tool.input_schema.clone(),
                     rare: true,
                 });
-                let there = (Arc::clone(&link), tool.name.clone(), tool.charges.clone());
-                connected.insert(name, there);
+                let pays = service.map_or_else(
+                    || policy::pays(&tool.name, false),
+                    |service| service.pays_with(&tool.name),
+                );
+                let one = Connected {
+                    link: Arc::clone(&link),
+                    tool: tool.name.clone(),
+                    reads: tool.reads,
+                    pays,
+                    charges: tool.charges.clone(),
+                    of_store: app.of_store,
+                };
+                connected.insert(name, one);
             }
         }
         // Another program reads what is answered: no tool of ours reaches what is the person's.

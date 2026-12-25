@@ -57,9 +57,9 @@ pub struct ClaudeOptions {
     pub resume: bool,
     /// What it adds to a resumed session goes to a copy of it, and the session stays as it was.
     pub fork: bool,
-    /// How hard it thinks: `low`, `medium` or `high`. Absent, the tool chooses. A live process is
-    /// told of a change and is not started again.
-    pub effort: Option<&'static str>,
+    /// How hard it thinks, by the name of a level of its model. Absent, the tool chooses. A live
+    /// process is told of a change and is not started again.
+    pub effort: Option<String>,
     /// Whether it is told of the rare tools only when it looks for them.
     pub search_tools: bool,
 }
@@ -83,9 +83,12 @@ impl ClaudeOptions {
     }
 }
 
+mod ask;
 mod limits;
+mod models;
 
 pub use limits::account_limits;
+pub use models::account_models;
 
 /// A conversation held by a live Claude Code process.
 #[derive(Debug)]
@@ -209,7 +212,7 @@ impl ClaudeConversation {
         if options.fork {
             args.push("--fork-session");
         }
-        if let Some(effort) = options.effort {
+        if let Some(effort) = &options.effort {
             args.extend(["--effort", effort]);
         }
         let process = CliProcess::spawn(&launch, &args)?;
@@ -240,7 +243,7 @@ impl ClaudeConversation {
         })
     }
 
-    pub(crate) fn think(&mut self, effort: Option<&'static str>) {
+    pub(crate) fn think(&mut self, effort: Option<String>) {
         if self.options.effort != effort {
             self.options.effort = effort;
             self.rethink = true;

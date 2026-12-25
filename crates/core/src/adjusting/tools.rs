@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use super::{
     Level, Of, Setting,
     apply::{ALL_BOTS, AUTO, Current, KINDS, WAYS, switched},
-    bots::{THE_BOTS, TOOLS as TOOLS_OF_BOT, does_line},
+    bots::{NO_LEVEL, THE_BOTS, TOOLS as TOOLS_OF_BOT, does_line, id_of_bot},
     placing::wanted_place,
     quieter::wanted_until,
     services::wanted_amount,
@@ -590,7 +590,7 @@ impl Adjuster {
             Setting::RoutineLimit => wanted_minutes(&lower, LONGEST_RUN).ok_or(refused),
             Setting::Reserve if lower == "off" => Ok(lower),
             Setting::Reserve => self.inner.model_asked(asked).await,
-            Setting::BotEffort => one_of(&["fast", "balanced", "careful"]),
+            Setting::BotEffort => self.inner.effort_asked(target, &lower).await,
             Setting::BotTools => match lower.split_once(':') {
                 Some((tool, "on" | "off")) if TOOLS_OF_BOT.contains(&tool) => Ok(lower),
                 _ => Err(refused),
@@ -728,11 +728,18 @@ impl Adjuster {
                 "this waits for the yes of the person, and what they saw is not what would be done",
             ));
         }
-        if plans.len() > 1 {
-            return self.change_several(&plans, change.title.clone()).await;
-        }
-        let plan = plans.pop().ok_or(CoreError::Invalid("nothing was asked"))?;
-        let Some(done) = self.apply(&plan).await? else {
+        let levels = self.levels_wanted(&plans).await?;
+        let done = if plans.len() > 1 {
+            self.change_several(&plans, change.title.clone()).await?
+        } else {
+            let plan = plans.pop().ok_or(CoreError::Invalid("nothing was asked"))?;
+            self.change_one(&plan).await?
+        };
+        Ok(done + &self.levels_lost(levels).await?)
+    }
+
+    async fn change_one(&self, plan: &Plan) -> Result<String, CoreError> {
+        let Some(done) = self.apply(plan).await? else {
             return Ok("It is already so. Nothing was changed.".to_owned());
         };
         let name = plan.now.name.clone();
@@ -749,6 +756,41 @@ impl Adjuster {
             "Done: {what} is now {}, it was {}. The person can undo it below your answer.",
             done.after, plan.now.value
         ))
+    }
+
+    /// The level each bot whose model or level changes is to be left with.
+    async fn levels_wanted(&self, plans: &[Plan]) -> Result<Vec<(AgentId, String)>, CoreError> {
+        let mut levels: Vec<(AgentId, String)> = Vec::new();
+        for setting in [Setting::BotModel, Setting::BotEffort] {
+            for plan in plans.iter().filter(|plan| plan.setting == setting) {
+                let id = id_of_bot(plan.target.as_deref())?;
+                let wanted = match setting {
+                    Setting::BotEffort => Some(plan.to.clone()),
+                    _ => self.inner.profile_of(id.clone()).await?.effort,
+                };
+                levels.retain(|(one, _)| *one != id);
+                levels.extend(wanted.map(|wanted| (id, wanted)));
+            }
+        }
+        Ok(levels)
+    }
+
+    /// What the bot is to tell the person where the model took another level than that.
+    async fn levels_lost(&self, wanted: Vec<(AgentId, String)>) -> Result<String, CoreError> {
+        let mut said = String::new();
+        for (id, wanted) in wanted {
+            let profile = self.inner.profile_of(id).await?;
+            let now = profile.effort.as_deref().unwrap_or(NO_LEVEL);
+            if wanted != now {
+                let name = profile.name;
+                // Writing into a string never fails.
+                let _ = write!(
+                    said,
+                    " The model of {name} does not take the level {wanted}: it is {now}. Say so."
+                );
+            }
+        }
+        Ok(said)
     }
 
     /// All of them or none: what was done is given back when one fails.

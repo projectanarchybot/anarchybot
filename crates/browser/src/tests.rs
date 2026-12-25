@@ -760,7 +760,8 @@ async fn short_of_memory_one_at_rest_is_closed_and_opens_again_where_it_was() ->
     ground.browsers.make_room(&asking).await;
     short.store(false, Ordering::Relaxed);
 
-    assert_eq!(running_in(&profiles.join("ana"))?, 0);
+    // The helpers of a browser may take a moment more than it to end.
+    gone(&profiles.join("ana")).await?;
     assert!(running_in(&profiles.join("bia"))? > 0);
     let again = ground.read("ana").await?;
     assert!(again.contains("Second page"), "{again}");

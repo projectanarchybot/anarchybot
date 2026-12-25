@@ -29,7 +29,7 @@
       {const used = $derived(share(row))}
       <tr class="h-16 border-b border-line last:border-b-0">
         <th scope="row" class="max-w-0 px-1">
-          <AgentName agent={row.agent} detail={row.agent ? [engineName(row.agent, app.workspace), modelName(row.agent.model)].filter(Boolean).join(', ') : ''} />
+          <AgentName agent={row.agent} detail={row.agent ? [engineName(row.agent, app.workspace), modelName(row.agent.model, app.workspace)].filter(Boolean).join(', ') : ''} />
         </th>
         <td class="px-3 text-right">{row.turns}</td>
         <td class="px-3 text-right whitespace-nowrap text-muted">{workTime(row.tookMs)}</td>

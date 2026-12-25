@@ -299,11 +299,16 @@ impl Core {
     ///
     /// Fails when there is no such person besides the owner.
     pub async fn remove_person(&self, id: PersonId) -> Result<Vec<BrowserId>, CoreError> {
+        // Their own accounts are taken back at each service while the sign-ins are still here.
+        if id != PersonId::owner() {
+            self.inner.drop_accounts_of(&id).await?;
+        }
         let ended = self.inner.store.remove_person(id.clone(), now()).await?;
         self.inner.stop_barred().await?;
         // What they signed in to goes with them.
         self.inner.sweep_browsers().await?;
         self.forget_heard(&id).await?;
+        self.inner.read_people().await?;
         Ok(ended)
     }
 
@@ -342,10 +347,12 @@ impl Inner {
         Ok(())
     }
 
-    /// Reads the names again after one was added or changed, and has the screens told.
+    /// Reads again who is in and how they are drawn, and has the screens told.
     pub(crate) async fn read_people(&self) -> Result<(), CoreError> {
         let names = self.store.person_names().await?.into();
         *self.people.write().unwrap_or_else(PoisonError::into_inner) = names;
+        let faces = self.store.faces().await?.into();
+        *self.faces.write().unwrap_or_else(PoisonError::into_inner) = faces;
         self.tell(Event::Workspace);
         Ok(())
     }
@@ -362,9 +369,9 @@ fn given(role: Role) -> Result<Role, CoreError> {
 }
 
 /// A name an agent is told a person by, so it cannot look like anything else.
-fn person_name(name: &str) -> Result<String, CoreError> {
+pub(crate) fn person_name(name: &str) -> Result<String, CoreError> {
     let name = named(name)?;
-    if name.contains(forges) {
+    if name.contains(forges) || name.contains(char::is_control) {
         return Err(CoreError::Invalid("this name cannot be used"));
     }
     Ok(name)

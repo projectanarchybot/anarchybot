@@ -40,7 +40,7 @@
     if (!spare) return undefined
     const [, id, own] = /^@([^:]+):(.+)$/.exec(spare.model) ?? []
     const service = settings.providers.find((one) => one.id === id)
-    return service ? `${service.name}, ${own}` : [engineName(spare, workspace), modelName(spare.model)].filter(Boolean).join(', ')
+    return service ? `${service.name}, ${own}` : [engineName(spare, workspace), modelName(spare.model, workspace)].filter(Boolean).join(', ')
   })
 
   const spareDetail = (name: string) => (settings.spareAt ? t.tight.answersFrom(name, settings.spareAt) : t.tight.answers(name))

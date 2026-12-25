@@ -19,6 +19,7 @@ mod browsers;
 mod calendar;
 mod calls;
 mod care;
+mod catalogue;
 mod changes;
 mod cheap;
 mod checks;
@@ -32,11 +33,13 @@ mod deeds;
 mod defaults;
 mod documents;
 mod driving;
+mod effort;
 mod elsewhere;
 mod engines;
 mod error;
 mod event;
 mod extension;
+mod faces;
 mod family_note;
 mod flows;
 mod folders;
@@ -54,6 +57,7 @@ mod keyed;
 mod learning;
 mod limit;
 mod limits;
+mod linking;
 mod listening;
 mod live_pages;
 mod locating;
@@ -66,6 +70,7 @@ mod meetings;
 mod memory;
 mod mention;
 mod model_changes;
+mod models;
 mod next_ask;
 mod notices;
 mod noticing;
@@ -75,6 +80,7 @@ mod offering;
 mod patience;
 mod people;
 mod performance;
+mod pictures;
 mod pins;
 mod planning;
 mod policy;
@@ -104,6 +110,7 @@ mod sharing;
 mod shelf;
 mod shortcuts;
 mod signin;
+mod site_icons;
 mod sites;
 mod skill_tidying;
 mod skills;
@@ -161,13 +168,14 @@ use tokio_util::{
     task::TaskTracker,
 };
 
-pub use accounts::{AccountStatus, Models};
+pub use accounts::AccountStatus;
 pub use acp_tools::{
     AddedTool, InstallFailure, InstallStep, Installation, ToolOffer, ToolTrial, ToolsStatus,
 };
 pub use adjusting::{Look, Setting};
 pub use agent_browser::{Browsing, bot_of_profile};
 pub use anarchy_browser::{Ask, Ending, Tab, Wanted};
+pub use anarchy_engine::ModelOffer;
 pub use anarchy_store::{Looking, MapNote, Pace};
 pub use anarchy_tools::{ByKey, KeyedProblem, KeyedRead, LinkCard, ServiceProblem};
 pub use anarchy_voice::{
@@ -195,6 +203,7 @@ pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use extension::Shared;
+pub use faces::MOST_FACE;
 pub use flows::each::{ItemSource, ListPace, SourceTable, Sources};
 pub use flows::form::{
     Closed, Filled, FormShown, LARGEST_PICTURE, LONGEST_LONG, LONGEST_NUMBER, LONGEST_SHORT,
@@ -205,18 +214,21 @@ pub use included::Included;
 pub use items::{ItemInput, forget_sealed};
 pub use learning::LearnedSkill;
 pub use limit::Limit;
+pub use linking::{Changer, LinkOutcome};
 pub use listening::{ListenKind, Listened, ListenedGroup};
 pub use live_pages::Visit;
 pub use long::Offer;
 pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };
+pub use models::{Models, Offers};
 pub use notices::{Most, NoticeStatus, TelegramStatus, WhatsappStatus};
 pub use offered::{Offered, OfferedSkill};
 pub use offering::{Counted, Number, OfferingState};
 pub use patience::{Patience, Retries, Summaries};
 pub use people::Several;
 pub use performance::{Advice, BotPerformance, Performance};
+pub use pictures::picture_type;
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
@@ -341,6 +353,8 @@ pub struct Settings {
     pub watched_origin: Option<String>,
     /// An origin of this machine taken for a service read by its key, to test with.
     pub keyed_origin: Option<String>,
+    /// An address of this machine taken for every service of the store, to test linking one.
+    pub store_address: Option<String>,
 }
 
 /// Where the attached files are kept when no other folder is given, inside the data folder.
@@ -394,6 +408,7 @@ impl Settings {
             public_only: false,
             watched_origin: None,
             keyed_origin: None,
+            store_address: None,
         }
     }
 }
@@ -453,6 +468,7 @@ struct Inner {
     ahead: Ahead,
     /// See [`Core::person_names`].
     people: sync::RwLock<Arc<[PersonName]>>,
+    faces: sync::RwLock<Arc<[anarchy_store::Face]>>,
     engines: Engines,
     accounts: Accounts,
     acp: AcpTools,
@@ -470,6 +486,8 @@ struct Inner {
     hiding: hiding::Hiding,
     /// See [`Settings::watched_origin`].
     watched_origin: Option<String>,
+    /// See [`Settings::store_address`].
+    store_address: Option<String>,
     /// Held from a change until it is told, so that events come in the order things happened.
     order: Mutex<()>,
     /// Held while the order of a person is changed or read and then told, so that what is told
@@ -560,6 +578,7 @@ impl Core {
         store.silence_meetings(now()).await?;
         let server_id = store.server_id().await?;
         let people = sync::RwLock::new(store.person_names().await?.into());
+        let faces = sync::RwLock::new(store.faces().await?.into());
         let stop = CancellationToken::new();
         let http = Http::new().map_err(|_| CoreError::Crypto)?;
         let public_only = Http::public().map_err(|_| CoreError::Crypto)?;
@@ -583,8 +602,10 @@ impl Core {
             web: Fetcher::new(true).map_err(|_| CoreError::Crypto)?,
             server_id,
             watched_origin: settings.watched_origin,
+            store_address: settings.store_address,
             store,
             people,
+            faces,
             ahead: settings.ahead,
             engines: Engines::new(
                 settings.programs,
@@ -761,10 +782,17 @@ impl Core {
     ///
     /// Fails when the profile is not valid, the name is taken or there is no such agent.
     pub async fn update_agent(&self, id: AgentId, profile: Profile) -> Result<(), CoreError> {
-        let profile = checked(profile).await?;
+        let mut profile = checked(profile).await?;
         let store = &self.inner.store;
         if profile.engine == Engine::Acp && !store.seen_folders(id.clone()).await?.is_empty() {
             return Err(CoreError::Invalid(seen::NOT_WITH_THIS_MODEL));
+        }
+        let before = store.agent(id.clone()).await?.profile;
+        let was = (before.engine, &before.model, &before.effort);
+        if was != (profile.engine, &profile.model, &profile.effort) {
+            let kept = profile.effort.as_deref();
+            let catalog = &self.inner.engines.catalog;
+            profile.effort = catalog.kept_by(profile.engine, &profile.model, kept);
         }
         store.update_agent(id, profile).await?;
         self.inner.tell(Event::Workspace);

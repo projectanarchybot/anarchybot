@@ -44,6 +44,7 @@ mod documents;
 mod elsewhere;
 mod engine_versions;
 mod error;
+mod faces;
 mod facts;
 mod family_notes;
 mod files;
@@ -168,7 +169,7 @@ pub use ceilings::{CARD_CURRENCIES, Ceilings, PastCeiling};
 pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumber};
 pub use clashes::ClashLook;
 pub use connector_use::ConnectorUse;
-pub use connectors::Connector;
+pub use connectors::{BotApp, Connector};
 pub use contacts::{About, Muted, MutedKind, Shelved};
 pub use conversations::{Removed, Sent};
 pub use conversing::{Picked, Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed, UseKind};
@@ -178,6 +179,7 @@ pub use documents::{Document, DocumentFound};
 pub use elsewhere::{Elsewhere, PlaceKind};
 pub use engine_versions::EngineVersion;
 pub use error::StoreError;
+pub use faces::{Face, Me, PhotoChange};
 pub use facts::{Fact, Former, PIN_ROOM};
 pub use family_notes::FamilyNote;
 pub use files::{make_folder, open_to_agents};
@@ -274,19 +276,19 @@ pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, AnswerTimes, Answered, Approval,
     ApprovalId, AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind,
     Audience, AutomationId, AutomationState, Autonomy, BackgroundWay, BatchId, BatchState, Before,
-    BotTableId, BrowserId, CalendarId, CalendarKind, CallId, Care, Cause, Ceiling, Changed, Chosen,
+    BotTableId, BrowserId, CalendarId, CalendarKind, CallId, Cause, Ceiling, Changed, Chosen,
     Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy,
     DEEPEST, Down, Engine, Errand, Every, Exact, ExampleId, FactSubject, Failure, FailureKind,
     FileId, FindingId, FindingKind, FlowId, FlowRunId, FolderId, Gather, GroupId, Guard,
-    Interrupted, InvalidId, InvitationId, ItemId, Language, Late, Learned, LearnedState, Line,
-    LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId, MeetingPart, MeetingState,
-    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often, Page, PageId, PersonId,
-    Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId, Project, ProjectId,
-    ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId, RunState,
-    Scene, SecretId, Shape, Site, SitePasswordId, SkillFileId, SkillFindingKind, SkillIcon,
-    SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step, StepKind, StepStatus,
-    Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult,
-    TurnState, Usage, Voice, WaitId, Why,
+    InitialColor, Interrupted, InvalidId, InvitationId, ItemId, Language, Late, Learned,
+    LearnedState, Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, MeetingId,
+    MeetingPart, MeetingState, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Often,
+    Page, PageId, PersonId, Persona, Place, PlaceId, PointKind, Priority, Profile, ProfileId,
+    Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoleId,
+    RoutineId, RunState, Scene, SecretId, ServiceLevel, Shape, Site, SitePasswordId, SkillFileId,
+    SkillFindingKind, SkillIcon, SkillId, SourceError, SourceKind, Stage, Stand, StartedTurn, Step,
+    StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd,
+    TurnId, TurnResult, TurnState, Usage, Voice, WaitId, Why,
 };
 pub use uploads::PendingUpload;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
@@ -360,9 +362,13 @@ impl Store {
     ) -> Result<T, StoreError> {
         let readers = Arc::clone(&self.readers);
         asked::note();
-        tokio::task::spawn_blocking(move || readers.read(query))
-            .await
-            .map_err(|_| StoreError::Stopped)?
+        let turn = self.readers.turn().await?;
+        tokio::task::spawn_blocking(move || {
+            let _turn = turn;
+            readers.read(query)
+        })
+        .await
+        .map_err(|_| StoreError::Stopped)?
     }
 
     /// The first column of every row of a query that asks nothing.

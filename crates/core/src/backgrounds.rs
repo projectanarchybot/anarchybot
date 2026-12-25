@@ -2,7 +2,7 @@
 
 use anarchy_store::{Background, BackgroundChoice, PersonId};
 
-use crate::{Core, CoreError, Event, now};
+use crate::{Core, CoreError, Event, now, pictures::is_plain_webp};
 
 /// The most a photo may weigh, once the browser made it small.
 pub const MOST_PHOTO: usize = 600_000;
@@ -106,74 +106,9 @@ fn is_color(color: &str) -> bool {
     })
 }
 
-/// A webp with the picture alone: what a camera writes in a photo, such as where and when it
-/// was taken, comes in chunks of its own, which are refused.
-fn is_plain_webp(bytes: &[u8]) -> bool {
-    let Some((head, mut rest)) = bytes.split_at_checked(12) else {
-        return false;
-    };
-    if !head.starts_with(b"RIFF") || !head.ends_with(b"WEBP") || rest.is_empty() {
-        return false;
-    }
-    while !rest.is_empty() {
-        let Some((chunk, after)) = rest.split_first_chunk::<8>() else {
-            return false;
-        };
-        let [a, b, c, d, size @ ..] = *chunk;
-        if matches!(&[a, b, c, d], b"EXIF" | b"XMP ") {
-            return false;
-        }
-        // A chunk of an odd size is followed by a byte of nothing.
-        let size = usize::try_from(u32::from_le_bytes(size)).unwrap_or(usize::MAX);
-        let Some(after) = after.get(size.saturating_add(size % 2)..) else {
-            return false;
-        };
-        rest = after;
-    }
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn webp(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
-        let mut inside = b"WEBP".to_vec();
-        for (name, data) in chunks {
-            inside.extend_from_slice(*name);
-            inside.extend_from_slice(&u32::try_from(data.len()).unwrap_or_default().to_le_bytes());
-            inside.extend_from_slice(data);
-            if data.len() % 2 == 1 {
-                inside.push(0);
-            }
-        }
-        let mut file = b"RIFF".to_vec();
-        file.extend_from_slice(
-            &u32::try_from(inside.len())
-                .unwrap_or_default()
-                .to_le_bytes(),
-        );
-        file.append(&mut inside);
-        file
-    }
-
-    #[test]
-    fn only_a_picture_with_nothing_of_the_camera_is_kept() {
-        assert!(is_plain_webp(&webp(&[(b"VP8 ", b"abc")])));
-        assert!(is_plain_webp(&webp(&[
-            (b"VP8X", b"0000000000"),
-            (b"VP8 ", b"ab")
-        ])));
-        for camera in [b"EXIF", b"XMP "] {
-            assert!(!is_plain_webp(&webp(&[
-                (b"VP8 ", b"ab"),
-                (camera, b"place")
-            ])));
-        }
-        assert!(!is_plain_webp(&webp(&[])));
-        assert!(!is_plain_webp(b"RIFF\x08\0\0\0WEBPVP8 \xff\0\0\0"));
-        assert!(!is_plain_webp(b"\x89PNG\r\n\x1a\n0000"));
-    }
 
     #[test]
     fn a_color_is_six_digits() {
