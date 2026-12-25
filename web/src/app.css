@@ -21,9 +21,9 @@
 }
 
 /* The menu recolours what is written on it, and what opens over it from it takes these back. */
+.menu-tone :is([popover], dialog),
 :root,
-.always-dark,
-.menu-tone :is([popover], dialog) {
+.always-dark {
   --window: light-dark(#e9ebef, #08090a);
   --panel: light-dark(#ffffff, #111315);
   --card: light-dark(#ffffff, #181b1e);

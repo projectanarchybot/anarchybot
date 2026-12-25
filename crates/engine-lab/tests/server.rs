@@ -427,6 +427,8 @@ impl Tab {
         // The order the person gave comes first, so that no list is drawn and then moved.
         let order = self.next().await?;
         ensure!(order["type"] == "arranged", "then came {order}");
+        let background = self.next().await?;
+        ensure!(background["type"] == "background", "then came {background}");
         let workspace = self.next().await?;
         ensure!(workspace["type"] == "workspace", "then came {workspace}");
         Ok(self)
@@ -437,7 +439,10 @@ impl Tab {
     async fn next_change(&mut self) -> Result<Value> {
         loop {
             let frame = self.next().await?;
-            if frame["type"] != "workspace" && frame["type"] != "arranged" {
+            if !["workspace", "arranged", "background"]
+                .iter()
+                .any(|kind| frame["type"] == *kind)
+            {
                 return Ok(frame);
             }
         }
