@@ -33,6 +33,8 @@ use tokio_rustls::TlsAcceptor;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 const PATIENCE: Duration = Duration::from_secs(20);
+/// Between two cuts of the lines, as the bridge falls.
+const CUT_AGAIN: Duration = Duration::from_millis(100);
 /// How long a ticket of the imitated service lives.
 const TICKET: i64 = 60;
 /// The e-mail of every account of the imitated service, with its middle left out.
@@ -226,13 +228,18 @@ impl Bridge {
             return;
         };
         stop.cancel();
-        for home in self.shared.homes().values_mut() {
-            if let Some(line) = home.line.take() {
-                line.cut();
+        tasks.close();
+        // A line still saying hello at one cut is there at the next.
+        loop {
+            for home in self.shared.homes().values_mut() {
+                if let Some(line) = home.line.take() {
+                    line.cut();
+                }
+            }
+            if timeout(CUT_AGAIN, tasks.wait()).await.is_ok() {
+                break;
             }
         }
-        tasks.close();
-        tasks.wait().await;
     }
 
     /// The person opened the link the home made, compared the code on the site and confirmed: the
