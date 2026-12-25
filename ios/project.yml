@@ -84,4 +84,6 @@ schemes:
       targets:
         Anarchy: all
     test:
+      # A debugger at each start takes longer on a busy machine than the runner waits for the app.
+      debugEnabled: false
       targets: [AnarchyTests, AnarchyUITests]
