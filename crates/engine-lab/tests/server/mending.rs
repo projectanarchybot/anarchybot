@@ -9,6 +9,8 @@ use super::{notices::restarted, *};
 
 /// How long mending the last message of a long conversation may take.
 const MENDED_WITHIN: Duration = Duration::from_millis(100);
+/// A person mends after reading the answer: by then the server has done all that ends it.
+const READING: Duration = Duration::from_millis(500);
 
 fn mend(id: &str, message: &str, text: &str) -> Value {
     json!({"type": "mend", "conversationId": id, "messageId": message, "message": written(text)})
@@ -134,7 +136,7 @@ async fn versions_and_what_was_taken_away_outlast_a_restart() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn mending_the_last_of_five_thousand_messages_is_quick() -> Result<()> {
     let (team, id, _) = begun("echo oi").await?;
     let nina = team.nina.clone();
@@ -163,6 +165,7 @@ async fn mending_the_last_of_five_thousand_messages_is_quick() -> Result<()> {
     let mut took = Vec::new();
     for word in ["margarida", "tulipa", "violeta"] {
         let of = view.messages[view.messages.len() - 2].0.clone();
+        tokio::time::sleep(READING).await;
         let started = Instant::now();
         let frames = tab.done(mend(&id, &of, &format!("echo {word}"))).await?;
         took.push(started.elapsed());
