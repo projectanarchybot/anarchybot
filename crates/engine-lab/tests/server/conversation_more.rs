@@ -97,8 +97,9 @@ async fn what_one_keeps_in_a_conversation_of_both_is_theirs_alone() -> Result<()
     assert_eq!(now["waiting"], waiting);
     let kept = now["messages"].as_array().context("no messages")?;
     assert!(kept.iter().any(|it| it["text"] == "echo um"), "{now}");
-    let (_, reason) = owner.refusal(queue(&hers, drop)).await?;
-    assert_eq!(reason, "missing");
+    // What is not seen answers as what does not exist.
+    let unseen = owner.refusal(queue(&hers, drop.clone())).await?;
+    assert_eq!(unseen, owner.refusal(queue(&new_id(), drop)).await?);
 
     // Nor what the other keeps for later.
     let ahead = anarchy_core::now() + 3_600_000;

@@ -71,7 +71,9 @@ async fn a_message_kept_for_later_is_sent_by_the_clock() -> Result<()> {
     team.core.schedule(id.clone(), later, now() + 200).await?;
 
     until_done(&mut events, &id, &nina).await?;
-    assert_eq!(last_text(&team, &id).await?, "mais tarde");
+    let told = last_text(&team, &id).await?;
+    let with_it = "mais tarde\n\nFiles the person attached.";
+    assert!(told.starts_with(with_it), "{told}");
     let files = open(&team, &id).await?.attachments;
     assert_eq!(files[0].message_id.as_ref(), Some(&sent));
     Ok(())
@@ -107,6 +109,7 @@ async fn one_kept_by_who_may_no_longer_write_there_calls_no_bot() -> Result<()> 
         let bia = joined(&team, "Bia").await?;
         let (mut events, id) = begun_by(&team, &nina, &bia, "echo oi").await?;
         until_done(&mut events, &id, &nina).await?;
+        let said = messages(&team, &id).await?.len();
         let mut later = request("echo tarde demais");
         later.by = Some(bia.clone());
         let hour = now() + 60_000;
@@ -129,7 +132,7 @@ async fn one_kept_by_who_may_no_longer_write_there_calls_no_bot() -> Result<()> 
 
         team.core.send_scheduled(hour).await?;
 
-        assert_eq!(last_text(&team, &id).await?, "oi", "{lost}");
+        assert_eq!(messages(&team, &id).await?.len(), said, "{lost}");
         // Who is removed takes along what they kept, so there is nothing left to mark.
         if lost != "removed" {
             told(&mut events, |event| match event {
