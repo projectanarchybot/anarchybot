@@ -49,11 +49,9 @@ class AssistantTest : Walking("assist") {
     private val manager get() = context.getSystemService(NotificationManager::class.java)
     private val clock get() = context.getSystemService(AlarmManager::class.java)
 
-    /** Also when a step failed: the next walk starts at the screen that asks for a server. */
     @After
     fun out() {
         keepOpen(false)
-        instrumentation.runOnMainSync { graph.leave() }
         shell("cmd role remove-role-holder android.app.role.ASSISTANT $app")
     }
 
