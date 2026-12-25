@@ -118,7 +118,14 @@ test('a favourite, what is kept for later and the line of what waits are kept by
   const later = page.getByRole('button', { name: 'Cancelar: echo depois' })
   await expect(later).toBeVisible()
 
-  for (const text of ['slow', 'echo um', 'echo dois']) await say(page, text)
+  await say(page, 'slow')
+  await expect(page.getByRole('button', { name: 'Parar Nina' })).toBeVisible()
+  // What is said while a bot is at work goes into its answer, unless it is left for after.
+  for (const text of ['echo um', 'echo dois']) {
+    await composer(page).fill(text)
+    await page.getByRole('radio', { name: 'Depois da resposta' }).check()
+    await composer(page).press('Enter')
+  }
   const lines = page.getByRole('region', { name: 'Depois disto' }).getByRole('listitem')
   await expect(lines).toContainText(['echo um', 'echo dois'])
   await page.getByRole('button', { name: 'Descer: echo um' }).click()
