@@ -185,7 +185,7 @@ test('a browser that does not let the place be seen is said, and nothing goes', 
   const card = page.getByRole('region', { name: 'Usar sua localização agora?' })
   await card.getByRole('button', { name: 'Só desta vez' }).click()
   await expect(card.getByRole('alert')).toContainText('O navegador não deixou ver onde você está.')
-  await card.getByRole('button', { name: 'Não' }).click()
+  await card.getByRole('button', { name: 'Não', exact: true }).click()
   await expect(card).toHaveCount(0)
 })
 

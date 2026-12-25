@@ -21,10 +21,7 @@ fn says(view: &View, asked: &str, answer: &str) -> bool {
 /// A conversation with the bot of a server that just started, after its first exchange.
 async fn begun(asked: &str) -> Result<(Team, String, View)> {
     let mut team = Team::start().await?;
-    let id = new_id();
-    let mut view = View::default();
-    let first = create(&id, &team.nina, asked);
-    team.tab.converse(&id, &mut view, first, 2).await?;
+    let (id, view) = team.answered(asked).await?;
     Ok((team, id, view))
 }
 

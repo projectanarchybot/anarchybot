@@ -1716,6 +1716,7 @@ impl Session {
             | Command::LearnFrom { .. }
             | Command::ProveSkill { .. }
             | Command::JoinSkills { .. }
+            | Command::Explain { .. }
             | Command::SetLimit { .. }
             | Command::SetDayLimit { .. }
             | Command::SetKeptPercent { .. }

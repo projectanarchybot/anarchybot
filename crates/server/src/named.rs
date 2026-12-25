@@ -440,6 +440,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::ItemLists
         | Command::KeepPage { .. }
         | Command::KeepRoutines { .. }
+        | Command::LeaveOld { .. }
+        | Command::Leaving
         | Command::LinkPage { .. }
         | Command::LivePage { .. }
         | Command::LivePages
