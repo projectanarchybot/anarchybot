@@ -287,7 +287,7 @@ impl SiteDesk {
             site,
             ask,
             amount,
-            bill,
+            bill: bill.map(Box::new),
         })
     }
 

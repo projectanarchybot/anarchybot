@@ -95,8 +95,8 @@ pub enum Action {
         ask: SiteAsk,
         /// Of a payment, as the page writes it.
         amount: Option<String>,
-        /// Of a payment whose sum leaves no doubt.
-        bill: Option<Bill>,
+        /// Of a payment whose sum leaves no doubt. Apart, so that every other use stays small.
+        bill: Option<Box<Bill>>,
     },
     /// Anything not known here.
     Other,

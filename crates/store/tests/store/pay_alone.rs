@@ -85,17 +85,17 @@ impl Fixture {
 #[tokio::test]
 async fn a_payment_is_counted_up_to_each_ceiling_and_never_past_it() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let turn = fixture.paying_alone(choice(300_00, 500_00)).await?;
+    let turn = fixture.paying_alone(choice(30_000, 50_000)).await?;
     let pay = |cents, site| fixture.count(fixture.paying(turn, cents, site));
 
-    assert_eq!(pay(300_01, "https://a.exemplo.com").await?, None);
+    assert_eq!(pay(30_001, "https://a.exemplo.com").await?, None);
     // Exactly the most of one purchase.
-    assert_eq!(pay(300_00, "https://a.exemplo.com").await?, Some(200_00));
+    assert_eq!(pay(30_000, "https://a.exemplo.com").await?, Some(20_000));
     // The same again in the same answer may be one purchase pressed twice.
-    assert_eq!(pay(300_00, "https://a.exemplo.com").await?, None);
-    assert_eq!(pay(200_01, "https://b.exemplo.com").await?, None);
+    assert_eq!(pay(30_000, "https://a.exemplo.com").await?, None);
+    assert_eq!(pay(20_001, "https://b.exemplo.com").await?, None);
     // Exactly what is left of the day.
-    assert_eq!(pay(200_00, "https://b.exemplo.com").await?, Some(0));
+    assert_eq!(pay(20_000, "https://b.exemplo.com").await?, Some(0));
     assert_eq!(pay(1, "https://c.exemplo.com").await?, None);
 
     // What was certainly never pressed is given back.
@@ -104,23 +104,23 @@ async fn a_payment_is_counted_up_to_each_ceiling_and_never_past_it() -> Result<(
         day: "2026-12-26".to_owned(),
         ..turn_of
     };
-    assert_eq!(fixture.count(tomorrow.clone()).await?, Some(499_99));
+    assert_eq!(fixture.count(tomorrow.clone()).await?, Some(49_999));
     fixture.store.release_payment(tomorrow.id.clone()).await?;
-    assert_eq!(fixture.count(tomorrow).await?, Some(499_99));
+    assert_eq!(fixture.count(tomorrow).await?, Some(49_999));
     Ok(())
 }
 
 #[tokio::test]
 async fn what_was_counted_before_a_stop_stays_counted() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let turn = fixture.paying_alone(choice(300_00, 500_00)).await?;
-    let paying = fixture.paying(turn, 300_00, "https://a.exemplo.com");
-    assert_eq!(fixture.count(paying).await?, Some(200_00));
+    let turn = fixture.paying_alone(choice(30_000, 50_000)).await?;
+    let paying = fixture.paying(turn, 30_000, "https://a.exemplo.com");
+    assert_eq!(fixture.count(paying).await?, Some(20_000));
 
     // Stopped between the count and the press: nothing tells whether it was pressed.
     let fixture = fixture.restart().await?;
 
-    let next = fixture.paying(turn, 200_01, "https://b.exemplo.com");
+    let next = fixture.paying(turn, 20_001, "https://b.exemplo.com");
     assert_eq!(fixture.count(next).await?, None);
     Ok(())
 }
@@ -128,10 +128,10 @@ async fn what_was_counted_before_a_stop_stays_counted() -> Result<()> {
 #[tokio::test]
 async fn two_at_once_on_what_is_left_never_pass_together() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let turn = fixture.paying_alone(choice(300_00, 300_00)).await?;
+    let turn = fixture.paying_alone(choice(30_000, 30_000)).await?;
     let (one, other) = tokio::join!(
-        fixture.count(fixture.paying(turn, 200_00, "https://a.exemplo.com")),
-        fixture.count(fixture.paying(turn, 200_00, "https://b.exemplo.com")),
+        fixture.count(fixture.paying(turn, 20_000, "https://a.exemplo.com")),
+        fixture.count(fixture.paying(turn, 20_000, "https://b.exemplo.com")),
     );
     assert_ne!(one?.is_some(), other?.is_some());
     Ok(())
@@ -142,10 +142,10 @@ async fn the_ceiling_of_the_card_holds_over_that_of_the_bot() -> Result<()> {
     let fixture = Fixture::new().await?;
     let owner = PersonId::owner();
     fixture.store.set_card(owner.clone(), Some(card(1))).await?;
-    let turn = fixture.paying_alone(choice(300_00, 500_00)).await?;
+    let turn = fixture.paying_alone(choice(30_000, 50_000)).await?;
     let ceilings = |currency: &str| Ceilings {
         currency: currency.to_owned(),
-        day_limit: Some(150_00),
+        day_limit: Some(15_000),
         ..Ceilings::default()
     };
     fixture
@@ -153,17 +153,17 @@ async fn the_ceiling_of_the_card_holds_over_that_of_the_bot() -> Result<()> {
         .set_card_ceilings(owner.clone(), ceilings("BRL"))
         .await?;
     let pay = |cents, site| fixture.count(fixture.paying(turn, cents, site));
-    assert_eq!(pay(150_01, "https://a.exemplo.com").await?, None);
+    assert_eq!(pay(15_001, "https://a.exemplo.com").await?, None);
     // What is left is the stricter of the two.
-    assert_eq!(pay(100_00, "https://a.exemplo.com").await?, Some(50_00));
+    assert_eq!(pay(10_000, "https://a.exemplo.com").await?, Some(5_000));
     let spent = fixture.store.card_ceilings(owner.clone(), DAY.to_owned());
-    assert_eq!(spent.await?.map(|(_, spent)| spent), Some(100_00));
+    assert_eq!(spent.await?.map(|(_, spent)| spent), Some(10_000));
     // A ceiling in another currency cannot be looked at: the person is.
     fixture
         .store
         .set_card_ceilings(owner, ceilings("USD"))
         .await?;
-    assert_eq!(pay(10_00, "https://b.exemplo.com").await?, None);
+    assert_eq!(pay(1_000, "https://b.exemplo.com").await?, None);
     Ok(())
 }
 
@@ -175,7 +175,7 @@ async fn the_code_of_the_card_goes_with_the_card() -> Result<()> {
         fixture.store.set_pay_alone(
             fixture.nina.clone(),
             owner.clone(),
-            Some((choice(1_00, 1_00), code)),
+            Some((choice(100, 100), code)),
         )
     };
     let put = |number| fixture.store.set_card(owner.clone(), Some(card(number)));
@@ -203,7 +203,7 @@ async fn the_code_of_the_card_goes_with_the_card() -> Result<()> {
 #[tokio::test]
 async fn a_copy_put_back_pays_nothing_alone() -> Result<()> {
     let fixture = Fixture::new().await?;
-    fixture.paying_alone(choice(1_00, 1_00)).await?;
+    fixture.paying_alone(choice(100, 100)).await?;
     let database = fixture.folder.path().join("test.db");
     let (copies, files) = (
         fixture.folder.path().join("backups"),

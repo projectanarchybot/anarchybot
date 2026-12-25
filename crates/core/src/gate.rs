@@ -924,7 +924,7 @@ impl<'a> Draft<'a> {
                     ..
                 },
                 Some(Use::Site { alone, .. }),
-            ) => (bill, true, alone, String::new()),
+            ) => (bill.as_ref(), true, alone, String::new()),
             _ => return false,
         };
         // One told to be careful asks, whatever was chosen of paying.

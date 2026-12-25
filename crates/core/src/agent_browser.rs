@@ -12,7 +12,7 @@ use std::{
 };
 
 use anarchy_browser::{
-    Browsers, IDLE, LocalPorts, Paid, Profile, Proxy, Request, Room, Setup, Use, Viewer, Want,
+    Browsers, IDLE, LocalPorts, Paid, Profile, Proxy, Request, Room, Setup, Use, Viewer,
 };
 use anarchy_engine::{Deed, LastPress, Needs, ToolReply};
 use anarchy_store::{

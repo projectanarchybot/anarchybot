@@ -647,6 +647,7 @@ mod tests {
             site: "https://loja.example".to_owned(),
             ask: SiteAsk::Form,
             amount: None,
+            bill: None,
         };
         let doing = doing("site_pay", &pay);
         assert!(doing.pays());

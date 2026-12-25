@@ -108,8 +108,8 @@ impl Checkout {
     async fn let_pay(&self, code: Option<&str>) -> Result<()> {
         let choice = PutPayAlone {
             currency: "BRL".to_owned(),
-            each_limit: 300_00,
-            day_limit: 500_00,
+            each_limit: 30_000,
+            day_limit: 50_000,
             sites: Vec::new(),
             card: code.is_some(),
             code: code.map(|code| Secret::new(code.to_owned())),
@@ -164,7 +164,7 @@ async fn it_pays_alone_up_to_each_ceiling_and_says_what_it_paid() -> Result<()> 
         .context("no receipt")?;
     assert_eq!(
         (receipt.cents, receipt.left, receipt.what.as_str()),
-        (184_90, 315_10, "Ração")
+        (18_490, 31_510, "Ração")
     );
     let deeds = checkout.team.core.deeds(PersonId::owner(), None).await?;
     let deed = deeds
