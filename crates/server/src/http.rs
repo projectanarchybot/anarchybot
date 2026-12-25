@@ -46,6 +46,8 @@ const SESSION: &str = "/session";
 const FILES: &str = "/files";
 const APPROVALS: &str = "/approvals";
 const DOCUMENTS: &str = "/documents";
+/// The pictures of the connectors.
+const CONNECTORS: &str = "/connectors/";
 const SKILL_FILES: &str = "/skill-files";
 const TRANSCRIPTS: &str = "/transcripts/";
 const UPLOADS: &str = "/uploads";
@@ -273,6 +275,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || updating
         || path.starts_with(FILES)
         || path.starts_with(DOCUMENTS)
+        || path.starts_with(CONNECTORS)
         || path == SKILL_FILES
         || path.starts_with(TRANSCRIPTS)
         || in_pieces

@@ -171,10 +171,17 @@ async fn every_route_is_decided_and_the_private_ones_are_closed_to_a_visit() -> 
     let running = Running::start().await?;
     let (cookie, _helper) = visiting(&running).await?;
     let origin = format!("http://{}", running.host);
-    let headers = [("Cookie", cookie.as_str()), ("Origin", origin.as_str())];
+    let as_who = |cookie| [("Cookie", cookie), ("Origin", origin.as_str())];
     for (method, path) in ROUTES.iter().filter_map(|(_, request)| *request) {
-        let answer = running.request(method, path, &headers, "").await?;
-        assert_eq!(answer.status, 403, "{method} {path}");
+        let closed = running
+            .request(method, path, &as_who(cookie.as_str()), "")
+            .await?;
+        assert_eq!(closed.status, 403, "{method} {path}");
+        // For who owns the server it is a route that knows who asks.
+        let known = running
+            .request(method, path, &as_who(running.cookie.as_str()), "")
+            .await?;
+        assert_ne!(known.status, 500, "{method} {path}: {}", known.body);
     }
     running.server.shutdown().await;
     Ok(())
