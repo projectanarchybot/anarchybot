@@ -278,6 +278,10 @@ impl Session {
                 let done = core.use_account(id).await;
                 return self.settings_later(request, false, ready(done));
             }
+            Command::MoveAccount { id, before } => {
+                let done = core.move_account(id, before).await;
+                return self.settings_later(request, false, ready(done));
+            }
             Command::SetAccountChoices {
                 auto_switch,
                 auto_wait,
@@ -1694,6 +1698,7 @@ impl Session {
             | Command::Connect { .. }
             | Command::PutAccount { .. }
             | Command::UseAccount { .. }
+            | Command::MoveAccount { .. }
             | Command::RemoveAccount { .. }
             | Command::RemoveTool { .. }
             | Command::UpdateTool { .. }

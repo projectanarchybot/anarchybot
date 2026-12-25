@@ -410,6 +410,12 @@ pub(crate) enum Command {
     UseAccount {
         id: AccountId,
     },
+    /// Puts an account ahead of another of its tool in the line; at the end without one.
+    MoveAccount {
+        id: AccountId,
+        #[serde(default)]
+        before: Option<AccountId>,
+    },
     RemoveAccount {
         id: AccountId,
     },

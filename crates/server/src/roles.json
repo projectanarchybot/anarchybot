@@ -386,6 +386,7 @@
     {"type": "stopProgram", "pid": 1},
     {"type": "connectTelegram", "token": "t", "language": "en"},
     {"type": "useAccount", "id": "a"},
+    {"type": "moveAccount", "id": "a"},
     {"type": "removeAccount", "id": "a"},
     {"type": "removeProvider", "id": "a"},
     {"type": "removeSecret", "id": "a"},

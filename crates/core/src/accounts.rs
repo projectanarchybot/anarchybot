@@ -12,7 +12,8 @@ use tokio::{sync::Mutex, task::JoinSet, time::Instant};
 use crate::{
     Core, CoreError, Event, Inner,
     engines::Access,
-    named, providers,
+    limits::has_room,
+    named, now, providers,
     vault::{Secret, Vault},
 };
 
@@ -161,9 +162,25 @@ impl Inner {
 
     /// Puts an account in use. What was started with the one before is ended.
     pub(crate) async fn choose(&self, id: AccountId) -> Result<(), CoreError> {
+        self.change_to(id, None).await
+    }
+
+    /// Puts a key in use in the place of `limited`, which has it back once it has room.
+    pub(crate) async fn choose_key(
+        &self,
+        limited: AccountId,
+        key: AccountId,
+    ) -> Result<(), CoreError> {
+        self.change_to(key, Some(limited)).await
+    }
+
+    async fn change_to(&self, id: AccountId, limited: Option<AccountId>) -> Result<(), CoreError> {
         let engine = self.engine_of(&id).await?;
         let before = self.store.chosen_account(engine).await?;
-        self.store.choose_account(id.clone()).await?;
+        match limited {
+            Some(limited) => self.store.go_on_by_key(limited, id.clone()).await?,
+            None => self.store.choose_account(id.clone()).await?,
+        }
         // What the part kept for the person held may have room now.
         self.wake.notify_one();
         if before.id != id {
@@ -340,13 +357,39 @@ impl Core {
         Ok(())
     }
 
-    /// Puts an account in use, in the place of the other one of its engine.
+    /// Puts an account in use, in the place of the other one of its engine. What a limit of
+    /// that one held goes on in this one.
     ///
     /// # Errors
     ///
     /// Fails when there is no such account.
     pub async fn use_account(&self, id: AccountId) -> Result<(), CoreError> {
-        self.inner.choose(id).await
+        let inner = &self.inner;
+        inner.choose(id.clone()).await?;
+        let accounts = inner.store.accounts().await?;
+        if accounts
+            .iter()
+            .any(|one| one.id == id && has_room(one, now()))
+        {
+            let changed = inner.store.go_on_after_choice(id, now()).await?;
+            inner.taken_up(changed).await;
+        }
+        Ok(())
+    }
+
+    /// Puts an account ahead of another of its tool in the order of the person, or at the end.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such account, or the other is not of its tool.
+    pub async fn move_account(
+        &self,
+        id: AccountId,
+        before: Option<AccountId>,
+    ) -> Result<(), CoreError> {
+        self.inner.store.move_account(id, before).await?;
+        self.inner.tell(Event::Workspace);
+        Ok(())
     }
 
     /// Takes away an account other than the first of its engine, signing its tool out.
@@ -388,6 +431,7 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn account_statuses(&self, ask_again: bool) -> Result<Vec<AccountStatus>, CoreError> {
         let inner = &self.inner;
+        inner.go_back_from_keys().await;
         let accounts = inner.store.accounts().await?;
         let probes = inner.probes(&accounts, ask_again).await;
         // One signed in outside the program is found when the person looks.

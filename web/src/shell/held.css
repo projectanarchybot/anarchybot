@@ -1,0 +1,14 @@
+/* What a drag shows of the line in the hand, wherever a list is put in order. */
+li[data-held] > :not([data-spot]) {
+  display: none;
+}
+
+[data-in-hand] {
+  position: fixed;
+  z-index: 50;
+  margin: 0;
+  pointer-events: none;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 14px 34px #0000002e;
+}

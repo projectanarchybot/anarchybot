@@ -3,9 +3,11 @@
   import { now } from '../lib/clock.svelte'
   import { stopwatch } from '../lib/format'
   import type { Activity } from '../lib/protocol'
+  import { t } from '../lib/page-texts'
   import { agentHref, conversationHref, settingsHref } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { nameOf, nextOf } from '../limits/limits'
   import Bot from '../ui/Bot.svelte'
+  import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import type { IconName } from '../ui/icons'
@@ -24,6 +26,21 @@
   const agent = $derived(app.agent(activity.agentId))
   const coming = $derived(app.current?.id === conversationId ? app.current.writing(activity.agentId) : undefined)
   const text = $derived(describe(activity, (id) => app.agent(id), app.workspace, coming))
+
+  const atLimit = $derived(activity.state === 'failed' && activity.kind === 'quotaExceeded')
+  // What may take over is asked for when the limit is told, and only of whoever may choose it.
+  $effect(() => {
+    if (atLimit && app.owns) void app.askLimits().catch(() => {})
+  })
+  /** The next account of the order, while the one in use is at its limit. */
+  const next = $derived.by(() => {
+    const engine = agent?.engine
+    if (!atLimit || !app.owns || !app.limits || !engine || engine === 'acp' || agent.model.startsWith('@')) return
+    const stopped = app.limits.some((one) => one.engine === engine && one.inUse && one.state === 'limited')
+    return stopped ? nextOf(app.limits, engine) : undefined
+  })
+  /** The server takes up what the limit held. A refusal is already logged by the connection. */
+  const use = (id: string) => void app.change({ type: 'useAccount', id }).catch(() => {})
 
   const stop = () => app.stop(conversationId, activity.agentId)
   const resume = () => app.resume(conversationId, activity.agentId)
@@ -87,3 +104,6 @@
     {/if}
   {/snippet}
 </Pill>
+{#if next}
+  <Button class="h-11 self-center px-4.5" onclick={() => use(next.id)}>{t.limits.useNamedNow(nameOf(next))}</Button>
+{/if}

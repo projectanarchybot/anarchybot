@@ -452,22 +452,61 @@ impl Store {
         account: AccountId,
         at: i64,
     ) -> Result<Vec<ConversationId>, StoreError> {
+        let stopped = "state = 'failed' AND failure = ?1 AND account = ?2 AND ended_at > ?3";
+        let since = at.saturating_sub(ASK_AFTER_MS);
+        self.come_back_all(stopped, FailureKind::SignedOut, account, since, at)
+            .await
+    }
+
+    /// Puts back in line what a usage limit of another account of the same tool holds, now that
+    /// the person chose this one: what waits for it to come back, or could. Returns the
+    /// conversations that changed.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn go_on_after_choice(
+        &self,
+        chosen: AccountId,
+        at: i64,
+    ) -> Result<Vec<ConversationId>, StoreError> {
+        // A limit whose end the tool did not tell is held for an hour.
+        let stopped = "state IN ('failed', 'paused') AND failure = ?1
+            AND account IN (SELECT id FROM accounts WHERE id <> ?2
+                AND engine = (SELECT engine FROM accounts WHERE id = ?2))
+            AND ifnull(resets_at, ended_at + 3600000) > ?3";
+        self.come_back_all(stopped, FailureKind::QuotaExceeded, chosen, at, at)
+            .await
+    }
+
+    /// Takes up again the latest turn of each agent that `stopped` picks: `?1` is its failure,
+    /// `?2` an account and `?3` a time.
+    async fn come_back_all(
+        &self,
+        stopped: &'static str,
+        failure: FailureKind,
+        account: AccountId,
+        time: i64,
+        at: i64,
+    ) -> Result<Vec<ConversationId>, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT id, conversation_id, agent_id FROM turns t
-                WHERE ended_at > ?3 AND state = 'failed' AND failure = ?1 AND account = ?2
-                    AND asked = 0 AND meeting IS NULL AND id = (SELECT max(id) FROM turns x
-                        WHERE x.conversation_id = t.conversation_id AND x.agent_id = t.agent_id
-                            AND x.asked = 0)";
-            let mut query = connection.prepare_cached(sql)?;
-            let since = at.saturating_sub(ASK_AFTER_MS);
-            let stopped = query
-                .query_map(
-                    params![FailureKind::SignedOut, account.as_str(), since],
-                    |row| Ok((TurnId(row.get(0)?), row.get(1)?, row.get(2)?)),
-                )?
+            let sql = format!(
+                "SELECT id, conversation_id, agent_id FROM turns t
+                WHERE {stopped} AND asked = 0 AND meeting IS NULL AND id = (SELECT max(id)
+                    FROM turns x WHERE x.conversation_id = t.conversation_id
+                        AND x.agent_id = t.agent_id AND x.asked = 0)"
+            );
+            let mut query = connection.prepare_cached(&sql)?;
+            let due = query
+                .query_map(params![failure, account.as_str(), time], |row| {
+                    Ok((TurnId(row.get(0)?), row.get(1)?, row.get(2)?))
+                })?
                 .collect::<rusqlite::Result<Vec<(TurnId, ConversationId, AgentId)>>>()?;
-            let mut changed = Vec::with_capacity(stopped.len());
-            for (turn, conversation_id, agent_id) in stopped {
+            let mut changed = Vec::with_capacity(due.len());
+            for (turn, conversation_id, agent_id) in due {
+                // One that waits gives up its wait first.
+                let sql = "UPDATE turns SET state = 'failed' WHERE id = ?1";
+                connection.prepare_cached(sql)?.execute([turn.0])?;
                 come_back(connection, turn, &conversation_id, &agent_id, at)?;
                 changed.push(conversation_id);
             }
@@ -1033,7 +1072,7 @@ fn switched(
             row.get(0)
         })?;
     Ok(is_other.then(|| Switched {
-        account: account.name.clone(),
+        account: limits::label(via),
         why: if cut.limited {
             SwitchWhy::Limit
         } else {

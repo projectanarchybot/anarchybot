@@ -3256,6 +3256,8 @@ export type SettingsQuestion =
   /** Creates an account, or changes its name or key. Without a key keeps it, and an empty one removes it. */
   | { type: 'putAccount'; id: string; engine: CliEngine; name: string; key?: string }
   | { type: 'useAccount'; id: string }
+  /** Puts an account ahead of another of its tool in the line, or at the end. */
+  | { type: 'moveAccount'; id: string; before?: string }
   | { type: 'removeAccount'; id: string }
   | { type: 'setAccountChoices'; autoSwitch: boolean; autoWait: boolean }
   | { type: 'putProvider'; id: string; name: string; address: string; key?: string; models: string[] }

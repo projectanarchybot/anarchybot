@@ -43,6 +43,8 @@ test('an account at its limit is seen, another is chosen, and what is kept is ch
   const first = page.getByRole('region', { name: 'Claude, Principal' })
   await expect(first).toContainText('Volta')
   await expect(first).toContainText('0% restante')
+  // It waits its turn in a line, which opens all there is of it.
+  await page.getByRole('dialog', { name: 'Limites das contas' }).getByRole('button', { name: /\d\s*Claude, Trabalho/ }).click()
   const second = page.getByRole('region', { name: 'Claude, Trabalho' })
   await expect(second).toContainText('90% restante')
   await second.getByRole('button', { name: 'Usar esta: Claude, Trabalho' }).click()

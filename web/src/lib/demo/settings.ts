@@ -250,6 +250,13 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
     }
     case 'useAccount':
       return chosen(settings, question.id)
+    case 'moveAccount': {
+      const moved = settings.accounts.find((one) => one.id === question.id)!
+      const accounts = without(settings.accounts, question.id)
+      const at = accounts.findIndex((one) => one.id === question.before)
+      accounts.splice(at < 0 ? accounts.length : at, 0, moved)
+      return { ...settings, accounts }
+    }
     case 'removeAccount': {
       const removed = settings.accounts.find((one) => one.id === question.id)
       const kept = removed?.chosen ? chosen(settings, removed.engine) : settings

@@ -50,6 +50,8 @@ mod keyed;
 mod known;
 #[path = "core/limits.rs"]
 mod limits;
+#[path = "core/line.rs"]
+mod line;
 #[path = "core/linking.rs"]
 mod linking;
 #[path = "core/long.rs"]

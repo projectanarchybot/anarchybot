@@ -586,6 +586,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::UpdateTool { .. }
         | Command::Usage { .. }
         | Command::UseAccount { .. }
+        | Command::MoveAccount { .. }
         | Command::Voice
         | Command::Listening { .. }
         | Command::VoiceCancel
@@ -807,6 +808,7 @@ mod tests {
         "removeRole",
         "putAccount",
         "useAccount",
+        "moveAccount",
         "removeAccount",
         "answerArrival",
         "putProvider",
