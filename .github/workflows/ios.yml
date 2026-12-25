@@ -150,7 +150,12 @@ jobs:
       - name: Start the simulator
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 25
-        run: xcrun simctl bootstatus "$DEVICE" -b
+        # A keyboard never used shows a lesson over the screen.
+        run: |
+          xcrun simctl bootstatus "$DEVICE" -b
+          for of in com.apple.keyboard.preferences com.apple.Preferences; do
+            xcrun simctl spawn "$DEVICE" defaults write "$of" DidShowContinuousPathIntroduction -bool true
+          done
       # A test that hangs is ended by the runner of the tests and not by the limit of the step, which would take with
       # it the pictures and all that was seen. What each test does is said as it goes.
       - name: Unit tests, flows and pictures on a simulator

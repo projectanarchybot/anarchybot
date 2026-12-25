@@ -199,6 +199,7 @@ final class FlowsTests: XCTestCase {
         try everythingIsNamed()
         back()
         seen(element("ask"))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
         picture("inicio")
         try everythingIsNamed()
         tap(tab("conversas"))

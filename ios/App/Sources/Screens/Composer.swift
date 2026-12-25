@@ -10,6 +10,7 @@ struct AskBox: View {
     var graph: Graph?
     let send: () -> Void
     @State var attaching = false
+    @FocusState private var writing: Bool
 
     var body: some View {
         VStack(spacing: 8) {
@@ -28,8 +29,12 @@ struct AskBox: View {
                     .padding(.vertical, 13)
                     .accessibilityLabel(words.ask)
                     .accessibilityIdentifier("ask")
+                    .focused($writing)
                 IconButton(art: Icons.arrowUp, label: words.send, fill: Tint.strong, ink: Tint.onStrong) {
-                    if !text.allSatisfy(\.isWhitespace) { send() }
+                    if text.allSatisfy(\.isWhitespace) { return }
+                    send()
+                    // What is asked outside of a conversation opens one: who comes back finds the screen, not its keys.
+                    if conversationId == nil { writing = false }
                 }
                 .accessibilityIdentifier("send")
             }
