@@ -462,4 +462,29 @@ mod tests {
         assert_eq!(kinds.len(), 400);
         Ok(())
     }
+
+    #[test]
+    fn what_a_visit_may_ask_is_decided_command_by_command() -> Result<()> {
+        let table: BTreeMap<Role, Vec<Value>> = serde_json::from_str(TABLE)?;
+        let decided: BTreeMap<&str, HashSet<String>> = serde_json::from_str(VISITOR)?;
+        let (may, refused) = (&decided["may"], &decided["refused"]);
+        let mut named = HashSet::new();
+        for written in table.values().flatten() {
+            let kind = written["type"].as_str().context("no type")?;
+            let command: Command = serde_json::from_value(written.clone())?;
+            assert_ne!(may.contains(kind), refused.contains(kind), "decide {kind}");
+            assert_eq!(
+                allows(Role::Visitor, &command),
+                may.contains(kind),
+                "{kind}"
+            );
+            named.insert(kind.to_owned());
+        }
+        let gone: Vec<_> = may
+            .union(refused)
+            .filter(|one| !named.contains(*one))
+            .collect();
+        assert!(gone.is_empty(), "no longer commands: {gone:?}");
+        Ok(())
+    }
 }
