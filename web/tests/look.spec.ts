@@ -1642,19 +1642,28 @@ async function looked(page: Page, name: string, problems: string[], expected?: R
   await faultless(page, problems, expected)
 }
 
-/** The background as this device keeps it until the server says otherwise, by the theme of the picture. */
-const behindTheMenu = (way: BackgroundWay, scene: Scene) => async (page: Page) => {
-  await atDrawingHour(page)
-  await page.addInitScript((kept) => localStorage.setItem('background', kept), JSON.stringify({ way, scene, hour: false, daily: false, plain: false }))
-}
+/**
+ * The background as this device keeps it until the server says otherwise, by the theme of the
+ * picture, which waits for its scene and for the marks on the menu: both come after the screen.
+ */
+const behindTheMenu = (way: BackgroundWay, scene: Scene) => ({
+  setup: async (page: Page) => {
+    await atDrawingHour(page)
+    await page.addInitScript((kept) => localStorage.setItem('background', kept), JSON.stringify({ way, scene, hour: false, daily: false, plain: false }))
+  },
+  prepare: async (page: Page) => {
+    await expect(page.locator('[data-scene]').first()).toBeAttached()
+    await page.waitForFunction(() => [...document.images].every((one) => one.complete))
+  },
+})
 /** The menu as the boards of its drawings show it: each way, each scene, folded and with no bot. */
 screens.push(
-  ...SCENES.map((scene) => ({ name: `menu-topo-${scene}`, path: '/?scene=day#/', setup: behindTheMenu('top', scene) })),
-  { name: 'menu-inteiro-sea', path: '/?scene=day#/', setup: behindTheMenu('menu', 'sea') },
-  { name: 'menu-inicio-mountains', path: '/?scene=day#/', setup: behindTheMenu('home', 'mountains') },
-  { name: 'celular-menu-conversas', path: '/?scene=day#/conversas', size: phone, setup: behindTheMenu('top', 'garden') },
+  ...SCENES.map((scene) => ({ name: `menu-topo-${scene}`, path: '/?scene=day#/', ...behindTheMenu('top', scene) })),
+  { name: 'menu-inteiro-sea', path: '/?scene=day#/', ...behindTheMenu('menu', 'sea') },
+  { name: 'menu-inicio-mountains', path: '/?scene=day#/', ...behindTheMenu('home', 'mountains') },
+  { name: 'celular-menu-conversas', path: '/?scene=day#/conversas', size: phone, ...behindTheMenu('top', 'garden') },
   { name: 'menu-recolhido', path: '/?scene=day#/', setup: (page: Page) => atDrawingHour(page).then(() => folded(page)) },
-  { name: 'menu-sem-bot', path: '/?scene=nobody#/', setup: behindTheMenu('top', 'garden') },
+  { name: 'menu-sem-bot', path: '/?scene=nobody#/', ...behindTheMenu('top', 'garden') },
   {
     name: 'menu-escolher-fundo',
     path: '/?scene=day#/configuracoes',
