@@ -7,6 +7,7 @@ import anarchy.shared.state.newId
 import androidx.compose.ui.test.hasText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
@@ -30,6 +31,8 @@ abstract class StorePictures(
     fun theScreensOfTheStore() {
         graph.guarded = false
         graph.choices.language(language)
+        // The walks before this one may have left a server in the app, and so may this one.
+        leave()
         wall.open()
         ActivityScenario.launch(MainActivity::class.java).use {
             await(hasText(words.enter_title))
@@ -53,6 +56,11 @@ abstract class StorePictures(
             await(hasText(shown.items.first()))
             kept("5-lista")
         }
+    }
+
+    @After
+    fun leave() {
+        instrumentation.runOnMainSync { graph.leave() }
     }
 
     private fun seeding() {

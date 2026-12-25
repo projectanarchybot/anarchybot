@@ -28,8 +28,12 @@ case $what in
     # The one the walks left is signed by another key.
     adb uninstall "$package" > /dev/null || true
     tool install-apks --apks "$apks"
-    adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$package" |
-      grep 'Status: ok'
+    # By its name: a launcher's intent with no name of an activity is not resolved by `am start`.
+    activity=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
+      -c android.intent.category.LAUNCHER "$package" | tail -n 1 | tr -d '\r')
+    started=$(adb shell am start -W -n "$activity")
+    echo "$started"
+    grep -q 'Status: ok' <<< "$started"
     # Started is not enough: what the shrinking took away ends it a moment later.
     sleep 5
     adb shell pidof "$package"

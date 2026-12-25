@@ -401,6 +401,7 @@ class PagesTest : Walking("pages") {
                 .build()
         val cookie = OkHttpClient().newCall(asked).execute().use { it.headers("Set-Cookie").first().substringBefore(';') }
         instrumentation.runOnMainSync { graph.enter(Server(address, cookie)) }
+        tap(hasText(words.apps["apps"]!!))
         tap(hasContentDescription(words.settings))
         node(tag("eraseAccount")).performScrollTo()
         picture("apagar-conta")
